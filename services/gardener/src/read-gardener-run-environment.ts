@@ -9,6 +9,7 @@ import { SHARD_JOB } from "./declare-shard-run";
 import { MANUAL_DISPATCH_EVENT, readGardenerDispatch } from "./read-gardener-dispatch";
 import { readGardenerEventFile } from "./read-gardener-event-file";
 import { readGardenerWakeRunId } from "./read-gardener-wake-run-id";
+import { readRunAttempt } from "./read-run-attempt";
 
 export type GardenerRunEnvironment = {
   // The shard to run and the dispatch the plan job planned under: the command the route takes.
@@ -47,7 +48,7 @@ export async function readGardenerRunEnvironment(
       revision: CommitShaSchema.parse(env.GITHUB_SHA),
       run_id: readGardenerWakeRunId(z.string().parse(env.RUN_ID), workflow_run_id),
       workflow_run_id,
-      attempt: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().positive()).parse(env.GITHUB_RUN_ATTEMPT ?? "1"),
+      attempt: readRunAttempt(env.GITHUB_RUN_ATTEMPT),
       annotate: env.GITHUB_ACTIONS === "true",
       summary_path: summary === undefined || summary === "" ? null : summary,
     };

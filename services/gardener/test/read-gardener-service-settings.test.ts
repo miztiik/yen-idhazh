@@ -53,7 +53,7 @@ describe("config/gardener-service.json", () => {
     ["more than a timer can hold", 2 ** 31],
     ["text", "18m"],
   ])("a shard time limit of %s is refused", (_name, shard_timeout_ms) => {
-    const committed = { version: "2026-12-22", max_request_bytes: 1, max_response_bytes: 1, body_timeout_ms: 1, plan_timeout_ms: 1, max_event_bytes: 1 };
+    const committed = { version: "2026-12-22", max_request_bytes: 1, max_response_bytes: 1, body_timeout_ms: 1, plan_timeout_ms: 1, history_check_timeout_ms: 1, max_event_bytes: 1 };
 
     expect(GardenerServiceSettingsSchema.safeParse({ ...committed, shard_timeout_ms }).success).toBe(false);
   });

@@ -27,6 +27,11 @@ reading that cannot be recorded rejects the call and returns no receipts, so a
 caller that keeps the opening in that case passes `onOpeningRecorded`, which is
 told once of the opening's file as soon as it is written and verified, before the
 task runs. The Gardener's routes do, so their bundle then holds that opening alone.
+A runner that opened in an earlier call passes `linked_opening`, naming that
+opening's unit or null: the call captures no fingerprint and returns the status
+`linked`, and its reading links to that unit, whose file the caller has first put
+in `stateRoot`, where the recorder verifies it. It is for a job that times two
+operations on one runner, so that one opening serves both readings.
 
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,

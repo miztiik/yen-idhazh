@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CorpusSquashCheckpointSchema, DaysWindowSchema, HistoryPolicySchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
-import { CorpusCheckpointRefusal } from "../src/declare-corpus-checkpoint-refusal";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
 import { formatCorpusSquashDueOutputs } from "../src/format-corpus-squash-due-outputs";
 import { LAST_RUN_KEY, SQUASH_DECLARATION_FILE, getCorpusSquashDue, readLastRun } from "../src/get-corpus-squash-due";
@@ -15,6 +14,7 @@ const NOW = Date.parse("2026-12-21T12:00:00Z");
 const LONG_AGO = "2000-01-01";
 const FAR_AHEAD = "2999-12-31";
 const DATASET = "corpus/test-history";
+const CHECKPOINT = `${DATASET}/${CHECKPOINT_NAME}`;
 
 let folder: string | undefined;
 afterEach(async () => {
@@ -83,42 +83,46 @@ describe("the stamp and the cadence", () => {
 
 describe("a stamp it cannot read", () => {
   test.each([
-    ["no last_run", meta({})],
-    ["a word", meta({ last_run: "yesterday" })],
-    ["a number", meta({ last_run: 20260830 })],
-    ["not a calendar day", meta({ last_run: "2026-13-45" })],
-    ["not the contract's spelling", meta({ last_run: "20260830" })],
-    ["only the old name", meta({ pruned_date: FAR_AHEAD })],
-    ["text that is not JSON", "{not json"],
-    ["JSON that is not an object", "[]"],
-  ])("%s ends the check with no answer, forced or not", async (_label, stamp) => {
+    ["no last_run", meta({}), "last-run-missing"],
+    ["a word", meta({ last_run: "yesterday" }), "last-run-not-a-day"],
+    ["a number", meta({ last_run: 20260830 }), "last-run-not-a-day"],
+    ["not a calendar day", meta({ last_run: "2026-13-45" }), "last-run-not-a-day"],
+    ["not the contract's spelling", meta({ last_run: "20260830" }), "last-run-not-a-day"],
+    ["only the old name", meta({ pruned_date: FAR_AHEAD }), "last-run-missing"],
+    ["text that is not JSON", "{not json", "not-json"],
+    ["JSON that is not an object", "[]", "not-an-object"],
+  ])("%s ends the check with no answer, forced or not", async (_label, stamp, rule) => {
     const checkout = await makeCheckout(stamp);
     for (const force of [false, true]) {
       const refusal = await refusalOf(checkout, force);
-      expect(refusal).toBeInstanceOf(CorpusCheckpointRefusal);
-      expect((refusal as Error).message).toContain("cannot be read");
-      expect((refusal as Error).message).toContain("No answer is printed");
+      expect(refusal).toBeInstanceOf(GardenerDeclarationRefusal);
+      expect(refusal).toMatchObject({ file: CHECKPOINT, rule });
     }
   });
 
   test.each([false, true])("a missing configured checkpoint refuses even with an old stamp at the old place (force: %p)", async force => {
     const checkout = await makeCheckout(null);
     await Bun.write(join(checkout, "corpus", CHECKPOINT_NAME), meta({ last_run: LONG_AGO }));
-    const refusal = await refusalOf(checkout, force);
-    expect(refusal).toBeInstanceOf(CorpusCheckpointRefusal);
-    expect((refusal as Error).message).toContain("checkpoint is missing");
+    expect(await refusalOf(checkout, force)).toMatchObject({ file: CHECKPOINT, rule: "missing" });
+  });
+
+  test("a folder where the checkpoint should be is no checkpoint", async () => {
+    const checkout = await makeCheckout(null);
+    await mkdir(join(checkout, CHECKPOINT), { recursive: true });
+    expect(await refusalOf(checkout)).toMatchObject({ file: CHECKPOINT, rule: "missing" });
   });
 
   test.each([
-    ["no key", {}],
-    ["a name outside corpus/", { dataset_root: "elsewhere/data" }],
-    ["a name two folders deep", { dataset_root: "corpus/a/b" }],
-    ["capitals", { dataset_root: "corpus/Test" }],
-    ["a number", { dataset_root: 7 }],
-  ])("a corpus settings file with %s locates nothing", async (_label, settings) => {
+    ["no key", {}, "dataset-root-not-a-corpus-folder"],
+    ["a name outside corpus/", { dataset_root: "elsewhere/data" }, "dataset-root-not-a-corpus-folder"],
+    ["a name two folders deep", { dataset_root: "corpus/a/b" }, "dataset-root-not-a-corpus-folder"],
+    ["capitals", { dataset_root: "corpus/Test" }, "dataset-root-not-a-corpus-folder"],
+    ["a number", { dataset_root: 7 }, "dataset-root-not-a-corpus-folder"],
+    ["a list instead of an object", [DATASET], "not-an-object"],
+  ])("a corpus settings file with %s locates nothing", async (_label, settings, rule) => {
     const checkout = await makeCheckout(meta({ last_run: LONG_AGO }));
     await Bun.write(join(checkout, HARVEST_SETTINGS_FILE), JSON.stringify(settings));
-    expect(await refusalOf(checkout)).toBeInstanceOf(CorpusCheckpointRefusal);
+    expect(await refusalOf(checkout)).toMatchObject({ file: HARVEST_SETTINGS_FILE, rule });
   });
 
   test.each([
@@ -134,9 +138,7 @@ describe("a stamp it cannot read", () => {
       await mkdir(join(checkout, "corpus"));
       await symlink(join(real, "test-history"), join(checkout, DATASET), "junction");
     }
-    const refusal = await refusalOf(checkout);
-    expect(refusal).toBeInstanceOf(CorpusCheckpointRefusal);
-    expect((refusal as Error).message).toContain("through a link");
+    expect(await refusalOf(checkout)).toMatchObject({ file: CHECKPOINT, rule: "through-a-link" });
   });
 });
 
@@ -184,21 +186,21 @@ describe("the names the check spells itself", () => {
   test("`last_run` is the checkpoint contract's field, and both read the same days", () => {
     expect(LAST_RUN_KEY in CorpusSquashCheckpointSchema.shape).toBe(true);
     for (const payload of [{ last_run: "2026-08-30" }, { last_run: null }]) {
-      expect(readLastRun(payload)).toBe(CorpusSquashCheckpointSchema.parse(payload).last_run);
+      expect(readLastRun(payload, CHECKPOINT)).toBe(CorpusSquashCheckpointSchema.parse(payload).last_run);
     }
     for (const invalid of ["yesterday", "2026-13-45", "2026-02-30", "0000-01-01"]) {
       expect(CorpusSquashCheckpointSchema.safeParse({ last_run: invalid }).success).toBe(false);
-      expect(() => readLastRun({ last_run: invalid })).toThrow(CorpusCheckpointRefusal);
+      expect(() => readLastRun({ last_run: invalid }, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-not-a-day`);
     }
   });
 
   test("the old name is refused by both readers, and an empty payload is where they part on purpose", () => {
     expect(CorpusSquashCheckpointSchema.safeParse({ pruned_date: "2026-08-30" }).success).toBe(false);
-    expect(() => readLastRun({ pruned_date: "2026-08-30" })).toThrow("names no last_run");
+    expect(() => readLastRun({ pruned_date: "2026-08-30" }, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-missing`);
     // The contract writes the key on every save, so its default costs nothing. The check cannot tell a key that
     // was never written from one a rename lost, and a lost key read as "never run" is a rewrite of main every day.
     expect(CorpusSquashCheckpointSchema.parse({}).last_run).toBeNull();
-    expect(() => readLastRun({})).toThrow("names no last_run");
+    expect(() => readLastRun({}, CHECKPOINT)).toThrow(`${CHECKPOINT} last-run-missing`);
   });
 
   test("the declaration's keys, the window's unit and the statuses are the history declaration contract's", () => {

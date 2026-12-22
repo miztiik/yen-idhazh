@@ -1,20 +1,15 @@
 /** Which configured task declarations does one wake read, and does every one of them keep its contract? */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { GardenerConfigSchema, TaskPolicySchema } from "@idhazh/common-contracts";
 import type { GardenerConfig, TaskPolicy } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { nameContractRule } from "./name-contract-rule";
-import { nameReadFailure } from "./name-read-failure";
+import { readConfigJson } from "./read-committed-json";
 
 // Where the committed files sit under a config root. The config cannot name its own place, so these are
 // the repository's layout and not a knob.
 export const GARDENER_CONFIG_FILE = "gardener/config/idhazh_gardener.json";
 const DECLARATION_FOLDER = "gardener";
-
-// A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.
-const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export type GardenerDeclarations = {
   readonly config: GardenerConfig;
@@ -22,22 +17,6 @@ export type GardenerDeclarations = {
   // is never opened, so an unrelated file in the folder cannot change a wake.
   readonly tasks: ReadonlyMap<string, TaskPolicy>;
 };
-
-async function readCommittedJson(configRoot: string, relative: string): Promise<unknown> {
-  const file = `config/${relative}`;
-  let bytes: Uint8Array;
-  try {
-    bytes = await readFile(join(configRoot, relative));
-  } catch (error) {
-    throw new GardenerDeclarationRefusal(file, nameReadFailure(error));
-  }
-  try {
-    return JSON.parse(STRICT_UTF8.decode(bytes));
-  } catch {
-    // The parser's own message can quote the text it stopped at, so it is dropped and not kept as a cause.
-    throw new GardenerDeclarationRefusal(file, "not-json");
-  }
-}
 
 function keepContract<Output>(schema: z.ZodType<Output>, value: unknown, relative: string): Output {
   const parsed = schema.safeParse(value);
@@ -50,11 +29,11 @@ function keepContract<Output>(schema: z.ZodType<Output>, value: unknown, relativ
  * The input is fixed: one config file and one file for each name it lists.
  */
 export async function readGardenerDeclarations(configRoot: string): Promise<GardenerDeclarations> {
-  const config = keepContract(GardenerConfigSchema, await readCommittedJson(configRoot, GARDENER_CONFIG_FILE), GARDENER_CONFIG_FILE);
+  const config = keepContract(GardenerConfigSchema, await readConfigJson(configRoot, GARDENER_CONFIG_FILE), GARDENER_CONFIG_FILE);
   const tasks = new Map<string, TaskPolicy>();
   for (const name of [...config.task_names].sort()) {
     const relative = `${DECLARATION_FOLDER}/${name}.json`;
-    tasks.set(name, keepContract(TaskPolicySchema, await readCommittedJson(configRoot, relative), relative));
+    tasks.set(name, keepContract(TaskPolicySchema, await readConfigJson(configRoot, relative), relative));
   }
   return { config, tasks };
 }

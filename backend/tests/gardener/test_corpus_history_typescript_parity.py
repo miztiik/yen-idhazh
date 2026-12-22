@@ -1,17 +1,17 @@
 """Do the Python and the TypeScript corpus squash programs answer alike: the due check, and the history rewrite?
 
 Temporary. The history job still runs `backend/utilities/corpus_squash_due.py` and then
-`backend/utilities/corpus_history.py`. `services/gardener` holds the TypeScript functions that replace them, and
-nothing calls those yet, so until the job flips this file is what says the replacements answer as the originals do.
+`backend/utilities/corpus_history.py`. `services/gardener` holds the TypeScript that replaces them, and no job runs it
+yet, so until the job flips this file is what says the replacements answer as the originals do.
 
-The due check is run on checkouts of every state it answers for, and both print the same six lines. The rewrite is run
-on two copies of one repository, the Python program on one and the TypeScript one on the other, with every date and
-identity pinned and a writer that pushes to origin before each push. What each left on its origin is then compared:
-every commit's id, parents, tree, identities, dates and message, oldest first, and the number of pushes each made (on
-Windows, ids and line endings are compared as `left_on` says). Two programs that left nothing would agree and prove
-nothing, so every case also names what the agreed history must hold. Delete this file, and the harnesses it runs,
-`services/gardener/test/print-corpus-history-run.ts` and `print-corpus-squash-due.ts`, with the two Python programs
-when the job flips.
+The due check is run on data roots of every state it answers for, the TypeScript one through its owner as the history
+job will run it, and both print the same six lines. The rewrite is run on two copies of one repository, the Python
+program on one and the TypeScript one on the other, with every date and identity pinned and a writer that pushes to
+origin before each push. What each left on its origin is then compared: every commit's id, parents, tree, identities,
+dates and message, oldest first, and the number of pushes each made (on Windows, ids and line endings are compared as
+`left_on` says). Two programs that left nothing would agree and prove nothing, so every case also names what the agreed
+history must hold. Delete this file, and the harness it runs, `services/gardener/test/print-corpus-history-run.ts`,
+with the two Python programs when the job flips.
 """
 
 from __future__ import annotations
@@ -43,12 +43,13 @@ from .test_corpus_history import (
     squash,
     the_six_commits,
 )
+from .test_plan_typescript_parity import write_owner_settings
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
 SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-corpus-history-run.ts"
-DUE_HARNESS: Final = SERVICE / "test" / "print-corpus-squash-due.ts"
+DUE_OWNER: Final = SERVICE / "src" / "run-gardener-history-check.ts"
 DUE_CHECK: Final = REPO_ROOT / "backend" / "utilities" / "corpus_squash_due.py"
 DATASET: Final = "corpus/test-parity"
 
@@ -313,19 +314,35 @@ def due_with_python(checkout: Path, *, force: bool) -> list[str]:
     return done.stdout.splitlines()
 
 
-def due_with_typescript(checkout: Path, *, force: bool, now: datetime) -> list[str]:
+def due_with_typescript(code: Path, data: Path, *, force: bool) -> list[str]:
+    """The check's owner, run as the history job will run it: from a code root, told the data root beside it."""
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the corpus squash parity gate"
-    request = {"repo": str(checkout), "force": force, "now_ms": int(now.timestamp() * 1000)}
+    assert (SERVICE / "node_modules").is_dir(), (
+        "Install the Gardener package first: bun install --frozen-lockfile --cwd services/gardener"
+    )
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("GITHUB_", "IDHAZH_MACHINE_"))
+        and name not in {"RUN_ID", "FORCE", "BUN_OPTIONS"}
+    }
+    env |= {
+        "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+        "GITHUB_RUN_ID": "17",
+        "GITHUB_RUN_ATTEMPT": "1",
+    }
+    if force:
+        env["FORCE"] = "true"
     done = subprocess.run(
-        [bun, "--no-install", "run", str(DUE_HARNESS)],
-        cwd=SERVICE,
-        input=json.dumps(request),
+        [bun, "--no-install", "run", str(DUE_OWNER), "--history-root", f"../{data.name}"],
+        cwd=code,
+        env=env,
         text=True,
         encoding="utf-8",
         capture_output=True,
         check=False,
-        timeout=120,
+        timeout=300,
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.splitlines()
@@ -356,12 +373,16 @@ def due_with_typescript(checkout: Path, *, force: bool, now: datetime) -> list[s
 def test_both_due_checks_print_the_same_six_lines(
     tmp_path: Path, stamp: str, force: bool, declared: dict[str, Any], due: str
 ) -> None:
-    checkout = due_checkout(tmp_path, stamp, **declared)
-    # The Python check reads the clock itself, so a run that straddles 00:00 UTC is run again.
+    data = due_checkout(tmp_path / "data", stamp, **declared)
+    # The owner takes only a folder holding a `.git` folder as its data root.
+    (data / ".git").mkdir()
+    code = tmp_path / "code"
+    code.mkdir()
+    write_owner_settings(code)
+    # Each check reads the clock itself, so a run that straddles 00:00 UTC is run again.
     for _ in range(2):
-        started = datetime.now(UTC)
-        python = due_with_python(checkout, force=force)
-        typescript = due_with_typescript(checkout, force=force, now=started)
+        python = due_with_python(data, force=force)
+        typescript = due_with_typescript(code, data, force=force)
         if python[2] == typescript[2]:
             break
     assert typescript == python

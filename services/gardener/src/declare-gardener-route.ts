@@ -17,14 +17,15 @@ export type GardenerRouteContext = {
 };
 
 export type GardenerRouteImplementation = {
-  readonly request: z.ZodType;
+  // The body a POST command carries. A GET command carries none, and its route declares none.
+  readonly request?: z.ZodType;
   readonly result: z.ZodType;
   // True when the route can work longer than the listener's idle timeout, which is the committed
   // `idle_timeout_seconds`. A process that serves such a route lets it hold its own connection open; a process that
   // serves none keeps the timeout for every request.
   readonly longRunning?: boolean;
   // The route judges the body itself, and answers one that breaks its contract with an INPUT refusal; the app
-  // only bounds and reads it. A reply is the route's result or a refusal.
+  // only bounds and reads it. A GET command's body is undefined. A reply is the route's result or a refusal.
   readonly answer: (body: unknown, context: GardenerRouteContext) => Promise<unknown>;
 };
 

@@ -3,6 +3,7 @@ import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import type { FingerprintCaptureStatus, RecordedOpening } from "@idhazh/host-probes/machine-telemetry";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
+import { linkKeptOpening } from "./link-kept-opening";
 import { CONTROL_PIPELINE, nameControlOpening, nameControlTask } from "./name-control-evidence";
 import type { ControlJob, ControlOperation, ExpectedControlFile } from "./name-control-evidence";
 
@@ -48,6 +49,12 @@ export async function measureControlTask<T>(input: {
   operation: ControlOperation;
   signal: AbortSignal;
   work: (signal: AbortSignal) => Promise<T>;
+  /**
+   * The bundle that keeps this runner's opening, filed by an earlier operation of it. Given, nothing is captured: the
+   * reading links to that opening, or to none when the bundle has none, and an opening it cannot vouch for leaves the
+   * work unmeasured.
+   */
+  linkFrom?: string;
 }): Promise<MeasuredControlTask<T>> {
   const opening = nameControlOpening(input.job, { run_id: input.control.run_id, attempt: input.run.attempt, revision: input.revision });
   const task = nameControlTask(opening, input.operation);
@@ -64,10 +71,13 @@ export async function measureControlTask<T>(input: {
   // Told as soon as the opening is filed and verified: a reading that cannot be recorded afterwards rejects the call, with no file.
   const filed: { opening?: RecordedOpening } = {};
   try {
+    const linked = input.linkFrom === undefined ? undefined
+      : await linkKeptOpening({ root: input.root, bundleRoot: input.linkFrom, stateRoot: input.stateRoot, opening });
     const telemetry = await runMachineTelemetry({
       root: input.root, directory: input.directory, stateRoot: input.stateRoot, date: opening.date, run: input.run, signal: input.signal,
       // A runner opens under its job's name and times one operation of it, so the recorder is told both.
       opening_task_name: openingTaskName,
+      ...(linked === undefined ? {} : { linked_opening: linked }),
       onOpeningRecorded: recorded => { filed.opening = recorded; },
       execution: {
         run_id: input.control.run_id, attempt: input.run.attempt, pipeline_name: CONTROL_PIPELINE, task_name: taskName,

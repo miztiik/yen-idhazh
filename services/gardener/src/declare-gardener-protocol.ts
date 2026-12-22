@@ -34,9 +34,8 @@ export type GardenerRole = z.infer<typeof GardenerRoleSchema>;
 
 // What each role is served besides health and schema. A route that is not listed for the role is a 404 even
 // though it is declared above, so a process started for one job cannot be asked for another job's work: the
-// shard process can never reach the history rewrite. Only the plan, shard and publish routes are implemented in this
-// build. The others are declared so their paths and roles are fixed, and a declared route with no implementation
-// is served to no role.
+// shard process can never reach the history rewrite. The history rewrite is not implemented in this build. It is
+// declared so its path and role are fixed, and a declared route with no implementation is served to no role.
 export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly GardenerCommandRoute[]>> = {
   plan: ["plan-gardener-shards"],
   "run-tasks": ["run-gardener-shard"],

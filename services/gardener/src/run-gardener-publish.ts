@@ -10,14 +10,12 @@ import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { PUBLISH_DIRECTORY, PublishGardenerFingerprintsResultSchema } from "./declare-publish-gardener-fingerprints";
 import { APPEND_JOB } from "./name-control-evidence";
 import { readControlMeasurementTailMs } from "./read-control-measurement-tail";
+import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerPublishEnvironment } from "./read-gardener-publish-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { findLandingDeadlineMs, readLandingAuthority } from "./read-landing-authority";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
 import { superviseGardenerTask } from "./supervise-gardener-task";
-
-// What an Actions runner shows as a warning when its machine runtime was not prepared. It goes to stderr, with the plan's own words.
-const UNPREPARED_WARNING = "::warning title=Task Performance::Machine API runtime was not prepared";
 
 function printRefusal(refusal: GardenerRefusal): number {
   const report = reportGardenerRefusal(refusal);

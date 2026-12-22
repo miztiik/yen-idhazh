@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { GARDENER_LEASE_BYTES } from "../src/declare-gardener-protocol";
 import { GardenerListenerStartupSchema, GardenerStartupSchema, readGardenerApiIdentity } from "../src/read-gardener-startup";
-import { buildPlanStartup, buildPublishStartup, buildRunTasksStartup } from "./build-gardener-service";
+import { buildHistoryCheckStartup, buildPlanStartup, buildPublishStartup, buildRunTasksStartup } from "./build-gardener-service";
 
 const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
 const valid = { ...buildPlanStartup(), lease };
@@ -50,8 +50,8 @@ describe("a startup that is refused", () => {
     expect(firstIssuePath(changes)).toEqual([field]);
   });
 
-  test("a role with no implementation yet, an unknown role and no role are refused", () => {
-    for (const role of ["history-check", "history-rewrite", "root"]) expect(firstIssuePath({ role })).toEqual(["role"]);
+  test("an unknown role and no role are refused", () => {
+    expect(firstIssuePath({ role: "root" })).toEqual(["role"]);
     expect(GardenerListenerStartupSchema.safeParse({ ...valid, role: undefined }).success).toBe(false);
   });
 
@@ -113,6 +113,50 @@ describe("the startup of a shard", () => {
     const { control: _control, role: _planRole, writesAllowed: _planWrites, ...planShared } = valid;
 
     expect(Object.keys(shared).sort()).toEqual(Object.keys(planShared).sort());
+  });
+});
+
+describe("the startups of the history runner", () => {
+  const check = { ...buildHistoryCheckStartup(), lease };
+  const { force: _force, ...rewriteShape } = check;
+  const rewrite = { ...rewriteShape, role: "history-rewrite", writesAllowed: true, directory: "backend/var/gardener/history/rewrite" };
+
+  test("are each read whole: the check writes nothing and states the force input, the rewrite may push and takes none", () => {
+    expect(GardenerListenerStartupSchema.parse(check)).toMatchObject({ role: "history-check", writesAllowed: false, force: false, history_root: "../gardener-history", control: null });
+    expect(GardenerListenerStartupSchema.parse(rewrite)).toMatchObject({ role: "history-rewrite", writesAllowed: true, history_root: "../gardener-history", control: null });
+    expect(firstIssuePath({ writesAllowed: true }, check)).toEqual(["writesAllowed"]);
+    expect(firstIssuePath({ writesAllowed: false }, rewrite)).toEqual(["writesAllowed"]);
+    expect(firstIssuePath({ force: "true" }, check)).toEqual(["force"]);
+    expect(GardenerListenerStartupSchema.safeParse({ ...rewrite, force: false }).success).toBe(false);
+  });
+
+  test("state the control run id they are measured under, null or a real one", () => {
+    for (const startup of [check, rewrite]) {
+      expect(GardenerListenerStartupSchema.safeParse({ ...startup, control: { run_id: "2026-12-22-17" } }).success).toBe(true);
+      expect(firstIssuePath({ control: { run_id: "17" } }, startup)).toEqual(["control", "run_id"]);
+      expect(firstIssuePath({ control: undefined }, startup)).toEqual(["control"]);
+    }
+  });
+
+  test.each(["gardener-history", "../gardener-history", "../parent/data.v2_1"])("admit the data root %s", history_root => {
+    expect(GardenerListenerStartupSchema.safeParse({ ...check, history_root }).success).toBe(true);
+  });
+
+  test.each([
+    ["absolute", "/srv/gardener-history"],
+    ["on a drive", "C:/gardener-history"],
+    ["with a backslash", "..\\gardener-history"],
+    ["two steps up", "../../gardener-history"],
+    ["a step up in the middle", "gardener-history/../code"],
+    ["the code root itself", "."],
+    ["the folder above the code root", ".."],
+    ["a dot segment", "../gardener-history/."],
+    ["an empty segment", "../gardener-history//x"],
+    ["ending in a slash", "../gardener-history/"],
+    ["empty", ""],
+    ["with a space", "../gardener history"],
+  ])("refuse a data root that is %s", (_name, history_root) => {
+    for (const startup of [check, rewrite]) expect(firstIssuePath({ history_root }, startup)).toEqual(["history_root"]);
   });
 });
 

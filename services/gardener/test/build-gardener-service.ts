@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
-import type { PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
+import type { HistoryCheckStartup, PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
 import { writeCommittedFile } from "./build-gardener-config";
 
@@ -123,6 +123,23 @@ export function buildRunTasksStartup(changes: Record<string, unknown> = {}): Run
     ...changes,
   });
   if (startup.role !== "run-tasks") throw new Error("A shard startup was asked for, and the changes made it another role's");
+  return startup;
+}
+
+/** A history-check startup as the check owner builds it, before a test changes the one thing it tests. */
+export function buildHistoryCheckStartup(changes: Record<string, unknown> = {}): HistoryCheckStartup {
+  const startup = GardenerStartupSchema.parse({
+    group: "gardener", role: "history-check", nonce: randomUUID(),
+    server: {
+      hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
+      supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
+    },
+    directory: "backend/var/gardener/history/check", revision: REVISION, today: "2026-12-21", writesAllowed: false,
+    history_root: "../gardener-history", force: false, control: null,
+    run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
+    ...changes,
+  });
+  if (startup.role !== "history-check") throw new Error("A history-check startup was asked for, and the changes made it another role's");
   return startup;
 }
 

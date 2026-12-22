@@ -6,6 +6,7 @@ import { GardenerTaskError } from "./capture-gardener-failure";
 import { PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
 import { formatGardenerPlanOutputs } from "./format-gardener-plan-outputs";
 import { readControlMeasurementTailMs } from "./read-control-measurement-tail";
+import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerPlanEnvironment } from "./read-gardener-plan-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
@@ -14,9 +15,6 @@ import { superviseGardenerTask } from "./supervise-gardener-task";
 // Where this run's server evidence and log go: under the ignored scratch root, one folder for each role so a job
 // that starts two roles keeps both. It is a place in the repository's layout, not a tunable.
 const EVIDENCE_DIRECTORY = "backend/var/gardener/plan";
-// What an Actions runner shows as a warning when its machine runtime was not prepared. It goes to stderr: stdout is
-// the step's outputs file.
-const UNPREPARED_WARNING = "::warning title=Task Performance::Machine API runtime was not prepared";
 
 async function runGardenerPlan(root: string, signal: AbortSignal): Promise<number> {
   // The one clock read of the run: the instant it started, and the UTC day that instant falls on.
