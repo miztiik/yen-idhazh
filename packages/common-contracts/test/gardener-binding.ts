@@ -2,16 +2,17 @@
 import { z } from "zod";
 import {
   COLLECTION_PRUNE_ROW_VERSION, CORPUS_SQUASH_CHECKPOINT_VERSION, CollectionPruneRowSchema, CompactionStepSchema,
-  CorpusSquashCheckpointSchema, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB, GARDENER_EVENT_DATA_SCHEMAS,
-  GARDENER_EVENT_TYPES, GITHUB_RERUN_DAYS, GardenerConfigSchema, GardenerFaultSchema, GardenerPlanSchema, JANUARY_DAYS,
-  LedgerFaultSchema, PUBLICATION_RECEIPT_VERSION, PeriodsTakenSchema, PrunableCollectionSchema, PublicationReceiptSchema,
+  CorpusSquashCheckpointSchema, DEFAULT_DAY_LOOKBACK_PERIODS, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB,
+  DEFAULT_MONTH_LOOKBACK_PERIODS, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES, GITHUB_RERUN_DAYS,
+  GardenerConfigSchema, GardenerFaultSchema, GardenerPlanSchema, JANUARY_DAYS, LedgerFaultSchema,
+  PUBLICATION_RECEIPT_VERSION, PeriodsTakenSchema, PrunableCollectionSchema, PublicationReceiptSchema,
   RecoveryNoteSchema, ShardLandingSchema, ShardStopSchema, StartReasonSchema, StepChoiceSchema, StopReasonSchema,
-  TaskKindSchema, TaskLifecycleStatusSchema, TaskOutcomeSchema, TaskPolicySchema, stopFor,
+  TaskKindSchema, TaskLifecycleStatusSchema, TaskOutcomeSchema, TaskPolicySchema, lookbackPeriodsOf, stopFor,
 } from "../src/index";
 import type { GardenerEventName } from "../src/index";
 
 const answered = {
-  config: GardenerConfigSchema, task: TaskPolicySchema, plan: GardenerPlanSchema, row: CollectionPruneRowSchema,
+  config: GardenerConfigSchema, plan: GardenerPlanSchema, row: CollectionPruneRowSchema,
   checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema,
 } as const;
 type Family = keyof typeof answered;
@@ -24,7 +25,19 @@ function answer(family: Family, cases: unknown[]) {
   });
 }
 
+// A task also answers how many earlier periods its pass looks back over, the number Pydantic derives as
+// `lookback_periods`; it is left out of the kept value, so the Python model's own dump is what is compared.
+function answerTasks(cases: unknown[]) {
+  return cases.map(value => {
+    const parsed = TaskPolicySchema.safeParse(value);
+    return parsed.success
+      ? { accepted: true, value: parsed.data, lookback_periods: lookbackPeriodsOf(parsed.data) }
+      : { accepted: false };
+  });
+}
+
 const stdin = await Bun.stdin.json() as Partial<Record<Family, unknown[]>> & {
+  task?: unknown[];
   event?: { name: GardenerEventName; data: Record<string, unknown> }[];
 };
 const eventNames = Object.keys(GARDENER_EVENT_TYPES) as GardenerEventName[];
@@ -48,12 +61,16 @@ process.stdout.write(`${JSON.stringify({
   },
   results: {
     ...Object.fromEntries((Object.keys(answered) as Family[]).map(family => [family, answer(family, stdin[family] ?? [])])),
+    task: answerTasks(stdin.task ?? []),
     event: answerEvents(stdin.event ?? []),
   },
   versions: {
     row: COLLECTION_PRUNE_ROW_VERSION, checkpoint: CORPUS_SQUASH_CHECKPOINT_VERSION, receipt: PUBLICATION_RECEIPT_VERSION,
   },
-  constants: { DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, JANUARY_DAYS, DEFAULT_MARK_LOOKBACK_DAYS },
+  constants: {
+    DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, JANUARY_DAYS, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_DAY_LOOKBACK_PERIODS,
+    DEFAULT_MONTH_LOOKBACK_PERIODS,
+  },
   vocabularies: {
     GardenerFault: GardenerFaultSchema.options, RecoveryNote: RecoveryNoteSchema.options, StopReason: StopReasonSchema.options,
     ShardLanding: ShardLandingSchema.options, ShardStop: ShardStopSchema.options, TaskOutcome: TaskOutcomeSchema.options,

@@ -1,4 +1,4 @@
-/** What do the TypeScript planner's four step-output lines and one-line payload say for each case the Python parity test hands it? */
+/** What do the TypeScript planner's four step-output lines and one-line payload say for each case the Python parity test hands it, and which file does a refused config name? */
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { chooseDispatchedTasks } from "../src/choose-dispatched-tasks";
@@ -34,11 +34,12 @@ for (const { name, config_root, event_name, event_path } of cases) {
     chooseDispatchedTasks(dispatch);
     const { plan, history_allowed } = planGardenerShards(await readGardenerDeclarations(config_root), dispatch);
     results.push({
-      name, refusal: null, outputs: formatGardenerPlanOutputs(plan, history_allowed), payload: formatGardenerPlanPayload(plan),
+      name, refusal: null, file: null, outputs: formatGardenerPlanOutputs(plan, history_allowed), payload: formatGardenerPlanPayload(plan),
     });
   } catch (error) {
-    if (error instanceof GardenerDispatchRefusal) results.push({ name, refusal: "dispatch", outputs: [], payload: "" });
-    else if (error instanceof GardenerDeclarationRefusal) results.push({ name, refusal: "declaration", outputs: [], payload: "" });
+    // A refused config names the committed file it broke, which the Python planner's refusal text starts with.
+    if (error instanceof GardenerDispatchRefusal) results.push({ name, refusal: "dispatch", file: null, outputs: [], payload: "" });
+    else if (error instanceof GardenerDeclarationRefusal) results.push({ name, refusal: "declaration", file: error.file, outputs: [], payload: "" });
     else throw error;
   }
 }

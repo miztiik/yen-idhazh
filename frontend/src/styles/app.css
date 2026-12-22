@@ -193,6 +193,11 @@ body {
 	--frame-content-width: var(--frame-console);
 }
 
+.frame > .frame-content:has(> [data-surface='operator']) {
+	max-width: none;
+	padding-inline: 0;
+}
+
 /* Operator tokens are generated on the root, so chrome and drawings agree. */
 [data-surface='operator'] :is(button, select, input[type='date'], input[type='text'], input[type='number']) {
 	font-family: var(--font-reading);

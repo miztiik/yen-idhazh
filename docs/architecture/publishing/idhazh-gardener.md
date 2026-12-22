@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -36,7 +36,7 @@ cannot change which tasks a wake plans.
 
 | Step | Job | Who | What it does |
 | --- | --- | --- | --- |
-| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript; no job calls it yet |
+| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript and serves it as a route of the Gardener's own service; no job calls it yet |
 | 2 | `run-tasks`, one job a shard | `backend/utilities/gardener_publish.py --shard N` | Loads the named declarations and selects fixed UTC periods and compact indexes. Planner paths are listed locally; other families are listed from the commit. It then finds the modules and runs the pre-flight |
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
@@ -134,7 +134,26 @@ on - when a period is old enough, which folders a task owns, what a task is
 handed, what an error means, the event lines, the file listing with its sparse
 fetch and download budget, the dated-tree walks, the period inputs and the
 one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
-nothing calls them yet.
+nothing calls them yet. The one-at-a-time deletion differs from Python on
+purpose in one place: it stops the pass (`failed`, fault `raised`, no resume
+point) on a member whose id, day or size it cannot trust, where Python selected
+the member or passed over it - an age window has no lower end, so an empty day,
+or one that sorts below every line, was taken - and no comparison of what the
+two take may include such a member.
+
+The planner is served as the `plan-gardener-shards` route of a job-local HTTP
+service ([Gardener API](../../reference/gardener-api.md)). The owner
+`run-gardener-plan.ts` reads the runner's event once, starts one child with the
+`plan` role, sends it the dispatch and prints the four step-output lines to its
+stdout, which is what the workflow appends to its step outputs. The route
+exists, and no job runs the owner yet. The parity test also runs the owner over a
+real child and holds its stdout to the Python bytes, and its refusals to the same
+kind: a dispatch the planner refuses is `INPUT`, and a declaration it refuses is
+`CONFIG_REFUSED` with the file the Python refusal names. Over HTTP a refusal of a
+config carries that file and one closed rule beside its code, and the owner's last
+line is `CONFIG_REFUSED <file> <rule>`, so the job's log says which committed file
+broke and which rule it broke without quoting a word of the file
+([Gardener API](../../reference/gardener-api.md#what-a-refused-config-names)).
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks

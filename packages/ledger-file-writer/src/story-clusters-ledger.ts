@@ -399,11 +399,12 @@ function parseStoryClustersCellRow(
   return row;
 }
 
-export function settleAllStoryClusterRevisions(
-  files: readonly (readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[],
-): StoredVerifiedLedgerRow<StoryClustersRow>[] {
+/** Every accepted `(date, observation_revision)` once, sorted; two different observations at one revision are refused. */
+export function settleAllStoryClusterRevisions<
+  Held extends { readonly row: Pick<StoryClustersRow, "date" | "observation_revision"> },
+>(files: readonly (readonly Held[])[]): Held[] {
   const revisions = new Map<string, string>();
-  const kept = new Map<string, StoredVerifiedLedgerRow<StoryClustersRow>>();
+  const kept = new Map<string, Held>();
   for (const rows of files) {
     for (const held of rows) {
       const { row } = held;
