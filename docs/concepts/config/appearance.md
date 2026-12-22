@@ -366,9 +366,10 @@ column types and info tints therefore do not change with the plot palette.
 `console_style.colors.{light,dark}.chart_measure` independently sets the clear
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
-`memory_plot_limit_gib` in `config/console/machine.json` sets the shared
-memory guide, and `memory_bar_gap_share` sets the gap between dates. The
-guide clips the drawing, never the underlying memory reading.
+`memory_room_guide_gib` in `config/console/machine.json` sets a display guide
+relative to each recorded capacity, not a limit. `memory_tightest_shards`
+caps the selectable shard details and `serving_processor_limit` caps the
+processor/cache pairs in the serving comparison.
 
 The CSS producer uses D3 colour/interpolation and build-time Culori contrast
 comparison to select readable shades of the stock colours for the existing

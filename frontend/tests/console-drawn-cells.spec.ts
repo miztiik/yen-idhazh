@@ -30,8 +30,8 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'The fixed browser destination inventory and published band routes.' },
 	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
 		origin: 'The fixed browser destination inventory and published band routes.' },
-	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="#{group.id}"',
-		origin: 'Authored console panel group id, internal fragment only.' },
+	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href={group.href ?? `#${group.id}`}',
+		origin: 'Optional typed machineGroupHref from authored Hardware groups and the app base; otherwise an authored group fragment.' },
 	{ file: 'src/lib/components/DigestItem.svelte', attribute: 'href', value: 'href={day.href}',
 		origin: 'Public reader day permalink from FoundStories, made from index date and recomputed item identity.' },
 	{ file: 'src/lib/components/FilterBar.svelte', attribute: 'href', value: 'href={verticalHref(base, datePrefix, vertical.id)}',
@@ -64,10 +64,10 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Legacy Model measurementsReference, authored repo_url plus fixed documentation path.' },
 	{ file: 'src/lib/console/explorer/RunStatus.svelte', attribute: 'href', value: 'href={href}',
 		origin: 'Explorer answerLink, only the fixed #data-explorer-rows fragment or empty string.' },
-	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="#{group.id}"',
-		origin: 'Authored console panel group id, internal fragment only.' },
+	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href={group.href ?? `#${group.id}`}',
+		origin: 'Optional typed machineGroupHref from authored Hardware groups and the app base; otherwise an authored group fragment.' },
 	{ file: 'src/lib/components/RouteTabs.svelte', attribute: 'href', value: 'href={tab.href}',
-		origin: 'Closed Operations tab paths built by operationsTabHref(tab.id, base), never ledger cells.' },
+		origin: 'Closed Operations and Hardware tab paths built from typed tab IDs and the app base, never ledger cells.' },
 	{ file: 'src/routes/console/data-explorer/+page.svelte', attribute: 'href', value: 'href={`${data.docsBase}/blob/main/docs/how-to/query-a-ledger-from-the-console.md`}',
 		origin: 'Page docsBase is authored ui.repo_url; suffix is a fixed documentation path.' },
 	{ file: 'src/routes/console/data-explorer/+page.svelte', attribute: 'href', value: 'href={answerLink}',
@@ -352,4 +352,11 @@ test('reviewed fetch and link origins retain their closed construction', () => {
 	expect(readSource('src/routes/console/data-explorer/+page.ts')).toContain('docsBase:');
 	expect(readSource('src/lib/components/ChoiceTiles.svelte')).toContain('tileAttribute: `data-${string}`');
 	expect(readSource('src/routes/console/model/+page.server.ts')).toContain("uiConfig().repo_url.replace(/\\/+$/, '')");
+	const consoleLayout = readSource('src/routes/console/+layout.svelte');
+	expect(consoleLayout).toContain("routeConsole(active).panel_groups.filter((group) => group.title !== '')");
+	expect(consoleLayout).toContain("if (active !== 'machine') return groups;");
+	expect(consoleLayout).toContain('href: machineGroupHref(group.id, groups, base)');
+	for (const file of ['ConsoleNav.svelte', 'ConsoleRouteSheet.svelte']) {
+		expect(readSource(`src/lib/components/${file}`)).toContain('href?: MachineGroupHref');
+	}
 });
