@@ -19,10 +19,9 @@ import { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals"
 import { taskPerformanceAdmission } from "./admission/task-performance";
 import { visualDesignAttemptsAdmission } from "./admission/visual-design-attempts";
 import { declareDoorLedger } from "./declare-door-ledger";
-import { declarePlannerLedger } from "./declare-planner-ledger";
 import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
 import type { LedgerDeclarations } from "./ledger-declaration";
-import { PLANNER_CONTRACTS } from "./registration";
+import { PLANNER_LEDGER_DECLARATIONS } from "./planner-ledger-declarations";
 import { preferAnsweredFeedHealth } from "./settle/prefer-answered-feed-health";
 import { preferLatestHoldoutMark } from "./settle/prefer-latest-holdout-mark";
 import { preferMachineItemHealth } from "./settle/prefer-machine-item-health";
@@ -48,11 +47,7 @@ if (pair?.ledger !== "pair-verdicts" || threshold?.ledger !== "threshold-history
  */
 export const LEDGER_DECLARATIONS = {
   // The planner family settles by its own rule and lays a year out as one row group, so its bytes do not change.
-  "discovered-articles": declarePlannerLedger("discovered-articles", { contract: PLANNER_CONTRACTS["discovered-articles"] }),
-  "selected-articles": declarePlannerLedger("selected-articles", { contract: PLANNER_CONTRACTS["selected-articles"] }),
-  "rejected-articles": declarePlannerLedger("rejected-articles", { contract: PLANNER_CONTRACTS["rejected-articles"] }),
-  "feed-health-state": declarePlannerLedger("feed-health-state", { contract: PLANNER_CONTRACTS["feed-health-state"] }),
-  "plan-runs": declarePlannerLedger("plan-runs", { contract: PLANNER_CONTRACTS["plan-runs"] }),
+  ...PLANNER_LEDGER_DECLARATIONS,
 
   "visual-design-attempts": declareDoorLedger("visual-design-attempts", {
     key: ["date", "run_id", "item_id", "visual_id"], rule: firstWins, admission: visualDesignAttemptsAdmission,
