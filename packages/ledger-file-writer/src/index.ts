@@ -135,4 +135,4 @@ export { MAINTENANCE_FAILURE_CODES, MAINTENANCE_STAGES, PeriodMaintenanceFailure
 export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/period-maintenance-failure";
 export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
 export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
-export type { PackedFileFacts, UnionLayout } from "./ledger-declaration";
+export type { PackedFileFacts, UnionLayout, UnreadablePolicy } from "./ledger-declaration";

@@ -15,6 +15,8 @@ export function declareDoorLedger<Name extends DoorLedgerName, Row extends objec
     dateless?: true;
     /** Say so only for a ledger whose compact file mixes generations of row in one layout. */
     unionLayout?: UnionLayout<Row>;
+    /** Say so only for a ledger whose unreadable file must stay where it is; every other ledger sets one aside. */
+    unreadable?: "refuse";
   }>,
 ): DoorLedgerDeclaration<Row> & { readonly ledger: Name } {
   return {
@@ -25,6 +27,7 @@ export function declareDoorLedger<Name extends DoorLedgerName, Row extends objec
     dateless: input.dateless === true,
     admission: input.admission,
     settle: input.rule({ ledger, key: input.key }),
+    unreadable: input.unreadable ?? "set-aside",
     ...(input.unionLayout === undefined ? {} : { unionLayout: input.unionLayout }),
   };
 }
