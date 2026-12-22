@@ -51,7 +51,7 @@ function nameWriterKey(writer: WriterIdentity): string {
   return `${writer.pipeline_name}-${writer.task_name}`;
 }
 
-function nameExpectedFile(writer: WriterIdentity, date: string, ledger: ControlLedger): ExpectedControlFile {
+export function nameExpectedFile(writer: WriterIdentity, date: string, ledger: ControlLedger): ExpectedControlFile {
   return { writer, date, ledger, receipt: `machine-receipts/${date}/${nameWriterKey(writer)}-${writer.shard}-${ledger}.json` };
 }
 

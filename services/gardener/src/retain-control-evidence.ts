@@ -2,11 +2,11 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PUBLICATION_RECEIPT_VERSION, PublicationReceiptSchema } from "@idhazh/common-contracts";
-import { retainVerifiedLedgerFile, writeAtomically } from "@idhazh/ledger-file-writer";
+import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ExpectedControlFile } from "./name-control-evidence";
-import { verifyControlFile } from "./read-control-evidence";
 import type { ControlRegistry } from "./read-control-evidence";
+import { retainVerifiedMachineFile } from "./retain-machine-file";
 
 /**
  * Keep each completed file of the machine listener in the bundle, as the bytes it wrote, and give each its receipt.
@@ -24,28 +24,15 @@ export async function retainControlEvidence(input: {
   files: readonly PersistedLedgerFile[];
   hostUnitId: string | null;
 }): Promise<void> {
-  const { stateRoot, bundleRoot, registry } = input;
+  const { stateRoot, bundleRoot, registry, hostUnitId } = input;
   for (const receipt of input.files) {
     // Which expected file a completed file is, by its ledger; everything else about it is checked against that file.
     const file = [input.opening, input.task].find(candidate => receipt.path.startsWith(`raw/${candidate.ledger}/`));
     if (file === undefined) throw new Error("A machine file belongs to no control ledger");
-    const path = `state/${receipt.path}`;
-    const retained = await retainVerifiedLedgerFile({
-      stateRoot, outputRoot: join(bundleRoot, "state"), receipt,
-      verify: async () => {
-        // A task reading must link to the opening this run kept, or to none; an opening has no link to check.
-        const link = file.ledger === "task-performance" ? { hostUnit: input.hostUnitId } : {};
-        const { envelope } = await verifyControlFile({ root: bundleRoot, path, file, registry, ...link });
-        // The listener's receipt must describe the file it verified, field for field.
-        if (receipt.file_id !== envelope.file_id || receipt.unit_id !== envelope.unit_id
-          || receipt.content_sha256 !== envelope.content_sha256 || receipt.row_count !== 1 || receipt.covers !== file.date) {
-          throw new Error("A machine receipt does not describe the file it names");
-        }
-      },
-    });
+    const retained = await retainVerifiedMachineFile({ stateRoot, root: bundleRoot, registry, file, receipt, hostUnitId });
     await mkdir(dirname(join(bundleRoot, file.receipt)), { recursive: true });
     await writeAtomically(join(bundleRoot, file.receipt), Buffer.from(JSON.stringify(PublicationReceiptSchema.parse({
-      version: PUBLICATION_RECEIPT_VERSION, identity: file.writer, writes: { [path]: retained.file_sha256 },
+      version: PUBLICATION_RECEIPT_VERSION, identity: file.writer, writes: { [retained.path]: retained.sha256 },
     }))));
   }
 }

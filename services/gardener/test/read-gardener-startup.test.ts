@@ -98,6 +98,8 @@ describe("the startup of a shard", () => {
     ["a run id that is only the numeric run", { run_id: "17" }, "run_id"],
     ["a run id that is not a day then a number", { run_id: "yesterday-17" }, "run_id"],
     ["no run id", { run_id: undefined }, "run_id"],
+    ["no word on whether it is measured", { measure: undefined }, "measure"],
+    ["a measure that is not true or false", { measure: "true" }, "measure"],
     ["the plan's control key, which a shard does not take", { control: null }, "control"],
     ["a shard number, which the command carries and not the startup", { shard: 0 }, "shard"],
   ])("refuses %s", (_name, changes, field) => {
@@ -108,8 +110,8 @@ describe("the startup of a shard", () => {
     expect(named).toContain(field);
   });
 
-  test("shares every control with the plan's startup but its two role keys", () => {
-    const { run_id: _run, role: _shardRole, writesAllowed: _shardWrites, ...shared } = validShard;
+  test("shares every control with the plan's startup but its two role keys, and says whether it is measured", () => {
+    const { run_id: _run, role: _shardRole, writesAllowed: _shardWrites, measure: _measure, ...shared } = validShard;
     const { control: _control, role: _planRole, writesAllowed: _planWrites, ...planShared } = valid;
 
     expect(Object.keys(shared).sort()).toEqual(Object.keys(planShared).sort());

@@ -6,12 +6,14 @@ import type { ShardLanding } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { landCompletedMainBatch } from "@idhazh/data-delivery";
 import { checkShardOperations } from "./check-shard-operations";
+import { containsPath } from "./decide-owned-folders";
 import { decideShardClaims } from "./decide-shard-claims";
 import type { ShardTask } from "./decide-shard-claims";
 import { GardenerLandingError } from "./declare-gardener-landing";
 import type { GardenerLanding } from "./declare-gardener-landing";
 import { refuseLanding } from "./declare-landing-checks";
 import type { LandingCheck } from "./declare-landing-checks";
+import { nameRawScope } from "./name-control-evidence";
 import type { LandingAuthority } from "./read-landing-authority";
 import { readOperationBaselines } from "./read-operation-baselines";
 import type { OperationBaseline } from "./read-operation-baselines";
@@ -36,13 +38,16 @@ export type LandShardCommitInput = Readonly<{
   today: string;
   tasks: readonly ShardTask[];
   catalog: LedgerCatalog;
-  // The shard's one record, which no task owns. It is one of `written`, and the only write that is immutable.
+  // The shard's one record, which no task owns. It is one of `written`, and the only one of them that is immutable.
   record: string;
   written: readonly string[];
   deleted: readonly string[];
   // The files the commit listing held when the tasks decided. A file a task deleted has to be one of them.
   listed: ReadonlySet<string>;
   authority: LandingAuthority;
+  // The shard's machine files, which no task owns: each is added with its bytes in the raw folder of its ledger for
+  // `day`, and a path outside those two folders, or one the shard also writes or deletes, refuses the commit.
+  evidence?: Readonly<{ day: string; paths: readonly string[] }>;
 }>;
 
 /** Either a check refused the commit before it was pushed, or the delivery ended and said how. */
@@ -75,10 +80,11 @@ async function hashFile(path: string): Promise<string> {
 /**
  * Land exactly what the shard wrote and deleted as one commit on main. Checks that name a path run before git does: the
  * checkout has to be at `revision`, and each path is held to the folders the tasks' declarations permit, to the commit
- * listing and to the disk. Each path's baseline is then read once from `revision`, and `landCompletedMainBatch` does the
- * fetch, the stale check, the private-index commit, the push and the retry. The record is added with its bytes and may
- * not meet other bytes at its path; every other write replaces what `revision` held. A refusal here or there is a
- * value; a defect, such as a thrown error, is not caught.
+ * listing and to the disk, and each evidence file to the two raw folders it may be added to. Each path's baseline is then
+ * read once from `revision`, and `landCompletedMainBatch` does the fetch, the stale check, the private-index commit, the
+ * push and the retry. The record and the evidence are added with their bytes and may not meet other bytes at their
+ * paths; every other write replaces what `revision` held. A refusal here or there is a value; a defect, such as a thrown
+ * error, is not caught.
  */
 export async function landShardCommit(input: LandShardCommitInput): Promise<ShardLanded> {
   const { root, revision, record, authority } = input;
@@ -98,9 +104,16 @@ export async function landShardCommit(input: LandShardCommitInput): Promise<Shar
   const checked = await checkShardOperations({ root, operations: { writes, deletions }, listed: input.listed, claims });
   if (checked !== null) return refused(checked);
 
-  const baselines = await readOperationBaselines(run, revision, [...writes, ...deletions]);
+  const evidence = [...new Set(input.evidence?.paths ?? [])].sort();
+  const day = input.evidence?.day;
+  const scopes = day === undefined ? [] : [nameRawScope("host-fingerprint", day), nameRawScope("task-performance", day)];
+  const operations = new Set([...writes, ...deletions]);
+  const stray = evidence.find(path => operations.has(path) || !scopes.some(scope => containsPath(path, scope)));
+  if (stray !== undefined) return refused(refuseLanding("landing-integrity", stray));
+
+  const baselines = await readOperationBaselines(run, revision, [...writes, ...deletions, ...evidence]);
   const baselineOf = (path: string): OperationBaseline | null => baselines.get(path) ?? null;
-  const notPlain = [...writes, ...deletions].find(path => {
+  const notPlain = [...writes, ...deletions, ...evidence].find(path => {
     const baseline = baselineOf(path);
     return baseline !== null && baseline.mode !== PLAIN_FILE_MODE;
   });
@@ -109,13 +122,15 @@ export async function landShardCommit(input: LandShardCommitInput): Promise<Shar
   if (unheld !== undefined) return refused(refuseLanding("deletion-unlisted", unheld));
 
   // One file at a time: a shard can write many files, and none of them has to be held in memory whole.
+  const added = new Set([record, ...evidence]);
   const filed: { path: string; sha256: string; immutable: boolean; baseline: OperationBaseline | null }[] = [];
-  for (const path of writes) {
-    filed.push({ path, sha256: await hashFile(join(root, ...path.split("/"))), immutable: path === record, baseline: baselineOf(path) });
+  for (const path of [...writes, ...evidence]) {
+    filed.push({ path, sha256: await hashFile(join(root, ...path.split("/"))), immutable: added.has(path), baseline: baselineOf(path) });
   }
   const result = await runWithoutLazyFetch(() => landCompletedMainBatch({
     authority: {
-      write_permissions: [...claims.write],
+      // Only a scope that holds a file is claimed, so a shard with no evidence claims exactly what its tasks declare.
+      write_permissions: [...new Set([...claims.write, ...scopes.filter(scope => evidence.some(path => containsPath(path, scope)))])],
       delete_permissions: [...claims.delete],
       committer: authority.committer,
       retry: authority.retry,

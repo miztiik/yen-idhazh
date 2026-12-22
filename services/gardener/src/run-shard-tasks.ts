@@ -58,7 +58,12 @@ export type RunShardTasksInput = Readonly<{
   // How long the shard may run. `config` holds it to the declarations' `max_shard_minutes`, as a scheduled wake is;
   // `none` is a person's own command, whose tasks see no time limit. Left out, it is `config`.
   timeBudget?: "config" | "none";
+  // How each task is timed while it runs. Left out, the tasks run untimed.
+  timeTask?: TimeTask;
 }>;
+
+/** Time one task: run it through `run`, which runs it once, and hand back exactly what it came to, however timing goes. */
+export type TimeTask = (name: string, run: () => Promise<RanTask>) => Promise<RanTask>;
 
 type DoneTask = Readonly<{ held: BoundTask; context: TaskContext; ran: RanTask }>;
 
@@ -136,7 +141,8 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
       task: name, policy, shard: identity.shard, run_id: identity.run_id, attempt: identity.attempt, today: identity.today,
       operatorRange: periodRange, absent: folders.absent,
     }));
-    const ran = await runOneTask(held, context, emit, clock);
+    const run = () => runOneTask(held, context, emit, clock);
+    const ran = await (input.timeTask === undefined ? run() : input.timeTask(name, run));
     const said = createTaskFinishedData(ran.pass, {
       task: name, durationMs: ran.durationMs, failure: ran.failure, collection: policy.kind === "collection" ? policy.collection : null,
     });

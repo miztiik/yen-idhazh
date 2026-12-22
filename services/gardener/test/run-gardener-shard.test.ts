@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 import { createServerEvidenceSchema, serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
 import { readGardenerEventLine } from "../src/read-gardener-event";
+import { UNPREPARED_WARNING } from "../src/read-gardener-control-run";
 import { buildDeclaration, writeCommittedFile } from "./build-gardener-config";
 import type { Declaration } from "./build-gardener-config";
-import { writeServiceConfig } from "./build-gardener-service";
+import { writeMachineConfig, writeServiceConfig } from "./build-gardener-service";
 import { LANDING_TIMEOUT_MS } from "./build-landing-fixture";
 import type { LandingShard } from "./build-landing-fixture";
 import { ShardWorld } from "./build-shard-world";
@@ -96,6 +97,7 @@ const evidenceOf = async (owned: Owned) => createServerEvidenceSchema(z.never())
 describe("a shard of the shipped traces task that lands", () => {
   const held = worldOf(GARDEN);
 
+  // No case names IDHAZH_MACHINE_APIS_READY unless it prepares a runner, so each shard's first line says it was not.
   test("deletes the old trace and files its record as one commit, folds each task's lines into a group, and exits 0", async () => {
     const world = held.get();
     const shard = world.shard();
@@ -105,7 +107,7 @@ describe("a shard of the shipped traces task that lands", () => {
     expect(owned.exitCode).toBe(0);
     expect(owned.stdout).toBe("");
     expect(marksOf(owned.lines)).toEqual([
-      "::group::traces (retention)", "gardener_task_planned", "gardener_window_chosen", "gardener_task_finished", "::endgroup::", "gardener_shard_published",
+      UNPREPARED_WARNING, "::group::traces (retention)", "gardener_task_planned", "gardener_window_chosen", "gardener_task_finished", "::endgroup::", "gardener_shard_published",
     ]);
     const [published] = (await eventsOf(owned.lines)).flatMap(event => event.type === "gardener_shard_published" ? [event.data] : []);
     expect(published).toMatchObject({
@@ -120,6 +122,23 @@ describe("a shard of the shipped traces task that lands", () => {
     expect(owned.summary).toContain(`landed on main on try 1 of up to 2: \`${published?.record}\`.`);
     expect(owned.summary).toContain(`| \`traces\` | done | deleted 1 file, freed ${Buffer.byteLength(STATE[OLD] ?? "")} bytes |`);
     expect(await evidenceOf(owned)).toMatchObject({ group: "gardener", run_id: WORKFLOW_RUN, startup: "ready", shutdown: "stopped", exit_code: 0, error_code: null });
+  }, OWNER_TIMEOUT_MS);
+
+  test("on a prepared runner, the one commit also holds the opening fingerprint and the task's reading of the wake's day", async () => {
+    const world = held.get();
+    const shard = world.shard();
+    await writeMachineConfig(shard.checkout);
+
+    const owned = await runOwner(world, shard, { env: { IDHAZH_MACHINE_APIS_READY: "true" } });
+
+    expect(owned.exitCode).toBe(0);
+    expect(marksOf(owned.lines)).toEqual([
+      "::group::traces (retention)", "gardener_task_planned", "gardener_window_chosen", "gardener_task_finished", "::endgroup::", "gardener_shard_published",
+    ]);
+    const committed = world.world.git(shard.origin, "show", "--name-only", "--format=", "main").trim().split("\n");
+    expect(committed).toHaveLength(4);
+    expect(committed.filter(path => path.startsWith("state/raw/host-fingerprint/2026/09/27/"))).toHaveLength(1);
+    expect(committed.filter(path => path.startsWith("state/raw/task-performance/2026/09/27/"))).toHaveLength(1);
   }, OWNER_TIMEOUT_MS);
 });
 
@@ -199,7 +218,7 @@ describe("a config the shard cannot read", () => {
 
     expect(owned.exitCode).toBe(2);
     expect(lastLine(owned)).toBe("CONFIG_REFUSED config/push-retry.json not-json");
-    expect(marksOf(owned.lines)).toEqual([]);
+    expect(marksOf(owned.lines)).toEqual([UNPREPARED_WARNING]);
     expect(owned.summary).toBeNull();
     expect(world.world.onOrigin(shard, OLD)).toBe('{"old":"trace"}\n');
     expect(await Bun.file(join(shard.checkout, ...OLD.split("/"))).exists()).toBe(true);
@@ -214,7 +233,7 @@ describe("a config the shard cannot read", () => {
 
     expect(owned.exitCode).toBe(2);
     expect(lastLine(owned)).toBe("CONFIG_REFUSED config/gardener/config/idhazh_gardener.json shard-budget-past-owner-timeout");
-    expect(marksOf(owned.lines)).toEqual([]);
+    expect(marksOf(owned.lines)).toEqual([UNPREPARED_WARNING]);
     expect(owned.summary).toBeNull();
     expect(world.world.onOrigin(shard, OLD)).toBe('{"old":"trace"}\n');
     expect(await Bun.file(join(shard.checkout, ...OLD.split("/"))).exists()).toBe(true);
@@ -231,7 +250,7 @@ describe("a config the shard cannot read", () => {
     for (const owned of [beyond, forced]) {
       expect(owned.exitCode).toBe(2);
       expect(lastLine(owned)).toBe("INPUT");
-      expect(marksOf(owned.lines)).toEqual([]);
+      expect(marksOf(owned.lines)).toEqual([UNPREPARED_WARNING]);
       expect(owned.summary).toBeNull();
     }
     expect(world.world.onOrigin(shard, OLD)).toBe('{"old":"trace"}\n');
@@ -282,7 +301,7 @@ describe("a shard whose task fails", () => {
 
     expect(owned.exitCode).toBe(1);
     expect(marksOf(owned.lines)).toEqual([
-      "::group::traces (retention)", "gardener_task_planned", "gardener_window_chosen", "gardener_task_finished", "::endgroup::",
+      UNPREPARED_WARNING, "::group::traces (retention)", "gardener_task_planned", "gardener_window_chosen", "gardener_task_finished", "::endgroup::",
       expect.stringMatching(/^::error title=traces::raised \(TaskInputError at src\/read-member-id\.ts:\d+\): a code defect stopped it, and the log names the error$/),
       "gardener_shard_published",
     ]);

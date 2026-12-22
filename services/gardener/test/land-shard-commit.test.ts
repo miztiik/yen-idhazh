@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { projectLanding } from "../src/land-shard-commit";
 import {
-  AGED, IDENTITY, KEPT, LANDING_TIMEOUT_MS, LandingWorld, MESSAGE, MOVE_MAIN_ONCE_THEN_REFUSE, MOVE_MAIN_THEN_REFUSE, RECORD,
+  AGED, IDENTITY, KEPT, LANDING_TIMEOUT_MS, LandingWorld, MESSAGE, MOVE_MAIN_ONCE_THEN_REFUSE, MOVE_MAIN_THEN_REFUSE, RECORD, TODAY,
 } from "./build-landing-fixture";
 import { shellPath } from "./build-history-repository";
 import { removeCheckouts } from "./make-checkout";
@@ -139,6 +139,18 @@ describe("a shard that does not come to rest on main", () => {
       check: { id: "landing-integrity", task: null, path: RECORD },
     });
     expect(world.onOrigin(shard, RECORD)).toBe(RECORD_TEXT);
+  }, LANDING_TIMEOUT_MS);
+
+  test("is refused for a machine file main already holds with other bytes, and that file stays", async () => {
+    const shard = world.shard();
+    const reading = "state/raw/task-performance/2026/09/27/reading.parquet";
+    world.advance(shard, { write: { [reading]: "another run's reading\n" } }, "a reading landed first");
+    await world.plant(shard, { [RECORD]: RECORD_TEXT, [reading]: "this run's reading\n" });
+
+    const landed = await world.land(shard, { written: [RECORD], evidence: { day: TODAY, paths: [reading] } });
+
+    expect(projectLanding(landed)).toMatchObject({ landing: null, stopped_because: "check-refused", check: { id: "landing-integrity", path: reading } });
+    expect([world.onOrigin(shard, reading), world.onOrigin(shard, RECORD)]).toEqual(["another run's reading\n", null]);
   }, LANDING_TIMEOUT_MS);
 
   test("is refused for a write git would not stage because a .gitignore pattern matches it, and lands not even its record", async () => {

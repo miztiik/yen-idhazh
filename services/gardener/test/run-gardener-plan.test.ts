@@ -128,7 +128,7 @@ describe("the measured plan", () => {
 
     expect(owner.stdout).toBe(await expectedOutputs(SCHEDULED));
     expect(owner.exitCode).toBe(0);
-    expect(owner.stderr).toContain("GARDENER_CONTROL_FINGERPRINT_FAILED");
+    expect(owner.stderr).toContain("GARDENER_FINGERPRINT_FAILED");
     // The recorder's own line carries a reason in free text. The owner may only log that such a line was not valid.
     expect(owner.stderr).not.toContain("machine_telemetry_host_fingerprint_failed");
     expect(owner.stderr).not.toContain("Fingerprint HTTP");

@@ -6,7 +6,7 @@ import { TaskPolicySchema } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { ShardTask } from "../src/decide-shard-claims";
 import { landShardCommit, SHARD_LANDING_TASK_KEY } from "../src/land-shard-commit";
-import type { ShardLanded } from "../src/land-shard-commit";
+import type { LandShardCommitInput, ShardLanded } from "../src/land-shard-commit";
 import { readLandingAuthority } from "../src/read-landing-authority";
 import { buildOrigin, fullClone, git, makeSandbox, partialClone } from "./build-git-sandbox";
 import type { GitSandbox } from "./build-git-sandbox";
@@ -83,7 +83,9 @@ function holdProcessGitToSandbox(sandbox: GitSandbox): () => void {
 /** A shard's two repositories: the bare origin it lands on and the checkout it ran in. */
 export type LandingShard = Readonly<{ origin: string; checkout: string }>;
 
-export type ShardWork = Readonly<{ written: readonly string[]; deleted?: readonly string[]; record?: string }>;
+export type ShardWork = Readonly<{
+  written: readonly string[]; deleted?: readonly string[]; record?: string; evidence?: LandShardCommitInput["evidence"];
+}>;
 
 export type LandingOptions = Readonly<{
   // The most pushes the landing may make.
@@ -204,6 +206,7 @@ export class LandingWorld {
       return await landShardCommit({
         root: shard.checkout, revision: options.revision ?? this.revisionOf(shard), today: TODAY, tasks: options.tasks ?? [OLD_TASK], catalog: CATALOG,
         record: work.record ?? RECORD, written: work.written, deleted, listed: options.listed ?? new Set(deleted), authority,
+        ...(work.evidence === undefined ? {} : { evidence: work.evidence }),
       });
     } finally {
       if (options.trace !== undefined) {

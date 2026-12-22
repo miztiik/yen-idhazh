@@ -15,6 +15,8 @@ import type { RunGardenerShardResult } from "./declare-run-gardener-shard";
 import type { ShardClock, ShardRun } from "./declare-shard-run";
 import { TaskInputError } from "./declare-task-errors";
 import { landShardCommit, projectLanding } from "./land-shard-commit";
+import { measureShardTasks } from "./measure-shard-tasks";
+import type { PlacedEvidence } from "./place-shard-evidence";
 import type { ShardListing } from "./read-shard-listing";
 import { readShardListing } from "./read-shard-listing";
 import { BYTES_PER_MEGABYTE } from "./read-download-budget";
@@ -26,6 +28,7 @@ import type { LandingAuthority } from "./read-landing-authority";
 import { createGitRunner } from "./run-git";
 import type { GitResult } from "./run-git";
 import { runShardTasks } from "./run-shard-tasks";
+import type { TimeTask } from "./run-shard-tasks";
 import type { TreeReader } from "./size-listed-files";
 
 /** What the process that runs a shard hands it besides the shard's own plan: its environment and, for a test, the doubles of its edges. */
@@ -91,18 +94,23 @@ export async function runPlannedShard(shard: PlannedShard): Promise<RunGardenerS
   }
 
   const tables = (shard.process.tables ?? createShardTaskTable)({ catalog, env, githubTimeoutMs, signal });
+  const runTasks = (timeTask?: TimeTask): Promise<ShardRun> => runShardTasks({
+    names, repoRoot: root, declarations,
+    identity: { run_id: startup.run_id, attempt: startup.run.attempt, shard: facts.shard, revision: startup.revision, today: startup.today },
+    events: { context: createChildContext(startup.run.context), ...(shard.process.writeEvent === undefined ? {} : { write: shard.process.writeEvent }) },
+    committed: listed.committed, periodRange: null, tables, listing: listed.listing,
+    // A scheduled wake's shard runs under the config's `max_shard_minutes`: its tasks are told how much is left. Only a
+    // person's own command runs with no budget.
+    timeBudget: "config",
+    ...(shard.process.clock === undefined ? {} : { clock: shard.process.clock }),
+    ...(timeTask === undefined ? {} : { timeTask }),
+  });
   let ran: ShardRun;
+  // Set when the shard is measured: it puts the evidence into the checkout, for the commit to hold.
+  let placeEvidence: () => Promise<PlacedEvidence | undefined> = async () => undefined;
   try {
-    ran = await runShardTasks({
-      names, repoRoot: root, declarations,
-      identity: { run_id: startup.run_id, attempt: startup.run.attempt, shard: facts.shard, revision: startup.revision, today: startup.today },
-      events: { context: createChildContext(startup.run.context), ...(shard.process.writeEvent === undefined ? {} : { write: shard.process.writeEvent }) },
-      committed: listed.committed, periodRange: null, tables, listing: listed.listing,
-      // A scheduled wake's shard runs under the config's `max_shard_minutes`: its tasks are told how much is left. Only a
-      // person's own command runs with no budget.
-      timeBudget: "config",
-      ...(shard.process.clock === undefined ? {} : { clock: shard.process.clock }),
-    });
+    if (startup.measure) ({ ran, placeEvidence } = await measureShardTasks({ root, startup, shard: facts.shard, runTasks }));
+    else ran = await runTasks();
   } catch (error) {
     if (signal.aborted) return cancelled();
     // A config that broke between the plan and the first task is refused as the plan would have refused it; any other
@@ -116,12 +124,19 @@ export async function runPlannedShard(shard: PlannedShard): Promise<RunGardenerS
   try {
     const binding = bindShardTasks(names, declarations, tables, catalog);
     if ("refusal" in binding) throw new TaskInputError("the tasks a shard ran no longer bind");
-    const landed = await landShardCommit({
-      root, revision: startup.revision, today: startup.today,
-      tasks: binding.bound.map(held => ({ name: held.name, policy: held.policy, ownedLedgers: held.task.ownedLedgers })),
-      catalog, record: ran.record, written: [ran.record, ...ran.written, ...ran.appended], deleted: ran.deleted, listed: listed.listing.listed(), authority,
-    });
-    return createReplyAfterLanding(facts, work, projectLanding(landed));
+    const evidence = await placeEvidence();
+    try {
+      if (signal.aborted) return cancelled();
+      const landed = await landShardCommit({
+        root, revision: startup.revision, today: startup.today,
+        tasks: binding.bound.map(held => ({ name: held.name, policy: held.policy, ownedLedgers: held.task.ownedLedgers })),
+        catalog, record: ran.record, written: [ran.record, ...ran.written, ...ran.appended], deleted: ran.deleted, listed: listed.listing.listed(), authority,
+        ...(evidence === undefined ? {} : { evidence: { day: evidence.day, paths: evidence.paths } }),
+      });
+      return createReplyAfterLanding(facts, work, projectLanding(landed));
+    } finally {
+      await evidence?.remove();
+    }
   } catch (error) {
     return createReplyAfterThrow(facts, "crashed", error, work);
   }

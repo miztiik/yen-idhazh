@@ -2,14 +2,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { projectLanding } from "../src/land-shard-commit";
 import type { LandingShard } from "./build-landing-fixture";
-import { AGED, KEPT, LANDING_TIMEOUT_MS, LandingWorld, RECORD, SEEDED } from "./build-landing-fixture";
+import { AGED, KEPT, LANDING_TIMEOUT_MS, LandingWorld, OLD_TASK, RECORD, SEEDED, TODAY } from "./build-landing-fixture";
 import { makeCheckout, removeCheckouts } from "./make-checkout";
 
 const FOLDER_FILE = "state/old/newdir/x.txt";
 const NEVER_THERE = "state/old/never-there.txt";
+const READING = "state/raw/task-performance/2026/09/27/reading.parquet";
+const EARLIER_READING = "state/raw/task-performance/2026/09/26/reading.parquet";
+// A task that owns a raw folder, so a shard can write a file that is also handed in as a machine file.
+const RAW_OWNER = { ...OLD_TASK, policy: { ...OLD_TASK.policy, owns: ["state/old", "state/raw/task-performance"] } };
 
-// Nothing here is landed, so every case reads one checkout and one origin. The checkout holds a record, a folder nobody
-// committed and a commit of its own that gives a tracked file the executable mode; `first` is the commit before that one.
+// Nothing here is landed, so every case reads one checkout and one origin. The checkout holds a record, a reading, a folder
+// nobody committed and a commit of its own that gives a tracked file the executable mode; `first` is the commit before that one.
 let world: LandingWorld;
 let shard: LandingShard;
 let first: string;
@@ -18,7 +22,7 @@ beforeAll(async () => {
   world = await LandingWorld.create();
   shard = world.shard();
   first = world.revisionOf(shard);
-  await world.plant(shard, { [RECORD]: '{"task": "old"}\n', [FOLDER_FILE]: "x\n" });
+  await world.plant(shard, { [RECORD]: '{"task": "old"}\n', [FOLDER_FILE]: "x\n", [READING]: "r\n" });
   world.git(shard.checkout, "update-index", "--chmod=+x", KEPT);
   world.git(shard.checkout, "commit", "--quiet", "-m", "a file that is not a plain data file");
   tipBefore = world.tip(shard);
@@ -49,6 +53,8 @@ describe("a shard refused before anything is pushed", () => {
     ["that writes a file its tasks do not own, whatever a task handed back", { written: [RECORD, "README.md"] }, () => ({}), ["path-outside-claims", "README.md"]],
     ["that deletes a file its tasks do not own", { written: [RECORD], deleted: ["README.md"] }, () => ({}), ["path-outside-claims", "README.md"]],
     ["that writes a file the commit holds as something other than a plain data file", { written: [RECORD, KEPT] }, () => ({}), ["landing-integrity", KEPT]],
+    ["that carries a machine file outside the raw folders of its day", { written: [RECORD], evidence: { day: TODAY, paths: [EARLIER_READING] } }, () => ({}), ["landing-integrity", EARLIER_READING]],
+    ["that carries as a machine file one it also writes, which would replace what main holds", { written: [RECORD, READING], evidence: { day: TODAY, paths: [READING] } }, () => ({ tasks: [RAW_OWNER] }), ["landing-integrity", READING]],
   ];
 
   test.each(CASES)("%s", async (_label, work, options, [id, path]) => {

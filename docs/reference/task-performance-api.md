@@ -39,6 +39,12 @@ opening's unit or null: the call captures no fingerprint and returns the status
 in `stateRoot`, where the recorder verifies it. It is for a job that times two
 operations on one runner, so that one opening serves both readings.
 
+A caller that times several tasks of one process uses `withMachineSession` from
+`@idhazh/host-probes/machine-session`, the steps `runMachineTelemetry` is built
+from: one listener, `captureOpening` once and `timeTask` for each task, each
+reading linked to the opening or to none. The
+[Gardener's shard route](gardener-api.md#measure-a-shard) is such a caller.
+
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,
 failure, or cancellation.

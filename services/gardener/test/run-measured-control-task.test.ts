@@ -133,7 +133,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     expect(await exists(join(root, startup.directory, MACHINE_STATE_FOLDER))).toBe(false);
     expect(await exists(join(root, BUNDLE))).toBe(false);
   });
@@ -146,7 +146,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     expect(await exists(join(root, BUNDLE))).toBe(false);
   }, 120_000);
 
@@ -161,7 +161,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     // The opening was filed before the recording failed, so the bundle holds it and the verifier admits it, with no reading.
     const kept = await readPlanBundle(root, BUNDLE, CONTROL_ID);
     expect(kept.opening).toBeDefined();
@@ -178,7 +178,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_RETAIN_FAILED"]);
+    expect(codes).toEqual(["GARDENER_RETAIN_FAILED"]);
     expect(await exists(join(root, startup.directory, MACHINE_STATE_FOLDER))).toBe(true);
   }, 120_000);
 
@@ -189,7 +189,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_FINGERPRINT_FAILED"]);
+    expect(codes).toEqual(["GARDENER_FINGERPRINT_FAILED"]);
     // The recorder's own free-text line is still written to the child's stderr, where the owner reads it as invalid.
     expect(lines.some(line => line.includes("machine_telemetry_host_fingerprint_failed"))).toBe(true);
     const kept = await readPlanBundle(root, BUNDLE, CONTROL_ID);
@@ -203,7 +203,7 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_PROFILE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_PROFILE_FAILED"]);
     expect((await readPlanBundle(root, BUNDLE, CONTROL_ID)).task?.row).toMatchObject({
       outcome: "success", machine_memory_total_kib: null, worker_rss_peak_kib: null,
     });
@@ -238,7 +238,7 @@ describe("the history runner's two operations share one opening", () => {
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: startup.run.attempt, revision: REVISION }), "corpus-squash");
     expect(await exists(join(historyBundle(root), named.receipt))).toBe(false);
   }, 120_000);
