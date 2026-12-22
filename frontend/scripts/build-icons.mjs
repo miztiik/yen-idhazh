@@ -73,8 +73,8 @@ writeFileSync(OUT_TS, ts, 'utf8');
 
 const manifest = {
 	version: '2026-08-29',
-	source: 'Lucide and original project artwork',
-	licence: 'ISC for upstream icons; see PROVENANCE.md',
+	source: 'Lucide, Material Symbols and original project artwork',
+	licence: 'ISC (Lucide) and Apache-2.0 (Material Symbols); see PROVENANCE.md',
 	icons: entries.map((e) => e.id)
 };
 writeFileSync(OUT_MANIFEST, JSON.stringify(manifest, null, 2) + '\n', 'utf8');

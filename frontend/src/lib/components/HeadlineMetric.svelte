@@ -77,10 +77,16 @@
 </div>
 
 <style>
+	/* A panel reserves these rows while it loads, so they are shared. */
+	:global(:root) {
+		--headline-value-row: 2.15rem;
+		--headline-meta-row: 1.35rem;
+		--headline-row-gap: 0.2rem;
+	}
 	.headline-metric {
 		display: grid;
-		grid-template-rows: 2.15rem 1.35rem;
-		gap: 0.2rem;
+		grid-template-rows: var(--headline-value-row) var(--headline-meta-row);
+		gap: var(--headline-row-gap);
 		min-inline-size: 0;
 	}
 	.headline-primary {

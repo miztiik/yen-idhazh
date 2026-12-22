@@ -184,6 +184,8 @@ export interface ConsoleConfig {
 	 * one of them - the contract refuses a config where it is not. */
 	window_presets: number[];
 	today_anchor: 'right' | 'centre';
+	/** Whether console panels offer the DuckDB Query button; false leaves its code out of the build. */
+	show_panel_query: boolean;
 	/** Whole UTC days the record's day may trail the reader's before the
 	 * sentence under the strip stops saying how complete the record is and says
 	 * how many days are missing. It decides when the count is said, never what
@@ -534,6 +536,7 @@ const CONSOLE_DEFAULTS: ConsoleConfig = {
 	default_window_days: 14,
 	window_presets: [1, 7, 14, 30, 90],
 	today_anchor: 'right',
+	show_panel_query: true,
 	completeness_grace_days: 1,
 	min_window_days: 1,
 	max_window_days: 366,

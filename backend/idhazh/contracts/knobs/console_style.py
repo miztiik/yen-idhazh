@@ -304,6 +304,10 @@ class ConsoleLayout(Model):
     control_padding_inline_rem: Space = 0.75
     control_padding_block_rem: Space = 0.25
     control_gap_rem: Space = 0.5
+    panel_action_rem: float = Field(default=1.875, strict=True, ge=1.5, le=3, allow_inf_nan=False)
+    panel_action_phone_rem: float = Field(
+        default=2, strict=True, ge=1.5, le=3, allow_inf_nan=False
+    )
     panel_padding_rem: Space = 1
     panel_gap_rem: Space = 1
     group_gap_rem: Space = 1.5

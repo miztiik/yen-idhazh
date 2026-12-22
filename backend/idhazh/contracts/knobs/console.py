@@ -67,6 +67,14 @@ class ConsoleConfig(Model):
             "record holds places a window."
         ),
     )
+    show_panel_query: bool = Field(
+        default=True,
+        strict=True,
+        description=(
+            "Whether console panels offer the DuckDB Query button. False leaves the "
+            "query popover out of the built site, so nothing loads it."
+        ),
+    )
     completeness_grace_days: int = Field(
         default=1,
         ge=1,

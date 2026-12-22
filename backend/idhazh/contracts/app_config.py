@@ -131,6 +131,7 @@ class AppConfig(Contract):
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
                 "absent native Digest response byte bounds use the declared defaults; "
                 "absent summarizer_reasoning leaves thinking to the model preset; "
+                "absent console.show_panel_query shows the panel query button; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
                 "retired visual type/kind "
@@ -156,8 +157,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-22",
-            change="Add optional summarizer_reasoning, the digest's own thinking setting.",
-            why="The digest can override whether its model thinks; absent leaves it to the preset.",
+            change="Add optional summarizer_reasoning and console.show_panel_query.",
+            why="The digest may override thinking; the console's query button can be left out.",
         ),
         ChangelogEntry(
             version="2026-12-19",

@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-22
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -102,21 +102,19 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
 
 - **Horizontal underline tabs (`RouteTabs.svelte`):** Heavy multi-workflow
   routes such as Operations divide sibling views into an accessible
-  `role="tablist"` horizontal underline strip of full-path links with `15px`
-  desktop icons (`/console/operations/<tab>/`, backed by static client-entry
+  `role="tablist"` horizontal underline strip of full-path links with `14px`
+  icons (`/console/operations/<tab>/`, backed by static client-entry
   HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
   tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
-  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `13px` icons,
-  `12.5px` labels, `40px` tap height) so all four Operations tabs remain 100%
-  visible inside `390px` phones without sideways scrolling or clipping.
-- **Flush top alignment and inline mobile headers:** Empty `RouteStatus`
-  paragraphs collapse (`0px` height and margin) and `.panel-group:first-of-type`
-  removes its top margin at all viewport widths, keeping chrome above Panel 1
-  at ~56px on Pipelines mobile and ~105px on Operations mobile. `Panel.svelte`
-  uses a flexible header row so compact panel actions (such as Corpus's
-  `By run / By day` `StoneGroove`) sit inline beside the panel title at `390px`
-  while longer headers wrap cleanly.
+  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
+  `40px` tap height) so all four Operations tabs remain 100% visible inside
+  `390px` phones without sideways scrolling or clipping.
+- **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
+  height and margin) and `.panel-group:first-of-type` removes its top margin at
+  all viewport widths, keeping chrome above Panel 1 at ~56px on Pipelines mobile
+  and ~105px on Operations mobile. Where a panel's toggle, query and refresh
+  buttons sit is in [console design](../../concepts/console-design.md).
 - **Unified `Panel.svelte` and `HorizonBeam`:** One state-aware `Panel.svelte`
   owns ready, loading, quiet, missing, unreachable, and refused states,
   reserved dimensions, retry controls, coverage notes, metadata attributes, and

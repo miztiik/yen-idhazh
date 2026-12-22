@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-22
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -283,6 +283,7 @@ The shared console knobs are:
 - `console.machine_colour_floor_share`
 - `console.absent_hatch_degrees`
 - `console.fleet_dot_max_px`
+- `console.show_panel_query`: whether panels offer the DuckDB Query button; `false` leaves its code out of the built site. Default `true`.
 
 The default window is a viewport; it never deletes rows. The mounted Console
 starts with the configured preset, and an operator can widen it to include

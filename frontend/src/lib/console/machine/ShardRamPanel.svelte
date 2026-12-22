@@ -29,6 +29,7 @@
 	const detail = $derived(current?.tight.find((shard) => shard.id === shardId) ?? current?.tight[0]);
 	const processScale = $derived(detail ? Math.max(detail.capacity, ...detail.processes.map((proc) => proc.kib)) : 0);
 	const movement = $derived(slots.map(({ date }, index) => ({ day: date, value: envelopes[index].tight[0]?.available ?? null })));
+	const hasReadings = $derived(rows.length > 0 && movement.some((entry) => entry.value !== null));
 	const numeric = (value: number) => formatNumber(value, chart.number_format, { si: false });
 	const gib = (value: number) => `${numeric(value)} GiB`;
 	const readable = (kib: number) => kib >= KIB_PER_GIB ? gib(kib / KIB_PER_GIB) : `${numeric(kib / 1024)} MiB`;
@@ -54,9 +55,13 @@
 			onChange={(value) => { grain = value; selection.reset(); shardId = null; }} />
 		<HardwareSlotControl {selection} unit={grain} />
 	{/snippet}
-	{#if rows.length > 0 && movement.some((entry) => entry.value !== null)}
-		<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
-			formatValue={(value) => `${readable(value)} least RAM left`} />
+	{#snippet headline()}
+		{#if hasReadings}
+			<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
+				formatValue={(value) => `${readable(value)} least RAM left`} />
+		{/if}
+	{/snippet}
+	{#if hasReadings}
 		<HardwarePlot name="shard-memory" label="Highest measured RAM used and paired capacity"
 			{chart} {slots} {series} {selection} {rule} {events} overlaid valueFormat={gib}>
 			{#snippet marks(geometry)}
