@@ -109,9 +109,10 @@ still owns fetched files, index validation and the signed engine add-on.
 An unavailable reach names no invented day and starts no slice.
 Declaring readers changes registry ownership, not the persisted row's schema
 version. The public item and host shapes retain their existing stamps.
-Explicit Refresh starts a new opaque read session. The panel memo drops its
-answers on the next ask, even when the selected days have not changed; an older
-reply cannot discard or replace the new session's answer.
+Full Console refresh starts a new opaque read session. The panel memo drops
+its answers on the next ask, even when the selected days have not changed.
+[Panel Refresh](../../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
+keeps the selected bounds and does not reset every panel.
 
 When one route asks several panels for compatible slices of the same ledger
 (matching ledger name, effective UTC `[from, to]` bounds, and structured `where`
