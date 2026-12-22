@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -521,7 +521,7 @@ Table R - Gardener operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. |
+| R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. When the startup carries a control run id, the route also [times and keeps evidence of its own run](gardener-api.md#measure-the-plan). |
 | R2 | GET | `/api/2026-12-21/get-gardener-health` | The role, the native PID, and whether the child has taken its one command. |
 | R3 | GET | `/api/2026-12-21/get-gardener-schema` | OpenAPI of the routes that role serves, derived from the native Zod contracts, without a UI. |
 

@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/host-probes": "file:../host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/task-performance": "file:../task-performance",
     "zod": "^4.1.12"
   },
   "devDependencies": {

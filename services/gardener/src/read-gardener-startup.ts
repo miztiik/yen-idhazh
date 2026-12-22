@@ -1,5 +1,5 @@
 /** Which trusted controls start one owned Gardener, and what does its readiness say? */
-import { CommitShaSchema, DateStampSchema } from "@idhazh/common-contracts";
+import { CommitShaSchema, DateStampSchema, RunIdSchema } from "@idhazh/common-contracts";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
 import { GARDENER_LEASE_BYTES } from "./declare-gardener-protocol";
@@ -19,11 +19,15 @@ const EVERY_ROLE = {
 const PlanStartupSchema = z.strictObject({
   ...EVERY_ROLE,
   role: z.literal("plan"),
-  writesAllowed: z.literal(false).describe("The plan job writes nothing."),
+  writesAllowed: z.literal(false).describe("The plan job writes nothing to the repository or a remote; evidence of its own run stays in its private directory."),
+  control: z.strictObject({
+    run_id: RunIdSchema.describe("The control run id, `<UTC day>-<run id>`: the day it names dates the evidence, never the clock."),
+  }).nullable().describe("Measure the plan under this control run id, or null when the runner has no machine runtime to measure with."),
 });
 
 export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema]);
 export type GardenerStartup = z.infer<typeof GardenerStartupSchema>;
+export type PlanStartup = Extract<GardenerStartup, { role: "plan" }>;
 // What the owner assembles, before it adds the one-time nonce and lease.
 export type GardenerStartupDraft = GardenerStartup extends infer Member
   ? Member extends { nonce: string } ? Omit<Member, "nonce"> : never : never;

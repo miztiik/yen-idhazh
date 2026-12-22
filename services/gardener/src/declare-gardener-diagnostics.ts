@@ -2,11 +2,23 @@
 import { z } from "zod";
 import { GardenerRefusalCodeSchema } from "./declare-gardener-protocol";
 
+// What can go wrong while a control task is measured, in closed words. Measuring never changes the task's reply or
+// the run's exit status, so each is a warning the owner logs and no more.
+export const GARDENER_CONTROL_DIAGNOSTICS = [
+  // Measuring could not be completed: no evidence of this run was kept.
+  "GARDENER_CONTROL_MEASURE_FAILED",
+  // The opening fingerprint failed: the task reading links to no host capture.
+  "GARDENER_CONTROL_FINGERPRINT_FAILED",
+  // A verified file could not be kept in the bundle.
+  "GARDENER_CONTROL_RETAIN_FAILED",
+] as const;
+
 // The child's stderr is read line by line by its owner, which turns each accepted line into one lifecycle
 // event. A line carries a code and nothing else, so no text the child read can reach a log through it.
 export const GardenerDiagnosticSchema = z.strictObject({
   code: z.union([
     z.literal("GARDENER_BODY_CLEANUP_FAILED"),
+    z.enum(GARDENER_CONTROL_DIAGNOSTICS),
     z.templateLiteral(["GARDENER_REFUSED_", GardenerRefusalCodeSchema]),
   ]),
 });

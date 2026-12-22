@@ -42,8 +42,12 @@ export async function findFreePort(): Promise<number> {
  */
 export async function writeServiceConfig(root: string): Promise<{ port: number }> {
   const port = await findFreePort();
+  let machinePort = await findFreePort();
+  // The measured plan starts the machine listener too, so its address is moved to a free port of its own.
+  while (machinePort === port) machinePort = await findFreePort();
   const listeners = JSON.parse(await readFile(join(COMMITTED_CONFIG, "hono-server.json"), "utf8"));
   listeners.listeners.gardener.port = port;
+  listeners.listeners.machine.port = machinePort;
   listeners.supervision.readiness_timeout_ms = 120_000;
   await writeCommittedFile(join(root, "config"), "hono-server.json", JSON.stringify(listeners));
   await copyFile(join(COMMITTED_CONFIG, "gardener-service.json"), join(root, "config", "gardener-service.json"));
@@ -59,6 +63,37 @@ export async function copyCommittedGarden(root: string): Promise<void> {
   }
 }
 
+/**
+ * The machine listener's own committed files under `root/config`, as a measured plan needs them, with the network off
+ * (no metadata request, no placement probe) so a test reads only what the machine itself holds. `fingerprint: false`
+ * is the committed switch that turns the opening capture off; `fingerprintInputBytes` is the committed bound on the
+ * capture's request and reply, so one byte makes the capture fail while the rest of the machine listener works.
+ */
+export async function writeMachineConfig(root: string, options: { fingerprint?: boolean; fingerprintInputBytes?: number } = {}): Promise<void> {
+  const config = join(root, "config");
+  for (const name of ["host-fingerprints.json", "host-probes.json", "idhazh.json", "ledgers.json"]) {
+    await writeCommittedFile(config, name, await readFile(join(COMMITTED_CONFIG, name)));
+  }
+  const settings = JSON.parse(await readFile(join(config, "idhazh.json"), "utf8"));
+  Object.assign(settings.observability, {
+    host_fingerprint: options.fingerprint ?? true, host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [],
+  });
+  await writeCommittedFile(config, "idhazh.json", JSON.stringify(settings));
+  const fingerprints = JSON.parse(await readFile(join(config, "host-fingerprints.json"), "utf8"));
+  await writeCommittedFile(config, "host-fingerprints.json", JSON.stringify({
+    ...fingerprints, metadata_url: null, ...(options.fingerprintInputBytes === undefined ? {} : { max_input_bytes: options.fingerprintInputBytes }),
+  }));
+}
+
+/** A checkout root a measured plan can run in: the service config, the committed garden and the machine files. */
+export async function buildMeasuredRoot(options: { fingerprint?: boolean; fingerprintInputBytes?: number } = {}): Promise<string> {
+  const root = await makeCheckoutRoot();
+  await writeServiceConfig(root);
+  await copyCommittedGarden(root);
+  await writeMachineConfig(root, options);
+  return root;
+}
+
 /** A plan startup as the owner builds it, before a test changes the one thing it tests. */
 export function buildPlanStartup(changes: Record<string, unknown> = {}): GardenerStartup {
   return GardenerStartupSchema.parse({
@@ -67,7 +102,7 @@ export function buildPlanStartup(changes: Record<string, unknown> = {}): Gardene
       hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
       supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
     },
-    directory: "backend/var/gardener/plan", revision: REVISION, today: "2026-12-21", writesAllowed: false,
+    directory: "backend/var/gardener/plan", revision: REVISION, today: "2026-12-21", writesAllowed: false, control: null,
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });

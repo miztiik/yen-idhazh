@@ -1,4 +1,4 @@
-/** Which plan does one plan command get from the declarations committed under the checkout? */
+/** Which plan does one plan command get from the declarations committed under the checkout, and is the planning measured? */
 import { join } from "node:path";
 import { chooseDispatchedTasks } from "./choose-dispatched-tasks";
 import { createConfigRefusal, createGardenerRefusal, GARDENER_SCHEMA_VERSION } from "./declare-gardener-protocol";
@@ -7,6 +7,7 @@ import type { GardenerRouteImplementation } from "./declare-gardener-route";
 import { PlanGardenerShardsRequestSchema, PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
 import { planGardenerShards } from "./plan-gardener-shards";
 import { readGardenerDeclarations } from "./read-gardener-declarations";
+import { runMeasuredControlTask } from "./run-measured-control-task";
 
 // Where the committed declarations sit under the checkout: the repository's layout, not a knob.
 const CONFIG_FOLDER = "config";
@@ -14,15 +15,20 @@ const CONFIG_FOLDER = "config";
 export const planGardenerShardsRoute: GardenerRouteImplementation = {
   request: PlanGardenerShardsRequestSchema,
   result: PlanGardenerShardsResultSchema,
-  async answer(body, { root }) {
+  async answer(body, { root, startup, signal }) {
     const command = PlanGardenerShardsRequestSchema.safeParse(body);
     if (!command.success) return createGardenerRefusal("INPUT");
     const { dispatch } = command.data;
-    try {
+    // The planning itself, which a refusal ends by throwing: a measured run records that as the task's own error.
+    const plan = async () => {
       // The dispatch is judged before any declaration is read, as the Python planner judges it first.
       chooseDispatchedTasks(dispatch);
-      const { plan, history_allowed } = planGardenerShards(await readGardenerDeclarations(join(root, CONFIG_FOLDER)), dispatch);
-      return PlanGardenerShardsResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "planned", plan, history_allowed });
+      return planGardenerShards(await readGardenerDeclarations(join(root, CONFIG_FOLDER)), dispatch);
+    };
+    try {
+      const planned = startup.control === null ? await plan()
+        : await runMeasuredControlTask({ root, startup, control: startup.control, job: "plan", operation: "plan", signal, work: plan });
+      return PlanGardenerShardsResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "planned", ...planned });
     } catch (error) {
       if (error instanceof GardenerDispatchRefusal) return createGardenerRefusal("INPUT");
       // The refusal names the file and the closed rule the reader found, and nothing else it read.

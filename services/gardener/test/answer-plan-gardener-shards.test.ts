@@ -18,7 +18,8 @@ const FORCED_PROOF = { ...PROOF, force: true };
 // Text no reply may repeat: what a committed file said is never part of a refusal.
 const MARKER = "marker-text-from-the-file";
 const startup = buildPlanStartup();
-const committed: GardenerRouteContext = { root: REPOSITORY_ROOT, startup };
+const signal = new AbortController().signal;
+const committed: GardenerRouteContext = { root: REPOSITORY_ROOT, startup, signal };
 const refused = (code: string) => ({ version: GARDENER_SCHEMA_VERSION, status: "refused", code });
 const configRefused = (file: string, rule: string) => ({ ...refused("CONFIG_REFUSED"), declaration: { file, rule } });
 
@@ -55,7 +56,7 @@ describe("a command the route refuses", () => {
   test("a telemetry proof forced beside a force is INPUT, and is judged before any declaration is read", async () => {
     const root = await makeCheckoutRoot();
 
-    expect(await planGardenerShardsRoute.answer({ dispatch: FORCED_PROOF }, { root, startup })).toEqual(refused("INPUT"));
+    expect(await planGardenerShardsRoute.answer({ dispatch: FORCED_PROOF }, { root, startup, signal })).toEqual(refused("INPUT"));
   });
 
   test("a declaration that breaks its contract is CONFIG_REFUSED, naming its file and the closed rule and no word of what it said", async () => {
@@ -64,7 +65,7 @@ describe("a command the route refuses", () => {
     await writeGarden(config, 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention") });
     await writeCommittedFile(config, "gardener/seen.json", JSON.stringify({ ...buildDeclaration("retention"), kind: MARKER }));
 
-    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root, startup });
+    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root, startup, signal });
 
     expect(reply).toEqual(configRefused("config/gardener/seen.json", "invalid_union@kind"));
     expect(GardenerRefusalSchema.safeParse(reply).success).toBe(true);
@@ -75,13 +76,13 @@ describe("a command the route refuses", () => {
     const root = await makeCheckoutRoot();
     await writeCommittedFile(join(root, "config"), "gardener/config/idhazh_gardener.json", JSON.stringify(buildConfigFile(2, ["seen", "seen"])));
 
-    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root, startup });
+    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root, startup, signal });
 
     expect(reply).toEqual(configRefused("config/gardener/config/idhazh_gardener.json", "custom@task_names"));
   });
 
   test("a checkout with no config is CONFIG_REFUSED, naming the config file as missing", async () => {
-    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root: await makeCheckoutRoot(), startup });
+    const reply = await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { root: await makeCheckoutRoot(), startup, signal });
 
     expect(reply).toEqual(configRefused("config/gardener/config/idhazh_gardener.json", "missing"));
   });

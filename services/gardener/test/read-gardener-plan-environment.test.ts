@@ -31,15 +31,57 @@ describe("a scheduled wake", () => {
 
     expect(environment).toEqual({
       command: { dispatch: { event: "schedule", telemetry_proof: false, force: false } },
-      revision: REVISION, run_id: "17", attempt: 2,
+      revision: REVISION, run_id: "17", attempt: 2, control: null, unprepared: false,
     });
   });
 
   test("with no event name and no run identity is read as a local run: no event, run `local`, attempt 1", async () => {
     expect(await readGardenerPlanEnvironment({ GITHUB_SHA: REVISION }, MAX_EVENT_BYTES)).toEqual({
       command: { dispatch: { event: "", telemetry_proof: false, force: false } },
-      revision: REVISION, run_id: "local", attempt: 1,
+      revision: REVISION, run_id: "local", attempt: 1, control: null, unprepared: false,
     });
+  });
+});
+
+describe("the measurement of the plan", () => {
+  const READY = { ...SCHEDULED, GITHUB_RUN_ID: "17", IDHAZH_MACHINE_APIS_READY: "true", GITHUB_ACTIONS: "true" };
+
+  test("is under the control run id when the machine runtime is ready and the workflow names its run", async () => {
+    const environment = await readGardenerPlanEnvironment({ ...READY, RUN_ID: "2026-12-22-17" }, MAX_EVENT_BYTES);
+
+    expect(environment.control).toEqual({ run_id: "2026-12-22-17" });
+    expect(environment.unprepared).toBe(false);
+  });
+
+  test.each([
+    ["no run id", undefined],
+    ["an empty run id", ""],
+  ])("is none when the runtime is ready and the workflow names %s", async (_name, RUN_ID) => {
+    const environment = await readGardenerPlanEnvironment({ ...READY, ...(RUN_ID === undefined ? {} : { RUN_ID }) }, MAX_EVENT_BYTES);
+
+    expect(environment.control).toBeNull();
+    expect(environment.unprepared).toBe(false);
+  });
+
+  test("is none when the runtime is not ready, said on an Actions runner only, and a run id is then not read at all", async () => {
+    const env = { ...READY, IDHAZH_MACHINE_APIS_READY: undefined, RUN_ID: "not a run id" };
+
+    expect(await readGardenerPlanEnvironment(env, MAX_EVENT_BYTES)).toMatchObject({ control: null, unprepared: true });
+    expect(await readGardenerPlanEnvironment({ ...env, IDHAZH_MACHINE_APIS_READY: "false" }, MAX_EVENT_BYTES)).toMatchObject({ control: null, unprepared: true });
+    expect(await readGardenerPlanEnvironment({ ...env, GITHUB_ACTIONS: undefined }, MAX_EVENT_BYTES)).toMatchObject({ control: null, unprepared: false });
+  });
+
+  test.each([
+    ["words that are no run id", "not a run id"],
+    ["a day that does not exist", "2026-02-30-17"],
+    ["no run number", "2026-12-22"],
+    ["another run's number", "2026-12-22-18"],
+    ["a longer number ending in this run's", "2026-12-22-117"],
+  ])("with %s is refused as INPUT, quoting none of it", async (_name, RUN_ID) => {
+    const refusal = await refusalOf({ ...READY, RUN_ID });
+
+    expect(refusal.code).toBe("INPUT");
+    expect(refusal.message).toBe("Gardener task failed (INPUT)");
   });
 });
 

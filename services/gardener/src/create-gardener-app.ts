@@ -87,7 +87,7 @@ export function createGardenerApp(input: {
       // A body that was read, whatever it says, is the one command this process takes.
       accepted = true;
 
-      const outcome = await command.implementation.answer(body, { root, startup });
+      const outcome = await command.implementation.answer(body, { root, startup, signal: request.signal });
       const refusal = GardenerRefusalSchema.safeParse(outcome);
       if (refusal.success) return respond(refusal.data, gardenerRefusalStatus(refusal.data.code));
       const encoded = Buffer.from(JSON.stringify(command.implementation.result.parse(outcome)));

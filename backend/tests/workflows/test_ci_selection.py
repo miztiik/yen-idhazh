@@ -124,6 +124,15 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             },
         ),
         (
+            "pull_request",
+            ["services/task-performance/src/persist-task-performance.ts"],
+            {
+                "code": "true", "bun": "false", "logic": "true", "tooling": "false",
+                "text_encoder": "true", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "workflow_files": "false",
+            },
+        ),
+        (
             "push",
             ["docs/a.md"],
             {

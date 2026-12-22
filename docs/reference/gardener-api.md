@@ -13,7 +13,8 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Only the planning route is implemented. The plan job still runs
+Only the planning route is implemented, and it can time and keep evidence of its
+own run ([measure the plan](#measure-the-plan)). The plan job still runs
 `backend/utilities/gardener_shards.py`, and no workflow calls the owner yet. The
 other four routes are declared so their roles and paths are fixed, and they answer
 404 until their jobs move
@@ -145,7 +146,11 @@ controls (`server`, `run`) and these fields:
   the runner.
 - `today`, the wake's UTC day. The owner reads the clock once; a child never
   reads it to decide anything.
-- `writesAllowed`, which is `false` for the plan role.
+- `writesAllowed`, which is `false` for the plan role: it writes nothing to the
+  repository or a remote, and the evidence of its own run stays in its private
+  directory.
+- `control`, `{run_id}` or `null`: the control run id the plan is measured under, or
+  `null` when the plan is not measured ([Measure the plan](#measure-the-plan)).
 - `directory`, the private output folder, relative to the checkout with POSIX
   separators. An absolute path, a drive letter or a backslash is refused.
 - `lease`, as above.
@@ -167,6 +172,71 @@ that forces a proof, a body the contract does not declare, or a flag that is not
 boolean is `INPUT`; a config or declaration that is missing or breaks its
 contract is `CONFIG_REFUSED`, naming the file and the rule.
 
+## Measure the plan
+
+When the plan startup carries a `control` run id, the plan route times its own
+planning with `runMachineTelemetry`, the shared elapsed-time recorder of the
+[Task Performance API](task-performance-api.md#time-a-task), and keeps what it
+leaves as one bundle. The route starts the machine listener as a child of its own
+process, captures the opening fingerprint of the runner, times only the planning
+and files one `workflow-task` row: pipeline `gardener`, task `plan`, outcome
+`success` when the plan was made, `error` when a refusal or a crash ended it and
+`cancelled` when the owner stopped waiting. The identities are the ones the Python
+wrapper filed: the opening is job `plan`, task `plan`, producer
+`telemetry.silicon`; the task reading has no job and producer `host-probes`. The
+evidence day is the day of the control run id, never the clock, so a run that
+crosses midnight keeps one day. The reading is elapsed time only: the machine's and
+the worker's CPU and RAM cells are null, where the Python wrapper profiled its own
+process.
+
+The owner asks for the measurement only when the runner prepared the machine
+runtime (`IDHAZH_MACHINE_APIS_READY` is `true`) and the workflow named the control
+run in `RUN_ID`, `<UTC day>-<GITHUB_RUN_ID>`. A `RUN_ID` that is not a real day
+followed by this run's own id is `INPUT`, refused before any child starts; an absent
+one means no measurement. When the runtime is not prepared the plan is the same plan,
+unmeasured, and on an Actions runner the owner says so on stderr with
+`::warning title=Task Performance::Machine API runtime was not prepared`, never on
+stdout.
+
+Table D - The bundle a measured plan leaves, under `backend/var/gardener/plan/`
+
+| Id | Path under the folder | What |
+| --- | --- | --- |
+| D1 | `control/machine-receipts/<day>/plan-0-host-fingerprint.json` | The receipt of the opening: the writer identity and the one file it hashed. |
+| D2 | `control/machine-receipts/<day>/gardener-plan-0-task-performance.json` | The receipt of the task reading. |
+| D3 | `control/state/raw/<ledger>/<YYYY>/<MM>/<DD>/<file_id>.parquet` | The two native files the receipts name, byte for byte as the listener wrote them. |
+| D4 | `machine-state/` | The listener's private state root. It is not part of the bundle. |
+
+The names and layout are the ones the Python verifier of the publish job reads. A
+file is copied into the bundle and read back through the same check a verifier
+applies (`read-control-evidence.ts`; in Python, `machine_evidence.read_receipt`),
+and only then is its receipt written, so no receipt names a file that failed it.
+The bundle folder is made by its first file, so it exists exactly when it holds
+evidence. A plan that is refused still leaves its bundle, with an `error` row.
+
+Measuring never changes the plan. In every case below the planning runs once, the
+reply is the unmeasured reply byte for byte and the exit status is unchanged.
+
+Table E - What fails while measuring, and what the run does
+
+| Id | What fails | What the run does |
+| --- | --- | --- |
+| E1 | The runtime is not prepared | Plans unmeasured; the warning above on stderr; no bundle. |
+| E2 | The machine packages cannot load | Plans unmeasured, with `GARDENER_CONTROL_MEASURE_FAILED`; no bundle. |
+| E3 | The machine listener cannot start | The planning runs unmeasured, with `GARDENER_CONTROL_MEASURE_FAILED`. |
+| E4 | The opening fingerprint is switched off in config | The task reading is kept alone, unlinked; nothing is said. |
+| E5 | The opening fingerprint fails | The task reading is kept alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
+| E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_CONTROL_MEASURE_FAILED`; no bundle. |
+| E7 | A file cannot be kept in the bundle | The answer stands, with `GARDENER_CONTROL_RETAIN_FAILED`; files kept before it stay, each verified. |
+| E8 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. |
+
+A measured plan also starts, waits for and stops the machine listener, so the owner
+adds a measurement tail to `plan_timeout_ms`: three readiness waits (starting the
+listener, capturing the opening, recording the row), the shutdown wait and two
+forced-exit allowances of the machine entry of `config/hono-server.json`. It is
+110000 ms with the committed waits, and a ceiling the owner never waits for when
+measuring goes well.
+
 ## Run the owner
 
 The owner for the plan job is `services/gardener/src/run-gardener-plan.ts`. Install
@@ -180,17 +250,19 @@ bun run services/gardener/src/run-gardener-plan.ts
 It reads `GITHUB_EVENT_NAME`; for a manual dispatch only, the event file named by
 `GITHUB_EVENT_PATH`, once and within `max_event_bytes`; `GITHUB_SHA`, which is
 required; and `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`, which a local run may
-leave out (they read as `local` and 1). Anything wrong with these is `INPUT`,
-refused before a child is started.
+leave out (they read as `local` and 1). To measure the plan it also reads
+`IDHAZH_MACHINE_APIS_READY` and `RUN_ID`, and `GITHUB_ACTIONS` to know whether to
+say the runtime was not prepared. Anything wrong with these is `INPUT`, refused
+before a child is started.
 
-Table D - What a run leaves
+Table F - What a run leaves
 
 | Id | Where | What |
 | --- | --- | --- |
-| D1 | stdout | The four step-output lines `any_active_task`, `shard_count`, `matrix` and `history_allowed`, and nothing else, because the workflow appends stdout to its step outputs. They match `gardener_shards.py` byte for byte. |
-| D2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, and for `CONFIG_REFUSED` the code, the file and the rule (`CONFIG_REFUSED config/gardener/seen.json invalid_union@kind`); `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
-| D3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
-| D4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. |
+| F1 | stdout | The four step-output lines `any_active_task`, `shard_count`, `matrix` and `history_allowed`, and nothing else, because the workflow appends stdout to its step outputs. They match `gardener_shards.py` byte for byte. |
+| F2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, and for `CONFIG_REFUSED` the code, the file and the rule (`CONFIG_REFUSED config/gardener/seen.json invalid_union@kind`); `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
+| F3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
+| F4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. A measured plan also leaves the machine listener's own record and log beside them, `machine-state/` and the [bundle](#measure-the-plan) in `control/`. |
 
 ## What the child logs
 
@@ -199,6 +271,10 @@ child writes one code-only line on stderr, `GARDENER_REFUSED_<code>`, and the
 owner turns it into one lifecycle event of the shared server type. The file and
 rule of a refused config are in the reply, which the owner prints, and not in
 that line. A failure to cancel a half-sent body is `GARDENER_BODY_CLEANUP_FAILED`.
+Measuring writes three more closed codes, each at severity warning because it never
+changes the reply: `GARDENER_CONTROL_MEASURE_FAILED`,
+`GARDENER_CONTROL_FINGERPRINT_FAILED` and `GARDENER_CONTROL_RETAIN_FAILED`
+([what fails](#measure-the-plan)).
 The owner relays a
 `gardener_*` task event from the closed table in
 [`declare-gardener-event-types.ts`](../../packages/common-contracts/src/declare-gardener-event-types.ts)
@@ -207,20 +283,29 @@ line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
 [diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence) own
 the lifecycle events.
 
+A measured plan also writes the machine listener's own lifecycle lines to the
+child's stderr, and none of them is a Gardener line, so the owner logs each as
+`CHILD_DIAGNOSTIC_INVALID`. A reason the recorder writes in free text, such as the
+reason a fingerprint failed, is among them, and reaches the owner's log only as that
+warning and never as text. The listener's own record and log,
+`hono-server-machine.json` and its log, sit beside the Gardener's in the
+[private folder](#run-the-owner) and keep every one of those lines.
+
 ## Bounds
 
 `config/gardener-service.json` holds every bound, with a version stamp, and a
 file that breaks the schema fails the start before any bound is used.
 
-Table E - Service bounds
+Table G - Service bounds
 
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
-| E1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes. |
-| E2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7278 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
-| E3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
-| E4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
-| E5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
+| G1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes. |
+| G2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7278 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
+| G3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
+| G4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
+| G5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
+| G6 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `G4` for a measured plan. |
 
 The Gardener's own address and the startup, shutdown and forced-exit waits are not
 here: they come from the Gardener entry of `config/hono-server.json`
@@ -260,6 +345,18 @@ carry. Two keys that break the same rule share its word: the word says what is
 wrong, and the declaration is short enough to read for the key. The next refusal that
 carries a payload of its own, a named check for `CHECK_REFUSED`, is the point to
 make the reply a union on `code`.
+
+The route measures its own plan, in process; neither a wrapper process nor the owner
+does. A wrapper process would keep the plan job's split between a
+measured path and a plain one, where in the route the plan runs once and a failed
+measurement is a closed warning. Measuring in the owner, as the model-guardrails
+runner does, could not serve a route whose measured step must join its own commit
+(the publish route), so the repository would keep two ways to measure. Profiling the
+route's own process would keep the CPU and RAM cells, but it is a fourth copy of the
+profile-based glue that Council, the planner and the Publisher already carry, and no
+reader of those cells for the plan is named. What the route gives up is those two
+cells and a quiet log: the machine listener's lifecycle lines are warnings in the
+owner's log, as above.
 
 ## See also
 

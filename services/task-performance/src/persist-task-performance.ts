@@ -51,6 +51,10 @@ function registration(registry: z.infer<typeof registrySchema>, name: string): L
   return { name, family: name, grain: ledger.grain, prefix: ledger.prefix, lifecycle_status: family.lifecycle_status };
 }
 
+export async function loadTaskPerformanceRegistration(registryPath: string | URL): Promise<LedgerRegistration> {
+  return registration(registrySchema.parse(await Bun.file(registryPath).json()), TASK_LEDGER);
+}
+
 export async function verifyTaskPerformanceReceipt(input: {
   outputRoot: string;
   registryPath: string;
@@ -59,7 +63,7 @@ export async function verifyTaskPerformanceReceipt(input: {
   receipt: PersistedLedgerFile;
 }): Promise<void> {
   const { outputRoot, registryPath, writer, row, receipt } = input;
-  const entry = registration(registrySchema.parse(await Bun.file(registryPath).json()), TASK_LEDGER);
+  const entry = await loadTaskPerformanceRegistration(registryPath);
   const refuse = () => new Error("Task Performance receipt does not match its recorded file");
   const path = await regularLedgerPath(outputRoot, receipt.path, "file", refuse);
   const file = await verifyPrivateRawFile<StoredTaskPerformanceRow>(

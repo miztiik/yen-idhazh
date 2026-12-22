@@ -5,6 +5,7 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
 import { formatGardenerPlanOutputs } from "./format-gardener-plan-outputs";
+import { readControlMeasurementTailMs } from "./read-control-measurement-tail";
 import { readGardenerPlanEnvironment } from "./read-gardener-plan-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
@@ -13,27 +14,34 @@ import { superviseGardenerTask } from "./supervise-gardener-task";
 // Where this run's server evidence and log go: under the ignored scratch root, one folder for each role so a job
 // that starts two roles keeps both. It is a place in the repository's layout, not a tunable.
 const EVIDENCE_DIRECTORY = "backend/var/gardener/plan";
+// What an Actions runner shows as a warning when its machine runtime was not prepared. It goes to stderr: stdout is
+// the step's outputs file.
+const UNPREPARED_WARNING = "::warning title=Task Performance::Machine API runtime was not prepared";
 
 async function runGardenerPlan(root: string, signal: AbortSignal): Promise<number> {
   // The one clock read of the run: the instant it started, and the UTC day that instant falls on.
   const started_at = new Date().toISOString();
-  const { server, settings, environment } = await (async () => {
+  const { server, settings, environment, tailMs } = await (async () => {
     try {
       const [server, settings] = await Promise.all([loadHonoSettings(root, "gardener"), readGardenerServiceSettings(root)]);
-      return { server, settings, environment: await readGardenerPlanEnvironment(process.env, settings.max_event_bytes) };
+      const environment = await readGardenerPlanEnvironment(process.env, settings.max_event_bytes);
+      // A measured plan also starts, and waits for, the machine listener.
+      const tailMs = environment.control === null ? 0 : await readControlMeasurementTailMs(root);
+      return { server, settings, environment, tailMs };
     } catch (error) {
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
+  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
       group: "gardener", role: "plan", server, directory: EVIDENCE_DIRECTORY, revision: environment.revision,
-      today: started_at.slice(0, 10), writesAllowed: false,
+      today: started_at.slice(0, 10), writesAllowed: false, control: environment.control,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
     route: "plan-gardener-shards", body: environment.command, result: PlanGardenerShardsResultSchema,
-    timeoutMs: settings.plan_timeout_ms,
+    timeoutMs: settings.plan_timeout_ms + tailMs,
   });
   if (reply.status === "refused") {
     const report = reportGardenerRefusal(reply);
