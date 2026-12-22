@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { PruneInterruptedError } from "../src/declare-task-pass";
+import { FileListing } from "../src/list-task-files";
 import { firstDayOf, firstKeptDay, firstKeptMonth, ownedTree, takeFiles } from "../src/take-retention-files";
 import type { Aged } from "../src/take-retention-files";
 import { addUtcDays } from "../src/name-utc-periods";
@@ -143,6 +144,26 @@ describe("a pass over its files", () => {
 
     expect(stopped).toBeInstanceOf(PruneInterruptedError);
     expect(onDisk(root, file("2026-09-03"))).toBe(true);
+  });
+
+  test("a listed path that climbs out of the tree stops the pass, and the file it would have reached is still there", async () => {
+    const climbing = `${TREE}/../../outside.txt`;
+    const root = await makeCheckout({ ...FILES, "outside.txt": "keep" });
+    // The listing holds the path, so the id check is all that stands between the pass and the delete: joined
+    // onto the checkout, this path is the file beside the state folder.
+    const listing = FileListing.fromCommit({
+      repoRoot: root, folders: [TREE], entries: [{ path: climbing, blob: "1".repeat(40), size: 4 }], githubSizes: new Map(), paths: [TREE], widen: async () => {},
+    });
+    const policy = buildRetentionPolicy({ owns: [TREE], dry_run: false, max_deletes_per_run: null });
+    const context = await buildTaskContext(root, [TREE], DAY_FOLDERS, { listing, policy });
+    const recorder = recordGardenerEvents();
+
+    const stopped = await takeFiles(context, [{ path: climbing, day: "2026-09-01" }], { collection: "traces", firstKept: "2026-09-03", emit: recorder.emit })
+      .then(() => null, (error: unknown) => error);
+
+    const { so_far: soFar } = stopped as PruneInterruptedError;
+    expect([soFar.stopped_because, soFar.fault, soFar.taken, soFar.resume_from]).toEqual(["failed", "raised", [], null]);
+    expect(onDisk(root, "outside.txt")).toBe(true);
   });
 });
 
