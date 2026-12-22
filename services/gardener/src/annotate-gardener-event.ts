@@ -30,11 +30,13 @@ function errorLine(finished: FinishedData): string {
   return `::error title=${escapeWorkflowProperty(finished.task)}::${escapeWorkflowData(`${said}: ${finished.next}`)}`;
 }
 
-// The warning a shard adds when nothing landed because main moved on.
+// The warning a shard adds when nothing landed because main moved on. A shard that counts its stale paths names
+// the first of them and says how many there were; one that does not count lists every path it changed.
 function warningLine(published: PublishedData): string {
-  const [first = "", ...rest] = published.stale_paths;
+  const [first = ""] = published.stale_paths;
+  const count = Math.max(published.stale_count, published.stale_paths.length);
   const said = published.landing === "stale"
-    ? `stale - main changed ${first}${rest.length > 0 ? ` and ${rest.length} more` : ""} after the commit this shard ran on, so nothing landed. The next wake does the work again`
+    ? `stale - main changed ${first}${count > 1 ? ` and ${count - 1} more` : ""} after the commit this shard ran on, so nothing landed. The next wake does the work again`
     : `lost - all ${published.push_tries} tries failed, and main changed during the last one, so other writers were landing first. Nothing landed; the next wake does the work again`;
   return `::warning title=${escapeWorkflowProperty(`shard ${published.shard}`)}::${escapeWorkflowData(said)}`;
 }

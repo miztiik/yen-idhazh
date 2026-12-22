@@ -356,12 +356,13 @@ jobs:
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test
-      # The Python planner and the Python verifier the publish job still runs are the oracles: the TypeScript planner,
-      # and the owner that serves it, are held to the planner's bytes and to the verifier's verdicts.
+      # The Python planner and the Python appender are the oracles, and no job runs either now: the TypeScript planner
+      # and the owners of the plan and the append are held to the planner's bytes, the verifier's verdicts and the
+      # appender's landings.
       - name: Hold the TypeScript planner to the Python planner
         run: |
           pip install -e ".[dev]"
-          pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py
+          pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py backend/tests/gardener/test_control_publish_typescript_parity.py backend/tests/gardener/test_control_publish_owner_parity.py
 
   text-encoder:
     needs: scope

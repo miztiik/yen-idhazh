@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Candidate / exam tier",
+    "y": "Score (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wx5p10t0q4p26f3t",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Student All-India Rank 1 score","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Professional exam All-India Rank 1 score","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-370-376","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "95.38"},
+    {"derived": null,"element_id": "quantity-544-550","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "87.69"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Top IRM India ERM Rankers' Scores",
+  "type": "dot",
+  "version": "2026-11-25"
+}

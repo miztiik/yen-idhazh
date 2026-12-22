@@ -82,6 +82,15 @@ describe("a shard", () => {
     expect(annotateGardenerEvent(refused)).toEqual({ before: [], after: [] });
   });
 
+  test("a shard that counts its stale paths says how many more than the first one there were", () => {
+    const first20 = Array.from({ length: 20 }, (_, index) => `state/a/${String(index).padStart(2, "0")}.txt`);
+    const counted = said("ShardPublished", buildPublishedShard("stale", { push_try: 1, stale_paths: first20, stale_count: 25 }));
+    const one = said("ShardPublished", buildPublishedShard("stale", { push_try: 1, stale_paths: ["state/a"], stale_count: 1 }));
+
+    expect(annotateGardenerEvent(counted).after[0]).toStartWith("::warning title=shard 0::stale - main changed state/a/00.txt and 24 more after the commit");
+    expect(annotateGardenerEvent(one).after[0]).toStartWith("::warning title=shard 0::stale - main changed state/a after the commit");
+  });
+
   test("a shard that stopped before it could land adds no command", () => {
     const stopped = said("ShardPublished", buildPublishedShard("landed", {
       landing: null, stopped_because: "check-refused", push_try: null, record: null, exit_code: 2, means: "ownership or integrity",

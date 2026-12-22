@@ -43,7 +43,7 @@ cannot change which tasks a wake plans.
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
 | 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. `services/gardener/src/land-shard-commit.ts` lands a shard the same way in TypeScript; no job calls it yet |
 | 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
-| 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due |
+| 8 | `publish-fingerprints` | `services/gardener/src/run-gardener-publish.ts` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md#publish-the-control-evidence)); with the machine runtime prepared it also times its own checking and lands that evidence with the rest. `backend/utilities/gardener_fingerprint_publish.py` appends the same evidence in Python, and is the oracle the TypeScript owner is held to |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
 active one whose kind is not `history`, which has a job of its own - is sorted by
@@ -204,7 +204,9 @@ refused the shard, the one check and how each task that ran before it ended.
 Each task's context also carries `time_left_ms()`: the milliseconds left of
 `max_shard_minutes`, counted from the start of the call, never below zero, and
 null when the caller says the run has no budget, as a person's own command will.
-No task reads it yet, and the library does not stop one that ignores it.
+No task reads it yet, and the library does not stop one that ignores it. The shard
+route runs the library under the config's budget, so the number a task would read is
+the config's.
 
 In order, and each step before the next. The tasks are bound, and a declaration
 nothing serves, a task whose kind is not the declaration's, a declaration that owns
@@ -753,7 +755,10 @@ Markdown. A page that will not take the summary costs the summary and never the
 exit code: the shard prints one line naming the error's type. A shard whose
 declarations cannot load writes no summary, because it stops before it knows
 its tasks, and its printed refusal says why. `idhazh gardener run-task` writes
-none: it never runs as a step on GitHub.
+none: it never runs as a step on GitHub. The TypeScript owner renders the same page
+(`render-shard-summary.ts`), from the shard's reply and its last event, and
+`test_run_summary_typescript_parity.py` holds the two pages equal; where Python
+rounded an exact tie to the even digit (1.25 MB reads 1.2), so does the TypeScript.
 
 ## Landing the commit
 
@@ -871,13 +876,40 @@ nothing to land is raised as a defect, which a shard reports as a crash, where
 Python reported a check stop; a shard always writes its record, so it cannot
 occur.
 
+**The native shard route and owner.** `services/gardener` runs a whole shard in
+TypeScript too, and nothing calls it yet: the `run-tasks` job still runs
+`gardener_publish.py`. The `run-gardener-shard` route (`answer-run-gardener-shard.ts`)
+recomputes the plan from the committed declarations, takes the numbered shard, reads
+the configs the shard needs before any task can delete, checks `HEAD` is the
+workflow's commit, lists the commit's files, runs the shard's tasks through the shared
+runner library under `max_shard_minutes`, lands the commit as above and answers with one
+reply that says how it ended and how each task did. A config whose `max_shard_minutes`
+is not below the owner's `shard_timeout_ms` is refused before the first task, so the
+owner never stops a shard that still has time; the wait itself sits under the job's
+20 minutes, which only review keeps ([the order of the bounds](../../reference/gardener-api.md#bounds)). The owner (`run-gardener-shard.ts`) is the shard job's
+one program: it starts the child, waits at most `shard_timeout_ms` for the reply, prints
+the shard's last event with the workflow commands beside it, appends the summary page
+and exits with the worst code the shard earned, 2 then 3 then 1 then 0, as
+`backend/idhazh/gardener/outcome.py` ranks them ([Gardener API](../../reference/gardener-api.md#run-a-shard)).
+Three differential tests hold it to Python over the same inputs, and go with the Python:
+`test_run_summary_typescript_parity.py` (the page, byte for byte, over more than a
+hundred shards and rows), `test_shard_exit_typescript_parity.py` (the exit code, its
+meaning and the log level, over every way a shard can end) and
+`test_shard_owner_typescript_parity.py` (five real-git scenarios of the shipped
+`traces` task: the exit code, the last event, the commands, the page and what origin is
+left with). Differences from Python, all on purpose: a stale shard names at most its
+first twenty paths and counts them all; a crash is told as the exception's type and
+place in a reply, where Python raised it and then exited 1; a shard of more than 64
+tasks is refused before it runs; the source commit is the workflow's, where Python read
+`HEAD`; and a child the owner never heard back from leaves a closing line and an exit
+status, and no event or summary page.
+
 ### Control runner evidence
 
 The `plan`, `history` and `publish-fingerprints` runners each take one native
-opening fingerprint when enabled. `history` and `publish-fingerprints` measure
-`check-history-eligibility` and `prepare-control-append` with
-[Host Probes](../../reference/host-probe-api.md); the Gardener service's own
-route measures `plan`.
+opening fingerprint when enabled. `history` measures `check-history-eligibility`
+with [Host Probes](../../reference/host-probe-api.md); the Gardener service's own
+routes measure `plan` and `prepare-control-append`.
 The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
@@ -891,6 +923,17 @@ keeps the two native files and their receipts as a bundle laid out as the Python
 wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
 the Python wrapper profiles its own process. The plan job asks for it and uploads
 the bundle.
+
+The Gardener service's publish route verifies and appends the same evidence in
+TypeScript ([publish the control evidence](../../reference/gardener-api.md#publish-the-control-evidence)).
+It admits the files of the plan and history jobs by the checks
+`gardener_fingerprint_publish.py` makes, and it takes the append job's own opening
+and reading itself, so they land in the commit of the evidence they were taken
+beside. `backend/tests/gardener/test_control_publish_typescript_parity.py` holds
+its verdict to the Python verifier's over the same downloads, and
+`test_control_publish_owner_parity.py` holds the whole job to the same files, commit
+message, committer and exit code. The reference page lists the few places the route
+is stricter on purpose. The append job runs the route, through `run-gardener-publish.ts`.
 
 History runs the original commands on their fresh `main` checkouts with the
 same permissions. Its credential-free instrument checkout stays on the
