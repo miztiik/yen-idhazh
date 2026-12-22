@@ -96,7 +96,7 @@ async function captureSessionOpening(listener: Listener, task_name: string, sign
   const opening: MachineTelemetryExecution = { ...listener.execution, task_name };
   const response = await captureMachineFingerprint({
     configRoot, origin: listener.origin, date, writer: fingerprintWriter(opening),
-    pid: process.pid, signal: within(listener, signal),
+    pid: process.pid, signal: within(listener, signal), context: listener.run.context,
   });
   if (response?.status !== "written") return undefined;
   const receipt = response.files[0];

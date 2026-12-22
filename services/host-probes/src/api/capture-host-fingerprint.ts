@@ -8,7 +8,7 @@ import {
   HOST_HARDWARE_VERSION,
   HostHardwareRowSchema,
 } from "@idhazh/common-contracts";
-import type { HostHardwareRow, WriterIdentity } from "@idhazh/common-contracts";
+import type { HostHardwareRow, OperationMetadata, WriterIdentity } from "@idhazh/common-contracts";
 import { pinFingerprintTarget, requestFingerprint } from "@idhazh/host-fingerprints/client";
 import {
   loadConfig as loadFingerprintConfig,
@@ -50,6 +50,8 @@ export function fingerprintWriter(execution: MachineTelemetryExecution): WriterI
 
 export async function captureMachineFingerprint(input: {
   configRoot: string; origin: string; date: string; writer: WriterIdentity; pid: number; signal: AbortSignal;
+  /** The caller's operation, so the listener's fingerprint events join its trace. */
+  context?: OperationMetadata;
 }) {
   const [config, settings] = await Promise.all([
     loadFingerprintConfig(join(input.configRoot, "host-fingerprints.json")),
@@ -57,7 +59,9 @@ export async function captureMachineFingerprint(input: {
   ]);
   if (!settings.observability.host_fingerprint) return undefined;
   const target = await pinFingerprintTarget(input.pid, config);
-  return requestFingerprint(input.origin, { date: input.date, writer: input.writer, target }, config, settings, input.signal);
+  return requestFingerprint(
+    input.origin, { date: input.date, writer: input.writer, target }, config, settings, input.signal, input.context,
+  );
 }
 
 export async function loadHostFingerprintRegistration(configRoot: string): Promise<LedgerRegistration> {
