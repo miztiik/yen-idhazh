@@ -304,7 +304,8 @@ An eligible ledger also joins the shared live manifest check. A newly seen
 live generation remains available to the route-level refresh; a panel click
 does not broadcast a route refresh. Compatible reads still coalesce through the
 query window. A failed, partial or superseded answer leaves the chart and its
-query explanation untouched.
+query explanation untouched, as does a result that shortens verified
+coverage, adds a lost day, or increases the number of files set aside.
 
 The optional DuckDB Query disclosure comes from the successful execution,
 not chart metadata or hand-authored samples. It renders the same explicit

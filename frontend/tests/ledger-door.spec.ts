@@ -24,6 +24,7 @@ import { configuredCatalog } from '../src/lib/data/configured-catalog';
 import { buildLedger, compactIndex } from './support/ledger-lifecycle';
 import { questionReader } from '../src/lib/data/question-reader';
 import { compactWriteReader } from '../src/lib/data/compact-file-writes';
+import { preservesPanelReading } from '../src/lib/console/refresh-panel-queries';
 
 /**
  * THE ORACLE for the query door: a request is answered through exactly the
@@ -197,6 +198,21 @@ test('a panel reread forgets only its named indexes and failed files', async () 
 		expect(visits(otherIndex)).toBe(1);
 		expect(visits(far)).toBe(2);
 		expect(visits(dataPath(LEDGER, 'daily', '2026-09-01'))).toBe(1);
+	} finally { await kept.release(); }
+});
+
+test('a panel reread keeps the displayed file-backed answer if native gaps grow within the same dates', async () => {
+	const kept = freshPage(recorded().fetcher);
+	const range: SliceOptions = { from: '2026-09-01', to: '2026-09-02', columns: ['job'] };
+	try {
+		const displayed = await readSlice(kept, LEDGER, range);
+		if (displayed.state !== 'ok') throw new Error('Expected the fixture to supply rows for both days.');
+		expect(preservesPanelReading({ ...displayed, lostDays: [range.to] }, displayed, range.to)).toBe(false);
+		const period = '2026-09';
+		const knownGap = { ...displayed, setAside: { [period]: 1 } };
+		expect(preservesPanelReading({ ...displayed, setAside: { [period]: 2 } }, knownGap, range.to)).toBe(false);
+		expect(preservesPanelReading(knownGap, knownGap, range.to)).toBe(true);
+		expect(preservesPanelReading(displayed, knownGap, range.to)).toBe(true);
 	} finally { await kept.release(); }
 });
 

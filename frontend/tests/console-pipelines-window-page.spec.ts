@@ -213,7 +213,7 @@ test('panel actions disclose the settled SQL and isolate failed or overtaken ref
 	const panelHeight = (await panel.boundingBox())?.height;
 	writeFileSync(path, 'not a compact index');
 	await refresh.click();
-	await expect(status).toHaveText('Could not refresh. Try again.');
+	await expect(status).toHaveText('Could not refresh. Previous readings are unchanged.');
 	await expect(chart).toHaveAttribute('data-readout-columns', '2');
 	await expect(siblingChart).toHaveAttribute('data-readout-columns', '2');
 	expect((await panel.boundingBox())?.height).toBe(panelHeight);

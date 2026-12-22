@@ -11,6 +11,7 @@
 	let unavailable = $state(false);
 	let dismiss: ReturnType<typeof setTimeout> | undefined;
 	let mounted = true;
+	const failedRefresh = 'Could not refresh. Previous readings are unchanged.';
 
 	onDestroy(() => { mounted = false; clearTimeout(dismiss); });
 	async function refresh() {
@@ -25,12 +26,12 @@
 			unavailable = result === 'unavailable';
 			status = result === 'refreshed' ? 'Refreshed'
 				: result === 'unchanged' ? 'No new data'
-				: result === 'unavailable' ? 'Could not refresh. Try again.' : '';
+				: result === 'unavailable' ? failedRefresh : '';
 		} catch (error) {
 			console.warn('[console] Panel refresh failed.', title, error);
 			if (!mounted) return;
 			unavailable = true;
-			status = 'Could not refresh. Try again.';
+			status = failedRefresh;
 		} finally {
 			if (mounted) {
 				busy = false;

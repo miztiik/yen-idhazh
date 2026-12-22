@@ -1,12 +1,26 @@
 /** Reread only a panel's declared bounds, and publish complete answers together. */
 import { readSession } from '../data/read-session';
 import type { LedgerReach } from '../data/ledger-reach';
-import { partialCoverage, type LedgerName, type SliceResult } from '../data/slice-shapes';
+import { partialCoverage, type DateStamp, type LedgerName, type SliceResult } from '../data/slice-shapes';
 import { coalesceLedgerQueries, type CoalescedAsk } from './coalesce-ledger-queries';
 import type { PanelRefresh } from './panel-controls';
 
+type DisplayedReading = SliceResult | LedgerReach | 'pending';
+
 interface RefreshAsk<Id extends string> extends CoalescedAsk<Id> {
-	readonly displayed?: SliceResult | LedgerReach | 'pending';
+	readonly displayed?: DisplayedReading;
+}
+
+export function preservesPanelReading(answer: SliceResult, displayed: DisplayedReading | undefined, to: DateStamp): boolean {
+	if (answer.state === 'missing' || answer.state === 'unreachable' || partialCoverage(answer.coverage)) return false;
+	if (displayed === undefined || displayed === 'pending' || !('lostDays' in displayed)) return true;
+	if (displayed.through !== null) {
+		const through = displayed.through < to ? displayed.through : to;
+		if (answer.through === null || answer.through < through || answer.first > displayed.first) return false;
+	}
+	const knownLosses = new Set(displayed.lostDays);
+	return answer.lostDays.every((day) => knownLosses.has(day)) &&
+		Object.entries(answer.setAside).every(([period, count]) => count <= (displayed.setAside[period] ?? 0));
 }
 
 export async function refreshPanelQueries<Id extends string>(
@@ -36,14 +50,9 @@ export async function refreshPanelQueries<Id extends string>(
 		const reads = coalesceLedgerQueries(asks, undefined, true);
 		const settled = await Promise.all(asks.map(async ({ id }) => [id, await reads.get(id)!.promise] as const));
 		if (!current()) return 'superseded';
-		if (settled.some(([, answer], i) => {
-			if (answer.state === 'missing' || answer.state === 'unreachable' || partialCoverage(answer.coverage)) return true;
-			const { displayed, range } = asks[i];
-			if (displayed === undefined || displayed === 'pending' || displayed.state !== 'ok' || !('rows' in displayed)) return false;
-			// A healthy-looking response can still end before the chart's last verified date.
-			const through = displayed.through < range.to ? displayed.through : range.to;
-			return answer.through === null || answer.through < through || answer.first > displayed.first;
-		})) return 'unavailable';
+		if (settled.some(([, answer], i) => !preservesPanelReading(answer, asks[i].displayed, asks[i].range.to))) {
+			return 'unavailable';
+		}
 		return publish(new Map(settled)) === false ? 'unavailable' : 'refreshed';
 	} catch (error) {
 		if (!active()) return 'superseded';
