@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { Float64, Int64, Table, vectorFromArray } from "apache-arrow";
 import { z } from "zod";
 import {
-  appendIdentityColumns, describeObjectSchema, digestRows, persistLedger, readStoredLedgerFile,
+  appendIdentityColumns, describeObjectSchema, digestRows, inspectStoredLedgerFile, persistLedger, readStoredLedgerFile,
   StoredLedgerFileRefused,
 } from "../src";
 import type { LedgerAdmission, LedgerRegistration, StoredLedgerFileRefusal } from "../src";
@@ -120,6 +120,18 @@ describe("an older layout", () => {
     const refused = await refusal(() => readStoredLedgerFile({ root, path, registration, admission }));
     expect(refused.reason).toBe("unknown-column");
     expect(`${refused.message} ${refused.facts.join(" ")}`).not.toContain("legacy_note");
+  });
+
+  test("is still inspected from its footer alone, which names its envelope and digest without decoding a row", async () => {
+    const root = await scratch();
+    const registration = registrationOf("feed-health");
+    const { path } = await writeOlder(root, registration);
+
+    const inspected = await inspectStoredLedgerFile({ root, path, registration, maxSchemaVersion: current.schemaVersion });
+
+    expect(inspected.envelope).toMatchObject({ ledger: "feed-health", tier: "compact", period: "daily", covers: DAY });
+    expect(inspected.location).toMatchObject({ tier: "compact", period: "daily", covers: DAY });
+    expect(inspected.fileSha256).toBe(createHash("sha256").update(await readFile(join(root, path))).digest("hex"));
   });
 });
 

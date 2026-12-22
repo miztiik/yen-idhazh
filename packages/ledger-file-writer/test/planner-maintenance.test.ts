@@ -11,7 +11,7 @@ import {
   deriveUrlKey,
 } from "@idhazh/common-contracts";
 import type { PlannerMaintenanceResult } from "@idhazh/common-contracts";
-import { maintainPlannerPeriod, persistLedger, readPlannerParquet } from "../src";
+import { maintainPlannerPeriod, PERIOD_REFUSALS, persistLedger, readPlannerParquet } from "../src";
 import { readMaintenanceSource } from "../src/planner-maintenance";
 import { validatePlannerFiles } from "../src/validate-planner-files";
 import { plannerRecordings } from "./planner-recordings";
@@ -383,6 +383,17 @@ test("obsolete revision controls and refusal results fail the transient maintena
       ...result, status: "refused", reason: "revision-changed", path: null,
     }).success).toBe(false);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("the planner wire carries five of the maintainer's refusal words and refuses the rest, so no newer word reaches Python", () => {
+  const refusal = {
+    version: PLANNER_MAINTENANCE_VERSION, status: "refused", ledger: "discovered-articles", period: "daily",
+    covers: "2026-10-20", path: null,
+  };
+
+  const carried = PERIOD_REFUSALS.filter(reason => PlannerMaintenanceResultSchema.safeParse({ ...refusal, reason }).success);
+
+  expect(carried).toEqual(["missing-local-member", "changed-member", "malformed-member", "unsupported-member", "target-conflict"]);
 });
 
 test("published planner files use the TypeScript contract and reject malformed rows", async () => {

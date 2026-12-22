@@ -70,7 +70,7 @@ export const LEDGER_DECLARATIONS = {
   }),
   "host-fingerprint": declareDoorLedger("host-fingerprint", {
     key: ["date", "run_id", "job", "shard"], rule: hostRows, admission: hostFingerprintAdmission,
-    unionLayout: hostUnionLayout,
+    unionLayout: hostUnionLayout, unreadable: "refuse",
   }),
   "task-performance": declareDoorLedger("task-performance", {
     key: ["date", "run_id", "pipeline_name", "task_name", "shard"], rule: firstWins, admission: taskPerformanceAdmission,

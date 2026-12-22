@@ -2,6 +2,7 @@
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { LedgerDeclaration } from "../ledger-declaration";
 import type { LedgerRegistration, LedgerSettings } from "../ledger-types";
+import type { WriteLimits } from "../parquet/wasm-write-limits";
 import { nameSources } from "./name-period-sources";
 import { packDoorPeriod } from "./pack-door-period";
 import { packNamedPlannerPeriod } from "./pack-named-planner-period";
@@ -35,6 +36,8 @@ export type MaintainLedgerPeriodInput<Row extends object> = Readonly<{
   nowMs?: number;
   /** Lowers a year file's byte limit below GitHub's large-file line (50 MiB), which is the limit when omitted. It never raises it. */
   maxYearFileBytes?: number;
+  /** Lowers the writer's limits on one write, in cells and in Arrow bytes, below the engine's. It never raises them. A door ledger only. */
+  writeLimits?: Partial<WriteLimits>;
 }>;
 
 /**
@@ -62,6 +65,7 @@ export async function maintainLedgerPeriod<Row extends object>(
     const outcome = declaration.storage === "door"
       ? await packDoorPeriod({
         ...common, declaration, writer: input.writer, nowMs: input.nowMs, maxYearFileBytes: input.maxYearFileBytes,
+        writeLimits: input.writeLimits,
       }, onStage)
       : await packNamedPlannerPeriod({ ...common, declaration }, onStage);
     return { ...subject, ...outcome };

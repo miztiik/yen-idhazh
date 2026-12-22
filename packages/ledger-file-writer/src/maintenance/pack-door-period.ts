@@ -5,6 +5,7 @@ import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { DoorLedgerDeclaration } from "../ledger-declaration";
 import type { LedgerRegistration, LedgerRowContract, LedgerSettings } from "../ledger-types";
 import { MaintenanceRefusal } from "../maintenance-refusal";
+import type { WriteLimits } from "../parquet/wasm-write-limits";
 import { isMissingLedgerPath } from "../regular-ledger-path";
 import { writeCompactLedgerFile } from "../write-compact-ledger-file";
 import type { CompactChunk } from "../write-compact-ledger-file";
@@ -36,6 +37,8 @@ export type DoorPeriodInput<Row extends object> = Readonly<{
   nowMs: number | undefined;
   /** Lowers the year file's byte limit below GitHub's; it never raises it. */
   maxYearFileBytes: number | undefined;
+  /** Lowers the writer's cell and Arrow-byte limits below the engine's; it never raises them. */
+  writeLimits: Partial<WriteLimits> | undefined;
 }>;
 
 const NO_NOTICES = { droppedCells: [], unreadablePreferences: [] } as const;
@@ -174,6 +177,7 @@ export async function packDoorPeriod<Row extends object>(
     ledger: declaration.ledger, registryEntry: registry, ledgerSettings: input.settings, outputRoot,
     period: { tier: "compact", period, covers, builtFrom }, writerContext: input.writer, rowContract, chunks: source,
     ...(input.nowMs === undefined ? {} : { nowMs: input.nowMs }),
+    ...(input.writeLimits === undefined ? {} : { limits: input.writeLimits }),
     ...(period === "yearly" ? { maxFileBytes: Math.min(GITHUB_LARGE_FILE_BYTES, input.maxYearFileBytes ?? GITHUB_LARGE_FILE_BYTES) } : {}),
   });
   if (written.file.path !== named.targetPath.slice(STATE_DIRECTORY.length + 1)) {

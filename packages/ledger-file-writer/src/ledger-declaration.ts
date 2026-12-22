@@ -37,6 +37,13 @@ type Declared = {
 export type PackedFileFacts = Readonly<{ envelope: FileEnvelope; columns: readonly string[]; rows: number }>;
 
 /**
+ * What a compaction does with a file of a ledger that its reader refuses. `set-aside` moves the file under the ledger's
+ * set-aside folder, counts it, and packs the rest. `refuse` leaves every file where it is and stops that period: a host
+ * fingerprint file is evidence of a machine, so an unreadable one stays until a person has looked at it.
+ */
+export type UnreadablePolicy = "set-aside" | "refuse";
+
+/**
  * For a ledger whose compact file may hold several generations of row in one layout (the host fingerprints): the
  * contract a file is written under, chosen from everything the file will hold before its first row group is written, so
  * a ledger that declares one is read whole before it is packed. A day or a month chooses from its rows, a year from the
@@ -59,6 +66,8 @@ export type DoorLedgerDeclaration<Row extends object> = Readonly<Declared & {
   settle(files: StoredFiles<Row>, options?: SettleOptions): SettledRows<Row>;
   /** Only a ledger whose files mix generations of row declares one; every other file takes the current contract's columns. */
   unionLayout?: UnionLayout<Row>;
+  /** What a compaction does with a file of this ledger that it cannot read. */
+  unreadable: UnreadablePolicy;
 }>;
 
 /** A planner ledger: its files carry no row identity, so its rows are bare and its own rule settles them. */

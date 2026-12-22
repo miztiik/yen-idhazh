@@ -94,6 +94,8 @@ export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-i
 
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";
+export type { InspectedLedgerFile, InspectStoredLedgerFileInput } from "./inspect-stored-ledger-file";
 export { STORED_LEDGER_FILE_REFUSALS, StoredLedgerFileRefused } from "./stored-ledger-file-refused";
 export type { StoredLedgerFileRefusal } from "./stored-ledger-file-refused";
 export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./declare-ledger-admission";
@@ -133,4 +135,4 @@ export { MAINTENANCE_FAILURE_CODES, MAINTENANCE_STAGES, PeriodMaintenanceFailure
 export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/period-maintenance-failure";
 export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
 export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
-export type { PackedFileFacts, UnionLayout } from "./ledger-declaration";
+export type { PackedFileFacts, UnionLayout, UnreadablePolicy } from "./ledger-declaration";

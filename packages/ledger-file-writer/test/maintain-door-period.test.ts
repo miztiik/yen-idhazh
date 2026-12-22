@@ -363,6 +363,17 @@ describe("what it refuses, by name, without changing a file", () => {
     expect(await refused({ compact: [raw] })).toMatchObject({ reason: "malformed-member" });
   });
 
+  test("a write over the writer's cell limit is its own word, and nothing is written or taken", async () => {
+    const s = await repository();
+    const raw = await oneRaw(s);
+
+    const answer = await refusalOf(maintain(s, "daily", DAY, { raw: [raw] }, { writeLimits: { maxCells: 1 } }));
+
+    expect(answer).toMatchObject({ reason: "write-too-large", path: null });
+    expect(await exists(join(s.root, ...raw.split("/")))).toBe(true);
+    expect(await exists(join(s.root, s.staging, "state"))).toBe(false);
+  });
+
   test("a file at the target that nobody named", async () => {
     const s = await repository();
     const raw = await oneRaw(s);
