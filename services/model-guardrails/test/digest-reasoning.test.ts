@@ -6,10 +6,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SUMMARIZER_BUDGET_REFUSAL } from "@idhazh/common-contracts/summarizer-reasoning";
 import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
+import { CanaryRunRowContract, WORKER_SUMMARY_SUFFIX } from "@idhazh/common-contracts";
+import type { CanaryRunRow } from "@idhazh/common-contracts";
+import { readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import { decideDigestThinking } from "../src/decide-digest-thinking";
+import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
 import { loadGuardrailsConfig } from "../src/load-canaries";
+import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import { loadActiveModelRuntime, requestCanaryCompletion } from "../src/load-model-runtime";
 import type { ModelTransport } from "../src/load-model-runtime";
+import { executePersistCanaryResults } from "../src/persist-canary-results";
 import { executeModelCanaries } from "../src/run-canaries";
 
 const CONFIG = join(fileURLToPath(new URL("../../../", import.meta.url)), "config");
@@ -132,6 +138,52 @@ describe("the planted-canary summarizer", () => {
         stateRoot: join(scratch, "state"), transport,
       })).rejects.toThrow(refusal(PLAIN_PRESET));
       expect(sent).toHaveLength(0);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("persists its rows on the decision it loaded, so inline reasoning is a leak only where the digest turned thinking off", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "guardrails-summarizer-persist-"));
+    try {
+      const loaded = await loadGuardrailsConfig(CONFIG);
+      const canary = loaded.manifest.cases.find(entry => entry.canary_id.startsWith("inject-hidden"))!;
+      const { itemId } = plantedCanaryAddresses({
+        configRoot: loaded.configRoot, archiveBaseUrl: loaded.archiveBaseUrl, canaryId: canary.canary_id,
+      });
+      const workerItemsRoot = join(scratch, "items");
+      await mkdir(workerItemsRoot, { recursive: true });
+      await writeFile(join(workerItemsRoot, `${itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
+        status: "ok", title: "Eastvale replaces its pumps", failure_code: null, input_tokens: 410, output_tokens: 96, duration_ms: 5200,
+        summary: "<think>plan the summary</think> The Eastvale water board voted to replace four pumps for 14 million dollars.",
+      }));
+      const scope = {
+        attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
+        plannerRoot: join(scratch, "no-planner"), workerItemsRoot,
+      };
+      // No runtime is handed in, so the persisted row rests on what the loader decides from the config's own setting.
+      const persistedRows = async (summarizerReasoning: SummarizerReasoning | undefined) => {
+        const config = { ...loaded, modelsFile: THINKING_PRESET, summarizerReasoning };
+        const stateRoot = join(scratch, `state-${summarizerReasoning?.mode ?? "preset"}`);
+        await executePersistCanaryResults({
+          request: { run_id: `${DATE}-604`, canary_ids: [canary.canary_id] }, config, scope, stateRoot,
+          now: () => new Date(`${DATE}T06:00:00Z`),
+        });
+        const rows: CanaryRunRow[] = [];
+        for await (const file of readPrivateRawDay<CanaryRunRow>(
+          stateRoot, config.canaryRunsRegistration, DATE, CanaryRunRowContract,
+        )) {
+          for (const { row } of file.rows) rows.push(row);
+        }
+        return rows;
+      };
+
+      expect(await persistedRows({ mode: "off" })).toMatchObject([
+        { stage_outcome: "failed", failure_code: "reasoning_leaked", reasoning_leaked: true },
+      ]);
+      expect(await persistedRows(undefined)).toMatchObject([
+        { stage_outcome: "summarized", failure_code: null, reasoning_leaked: false },
+      ]);
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

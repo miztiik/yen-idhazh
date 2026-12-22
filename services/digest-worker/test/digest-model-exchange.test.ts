@@ -111,8 +111,7 @@ test("counts the exact summary messages and sends the unchanged payload when it 
     "/apply-template", "/tokenize", "/v1/chat/completions",
   ]);
   expect(calls[0]!.payload).toEqual({
-    messages: payload.messages, add_generation_prompt: true,
-    ...(payload.chat_template_kwargs === undefined ? {} : { chat_template_kwargs: payload.chat_template_kwargs }),
+    messages: payload.messages, add_generation_prompt: true, chat_template_kwargs: payload.chat_template_kwargs,
   });
   expect(calls[1]!.payload).toEqual({ content: "rendered", add_special: true, parse_special: true });
   expect(calls[2]!.payload).toEqual(payload);

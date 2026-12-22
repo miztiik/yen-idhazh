@@ -291,7 +291,8 @@ class ModelEntry(ModelRef):
         if THINKING_SWITCH_KEY in self.chat_template_kwargs:
             raise ValueError(
                 f"chat_template_kwargs repeats {THINKING_SWITCH_KEY!r}; "
-                "thinking_close decides that switch"
+                "thinking_close decides that switch unless the stage's own reasoning "
+                "setting does"
             )
         return self
 
