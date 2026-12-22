@@ -1,19 +1,19 @@
 """Do the Python and the TypeScript corpus squash programs answer alike: the due check, and the history rewrite?
 
-Temporary. The history job still runs `backend/utilities/corpus_squash_due.py` and then
-`backend/utilities/corpus_history.py`. `services/gardener` holds the TypeScript that replaces them, and no job runs it
-yet, so until the job flips this file is what says the replacements answer as the originals do.
+Temporary. The history job runs the TypeScript due check and rewrite of `services/gardener`.
+`backend/utilities/corpus_squash_due.py` and `backend/utilities/corpus_history.py` are the programs they replaced, and
+this file holds the TypeScript to them for as long as they exist.
 
 The due check is run on data roots of every state it answers for, the TypeScript one through its owner as the history
-job will run it, and both print the same six lines. The rewrite is run on two copies of one repository, the Python
+job runs it, and both print the same six lines. The rewrite is run on two copies of one repository, the Python
 program on one and the TypeScript one on the other, with every date and identity pinned and a writer that pushes to
 origin before each push. What each left on its origin is then compared: every commit's id, parents, tree, identities,
 dates and message, oldest first, and the number of pushes each made (on Windows, ids and line endings are compared as
-`left_on` says). One more case runs the rewrite's owner as the history job will run it, over a history dated around
+`left_on` says). One more case runs the rewrite's owner as the history job runs it, over a history dated around
 the real day, and compares the same fields with the dates each program took from its own clock checked and masked.
 Two programs that left nothing would agree and prove nothing, so every case also names what the agreed history must
 hold. Delete this file, and the harness it runs, `services/gardener/test/print-corpus-history-run.ts`, with the two
-Python programs when the job flips.
+Python programs.
 """
 
 from __future__ import annotations
@@ -362,7 +362,7 @@ def runner_free_environment() -> dict[str, str]:
 
 
 def due_with_typescript(code: Path, data: Path, *, force: bool) -> list[str]:
-    """The check's owner, run as the history job will run it: from a code root, told the data root beside it."""
+    """The check's owner, run as the history job runs it: from a code root, told the data root beside it."""
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the corpus squash parity gate"
     assert (SERVICE / "node_modules").is_dir(), (
@@ -417,7 +417,7 @@ def quiet_home(home: Path) -> dict[str, str]:
 def rewrite_with_the_owner(
     code: Path, data: Path, today: date, home: Path
 ) -> subprocess.CompletedProcess[str]:
-    """The rewrite's owner, run as the history job will run it: from a code root, told the data root beside it."""
+    """The rewrite's owner, run as the history job runs it: from a code root, told the data root beside it."""
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the corpus history parity gate"
     assert (SERVICE / "node_modules").is_dir(), (

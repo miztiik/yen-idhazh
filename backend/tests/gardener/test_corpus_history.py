@@ -2,8 +2,8 @@
 
 Every case builds a real repository - a bare origin and the full clone the
 history job takes of it - with commits whose author and committer dates are
-set, then runs `backend/utilities/corpus_history.py` in it the way the job does.
-Nothing here touches this repository or the network.
+set, then runs `backend/utilities/corpus_history.py`, the Python form of the
+job's rewrite, in it. Nothing here touches this repository or the network.
 
 The dates are in the first half of 2026, so the one commit this program makes
 with today's clock - the record of the run - is always younger than any cut a
