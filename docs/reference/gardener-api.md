@@ -87,8 +87,9 @@ just before the work that will go quiet for longer than the timeout. A route tha
 not declare itself long running is given a `holdOpen` that raises, so a route cannot
 hold a connection open by accident, and a process served no such route keeps the
 timeout for every request. A request turned away before a command is taken never
-reaches a route, so none can opt itself out. The shard and publish routes are the
-long-running routes today.
+reaches a route, so none can opt itself out. The plan, shard and publish routes are
+the long-running routes today; the plan route asks only when the plan is measured,
+because an unmeasured plan is answered within `plan_timeout_ms`.
 
 ## Refusals
 

@@ -15,12 +15,16 @@ const CONFIG_FOLDER = "config";
 export const planGardenerShardsRoute: GardenerRouteImplementation = {
   request: PlanGardenerShardsRequestSchema,
   result: PlanGardenerShardsResultSchema,
-  async answer(body, { root, startup, signal }) {
+  longRunning: true,
+  async answer(body, { root, startup, signal, holdOpen }) {
     // Served to the plan role alone, which is the one startup that carries a control run.
     if (startup.role !== "plan") throw new Error("The plan route is served to the plan role only");
     const command = PlanGardenerShardsRequestSchema.safeParse(body);
     if (!command.success) return createGardenerRefusal("INPUT");
     const { dispatch } = command.data;
+    // A measured plan also waits for the machine listener, which can outlast the listener's idle timeout and lose the
+    // reply while the owner still waits for it.
+    if (startup.control !== null) holdOpen();
     // The planning itself, which a refusal ends by throwing: a measured run records that as the task's own error.
     const plan = async () => {
       // The dispatch is judged before any declaration is read, as the Python planner judges it first.
