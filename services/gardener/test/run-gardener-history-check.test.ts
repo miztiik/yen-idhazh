@@ -98,8 +98,9 @@ describe("the check of a data root beside the checkout", () => {
     const kept = await readBundle(root);
     expect(kept.opening?.row).toMatchObject({ date: "2026-11-30", job: "history", pipeline_name: "gardener", task_name: "history", shard: 0 });
     expect(kept.task?.row).toMatchObject({ outcome: "success", task_kind: "workflow-task", host_unit_id: kept.opening?.envelope.unit_id });
-    // Elapsed time only: the machine's and the worker's CPU and RAM are not read, so those cells are null.
-    expect(kept.task?.row).toMatchObject({ machine_cpu_busy_pct: null, worker_cpu_time_ms: null, worker_rss_peak_kib: null, machine_memory_available_min_kib: null });
+    // The checking process is profiled where Linux offers /proc, so the machine's and the worker's CPU and RAM are read.
+    const read = process.platform === "linux" ? expect.any(Number) : null;
+    expect(kept.task?.row).toMatchObject({ machine_cpu_busy_pct: read, worker_cpu_time_ms: read, worker_rss_peak_kib: read, machine_memory_available_min_kib: read });
   }, 240_000);
 
   test("measured over a checkpoint with no stamp records the check as an error, prints no answer and names the file and rule", async () => {

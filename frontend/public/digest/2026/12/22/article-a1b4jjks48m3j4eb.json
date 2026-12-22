@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Price per vehicle (USD)",
+    "y": "Vehicle type / configuration"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-a1b4jjks48m3j4eb",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2964-2971","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "79885"},
+    {"derived": null,"element_id": "quantity-3241-3248","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "51990"},
+    {"derived": null,"element_id": "quantity-3735-3742","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "36600"},
+    {"derived": null,"element_id": "quantity-3076-3084","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "116485"},
+    {"derived": null,"element_id": "quantity-3155-3162","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "57990"},
+    {"derived": null,"element_id": "quantity-3797-3804","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "94600"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Palo Alto R1S all-in","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "R2 Premium base price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Estimated R2 Performance w/ equipment","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Cost of Rivian police SUVs",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

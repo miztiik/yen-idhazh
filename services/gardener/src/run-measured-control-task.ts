@@ -62,6 +62,7 @@ export async function runMeasuredControlTask<T>(input: {
   if (evidence === undefined || !evidence.readingRecorded) writeGardenerDiagnostic("GARDENER_CONTROL_MEASURE_FAILED");
   if (evidence !== undefined) {
     if (evidence.fingerprint === "failed") writeGardenerDiagnostic("GARDENER_CONTROL_FINGERPRINT_FAILED");
+    if (evidence.profileFailed) writeGardenerDiagnostic("GARDENER_CONTROL_PROFILE_FAILED");
     try {
       await retainControlEvidence({
         stateRoot: join(directory, MACHINE_STATE_FOLDER), bundleRoot,
