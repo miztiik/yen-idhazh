@@ -145,7 +145,8 @@ test.describe('the icon set', () => {
             ['panel-left-close', 16],
             ['panel-left-open', 16],
             ['go-top', 18],
-            ['workflow', 16],
+            ['pipelines', 16],
+            ['hardware', 16],
             ['activity', 16],
             ['zap', 15],
             ['layers', 15],
@@ -161,7 +162,7 @@ test.describe('the icon set', () => {
             expect(body).toContain(`height="${size}"`);
             expect(body).toContain(`stroke-width="${(strokePx * 24) / size}"`);
         }
-        expect(ROUTE_GLYPHS.pipelines).toBe('workflow');
+        expect(ROUTE_GLYPHS.pipelines).toBe('pipelines');
         expect(ROUTE_GLYPHS.operations).toBe('activity');
         expect(ICONS['gardener-compact']).not.toContain('<polygon');
         expect(ICONS['gardener-compact']).not.toContain('fill=');
