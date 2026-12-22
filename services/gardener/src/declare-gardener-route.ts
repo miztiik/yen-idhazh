@@ -8,6 +8,8 @@ export type GardenerRouteContext = {
   // The checkout the process was started in. Every committed file a route reads is under it.
   readonly root: string;
   readonly startup: GardenerStartup;
+  // Aborts when the owner's request does: the owner stopped waiting, or was told to stop.
+  readonly signal: AbortSignal;
 };
 
 export type GardenerRouteImplementation = {

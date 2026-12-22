@@ -376,7 +376,11 @@ def run_owner(checkout: Path, case: Case) -> subprocess.CompletedProcess[bytes]:
     assert (SERVICE / "node_modules").is_dir(), (
         "Install the Gardener service first: bun install --frozen-lockfile --cwd services/gardener"
     )
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GITHUB_")}
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("GITHUB_", "IDHAZH_MACHINE_")) and name not in {"RUN_ID", "BUN_OPTIONS"}
+    }
     env |= {
         "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567", "GITHUB_RUN_ID": "17", "GITHUB_RUN_ATTEMPT": "1",
     }
