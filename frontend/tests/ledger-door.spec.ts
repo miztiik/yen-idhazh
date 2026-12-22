@@ -186,6 +186,7 @@ test('a panel reread forgets only its named indexes and failed files', async () 
 	const selection: SliceOptions = { from: '2026-09-01', to: '2026-09-02', columns: ['job'] };
 	try {
 		await kept.index(otherIndex);
+		expect((await readSlice(kept, LEDGER, { ...selection, to: selection.from })).state).toBe('ok');
 		expect((await readSlice(kept, LEDGER, selection)).state).toBe('unreachable');
 		delete rules[far];
 		kept.recheck([DAILY_INDEX], `compact/${LEDGER}/`);
