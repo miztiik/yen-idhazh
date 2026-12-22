@@ -1,7 +1,7 @@
 /** Do real machine operations and profile shutdown work without a feed application? */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, CurrentTaskPerformanceRowContract, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
@@ -339,6 +339,43 @@ test("shared runMachineTelemetry tells the caller of the opening once it is veri
     expect(await Bun.file(join(stateRoot, opening.file.path)).exists()).toBe(true);
     const kept = await readVerifiedHostFingerprintFile({ stateRoot, configRoot, date, receipt: opening.file, execution: { ...execution("706"), task_name: "opening-job" } });
     expect(kept.receipt.unit_id).toBe(opening.hostUnitId);
+  } finally {
+    await fixture.close();
+  }
+}, 60000);
+
+test("shared runMachineTelemetry given the runner's opening captures none, and links its reading to that opening or to none", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const reported: RecordedOpening[] = [];
+    // The later operations of one runner: the same run and job, each its own task name.
+    const run = (stateRoot: string, task_name: string, linked_opening?: { hostUnitId: string | null }) => runMachineTelemetry({
+      root: fixture.root, directory: fixture.evidence, stateRoot, date, run: { ...fixture.startup.run, run_id: "707", attempt: 1 },
+      execution: { run_id: `${date}-707`, attempt: 1, pipeline_name: "shared-telemetry", task_name, shard: 0, git_sha: "f".repeat(40), job: "opening-job" },
+      opening_task_name: "opening-job", onOpeningRecorded: opening => { reported.push(opening); }, executeTask: async () => "done",
+      ...(linked_opening === undefined ? {} : { linked_opening }),
+    });
+    const stateRoot = join(fixture.root, "state");
+    const emptyRoot = join(fixture.root, "unlinked");
+    const opened = await run(stateRoot, "first-operation");
+    const linked = await run(stateRoot, "second-operation", { hostUnitId: opened.hostUnitId });
+    const unlinked = await run(emptyRoot, "second-operation", { hostUnitId: null });
+
+    expect(linked).toMatchObject({ result: "done", fingerprintStatus: "linked", hostUnitId: opened.hostUnitId });
+    expect(unlinked).toMatchObject({ result: "done", fingerprintStatus: "linked", hostUnitId: null });
+    // Only the first call filed a fingerprint; each later call filed its reading alone.
+    expect(reported).toHaveLength(1);
+    expect([linked.machineFiles.length, unlinked.machineFiles.length]).toEqual([1, 1]);
+    await expect(stat(join(emptyRoot, "raw", "host-fingerprint"))).rejects.toThrow();
+    const registration = await loadTaskPerformanceRegistration(join(fixture.root, "config", "ledgers.json"));
+    for (const [root, telemetry] of [[stateRoot, linked], [emptyRoot, unlinked]] as const) {
+      const rows = [];
+      for await (const file of readPrivateRawDay(root, registration, date, CurrentTaskPerformanceRowContract)) {
+        if (file.receipt.file_id === telemetry.machineFiles[0]?.file_id) rows.push(...file.rows.map(({ row }) => row));
+      }
+      expect(rows).toEqual([expect.objectContaining({ task_name: "second-operation", outcome: "success", host_unit_id: telemetry.hostUnitId })]);
+    }
   } finally {
     await fixture.close();
   }
