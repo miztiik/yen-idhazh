@@ -1,14 +1,14 @@
 """Do the Python and the TypeScript shard planners print the same bytes for the same config and dispatch?
 
-Temporary. The plan job still runs `backend/utilities/gardener_shards.py`. `services/gardener` holds the
-TypeScript planner that replaces it and the owner that serves it, and nothing calls either yet, so until the job
-flips this test is what says the replacement answers as the original does. For the committed config and for
+Temporary. `backend/utilities/gardener_shards.py` is the original planner, and the plan job no longer runs it.
+`services/gardener` holds the TypeScript planner that replaces it and the owner the plan job runs, so this test is
+what says the replacement answers as the original does. For the committed config and for
 several gardens written to a temp config root, the four step-output lines and the one-line payload match byte
 for byte, and a refusal on one side is a refusal of the same kind on the other. A refused config names the same
-committed file on both sides: the file its Python refusal text starts with. The owner CLI the plan job will
-run, started over a real child, prints those same lines to its stdout, or ends with the code for the same kind
+committed file on both sides: the file its Python refusal text starts with. The owner CLI the plan job runs,
+started over a real child, prints those same lines to its stdout, or ends with the code for the same kind
 of refusal and, for a refused config, that file and one closed rule. Delete this file, and the harness it runs,
-`services/gardener/test/print-gardener-plans.ts`, with `gardener_shards.py` when the job flips.
+`services/gardener/test/print-gardener-plans.ts`, with `gardener_shards.py`.
 
 The script reads two keys of a declaration and the TypeScript planner reads every key through the
 contracts, so a declaration the contracts refuse is planned by one and refused by the other. Every
@@ -370,7 +370,7 @@ def owner_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[Pat
 
 
 def run_owner(checkout: Path, case: Case) -> subprocess.CompletedProcess[bytes]:
-    """The owner CLI the plan job will run, with only the variables the case names set for it."""
+    """The owner CLI the plan job runs, with only the variables the case names set for it."""
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the Gardener owner parity gate"
     assert (SERVICE / "node_modules").is_dir(), (

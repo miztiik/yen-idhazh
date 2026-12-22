@@ -13,11 +13,10 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Only the planning route is implemented, and it can time and keep evidence of its
-own run ([measure the plan](#measure-the-plan)). The plan job still runs
-`backend/utilities/gardener_shards.py`, and no workflow calls the owner yet. The
-other four routes are declared so their roles and paths are fixed, and they answer
-404 until their jobs move
+Only the planning route is implemented. The plan job runs it through the owner,
+which also times it and keeps evidence of its run
+([measure the plan](#measure-the-plan)). The other four routes are declared so
+their roles and paths are fixed, and they answer 404 until their jobs move
 ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
@@ -254,6 +253,13 @@ leave out (they read as `local` and 1). To measure the plan it also reads
 `IDHAZH_MACHINE_APIS_READY` and `RUN_ID`, and `GITHUB_ACTIONS` to know whether to
 say the runtime was not prepared. Anything wrong with these is `INPUT`, refused
 before a child is started.
+
+The plan job checks out `config` and the packages the service imports, and no
+`backend/`. It installs them from their locks, prepares the machine APIs as a
+step that may fail, and runs the owner under `bash` with `RUN_ID` set to the control
+run id its identity step minted, appending stdout to its step outputs. A step
+that fails to prepare the machine APIs leaves the plan unmeasured, and the plan is
+the same plan.
 
 Table F - What a run leaves
 
