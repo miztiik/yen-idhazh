@@ -41,7 +41,7 @@ cannot change which tasks a wake plans.
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
-| 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on |
+| 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. `services/gardener/src/land-shard-commit.ts` lands a shard the same way in TypeScript; no job calls it yet |
 | 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
 | 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due |
 
@@ -738,6 +738,37 @@ changes and adds only immutable raw appends for that shard's accounting day.
 Compaction never reads the private state, even when the new receipt covers a
 day eligible for this pass. Refusal leaves no new measurement eligible to land.
 The existing shard record and closing host clock still write as before.
+
+**The native landing.** `services/gardener` also holds this landing in
+TypeScript, and nothing calls it yet: the `run-tasks` job still runs
+`gardener_publish.publish`. `land-shard-commit.ts` takes the files a shard wrote
+and deleted, refuses a path that breaks a rule before git does - a folder, a
+deletion the commit listing never held, a path outside what its tasks'
+declarations permit - reads each path's baseline once from the commit the shard
+ran on, and hands the whole to `landCompletedMainBatch` in
+`packages/data-delivery`, which does the fetch, the stale check, the
+private-index commit, the push and the retry. The service adds no push loop,
+and sets `GIT_NO_LAZY_FETCH` for the length of the landing, because that
+package builds its git environment from the process's own.
+`translate-delivery-result.ts` maps the package's eight words onto the
+Gardener's own in a table that fails to compile when the package adds a ninth,
+and `projectLanding` turns the five a shard can rest as into the report's
+`landing`, and a landing refused as unsafe into a `check-refused` stop with the
+closed id `landing-integrity` and its first path. `read-landing-authority.ts`
+reads the retry policy and the committer before any task runs, so a missing or
+invalid file is a refused config that names the file and one closed rule, where
+Python let a missing identity ride into the landing.
+`backend/tests/gardener/test_landing_typescript_parity.py` lands each case on two
+copies of one origin, one by each program, and compares the word, the try, the
+paths and the tree. Three differences are on purpose. Every baseline is read
+from the commit the shard ran on, and the checkout's `HEAD` must be that commit,
+where Python read `HEAD`, or the supplied identity for planner folders. A stale
+shard names at most its first twenty paths and says how many there were, where
+Python listed every one; and a refusal that names a path names a closed word of
+`declare-landing-checks.ts` beside it, never a sentence. A delivery that found
+nothing to land is raised as a defect, which a shard reports as a crash, where
+Python reported a check stop; a shard always writes its record, so it cannot
+occur.
 
 ### Control runner evidence
 
