@@ -110,6 +110,7 @@ jobs:
             config
             .github/actions/machine-apis
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/gardener
             services/serve-pipeline-apis
@@ -128,6 +129,8 @@ jobs:
           bun-version: '1.3.13'
 
       # Required: a plan that cannot import its own packages is a failed wake.
+      # `bun install` of the Gardener package copies every `file:` package it
+      # names, so each one has to be in the sparse checkout above.
       - name: Install what planning imports
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
