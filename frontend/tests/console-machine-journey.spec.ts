@@ -65,6 +65,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 });
 
 test('A missing Runners record leaves the selected view usable and legacy bookmarks open the canonical tab', async ({ page }) => {
+	await page.setViewportSize({ width: 1366, height: 900 });
 	await page.route(hostIndexes, (route) => route.fulfill({ status: 404, body: '' }));
 	await page.goto('/console/machine/runners/');
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'missing');

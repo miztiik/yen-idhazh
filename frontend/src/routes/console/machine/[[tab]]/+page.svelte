@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Route Hardware's three static entries and mount only the active comparison. */
-	import { browser } from '$app/environment';
-	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
@@ -38,8 +38,10 @@
 	const days = $derived(choice.days);
 	const chart = $derived(data.machineConfig.chart);
 	const param = $derived(page.params.tab);
-	const legacy = $derived(browser ? page.url.searchParams.get('tab') : null);
-	const groupTarget = $derived(browser ? machineGroupAt(page.url.hash, route.panel_groups) : null);
+	let locationReady = $state(false);
+	let locationHash = $state('');
+	const legacy = $derived(locationReady ? page.url.searchParams.get('tab') : null);
+	const groupTarget = $derived(machineGroupAt(locationHash, route.panel_groups));
 	const pathTab = $derived(resolveMachineTab(param, legacy));
 	const activeTab = $derived(groupTarget?.tab ?? pathTab);
 	const tabs = MACHINE_TABS.map((tab) => ({ ...tab, href: machineTabHref(tab.id, base) }));
@@ -68,6 +70,16 @@
 	const taskRows = $derived(readyWork(rowsOf(task), hostFor));
 	const memoryRows = $derived(shardRam(rowsOf(memory), hostFor));
 
+	function readLocationHash() { locationHash = window.location.hash; }
+	afterNavigate(readLocationHash);
+	onMount(() => {
+		readLocationHash();
+		locationReady = true;
+		// Wait for native fragment navigation to add its history entry before canonicalizing it.
+		window.addEventListener('hashchange', readLocationHash);
+		return () => window.removeEventListener('hashchange', readLocationHash);
+	});
+
 	function openTab(id: string, replaceState: boolean, hash = '') {
 		const resolved = resolveMachineTab(id);
 		if (resolved === param && legacy === null && hash === page.url.hash) return;
@@ -76,7 +88,7 @@
 		void goto(`${machineTabHref(resolved, base)}${url.search}${hash}`, { replaceState, noScroll: hash === '', keepFocus: true });
 	}
 	$effect(() => {
-		const hash = page.url.hash;
+		const hash = locationHash;
 		const section = groupTarget;
 		if (section && (section.tab !== pathTab || section.hash !== hash)) openTab(section.tab, true, section.hash);
 		else if (legacy !== null) openTab(activeTab, true, hash);
