@@ -335,10 +335,11 @@ def to_summary(
     The digest caller supplies its configured floor. A reply below it is refused
     after normalization and the address check; a reply that passes is never cut.
 
-    `thinking` is the entry's own declaration, and it decides two of the
-    refusals below rather than softening them. Where nothing asked for
+    `thinking` is whether this run asked for reasoning (the digest passes
+    `TurnMarkers.thinks`, which follows its `summarizer_reasoning`), and it decides
+    two of the refusals below rather than softening them. Where nothing asked for
     reasoning, reasoning arriving by either route is the flag not taking and the
-    item fails. Where the entry asked for it, the reasoning is discarded here
+    item fails. Where the run asked for it, the reasoning is discarded here
     and never reaches the payload - it is model-written text, so a summary that
     carried it would be publishing a stranger's page's influence in our own
     words (Guardrail #11).

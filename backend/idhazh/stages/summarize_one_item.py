@@ -476,7 +476,9 @@ def summarize_one_item(
     model = settings.models.summarizer
     model_id = model.id
     timeout = request_timeout_seconds(model)
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(
+        endpoint, entry=model, timeout=timeout, reasoning=settings.app.summarizer_reasoning
+    )
     generated_at = utc_now()
     stamp = {
         "model_id": model_id,
@@ -583,7 +585,7 @@ def summarize_one_item(
             classified: editorial.EditorialClassification | None = None
             summary_reply = reply
             classification_error: Exception | None = None
-            if not reply.hit_the_budget and (model.thinks or not reply.reasoned):
+            if not reply.hit_the_budget and (markers.thinks or not reply.reasoned):
                 try:
                     turn = calls.split_turn1_classification(
                         reply,
@@ -623,7 +625,7 @@ def summarize_one_item(
                         model_id=model_id,
                         generated_at=generated_at,
                         no_reply=no_reply,
-                        thinking=model.thinks,
+                        thinking=markers.thinks,
                         min_summary_chars=settings.app.summarize.min_summary_chars,
                     ),
                     classified,
