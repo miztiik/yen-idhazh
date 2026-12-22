@@ -19,7 +19,10 @@ its `unit_id`, starts `startTaskTimer` immediately around the guarded task,
 and files terminal `success`, `error`, or `cancelled` task performance while
 returning the completed telemetry receipts even when the task fails. The
 Gardener's plan route is such a caller: it times its planning and
-[keeps the receipts as a bundle](gardener-api.md#measure-the-plan).
+[keeps the receipts as a bundle](gardener-api.md#measure-the-plan). A runner that
+opens under its job's name and times one operation of that job passes
+`opening_task_name`, so the opening fingerprint is filed under the job and the
+reading under the operation; without it both carry the guarded task's name.
 
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,

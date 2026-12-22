@@ -4,19 +4,20 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRootContext, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
+import { createRootContext, CurrentTaskPerformanceRowContract, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
+import { readPrivateRawDay } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { API_HEALTH_PATH, ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { loadHonoSettings, apiOrigin } from "@idhazh/serve-pipeline-apis/settings";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
-import { runMachineTelemetry } from "../src/api/run-machine-telemetry";
+import { readVerifiedHostFingerprintFile, runMachineTelemetry } from "../src/api/run-machine-telemetry";
 import { runRecordingTask } from "../src/api/run-recording-task";
 import { superviseMachineApiTask } from "../src/api/supervise-machine-api-task";
 import { MachineServerEvidenceSchema, readMachineServerEvidence } from "../src/api/create-machine-server-evidence";
-import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
+import { loadTaskPerformanceRegistration, RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { loadConfig } from "../src/config";
@@ -247,6 +248,45 @@ test("shared runMachineTelemetry captures verified fingerprint and records termi
     });
     expect(cancelled.taskError).toBeDefined();
     expect(cancelled.machineFiles).toHaveLength(2);
+  } finally {
+    await fixture.close();
+  }
+}, 30000);
+
+test("shared runMachineTelemetry files the opening under its own task name when given one, and the reading under the guarded task's", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const stateRoot = join(fixture.root, "state");
+    const configRoot = join(fixture.root, "config");
+    // A runner opens as its job and times one operation of it, so the two names differ.
+    const execution = {
+      run_id: `${date}-703`, attempt: 1, pipeline_name: "shared-telemetry", task_name: "closed-operation", shard: 0,
+      git_sha: "d".repeat(40), job: "opening-job",
+    };
+    const opened = await runMachineTelemetry({
+      root: fixture.root, directory: fixture.evidence, stateRoot, date, run: { ...fixture.startup.run, run_id: "703", attempt: 1 },
+      execution, opening_task_name: "opening-job", executeTask: async () => "done",
+    });
+    expect(opened.fingerprintStatus).toBe("recorded");
+    const [fingerprint, reading] = opened.machineFiles;
+    if (fingerprint === undefined || reading === undefined) throw new Error("The opening and the reading must both be filed");
+
+    // The opening is verified under the opening's name, and is not the file the guarded task's name would name.
+    const input = { stateRoot, configRoot, date, receipt: fingerprint };
+    const kept = await readVerifiedHostFingerprintFile({ ...input, execution: { ...execution, task_name: "opening-job" } });
+    expect(kept.row).toMatchObject({ task_name: "opening-job", job: "opening-job", run_id: execution.run_id });
+    await expect(readVerifiedHostFingerprintFile({ ...input, execution })).rejects.toThrow("differs from the current execution identity");
+
+    // The reading carries the guarded task's name and links to that opening.
+    const registration = await loadTaskPerformanceRegistration(join(configRoot, "ledgers.json"));
+    const rows = [];
+    for await (const file of readPrivateRawDay(stateRoot, registration, date, CurrentTaskPerformanceRowContract)) {
+      if (file.receipt.file_id === reading.file_id) rows.push(...file.rows.map(({ row }) => row));
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ task_name: "closed-operation", outcome: "success", host_unit_id: opened.hostUnitId });
+    expect(opened.hostUnitId).toBe(kept.receipt.unit_id);
   } finally {
     await fixture.close();
   }

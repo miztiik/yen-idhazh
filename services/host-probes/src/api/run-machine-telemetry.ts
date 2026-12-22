@@ -162,6 +162,8 @@ export async function runMachineTelemetry<T>(input: {
   date: string;
   run: ServerRun;
   execution: MachineTelemetryExecution;
+  /** The task name the opening fingerprint is filed under, when it is not the guarded task's: a runner opens as its job and times one operation of it. */
+  opening_task_name?: string;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -169,6 +171,9 @@ export async function runMachineTelemetry<T>(input: {
   const stateRoot = resolve(input.stateRoot);
   const configRoot = join(root, "config");
   const machineServer = await loadHonoSettings(root, "machine");
+  const opening: MachineTelemetryExecution = {
+    ...input.execution, task_name: input.opening_task_name ?? input.execution.task_name,
+  };
 
   let result: T | undefined;
   let taskError: { cause: unknown } | undefined;
@@ -204,14 +209,14 @@ export async function runMachineTelemetry<T>(input: {
 
       try {
         const response = await captureMachineFingerprint({
-          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(input.execution),
+          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(opening),
           pid: process.pid, signal: taskSignal,
         });
         if (response?.status === "written") {
           const receipt = response.files[0];
           if (receipt === undefined) throw new Error("Host fingerprint API reported written without a file receipt");
           const verified = await verifyHostFingerprintFile({
-            stateRoot, configRoot, date: input.date, execution: input.execution, receipt,
+            stateRoot, configRoot, date: input.date, execution: opening, receipt,
           });
           hostUnitId = verified.unit_id;
           fingerprintFiles.push(receipt);
