@@ -597,8 +597,11 @@ The same events are also declared for TypeScript as CloudEvents data in
 `packages/common-contracts/src/schemas/gardener-*-events.schema.ts`: the
 CloudEvents `type` is `gardener_` and the event's name in snake case
 (`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
-`level`. Nothing writes those events yet, so the Python lines described here are
-what a wake logs ([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
+`level`. `gardener_period_refused` also carries `reason`, the packing
+maintainer's closed word for why it would not pack the period, or null when the
+Gardener's own code refused it; a Python line has no such field. Nothing writes
+those events yet, so the Python lines described here are what a wake logs
+([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
 `idhazh/crash_trace.py` and `idhazh/event_lines.py`. Their import-time code

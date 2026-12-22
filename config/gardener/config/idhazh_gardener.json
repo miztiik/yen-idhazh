@@ -3,6 +3,7 @@
   "first_ledger_year": "2026",
   "github_request_timeout_seconds": 30,
   "max_downloaded_mb": 128,
+  "max_shard_minutes": 12,
   "shards": 5,
   "task_names": [
     "compact-content-similarity-judge-holdout-pairs",
