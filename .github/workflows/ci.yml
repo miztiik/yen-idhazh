@@ -346,6 +346,8 @@ jobs:
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
           bun install --frozen-lockfile --cwd services/host-probes
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
