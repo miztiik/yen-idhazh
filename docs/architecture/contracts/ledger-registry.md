@@ -37,10 +37,11 @@ one another during standard work-unit settlement.
 
 The standard writer files immutable Parquet under
 `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet`.
-Only Work has delivery authority over that raw tree. It verifies and delivers
-each completed attempt independently of the sealed item Record output, so a
-later failure does not erase the attempt or turn an incomplete item into a
-publication candidate. Assemble does not write a second attempt record.
+Only Work writes that raw tree, and Assemble delivers it. Work seals each
+completed attempt in its receipts archive and Assemble verifies and lands it
+independently of the sealed item Record output, so a later failure does not
+erase the attempt or turn an incomplete item into a publication candidate.
+Assemble does not write a second attempt record.
 
 `compact-visual-design-attempts` owns both that raw root and
 `state/compact/visual-design-attempts`. Standard packing preserves all rows,

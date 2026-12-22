@@ -218,7 +218,8 @@ Normal digest publication and recovery both use the `assemble` writer key:
 their retry budget is 30 minutes within a 60-minute job. That budget covers
 rebuilding against the winner, candidate creation, push and verification.
 A candidate is valid only for the exact tip of `main` it was built on, so any
-commit that lands while one is prepared, such as a Work shard's delivery, sends
+commit that lands while one is prepared, such as the publisher's own
+performance commit, sends
 it back for another rebuild. A longer budget allows more rebuilds; it does not
 make one cheaper.
 Other writers keep their existing deadlines.
@@ -374,7 +375,7 @@ one add-only batch with the Work deadline and the Work run's commit as the
 source revision. Recovery reads `config/ledgers.json` from its own
 checkout and fetches the Work run's commit by SHA. A path already on `main`
 with identical bytes counts as
-landed, so a file a Work shard committed itself is not an error. A path with
+landed, so a repeat or a recovery is not an error. A path with
 other bytes refuses only the shard that owns it, and the batch is tried once
 more without that shard. The publisher adds a `publication.json` state entry
 only for files confirmed on `main`.
@@ -433,7 +434,7 @@ completion again for the candidate it rebuilds after a base move. It does not
 re-date accepted run fragments or change the admitted source provenance.
 Both native callers read `config/digest-publisher.json` from their verified
 checkout for the named-file count, per-file byte limit and total read budget.
-Work's own delivery and Assemble's Work evidence landing use the existing
+Assemble's Work evidence landing uses the existing
 `config/push-retry.json` Work deadline and backoff.
 Only a confirmed base move retries, with jitter so competing shards do not
 replay together; an unconfirmed push is not replayed.
@@ -481,32 +482,6 @@ explicitly named state inputs from the observed commit. It refuses foreign
 local changes, preserves only completed writes proven by the invocation's
 receipt, and removes stale state within the named scopes. Its private
 worktree ref records the state baseline for a later materialization.
-
-The shared digest-publisher Work adapter accepts one verified file receipt per
-output. Each adapter receipt carries `sourcePath` relative to the launched
-`stateRoot`, repository-relative `targetPath`, `fileSha256` over the completed
-file bytes, the `WriterIdentity`, `date`, `shard`, and the independent `scope`
-name that permits that target. The caller supplies the trusted job identity,
-date, named Work scopes, state root, and configured base-move retry limit.
-Each scope names its authorized complete writer identity and paths; the receipt
-must match both. Each scope writer must share the trusted run, attempt, revision
-and shard; other writer fields may differ across scopes. The
-adapter accepts independently verified Record, host, task, trace and other
-completed-file receipts; their verification remains the caller's responsibility.
-The adapter does not treat a ledger's logical `content_sha256` as the file hash
-and does not require `row_count` for publication.
-
-The adapter reads the fetched base's named `publication.json`, validates it
-with the native inventory validator, and uses the native serializer to upsert
-only completed state-file byte counts. It delivers that inventory with the
-original immutable Work bytes. On
-`base_moved`, it fetches again and rebuilds only the inventory from that fresh
-tip. Work is never rerun, an existing immutable target refuses the batch, and
-an unconfirmed post-push outcome is never replayed. Cancellation propagates
-through delivery; an interrupted push retains its typed unconfirmed outcome.
-Each state scope remains independently authorized; the inventory path receives
-only its explicit replacement permission. Public dates, counts, and totals are
-copied unchanged.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
