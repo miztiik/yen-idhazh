@@ -1,10 +1,12 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
 The [Digest jobs](../concepts/pipeline-loop.md#one-digest-run-job-by-job) use TypeScript for planning, Work, Record and publication, including retry and retained recovery. TypeScript also runs the search encoder and HHEM scorer and calls the separate UniEval and text-analysis services. Table A lists the remaining Python boundaries.
+
+A third-party program this project starts and calls, such as llama.cpp's `llama-server`, counts as bought under `CLAUDE.md` Guardrail #8, whatever language it is written in. The code that installs and starts it is this project's own Python (Table A row A5).
 
 The Python Pages, trial, Live telemetry and Gardener producers still validate
 their own completed work. [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
@@ -51,4 +53,4 @@ Table A - What is left in Python
 - [text-analysis/gliner-api.md](text-analysis/gliner-api.md) and [text-analysis/text-analysis-api.md](text-analysis/text-analysis-api.md) - the two text-analysis services.
 - [sources/trust-boundary.md](sources/trust-boundary.md#no-code-reads-robots-files) - why no Python code fetches pages or reads robots files.
 - [../reference/github-actions.md](../reference/github-actions.md#pipeline-tests) - the pipeline tests that still run Python.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 6, the correction level of each way in.
+- [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #8, the buy order; section 6, the correction level of each way in.

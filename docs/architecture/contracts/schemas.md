@@ -30,8 +30,7 @@ in the same commit and run the two binding tests.
 
 **A contract produces its own schema.** `Contract.json_schema()` is `model_json_schema()` plus this project's canonicalisation - the `$id`, the `$schema` dialect, the version stamp and the changelog. A reader outside Python is handed one when it asks.
 
-The planner TypeScript contracts are the named exception in `CLAUDE.md`
-Guardrail #3. Zod schemas under `packages/common-contracts/src/schemas/` own
+Zod schemas under `packages/common-contracts/src/schemas/` own
 planner configuration, events, requests, private receipts, stage payloads and
 the five planner ledgers. They produce JSON Schema, versions and changelogs on
 demand. Python neither reads planner ledgers nor declares their types. The
@@ -40,13 +39,15 @@ generic compact-index contracts retain their Pydantic declarations. The two
 judge ledgers use the native declarations and historical bridge described
 [below](#similarity-reason-compatibility), without planner current-only rules.
 
-The digest worker handoffs for article, summary, evaluation, item health,
-visual decision and pipeline inputs, and the published day, served view and
-console band, also belong to Zod in `packages/common-contracts/src/schemas/`.
-The worker and publisher validate the same handoff contracts, including
-retained artifacts. Existing evaluation and item-health ledger layouts retain
-their separate owners; their fields are bound to the corresponding handoffs.
-This changes neither the saved wire shapes nor historical read rules.
+The digest worker handoffs - `Article`, `Summary`, `EvalRow`, `ItemHealthRow`,
+`VisualDecision` and `PipelineInputs` - and the published payloads `DigestDay`,
+`DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`,
+`DayMetrics` and `VisualData` also belong to Zod in
+`packages/common-contracts/src/schemas/`. The worker and publisher validate the
+same handoff contracts, including retained artifacts. Existing evaluation and
+item-health ledger layouts retain their separate owners; their fields are bound
+to the corresponding handoffs. This changes neither the saved wire shapes nor
+historical read rules.
 
 Independent Digest runs add two private, current-only Zod contracts, stamped
 `2026-12-21` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
@@ -878,7 +879,7 @@ A new field is nullable, and every row written before it reads that field as abs
 
 ## Every contract carries version and changelog
 
-Inherited from the base model, per `CLAUDE.md` section 10:
+Inherited from the base model. `CLAUDE.md` section 10 sets the version stamp and breaking-change rules; this page sets the changelog format:
 
 - New `version` and changelog stamps are **date-only** (`YYYY-MM-DD`), never an integer, epoch or time-bearing release stamp. Changes on the same UTC day share one entry; amend that entry rather than invent a second version or a future date. The stamp says when the shape last moved. Retained legacy stamps remain readable under their existing compatibility rules.
 - `changelog` is newest-first, each entry `{ version, change, why }`. `change` says what moved: a field added, removed or retyped, or a meaning shifted. `why` says what the change was for. A `changelog` entry that only restates the field name tells a later reader nothing they could not read off the diff.
@@ -886,19 +887,19 @@ Inherited from the base model, per `CLAUDE.md` section 10:
 
 ### One line, five entries, and git holds the rest
 
-`CLAUDE.md` section 10 bounds the changelog, and `backend/tests/contracts/test_changelog_shape.py` is the gate.
+`backend/tests/contracts/test_changelog_shape.py` is the gate.
 
 **One line per field.** `change` and `why` are each a single sentence on a single source line. A string long enough to wrap is over budget, which is the whole mechanism: the line length is the editor, and it is the same 100 columns ruff already enforces.
 
 **Five entries at most** - the four newest changes, then one pointer entry saying the rest is in git. The pointer carries the oldest stamp the contract still names, so it also marks how far back the retained history reaches. A contract that has never had five changes carries no pointer; there is nothing to point at.
 
-**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a persona's name or a maintainer ruling. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
+**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a person's or persona's name, or a maintainer ruling. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
 
 **The line is the test.** An entry that will not fit one line is asking a question rather than failing a limit: is the reason worth a `## Design rationale` section on the page that owns the subsystem? If yes, write it there and leave one line here pointing at the page. If no, it was never worth keeping. Those are the only two answers - a wrapped entry is neither.
 
 **Old entries are deleted, not archived.** Every entry is copied verbatim into the schema a contract computes, so an unbounded changelog is a list nobody reads carried by every reader that asks for the shape. Git already holds every word, so a fifth entry pointing a reader at the file's history costs one line and loses nothing. A commit hash is not the pointer: hashes do not survive the scheduled history prune (`CLAUDE.md` section 8), and a hash that no longer resolves is worse than no pointer at all.
 
-**Dropping an entry does not stamp a new `version`.** The stamp answers how old the *shape* is, and deleting history moves no field, no type, no default and no validator - a payload that validated before the trim validates after it. A version bump here would announce a shape change that did not happen. Trimming is the one edit to a contract module that is exempt, and the rule that made it is dated once in `CLAUDE.md` rather than restamped across every contract.
+**Dropping an entry does not stamp a new `version`.** The stamp answers how old the *shape* is, and deleting history moves no field, no type, no default and no validator - a payload that validated before the trim validates after it. A version bump here would announce a shape change that did not happen. Trimming is the one edit to a contract module that is exempt.
 
 **Moving where rows live stamps nothing either.** A change of address or file format that moves no field - a ledger moving onto the ledger door, say - takes no changelog entry and no version stamp: where rows live is `config/ledgers.json`'s fact, and its git history dates the move. The door writes the stamp into every file and refuses a file stamped newer than the build that reads it, so a stamp that moved with no field moving would tell that reader something false.
 
