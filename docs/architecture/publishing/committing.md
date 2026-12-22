@@ -483,33 +483,6 @@ local changes, preserves only completed writes proven by the invocation's
 receipt, and removes stale state within the named scopes. Its private
 worktree ref records the state baseline for a later materialization.
 
-No job calls the shared digest-publisher Work adapter any more: Work writes
-nothing to Git and Assemble lands its evidence, as described above. It accepts one verified file receipt per
-output. Each adapter receipt carries `sourcePath` relative to the launched
-`stateRoot`, repository-relative `targetPath`, `fileSha256` over the completed
-file bytes, the `WriterIdentity`, `date`, `shard`, and the independent `scope`
-name that permits that target. The caller supplies the trusted job identity,
-date, named Work scopes, state root, and configured base-move retry limit.
-Each scope names its authorized complete writer identity and paths; the receipt
-must match both. Each scope writer must share the trusted run, attempt, revision
-and shard; other writer fields may differ across scopes. The
-adapter accepts independently verified Record, host, task, trace and other
-completed-file receipts; their verification remains the caller's responsibility.
-The adapter does not treat a ledger's logical `content_sha256` as the file hash
-and does not require `row_count` for publication.
-
-The adapter reads the fetched base's named `publication.json`, validates it
-with the native inventory validator, and uses the native serializer to upsert
-only completed state-file byte counts. It delivers that inventory with the
-original immutable Work bytes. On
-`base_moved`, it fetches again and rebuilds only the inventory from that fresh
-tip. Work is never rerun, an existing immutable target refuses the batch, and
-an unconfirmed post-push outcome is never replayed. Cancellation propagates
-through delivery; an interrupted push retains its typed unconfirmed outcome.
-Each state scope remains independently authorized; the inventory path receives
-only its explicit replacement permission. Public dates, counts, and totals are
-copied unchanged.
-
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes
