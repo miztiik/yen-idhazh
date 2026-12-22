@@ -55,6 +55,10 @@ export class LedgerRecord {
     return this.marksHeld;
   }
 
+  get holdsEveryIndex(): boolean {
+    return LEDGER_PERIODS.every(period => this.indexed.has(period));
+  }
+
   // A mark only moves forward, and it is never worked out again from the entries left.
   advance(period: LedgerPeriod, covers: string): void {
     const mark = this.marksHeld[period];

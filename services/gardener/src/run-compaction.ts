@@ -15,7 +15,7 @@ import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { LedgerRecord } from "./declare-ledger-record";
 import { isServedCompactionPolicy, type ServedCompactionPolicy } from "./declare-served-compaction-policy";
 import type { TaskContext } from "./declare-task-context";
-import { OverBudgetError, TaskInputError } from "./declare-task-errors";
+import { ManualActionError, OverBudgetError, TaskInputError } from "./declare-task-errors";
 import type { ServedTask } from "./declare-task-function";
 import { createPass, type Pass } from "./declare-task-pass";
 import { nameIdleOutcome } from "./name-idle-outcome";
@@ -75,6 +75,11 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
   } catch (error) {
     if (!(error instanceof OverBudgetError)) throw error;
     return stopAtIndexes(context, emit, policy, folders, error);
+  }
+  // Written back empty, a lost index would drop every period packed before from every read, and nothing here rebuilds one.
+  const compactFolder = compactFolderOf(folders);
+  if (context.owned_folders.includes(compactFolder) && !record.holdsEveryIndex) {
+    throw new ManualActionError(`${compactFolder} holds packed files and lacks an index; restore it before compaction packs ${ledger}`);
   }
 
   const before = record.entriesNow();

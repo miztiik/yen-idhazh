@@ -285,7 +285,10 @@ month (the raw days there are left as they are), pack, drop or expire a month or
 a year, or rebuild an absent index.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
-equal. Where the two differ: a door entry also records its file's `file_sha256`;
+equal. Where the two differ: a ledger that holds packed files and lacks an index
+is refused and left as it was, for a person to restore it, where this pass
+rebuilds a missing daily or monthly index; a door entry also records its file's
+`file_sha256`;
 the run-shards day file puts its two settlement columns before the identity
 columns, and every reader matches columns by name; a raw file with a row that
 contradicts its own envelope counts as unreadable, where this pass packs it (no

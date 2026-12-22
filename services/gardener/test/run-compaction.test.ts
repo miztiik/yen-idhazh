@@ -6,7 +6,9 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { CompactIndexSchema, PeriodRefusalReasonSchema, TaskPolicySchema } from "@idhazh/common-contracts";
 import { PERIOD_REFUSALS } from "@idhazh/ledger-file-writer";
+import { decideTaskFolders } from "../src/decide-task-folders";
 import type { TaskContext } from "../src/declare-task-context";
+import { ManualActionError } from "../src/declare-task-errors";
 import { FileListing } from "../src/list-task-files";
 import { compactIndexPathsOf } from "../src/name-ledger-folders";
 import { BYTES_PER_MEGABYTE } from "../src/read-download-budget";
@@ -48,7 +50,8 @@ async function wake(root: string, policyChanges: Record<string, unknown> = {}, c
   const policy = TaskPolicySchema.parse(buildDeclaration("compaction", "active", { monthly_window: { unit: "forever" }, ...policyChanges }));
   if (policy.kind !== "compaction") throw new Error("the declaration is not a compaction");
   const folders = { name: policy.ledger, grain: "raw-and-compact", prefix: [policy.ledger] } as const;
-  const context = await buildTaskContext(root, [...policy.owns], compactIndexPathsOf(folders), { policy, ...changes });
+  const owned_folders = decideTaskFolders(policy, root, null).walk;
+  const context = await buildTaskContext(root, [...policy.owns], compactIndexPathsOf(folders), { policy, owned_folders, ...changes });
   const recorder = recordGardenerEvents();
   const pass = await COMPACTION_TASK.run(context, recorder.emit);
   return { pass, events: recorder.events() };
@@ -127,6 +130,19 @@ describe("a compaction's day step", () => {
       severity: "warning", period: DAY, fault: "packed-file-unreadable", ledger_fault: "file-missing", reason: null, error: null,
     });
     expect(present(root, [late])).toEqual([true]);
+  });
+
+  test("a packed ledger that lost an index is left for a person, and no index is written over it", async () => {
+    const root = await checkout();
+    await fileRecord(root, DAY);
+    await wake(root);
+    const lost = "state/compact/gardener/index/monthly.json";
+    await rm(at(root, lost));
+    const late = await fileRecord(root, DAY, {}, { run: 2 });
+
+    await expect(wake(root)).rejects.toBeInstanceOf(ManualActionError);
+
+    expect(present(root, [lost, late, DAY_FILE])).toEqual([false, true, true]);
   });
 
   test("members no pack can read are moved aside with every byte kept, and the readable rows are packed", async () => {
