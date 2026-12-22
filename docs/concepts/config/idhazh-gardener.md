@@ -292,11 +292,15 @@ table above that check the declarations as a set, such as two tasks owning one
 folder, are the typed loader's and have no id yet: each gets one word of the closed
 list below when the planner takes it over.
 
-**The history job reads two files by hand.** The due check reads three keys of
+**The history job reads three files by hand.** The due check reads three keys of
 `config/gardener/corpus-squash.json` without the history contract, because a stamp it
 cannot read must stop it. A fault in the shape of the file, or in either day count,
 is a word of the closed list. The status is the one key it checks with the contract's
-own check, so its id is the contract's, `invalid_value@lifecycle_status`.
+own check, so its id is the contract's, `invalid_value@lifecycle_status`. It then
+reads one key, `dataset_root`, of `config/corpus-harvester/harvest-corpus.json`, and
+the `last_run` of the checkpoint in the folder that key names,
+`corpus/<slug>/corpus-squash.meta.json`. A fault in either is refused the same way,
+naming that file, and a checkpoint that is not there, or is a folder, is `missing`.
 
 | Word | What it refuses |
 | --- | --- |
@@ -307,6 +311,10 @@ own check, so its id is the contract's, `invalid_value@lifecycle_status`.
 | `ledger-registry-breaks-contract` | A `config/ledgers.json` the registry's own parser refuses, whatever its fault: the parser is not a schema and names no key, so one word covers them all |
 | `ledger-not-raw-and-compact` | A `config/ledgers.json` that does not hold the ledger a report is filed into as a raw-and-compact ledger, whether it names no such ledger or gives it another grain. The fix is the same for both, so they share one word |
 | `shard-budget-past-owner-timeout` | A `max_shard_minutes` in the Gardener config that is not below `shard_timeout_ms` in `config/gardener-service.json`, the wait of the shard owner, so the owner would stop a shard that still has time. The shard route reads both files and refuses it before the first task runs, naming the config |
+| `dataset-root-not-a-corpus-folder` | A `dataset_root` in the harvester's settings that is not one lowercase folder directly under `corpus/`, or none at all |
+| `through-a-link` | A corpus checkpoint reached through a link: the `corpus` folder, the dataset folder or the file itself |
+| `last-run-missing` | A checkpoint that names no `last_run`. Unlike the contract, the check never reads a missing key as never run |
+| `last-run-not-a-day` | A `last_run` that is neither a calendar day spelt `YYYY-MM-DD` nor null |
 
 The commit identity the rewrite reads from `config/data-delivery.json` is checked by
 its own schema, so its faults are contract ids: `invalid_format@name` and

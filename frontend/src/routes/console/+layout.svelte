@@ -592,12 +592,19 @@
 		.window-pill { display: inline-flex; }
 	}
 	@media (min-width: 1024px) {
+		/* The rail runs from the toolbar to the window edge, so the page's
+		   block padding belongs to the column beside it. */
 		.console-shell {
 			grid-template-columns: var(--console-rail-width) minmax(0, 1fr);
 			align-items: start;
+			padding-block: 0;
 		}
 		.console-shell[data-rail-collapsed='true'] {
 			grid-template-columns: var(--console-rail-collapsed-width) minmax(0, 1fr);
+		}
+		.console-main {
+			padding-block: var(--console-panel-gap) var(--console-group-gap);
+			padding-inline: 0 var(--console-content-gap);
 		}
 		.console-frame[data-console-chrome='workbench'] {
 			display: flex;

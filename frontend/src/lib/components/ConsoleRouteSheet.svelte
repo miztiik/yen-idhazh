@@ -224,10 +224,11 @@
 	}
 
 	.sheet-route-link[aria-current='page'] {
-		background: var(--console-selected-bg);
+		background: var(--console-selected);
 		color: var(--color-text);
 		font-weight: 500;
 	}
+	.sheet-route-link[aria-current='page'] .sheet-glyph { color: var(--color-accent); }
 
 	.sheet-route-link[aria-current='page']::before {
 		content: '';

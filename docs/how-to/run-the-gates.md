@@ -466,6 +466,7 @@ the named backend contract test; no production digest or writer is dispatched:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\services\harvest-corpus
+bun install --frozen-lockfile --cwd .\services\gardener
 bun run --cwd .\services\harvest-corpus check
 bun run --cwd .\services\harvest-corpus test .\test\corpus-window.test.ts .\test\corpus-api.test.ts
 bun run --cwd .\services\serve-pipeline-apis check
@@ -473,17 +474,19 @@ bun run --cwd .\services\serve-pipeline-apis test .\test\listener-settings.test.
 .\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_corpus_typescript_bindings.py
 ```
 
-CI installs the harvester before backend binding checks and runs its
-native suite with the normal selected Bun gate. The
-[API reference](../reference/harvest-corpus-api.md) owns formats, bounds,
-scratch evidence and the publication boundary.
+The harvester's test of the Gardener's checkpoint reading imports that code, so
+its type check and tests need the Gardener package installed. CI installs the harvester
+before backend binding checks and runs its native suite with the normal selected
+Bun gate. The [API reference](../reference/harvest-corpus-api.md) owns formats,
+bounds, scratch evidence and the publication boundary.
 
 For the Gardener planner (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
 task performance recorder and the host probes) and the package itself (using
 `--linker=isolated` on Windows if file copying is blocked), check and test it, then hold
-it to the Python planner and the Python control-evidence runners it replaces. The parity
-tests start the TypeScript planner, and the owner that serves it, with `bun`, so the
+it to the Python planner, the Python control-evidence runners and the Python corpus
+history programs it replaces. The parity tests start the TypeScript planner, and
+the plan and history check owners, with `bun`, so the
 package must be installed before pytest runs; the `gates` job installs it for that
 reason, while the package's own check and tests run in the `gardener` job. The
 control-evidence tests write real native Parquet with the host listener's own handlers,
@@ -501,7 +504,7 @@ bun install --frozen-lockfile --cwd .\services\host-probes
 bun install --frozen-lockfile --cwd .\services\gardener
 bun run --cwd .\services\gardener check
 bun run --cwd .\services\gardener test
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py backend/tests/gardener/test_control_publish_typescript_parity.py backend/tests/gardener/test_control_publish_owner_parity.py
+.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py backend/tests/gardener/test_control_publish_typescript_parity.py backend/tests/gardener/test_control_publish_owner_parity.py backend/tests/gardener/test_corpus_history_typescript_parity.py
 ```
 
 The suite reads the committed `config/gardener/` and builds every other input in

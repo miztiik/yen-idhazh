@@ -5,7 +5,7 @@ import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import type { LedgerName } from "./declare-task-function";
 import { nameContractRule } from "./name-contract-rule";
-import { readConfigJson } from "./read-config-json";
+import { readConfigJson } from "./read-committed-json";
 import { LEDGER_REGISTRY_FILE, readLedgerCatalog } from "./read-ledger-catalog";
 
 // The ledger door is the one writer of a ledger's raw files. It is told which registry entry a ledger has and how

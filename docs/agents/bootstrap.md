@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -17,7 +17,7 @@ Then read the one page that owns the thing you are changing.
 
 | What you are changing | What owns it |
 | --- | --- |
-| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then the model under `backend/idhazh/contracts/` |
+| A persisted shape or API message - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then its declared contract ([who owns what](../architecture/contracts/schemas.md)) |
 | The query door running an operator-written ledger question | [`../architecture/publishing/how-the-query-door-answers-a-written-question.md`](../architecture/publishing/how-the-query-door-answers-a-written-question.md) |
 | Live intraday telemetry snapshots, the orphan branch, or live overlay precedence | [`../architecture/publishing/live-telemetry.md`](../architecture/publishing/live-telemetry.md) |
 | A published page | [`../concepts/design-system.md`](../concepts/design-system.md), and the surface's own code |

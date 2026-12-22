@@ -1,13 +1,11 @@
 /** Is the corpus squash due, and how many days of history would it keep? */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { CorpusSquashCheckpointSchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
 import type { TaskLifecycleStatus } from "@idhazh/common-contracts";
 import { z } from "zod";
-import { CorpusCheckpointRefusal } from "./declare-corpus-checkpoint-refusal";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { nameCorpusCheckpointFile } from "./name-corpus-checkpoint";
 import { nameContractRule } from "./name-contract-rule";
-import { nameReadFailure } from "./name-read-failure";
+import { readCommittedJson, requireJsonObject } from "./read-committed-json";
 import { readCorpusDatasetRoot, requireCorpusCheckpoint } from "./read-corpus-checkpoint-location";
 import { daysBetween, formatUtcDay, readUtcDay, startOfDayBefore } from "./read-utc-day";
 
@@ -22,8 +20,6 @@ const ACTIVE = "active";
 // The one key of the declaration this reads that a contract owns whole. It is checked under its key, so the
 // refusal names the key: `invalid_value@lifecycle_status`.
 const StatusDeclarationSchema = z.object({ lifecycle_status: TaskLifecycleStatusSchema });
-
-const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export type CorpusSquashDue = {
   readonly due: boolean;
@@ -49,40 +45,23 @@ function requireWholeDays(value: unknown): number {
 }
 
 async function readDeclaration(repo: string): Promise<Record<string, unknown>> {
-  let bytes: Uint8Array;
-  try {
-    bytes = await readFile(join(repo, SQUASH_DECLARATION_FILE));
-  } catch (error) {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, nameReadFailure(error));
-  }
-  let declared: unknown;
-  try {
-    declared = JSON.parse(STRICT_UTF8.decode(bytes));
-  } catch {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "not-json");
-  }
-  if (!isObject(declared)) throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "not-an-object");
-  return declared;
+  return requireJsonObject(await readCommittedJson(repo, SQUASH_DECLARATION_FILE), SQUASH_DECLARATION_FILE);
 }
 
-/** The day the squash last ran, from the parsed checkpoint. Null is never. Anything else that is not a day refuses. */
-export function readLastRun(meta: unknown): string | null {
-  if (!isObject(meta)) throw new CorpusCheckpointRefusal("the file is not a JSON object");
-  if (!Object.hasOwn(meta, LAST_RUN_KEY)) throw new CorpusCheckpointRefusal(`the file names no ${LAST_RUN_KEY}`);
-  const day = CorpusSquashCheckpointSchema.shape.last_run.safeParse(meta[LAST_RUN_KEY]);
-  if (!day.success) throw new CorpusCheckpointRefusal(`${LAST_RUN_KEY} must be a YYYY-MM-DD day`);
+/** The day the squash last ran, from the parsed checkpoint `file`. Null is never. Anything else that is not a day refuses. */
+export function readLastRun(meta: unknown, file: string): string | null {
+  const checkpoint = requireJsonObject(meta, file);
+  if (!Object.hasOwn(checkpoint, LAST_RUN_KEY)) throw new GardenerDeclarationRefusal(file, "last-run-missing");
+  const day = CorpusSquashCheckpointSchema.shape.last_run.safeParse(checkpoint[LAST_RUN_KEY]);
+  if (!day.success) throw new GardenerDeclarationRefusal(file, "last-run-not-a-day");
   return day.data;
 }
 
 async function readCheckpoint(repo: string): Promise<string | null> {
-  const checkpoint = await requireCorpusCheckpoint(repo, await readCorpusDatasetRoot(repo));
-  let meta: unknown;
-  try {
-    meta = JSON.parse(STRICT_UTF8.decode(await readFile(checkpoint)));
-  } catch {
-    throw new CorpusCheckpointRefusal("the file is not valid JSON");
-  }
-  return readLastRun(meta);
+  const datasetRoot = await readCorpusDatasetRoot(repo);
+  await requireCorpusCheckpoint(repo, datasetRoot);
+  const file = nameCorpusCheckpointFile(datasetRoot);
+  return readLastRun(await readCommittedJson(repo, file), file);
 }
 
 /**
