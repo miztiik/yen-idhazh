@@ -44,6 +44,8 @@ decode speeds. The selected observations are not processor scores. Prefill
 supplies the selection when decode has fewer than two pairs. If neither
 qualifies, the available pairs are unranked. Digest and Council, and their
 distinct recorded workloads and models, remain separate traces.
+The lanes use phase paint and show the measured daily spread. The overlay
+keeps both phases, uses one colour per processor/cache pair and shows medians.
 
 ### Resource use
 

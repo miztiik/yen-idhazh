@@ -33,6 +33,6 @@ export const shardRamQuery = {
 
 export const shardHostQuery = {
 	name: 'shardHostQuery', ledger: 'host-fingerprint',
-	columns: ['date', 'run_id', 'attempt', 'unit_id', 'pipeline_name', 'task_name', 'cpu_model', 'cpu_allowed_processors'],
+	columns: ['version', 'date', 'run_id', 'attempt', 'unit_id', 'pipeline_name', 'task_name', 'cpu_model', 'cpu_allowed_processors'],
 	span: 'window'
 } as const satisfies PanelQuery;

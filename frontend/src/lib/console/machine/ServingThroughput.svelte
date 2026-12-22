@@ -36,29 +36,37 @@
 	const lanes = $derived(SERVING_PHASES.map((phase) => {
 		const traces = chosen.map((cohort) => ({
 			days: cohortDays(cohort, phase),
-			label: `${cohort.cpu}, ${format(cohort.cache / 2 ** 20)} MiB / ${cohort.pipeline === COUNCIL_PIPELINE
-				? `Council ${cohort.task.replace(/^serve-/, '')}` : 'Digest'} / ${cohort.model ?? 'model not recorded'}`,
+			processor: cohort.processor,
+			host: `${cohort.cpu}, ${format(cohort.cache / 2 ** 20)} MiB L3`,
+			work: `${cohort.pipeline === COUNCIL_PIPELINE ? `Council ${cohort.task.replace(/^serve-/, '')}` : 'Digest'} / ${cohort.model ?? 'model not recorded'}`,
 			token: FLEET_PALETTE[ends.processors.indexOf(cohort.processor) % FLEET_PALETTE.length],
 			council: cohort.pipeline === COUNCIL_PIPELINE
 		})).filter((trace) => trace.days.size > 0);
-		const series: SeriesInput[] = traces.map(({ label, token, days, council }) => ({
-			label, token, lineStyle: council ? 'dotted' : undefined,
-			spreadLabels: { low: 'P10', high: 'P90' },
+		const series = (showBands: boolean, selected = traces): SeriesInput[] => selected.map(({ host, work, token, days, council }) => ({
+			label: showBands ? work : `${host} / ${work}`, token: showBands ? paints[phase] : token, lineStyle: council ? 'dotted' : undefined,
+			spreadLabels: showBands ? { low: 'P10', high: 'P90' } : undefined,
 			points: slots.map(({ date }) => {
 				const reading = days.get(date);
-				return { date, value: reading?.value ?? null, spread: reading ? { low: reading.low, high: reading.high } : undefined };
+				return { date, value: reading?.value ?? null,
+					spread: reading && showBands ? { low: reading.low, high: reading.high } : undefined };
 			})
 		}));
-		return { phase, traces, series };
+		const plots = view === 'overlay'
+			? [{ key: 'all', label: '', traces, points: series(false) }]
+			: ends.processors.flatMap((processor) => {
+				const selected = traces.filter((trace) => trace.processor === processor);
+				return selected.length === 0 ? [] : [{ key: processor, label: selected[0].host, traces: selected, points: series(true, selected) }];
+			});
+		const ceiling = traces.reduce((max, trace) => [...trace.days.values()].reduce((hi, day) =>
+			Math.max(hi, view === 'lanes' ? day.high : day.value), max), 0);
+		return { phase, plots, ceiling };
 	}));
-	const visible = $derived(view === 'lanes' ? lanes : lanes.filter(({ phase }) => phase === (ends.phase ??
-		(lanes[1].series.length > 0 ? 'decode' : 'prefill'))));
 	const primary = $derived(stateOf(hosts) === 'ready' ? stateOf(serving) : stateOf(hosts));
 	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
 </script>
 
 <Panel id="serving-throughput" title="Model serving throughput by processor and L3" heading="h3"
-	note="The bands span the measured daily P10 to P90. These are observations of recorded work, not CPU benchmarks."
+	note="Phase lanes show the measured daily P10 to P90. The overlay shows the medians. Both describe recorded work, not CPU benchmarks."
 	state={primary} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="serving-view" ariaLabel="Serving throughput view" options={choices} value={view} onChange={(value) => view = value} />
@@ -68,22 +76,27 @@
 		<p data-lede>{ends.processors.length} of {ends.observed} measured processor/cache pairs.
 			{ends.phase ? `Selected from the slow and fast ends of observed ${ends.phase} medians, not a ranking of processors.` :
 				'Too few paired readings to select speed extremes; showing available pairs without ranking.'}</p>
-		<div class="lanes" class:overlay={view === 'overlay'}>
-			{#each visible as lane (lane.phase)}
+		<div class="lanes">
+			{#each lanes as lane (lane.phase)}
 				<div>
 					<h4 style:--phase={`var(${paints[lane.phase]})`}>{labels[lane.phase]}</h4>
-					<HardwarePlot name="serving-{lane.phase}" label="{labels[lane.phase]} tokens per second by processor, workload and model"
-						{chart} {slots} {selection} series={lane.series} valueFormat={rate}
-						empty="No paired token and second readings for this phase." />
-					{#if lane.traces.length > 0}
-						<CompactChartKey subject={labels[lane.phase]} groups={[lane.traces.map((trace) => {
-							const day = slots[selection.active ?? -1]?.date;
-							const reading = day ? trace.days.get(day) : undefined;
-							return { label: trace.label, swatch: `var(${trace.token})`,
-								value: reading ? `${rate(reading.value)} / ${reading.count} servers` : 'Not recorded',
-								mark: trace.council ? 'dash' as const : undefined };
-						})]} />
-					{/if}
+					{#if lane.plots.length === 0}<p>No paired token and second readings for this phase.</p>{/if}
+					{#each lane.plots as plot, index (plot.key)}
+						{#if plot.label}<p class="processor">{plot.label}</p>{/if}
+						<HardwarePlot name="serving-{lane.phase}-{index}" label="{labels[lane.phase]} tokens per second by processor, workload and model"
+							{chart} {slots} {selection} series={plot.points} valueFormat={rate} floor={lane.ceiling}
+							empty="No paired token and second readings for this phase." />
+						{#if plot.traces.length > 0}
+							<CompactChartKey subject={labels[lane.phase]} groups={[plot.traces.map((trace) => {
+								const day = slots[selection.active ?? -1]?.date;
+								const reading = day ? trace.days.get(day) : undefined;
+								return { label: view === 'overlay' ? `${trace.host} / ${trace.work}` : trace.work,
+									swatch: `var(${view === 'overlay' ? trace.token : paints[lane.phase]})`,
+									value: reading ? `${rate(reading.value)} / ${reading.count} servers` : 'Not recorded',
+									mark: trace.council ? 'dash' as const : undefined };
+							})]} />
+						{/if}
+					{/each}
 				</div>
 			{/each}
 		</div>
@@ -94,7 +107,7 @@
 
 <style>
 	.lanes { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.lanes.overlay { grid-template-columns: minmax(0, 1fr); }
 	h4 { color: var(--phase); }
+	.processor { color: var(--color-text-secondary); }
 	@media (max-width: 48rem) { .lanes { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -16,10 +16,10 @@ import { buildLedger, buildRows } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
 import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
 import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
-import { readyTaskQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
+import { readyTaskQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
 import { readyWork, readyWorkHosts } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
-import { unitCost } from '../src/lib/console/machine/task-resource-series';
+import { processorUse, unitCost } from '../src/lib/console/machine/task-resource-series';
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
@@ -111,22 +111,30 @@ test('The native Task Performance slice preserves both nested cells and paired A
 	const date = '2026-12-21';
 	await buildRows(root, 'task-performance', [{ covers: date, rows: [{
 		date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'work', unit_id: 'task-a',
-		host_unit_id: null, shard: 0, work_window: 'ready-work', elapsed_ms: 2000,
+		host_unit_id: 'host-a', shard: 0, work_window: 'ready-work', elapsed_ms: 2000,
 		machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
 		task_cgroup: { reason: null, usage_usec: 3_000_000 },
 		machine_memory_total_kib: 8192, machine_memory_available_min_kib: 4096,
 		process_measurements: [{ role: 'model-server', slot: 0, rss_peak_sampled_kib: 6144 }],
 		process_inventory_coverage: 'partial'
 	}]}]);
+	await buildRows(root, 'host-fingerprint', [{ covers: date, rows: [{
+		version: '2026-11-26', date, run_id: 'run-a', attempt: 1, unit_id: 'host-a', pipeline_name: 'digest',
+		task_name: 'work', cpu_model: 'Measured CPU', cpu_allowed_processors: 4
+	}]}]);
 	const read = (query: typeof readyTaskQuery | typeof shardRamQuery) => sliceFromDisk(root, query.ledger, {
 		from: date, to: date, columns: query.columns, where: query.where
 	});
-	const [task, ram] = await Promise.all([read(readyTaskQuery), read(shardRamQuery)]);
-	expect([task.state, ram.state]).toEqual(['ok', 'ok']);
-	const noHost = readyWorkHosts([]);
-	expect(unitCost(readyWork(task.rows, noHost))).toEqual({ cpu: 1.5, elapsed: 1, completed: 2, measured: 1 });
-	const measured = ramEnvelope(shardRam(ram.rows, noHost), 3);
-	expect(measured.highest).toMatchObject({ capacity: 8192, used: 4096, available: 4096, inventory: 'partial',
+	const [task, ram, host] = await Promise.all([read(readyTaskQuery), read(shardRamQuery), sliceFromDisk(root, shardHostQuery.ledger, {
+		from: date, to: date, columns: shardHostQuery.columns
+	})]);
+	expect([task.state, ram.state, host.state]).toEqual(['ok', 'ok', 'ok']);
+	const hostFor = readyWorkHosts(host.rows);
+	const ready = readyWork(task.rows, hostFor);
+	expect(unitCost(ready)).toEqual({ cpu: 1.5, elapsed: 1, completed: 2, measured: 1 });
+	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
+	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
+	expect(measured.highest).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, used: 4096, available: 4096, inventory: 'partial',
 		processes: [{ role: 'model-server', slot: 0, kib: 6144 }] });
 });
 function row(reading: ShardReading): ShardReading {
