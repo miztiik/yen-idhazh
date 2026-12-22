@@ -13,14 +13,16 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Three routes are implemented. The plan job runs the planning route through its
+Four routes are implemented. The plan job runs the planning route through its
 owner, which also times it and keeps evidence of its run
 ([measure the plan](#measure-the-plan)). The shard route and its owner are built and
 tested, and no job calls them yet: the `run-tasks` job still runs Python
 ([run a shard](#run-a-shard)). The append route puts the control evidence of a wake on
 `main` ([publish the control evidence](#publish-the-control-evidence)); it has an owner
-of its own, and no job runs it yet. The other two routes are declared so their roles
-and paths are fixed, and they answer 404 until their jobs move
+of its own, and no job runs it yet. The history check answers whether the corpus squash
+is due ([check whether the squash is due](#check-whether-the-squash-is-due)); it has an
+owner of its own, and the `history` job still runs Python. The history rewrite route is
+declared so its role and path are fixed, and it answers 404 until it is built
 ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
@@ -38,7 +40,7 @@ Table A - Routes
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
 | A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
 | A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served; no job calls it yet. |
-| A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Declared; 404. |
+| A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served; no job calls it yet. |
 | A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Declared; 404. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
 | A7 | every role | `GET /api/2026-12-21/get-gardener-schema` | Served. |
@@ -67,6 +69,7 @@ Table B - Admission, in the order it is applied
 | B4 | arrives after a command was taken, or while one is being read | 409 | One command for each child. |
 | B5 | has a body over `max_request_bytes` | 413 | Refused before the route runs. |
 | B6 | has a body that is not JSON, or is not sent as `application/json` | 422 | The command stays unused. |
+| B7 | is a GET command that sends a body, a `Content-Length` other than 0 or a `Transfer-Encoding` | 422 | Instead of B5 and B6: no body of a GET is read, so it is never refused 413, and the command stays unused. |
 
 Each of these carries the refusal code `INPUT`. A body that was read whole is the
 command, whatever it says: a body the route then finds invalid is refused as
@@ -109,23 +112,23 @@ Table C - Refusal codes
 | C6 | `CANCELLED` | 503 | The owner left before the work finished. |
 | C7 | `UNCONFIRMED` | 500 | A push could not be confirmed either way. |
 
-The plan route returns C1 and C2 only, the shard route C1, C2 and C6, and the publish
-route C1, C2, C3 and C6; the endings of a delivery are replies and not refusals, so C4,
-C5 and C7 belong to routes still to come. A refusal quotes no text the process read:
-the file is a path this
-repository's layout or the config's own checked task name makes, and the rule is
-a word or an id from a closed set, so a word of a committed file never reaches a
-reply or a log.
+The plan and history check routes return C1 and C2 only, the shard route C1, C2 and C6,
+and the publish route C1, C2, C3 and C6; the endings of a delivery are replies and not
+refusals, so C4, C5 and C7 belong to routes still to come. A refusal quotes no text the
+process read: the file is a path this repository's layout, the config's own checked task
+name or the checked dataset root makes, and the rule is a word or an id from a closed
+set, so a word of a committed file never reaches a reply or a log.
 
 ### What a refused config names
 
 `file` is the committed file, from the repository root with POSIX separators:
 `config/gardener/config/idhazh_gardener.json`, `config/gardener/<task>.json` for a
-task the config names, or another config file a Gardener step reads, such as
-`config/data-delivery.json`. The task name has already passed the config's slug
-rule, so no text of a file makes the path. The schema refuses a `file` that is not a
-`.json` path under `config/`, and one that is absolute, climbs with `..` or holds a
-backslash.
+task the config names, another config file a Gardener step reads, such as
+`config/data-delivery.json`, or the corpus checkpoint,
+`corpus/<slug>/corpus-squash.meta.json`. The task name has already passed the config's
+slug rule, and the checkpoint's folder the pattern the harvester's contract holds
+`dataset_root` to, so no text of a file makes the path. The schema refuses any other
+file, and a `file` that is absolute, climbs with `..` or holds a backslash.
 
 `rule` is one of five spellings, and never a sentence. The schema refuses one with
 a space, a quote, `::` or a line break, and one that is not on the closed list, so
@@ -143,8 +146,9 @@ none can be sent.
   the top of the file has no keys, so it reads `unrecognized_keys@`.
 - One word of the closed list of hand-written rules: `not-an-object`,
   `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
-  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact` and
-  `shard-budget-past-owner-timeout`. A reader
+  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact`,
+  `shard-budget-past-owner-timeout`, `dataset-root-not-a-corpus-folder`,
+  `through-a-link`, `last-run-missing` and `last-run-not-a-day`. A reader
   that checks a rule by hand, where no contract names it, has one word for the rule,
   and two keys that break the same rule share its word. The list is
   `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
@@ -189,19 +193,26 @@ controls (`server`, `run`) and these fields:
   the runner.
 - `today`, the wake's UTC day. The owner reads the clock once; a child never
   reads it to decide anything.
-- `writesAllowed`, which is `false` for the plan role: it writes nothing to the
-  repository or a remote, and the evidence of its own run stays in its private
-  directory. It is `true` for the `run-tasks` role, which pushes the shard's record
-  and the files its tasks changed to `main`, and for the publish role, which lands the
-  control evidence on `main` and nothing else.
+- `writesAllowed`, which is `false` for the plan and history-check roles: the plan
+  writes nothing to the repository or a remote, and the check nothing to the data root
+  or a remote; the evidence of their own runs stays in folders that are never
+  committed. It is `true` for the `run-tasks` role, which pushes the shard's record and
+  the files its tasks changed to `main`, for the publish role, which lands the control
+  evidence on `main` and nothing else, and for the history-rewrite role, which
+  force-pushes `main` under a lease.
 - `run_id`, for the `run-tasks` and publish roles: the wake's id, `<UTC day>-<workflow run
   id>`, which the plan job minted and every record of the wake names. For the publish
   role it is also the control run id its evidence is named by, and the day it names is
   the only day that role may write. It is not `run.run_id`, the numeric run the
   server's own evidence names.
-- `control`, `{run_id}` or `null`: the control run id the plan is measured under, or
-  `null` when the plan is not measured ([Measure the plan](#measure-the-plan)). Only
-  the `plan` role has it.
+- `control`, `{run_id}` or `null`: the control run id the job's work is measured under,
+  or `null` when it is not measured ([Measure the plan](#measure-the-plan)). The `plan`
+  and the two history roles have it.
+- `history_root`, for the history roles: the data root, the checkout whose history is
+  worked on, relative to the code root the process runs from
+  ([the history check owner](#the-history-check-owner)).
+- `force`, for the history-check role: the manual force input, which makes an active
+  squash due today whatever the last run says.
 - `measure`, for the publish role only: whether the append is timed
   ([Publish the control evidence](#publish-the-control-evidence)).
 - `directory`, the private output folder, relative to the checkout with POSIX
@@ -211,8 +222,8 @@ controls (`server`, `run`) and these fields:
 Paths and addresses enter here and nowhere else. The child also re-reads the
 committed listener for the Gardener in `config/hono-server.json` and refuses a
 startup whose address differs, so neither a request nor the environment can move
-it. Only the `plan`, `run-tasks` and `publish-fingerprints` roles have a startup
-today; a role without an implementation is refused by the schema.
+it. Every role has a startup. A role whose route is not built, the history rewrite
+today, is served health and schema only.
 
 ## Plan the shards
 
@@ -570,9 +581,83 @@ the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-own
 `backend/var/gardener/publish/`, and for a measured append the `control/` bundle and the
 machine listener's `machine-state/`. None is committed.
 
+## Check whether the squash is due
+
+`GET get-corpus-squash-due` answers whether the history rewrite is due at this wake. It
+has no body and no parameter: the data root and the manual force reach the child only
+through its startup, from the owner's argument and environment. Only the
+`history-check` role is served it.
+
+The data root is the checkout whose history the job works on, apart from the code the
+process runs from. The owner judges it before it starts a child, and the route judges it
+again before it reads anything under it. It is a relative path with at most one leading
+`../` and plain folder names, to a folder that is not a link and holds its own `.git`
+folder (a `.git` file is refused), and that is not the code root, does not hold it and is
+not inside it. Anything else is `INPUT`. The check then reads three files under the data
+root, and runs no git:
+
+- `config/gardener/corpus-squash.json`, for `every_days`, the `window` in days and
+  `lifecycle_status`;
+- `config/corpus-harvester/harvest-corpus.json`, for `dataset_root`, which places the
+  checkpoint;
+- `<dataset_root>/corpus-squash.meta.json`, for `last_run`, the day the squash last ran,
+  or `null` when it never ran.
+
+The squash is due when its declaration is `active` and the wake is forced, or it never
+ran, or `every_days` or more have passed since `last_run`. A squash that is not `active`
+is never due, forced or not. `today` is the UTC day the owner started, and `boundary` is
+`window` days before it.
+
+A file that is missing or breaks its contract is `CONFIG_REFUSED`, naming the file and
+the rule, and there is no answer: a stamp that cannot be read must not read as due, which
+would rewrite `main`, or as not due, which would only delay a squash. The reply is
+`{version, status: "checked", due, keep_days, today, boundary, last_run,
+lifecycle_status}`.
+
+A measured check times this work as `check-history-eligibility`, as
+[the plan is measured](#measure-the-plan) and with the failures of [Table E](#measure-the-plan):
+the machine listener takes the runner's opening fingerprint, job and task `history`, and
+the opening and the reading are kept in `backend/var/gardener/history/control/` under the
+code root, never under the data root, whose tree the rewrite replaces. The rewrite, which
+is not built yet, is to link its own reading to that opening, so one opening serves both.
+A check that is refused still leaves its reading, filed `error`.
+
+### The history check owner
+
+The owner is `services/gardener/src/run-gardener-history-check.ts`. Install the package
+first (`bun install --frozen-lockfile --cwd services/gardener`), then run it from the code
+root, naming the data root:
+
+```text
+bun run services/gardener/src/run-gardener-history-check.ts --history-root <path>
+```
+
+It reads `GITHUB_SHA`, a commit, required; `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`, which
+a local run may leave out (they read as `local` and 1); `FORCE`, which is `true`, `false`
+or empty, and anything else is refused rather than read as no; and, to measure,
+`IDHAZH_MACHINE_APIS_READY` and `RUN_ID`, the control run id `<UTC day>-<GITHUB_RUN_ID>`,
+with `GITHUB_ACTIONS` to know whether to say the runtime was not prepared. It asks for no
+`GITHUB_JOB`, because it writes nothing, so a person can run it on a local checkout.
+Anything wrong with these is `INPUT`, refused before a child is started.
+
+It prints six lines to stdout and nothing else there, so a step can append them to its
+outputs: `due`, `keep_days`, `today`, `boundary`, `last_run` (`never` when the squash never
+ran) and `lifecycle_status`, byte for byte as `backend/utilities/corpus_squash_due.py`
+prints them. It exits 0 when it answered. A run that did not answer ends stderr with one
+line, as the [plan owner](#run-the-plan-owner) does, and exits 2 when it was refused,
+cancelled or failed with a code, which includes a defect in the child, and 1 when the
+owner's own code crashed. It waits `history_check_timeout_ms` (`L9`) for the reply, plus
+the measurement tail (`L7`) for a measured check, and ends as `CANCELLED` on that clock or
+when the runner tells it to stop.
+
+It leaves the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner)
+in `backend/var/gardener/history/check/`, and for a measured check the machine listener's
+`machine-state/` there and the bundle in `backend/var/gardener/history/control/`. None is
+committed.
+
 ## What the child logs
 
-The plan and publish routes write no Gardener task event. The shard route writes the task events
+The plan, history check and publish routes write no Gardener task event. The shard route writes the task events
 of the shard it runs (`gardener_task_planned`, `gardener_window_chosen` and
 `gardener_task_finished`, and the compaction's own), which the owner relays as they
 arrive; the shard's last event, `gardener_shard_published`, is the owner's, built once
@@ -594,8 +679,8 @@ line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
 [diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence) own
 the lifecycle events.
 
-A measured plan or append also writes the machine listener's own lifecycle lines to the
-child's stderr, and none of them is a Gardener line, so the owner logs each as
+A measured plan, history check or append also writes the machine listener's own lifecycle
+lines to the child's stderr, and none of them is a Gardener line, so the owner logs each as
 `CHILD_DIAGNOSTIC_INVALID`. A reason the recorder writes in free text, such as the
 reason a fingerprint failed, is among them, and reaches the owner's log only as that
 warning and never as text. The listener's own record and log,
@@ -612,13 +697,14 @@ Table L - Service bounds
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
 | L1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes; the most a shard command can take under its contract is 152, and a publish command is at most 44. |
-| L2 | `max_response_bytes` | 524288 | The largest reply, readiness line or schema document either side reads. A shard's reply is bounded by its contract, not by what a wake holds: a task's summary takes at most 5693 bytes, so the reply of the 64 tasks the route allows takes at most 380967, measured from the contract's own caps by `test/measure-schema-bound.ts`. The bound leaves room for that, so a shard that landed is never lost for want of room to say so. The plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. The largest schema document is the shard role's at 15133 bytes; the plan role's is 8799 and the publish role's 8591. |
+| L2 | `max_response_bytes` | 524288 | The largest reply, readiness line or schema document either side reads. A shard's reply is bounded by its contract, not by what a wake holds: a task's summary takes at most 5693 bytes, so the reply of the 64 tasks the route allows takes at most 380967, measured from the contract's own caps by `test/measure-schema-bound.ts`. The bound leaves room for that, so a shard that landed is never lost for want of room to say so. The plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. The largest schema document is the shard role's at 15217 bytes; the plan role's is 8883, the publish role's 8675 and the history check role's 6747. |
 | L3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
 | L4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
 | L5 | `shard_timeout_ms` | 1080000 | How long the owner waits for a shard's reply: 18 minutes, an estimate under the job's 20-minute limit, so that a hung shard is reported by the owner as `SHARD_TIMED_OUT` and not killed by the runner. The key has a default of the same value, so a file that predates it still reads. |
 | L6 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
 | L7 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `L4` for a measured plan. |
 | L8 | append wait | 410000 | Not a field: how long the owner waits for the append reply. It is the retry deadline of `config/push-retry.json` for the job, its `default` of 300 seconds, because a landing may try again until then, plus `L7`. `L7` is added whether or not the append is timed, because it also covers the delivery's own wait to confirm a last push. |
+| L9 | `history_check_timeout_ms` | 30000 | How long the owner waits for the history check's reply, which reads three small files; an estimate. A measured check adds `L7`. |
 
 **The order of three bounds.** A shard's tasks are told `max_shard_minutes` (12
 minutes in the Gardener config), counted from when they start. The owner waits
@@ -750,6 +836,14 @@ stamp is a receipt from nowhere this wake ran. A missing or broken retry policy 
 committer is a refused config naming its file, before any child starts, where the
 Python appender let a missing identity surface inside the landing as a failed
 preparation. A job that cannot land should say which file to fix without a fetch.
+
+The data root is the history owner's argument and never part of a request. The due check
+is a `GET` with no body, so no caller of the child can choose the folder the history roles
+work in, and the path is a line of the workflow step that review reads. The owner judges
+it so that a wrong path is refused before a child starts, and the child judges it again
+so that the process that reads it has checked it itself. It must be apart from the code
+root, because the rewrite replaces the tree it works in and nothing the process runs may
+live there.
 
 ## See also
 

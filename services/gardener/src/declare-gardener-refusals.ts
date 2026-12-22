@@ -1,6 +1,7 @@
 /** How does a refused Gardener input name itself without quoting the text that broke the rule? */
 import { RelPathSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+import { isCorpusCheckpointFile } from "./name-corpus-checkpoint";
 
 // A refusal says which committed file broke and which rule it broke, in words that are closed, so no word of
 // the file reaches a reply or a log. A file that cannot be read as JSON is one of three words. A file a
@@ -29,6 +30,14 @@ export const HAND_WRITTEN_RULES = [
   // `config/gardener-service.json`, so the owner would stop a shard that still has time left. The one rule of the
   // config that reads another file, and the file it names is the config.
   "shard-budget-past-owner-timeout",
+  // The harvester's `dataset_root` is not one lowercase folder directly under `corpus/`, or is missing.
+  "dataset-root-not-a-corpus-folder",
+  // The corpus checkpoint, its folder or the `corpus` folder above it is a link.
+  "through-a-link",
+  // The corpus checkpoint names no `last_run`.
+  "last-run-missing",
+  // The corpus checkpoint's `last_run` is neither a calendar day spelt YYYY-MM-DD nor null.
+  "last-run-not-a-day",
 ] as const;
 const ISSUE_CODE = "[a-z]+(?:_[a-z]+)*";
 // A key a contract declares, spelt as an identifier, or `*` for a key of the file's own.
@@ -45,7 +54,8 @@ export const DeclarationRuleSchema = z.string().max(256)
   .describe("The rule the file broke: a word of a closed list, or `<issue code>@<key path>`; never a sentence.");
 
 export const DeclarationFileSchema = RelPathSchema
-  .refine(file => file.startsWith("config/") && file.endsWith(".json"), "a committed config file is a .json path under config/")
+  .refine(file => (file.startsWith("config/") && file.endsWith(".json")) || isCorpusCheckpointFile(file),
+    "a refused file is a .json path under config/, or a corpus checkpoint")
   .describe("The committed file that broke the rule, relative to the repository with POSIX separators.");
 
 export const BrokenDeclarationSchema = z.strictObject({
@@ -54,16 +64,16 @@ export const BrokenDeclarationSchema = z.strictObject({
 });
 export type BrokenDeclaration = z.infer<typeof BrokenDeclarationSchema>;
 
-/** A committed config file, the Gardener's or one a Gardener step reads, is missing, unreadable or breaks a rule. */
+/** A committed file, a config file or the corpus checkpoint a Gardener step reads, is missing, unreadable or breaks a rule. */
 export class GardenerDeclarationRefusal extends Error {
-  // `file` comes from a constant or from a task name the config contract has already checked, and `rule` from
-  // the closed grammar above. A pair outside the grammar is a defect in the reader, so it stops here, with a
-  // sentence of its own, and never reaches a reply or a log.
+  // `file` comes from a constant, from a task name the config contract has already checked or from a dataset
+  // root held to its pattern, and `rule` from the closed grammar above. A pair outside the grammar is a defect
+  // in the reader, so it stops here, with a sentence of its own, and never reaches a reply or a log.
   constructor(readonly file: string, readonly rule: DeclarationRule) {
     super(`${file} ${rule}`);
     this.name = "GardenerDeclarationRefusal";
     if (!BrokenDeclarationSchema.safeParse({ file, rule }).success) {
-      throw new TypeError("A declaration refusal names a committed config file and a closed rule");
+      throw new TypeError("A declaration refusal names a committed file and a closed rule");
     }
   }
 }

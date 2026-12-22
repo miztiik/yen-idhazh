@@ -42,7 +42,7 @@ cannot change which tasks a wake plans.
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
 | 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. `services/gardener/src/land-shard-commit.ts` lands a shard the same way in TypeScript; no job calls it yet |
-| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
+| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript, and the check is a route of the Gardener's own service with an owner ([how](../../reference/gardener-api.md#check-whether-the-squash-is-due)); no job calls them yet |
 | 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due. `services/gardener/src/run-gardener-publish.ts` does the same in TypeScript, as the owner of a route of the Gardener's own service ([how](../../reference/gardener-api.md#publish-the-control-evidence)), and is held to the Python appender's files, commit message, committer and exit code; no job calls it yet |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
@@ -924,6 +924,12 @@ keeps the two native files and their receipts as a bundle laid out as the Python
 wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
 the Python wrapper profiles its own process. The plan job asks for it and uploads
 the bundle.
+
+The Gardener service's history check route takes `check-history-eligibility` the
+same way ([check whether the squash is due](../../reference/gardener-api.md#check-whether-the-squash-is-due)),
+with its opening under the job's name, `history`, and keeps both in one bundle under
+the code root, which the history rewrite is to read the opening back from, so one
+opening serves both operations. No job calls the route yet.
 
 The Gardener service's publish route verifies and appends the same evidence in
 TypeScript ([publish the control evidence](../../reference/gardener-api.md#publish-the-control-evidence)).

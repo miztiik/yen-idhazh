@@ -5,5 +5,6 @@
   "body_timeout_ms": 5000,
   "plan_timeout_ms": 30000,
   "shard_timeout_ms": 1080000,
+  "history_check_timeout_ms": 30000,
   "max_event_bytes": 1048576
 }

@@ -2,7 +2,7 @@
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
-import { readConfigJson } from "./read-config-json";
+import { readConfigJson } from "./read-committed-json";
 
 // The registry's file under the config folder: the repository's layout, which the config cannot name itself.
 export const LEDGER_REGISTRY_FILE = "ledgers.json";

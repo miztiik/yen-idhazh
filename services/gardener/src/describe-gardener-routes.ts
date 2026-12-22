@@ -39,11 +39,16 @@ export function describeGardenerRoutes(
   };
   for (const [name, implementation] of served) {
     const component = nameComponent(name);
-    paths[GARDENER_ROUTES[name].path] = { post: {
-      requestBody: { required: true, content: content(`${component}Request`) },
-      responses: { 200: { description: "Answered", content: content(`${component}Result`) }, ...refusals },
+    const { path, method } = GARDENER_ROUTES[name];
+    paths[path] = { [method.toLowerCase()]: {
+      ...(implementation.request === undefined ? {} : { requestBody: { required: true, content: content(`${component}Request`) } }),
+      // Only a body can be too large, so a GET command is never refused 413.
+      responses: {
+        200: { description: "Answered", content: content(`${component}Result`) },
+        ...(method === "GET" ? Object.fromEntries(Object.entries(refusals).filter(([status]) => status !== "413")) : refusals),
+      },
     } };
-    schemas[`${component}Request`] = z.toJSONSchema(implementation.request);
+    if (implementation.request !== undefined) schemas[`${component}Request`] = z.toJSONSchema(implementation.request);
     schemas[`${component}Result`] = z.toJSONSchema(implementation.result);
   }
   return {

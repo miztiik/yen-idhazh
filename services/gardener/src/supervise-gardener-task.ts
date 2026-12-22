@@ -32,15 +32,15 @@ async function readJson(response: Response, maximumBytes: number) {
 
 /**
  * One command to one owned child. The reply is the route's `result` or a refusal; any other reply, or a status
- * that does not belong to it, is a failure of the task and not an answer. Every implemented command is a POST
- * with a JSON body.
+ * that does not belong to it, is a failure of the task and not an answer. A POST command carries the JSON `body`; a
+ * GET command carries none.
  */
 export async function superviseGardenerTask<Result>(input: {
   root: string;
   startup: GardenerStartupDraft;
   settings: GardenerServiceSettings;
   route: GardenerCommandRoute;
-  body: unknown;
+  body?: unknown;
   result: z.ZodType<Result>;
   timeoutMs: number;
   // The code a request that outlives `timeoutMs` fails with. A caller that leaves it out has no name for it, so it
@@ -55,10 +55,11 @@ export async function superviseGardenerTask<Result>(input: {
   signal.throwIfAborted();
   const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
   const startup = GardenerListenerStartupSchema.parse({ ...input.startup, nonce: randomUUID(), lease });
-  const encoded = JSON.stringify(input.body);
-  if (Buffer.byteLength(encoded) > settings.max_request_bytes) throw new GardenerTaskError("INPUT");
-  const failure = captureGardenerFailure();
   const route = GARDENER_ROUTES[input.route];
+  if (route.method === "GET" && input.body !== undefined) throw new GardenerTaskError("INPUT");
+  const encoded = route.method === "GET" ? undefined : JSON.stringify(input.body);
+  if (encoded !== undefined && Buffer.byteLength(encoded) > settings.max_request_bytes) throw new GardenerTaskError("INPUT");
+  const failure = captureGardenerFailure();
   const headers = {
     ...writeTraceContext(startup.run.context),
     [GARDENER_LEASE_HEADER]: lease,
@@ -94,7 +95,7 @@ export async function superviseGardenerTask<Result>(input: {
         const response = await fetch(new URL(route.path, origin), {
           method: route.method, redirect: "error", proxy: "", timeout: false,
           signal: AbortSignal.any([ownerSignal, timeout]),
-          headers: { ...headers, "Content-Type": "application/json" }, body: encoded,
+          ...(encoded === undefined ? { headers } : { headers: { ...headers, "Content-Type": "application/json" }, body: encoded }),
         });
         const json = await readJson(response, settings.max_response_bytes);
         const refusal = GardenerRefusalSchema.safeParse(json);
