@@ -236,10 +236,11 @@
 	}
 	.route-link:hover { background: var(--console-sub-active-bg); color: var(--color-text); }
 	.route-link[aria-current='page'] {
-		background: var(--console-selected-bg);
+		background: var(--console-selected);
 		color: var(--color-text);
 		font-weight: 500;
 	}
+	.route-link[aria-current='page'] .route-glyph { color: var(--color-accent); }
 	.route-link[aria-current='page']::before {
 		content: '';
 		position: absolute;
@@ -290,22 +291,27 @@
 	.rail-foot-wrap { display: none; }
 
 	@media (min-width: 1024px) {
+		/* A fixed height, not a stretched one: the rail keeps one size while
+		   panels load, and it stays put under the toolbar as they scroll. */
 		.console-rail {
 			position: sticky;
-			inset-block-start: calc(var(--console-toolbar-height, var(--console-header-min-height)) + var(--console-panel-gap));
-			max-block-size: calc(100dvh - var(--console-toolbar-height, var(--console-header-min-height)) - 2 * var(--console-panel-gap));
+			inset-block-start: var(--console-toolbar-height, var(--console-header-min-height));
+			block-size: calc(100dvh - var(--console-toolbar-height, var(--console-header-min-height)));
 			display: flex;
 			flex-direction: column;
 			overflow-y: auto;
 			overscroll-behavior-y: contain;
 			scrollbar-width: thin;
-			padding: 0.5rem;
-			border: 1px solid var(--color-rule);
-			border-radius: var(--console-panel-radius);
+			padding: 0.65rem 0.5rem;
+			border-inline-end: 1px solid var(--color-rule);
 			background: var(--color-surface-sunken);
 		}
+		/* A workbench fills exactly the window, so its rail takes the row's
+		   height instead of adding its own and pushing the footer off. */
+		:global([data-console-chrome='workbench']) .console-rail { block-size: auto; }
 		.rail-menu {
 			padding: 0;
+			margin-block-end: 0.45rem;
 			border: 0;
 			border-radius: 0;
 			background: transparent;
@@ -313,7 +319,7 @@
 		summary { display: none; }
 		.rail-foot-wrap {
 			display: block;
-			margin-block-start: 0.45rem;
+			margin-block-start: auto;
 			padding-block-start: 0.45rem;
 			border-block-start: 1px solid var(--color-rule);
 		}

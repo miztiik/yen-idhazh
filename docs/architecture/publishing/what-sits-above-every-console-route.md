@@ -43,17 +43,23 @@ the bar.
 
 ## Collapsible desktop rail, scroll-spy, mobile bottom sheet, and window popover
 
-From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail sits directly
-below the top bar and lists every Console destination plus the active route's
-named `panel_groups` anchors. Links pair existing `16px` glyphs with readable
-route labels, not metadata prose or health colors. All destinations are real
-anchors with their existing URLs.
+From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail lists every
+Console destination plus the active route's named `panel_groups` anchors. It
+runs from the top bar to the bottom of the window against the left edge, with a
+rule on its right side only. Its height does not depend on the page, so it
+keeps one size while panels load. The Data explorer workbench is the exception:
+there the rail takes the workbench row's height, so the footer stays on screen.
+`content_gap_rem` (default `1rem`) sets the space between the rail and the first
+panel. Links pair existing `16px` glyphs with readable route labels, not
+metadata prose or health colors, and the current destination is a filled row
+with an accent glyph. All destinations are real anchors with their existing
+URLs.
 
 - **Bottom-Ghost collapse toggle (desktop only):** A borderless toggle sits at
   the foot of the rail beneath a `1px` top rule, using `panel-left-close` /
   `panel-left-open` and a `"Collapse"` label. There is no keyboard shortcut for
   toggling the rail. Expanded, its icon aligns on the exact vertical axis of
-  the route icons above (`rail_width_rem`, default `12.75rem`); collapsed
+  the route icons above (`rail_width_rem`, default `13.25rem`); collapsed
   (`rail_collapsed_width_rem`, default `3.35rem`), icons center symmetrically
   and labels and group anchors hide. The collapsed state persists in
   `localStorage` with a storage-refusal guard. Chart containers coalesce resize
