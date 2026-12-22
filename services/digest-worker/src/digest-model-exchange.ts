@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import {
   defaultModelTransport,
   GuardrailsModelFileSchema,
@@ -85,6 +86,7 @@ const TaxonomySchema = z.object({
 const DigestAppSettingsSchema = z.object({
   model_server: z.object({ base_url: z.string().url() }),
   models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/),
+  summarizer_reasoning: SummarizerReasoningSchema.optional(),
   prompt_files: PromptFilesSchema,
   summarize: SummarizeSettingsSchema,
   elements: DigestVisualElementSettingsSchema,
@@ -339,9 +341,7 @@ function payloadFor(
     max_tokens: maxTokens,
     model: runtime.modelId,
     messages,
-    ...(Object.keys(runtime.chatTemplateKwargs).length === 0
-      ? {}
-      : { chat_template_kwargs: runtime.chatTemplateKwargs }),
+    chat_template_kwargs: runtime.chatTemplateKwargs,
     stream: false,
     cache_prompt: runtime.cachePrompt,
     response_format: {
@@ -542,6 +542,7 @@ export async function createDigestModelExchange(
     configRoot,
     app.models_file,
     app.model_server.base_url,
+    app.summarizer_reasoning,
   );
   const modelFile = GuardrailsModelFileSchema.parse(
     await readJson(join(configRoot, app.models_file)),

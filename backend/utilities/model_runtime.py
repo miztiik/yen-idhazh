@@ -699,6 +699,7 @@ def describe_request(config_root: Path) -> None:
     """Export the validated request declaration for the independent TypeScript callers."""
     from idhazh import config
     from idhazh.contracts.knobs.model_server import resolve_base_url
+    from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
     from idhazh.llm.server import (
         CHAT_DISABLERS,
         DEFAULT_MAX_TOKENS,
@@ -709,10 +710,17 @@ def describe_request(config_root: Path) -> None:
 
     settings = config.load(config_root)
     entry = settings.models.summarizer
+    closes_with = choose_digest_thinking_close(
+        settings.app.summarizer_reasoning,
+        thinking_close=entry.thinking_close,
+        declared_by=settings.app.models_file,
+    )
     body: dict[str, object] = {
         "model": entry.id,
         "stream": False,
-        "chat_template_kwargs": template_kwargs(entry.chat_template_kwargs, thinking=entry.thinks),
+        "chat_template_kwargs": template_kwargs(
+            entry.chat_template_kwargs, thinking=closes_with is not None
+        ),
     }
     request = with_sampling(
         body,

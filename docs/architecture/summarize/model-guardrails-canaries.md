@@ -152,6 +152,12 @@ Layer 1 enforces deterministic controls before and after each completion:
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
    configured `blocked_domains`. Failures record `failed` with typed codes.
 
+The summarizer under test thinks as the digest does: its preset's
+`thinking_close` decides, unless the digest's optional
+[`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional)
+in `config/idhazh.json` says otherwise, and "thinking is disabled" above means
+disabled by that decision.
+
 Canary runs never write to `frontend/public/digest/`, `published`, `seen`,
 `summary-quality-evals`, or `corpus/`. `canary-quarantine` in
 `backend/idhazh/publication_checks/checks/canary_quarantine.py` adds a

@@ -50,6 +50,7 @@ from idhazh.contracts.article import UNTRUSTED_LINE_MAX, Article
 from idhazh.contracts.element import ElementKind
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.knobs.models import ModelEntry
+from idhazh.contracts.knobs.reasoning import ReasoningOff
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.summary import SummaryStatus
@@ -1533,6 +1534,31 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
     assert thought not in result.summary.to_json()
     saved_reply = capture.path_for(tmp_path, article_ok.item_id, "summary")
     assert json.loads(read_text(saved_reply))["reply"] == answer
+
+
+def test_digest_asks_for_no_thinking_when_summarizer_reasoning_is_off(
+    article_ok: Article, tmp_path: Path,
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    entry = settings.models.summarizer.model_copy(update={"thinking_close": "</think>"})
+    settings = dataclasses.replace(
+        settings,
+        app=settings.app.model_copy(update={"summarizer_reasoning": ReasoningOff(mode="off")}),
+        models=settings.models.model_copy(update={"summarizer": entry}),
+    )
+    body = json.dumps({
+        "choices": [{"finish_reason": "stop", "message": {"content": a_summary_reply()}}],
+    }).encode()
+    with RecordedEndpoint(200, body, markers=a_markers(thinking_close="</think>")) as server:
+        result = summarize_one_item(
+            article_ok, settings, date="2026-11-25", endpoint=server.endpoint,
+            capture_root=tmp_path,
+        )
+
+    request, = server.sent
+    assert request["chat_template_kwargs"]["enable_thinking"] is False
+    assert "reasoning_budget_tokens" not in request
+    assert result.summary.status is SummaryStatus.OK
 
 
 def test_digest_reduces_reasoning_before_sacrificing_the_answer() -> None:

@@ -11,7 +11,7 @@ preset in their own settings. What a knob is, and what is not one, is
 
 ## `config/models/<name>.json` - one file per model, and a pointer
 
-Everything that is a fact about one set of weights lives in one file of its own: the repository, the revision, the digest, the flags its server is started with, the sampling values that go in a request body, how long one request may wait, and the one turn-envelope string no template can answer. `config/idhazh.json` carries `models_file` and nothing else about the model.
+Everything that is a fact about one set of weights lives in one file of its own: the repository, the revision, the digest, the flags its server is started with, the sampling values that go in a request body, how long one request may wait, and the one turn-envelope string no template can answer. `config/idhazh.json` carries `models_file` and nothing else about the model, apart from the digest's optional [`summarizer_reasoning`](#a-stages-reasoning-setting).
 
 **The swap is that one line, and so is the revert.** Point `models_file` at another committed file and the run opens another model; point it back and the previous model's settings are still in its file. Before 2026-09-14 a swap was eleven lines edited in place in the file every other knob lives in, and a revert had to reconstruct the previous model's settings out of a diff.
 
@@ -82,7 +82,8 @@ delimiters. `chat_template_kwargs` passes additional variables unchanged; it
 cannot repeat the reasoning switch. A response uses the runtime's
 `reasoning_content` channel first. Only an explicit `reasoning_delimiters` pair
 enables legacy inline handling; null selects no inline parser. `thinking_close`
-also declares whether to enable reasoning. The chat runtime closes reasoning and
+also declares whether to enable reasoning, unless a stage's
+[`reasoning` setting](#a-stages-reasoning-setting) says otherwise. The chat runtime closes reasoning and
 constrains the answer within the same request.
 
 This removes source defaults, not runtime compatibility checks. Missing files,
@@ -105,7 +106,7 @@ The server reads `chat_template_kwargs.enable_thinking` as a boolean, its
 `--reasoning on|off` flag sets that same key, and it passes `enable_thinking` to
 every chat template it renders. A request therefore sets `enable_thinking` to
 whether the entry declares `thinking_close`, unless its stage carries a
-[`reasoning` setting](#a-stages-reasoning-setting), which decides instead. The
+[`reasoning` setting](#a-stages-reasoning-setting) (the digest's is optional), which decides instead. The
 key is one named constant per language, `THINKING_SWITCH_KEY` in
 `backend/idhazh/contracts/knobs/models.py` and in
 `packages/common-contracts/src/build-reasoning-request-fields.ts`, and
@@ -171,7 +172,45 @@ The model-guardrails judge carries the setting as `reasoning` in
 and the content-similarity judge carries it as `reasoning` in
 `config/judges/content-similarity-judge.json`
 ([that judge's settings](content-similarity-judge.md)).
-The digest still decides through `thinking_close` alone.
+
+### The digest's setting is optional
+
+The digest carries the setting as `summarizer_reasoning`, at the top of
+`config/idhazh.json` and not inside `summarize`, because that block is prompt
+text. It takes `off` or `on` and no `budget_tokens`: the digest does not cap
+thinking separately, and the model file's `sampling.max_tokens` bounds the
+whole reply, so a budget is refused by name. A `null` is refused too, because
+absent is the one spelling of no setting.
+
+| `summarizer_reasoning` | Whether the digest thinks |
+| --- | --- |
+| absent | The preset decides, exactly as it did before the setting existed: the digest thinks when the preset declares `thinking_close` |
+| `{ "mode": "off" }` | It does not think, even when the preset declares `thinking_close` |
+| `{ "mode": "on" }` | It thinks. A preset that declares no `thinking_close` is refused by name |
+
+`thinking_close` stays the marker the model writes when it stops thinking and
+the preset's own declaration that it should, which is what absent follows. The
+derived turn markers carry it only when the run thinks, so the envelope's digest,
+the reply opening and the room a reply budget reserves follow the decision with
+no flag beside them ([the envelope](../../architecture/summarize/model-boundary.md#which-side-each-fact-lives-on)).
+
+**The committed config leaves the key out, and that is the point of it.** A
+pipeline trial names another preset by moving only `models_file`, so a committed
+`off` would silently stop every thinking preset a trial selects, and a committed
+`on` would refuse every plain one. Absent lets each preset keep its own choice.
+The model's dump leaves an unset key out, so the check that the committed file
+names every knob it owns does not ask for it
+([the rule](../config.md#the-file-names-every-knob-it-owns-and-a-default-is-a-floor-rather-than-a-hiding-place)).
+`Settings.digests` records `config/idhazh.json` whole, so setting the key moves
+that file's recorded digest.
+
+Python refuses `on` against a preset without `thinking_close` when it loads the
+config, and the TypeScript runtime loader refuses it for the digest and for the
+planted-canary summarizer, which follows the digest's decision. Both carry the
+same sentence, and one test in each language holds the two equal. The judges
+keep their own refusals, which name their own settings. Summary evaluation
+(`tools/summary-eval`) evaluates a preset's own declaration: it reads
+`thinking_close` from the preset it is given and never reads this key.
 
 ## The model references are the only values in `config/` with no default
 

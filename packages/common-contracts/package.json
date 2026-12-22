@@ -46,6 +46,7 @@
     "./words-at-token-cap": "./src/words-at-token-cap.ts",
     "./reasoning-request-fields": "./src/build-reasoning-request-fields.ts",
     "./reasoning-setting": "./src/declare-reasoning-setting.ts",
+    "./summarizer-reasoning": "./src/declare-summarizer-reasoning.ts",
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
     "./records-json": "./src/serialize-records-json.ts",

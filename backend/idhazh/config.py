@@ -60,6 +60,7 @@ from idhazh.contracts.knobs.gardener import (
     Window,
 )
 from idhazh.contracts.knobs.models import ModelEntry, ModelsConfig
+from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerEntry, LedgersConfig
@@ -153,6 +154,24 @@ def refuse_a_model_nothing_could_run(models_file: str, models: ModelsConfig) -> 
                 f"for models.{role}, so it decodes on the weights the summariser's "
                 "server holds - name those, or make it a role of its own"
             )
+
+
+def refuse_a_reasoning_the_model_cannot_give(
+    app: AppConfig, models_file: str, models: ModelsConfig
+) -> None:
+    """`summarizer_reasoning` says `on` and the preset the digest runs declares no `thinking_close`.
+
+    Asked once, with both files in hand, because neither contract can see the other. That
+    field is what the model writes when it stops thinking, so a preset without it cannot
+    think, and the run would otherwise go on with thinking off while the setting says on.
+    The question is `choose_digest_thinking_close`'s, which refuses; this is where an
+    operator reading a message about the file they just edited meets it.
+    """
+    choose_digest_thinking_close(
+        app.summarizer_reasoning,
+        thinking_close=models.summarizer.thinking_close,
+        declared_by=models_file,
+    )
 
 
 def models_path(config_dir: Path, app: AppConfig) -> Path:
@@ -298,6 +317,7 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
         else source.read_bytes().decode("utf-8")
     )
     models = parse_models(chosen, read[chosen])
+    refuse_a_reasoning_the_model_cannot_give(app, chosen, models)
     appearance = AppearanceConfig.from_json(
         (config_dir / _APPEARANCE_FILE).read_text(encoding="utf-8")
     )

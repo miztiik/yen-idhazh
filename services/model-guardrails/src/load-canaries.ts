@@ -10,6 +10,8 @@ import {
   SlugSchema,
   UrlSchema,
 } from "@idhazh/common-contracts";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
+import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { CanarySelectionKnobs } from "./declare-canary-selection-knobs";
 import type { CanaryManifest } from "./declare-canary-manifest";
@@ -79,6 +81,7 @@ const SummarizeKnobsSchema = z.object({
 
 const AppSubsetSchema = z.object({
   models_file: z.string().min(1),
+  summarizer_reasoning: SummarizerReasoningSchema.optional(),
   model_server: z.object({
     base_url: z.string().url(),
   }),
@@ -114,6 +117,8 @@ export type LoadedGuardrailsConfig = {
   configRoot: string;
   canaries: ModelGuardrailsCanariesConfig;
   modelsFile: string;
+  /** The digest's own thinking setting, which the summarizer the canaries plant against follows. */
+  summarizerReasoning: SummarizerReasoning | undefined;
   baseUrl: string;
   systemPrompt: string;
   promptSha256: string;
@@ -203,6 +208,7 @@ export async function loadGuardrailsConfig(
     configRoot: root,
     canaries,
     modelsFile: app.models_file,
+    summarizerReasoning: app.summarizer_reasoning,
     baseUrl: app.model_server.base_url,
     systemPrompt,
     promptSha256,

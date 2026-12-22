@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -123,7 +123,7 @@ runs up to two requests on the same model slot:
 
 - **Turn 1 (summary + editorial classification, every item):**
   - **One chat request:** the runtime renders the messages and applies the strict
-    JSON schema to the answer. For a thinking preset it closes reasoning inside
+    JSON schema to the answer. When the run thinks it closes reasoning inside
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
     as reader fields and asks for the main finding in the prose even if it is
@@ -309,7 +309,7 @@ the original body.
 If no whole prefix fits, generation does not start and the item records
 `context_exceeded`. If the search hits the earlier of the request and shard
 deadlines, it records `model_timed_out` rather than guessing an excerpt.
-Thinking presets retain their existing admission behavior.
+Runs that think retain their existing admission behavior.
 The item log compares this count with the completion's reported prompt tokens,
 including cached tokens, and warns when the values disagree or usage is absent.
 It records count and generation-call times and signed room. A native HTTP 400
@@ -353,11 +353,13 @@ The worker checks publishability after parsing.
 
 ## Reasoning and answer in one request
 
-Reasoning is enabled by the model's declared closing marker. The chat runtime
-closes the reasoning span and applies the reply schema to the answer in the
-same request. The worker does not replay reasoning as a prompt.
+Reasoning is enabled by the model's declared closing marker, unless the digest's
+optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional)
+turns it off. `on` there needs the marker and is refused without it. The chat
+runtime closes the reasoning span and applies the reply schema to the answer in
+the same request. The worker does not replay reasoning as a prompt.
 
-Discard reasoning before the reply reaches a persisted payload, reader surface or later article-level continuation. With no declared marker, reject unexpected reasoning. Check both inline thinking blocks and a separate reasoning channel, and inspect every inline block rather than only the first.
+Discard reasoning before the reply reaches a persisted payload, reader surface or later article-level continuation. With no marker, whether the model declares none or `summarizer_reasoning` is off, reject unexpected reasoning. Check both inline thinking blocks and a separate reasoning channel, and inspect every inline block rather than only the first.
 
 Assess published summaries with the [evaluation policy](../../concepts/evaluation.md);
 a protocol change does not establish a quality gain.

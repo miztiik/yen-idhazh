@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import type { PipelineInputs } from "@idhazh/common-contracts/schemas/pipeline-inputs";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import {
   assertNoAmbientProxy,
   GuardrailsModelFileSchema,
@@ -36,6 +37,7 @@ const MAX_PROPS_BYTES = 1_048_576;
 const AppSettingsSchema = z.object({
   model_server: z.object({ base_url: z.string().url() }),
   models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/u),
+  summarizer_reasoning: SummarizerReasoningSchema.optional(),
   extract: z.object({ truncation_cap_tokens: z.number().int().positive() }),
 });
 
@@ -410,7 +412,9 @@ export async function buildDigestPipelineInputs(input: {
   if (model.id !== input.exchange.runtime.modelId) {
     throw new Error("Digest model identity differs from its verified model declaration");
   }
-  const verifiedRuntime = await loadActiveModelRuntime(configRoot, app.models_file, baseUrl);
+  const verifiedRuntime = await loadActiveModelRuntime(
+    configRoot, app.models_file, baseUrl, app.summarizer_reasoning,
+  );
   compareRuntime(input.exchange.runtime, verifiedRuntime);
   if (input.exchange.runtime.cachePrompt !== digestCachePrompt(model.server)) {
     throw new Error("Digest model exchange cache setting differs from its verified server configuration");
@@ -434,7 +438,8 @@ export async function buildDigestPipelineInputs(input: {
     : UNRECORDED_TEMPLATE;
   const markers = await deriveDigestTurnMarkers({
     runtime: input.exchange.runtime,
-    thinkingClose: model.thinking_close,
+    // The closing marker travels only when the run thinks, so the envelope's digest follows `summarizer_reasoning`.
+    thinkingClose: verifiedRuntime.thinkingEnabled ? model.thinking_close : null,
     transport: input.exchange.transport,
     signal: input.signal,
   });
@@ -447,9 +452,7 @@ export async function buildDigestPipelineInputs(input: {
   for (const messages of definitions.promptVariants) {
     renderedPrompts.push(await renderDigestPrompt({
       runtime: input.exchange.runtime, transport: input.exchange.transport, messages,
-      ...(Object.keys(input.exchange.runtime.chatTemplateKwargs).length > 0
-        ? { chatTemplateKwargs: input.exchange.runtime.chatTemplateKwargs }
-        : {}),
+      chatTemplateKwargs: input.exchange.runtime.chatTemplateKwargs,
       signal: input.signal,
     }));
   }

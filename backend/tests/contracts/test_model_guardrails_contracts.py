@@ -34,7 +34,7 @@ def test_committed_model_guardrails_configs_load() -> None:
     )
     judge = _judge_config()
     models = load_models(CONFIG_DIR, judge.models_file)
-    assert judge.reasoning.mode == "off" or models.summarizer.thinks, (
+    assert judge.reasoning.mode == "off" or models.summarizer.thinking_close is not None, (
         "reasoning.mode on needs a preset that declares thinking_close"
     )
     ModelGuardrailsSelfChecksConfig.model_validate_json(read_text(CONFIG_DIR / judge.self_checks_file))

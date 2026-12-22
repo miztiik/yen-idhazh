@@ -136,6 +136,7 @@ export async function executeModelCanaries(input: {
     config.configRoot,
     config.modelsFile,
     config.baseUrl,
+    config.summarizerReasoning,
   );
 
   const rows: CanaryRunRow[] = [];

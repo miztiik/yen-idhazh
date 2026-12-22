@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -79,7 +79,7 @@ design.
 | How a turn opens and closes | Envelope, per model | Different between model families; nothing this project wrote decides it |
 | How an assistant reply opens | Envelope, per model | A generation prompt ends with more than a role header, and what it ends with is the model's |
 | Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. `turns.system_role` is a closed choice of two, and `turns.system_joiner` is what separates the two blocks when they share a turn |
-| Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
+| Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match, unless the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) says otherwise. The derived markers carry `thinking_close` only when the run thinks, so no flag sits beside it. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
 | Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs. A template that names its switch differently sets that variable here, and then runs only at the setting written; it cannot repeat `enable_thinking` |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
 | The window, the batch sizes, the budgets | Envelope, per model | Measured against those weights, and pinned to their digest |
@@ -322,7 +322,7 @@ that file is.
 **The decoder checks use one-field constant replies on the chat route.** Each
 derives its field from the current task's reply schema. Every one is capped at
 `PROBE_OUTPUT_TOKENS` whatever `max_tokens` the model file declares, and each
-sends a zero-token reasoning budget to a thinking preset, so there is room for
+sends a zero-token reasoning budget to a run that thinks, so there is room for
 the constrained answer only if the server closes reasoning at once. These are
 basic startup checks, not evidence that every construct of the full schema is
 enforced.
@@ -391,7 +391,8 @@ whether the grammar binds the decode, so each is a one-field document sent under
 two bounds the model file cannot lift. The reply is capped at
 `PROBE_OUTPUT_TOKENS`, written after the file's own sampling because the file
 declares a `max_tokens` thousands of tokens higher, and the last writer wins. A
-model that declares `thinking_close` is also sent a zero-token reasoning budget.
+run that thinks - a model that declares `thinking_close`, unless the digest's
+`summarizer_reasoning` turns it off - is also sent a zero-token reasoning budget.
 Left to reason, a thinking model spends its reply limit before the schema
 applies, which on a 4 vCPU runner with no GPU is minutes of decode to answer a
 one-field document. The budget is chosen over turning reasoning off because the

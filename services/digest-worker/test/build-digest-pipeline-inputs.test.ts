@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
@@ -8,6 +10,7 @@ import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtim
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import {
   buildDigestStaticRequestDefinitions,
+  buildDigestSummaryRequest,
   createDigestModelExchange,
 } from "../src/digest-model-exchange";
 import {
@@ -294,4 +297,63 @@ test("runtime flags preserve Python integer and float spellings", () => {
     .toThrow("unsafe JSON integer");
   expect(() => spellDigestRuntimeFlags('{"summarizer":{"server":{"-sps":1e400}}}'))
     .toThrow();
+});
+
+test("the envelope's digest and the requests follow summarizer_reasoning, and an absent setting leaves them to the preset", async () => {
+  const THINKING_PRESET = "models/qwen3.5-9b-q4km-thinking.json";
+  const PLAIN_PRESET = "models/ornith-1.5-9b-q4km.json";
+  const source = resolve(root, "config");
+  const app = await Bun.file(resolve(source, "idhazh.json")).json();
+  const close = GuardrailsModelFileSchema.parse(await Bun.file(resolve(source, THINKING_PRESET)).json()).summarizer.thinking_close;
+  expect(close).not.toBeNull();
+  const probe = [
+    { role: "system", content: "You are a probe." },
+    { role: "user", content: "Answer with the one word this shape allows." },
+  ];
+  const envelope = (thinkingClose: string | null) => digestTurnMarkersSha256(digestTurnMarkersFromRenderings({
+    plain: renderMessages(probe),
+    thinking: renderMessages(probe),
+    history: renderMessages([
+      { role: "user", content: "Answer with the one word this shape allows." },
+      { role: "assistant", content: "The earlier reply." },
+      { role: "user", content: "Answer once more." },
+    ]),
+    thinkingClose,
+  }));
+  const checkout = await mkdtemp(join(tmpdir(), "digest-summarizer-reasoning-"));
+  const stage = async (modelsFile: string, summarizerReasoning?: unknown) => {
+    for (const name of ["taxonomy.json", modelsFile, app.prompt_files.write_digest_summary,
+      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual]) {
+      await mkdir(dirname(join(checkout, "config", name)), { recursive: true });
+      await copyFile(join(source, name), join(checkout, "config", name));
+    }
+    await writeFile(join(checkout, "config", "idhazh.json"), JSON.stringify({
+      ...app, models_file: modelsFile, ...(summarizerReasoning === undefined ? {} : { summarizer_reasoning: summarizerReasoning }),
+    }));
+  };
+  try {
+    const seen: string[] = [];
+    for (const [setting, thinks] of [[undefined, true], [{ mode: "off" }, false], [{ mode: "on" }, true]] as const) {
+      await stage(THINKING_PRESET, setting);
+      const model = await createDigestModelExchange(checkout, markerTransport);
+      expect(model.runtime.thinkingEnabled, JSON.stringify(setting)).toBe(thinks);
+      expect(buildDigestSummaryRequest({ exchange: model, article: articleOf() }).chat_template_kwargs).toEqual({ enable_thinking: thinks });
+      const inputs = await buildDigestPipelineInputs({
+        root: checkout, exchange: model, articles: [articleOf()], signal: new AbortController().signal,
+        environment: {}, readProps: async () => propsReply,
+      });
+      expect(inputs.turn_markers_sha256, JSON.stringify(setting)).toBe(envelope(thinks ? close : null));
+      seen.push(inputs.turn_markers_sha256!);
+    }
+    expect(seen[1]).not.toBe(seen[0]);
+
+    await stage(PLAIN_PRESET, { mode: "on" });
+    await expect(createDigestModelExchange(checkout, markerTransport)).rejects.toThrow(
+      `The digest sets summarizer_reasoning.mode "on", but ${PLAIN_PRESET} declares no thinking_close`,
+    );
+    await stage(PLAIN_PRESET, { mode: "on", budget_tokens: 64 });
+    await expect(createDigestModelExchange(checkout, markerTransport)).rejects.toThrow("summarizer_reasoning takes no budget_tokens");
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+  }
 });

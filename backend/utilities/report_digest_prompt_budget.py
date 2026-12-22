@@ -87,7 +87,9 @@ def report_digest_budgets(settings: config.Settings) -> None:
     context_window = generation.get("n_ctx") if isinstance(generation, dict) else None
     if type(context_window) is not int or context_window < 1:
         raise ProbeRefusedError("the server did not report its slot context window")
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(
+        endpoint, entry=model, timeout=timeout, reasoning=app.summarizer_reasoning
+    )
     budget = summary_reply_budget(
         0, server=model.server, sampling=model.sampling, thinking_close=markers.thinking_close,
     )

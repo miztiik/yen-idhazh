@@ -59,7 +59,9 @@ export async function executePersistCanaryResults(input: {
     return { status: "skipped", reason: "ledger_not_active", run_id: request.run_id, outcomes, files: [] };
   }
 
-  const runtime = input.runtime ?? await loadActiveModelRuntime(config.configRoot, config.modelsFile, config.baseUrl);
+  const runtime = input.runtime ?? await loadActiveModelRuntime(
+    config.configRoot, config.modelsFile, config.baseUrl, config.summarizerReasoning,
+  );
   const date = request.run_id.slice(0, 10);
   const addresses = new Map(entries.map(entry => [
     entry.canary_id,

@@ -29,6 +29,8 @@ from urllib.parse import urlsplit, urlunsplit
 from idhazh.contracts.base import derive_text_digest
 from idhazh.contracts.knobs.model_server import resolve_base_url
 from idhazh.contracts.knobs.models import THINKING_SWITCH_KEY, CompanionFile, ModelEntry
+from idhazh.contracts.knobs.reasoning import ReasoningSetting
+from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server_flags import SETTING_KEYS as SETTING_KEYS
 from idhazh.llm.server_flags import interpret_server_flags
@@ -130,7 +132,9 @@ class TurnMarkers:
     project's render IS the template's render rather than a copy of it that can
     drift. The one that cannot be read off a rendering comes from the entry: a
     generation prompt never contains the marker the model writes to close its
-    reasoning (`docs/architecture/summarize/model-boundary.md`).
+    reasoning (`docs/architecture/summarize/model-boundary.md`). It is carried
+    here only when the run thinks, which the entry decides unless the digest's
+    `summarizer_reasoning` says otherwise.
     """
 
     turn_opening: Template
@@ -142,9 +146,13 @@ class TurnMarkers:
     #: that reads it, and there the derivation takes it from the template's own
     #: rendering, so it is never empty on the case that reads it.
     system_joiner: str
-    #: What closes this model's reasoning block, and the whole declaration that
-    #: reasoning is wanted. Rendered completions use it as a stop marker;
-    #: chat lets the runtime close reasoning from its own template.
+    #: What closes the reasoning block when this run thinks, and None when it does
+    #: not: the whole declaration that reasoning is wanted, so `thinks`, the reply
+    #: opening, the envelope's digest and the room a reply budget reserves all
+    #: follow it. It is the entry's declared marker, or None where the digest's
+    #: `summarizer_reasoning` turns thinking off for an entry that declares one.
+    #: Rendered completions use it as a stop marker; chat lets the runtime close
+    #: reasoning from its own template.
     thinking_close: str | None
     chat_template_kwargs: Mapping[str, Any] = dataclass_field(default_factory=dict)
     reasoning_delimiters: tuple[str, str] | None = None
@@ -475,10 +483,11 @@ def request_payload(
     `response_format` is the control that survives an injection: text inside the
     user turn can change the words, and cannot change the shape.
 
-    `markers` is handed in and has no default here. The marker that declares
-    reasoning wanted is a string in somebody else's chat template, so it belongs
-    to the weights - a default in this signature would be a project constant
-    sent to every model, which is what this argument replaced. The switch it
+    `markers` is handed in and has no default here. The marker that closes
+    reasoning is a string in somebody else's chat template, so it belongs to the
+    weights - a default in this signature would be a project constant sent to
+    every model, which is what this argument replaced. Whether this run thinks
+    travels with it: the markers carry it only when the run does. The switch it
     sets is llama-server's own `enable_thinking`.
 
     The runtime renders the template and enforces the schema after reasoning.
@@ -1271,10 +1280,12 @@ def turn_markers_from_renderings(
     return markers
 
 
-#: One derivation per server and per entry, because a bench holding two entries
-#: on two servers would otherwise render the second model's prompts with the
-#: first model's markers, and the grammar would accept every reply.
-_DERIVED: Final[dict[tuple[str, str], TurnMarkers]] = {}
+#: One derivation per server, per entry and per thinking marker, because a bench
+#: holding two entries on two servers would otherwise render the second model's
+#: prompts with the first model's markers, and the grammar would accept every
+#: reply. The marker is in the key because the digest's `summarizer_reasoning`
+#: can ask one entry on one server for both a thinking run and a plain one.
+_DERIVED: Final[dict[tuple[str, str, str | None], TurnMarkers]] = {}
 
 
 def derive_turn_markers(
@@ -1282,6 +1293,7 @@ def derive_turn_markers(
     *,
     entry: ModelEntry,
     timeout: float,
+    reasoning: ReasoningSetting | None = None,
 ) -> TurnMarkers:
     """Read this model's turn markers off its own template. Three renders, no decode.
 
@@ -1293,8 +1305,18 @@ def derive_turn_markers(
     the marker this model writes to CLOSE a reasoning block, which a generation
     prompt never contains. The reasoning switch is llama-server's own
     `enable_thinking`, sent with every render, so the entry names no variable.
+
+    `reasoning` is the digest's `summarizer_reasoning`. Left out, the entry
+    decides, exactly as it always has: the markers carry its `thinking_close`
+    when it declares one and none when it does not. `off` carries none for an
+    entry that declares one, and `on` carries it and refuses an entry that
+    declares none. So `thinks`, the reply opening and the envelope's digest
+    follow the run's decision and no field says it twice.
     """
-    held = _DERIVED.get(key := (endpoint, entry.model_dump_json()))
+    thinking_close = choose_digest_thinking_close(
+        reasoning, thinking_close=entry.thinking_close, declared_by=f"model {entry.id}"
+    )
+    held = _DERIVED.get(key := (endpoint, entry.model_dump_json(), thinking_close))
     if held is not None:
         return held
     two_turns = [
@@ -1329,7 +1351,7 @@ def derive_turn_markers(
             timeout=timeout,
             template_values=entry.chat_template_kwargs,
         ),
-        thinking_close=entry.thinking_close,
+        thinking_close=thinking_close,
         chat_template_kwargs=entry.chat_template_kwargs,
         reasoning_delimiters=entry.reasoning_delimiters,
     )
@@ -1435,6 +1457,7 @@ def prove_the_entry(
     output_schema: Mapping[str, Any],
     endpoint: str,
     timeout: float,
+    reasoning: ReasoningSetting | None = None,
 ) -> None:
     """Read this model's markers off its own template, then prove the decoder is bound.
 
@@ -1450,8 +1473,12 @@ def prove_the_entry(
     as an argument is what keeps the model layer at the bottom of the graph
     (`CLAUDE.md` section 4) - and it means this is held to whatever shape the
     caller really uses rather than to a copy of it.
+
+    `reasoning` is the digest's `summarizer_reasoning`, so the proof asks the
+    model the way the digest will: thinking, and its reasoning budget, only when
+    the run thinks.
     """
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout, reasoning=reasoning)
     schema, only = one_document_schema(output_schema)
     reply = post(
         build_entry_proof_request(model=model, markers=markers, schema=schema),
