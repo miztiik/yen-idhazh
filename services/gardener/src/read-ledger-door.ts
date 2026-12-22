@@ -7,6 +7,8 @@ import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-wri
 import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import type { LedgerName } from "./declare-task-function";
+import { nameContractRule } from "./name-contract-rule";
+import { nameReadFailure } from "./name-read-failure";
 
 // The ledger door is the one writer of a ledger's raw files. It is told which registry entry a ledger has and how
 // the ledger is written, and both are committed config under the checkout the task works in: the ledger registry,
@@ -15,7 +17,6 @@ import type { LedgerName } from "./declare-task-function";
 const LEDGER_REGISTRY_FILE = "ledgers.json";
 const APP_CONFIG_FILE = "idhazh.json";
 
-const MISSING_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"]);
 // A byte-order mark stays in the text, so the JSON parser refuses it, as the declaration reader does.
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -33,39 +34,40 @@ async function readConfigJson(configRoot: string, name: string): Promise<unknown
   try {
     bytes = await readFile(join(configRoot, name));
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "";
-    throw new GardenerDeclarationRefusal(file, MISSING_CODES.has(code) ? "is missing" : "cannot be read");
+    throw new GardenerDeclarationRefusal(file, nameReadFailure(error));
   }
   try {
     return JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
     // The parser's own message can quote the text it stopped at, so it is dropped and not kept as a cause.
-    throw new GardenerDeclarationRefusal(file, "is not valid JSON");
+    throw new GardenerDeclarationRefusal(file, "not-json");
   }
 }
 
 /**
  * The registry entry and writer settings for `ledger`, read from the `config` folder `configRoot` names. The entry
- * carries its family's lifecycle status, which says whether the ledger takes new rows. Refused, naming the file and
- * the rule and never quoting the file, when the registry breaks its contract, does not register the ledger as one
- * of the two-tier ledgers the door writes, or the app config does not give the ledger Parquet writer settings.
+ * carries its family's lifecycle status, which says whether the ledger takes new rows. Refused with the committed
+ * file and one closed rule, and never a word of the file, when a file is missing, unreadable or not JSON, the
+ * registry breaks its contract, does not register the ledger as one of the two-tier ledgers the door writes, or the
+ * app config breaks the contract of the ledger's Parquet writer settings.
  */
 export async function readLedgerDoor(configRoot: string, ledger: LedgerName): Promise<LedgerDoor> {
+  const registry = await readConfigJson(configRoot, LEDGER_REGISTRY_FILE);
   let catalog: ReturnType<typeof parseLedgerCatalog>;
   try {
-    catalog = parseLedgerCatalog(await readConfigJson(configRoot, LEDGER_REGISTRY_FILE));
-  } catch (error) {
-    if (error instanceof GardenerDeclarationRefusal) throw error;
-    throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "breaks the ledger registry contract");
+    catalog = parseLedgerCatalog(registry);
+  } catch {
+    // The registry's parser names its fault in a sentence that can quote the registry, so the sentence is dropped.
+    throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "ledger-registry-breaks-contract");
   }
   const family = catalog.families.find(candidate => candidate.ledgers.some(entry => entry.name === ledger));
   const entry = family?.ledgers.find(candidate => candidate.name === ledger);
   if (family === undefined || entry === undefined || entry.grain !== "raw-and-compact") {
-    throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, `does not register ${ledger} as a raw-and-compact ledger`);
+    throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "ledger-not-raw-and-compact");
   }
   const settings = WriterSettingsSchema.safeParse(await readConfigJson(configRoot, APP_CONFIG_FILE));
   if (!settings.success) {
-    throw new GardenerDeclarationRefusal(`config/${APP_CONFIG_FILE}`, "does not give the ledger writer settings for Parquet files");
+    throw new GardenerDeclarationRefusal(`config/${APP_CONFIG_FILE}`, nameContractRule(WriterSettingsSchema, settings.error));
   }
   return {
     registryEntry: {

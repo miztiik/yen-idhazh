@@ -185,6 +185,7 @@ describe("a report that cannot be filed", () => {
     const refused = await runCommittedTask(NAME, root, { today: TODAY }).then(() => null, (error: unknown) => error);
 
     expect(refused).toBeInstanceOf(GardenerDeclarationRefusal);
+    expect(refused).toMatchObject({ file: "config/idhazh.json", rule: "invalid_value@ledger.format" });
     expect(held(root, kept)).toBe(true);
   });
 

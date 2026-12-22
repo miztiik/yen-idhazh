@@ -1,4 +1,5 @@
 /** Which per-run blocks of a published day can no run of that day need any more? */
+import { lookbackPeriodsOf } from "@idhazh/common-contracts";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { TaskContext } from "./declare-task-context";
 import type { NamedTask } from "./declare-task-function";
@@ -7,7 +8,7 @@ import { chooseBacklogDays } from "./choose-backlog-days";
 import { dropEmptyDayFolders } from "./drop-empty-day-folders";
 import { addUtcDays } from "./name-utc-periods";
 import { datedDays } from "./read-named-trees";
-import { lookbackPeriodsOf, ownedTreeOf, retentionPolicyOf } from "./read-retention-policy";
+import { ownedTreeOf, retentionPolicyOf } from "./read-retention-policy";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 
 // A block is one run's half of a published day, and the day is assembled out of every block of its date. While the

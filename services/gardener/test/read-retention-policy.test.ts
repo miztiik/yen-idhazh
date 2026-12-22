@@ -1,9 +1,8 @@
-/** Does a retention task hold its declaration to the kind it serves, to one tree, and to a lookback that has a default? */
+/** Does a retention task hold its declaration to the kind it serves, and to one tree? */
 import { afterAll, describe, expect, test } from "bun:test";
 import { RetentionPolicySchema, TaskPolicySchema } from "@idhazh/common-contracts";
-import { DEFAULT_DAY_LOOKBACK_PERIODS, DEFAULT_MONTH_LOOKBACK_PERIODS } from "../src/choose-period-inputs";
 import { TaskInputError } from "../src/declare-task-errors";
-import { lookbackPeriodsOf, ownedTreeOf, retentionPolicyOf } from "../src/read-retention-policy";
+import { ownedTreeOf, retentionPolicyOf } from "../src/read-retention-policy";
 import { buildDeclaration } from "./build-gardener-config";
 import { buildRetentionPolicy, buildTaskContext } from "./build-task-context";
 import { makeFolder, removeCheckouts } from "./make-checkout";
@@ -34,20 +33,5 @@ describe("the one tree a task walks", () => {
 
   test.each<[string, string[]]>([["none", []], ["two", ["state/a", "state/b"]]])("is refused when the declaration owns %s", (_label, owns) => {
     expect(() => ownedTreeOf(retention({ owns }), "traces")).toThrow(new TaskInputError("traces walks one tree, so its declaration owns exactly one folder"));
-  });
-});
-
-describe("how far back a scheduled pass looks", () => {
-  test("is the declaration's own lookback when it names one", () => {
-    expect(lookbackPeriodsOf(retention({ window: { unit: "days", value: 7 }, lookback: 3 }))).toBe(3);
-    expect(lookbackPeriodsOf(retention({ window: { unit: "months", value: 13 }, lookback: 5 }))).toBe(5);
-  });
-
-  test.each<[string, Record<string, unknown>, number]>([
-    ["a window of days", { unit: "days", value: 7 }, DEFAULT_DAY_LOOKBACK_PERIODS],
-    ["a window that keeps every day", { unit: "forever" }, DEFAULT_DAY_LOOKBACK_PERIODS],
-    ["a window of months", { unit: "months", value: 13 }, DEFAULT_MONTH_LOOKBACK_PERIODS],
-  ])("is the default for %s when it names none", (_label, window, expected) => {
-    expect(lookbackPeriodsOf(retention({ window }))).toBe(expected);
   });
 });

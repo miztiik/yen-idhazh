@@ -1,6 +1,5 @@
-/** What does a retention declaration say a task needs: its policy narrowed to the kind, the one tree it walks and how far back it looks? */
+/** What does a retention declaration say a task needs: its policy narrowed to the kind, and the one tree it walks? */
 import type { RetentionPolicy } from "@idhazh/common-contracts";
-import { DEFAULT_DAY_LOOKBACK_PERIODS, DEFAULT_MONTH_LOOKBACK_PERIODS } from "./choose-period-inputs";
 import type { TaskContext } from "./declare-task-context";
 import { TaskInputError } from "./declare-task-errors";
 
@@ -21,10 +20,4 @@ export function ownedTreeOf(policy: RetentionPolicy, task: string): string {
   const [tree, ...others] = policy.owns;
   if (tree === undefined || others.length > 0) throw new TaskInputError(`${task} walks one tree, so its declaration owns exactly one folder`);
   return tree;
-}
-
-/** How many earlier periods a scheduled pass also examines: the declaration's `lookback`, else a week of days or two months. */
-export function lookbackPeriodsOf(policy: RetentionPolicy): number {
-  if (policy.lookback !== null) return policy.lookback;
-  return policy.window.unit === "months" ? DEFAULT_MONTH_LOOKBACK_PERIODS : DEFAULT_DAY_LOOKBACK_PERIODS;
 }

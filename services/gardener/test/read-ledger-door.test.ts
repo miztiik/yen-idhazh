@@ -1,4 +1,4 @@
-/** Does the ledger door's input come from the committed config, and is a broken input refused by name and never quoted? */
+/** Does the ledger door's input come from the committed config, and is a broken input refused by file and closed rule and never quoted? */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -10,9 +10,15 @@ import { makeFolder, plantFiles, removeCheckouts } from "./make-checkout";
 
 afterAll(removeCheckouts);
 
+const REGISTRY_FILE = "config/ledgers.json";
+const APP_CONFIG_FILE = "config/idhazh.json";
+// Text no refusal may repeat: a refusal names a file and a rule, and is not a copy of what the file said.
+const MARKER = "marker-text-from-the-file";
+
 const committed = (name: string): string => readFileSync(join(COMMITTED_CONFIG, name), "utf8");
 const catalog = parseLedgerCatalog(JSON.parse(committed("ledgers.json")));
 const APP_CONFIG = { ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" } } as const;
+const appConfigWith = (changes: Record<string, unknown>): string => JSON.stringify({ ledger: { ...APP_CONFIG.ledger, ...changes } });
 
 // A config folder holding these two files, as text, so a test can break either on purpose.
 async function aConfig(files: Record<string, string>): Promise<string> {
@@ -21,8 +27,11 @@ async function aConfig(files: Record<string, string>): Promise<string> {
   return root;
 }
 
-const refusalOf = async (root: string, ledger: Parameters<typeof readLedgerDoor>[1] = "visual-prunes") =>
-  readLedgerDoor(root, ledger).then(() => null, (error: unknown) => error);
+async function captureRefusal(root: string, ledger: Parameters<typeof readLedgerDoor>[1] = "visual-prunes"): Promise<GardenerDeclarationRefusal> {
+  const refused = await readLedgerDoor(root, ledger).then(() => null, (error: unknown) => error);
+  expect(refused).toBeInstanceOf(GardenerDeclarationRefusal);
+  return refused as GardenerDeclarationRefusal;
+}
 
 describe("a ledger's door", () => {
   test("is the registry entry the committed registry gives the ledger, with its family's status, and the writer's settings", async () => {
@@ -44,36 +53,40 @@ describe("a ledger's door", () => {
   });
 });
 
-describe("an input the door cannot be built from is refused by name", () => {
-  test.each<[string, Record<string, string>, string]>([
-    ["a registry that is missing", { "idhazh.json": JSON.stringify(APP_CONFIG) }, "config/ledgers.json is missing"],
-    ["a registry that is not JSON", { "ledgers.json": "{not json", "idhazh.json": JSON.stringify(APP_CONFIG) }, "config/ledgers.json is not valid JSON"],
-    ["a registry that breaks its contract", { "ledgers.json": "{}", "idhazh.json": JSON.stringify(APP_CONFIG) }, "config/ledgers.json breaks the ledger registry contract"],
-    ["an app config that is missing", { "ledgers.json": committed("ledgers.json") }, "config/idhazh.json is missing"],
-    ["an app config with no ledger settings", { "ledgers.json": committed("ledgers.json"), "idhazh.json": "{}" }, "config/idhazh.json does not give the ledger writer settings"],
-    ["a ledger format the typed writer cannot write", { "ledgers.json": committed("ledgers.json"), "idhazh.json": JSON.stringify({ ledger: { ...APP_CONFIG.ledger, format: "json" } }) }, "config/idhazh.json does not give the ledger writer settings"],
-  ])("%s", async (_label, files, message) => {
-    const refused = await refusalOf(await aConfig(files));
+describe("an input the door cannot be built from is refused by its file and one closed rule", () => {
+  test.each<[string, Record<string, string>, string, string]>([
+    ["a registry that is missing", { "idhazh.json": JSON.stringify(APP_CONFIG) }, REGISTRY_FILE, "missing"],
+    ["a registry that is not JSON", { "ledgers.json": "{not json", "idhazh.json": JSON.stringify(APP_CONFIG) }, REGISTRY_FILE, "not-json"],
+    ["a registry that breaks its contract", { "ledgers.json": "{}", "idhazh.json": JSON.stringify(APP_CONFIG) }, REGISTRY_FILE, "ledger-registry-breaks-contract"],
+    ["a registry that holds no ledger of the name", { "ledgers.json": JSON.stringify({ families: [] }), "idhazh.json": JSON.stringify(APP_CONFIG) }, REGISTRY_FILE, "ledger-not-raw-and-compact"],
+    ["an app config that is missing", { "ledgers.json": committed("ledgers.json") }, APP_CONFIG_FILE, "missing"],
+    ["an app config that is not JSON", { "ledgers.json": committed("ledgers.json"), "idhazh.json": "{not json" }, APP_CONFIG_FILE, "not-json"],
+    ["an app config with no ledger settings", { "ledgers.json": committed("ledgers.json"), "idhazh.json": "{}" }, APP_CONFIG_FILE, "invalid_type@ledger"],
+    ["a ledger format the typed writer cannot write", { "ledgers.json": committed("ledgers.json"), "idhazh.json": appConfigWith({ format: "json" }) }, APP_CONFIG_FILE, "invalid_value@ledger.format"],
+    ["a compression the typed writer cannot write", { "ledgers.json": committed("ledgers.json"), "idhazh.json": appConfigWith({ compression_raw: "gzip" }) }, APP_CONFIG_FILE, "invalid_value@ledger.compression_raw"],
+  ])("%s", async (_label, files, file, rule) => {
+    const refused = await captureRefusal(await aConfig(files));
 
-    expect(refused).toBeInstanceOf(GardenerDeclarationRefusal);
-    expect((refused as Error).message).toContain(message);
+    expect([refused.file, refused.rule, refused.message]).toEqual([file, rule, `${file} ${rule}`]);
   });
 
-  test("a ledger the registry keeps as a tree, with no raw files, is no ledger the door writes", async () => {
+  test("a ledger the registry keeps as a tree, with no raw files, is refused by the word that also refuses a ledger it does not hold", async () => {
     const root = await aConfig({ "ledgers.json": committed("ledgers.json"), "idhazh.json": JSON.stringify(APP_CONFIG) });
 
-    const refused = await refusalOf(root, "traces");
+    const refused = await captureRefusal(root, "traces");
 
-    expect(refused).toBeInstanceOf(GardenerDeclarationRefusal);
-    expect((refused as Error).message).toBe("config/ledgers.json does not register traces as a raw-and-compact ledger");
+    expect([refused.file, refused.rule]).toEqual([REGISTRY_FILE, "ledger-not-raw-and-compact"]);
   });
 
-  test("a refusal names the file and the rule and never quotes what the file said", async () => {
-    const root = await aConfig({ "ledgers.json": JSON.stringify({ families: [], "SECRET-KEY-TEXT": "SECRET-VALUE-TEXT" }), "idhazh.json": JSON.stringify(APP_CONFIG) });
+  test.each<[string, Record<string, string>]>([
+    ["a registry the parser refuses in a sentence that quotes a key of it", { "ledgers.json": JSON.stringify({ families: [], [MARKER]: true }), "idhazh.json": JSON.stringify(APP_CONFIG) }],
+    ["a registry that is not JSON", { "ledgers.json": `{"families": ${MARKER}`, "idhazh.json": JSON.stringify(APP_CONFIG) }],
+    ["an app config that is not JSON", { "ledgers.json": committed("ledgers.json"), "idhazh.json": `{"ledger": ${MARKER}` }],
+    ["a writer setting the schema refuses", { "ledgers.json": committed("ledgers.json"), "idhazh.json": appConfigWith({ format: MARKER }) }],
+  ])("%s is never quoted", async (_label, files) => {
+    const refused = await captureRefusal(await aConfig(files));
 
-    const refused = await refusalOf(root);
-
-    expect(refused).toBeInstanceOf(GardenerDeclarationRefusal);
-    expect((refused as Error).message).not.toMatch(/SECRET/);
+    expect(refused.message).not.toContain(MARKER);
+    expect(refused.cause).toBeUndefined();
   });
 });

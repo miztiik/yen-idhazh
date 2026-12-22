@@ -1,7 +1,7 @@
 /** Which rendered pictures are past the archive's window, and what did the cleanup find? */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { VisualPruneRowSchema } from "@idhazh/common-contracts";
+import { lookbackPeriodsOf, VisualPruneRowSchema } from "@idhazh/common-contracts";
 import type { TaskWindow } from "@idhazh/common-contracts";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { TaskContext } from "./declare-task-context";
@@ -13,7 +13,7 @@ import { fileVisualPruneReport, readVisualPruneDoor } from "./file-visual-prune-
 import { interruptPassAfter } from "./interrupt-pass-after-failure";
 import { addUtcDays } from "./name-utc-periods";
 import { measureDays, oldestVisual, visualsOlderThan } from "./read-named-trees";
-import { lookbackPeriodsOf, retentionPolicyOf } from "./read-retention-policy";
+import { retentionPolicyOf } from "./read-retention-policy";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 
 // A picture is a file named for an item under a published day of the one digest tree this declaration owns, and the
