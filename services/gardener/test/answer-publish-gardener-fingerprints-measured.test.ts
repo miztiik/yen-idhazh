@@ -114,7 +114,7 @@ describe("an append whose measuring fails still lands the named evidence, once",
     const { reply, codes } = await answerMeasured(checkout);
 
     const result = PublishGardenerFingerprintsResultSchema.parse(reply);
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     expect(result.landing).toBe("landed");
     expect(result.evidence_files).toEqual(named());
     expect(onMain(checkout)).toEqual(sorted(named()));
@@ -132,7 +132,7 @@ describe("an append whose measuring fails still lands the named evidence, once",
     const result = PublishGardenerFingerprintsResultSchema.parse(reply);
     const { kept, reading } = await readOwnBundle(checkout);
     if (kept === undefined) throw new Error("The opening was filed before the reading could not be, so the bundle keeps it");
-    expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(codes).toEqual(["GARDENER_MEASURE_FAILED"]);
     expect(reading).toBeUndefined();
     expect(result.landing).toBe("landed");
     expect(result.evidence_files).toEqual([...named(), kept.path]);
@@ -151,7 +151,7 @@ describe("an append whose measuring fails still lands the named evidence, once",
     const result = PublishGardenerFingerprintsResultSchema.parse(reply);
     const { kept, reading } = await readOwnBundle(checkout);
     if (kept === undefined) throw new Error("The opening was kept before the reading could not be");
-    expect(codes).toEqual(["GARDENER_CONTROL_RETAIN_FAILED"]);
+    expect(codes).toEqual(["GARDENER_RETAIN_FAILED"]);
     expect(reading).toBeUndefined();
     expect(result.landing).toBe("landed");
     expect(result.evidence_files).toEqual([...named(), kept.path]);

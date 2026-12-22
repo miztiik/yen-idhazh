@@ -1,4 +1,4 @@
-/** Which shard command, revision, wake and run identity does the runner's environment give the shard job? */
+/** Which shard command, revision, wake, run identity and measurement does the runner's environment give the shard job? */
 import { CommitShaSchema } from "@idhazh/common-contracts";
 import { ServerRunSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
@@ -6,6 +6,7 @@ import { GardenerTaskError } from "./capture-gardener-failure";
 import { RunGardenerShardRequestSchema } from "./declare-run-gardener-shard";
 import type { RunGardenerShardRequest } from "./declare-run-gardener-shard";
 import { SHARD_JOB } from "./declare-shard-run";
+import { readGardenerControlRun } from "./read-gardener-control-run";
 import { MANUAL_DISPATCH_EVENT, readGardenerDispatch } from "./read-gardener-dispatch";
 import { readGardenerEventFile } from "./read-gardener-event-file";
 import { readGardenerWakeRunId } from "./read-gardener-wake-run-id";
@@ -24,6 +25,10 @@ export type GardenerRunEnvironment = {
   readonly annotate: boolean;
   // The file the runner shows as this job's summary page, or null when it names none.
   readonly summary_path: string | null;
+  // True when the machine runtime is ready, so the shard is measured.
+  readonly measure: boolean;
+  // True on GitHub Actions when the machine runtime was not prepared: the one case the owner says the shard is unmeasured.
+  readonly unprepared: boolean;
 };
 
 const ShardNumberSchema = z.string().regex(/^(?:0|[1-9][0-9]*)$/).transform(Number).pipe(z.int().min(0).max(Number.MAX_SAFE_INTEGER));
@@ -43,6 +48,7 @@ export async function readGardenerRunEnvironment(
     const eventText = eventName === MANUAL_DISPATCH_EVENT ? await readGardenerEventFile(env.GITHUB_EVENT_PATH, maxEventBytes) : undefined;
     const workflow_run_id = ServerRunSchema.shape.run_id.parse(env.GITHUB_RUN_ID);
     const summary = env.GITHUB_STEP_SUMMARY;
+    const { control, unprepared } = readGardenerControlRun(env, workflow_run_id);
     return {
       command: RunGardenerShardRequestSchema.parse({ shard: ShardNumberSchema.parse(env.SHARD), dispatch: readGardenerDispatch(eventName, eventText) }),
       revision: CommitShaSchema.parse(env.GITHUB_SHA),
@@ -51,6 +57,8 @@ export async function readGardenerRunEnvironment(
       attempt: readRunAttempt(env.GITHUB_RUN_ATTEMPT),
       annotate: env.GITHUB_ACTIONS === "true",
       summary_path: summary === undefined || summary === "" ? null : summary,
+      measure: control !== null,
+      unprepared,
     };
   } catch (error) {
     throw new GardenerTaskError("INPUT", error);
