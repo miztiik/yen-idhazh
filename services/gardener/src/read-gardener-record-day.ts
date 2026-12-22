@@ -2,10 +2,9 @@
 import { join } from "node:path";
 import { compactPeriods } from "@idhazh/common-contracts";
 import type { CollectionPruneRow, CompactIndex } from "@idhazh/common-contracts";
-import { StoredLedgerFileRefused, readStoredLedgerFile } from "@idhazh/ledger-file-writer";
+import { LEDGER_DECLARATIONS, StoredLedgerFileRefused, readStoredLedgerFile } from "@idhazh/ledger-file-writer";
 import type { StoredLedgerFile, StoredLedgerRow } from "@idhazh/ledger-file-writer";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
-import { gardenerRecordAdmission } from "./declare-gardener-record";
 import type { GardenerRecord } from "./declare-gardener-record";
 import type { FileListing } from "./list-task-files";
 import {
@@ -13,10 +12,16 @@ import {
 } from "./name-ledger-folders";
 import type { LedgerPeriod } from "./name-ledger-folders";
 import type { RecordIndexes } from "./read-gardener-record-indexes";
-import { settleGardenerRows } from "./settle-gardener-rows";
 
 type StoredRows = readonly StoredLedgerRow<CollectionPruneRow>[];
 type Entry = CompactIndex["entries"][number];
+
+// The ledger writer's declaration of the record says which contract reads each row and which of two rows of one key
+// stays. This reader restates none of it: it hands the files of a day, oldest first, to that settlement. The
+// notices the settlement also returns, of a cell only a dropped row filled, are not reported: no Gardener event
+// carries them.
+const { admission, settle } = LEDGER_DECLARATIONS.gardener;
+const settledRowsOf = (files: readonly StoredRows[]): CollectionPruneRow[] => settle(files).rows.map(held => held.row);
 
 /** Where one day's raw files sit: `state/raw/<record>/YYYY/MM/DD`. */
 export function rawDayFolderOf(record: GardenerRecord, day: string): string {
@@ -49,7 +54,7 @@ export function createGardenerRecordReader(
   const readOrSkip = async (path: string): Promise<StoredLedgerFile<CollectionPruneRow> | null> => {
     try {
       return await readStoredLedgerFile({
-        root: join(repoRoot, STATE_DIRNAME), path: path.slice(STATE_DIRNAME.length + 1), registration: record.registration, admission: gardenerRecordAdmission,
+        root: join(repoRoot, STATE_DIRNAME), path: path.slice(STATE_DIRNAME.length + 1), registration: record.registration, admission,
       });
     } catch (failure) {
       if (!(failure instanceof StoredLedgerFileRefused)) throw failure;
@@ -96,10 +101,10 @@ export function createGardenerRecordReader(
       ["yearly", day.slice(0, 4)], ["monthly", day.slice(0, 7)], ["daily", day],
     ] as const;
     const served = sources.find(([period, covers]) => periods[period].has(covers));
-    if (served === undefined) return settleGardenerRows(await rawFilesOf(day));
+    if (served === undefined) return settledRowsOf(await rawFilesOf(day));
     const [period, covers] = served;
     // An entry that names no file - a quiet day, a lost one - serves no rows, and its day's raw files are not read.
     const rows = periods[period].get(covers)?.state === "packed" ? await packedOf(period, covers) : [];
-    return settleGardenerRows([rows.filter(held => held.identity.covers === day)]);
+    return settledRowsOf([rows.filter(held => held.identity.covers === day)]);
   };
 }

@@ -1,24 +1,15 @@
-/** What does a reader of the Gardener's own record need to know of it: its ledger, where its files sit, and the one contract its rows are read by? */
-import { CollectionPruneRowContract } from "@idhazh/common-contracts";
-import type { CollectionPruneRow } from "@idhazh/common-contracts";
+/** What does a reader of the Gardener's own record need to know of it: its ledger, where its files sit, and the registration the ledger reader holds them to? */
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import type { LedgerAdmission, LedgerRegistration } from "@idhazh/ledger-file-writer";
+import { LEDGER_DECLARATIONS } from "@idhazh/ledger-file-writer";
+import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { TaskInputError } from "./declare-task-errors";
 import { foldersOf } from "./name-ledger-folders";
 import type { LedgerFolders } from "./name-ledger-folders";
 
-// The ledger the Gardener files its record in, one row for each task of each wake. A name in the ledger registry,
-// the same word the ledger writer files these rows under, not a knob.
-export const GARDENER_LEDGER = "gardener";
-
-/**
- * Every row keeps the `version` it was recorded under, so reading a file never rewrites a cell, and the contract
- * refuses a cell it does not declare, so a row can never lose one silently.
- */
-export const gardenerRecordAdmission: LedgerAdmission<CollectionPruneRow> = {
-  contracts: [CollectionPruneRowContract],
-  keepRecordedVersion: true,
-};
+// The ledger the Gardener files its record in, one row for each task of each wake, under the name the ledger
+// writer's own declarations give it. That declaration also says which contract reads its rows, which cells make
+// two rows one record and which of them stays, so none of that is said again here.
+export const GARDENER_LEDGER = LEDGER_DECLARATIONS.gardener.ledger;
 
 /** Where the record's files sit, and the registration the ledger reader holds them to. */
 export type GardenerRecord = Readonly<{ folders: LedgerFolders; registration: LedgerRegistration }>;

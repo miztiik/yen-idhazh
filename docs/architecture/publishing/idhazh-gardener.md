@@ -913,13 +913,16 @@ GitHub is spoken to through `gh api` and not an HTTP client of ours: `gh` finds
 the token in its own environment, so the task never reads, passes, logs or stores
 one, and the repository from `GITHUB_REPOSITORY` is checked as an identity before
 it enters an address. The mark is read from the record's Parquet files by the
-ledger writer package's stored-row reader, and a record file or index this build
-cannot read is said once as a `raw-file-skipped` event and read as holding
-nothing, as before. One difference is on purpose: a page that is not the shape
-GitHub documents - a key missing, a list that is not a list, an id that is not a
-counting number, a date that is not a UTC instant - refuses by one closed word
-and stops the pass `failed`, quoting nothing it read, where the Python read a
-missing list as empty and a missing size as 0.
+ledger writer package's stored-row reader, and the rows of a day settle by that
+package's declaration of the `gardener` ledger
+([`LEDGER_DECLARATIONS`](../contracts/persistence.md)), so the Gardener holds no
+second copy of what makes two rows one record or which one stays. A record file
+or index this build cannot read is said once as a `raw-file-skipped` event and
+read as holding nothing, as before. One difference is on purpose: a page that is
+not the shape GitHub documents - a key missing, a list that is not a list, an id
+that is not a counting number, a date that is not a UTC instant - refuses by one
+closed word and stops the pass `failed`, quoting nothing it read, where the
+Python read a missing list as empty and a missing size as 0.
 
 ## The compaction
 
