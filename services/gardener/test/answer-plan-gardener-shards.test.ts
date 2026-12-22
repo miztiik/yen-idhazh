@@ -19,7 +19,7 @@ const FORCED_PROOF = { ...PROOF, force: true };
 const MARKER = "marker-text-from-the-file";
 const startup = buildPlanStartup();
 const signal = new AbortController().signal;
-// The plan route is short, so it never asks the listener to hold its connection open.
+// An unmeasured plan is short, so the route never asks the listener to hold its connection open.
 const inCheckout = (root: string): GardenerRouteContext => ({ root, startup, signal, holdOpen: () => {} });
 const committed = inCheckout(REPOSITORY_ROOT);
 const refused = (code: string) => ({ version: GARDENER_SCHEMA_VERSION, status: "refused", code });
@@ -41,6 +41,26 @@ describe("a command over the committed declarations", () => {
 
     expect(reply.history_allowed).toBe(false);
     expect(reply.plan.shards.flatMap(shard => shard.task_names).sort()).toEqual(["compact-host-fingerprint", "compact-task-performance"]);
+  });
+});
+
+describe("the plan's connection", () => {
+  test("is held open before a measured plan does anything, so a slow machine listener cannot lose the reply", async () => {
+    const held = new Error("held open");
+    const measured = buildPlanStartup({ control: { run_id: "2026-12-21-17" } });
+
+    const answer = planGardenerShardsRoute.answer(
+      { dispatch: SCHEDULED }, { root: await makeCheckoutRoot(), startup: measured, signal, holdOpen: () => { throw held; } });
+
+    await expect(answer).rejects.toBe(held);
+  });
+
+  test("is left under the listener's timeout by an unmeasured plan", async () => {
+    let held = 0;
+
+    await planGardenerShardsRoute.answer({ dispatch: SCHEDULED }, { ...committed, holdOpen: () => { held += 1; } });
+
+    expect(held).toBe(0);
   });
 });
 

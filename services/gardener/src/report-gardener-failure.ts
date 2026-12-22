@@ -52,7 +52,8 @@ export function reportGardenerFailure(error: unknown, root: string, cancelled = 
 /**
  * The line a refused run leaves. A refused config names the committed file and the closed rule it broke, as
  * `CONFIG_REFUSED <file> <rule>`; a refused check names the runner whose evidence it was, when it is one, and the check,
- * as `CHECK_REFUSED <job> <id>`; every other refusal is its code alone.
+ * as `CHECK_REFUSED <job> <id>`; a push that could not be confirmed names the commit it was pushing, as
+ * `UNCONFIRMED <commit>`; every other refusal is its code alone.
  */
 export function reportGardenerRefusal(refusal: GardenerRefusal): GardenerFailureReport {
   switch (refusal.code) {
@@ -62,6 +63,8 @@ export function reportGardenerRefusal(refusal: GardenerRefusal): GardenerFailure
       const { id, job } = refusal.check;
       return { line: job === null ? `${refusal.code} ${id}` : `${refusal.code} ${job} ${id}`, exitCode: 2 };
     }
+    case "UNCONFIRMED":
+      return { line: `${refusal.code} ${refusal.candidate_commit}`, exitCode: 2 };
     default:
       return { line: refusal.code, exitCode: 2 };
   }

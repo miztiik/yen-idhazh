@@ -1,0 +1,58 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Trade value (billion USD)",
+    "y": "Share of total trade (% of $1.12 trillion combined)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-c4qm4vh2z626zv2z",
+  "marks": [
+    {"derived": null,"element_id": "quantity-176-188","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "880000000000"},
+    {"derived": null,"element_id": "quantity-221-233","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "454000000000"},
+    {"derived": null,"element_id": "quantity-2993-3007","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "48670000000"},
+    {"derived": null,"element_id": "quantity-3088-3102","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "43560000000"},
+    {"derived": null,"element_id": "quantity-2667-2679","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "880000000000"},
+    {"derived": null,"element_id": "quantity-2712-2724","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "454000000000"},
+    {"derived": null,"element_id": "quantity-2901-2916","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "241660000000"},
+    {"derived": null,"element_id": "quantity-3048-3053","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "45.4"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Canada exports to US","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "US imports from Canada","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "India exports to US","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "US imports from India","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India-US vs Canada-US Trade, 2025",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

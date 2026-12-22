@@ -1,13 +1,18 @@
 /** Which real record files do the collection tests plant: rows the real ledger writer filed under a checkout, one file a call? */
 import { join } from "node:path";
-import { mkdir, stat, writeFile } from "node:fs/promises";
-import { CollectionPruneRowContract, CollectionPruneRowSchema } from "@idhazh/common-contracts";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  CollectionPruneRowContract, CollectionPruneRowSchema, HOST_HARDWARE_VERSION, HostHardwareRowContract, HostHardwareRowSchema,
+} from "@idhazh/common-contracts";
 import type { CollectionPruneRow } from "@idhazh/common-contracts";
-import { createUnitId, persistLedger, serializeCompactIndex } from "@idhazh/ledger-file-writer";
+import { createUnitId, hostFingerprintAdmission, persistLedger, readStoredLedgerFile, serializeCompactIndex } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
 import { addUtcDays } from "../src/name-utc-periods";
 
 const REGISTRATION: LedgerRegistration = { name: "gardener", family: "gardener", grain: "raw-and-compact", lifecycle_status: "active", prefix: ["gardener"] };
+const HOST_REGISTRATION: LedgerRegistration = {
+  name: "host-fingerprint", family: "host-fingerprint", grain: "raw-and-compact", lifecycle_status: "active", prefix: ["host-fingerprint"],
+};
 const SETTINGS: LedgerSettings = { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" };
 const GIT_SHA = "b".repeat(40);
 
@@ -53,6 +58,41 @@ export async function fileRecord(root: string, on: string, cells: RecordCells = 
   return `state/${file.path}`;
 }
 
+/** One hardware capture on `on`, filed as the host capture files it: one raw file of the host ledger, which keeps unreadable members. */
+export async function fileHostCapture(root: string, on: string): Promise<string> {
+  const writer = {
+    run_id: `${on}-1`, attempt: 1, job: null, pipeline_name: "digest", task_name: "work", shard: 0, producer: "host.capture", git_sha: GIT_SHA,
+  } as const;
+  const row = HostHardwareRowSchema.parse({
+    version: HOST_HARDWARE_VERSION, date: on, run_id: writer.run_id, job: null, pipeline_name: "digest", task_name: "work", shard: 0,
+    cpu_logical_processors: 4,
+  });
+  const result = await persistLedger({
+    ledger: "host-fingerprint", rowContract: HostHardwareRowContract, outputRoot: join(root, "state"), registryEntry: HOST_REGISTRATION,
+    ledgerSettings: SETTINGS, writerContext: writer, period: { tier: "raw", covers: on }, rows: [row],
+  });
+  const [file] = result.files;
+  if (result.status !== "written" || file === undefined) throw new Error("the capture was not written");
+  return `state/${file.path}`;
+}
+
+/** A host year's own file, which no index names, holding the one capture filed on `on`. Returns its repository-relative path. */
+export async function fileHostYear(root: string, on: string): Promise<string> {
+  const capture = await fileHostCapture(root, on);
+  const held = await readStoredLedgerFile({
+    root: join(root, "state"), path: capture.slice("state/".length), registration: HOST_REGISTRATION, admission: hostFingerprintAdmission,
+  });
+  const result = await persistLedger({
+    ledger: "host-fingerprint", rowContract: HostHardwareRowContract, outputRoot: join(root, "state"), registryEntry: HOST_REGISTRATION,
+    ledgerSettings: SETTINGS, writerContext: COMPACTION_WRITER, period: { tier: "compact", period: "yearly", covers: on.slice(0, 4), builtFrom: 1 },
+    rows: held.rows,
+  });
+  const [file] = result.files;
+  if (result.status !== "written" || file === undefined) throw new Error("the year was not packed");
+  await rm(join(root, ...capture.split("/")));
+  return `state/${file.path}`;
+}
+
 /** The identity cells the writer stamps beside a row, for a row a test packs itself. */
 function storedOf(row: CollectionPruneRow) {
   const writer = writerOf(row);
@@ -91,14 +131,17 @@ export async function packRecord(root: string, packed: PackedPeriod): Promise<st
   return path;
 }
 
-type IndexEntry = Readonly<{ covers: string; rows: number; bytes: number; state: "packed" }>;
+type IndexEntry = Readonly<{ covers: string; rows: number; bytes: number; state: "packed"; lost_days?: string[]; set_aside?: number }>;
 
 /** One period's compact index, with these packed entries and these periods recorded as empty. */
-export async function writeIndex(root: string, period: "daily" | "monthly" | "yearly", entries: readonly IndexEntry[], empty: readonly string[] = []): Promise<string> {
-  const path = `state/compact/gardener/index/${period}.json`;
-  await mkdir(join(root, "state", "compact", "gardener", "index"), { recursive: true });
+export async function writeIndex(
+  root: string, period: "daily" | "monthly" | "yearly", entries: readonly IndexEntry[], empty: readonly string[] = [],
+  ledger: "gardener" | "host-fingerprint" = "gardener",
+): Promise<string> {
+  const path = `state/compact/${ledger}/index/${period}.json`;
+  await mkdir(join(root, "state", "compact", ledger, "index"), { recursive: true });
   await writeFile(join(root, ...path.split("/")), serializeCompactIndex({
-    version: "2026-11-25", ledger: "gardener", period, entries: [...entries],
+    version: "2026-11-25", ledger, period, entries: [...entries],
     coverage: empty.map(covers => ({ covers, state: "empty" as const })), expired_through: null,
   }));
   return path;

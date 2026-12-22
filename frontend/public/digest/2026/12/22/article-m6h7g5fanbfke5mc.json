@@ -1,0 +1,58 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Payer or valuation source",
+    "y": "Property value (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-m6h7g5fanbfke5mc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$25 million","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$17.2 million","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$111 million","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$25 million","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-6326-6337","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "25000000"},
+    {"derived": null,"element_id": "quantity-6743-6756","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "17200000"},
+    {"derived": null,"element_id": "quantity-6500-6512","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "111000000"},
+    {"derived": null,"element_id": "quantity-1871-1882","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "25000000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Trump Presidential Library Foundation sale offer","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "GSA third-party appraisal (anonymous official)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "D.C. public records assessed value","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "GSA spokesperson quoted target revenue","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Red Cross headquarters sale prices compared",
+  "type": "dot",
+  "version": "2026-11-25"
+}

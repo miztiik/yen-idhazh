@@ -44,11 +44,13 @@ export async function readIndex(root: string, period: LedgerPeriod): Promise<Com
   return CompactIndexSchema.parse(JSON.parse(await readFile(at(root, indexPathOf(period)), "utf8")));
 }
 
-/** One wake of the compaction of the gardener's own ledger, with these declaration knobs and context keys changed. */
+/** One wake of one ledger's compaction, the gardener's unless a knob names another, with these knobs and context keys changed. */
 export async function wakeCompaction(root: string, knobs: Record<string, unknown> = {}, changes: Partial<TaskContext> = {}) {
   const policy = TaskPolicySchema.parse(buildDeclaration("compaction", "active", { monthly_window: { unit: "forever" }, ...knobs }));
+  if (policy.kind !== "compaction") throw new Error("the declaration is not a compaction");
+  const indexes = compactIndexPathsOf({ name: policy.ledger, grain: "raw-and-compact", prefix: [policy.ledger] });
   const owned_folders = decideTaskFolders(policy, root, null).walk;
-  const context = await buildTaskContext(root, [...policy.owns], INDEX_PATHS, { policy, owned_folders, ...changes });
+  const context = await buildTaskContext(root, [...policy.owns], indexes, { policy, owned_folders, ...changes });
   const recorder = recordGardenerEvents();
   const pass = await COMPACTION_TASK.run(context, recorder.emit);
   return { pass, events: recorder.events(), listing: context.listing };
