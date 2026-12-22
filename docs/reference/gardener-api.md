@@ -17,7 +17,8 @@ Five routes are implemented. The plan job runs the planning route through its
 owner, which also times it and keeps evidence of its run
 ([measure the plan](#measure-the-plan)). The shard route and its owner are built and
 tested, and no job calls them yet: the `run-tasks` job still runs Python
-([run a shard](#run-a-shard)). The publish job runs the append route through its owner,
+([run a shard](#run-a-shard)). On a prepared runner the shard route also times its own
+tasks ([measure a shard](#measure-a-shard)). The publish job runs the append route through its owner,
 which puts the control evidence of a wake on `main` and times its own checking
 ([publish the control evidence](#publish-the-control-evidence)). The `history` job runs
 the other two, each through its own owner: the history check answers whether the corpus
@@ -203,10 +204,10 @@ controls (`server`, `run`) and these fields:
 - `writesAllowed`, which is `false` for the plan and history-check roles: the plan
   writes nothing to the repository or a remote, and the check nothing to the data root
   or a remote; the evidence of their own runs stays in folders that are never
-  committed. It is `true` for the `run-tasks` role, which pushes the shard's record and
-  the files its tasks changed to `main`, for the publish role, which lands the control
-  evidence on `main` and nothing else, and for the history-rewrite role, which
-  force-pushes `main` under a lease.
+  committed. It is `true` for the `run-tasks` role, which pushes the shard's record, the
+  files its tasks changed and the evidence of measuring them to `main`, for the publish
+  role, which lands the control evidence on `main` and nothing else, and for the
+  history-rewrite role, which force-pushes `main` under a lease.
 - `run_id`, for the `run-tasks` and publish roles: the wake's id, `<UTC day>-<workflow run
   id>`, which the plan job minted and every record of the wake names. For the publish
   role it is also the control run id its evidence is named by, and the day it names is
@@ -220,8 +221,9 @@ controls (`server`, `run`) and these fields:
   ([the history check owner](#the-history-check-owner)).
 - `force`, for the history-check role: the manual force input, which makes an active
   squash due today whatever the last run says.
-- `measure`, for the publish role only: whether the append is timed
-  ([Publish the control evidence](#publish-the-control-evidence)).
+- `measure`, for the `run-tasks` and publish roles: whether the shard's tasks
+  ([Measure a shard](#measure-a-shard)) or the append
+  ([Publish the control evidence](#publish-the-control-evidence)) are timed.
 - `directory`, the private output folder, relative to the checkout with POSIX
   separators. An absolute path, a drive letter or a backslash is refused.
 - `lease`, as above.
@@ -292,14 +294,14 @@ Table E - What fails while measuring, and what the run does
 | Id | What fails | What the run does |
 | --- | --- | --- |
 | E1 | The runtime is not prepared | Plans unmeasured; the warning above on stderr; no bundle. |
-| E2 | The machine packages cannot load | Plans unmeasured, with `GARDENER_CONTROL_MEASURE_FAILED`; no bundle. |
-| E3 | The machine listener cannot start | The planning runs unmeasured, with `GARDENER_CONTROL_MEASURE_FAILED`. |
+| E2 | The machine packages cannot load | Plans unmeasured, with `GARDENER_MEASURE_FAILED`; no bundle. |
+| E3 | The machine listener cannot start | The planning runs unmeasured, with `GARDENER_MEASURE_FAILED`. |
 | E4 | The opening fingerprint is switched off in config | The task reading is kept alone, unlinked; nothing is said. |
-| E5 | The opening fingerprint fails | The task reading is kept alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
-| E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_CONTROL_MEASURE_FAILED`. The opening, when it was taken, is kept alone in the bundle. |
-| E7 | A file cannot be kept in the bundle | The answer stands, with `GARDENER_CONTROL_RETAIN_FAILED`; files kept before it stay, each verified. |
+| E5 | The opening fingerprint fails | The task reading is kept alone, unlinked, with `GARDENER_FINGERPRINT_FAILED`. |
+| E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_MEASURE_FAILED`. The opening, when it was taken, is kept alone in the bundle. |
+| E7 | A file cannot be kept in the bundle | The answer stands, with `GARDENER_RETAIN_FAILED`; files kept before it stay, each verified. |
 | E8 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. |
-| E9 | The process cannot be profiled | The reading is kept without CPU or memory cells, with `GARDENER_CONTROL_PROFILE_FAILED`. |
+| E9 | The process cannot be profiled | The reading is kept without CPU or memory cells, with `GARDENER_PROFILE_FAILED`. |
 
 A measured plan also starts, waits for and stops the machine listener, so the owner
 adds a measurement tail to `plan_timeout_ms`: three readiness waits (starting the
@@ -397,6 +399,51 @@ Table G - What the shard owner exits with, the worst of the landing and the task
 A `stale` or `lost` shard lands nothing and exits 0: `main` moved on, and the next
 wake does the work again. It is a warning and not a failure.
 
+### Measure a shard
+
+When the shard startup says `measure` ([Run the owner](#run-the-owner)), the route times
+its own tasks and lands what that leaves with the shard's commit, as the Python shard job
+does. One machine listener serves the whole shard. When `observability.host_fingerprint`
+is on, it takes one opening fingerprint of the runner: pipeline `gardener`, task and job
+`run-tasks`, producer `telemetry.silicon`. The capture waits at most the readiness wait of
+the machine listener, so a probe that hangs cannot hold the shard. Each task then gets one
+[reading](task-performance-api.md#time-a-task): pipeline `gardener`, the task's name,
+producer `host-probes`, no job, linked to the opening or to none when there is none, and
+filed under the UTC day of the wake's `run_id`. It says `error` for a task that stopped
+`failed`, `cancelled` for one that stopped `deferred`, and `success` otherwise; CPU and
+memory cells are read on Linux only.
+
+After the tasks, unless a check refused the shard, each file is copied to `state/` of the
+checkout, read back there through the check a verifier applies
+([Table D](#measure-the-plan)) and added to the shard's one commit as an immutable file.
+These files may go only into `state/raw/host-fingerprint/<YYYY>/<MM>/<DD>/` and
+`state/raw/task-performance/<YYYY>/<MM>/<DD>/`. One outside them, or at a path the shard
+also writes or deletes, refuses the commit as `landing-integrity`. The copies are removed
+from the checkout when the delivery has ended. A shard that a check refused, that crashed
+or that was stopped lands nothing, evidence included.
+
+Measuring never changes the shard. In every case below each task runs once, the reply and
+the exit status are the unmeasured ones, and the owner waits no longer for them
+([the order of the bounds](#bounds)).
+
+- A runtime that is not prepared runs the tasks untimed, with no evidence. On an Actions
+  runner the owner says so on stderr.
+- Machine packages that cannot load, or a listener that cannot start, run the tasks
+  untimed, with `GARDENER_MEASURE_FAILED` and no evidence.
+- A listener that stops during the shard leaves the running task and the ones after it
+  untimed, with `GARDENER_MEASURE_FAILED`; every task still runs once, and the readings
+  taken before it still land.
+- With the opening fingerprint switched off in config, the readings land unlinked and
+  nothing is said. When it fails or outlasts its wait, they land unlinked with
+  `GARDENER_FINGERPRINT_FAILED`.
+- A reading that cannot be recorded leaves its task's own ending as it was, with
+  `GARDENER_MEASURE_FAILED`, and the other readings land.
+- A task's process that cannot be profiled gives a reading without CPU or memory cells,
+  with `GARDENER_PROFILE_FAILED`.
+- A file that cannot be kept in `state/`, or a placed copy that cannot be removed, says
+  `GARDENER_RETAIN_FAILED`. A file that cannot be kept is left out, and an opening that
+  cannot be kept leaves every reading out, because each links to it.
+
 ## Run the owner
 
 The owner for the shard job is `services/gardener/src/run-gardener-shard.ts`. It reads
@@ -405,7 +452,10 @@ this run's own `GITHUB_RUN_ID`; `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (1 when ab
 `GITHUB_SHA`, a commit, and `GITHUB_JOB`, which must be `run-tasks`; for a manual
 dispatch the event file within `max_event_bytes`; and `GITHUB_ACTIONS` and
 `GITHUB_STEP_SUMMARY`, which only the owner reads. Anything wrong with these is
-`INPUT`, refused before a child is started. The owner reads the clock once, for the
+`INPUT`, refused before a child is started. `IDHAZH_MACHINE_APIS_READY` set to `true`
+asks for the shard to be [measured](#measure-a-shard); when it is not, an Actions runner
+is told on stderr with `::warning title=Task Performance::Machine API runtime was not
+prepared`, as the plan owner tells it. The owner reads the clock once, for the
 wake's day, starts one child for the `run-tasks` role, sends it one command and
 waits at most `shard_timeout_ms` for the reply. A child that has not answered by then
 is closed and the run ends with `SHARD_TIMED_OUT` and exit 2.
@@ -418,7 +468,7 @@ Table H - What a shard run leaves
 | H2 | stderr | The child's task events as JSON lines, each task's lines folded into one `::group::` with an `::error` after it when the task failed; then the shard's last event, `gardener_shard_published`, with a `::warning` after it when the shard was stale or lost; then, for a shard that stopped short, the closing line of [Table G](#run-a-shard). The commands are written only on an Actions runner. |
 | H3 | `GITHUB_STEP_SUMMARY` | The job's summary page, appended: what the exit code means, where the record went or why nothing landed, what the tasks downloaded, one row for each task and what its words mean. It holds only closed words, counts, member ids, paths the Gardener named and sentences from tables in code, each escaped for Markdown. A write that fails prints one closed line and never changes the exit status. |
 | H4 | exit status | The worst code of [Table G](#run-a-shard). |
-| H5 | `backend/var/gardener/run-tasks/` | The owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log. Neither is committed. |
+| H5 | `backend/var/gardener/run-tasks/` | The owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log; for a measured shard also the machine listener's `machine-state/`. None is committed. |
 
 A child the owner never heard back from leaves no event and no summary page: the last
 line and the exit status of G1 or G4 are all it can say truthfully, because the
@@ -538,13 +588,13 @@ Table J - What fails while measuring an append, and what the run does
 | Id | What fails | What the run does |
 | --- | --- | --- |
 | J1 | The runtime is not prepared | Appends the named evidence untimed. On an Actions runner the owner says so on stderr; no bundle. |
-| J2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_CONTROL_MEASURE_FAILED`; nothing of its own lands; no bundle. |
+| J2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_MEASURE_FAILED`; nothing of its own lands; no bundle. |
 | J3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
-| J4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
-| J5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
-| J6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
+| J4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_FINGERPRINT_FAILED`. |
+| J5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
+| J6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
 | J7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
-| J8 | The process cannot be profiled | The reading lands without CPU or memory cells, with `GARDENER_CONTROL_PROFILE_FAILED`. |
+| J8 | The process cannot be profiled | The reading lands without CPU or memory cells, with `GARDENER_PROFILE_FAILED`. |
 
 ### The append owner
 
@@ -784,14 +834,14 @@ rule of a refused config, and the check and runner of a refused check, are in th
 reply, which the owner prints, and not in that line. A failure to cancel a half-sent
 body is `GARDENER_BODY_CLEANUP_FAILED`.
 Measuring writes four more closed codes, each at severity warning because it never
-changes the reply: `GARDENER_CONTROL_MEASURE_FAILED`,
-`GARDENER_CONTROL_FINGERPRINT_FAILED`, `GARDENER_CONTROL_PROFILE_FAILED` and
-`GARDENER_CONTROL_RETAIN_FAILED`
-([what fails to measure a plan](#measure-the-plan) and [an append](#publish-the-control-evidence)).
+changes the reply: `GARDENER_MEASURE_FAILED`, `GARDENER_FINGERPRINT_FAILED`,
+`GARDENER_PROFILE_FAILED` and `GARDENER_RETAIN_FAILED`
+(what fails to measure [a plan](#measure-the-plan), [a shard](#measure-a-shard) and
+[an append](#publish-the-control-evidence)).
 The owner relays a
 `gardener_*` task event from the closed table in
 [`declare-gardener-event-types.ts`](../../packages/common-contracts/src/declare-gardener-event-types.ts)
-only when its source, its data and its trace are valid. A measured plan, history
+only when its source, its data and its trace are valid. A measured plan, shard, history
 check, history rewrite or append also writes what the machine listener reports: its
 `host_fingerprint_*` and `host_probe_*` events and its own lifecycle events. The
 owner relays those unchanged, admitted by their closed schemas alone because the
@@ -804,8 +854,8 @@ the lifecycle events.
 A reason the recorder writes in free text, such as the reason a fingerprint failed,
 is among the refused lines, so it reaches the owner's log only as that warning and
 never as text. The listener's own record and log,
-`hono-server-machine.json` and its log, sit beside the Gardener's in the
-[private folder](#run-the-plan-owner) and keep the listener's events.
+`hono-server-machine.json` and its log, sit beside the Gardener's in the role's
+private folder and keep the listener's events.
 
 ## Bounds
 
@@ -838,11 +888,13 @@ before the owner can say why. The route refuses the first pair before the first 
 runs, as `shard-budget-past-owner-timeout`, and a test holds the committed numbers to
 it. The second pair cannot be checked: the job's limit is in the workflow, which no
 code or test reads, so keeping `shard_timeout_ms` below it is for review. The 6
-minutes between 12 and 18 also have to hold the listing before the tasks and the
-landing after them, and a landing may take up to its push deadline of 5 minutes
+minutes between 12 and 18 also have to hold the listing before the tasks, the landing
+after them and, for a [measured shard](#measure-a-shard), its machine listener and its
+files. A landing may take up to its push deadline of 5 minutes
 (`deadline_seconds.default` in `config/push-retry.json`), so a shard whose listing is
 slow and whose pushes all lose races can still be stopped by the owner. That margin is
-an estimate, and the first measurement on `ubuntu-latest` replaces it.
+an estimate, and the first measurement on `ubuntu-latest` replaces it. The owner waits
+`L5` whether or not the shard is measured.
 
 The Gardener's own address and the startup, shutdown and forced-exit waits are not
 here: they come from the Gardener entry of `config/hono-server.json`
@@ -930,6 +982,18 @@ routes do. The plan route is short and keeps the timeout. The route measures its
 append in process for the reason the plan does, and one more: its own opening and
 reading must join the commit of the evidence it checked, which a wrapper that
 measured from outside could not do.
+
+A shard's evidence joins the shard's one commit, so one push lands the work and its
+readings together and a shard that lands nothing leaves no reading behind. The route
+drops a file it cannot verify, with a warning, where the Python shard job fails the
+publish: a reading is about the run and is not the run's product, so it must never cost
+the shard its work. The landing still refuses a path outside the two raw day folders, or
+one the shard also writes or deletes, because a commit that did either would not be the
+one the route built. The owner waits no longer for a measured shard: the job installs the
+packages before the owner starts, so the few minutes left under the job's 20 cannot hold
+the measurement tail (`L7`) as well, and the six minutes between `max_shard_minutes` and
+`L5` hold the measuring instead. The opening capture is the one step of measuring that
+nothing else would end, so it waits at most the listener's readiness wait.
 
 Every file of an append is an immutable add with no baseline. A path carries the
 control run id and the attempt of the job that made it, so no path can exist at the

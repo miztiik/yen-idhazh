@@ -51,6 +51,7 @@ const RunTasksStartupSchema = z.strictObject({
   role: z.literal("run-tasks"),
   writesAllowed: z.literal(true).describe("The shard job pushes the shard's record and the files its tasks changed to main."),
   run_id: RunIdSchema.describe("The wake's run id, `<UTC day>-<workflow run id>`, which the plan job minted and every record of the wake names. It is not `run.run_id`, the numeric run the server's own evidence names."),
+  measure: z.boolean().describe("Time each task under the machine listener and land what that leaves with the shard's commit, or run the tasks untimed."),
 });
 
 // The append job names the evidence of the runs it appends by the control run id whether or not it measures itself, so the

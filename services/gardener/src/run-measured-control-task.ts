@@ -46,7 +46,7 @@ export async function runMeasuredControlTask<T>(input: {
   try {
     modules = await (input.load ?? loadMeasurementModules)();
   } catch {
-    writeGardenerDiagnostic("GARDENER_CONTROL_MEASURE_FAILED");
+    writeGardenerDiagnostic("GARDENER_MEASURE_FAILED");
     return input.work(signal);
   }
   const [{ measureControlTask }, { retainControlEvidence }, { loadControlRegistry }] = modules;
@@ -59,10 +59,10 @@ export async function runMeasuredControlTask<T>(input: {
   });
   const { evidence } = measured;
   // A measurement that did not finish says so once; an opening it had filed is still kept.
-  if (evidence === undefined || !evidence.readingRecorded) writeGardenerDiagnostic("GARDENER_CONTROL_MEASURE_FAILED");
+  if (evidence === undefined || !evidence.readingRecorded) writeGardenerDiagnostic("GARDENER_MEASURE_FAILED");
   if (evidence !== undefined) {
-    if (evidence.fingerprint === "failed") writeGardenerDiagnostic("GARDENER_CONTROL_FINGERPRINT_FAILED");
-    if (evidence.profileFailed) writeGardenerDiagnostic("GARDENER_CONTROL_PROFILE_FAILED");
+    if (evidence.fingerprint === "failed") writeGardenerDiagnostic("GARDENER_FINGERPRINT_FAILED");
+    if (evidence.profileFailed) writeGardenerDiagnostic("GARDENER_PROFILE_FAILED");
     try {
       await retainControlEvidence({
         stateRoot: join(directory, MACHINE_STATE_FOLDER), bundleRoot,
@@ -70,7 +70,7 @@ export async function runMeasuredControlTask<T>(input: {
         opening: evidence.opening, task: evidence.task, files: evidence.files, hostUnitId: evidence.hostUnitId,
       });
     } catch {
-      writeGardenerDiagnostic("GARDENER_CONTROL_RETAIN_FAILED");
+      writeGardenerDiagnostic("GARDENER_RETAIN_FAILED");
     }
   }
   if ("error" in measured.outcome) throw measured.outcome.error;

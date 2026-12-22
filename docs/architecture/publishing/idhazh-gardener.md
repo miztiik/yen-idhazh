@@ -245,8 +245,9 @@ the library has no `standalone` mode, no multi-root pass for a compaction and no
 planner-local folders yet, because the tasks that need them are not ported, and a
 compaction of trial roots is refused as `task-not-served` until that pass exists,
 because running it once would pack the production ledger in place of the trial ones.
-Measurement is not here: the opening fingerprint and the per-task performance rows
-are another piece of work. One discrepancy is kept and named: every row carries
+Measurement is not the library's: the opening fingerprint and the per-task performance
+rows are the shard route's, which times each task through the library's `timeTask` hook
+([measure a shard](../../reference/gardener-api.md#measure-a-shard)). One discrepancy is kept and named: every row carries
 `cone_bytes` empty, because the runner's one caller has always passed no weights,
 although [what a shard downloads](#what-a-shard-downloads) and
 [the record](#the-record) say each row carries what the owned folders weighed; the
@@ -884,7 +885,11 @@ recomputes the plan from the committed declarations, takes the numbered shard, r
 the configs the shard needs before any task can delete, checks `HEAD` is the
 workflow's commit, lists the commit's files, runs the shard's tasks through the shared
 runner library under `max_shard_minutes`, lands the commit as above and answers with one
-reply that says how it ended and how each task did. A config whose `max_shard_minutes`
+reply that says how it ended and how each task did. On a prepared runner the route also
+times its own tasks, and the shard's commit adds what that leaves
+([measure a shard](../../reference/gardener-api.md#measure-a-shard)). It files the opening
+and readings the Python shard job files; where an evidence file fails its check the route
+drops it with a warning, and Python fails the publish. A config whose `max_shard_minutes`
 is not below the owner's `shard_timeout_ms` is refused before the first task, so the
 owner never stops a shard that still has time; the wait itself sits under the job's
 20 minutes, which only review keeps ([the order of the bounds](../../reference/gardener-api.md#bounds)). The owner (`run-gardener-shard.ts`) is the shard job's

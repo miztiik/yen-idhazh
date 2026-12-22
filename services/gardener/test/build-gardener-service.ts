@@ -128,6 +128,7 @@ export function buildRunTasksStartup(changes: Record<string, unknown> = {}): Run
       supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
     },
     directory: "backend/var/gardener/run-tasks", revision: REVISION, today: "2026-12-21", writesAllowed: true, run_id: "2026-12-21-17",
+    measure: false,
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });
