@@ -100,10 +100,10 @@ describe("a code-only line from the child", () => {
     ["GARDENER_REFUSED_CONFIG_REFUSED", "warning"],
     ["GARDENER_REFUSED_UNCONFIRMED", "warning"],
     ["GARDENER_BODY_CLEANUP_FAILED", "error"],
-    ["GARDENER_CONTROL_MEASURE_FAILED", "warning"],
-    ["GARDENER_CONTROL_FINGERPRINT_FAILED", "warning"],
-    ["GARDENER_CONTROL_PROFILE_FAILED", "warning"],
-    ["GARDENER_CONTROL_RETAIN_FAILED", "warning"],
+    ["GARDENER_MEASURE_FAILED", "warning"],
+    ["GARDENER_FINGERPRINT_FAILED", "warning"],
+    ["GARDENER_PROFILE_FAILED", "warning"],
+    ["GARDENER_RETAIN_FAILED", "warning"],
   ] as const)("%s becomes one lifecycle event at severity %s", (code, severity) => {
     expect(decodeGardenerDiagnostic({ code }, context)).toEqual({
       kind: "event", data: { phase: "module_failed", code, severity },
@@ -113,7 +113,7 @@ describe("a code-only line from the child", () => {
   test.each([
     ["a code of a refusal that does not exist", { code: "GARDENER_REFUSED_NOPE" }],
     ["a code another service writes", { code: "PUBLISHER_BODY_CLEANUP_FAILED" }],
-    ["a control code that does not exist", { code: "GARDENER_CONTROL_EXPLODED" }],
+    ["a measurement code that does not exist", { code: "GARDENER_EXPLODE_FAILED" }],
     ["text beside the code", { code: "GARDENER_REFUSED_INPUT", detail: "path /etc" }],
     ["no code", {}],
     ["a string", "GARDENER_REFUSED_INPUT"],

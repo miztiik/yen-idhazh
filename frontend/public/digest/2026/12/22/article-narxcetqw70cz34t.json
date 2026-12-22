@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Additional monthly cost to Virginia residential customers (USD)",
+    "y": "Data center size (megawatts)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-narxcetqw70cz34t",
+  "marks": [
+    {"derived": null,"element_id": "quantity-15274-15286","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "megawatt","value": "300"},
+    {"derived": null,"element_id": "quantity-15378-15391","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "megawatt","value": "300"},
+    {"derived": null,"element_id": "quantity-16394-16396","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "3"},
+    {"derived": null,"element_id": "quantity-16953-16955","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "1"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "$3/month at 300 MW initial estimate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "$1/month after minimum-demand adjustment","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Projected residential rate impact of Dominion's data center load",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -13,6 +13,7 @@
     "./diagnostic": "./src/api/create-probe-event.ts",
     "./machine-app": "./src/api/create-machine-app.ts",
     "./machine-startup": "./src/api/read-machine-api-startup.ts",
+    "./machine-session": "./src/api/open-machine-session.ts",
     "./machine-supervisor": "./src/api/supervise-machine-api-task.ts",
     "./machine-telemetry": "./src/api/run-machine-telemetry.ts",
     "./recording-task": "./src/api/run-recording-task.ts",

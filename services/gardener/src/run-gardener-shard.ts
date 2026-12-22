@@ -9,6 +9,7 @@ import { GardenerTaskError } from "./capture-gardener-failure";
 import { RunGardenerShardResultSchema } from "./declare-run-gardener-shard";
 import { finishGardenerShard } from "./finish-gardener-shard";
 import { readGardenerEvent } from "./read-gardener-event";
+import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerRunEnvironment } from "./read-gardener-run-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
@@ -39,12 +40,13 @@ async function runGardenerShard(root: string, signal: AbortSignal): Promise<numb
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
+  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
   const context = createRootContext();
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
       group: "gardener", role: "run-tasks", server, directory: EVIDENCE_DIRECTORY, revision: environment.revision,
-      today: started_at.slice(0, 10), writesAllowed: true, run_id: environment.run_id,
+      today: started_at.slice(0, 10), writesAllowed: true, run_id: environment.run_id, measure: environment.measure,
       run: { run_id: environment.workflow_run_id, attempt: environment.attempt, started_at, context },
     },
     route: "run-gardener-shard", body: environment.command, result: RunGardenerShardResultSchema,
