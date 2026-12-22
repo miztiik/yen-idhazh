@@ -14,7 +14,8 @@
     {"bytes": 15417,"covers": "2026-12-16","rows": 46},
     {"bytes": 15343,"covers": "2026-12-17","rows": 29},
     {"bytes": 15287,"covers": "2026-12-18","rows": 25},
-    {"bytes": 15569,"covers": "2026-12-19","rows": 49}
+    {"bytes": 15569,"covers": "2026-12-19","rows": 49},
+    {"bytes": 15160,"covers": "2026-12-20","rows": 30}
   ],
   "ledger": "canary-verdicts",
   "period": "daily",
