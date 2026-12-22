@@ -1,13 +1,12 @@
-/** Supervise only the native child launched for this Council cell. */
+/** Supervise only the native child launched for this task. */
 import { randomUUID } from "node:crypto";
 import { closeSync, openSync, readdirSync, readlinkSync, readSync } from "node:fs";
 import { endianness } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
-import type { CouncilModelPreset } from "./bind-council-model";
-import { nativeModelReady, readCouncilNativeModel, requireNativeModelIdentity } from "./read-council-native-model";
-import type { CouncilNativeOrigin } from "./read-council-native-model";
+import { nativeModelReady, readNativeModel, requireNativeModelIdentity } from "./read-native-model";
+import type { NativeModelOrigin } from "./read-native-model";
 
 // Preserve the previous native owner's independent kernel, probe and shutdown bounds.
 const KERNEL_BYTES = 1 << 20;
@@ -16,20 +15,6 @@ const POLL_MS = 200;
 const TERM_MS = 10_000;
 const KILL_MS = 5_000;
 const METRICS_MS = 30_000;
-
-export function councilNativeCommand(binary: string, paths: readonly string[], preset: CouncilModelPreset, origin: CouncilNativeOrigin) {
-  const weights = paths[0];
-  if (weights === undefined || paths.length !== 1 + preset.companion_files.length) {
-    throw new Error("Native launch requires all verified weights and companions");
-  }
-  return [
-    binary, "--model", weights, "--alias", preset.id, "--no-context-shift", "--port", String(origin.port),
-    ...Object.entries(preset.server).flatMap(([flag, value]) =>
-      value === null ? [flag] : [flag, typeof value === "boolean" ? value ? "True" : "False" : String(value)]),
-    ...preset.companion_files.flatMap(({ flag }, index) => flag == null ? [] : [flag, paths[index + 1]!]),
-    "--host", origin.host,
-  ] as [string, ...string[]];
-}
 
 function listeners(pid: number | "self", port: number) {
   return (["tcp", "tcp6"] as const).flatMap(table => {
@@ -55,7 +40,7 @@ function listeners(pid: number | "self", port: number) {
   });
 }
 
-function ownsListener(pid: number, ticks: string, origin: CouncilNativeOrigin) {
+function ownsListener(pid: number, ticks: string, origin: NativeModelOrigin) {
   const little = endianness() === "LE";
   const [table, address] = origin.host === "127.0.0.1"
     ? ["tcp", little ? "0100007F" : "7F000001"]
@@ -95,7 +80,7 @@ function emit(action: "started" | "ready" | "stopped" | "failed", code: "STARTUP
   }
 }
 
-async function raiseMemlock(signal: AbortSignal) {
+async function raiseMemlock(task: string, signal: AbortSignal) {
   const sudo = Bun.which("sudo");
   const prlimit = Bun.which("prlimit");
   try {
@@ -107,19 +92,19 @@ async function raiseMemlock(signal: AbortSignal) {
     // Failure to change the limit does not change the configured launch flags.
   }
   signal.throwIfAborted();
-  console.error("::warning title=Council native model::Could not raise the locked-memory limit");
+  console.error(`::warning title=${task} native model::Could not raise the locked-memory limit`);
 }
 
-function parentBoundCommand(command: [string, ...string[]]) {
+function parentBoundCommand(task: string, command: [string, ...string[]]) {
   const setpriv = Bun.which("setpriv");
   const bash = Bun.which("bash");
   if (process.platform !== "linux" || setpriv === null || bash === null) {
-    throw new Error("Council native ownership requires Linux setpriv and bash");
+    throw new Error(`${task} native ownership requires Linux setpriv and bash`);
   }
   // setpriv arms the signal first; the same PID rechecks its parent before exec to close the startup race.
   return [
     setpriv, "--pdeathsig=KILL", "--", bash, "-c", 'test "$PPID" = "$1" || exit 1; shift; exec "$@"',
-    "council-native", String(process.pid), ...command,
+    `${task.toLowerCase()}-native`, String(process.pid), ...command,
   ];
 }
 
@@ -147,15 +132,16 @@ async function reapChild(child: Child) {
   return true;
 }
 
-export async function withOwnedCouncilNativeModel(input: {
-  command: [string, ...string[]]; origin: CouncilNativeOrigin; weights: string; alias: string;
+export async function withOwnedNativeModel(input: {
+  task: string;
+  command: [string, ...string[]]; origin: NativeModelOrigin; weights: string; alias: string;
   preambleMs: number; signal: AbortSignal;
   work: (model: {
     signal: AbortSignal; startedAt: string; assertOwned: () => void; scrape: () => Promise<string | null>;
     pin: { pid: number; start_ticks: string };
   }) => Promise<number>;
 }) {
-  const { command, origin, weights, alias, signal } = input;
+  const { task, command, origin, weights, alias, signal } = input;
   let child: Child | undefined;
   let ready = false;
   let closing = false;
@@ -164,11 +150,11 @@ export async function withOwnedCouncilNativeModel(input: {
   const exit = new AbortController();
   const workSignal = AbortSignal.any([signal, exit.signal]);
   try {
-    if (input.preambleMs <= 0) throw new Error("Council model readiness needs a positive preamble");
+    if (input.preambleMs <= 0) throw new Error(`${task} model readiness needs a positive preamble`);
     workSignal.throwIfAborted();
-    const argv = parentBoundCommand(command);
-    if (listeners("self", origin.port).length !== 0) throw new Error("Council model port already has a listener");
-    await raiseMemlock(workSignal);
+    const argv = parentBoundCommand(task, command);
+    if (listeners("self", origin.port).length !== 0) throw new Error(`${task} model port already has a listener`);
+    await raiseMemlock(task, workSignal);
     const startedAt = new Date().toISOString();
     const deadline = performance.now() + input.preambleMs;
     // Only the verified libraries reach the child. In particular no LLAMA_ARG_*, loader or Bash overrides are inherited.
@@ -189,7 +175,7 @@ export async function withOwnedCouncilNativeModel(input: {
     };
     async function read(path: "/health" | "/props" | "/metrics", timeout: number) {
       assertOwned();
-      const body = await readCouncilNativeModel(origin, path, timeout, workSignal);
+      const body = await readNativeModel(origin, path, timeout, workSignal);
       assertOwned();
       return body;
     }
@@ -206,7 +192,7 @@ export async function withOwnedCouncilNativeModel(input: {
       }
       await sleep(Math.min(POLL_MS, remaining()), undefined, { signal: workSignal });
     }
-    if (!ready) throw new Error("Native model did not prove readiness within the Council preamble");
+    if (!ready) throw new Error(`Native model did not prove readiness within the ${task} preamble`);
     emit("ready");
     result = await input.work({
       signal: workSignal, startedAt, assertOwned, scrape: () => read("/metrics", METRICS_MS),

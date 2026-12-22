@@ -71,6 +71,15 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         ),
         (
             "pull_request",
+            ["services/llama-serving/src/own-native-model.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "false", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
             ["services/digest-publisher/src/prepare-publisher-candidate.ts"],
             {
                 "code": "true", "bun": "true", "logic": "true", "tooling": "false",
