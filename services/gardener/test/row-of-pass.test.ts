@@ -10,7 +10,7 @@ import { FileListing } from "../src/list-task-files";
 const context: TaskContext = {
   repo_root: "unused", today: "2026-09-27", policy: buildRetentionPolicy(), run_id: "2026-09-27-18012345678", attempt: 2, job: "run-tasks", shard: 3,
   git_sha: "a".repeat(40), owned_folders: [], listing: await FileListing.fromPaths("unused", [], { folders: [] }), first_ledger_year: "2026",
-  operator_range: null, period_range: null,
+  operator_range: null, period_range: null, time_left_ms: () => null,
 };
 
 const pass = (changes: Partial<PassFields> = {}) => createPass({

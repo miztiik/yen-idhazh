@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
   CodePlaceSchema, DownloadOverBudgetDataSchema, ErrorTypeSchema, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES,
-  PeriodsChosenDataSchema, ShardPublishedDataSchema, StepChoiceSchema, TaskFinishedDataSchema, createCloudEvent,
-  createRootContext, readCloudEvent,
+  PeriodRefusalReasonSchema, PeriodRefusedDataSchema, PeriodsChosenDataSchema, ShardPublishedDataSchema, StepChoiceSchema,
+  TaskFinishedDataSchema, createCloudEvent, createRootContext, readCloudEvent,
 } from "../src/index";
 import type { GardenerCloudEvent, GardenerEventName } from "../src/index";
 
@@ -257,9 +257,25 @@ test("the type table is closed: one gardener_ type for each event, equal to its 
 test("every event schema declares the native events stamp and is read only at the commit that wrote it", () => {
   for (const [name, schema] of Object.entries(GARDENER_EVENT_DATA_SCHEMAS)) {
     const metadata = schema.meta() as { version: string; readCompatibility: string; changelog: { version: string; change: string }[] };
-    expect(metadata.version, name).toBe("2026-12-21");
+    expect(metadata.version, name).toBe("2026-12-22");
     expect(metadata.readCompatibility.startsWith("current_only"), name).toBe(true);
-    expect(metadata.changelog, name).toEqual([{ version: "2026-12-21", change: "Declare the native Gardener task events." }]);
+    expect(metadata.changelog, name).toEqual([
+      { version: "2026-12-22", change: "Add reason to PeriodRefused." },
+      { version: "2026-12-21", change: "Declare the native Gardener task events." },
+    ]);
+  }
+});
+
+test("a refused period names the maintainer's closed word, or none when the Gardener's own code refused it", () => {
+  const refused = events.PeriodRefused.valid;
+  expect(PeriodRefusedDataSchema.parse(refused)).toMatchObject({ reason: null });
+  for (const reason of [null, ...PeriodRefusalReasonSchema.options]) {
+    expect(issuesOf(PeriodRefusedDataSchema, { ...refused, reason }), String(reason)).toEqual([]);
+  }
+  expect(PeriodRefusedDataSchema.parse({ ...refused, reason: "write-too-large" })).toMatchObject({ reason: "write-too-large", error: null });
+  // A word is closed: what a file said, or a sentence, never fits where a reason does.
+  for (const text of ["unreadable member", "see /etc/passwd now", "", "Unreadable-Member", "the row said: drop table"]) {
+    expect(issuesOf(PeriodRefusedDataSchema, { ...refused, reason: text }), text).toEqual([{ code: "invalid_value", path: ["reason"] }]);
   }
 });
 

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 import { createRootContext } from "@idhazh/common-contracts";
 import type { GardenerCloudEvent, TaskOutcome } from "@idhazh/common-contracts";
+import type { ShardClock } from "../src/declare-shard-run";
 import type { ServedTask } from "../src/declare-task-function";
 import { createPass, PruneInterruptedError } from "../src/declare-task-pass";
 import type { PassFields } from "../src/declare-task-pass";
@@ -15,7 +16,7 @@ import { COMPACTION_TASK, FIXTURE_TASKS, HOSTILE_MESSAGE, OLD_DAYS_TASK, WANDERE
 import { buildDeclaration } from "./build-gardener-config";
 import type { Declaration } from "./build-gardener-config";
 import {
-  IDENTITY, WAKE_ENDED_AT, dayFile, declare, pauseGardenerFamily, pinClock, plantGarden, readShardRecord, rowsByTask, runGarden,
+  IDENTITY, WAKE_ENDED_AT, WAKE_MS, dayFile, declare, pauseGardenerFamily, pinClock, plantGarden, readShardRecord, rowsByTask, runGarden,
 } from "./build-shard-garden";
 import type { ShardOutcome } from "./build-shard-garden";
 import { removeCheckouts } from "./make-checkout";
@@ -167,6 +168,64 @@ describe("a shard's download budget", () => {
     });
 
     expect([run.downloaded_bytes, run.over_budget]).toEqual([EXACTLY, false]);
+  });
+});
+
+describe("a shard's time budget", () => {
+  const MINUTE = 60_000;
+  const FILES = { "state/first/.keep": "", "state/second/.keep": "" };
+  const WATCHED = declare({
+    first: retention({ dry_run: true, owns: ["state/first"] }), second: retention({ dry_run: true, owns: ["state/second"] }),
+  });
+  // A clock that moves only when a test moves it, and starts well after zero: a budget counts from the shard's own start.
+  function steppedClock(): { clock: ShardClock; advance: (milliseconds: number) => void } {
+    let elapsed = 5_000;
+    return { clock: { now: () => WAKE_MS, elapsed: () => elapsed }, advance: milliseconds => { elapsed += milliseconds; } };
+  }
+  // A task that reads the time left, then lets each of these spans pass and reads it again after each.
+  const watching = (readings: (number | null)[], spans: readonly number[], advance: (milliseconds: number) => void): ServedTask => ({
+    kind: "retention", ownedLedgers: [],
+    run: async context => {
+      readings.push(context.time_left_ms());
+      for (const span of spans) {
+        advance(span);
+        readings.push(context.time_left_ms());
+      }
+      return createPass({
+        collection: "watched", since: null, until: null, ceiling: null, dry_run: true, seen: 0, selected: 0, taken: [], bytes_freed: 0,
+        stopped_because: "exhausted", resume_from: null,
+      });
+    },
+  });
+  async function watch(spans: { first: readonly number[]; second: readonly number[] }, changes: { minutes?: number; timeBudget?: "config" | "none" } = {}) {
+    const root = await plantGarden(FILES);
+    const { clock, advance } = steppedClock();
+    const readings = { first: [] as (number | null)[], second: [] as (number | null)[] };
+    const declarations = changes.minutes === undefined ? WATCHED : { ...WATCHED, config: { ...WATCHED.config, max_shard_minutes: changes.minutes } };
+    await runGarden(root, declarations, ["first", "second"], {
+      clock, ...(changes.timeBudget === undefined ? {} : { timeBudget: changes.timeBudget }),
+      tables: { named: { first: watching(readings.first, spans.first, advance), second: watching(readings.second, spans.second, advance) }, shared: {} },
+    });
+    return readings;
+  }
+
+  test("tells each task the milliseconds left of the shard's 12 minutes since the shard started, down to zero and no lower", async () => {
+    const readings = await watch({ first: [5 * MINUTE], second: [6 * MINUTE, MINUTE, 10] });
+
+    // The second task starts with what the first left, so the budget is the shard's and not each task's.
+    expect(readings).toEqual({ first: [12 * MINUTE, 7 * MINUTE], second: [7 * MINUTE, MINUTE, 0, 0] });
+  });
+
+  test("takes the budget from the config, so a smaller knob leaves fewer minutes", async () => {
+    const readings = await watch({ first: [30_000], second: [] }, { minutes: 1 });
+
+    expect(readings).toEqual({ first: [MINUTE, MINUTE / 2], second: [MINUTE / 2] });
+  });
+
+  test("tells a person's own command nothing, however long it runs, because it has no budget", async () => {
+    const readings = await watch({ first: [5 * MINUTE], second: [20 * MINUTE] }, { timeBudget: "none" });
+
+    expect(readings).toEqual({ first: [null, null], second: [null, null] });
   });
 });
 
