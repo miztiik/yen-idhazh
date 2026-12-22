@@ -38,6 +38,11 @@ export type MaintainLedgerPeriodInput<Row extends object> = Readonly<{
   maxYearFileBytes?: number;
   /** Lowers the writer's limits on one write, in cells and in Arrow bytes, below the engine's. It never raises them. A door ledger only. */
   writeLimits?: Partial<WriteLimits>;
+  /**
+   * What a file at the target that nobody named means. `refuse`, the default, is `target-conflict`; `verify` compares it
+   * with what the sources give and answers `verified` when it already holds that. A door ledger only.
+   */
+  existingTarget?: "refuse" | "verify";
 }>;
 
 /**
@@ -65,7 +70,7 @@ export async function maintainLedgerPeriod<Row extends object>(
     const outcome = declaration.storage === "door"
       ? await packDoorPeriod({
         ...common, declaration, writer: input.writer, nowMs: input.nowMs, maxYearFileBytes: input.maxYearFileBytes,
-        writeLimits: input.writeLimits,
+        writeLimits: input.writeLimits, existingTarget: input.existingTarget,
       }, onStage)
       : await packNamedPlannerPeriod({ ...common, declaration }, onStage);
     return { ...subject, ...outcome };

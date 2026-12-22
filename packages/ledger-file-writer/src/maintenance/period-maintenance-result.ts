@@ -47,7 +47,10 @@ export type PeriodNotices = Readonly<{
 }>;
 
 type Absorbed = Readonly<{
-  /** The target's `file_sha256` when the caller named it, else null; the caller replaces the target only while it still holds. */
+  /**
+   * The target's `file_sha256` when the caller named it or asked for it to be compared, else null; the caller replaces the
+   * target only while it still holds.
+   */
   expected_target_sha256: string | null;
   /** True when raw files past `maxRawFiles` were left for the next pass. */
   carried_over: boolean;
@@ -79,6 +82,11 @@ export type PeriodMaintenanceResult = Readonly<{
   }>)
   /** No row: nothing is written, and `delete_paths` holds every source, a target included, because no file takes their place. */
   | (Absorbed & Readonly<{ status: "empty" }>)
+  /**
+   * The file already at the target holds what the sources give, so nothing is written and `delete_paths` holds every
+   * source but the target. Answered only when the caller asked for the target to be compared.
+   */
+  | (Absorbed & Readonly<{ status: "verified" }>)
   | Readonly<{ status: "unchanged"; reason: "higher-precedence-compact" | "already-current" }>
   | Readonly<{
     status: "refused";
