@@ -18,6 +18,11 @@ export type AdoptedFile = Readonly<{ path: string; entry: PeriodEntry }>;
 // say whose it is. Any other file this build cannot read is a defect.
 const FOREIGN: ReadonlySet<StoredLedgerFileRefusal> = new Set(["envelope-mismatch", "location-mismatch"]);
 
+/** A file that sits where a period's goes and cannot be adopted refuses the period; anything else is a defect. */
+export function isAdoptionRefusal(error: unknown): error is Error {
+  return error instanceof StoredLedgerFileRefused || error instanceof ManualActionError;
+}
+
 /**
  * The file is fetched with the files beside it, inside what is left of the shard's download budget, then judged from
  * its footer alone, so no row is decoded. Null when no file sits at the period's path.

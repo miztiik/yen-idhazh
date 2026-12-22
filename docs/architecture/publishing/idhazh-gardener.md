@@ -1177,12 +1177,13 @@ holds them to the Python over one generated table, and
 [ledger-compaction.md](ledger-compaction.md) names the three places they differ on
 purpose.
 
-**The day step.** `runCompaction` (`run-compaction.ts`) runs a compaction's day
-step for one door ledger, from its indexes to the files it writes and deletes. It
-first rebuilds any absent index and expires the years past the keep line. It
-is not in the task table, so nothing serves it, and the `run-tasks` job still runs
-`compaction.py`. What it does, what it does not do yet and where it differs from
-Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
+**The compaction steps.** `runCompaction` (`run-compaction.ts`) runs one door
+ledger's compaction, from its indexes to the files it writes and deletes: it
+rebuilds any absent index, expires the years past the keep line, then packs
+years, closes months and packs days, re-opening a closed month a late raw file
+landed in. It is not in the task table, so nothing serves it, and the
+`run-tasks` job still runs `compaction.py`. What it does and where it differs
+from Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
 
 ## Design rationale
 

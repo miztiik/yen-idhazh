@@ -277,11 +277,10 @@ step for one door ledger. It reads the indexes and marks, takes again each day a
 or below the daily mark that holds raw files and whose month is not closed, then
 the due days, and packs each through `maintainLedgerPeriod`, setting aside a raw
 file it cannot read where the ledger's declaration allows it. Nothing under
-`state/` changes until every day is taken. Then it writes its files, the indexes
+`state/` changes until every step is done. Then it writes its files, the indexes
 last, and only after that deletes what it packed and set aside; a dry run does
 neither. It is not in the task table, so no declaration reaches it, and the
-`run-tasks` job still runs `compaction.py`. It does not yet re-open a closed
-month (the raw days there are left as they are), close a month or pack a year.
+`run-tasks` job still runs `compaction.py`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
 equal. Where the two differ: a door entry also records its file's
@@ -301,6 +300,21 @@ It then deletes each year past the keep line, oldest first and at most
 `max_periods_per_run` a wake (`run-expiry-step.ts`).
 `backend/tests/gardener/tasks/test_compaction_expiry_typescript_parity.py` holds
 both to this pass over the same trees.
+
+**Closing a month, packing a year and re-opening a month also exist in
+TypeScript.** `runCompaction` runs them after the expiry in this pass's order,
+years, then months, then days, and its day step re-opens each closed month raw
+files landed in before it takes a day, as [A month](#a-month),
+[A late file](#a-late-file) and [A year](#a-year) say. The TypeScript writer
+joins a month or a year from its parts, and compares a month file no entry names
+with what its days give instead of writing over it. The day-step parity test
+holds closed months, packed years, re-opened months, lost days, files set aside
+and a period's own file equal. Where the two differ: a ledger that keeps
+unreadable files for a person (`host-fingerprint`) has a month or year file no
+entry names refused as `manual-action` rather than compared and kept; a month or
+year past the writer's cell cap is refused as `manual-action`; and a packed file
+written under a newer schema than the build reads stops its period as a defect,
+where this pass sets it aside.
 
 ### Host fingerprint packing
 

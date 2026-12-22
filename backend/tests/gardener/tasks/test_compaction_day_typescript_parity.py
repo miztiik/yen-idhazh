@@ -1,4 +1,4 @@
-"""Does the TypeScript day step come to what the Python compaction comes to over the same trees?
+"""Do the TypeScript compaction steps come to what the Python compaction comes to over the same trees?
 
 Temporary: it runs both implementations of the compaction, so it is deleted with the
 Python task when the TypeScript one takes it over.
@@ -33,7 +33,7 @@ from idhazh.contracts.base import Contract, ServerJob
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome
 from idhazh.contracts.file_envelope import Period
-from idhazh.contracts.gardener_events import PeriodsChosen
+from idhazh.contracts.gardener_events import PeriodRefused, PeriodsChosen
 from idhazh.contracts.knobs.gardener import TaskPolicy
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
@@ -47,16 +47,18 @@ from idhazh.prune_pass import Pass
 
 from .._events import events
 from .._garden import a_config, named_task_modules
+from . import _closed_period_trees as closed
 from . import _task
 from ._oracle_tree import RUN_ID
 from .test_compaction import a_pass, a_record, filed, recorded
+from .test_compaction_years import PACKS as YEAR_KNOBS
+from .test_compaction_years import TODAY as YEAR_TODAY
 
 pytestmark = pytest.mark.contract
 
 SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-compaction-run.ts"
 TODAY: Final = date(2026, 9, 20)
-ENDED_AT_MS: Final = int(datetime(2026, 9, 20, 2, tzinfo=UTC).timestamp() * 1000)
 ROWS: Final[dict[LedgerName, type[Contract]]] = {
     LedgerName.FEED_HEALTH: FeedHealthRow,
     LedgerName.GARDENER: CollectionPruneRow,
@@ -82,6 +84,9 @@ class Case:
     packs: tuple[str, ...]
     knobs: dict[str, Any] = field(default_factory=dict)
     partial: bool = False
+    today: date = TODAY
+    #: The month and year files the compared wake writes.
+    coarser: tuple[tuple[Period, str], ...] = ()
 
 
 def _filed(
@@ -226,6 +231,18 @@ def _nothing(root: Path, wake: Wake) -> list[Path]:
 
 
 EXHAUSTED: Final = (StopReason.EXHAUSTED, None)
+VISUALS: Final = LedgerName.VISUAL_PRUNES
+#: Enough periods for the planting wake to pack every day since July, so July closes next.
+MONTH_KNOBS: Final = {"max_periods_per_run": 200}
+JULY: Final = (Period.MONTHLY, "2026-07")
+AUGUST: Final = (Period.MONTHLY, "2026-08")
+
+
+def _year_case(plant: Plant, stops: tuple[StopReason, str | None] = EXHAUSTED, *, packed: bool = True) -> Case:
+    coarser = ((Period.YEARLY, "2026"),) if packed else ()
+    return Case(VISUALS, plant, stops, (), YEAR_KNOBS, today=YEAR_TODAY, coarser=coarser)
+
+
 CASES: Final[dict[str, Case]] = {
     "a new day": Case(LedgerName.RUN_SHARDS, _new_day, EXHAUSTED, ("2026-09-17", "2026-09-18")),
     "several days under the cap": Case(
@@ -249,6 +266,54 @@ CASES: Final[dict[str, Case]] = {
         LedgerName.VISUAL_PRUNES, _visual_days("2026-09-14", "2026-09-15", "2026-09-16"),
         (StopReason.CEILING, "2026-09-16"), ("2026-09-14", "2026-09-15"), partial=True,
     ),
+    "a month closes": Case(VISUALS, closed.a_closing_month, EXHAUSTED, (), MONTH_KNOBS, coarser=(JULY,)),
+    "a month with days lost": Case(
+        VISUALS, closed.a_month_with_days_missing, EXHAUSTED, (), MONTH_KNOBS, coarser=(JULY,)
+    ),
+    "a month a late file holds": Case(
+        VISUALS, closed.a_month_a_late_file_holds, EXHAUSTED, ("2026-07-20",), MONTH_KNOBS
+    ),
+    "a held month with an unnamed day": Case(
+        VISUALS, closed.a_held_month_with_an_unnamed_day, EXHAUSTED, ("2026-07-20",), MONTH_KNOBS
+    ),
+    "a month kept from its own file": Case(
+        VISUALS, closed.a_month_written_before_its_indexes, EXHAUSTED, (), MONTH_KNOBS
+    ),
+    "a month its own file disagrees with": Case(
+        VISUALS, closed.a_month_file_that_disagrees, (StopReason.FAILED, "2026-07"), (), MONTH_KNOBS
+    ),
+    "late files into a closed month": Case(
+        VISUALS, closed.late_files_into_a_closed_month, EXHAUSTED, (), coarser=(AUGUST,)
+    ),
+    "unreadable late files": Case(VISUALS, closed.unreadable_late_files, EXHAUSTED, (), coarser=(AUGUST,)),
+    "only an unreadable late file": Case(VISUALS, closed.only_an_unreadable_late_file, EXHAUSTED, ()),
+    "a late file for a month gone": Case(
+        VISUALS, closed.a_late_file_for_a_month_gone, (StopReason.DEFERRED, "2026-08"), ()
+    ),
+    "a late file for an unreadable month": Case(
+        VISUALS, closed.a_late_file_for_an_unreadable_month, (StopReason.DEFERRED, "2026-08"), ()
+    ),
+    "a re-open counts against the cap": Case(
+        VISUALS, closed.a_late_file_before_new_days, (StopReason.CEILING, "2026-09-17"), (),
+        {"max_periods_per_run": 1}, coarser=(AUGUST,),
+    ),
+    "a refused re-open does not count": Case(
+        VISUALS, closed.a_refused_reopen_before_a_new_day, (StopReason.DEFERRED, "2026-08"), ("2026-09-18",),
+        {"max_periods_per_run": 1},
+    ),
+    "late files over the day cap": Case(
+        VISUALS, closed.late_files_over_the_day_cap, (StopReason.CEILING, "2026-08"), (),
+        {"max_raw_files_per_period": 2}, coarser=(AUGUST,),
+    ),
+    "a finished year": _year_case(closed.a_finished_year_of_months),
+    "a year with an unreadable month": _year_case(closed.a_year_with_an_unreadable_month),
+    "a year with a month file gone": _year_case(closed.a_year_with_a_month_file_gone),
+    "a year missing a month": _year_case(closed.a_year_missing_a_month),
+    "a year missing a month a raw day waits in": _year_case(
+        closed.a_year_missing_a_month_a_raw_day_waits_in, (StopReason.FAILED, "2026"), packed=False
+    ),
+    "a year taking a month no entry names": _year_case(closed.a_year_with_a_month_no_entry_names),
+    "a year file no entry names": _year_case(closed.a_year_file_no_entry_names, packed=False),
 }
 
 
@@ -280,7 +345,7 @@ def plant(name: str, case: Case, scratch: Path) -> Planted:
     tree = scratch / "tree"
 
     def wake() -> None:
-        _task.run_declared(task, policy, tree, today=TODAY, first_year=_task.first_ledger_year())
+        _task.run_declared(task, policy, tree, today=case.today, first_year=_task.first_ledger_year())
 
     raw = [path.relative_to(tree).as_posix() for path in case.plant(tree, wake)]
     sizes = budget = None
@@ -306,10 +371,11 @@ def _asked(name: str, case: Case, planted: Planted) -> dict[str, Any]:
     if planted.sizes is not None:
         files = [[path, size] for path, size in planted.sizes.items()]
         commit = {"source": str(planted.source), "files": files, "budget_bytes": planted.budget}
+    ended = datetime(case.today.year, case.today.month, case.today.day, 2, tzinfo=UTC)
     return {
         "name": name, "root": str(planted.typescript), "task": task, "period_range": None,
-        "today": TODAY.isoformat(), "run_id": RUN_ID, "revision": _task.GIT_SHA,
-        "ended_at_ms": ENDED_AT_MS, "commit": commit,
+        "today": case.today.isoformat(), "run_id": RUN_ID, "revision": _task.GIT_SHA,
+        "ended_at_ms": int(ended.timestamp() * 1000), "commit": commit,
     }
 
 
@@ -334,7 +400,7 @@ def python_wake(case: Case, planted: Planted) -> Pass:
     task, policy = declared(case)
     first_year = _task.first_ledger_year()
     if planted.sizes is None:
-        return _task.run_declared(task, policy, planted.python, today=TODAY, first_year=first_year)
+        return _task.run_declared(task, policy, planted.python, today=case.today, first_year=first_year)
     root, sizes, source = planted.python, planted.sizes, planted.source
 
     def under(paths: Sequence[str]) -> dict[str, int]:
@@ -349,10 +415,10 @@ def python_wake(case: Case, planted: Planted) -> Pass:
 
     named = [
         path.relative_to(root).as_posix()
-        for path in paths_for_task(root, task, policy, scheduled_range(task, policy, TODAY), today=TODAY)
+        for path in paths_for_task(root, task, policy, scheduled_range(task, policy, case.today), today=case.today)
     ]
     context = _task._context(
-        task, {task: policy}, root, today=TODAY, period_range=None, wake=True, first_year=first_year
+        task, {task: policy}, root, today=case.today, period_range=None, wake=True, first_year=first_year
     )
     listing = FileListing.from_commit(
         root, policy.owns, [TreeEntry(path, "1" * 40, size) for path, size in under(named).items()], {},
@@ -397,7 +463,7 @@ def _compare_written(which: LedgerName, path: str, planted: Planted) -> None:
         wrote = typescript.read_bytes()
         assert CompactIndex.model_validate_json(wrote).to_json().encode("utf-8") == wrote, path
         assert _listed(wrote) == _listed(python.read_bytes()), path
-    elif "/compact/" in f"/{path}":
+    elif path.startswith(f"{ledger.STATE_DIRNAME}/compact/"):
         assert _envelope(typescript) == _envelope(python), path
         (ts_columns, ts_rows), (py_columns, py_rows) = _table(typescript), _table(python)
         if which in COLUMN_ORDER_DIFFERS:
@@ -413,7 +479,7 @@ def _compare_written(which: LedgerName, path: str, planted: Planted) -> None:
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_the_typescript_day_step_comes_to_what_the_python_compaction_comes_to(
+def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
     name: str, wakes: tuple[dict[str, Planted], dict[str, Any]], caplog: pytest.LogCaptureFixture
 ) -> None:
     case, planted, answer = CASES[name], wakes[0][name], wakes[1][name]
@@ -423,18 +489,27 @@ def test_the_typescript_day_step_comes_to_what_the_python_compaction_comes_to(
 
     state = planted.python / ledger.STATE_DIRNAME
     packed = {
-        ledger.compact_path(state, case.ledger, Period.DAILY, day).relative_to(planted.python).as_posix()
-        for day in case.packs
+        ledger.compact_path(state, case.ledger, period, covers).relative_to(planted.python).as_posix()
+        for period, covers in [*((Period.DAILY, day) for day in case.packs), *case.coarser]
     }
+    compact = f"{ledger.STATE_DIRNAME}/compact/"
     assert (passed.stopped_because, passed.resume_from) == case.stops
-    assert {path for path in passed.written if "/daily/" in path and path.endswith(".parquet")} == packed
+    assert {path for path in passed.written if path.startswith(compact) and path.endswith(".parquet")} == packed
 
     assert answer["error"] is None
     assert answer["run"]["check"] is None
     expected = _passed(TypeAdapter(Pass).dump_python(passed, mode="json"))
     assert _passed(answer["pass"]) == expected
+
+    def typescript(kind: str) -> list[dict[str, Any]]:
+        return [held["data"] for held in answer["events"] if held["type"] == kind]
+
     said = [held.model_dump(mode="json", exclude={"severity"}) for held in events(caplog.records, PeriodsChosen)]
-    assert [held["data"] for held in answer["events"] if held["type"] == "gardener_periods_chosen"] == said
+    assert typescript("gardener_periods_chosen") == said
+    # Python names only the type and place of an error; the writer's word for a refusal is TypeScript's own.
+    words = ("step", "period", "fault", "ledger_fault")
+    refused = [held.model_dump(mode="json", include=set(words)) for held in events(caplog.records, PeriodRefused)]
+    assert [{word: held[word] for word in words} for held in typescript("gardener_period_refused")] == refused
     landed = ([], []) if policy.dry_run else (expected["written"], expected["taken"])
     assert (sorted(answer["run"]["written"]), sorted(answer["run"]["deleted"])) == landed
 
