@@ -316,6 +316,37 @@ def _fetched(tree: CompactTree, day: str) -> PeriodFetch:
     )
 
 
+def classify_raw_days(
+    tree: CompactTree, *, first_kept: str | None
+) -> tuple[list[str], list[str], list[str]]:
+    """Sort the raw days at or below the daily mark: months to re-open, days refused, days again.
+
+    A raw day above the mark is a new day, which the choice names, so it is not
+    sorted here. One in a month the monthly index names, outside a packed year,
+    re-opens that month, once, unless the keep line leaves the month to the drop
+    steps. One in a month the monthly mark is past that no entry names - it never
+    closed, was dropped, or sits in a packed year - has no month to re-open, so it
+    is refused and its files wait for a person. Any other is a packed day that raw
+    files landed in again.
+    """
+    closed: list[str] = []
+    refused: list[str] = []
+    again: list[str] = []
+    for day in tree.raw_days:
+        if tree.daily_through is None or day > tree.daily_through:
+            continue
+        month = day[:7]
+        if month in tree.monthly and month[:4] not in tree.yearly:
+            # A closed month past the keep line is the drop steps', live or only reported.
+            if (first_kept is None or month >= first_kept) and month not in closed:
+                closed.append(month)
+        elif tree.monthly_through is not None and month <= tree.monthly_through:
+            refused.append(day)
+        else:
+            again.append(day)
+    return closed, refused, again
+
+
 def compact(
     tree: CompactTree,
     policy: CompactionPolicy,
@@ -352,23 +383,10 @@ def compact(
             return (Stop(StopReason.CEILING, choice.resume_from),)
         return planned
     model, key = ledger.door_contract(tree.ledger), ledger.door_key(tree.ledger)
-    stops: list[Stop] = []
-    closed: list[str] = []
-    again: list[str] = []
-    for day in tree.raw_days:
-        if tree.daily_through is None or day > tree.daily_through:
-            continue
-        month = day[:7]
-        if month in tree.monthly and month[:4] not in tree.yearly:
-            # A closed month past the keep line is the drop steps', live or only reported.
-            if (first_kept is None or month >= first_kept) and month not in closed:
-                closed.append(month)
-        elif tree.monthly_through is not None and month <= tree.monthly_through:
-            # The month never closed, was dropped, or sits in a packed year, so
-            # there is no month to re-open: its files wait for a person.
-            stops.append(tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN))
-        else:
-            again.append(day)
+    closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
+    stops: list[Stop] = [
+        tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN) for day in refused
+    ]
     taken = 0
     for month in closed:
         if taken == policy.max_periods_per_run:

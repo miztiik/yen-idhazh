@@ -241,6 +241,36 @@ Which periods exist and in what order, the marks, the indexes, the lost and empt
 days, the file set aside when one cannot be read, expiry, the budget and the
 commit all stay in this pass.
 
+**What this pass decides also exists in TypeScript, and nothing calls it yet.**
+`services/gardener` holds, as functions over plain values, what the pass decides
+before it touches a file: the three marks (`workOutMarks`), the periods one wake
+takes and the idle word of a wake that takes none (`chooseCompactionPeriods`,
+`nameIdleOutcome`), when a year file expires (`decideYearlyExpiry`), which years,
+months and days an index rebuild reads (`pickYears`, `pickMonths`, `pickDays`),
+which raw days are reopened, refused or left for a later wake (`classifyRawDays`),
+how many of the chosen periods the download budget holds (`fitPeriodsToBudgets`),
+the compact index the entries of a period make (`buildCompactIndex`) and the lists
+the pass records of what it took (`createPeriodsTaken`). None reads a file, a
+clock or the environment. The marks are held as a pass holds them: worked out from
+the indexes when the pass starts and again after a rebuild or an expiry, moved
+forward by each step, and never worked out again from the entries an index still
+names. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+runs this pass's own functions and these over one generated table of several
+thousand cases, ten families in all - marks, UTC day, operator range, cap, policy,
+leap years, month and year ends - and fails on the first difference; the raw-day
+classification is a function of its own here (`classify_raw_days`) so that the
+test calls the code that runs. Which stop
+ends a pass and the pass it files are decided inline here, so no case can be put
+to them and only the TypeScript tests hold them. Three differences are on purpose.
+A declaration whose `monthly_window` is not `forever` is not served and the
+TypeScript never drops a month: every committed declaration sets
+`monthly_keep_days`, which requires `forever`, so those drops are unreachable
+today. A month or year shift that leaves the years 0001 to 9999 is refused where
+this pass printed a stamp such as `0000-12` or `10000-01`. And the fit takes a
+time budget and a size budget beside the bytes, which this pass has no twin of;
+the per-cell and per-pack figures that turn a period into a time are estimates,
+named as such in `estimate-pack-cost.ts`.
+
 ### Host fingerprint packing
 
 Host settlement keys a generic capture on UTC date, run, pipeline, task and
