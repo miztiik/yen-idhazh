@@ -166,6 +166,20 @@ test('settings and checker share a boundary, keep both readout rows, and never p
 	expect(await draw('DateSeries', { ...common, geometry })).toContain('data-readout="contract"');
 });
 
+test('only an explicitly held date draws pin marks, even while another date is inspected', async () => {
+	const geometry = dateSeries([counted], { ...options, rule: declined })!;
+	const props = { ...common, geometry, picked: 2, tintPicked: true, markInspectedPoints: true };
+	const resting = await draw('DateSeries', props);
+	expect(resting).toContain('data-chart-selection-band="hover"');
+	expect(resting).not.toMatch(/data-chart-selection-(?:cap|sides)/);
+
+	const inspecting = await draw('DateSeries', { ...props, held: 0, inspected: 2 });
+	expect(inspecting).toContain('data-date-series-held="0"');
+	expect(inspecting).toContain('data-chart-selection-cap');
+	expect(inspecting).toContain('data-chart-selection-sides');
+	expect(inspecting).toContain(`x1="${geometry.columns[2]}" x2="${geometry.columns[2]}" y1="${geometry.frame.top}" y2="${geometry.frame.bottom}" data-chart-crosshair`);
+});
+
 test('held steps, point-only readings and a collapsed spread retain their drawing', () => {
 	const trend = points.map(({ date, value }) => ({ date, value }));
 	const [band, step, guide, dots] = dateSeries([

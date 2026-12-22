@@ -123,7 +123,6 @@
 								onPick: (index) => onPick(calendar[index]) }}>
 							<ChartCrosshair x={timeline.columns[shown]?.x} top={box.top} bottom={box.bottom}
 								bandWidth={Math.max(8, drawing.blockWidth + 6)} bandLeft={box.left} bandRight={box.right}
-								pinned={shown === picked}
 								attributes={shown === picked ? { 'data-canary-selection': selected } : undefined} />
 							<text x={box.left - TICK} y={box.top} dy="0.32em" text-anchor="end">100%</text>
 							<text x={box.left - TICK} y={drawing.stripBottom} dy="0.32em" text-anchor="end">0%</text>

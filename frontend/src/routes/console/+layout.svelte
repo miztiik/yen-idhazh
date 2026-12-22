@@ -378,7 +378,6 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		min-block-size: var(--console-header-min-height);
-		margin-inline: calc(-1 * var(--gutter));
 		padding: 0.4rem var(--gutter);
 		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
@@ -532,11 +531,13 @@
 	.console-shell {
 		display: grid;
 		gap: var(--console-content-gap);
+		max-inline-size: var(--frame-content-width);
 		padding-block: var(--console-panel-gap) var(--console-group-gap);
 		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
 	}
 	.console-main, .console-route-content { min-inline-size: 0; }
 	.console-main, .console-route-content { isolation: isolate; }
+	.console-main { padding-inline: var(--gutter); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -558,7 +559,7 @@
 	}
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-shell :global([data-console-rail]) { display: none; }
+		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); }
 		.route-heading {
 			position: absolute;
 			width: 1px;

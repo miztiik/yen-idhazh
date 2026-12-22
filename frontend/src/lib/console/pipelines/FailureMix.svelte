@@ -91,7 +91,7 @@
 	readout={geometry === null ? null : { ...geometry.readout, columns: geometry.dates.map(shortDate) }}
 	readoutMaxShare={chart.readout_max_share}
 	inspected={hoveredIndex}
-	picked={pinnedIndex}
+	held={pinnedIndex}
 	onInspect={(column) => selection.hover(column === null || geometry === null ? null : geometry.dates[column] ?? null)}
 	onPick={(column) => { const day = geometry?.dates[column]; if (day !== undefined) selection.pin(day); }}
 	onClear={() => selection.clear()} />

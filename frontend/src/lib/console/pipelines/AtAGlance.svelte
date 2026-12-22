@@ -84,28 +84,20 @@
 							onSelect: (at) => selection.hover(at === null ? null : strip.bars[at]?.date ?? null) }}
 						use:columnPick={{ marks: readoutMarks(columns), width, showing: headlineIndex,
 							onPick: (at) => { const day = strip.bars[at]?.date; if (day !== undefined) selection.pin(day); } }}>
-						{#if pinnedIndex !== null}
+						{#snippet selectionColumn(index: number, layer: 'band' | 'pin' | 'line', pinned = false)}
 							<ChartCrosshair
-								x={columns[pinnedIndex]}
+								x={columns[index]}
 								top={0}
 								bottom={plotHeight}
 								bandWidth={slotWidth}
 								bandLeft={0}
 								bandRight={width}
-								pinned
-								layer={hoveredIndex !== null && hoveredIndex !== pinnedIndex ? 'band' : 'both'}
+								{pinned}
+								{layer}
 							/>
-						{/if}
-						{#if hoveredIndex !== null && hoveredIndex !== pinnedIndex}
-							<ChartCrosshair
-								x={columns[hoveredIndex]}
-								top={0}
-								bottom={plotHeight}
-								bandWidth={slotWidth}
-								bandLeft={0}
-								bandRight={width}
-							/>
-						{/if}
+						{/snippet}
+						{#if pinnedIndex !== null}{@render selectionColumn(pinnedIndex, 'band', true)}{/if}
+						{#if hoveredIndex !== null && hoveredIndex !== pinnedIndex}{@render selectionColumn(hoveredIndex, 'band')}{/if}
 						{#each strip.bars as bar (bar.date)}
 							{@const barHeight = bar.published === 0 ? 0 : Math.max(1, bar.height * plotHeight)}
 							<rect x={bar.x * width} width={bar.width * width} y={plotHeight - barHeight} height={barHeight} fill="var({PIPELINE_PUBLISHED_TOKEN})"
@@ -122,6 +114,8 @@
 									data-day-axis={tick.date}>{tick.text}</text>
 							{/if}
 						{/each}
+						{#if hoveredIndex !== null}{@render selectionColumn(hoveredIndex, 'line')}{/if}
+						{#if pinnedIndex !== null}{@render selectionColumn(pinnedIndex, 'pin', true)}{/if}
 					</svg>
 					<ChartReadout {readout} at={shownIndex} name="published-{card.name}" maxShare={chart.readout_max_share} compact hint="" touchHint={false} />
 				</div>
