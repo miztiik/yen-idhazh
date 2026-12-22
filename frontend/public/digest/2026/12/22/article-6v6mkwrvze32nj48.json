@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Issue",
+    "y": "Share of Germans (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6v6mkwrvze32nj48",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Good US relations","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "US as top partner","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "West no longer exists","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Military support for Ukraine","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Oppose aid to AfD supporters","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Reject leading military role in Europe","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Stay neutral between China and US","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1313-1323","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "21"},
+    {"derived": null,"element_id": "quantity-1380-1390","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "24"},
+    {"derived": null,"element_id": "quantity-1493-1503","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "61"},
+    {"derived": null,"element_id": "quantity-2212-2222","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "46"},
+    {"derived": null,"element_id": "quantity-2560-2570","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "88"},
+    {"derived": null,"element_id": "quantity-5736-5746","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "64"},
+    {"derived": null,"element_id": "quantity-5810-5820","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "83"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "German Public Opinion on Foreign Policy",
+  "type": "bar",
+  "version": "2026-11-25"
+}
