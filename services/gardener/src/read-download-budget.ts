@@ -1,7 +1,7 @@
 /** Did a shard's tasks download more than the shard may? */
 
 // The unit `max_downloaded_mb` is written in: megabytes of 1024 * 1024 bytes. A unit, and no knob.
-const BYTES_PER_MEGABYTE = 1024 * 1024;
+export const BYTES_PER_MEGABYTE = 1024 * 1024;
 
 export type DownloadBudgetReading = Readonly<{
   // What the tasks downloaded to read, or null when nobody measured it.
