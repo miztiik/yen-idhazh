@@ -302,12 +302,26 @@ own check, so its id is the contract's, `invalid_value@lifecycle_status`.
 | `not-a-whole-day-count` | An `every_days` or a `window.value` that is not a whole number, 1 or more. The two keys share one word because the rule is one |
 | `window-not-days` | A `window` that is not `{unit: days, value}` |
 | `window-before-first-day` | A `window.value` so large that the cut falls before 0001-01-01, the first day the program can spell |
+| `ledger-registry-breaks-contract` | A `config/ledgers.json` the registry's own parser refuses, whatever its fault: the parser is not a schema and names no key, so one word covers them all |
+| `ledger-not-raw-and-compact` | A `config/ledgers.json` that does not hold the ledger a report is filed into as a raw-and-compact ledger, whether it names no such ledger or gives it another grain. The fix is the same for both, so they share one word |
 
 The commit identity the rewrite reads from `config/data-delivery.json` is checked by
 its own schema, so its faults are contract ids: `invalid_format@name` and
 `invalid_format@email` for a name or an address that could break out of a commit's
 author line, `unrecognized_keys@` for a key it does not have, and `invalid_type@email`
 for one it lacks. Neither file's refusal quotes a word of the file.
+
+**The ledger door reads two files.** To file its one report, the `visual-prune` task
+reads `config/ledgers.json`, the ledger registry, and the `ledger` keys of
+`config/idhazh.json`, the Parquet writer settings, before it deletes anything, and a
+file it cannot use stops the pass. A file that is `missing`, `unreadable` or `not-json`
+is named by those words. The registry has the last two words of the table above,
+because its parser is not a schema and names no key. The writer settings are checked by
+a schema, so their faults are contract ids: `invalid_type@ledger` for an app config
+with no `ledger` settings, `invalid_value@ledger.format` for a container other than
+Parquet, and `invalid_value@ledger.compression_raw` or
+`invalid_value@ledger.compression_compact` for a codec the writer does not take.
+Neither file's refusal quotes a word of the file.
 
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it

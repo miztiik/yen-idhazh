@@ -21,6 +21,10 @@ export const HAND_WRITTEN_RULES = [
   "window-not-days",
   // A `window.value` whose cut falls before the first day this program can spell.
   "window-before-first-day",
+  // The ledger registry breaks its contract. Its parser is hand-written and names no key, so every fault of it is this one word.
+  "ledger-registry-breaks-contract",
+  // The ledger registry does not hold the ledger a report is filed into as raw-and-compact: it names no such ledger, or gives it another grain.
+  "ledger-not-raw-and-compact",
 ] as const;
 const ISSUE_CODE = "[a-z]+(?:_[a-z]+)*";
 // A key a contract declares, spelt as an identifier, or `*` for a key of the file's own.

@@ -155,6 +155,35 @@ line is `CONFIG_REFUSED <file> <rule>`, so the job's log says which committed fi
 broke and which rule it broke without quoting a word of the file
 ([Gardener API](../../reference/gardener-api.md#what-a-refused-config-names)).
 
+**The task registry.** `bind-gardener-task.ts` binds each declaration to the
+function that runs it from a closed table in `declare-gardener-tasks.ts`: the
+task named for the declaration first, else the one shared by its kind. No folder
+is listed and no config value names code. A declaration nothing serves, and a
+task whose kind disagrees with the declaration it serves, are a
+`GardenerTaskDiscoveryError` that stops the shard before any task runs, as
+`DiscoveryError` does in `registry.py`. A task is a function from its context and
+the sink that says its events to one pass, and it declares its own kind and the
+ledger folders it owns beside its function.
+
+**The retention tasks.** `traces`, `digest-fragments`, `trials` and
+`visual-prune` also exist as TypeScript tasks (`run-traces-retention.ts`,
+`run-digest-fragments-retention.ts`, `run-trials-retention.ts`,
+`run-visual-prune.ts`), and nothing runs them yet. Each walks the folder its
+declaration owns from the listing, never from the disk, so a file the commit does
+not list is never taken, and a dated file whose name the record cannot hold stops
+the pass at it. `visual-prune` files its one report through the ledger door
+before the pass ends, and a failure filing it carries what the pass had already
+deleted. `backend/tests/gardener/test_retention_tasks_typescript_parity.py` holds
+each task to its Python twin over one tree, dry and live, over whole folders and a
+scheduled wake, and holds the report to the same row and writer identity. Three
+differences are on purpose: a trace or trial path is dated only by a real
+calendar day in ASCII digits, where Python dated a month of 13 by arithmetic and
+raised on a month of 00; each deleted file tidies its own empty folders, so a pass
+that stops part way has tidied what it deleted; and the tree a task walks is read
+from its declaration, which the runner's pre-flight holds to the ledger folder
+the task is bound to own. A ledger family that takes no new rows files no
+report, as at the Python door.
+
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
 whether it can squash after them. The squash is not in the matrix: it rewrites

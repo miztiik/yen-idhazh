@@ -405,6 +405,7 @@ test('the Gardener package and what it reads select its own job', () => {
 		'config/gardener/traces.json', 'config/gardener/config/idhazh_gardener.json',
 		'packages/common-contracts/src/schemas/gardener-plan.schema.ts',
 		'config/gardener-service.json', 'config/hono-server.json', 'services/serve-pipeline-apis/src/create-api-app.ts',
+		'packages/ledger-file-writer/src/index.ts',
 		'frontend/scripts/test-scope.ts', '.github/workflows/ci.yml', 'full-ci-run', 'unresolved-change-base'
 	]) {
 		for (const separator of ['/', '\\']) {
