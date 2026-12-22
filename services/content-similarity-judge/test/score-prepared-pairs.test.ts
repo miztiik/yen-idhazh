@@ -7,6 +7,7 @@ import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtim
 import { councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { readChatVerdict, verdictJsonSchema, VERDICT_JSON_SCHEMA } from "../src/read-chat-verdict";
 import { readSimilaritySystemPrompt, SimilarityJudgeSchema, type SimilarityConfig } from "../src/read-similarity-config";
+import { boundedReasoningBudget } from "../src/declare-similarity-settings";
 import { similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "../src/derive-similarity-reading";
 import { similarityChatRequest } from "../src/score-chat-pair";
 import { prepareSimilarityJudge } from "../src/score-prepared-pairs";
@@ -78,8 +79,9 @@ test("chat owns the template and closes configured thought with answer room in e
   )).json();
   expect(() => SimilarityJudgeSchema.parse({ ...judgeRaw, draw: { pair_budget: 150 } })).toThrow();
   const judgeFile = SimilarityJudgeSchema.parse(judgeRaw);
-  if (judgeFile.bounded_thinking === null) throw new Error("The shard fixture requires bounded thinking");
-  const judge = { ...judgeFile, bounded_thinking: judgeFile.bounded_thinking };
+  const budget = boundedReasoningBudget(judgeFile.reasoning);
+  if (budget === null) throw new Error("The shard fixture requires bounded reasoning");
+  const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget } };
   const model = GuardrailsModelFileSchema.parse(await Bun.file(new URL(
     `../../../config/${judge.models_file}`, import.meta.url,
   )).json()).summarizer;
@@ -91,7 +93,7 @@ test("chat owns the template and closes configured thought with answer room in e
     response_format: { type: "json_schema", json_schema: {
       name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
     } }, temperature: 0, stream: false, n: 1,
-    reasoning_budget_tokens: judge.bounded_thinking.max_reasoning_tokens, reasoning_budget_message: "",
+    reasoning_budget_tokens: budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
   });
   expect(forward.max_tokens).toBeGreaterThanOrEqual(forward.reasoning_budget_tokens
@@ -103,7 +105,7 @@ test("chat owns the template and closes configured thought with answer room in e
     expect(Object.hasOwn(forward, key)).toBe(false);
   }
   const changed = similarityChatRequest({
-    ...config, judge: { ...judge, bounded_thinking: { max_reasoning_tokens: judge.bounded_thinking.max_reasoning_tokens + 1 } },
+    ...config, judge: { ...judge, reasoning: { mode: "on", budget_tokens: budget + 1 } },
   }, "Left summary", "Right summary");
   expect(changed.max_tokens).toBe(forward.max_tokens + 1);
   expect(changed.reasoning_budget_tokens).toBe(forward.reasoning_budget_tokens + 1);
@@ -117,25 +119,26 @@ test("chat owns the template and closes configured thought with answer room in e
 test("disabled output sections preserve the baseline wire bytes and digests, while enabled requests change all meaning stamps", async () => {
   const runtime = await readSimilarityPreparationSettings(join(ROOT, "config"));
   const judgeFile = runtime.judge;
-  if (judgeFile.bounded_thinking === null) throw new Error("Bounded thinking required");
+  const budget = boundedReasoningBudget(judgeFile.reasoning);
+  if (budget === null) throw new Error("Bounded reasoning required");
   const model = GuardrailsModelFileSchema.parse(JSON.parse(
     await readFile(join(ROOT, "config", judgeFile.models_file), "utf8"),
   )).summarizer;
   const prompt = "config/prompts/compare-articles.txt";
   const system = await readSimilaritySystemPrompt(ROOT, prompt, judgeFile.explanation);
-  const judge = { ...judgeFile, bounded_thinking: judgeFile.bounded_thinking };
+  const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget } };
   const config: SimilarityConfig = { judge, model, system, canaries: [], origin: "http://127.0.0.1", windowHours: 24 };
   const baseline = similarityChatRequest(config, "Left", "Right");
   const { max_tokens: _max, ...sampling } = model.sampling;
   const answerBytes = Buffer.byteLength(JSON.stringify({ verdict: "UNCLEAR" }, null, 2));
   const expected = {
     ...sampling, temperature: judge.judge_temperature, model: model.id,
-    max_tokens: judge.bounded_thinking.max_reasoning_tokens + Buffer.byteLength(model.thinking_close!) + answerBytes + 1,
+    max_tokens: budget + Buffer.byteLength(model.thinking_close!) + answerBytes + 1,
     n: 1, stream: false,
     cache_prompt: !Object.hasOwn({ ...model.server, ...judge.server_overrides }, "--no-cache-prompt"),
     response_format: { type: "json_schema", json_schema: {
       name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
-    } }, stop: [], reasoning_budget_tokens: judge.bounded_thinking.max_reasoning_tokens, reasoning_budget_message: "",
+    } }, stop: [], reasoning_budget_tokens: budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
     messages: [{ role: "system", content: system }, { role: "user", content: similarityUserTurn("Left", "Right") }],
   };
@@ -159,13 +162,13 @@ test("disabled output sections preserve the baseline wire bytes and digests, whi
   expect(schema.anyOf![1]!.required).toEqual(["verdict", "reason"]);
   expect(Object.keys(schema.anyOf![1]!.properties!)).toEqual(["verdict", "reason"]);
   expect(schema.anyOf![1]!.properties!.reason).toEqual({ type: "string", minLength: 1, maxLength: 140 });
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking, explanation);
+  const envelope = similarityBoundedReading(model, budget, explanation);
   const stamp = similarityReadingStamp(explained, model.id, 0, envelope.grammar, explanation);
   expect(stamp.prompt_digest).not.toBe(oldStamp.prompt_digest);
   expect(stamp.grammar_digest).not.toBe(oldStamp.grammar_digest);
   expect(stamp.judge_policy_version).toBe("2026-12-21");
   const longestJson = JSON.stringify({ verdict: "UNCLEAR", reason: "" }, null, 2).length + 6 * explanation.max_chars;
-  expect(request.max_tokens).toBe(judge.bounded_thinking.max_reasoning_tokens
+  expect(request.max_tokens).toBe(budget
     + Buffer.byteLength(model.thinking_close!) + longestJson + 1);
 });
 
