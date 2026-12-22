@@ -12,6 +12,7 @@ import { regularLedgerPath, verifyPrivateRawFile } from "@idhazh/ledger-file-wri
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { loadTaskPerformanceRegistration } from "@idhazh/task-performance/api";
 import type { z } from "zod";
+import type { CheckRefusedId } from "./declare-control-checks";
 import { nameRawScope } from "./name-control-evidence";
 import type { ExpectedControlFile } from "./name-control-evidence";
 
@@ -19,8 +20,8 @@ import type { ExpectedControlFile } from "./name-control-evidence";
 // for ONE receipt. It proves a file is consistent with the name it was filed under, and that it is the exact file a
 // receipt hashed. It does not prove who wrote it, as the Python verifier does not.
 
-/** The closed list of checks one receipt can fail. A refusal is one of these words and no text of what it read. */
-export const CONTROL_CHECK_IDS = ["receipt-invalid", "outside-admitted-day", "bytes-changed", "file-invalid", "host-link"] as const;
+/** The checks one receipt can fail: the members of the refusal's closed list of check words that a single file can break. A refusal is one of these words and no text of what it read. */
+export const CONTROL_CHECK_IDS = ["receipt-invalid", "outside-admitted-day", "bytes-changed", "file-invalid", "host-link"] as const satisfies readonly CheckRefusedId[];
 export type ControlCheckId = (typeof CONTROL_CHECK_IDS)[number];
 
 /** A control file one check refused. The message is fixed wording around the id, so no text the file held reaches a log. */

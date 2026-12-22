@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
-import type { PlanStartup, RunTasksStartup } from "../src/read-gardener-startup";
+import type { PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
 import { writeCommittedFile } from "./build-gardener-config";
 
@@ -123,5 +123,22 @@ export function buildRunTasksStartup(changes: Record<string, unknown> = {}): Run
     ...changes,
   });
   if (startup.role !== "run-tasks") throw new Error("A shard startup was asked for, and the changes made it another role's");
+  return startup;
+}
+
+/** A publish startup as the owner builds it, before a test changes the one thing it tests. */
+export function buildPublishStartup(changes: Record<string, unknown> = {}): PublishStartup {
+  const startup = GardenerStartupSchema.parse({
+    group: "gardener", role: "publish-fingerprints", nonce: randomUUID(),
+    server: {
+      hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
+      supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
+    },
+    directory: "backend/var/gardener/publish", revision: REVISION, today: "2026-12-21", writesAllowed: true,
+    run_id: "2026-11-30-17", measure: false,
+    run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
+    ...changes,
+  });
+  if (startup.role !== "publish-fingerprints") throw new Error("A publish startup was asked for, and the changes made it another role's");
   return startup;
 }

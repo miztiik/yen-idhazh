@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GardenerTaskError } from "../src/capture-gardener-failure";
-import { createConfigRefusal, createGardenerRefusal } from "../src/declare-gardener-protocol";
+import { createCheckRefusal, createConfigRefusal, createGardenerRefusal } from "../src/declare-gardener-protocol";
 import { reportGardenerFailure, reportGardenerRefusal } from "../src/report-gardener-failure";
 import { makeCheckoutRoot, removeCheckoutRoots, SERVICE_ROOT } from "./build-gardener-service";
 
@@ -16,6 +16,19 @@ describe("a refused reply", () => {
   test("a refused config leaves CONFIG_REFUSED, its file and its rule on one line, and exits 2", () => {
     expect(reportGardenerRefusal(createConfigRefusal({ file: "config/gardener/seen.json", rule: "too_small@window.value" }))).toEqual({
       line: "CONFIG_REFUSED config/gardener/seen.json too_small@window.value", exitCode: 2,
+    });
+  });
+
+  test("a refused check leaves CHECK_REFUSED, the runner whose evidence it was and the check on one line, and exits 2", () => {
+    expect(reportGardenerRefusal(createCheckRefusal({ id: "bytes-changed", job: "plan" }))).toEqual({
+      line: "CHECK_REFUSED plan bytes-changed", exitCode: 2,
+    });
+    expect(reportGardenerRefusal(createCheckRefusal({ id: "evidence-absent", job: "history" })).line).toBe("CHECK_REFUSED history evidence-absent");
+  });
+
+  test("a refused check that is about no runner's evidence leaves CHECK_REFUSED and the check alone", () => {
+    expect(reportGardenerRefusal(createCheckRefusal({ id: "not-on-revision", job: null }))).toEqual({
+      line: "CHECK_REFUSED not-on-revision", exitCode: 2,
     });
   });
 

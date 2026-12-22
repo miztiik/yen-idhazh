@@ -1,6 +1,6 @@
 /** How does one control task run under the machine's measurement, exactly once, with its outcome left as the work made it? */
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
-import type { FingerprintCaptureStatus } from "@idhazh/host-probes/machine-telemetry";
+import type { FingerprintCaptureStatus, RecordedOpening } from "@idhazh/host-probes/machine-telemetry";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { CONTROL_PIPELINE, nameControlOpening, nameControlTask } from "./name-control-evidence";
@@ -17,11 +17,17 @@ export type ControlEvidence = {
   /** The opening's unit the task reading links to, and null when the reading is unlinked. */
   readonly hostUnitId: string | null;
   readonly fingerprint: FingerprintCaptureStatus;
+  /** False when the opening was filed and the task reading could not be: `files` then holds the opening alone. */
+  readonly readingRecorded: boolean;
 };
 
 export type MeasuredControlTask<T> = {
   readonly outcome: HeldOutcome<T>;
-  /** Undefined exactly when measuring could not be completed: the work still ran, once, and `outcome` says what it did. */
+  /**
+   * What survived of the measurement: all of it, the opening alone (`readingRecorded` false) when the reading could not be
+   * recorded after the opening was filed, and undefined when nothing did. Either way the work still ran, once, and
+   * `outcome` says what it did.
+   */
   readonly evidence: ControlEvidence | undefined;
 };
 
@@ -45,9 +51,9 @@ export async function measureControlTask<T>(input: {
 }): Promise<MeasuredControlTask<T>> {
   const opening = nameControlOpening(input.job, { run_id: input.control.run_id, attempt: input.run.attempt, revision: input.revision });
   const task = nameControlTask(opening, input.operation);
-  const taskName = opening.writer.task_name;
-  // The recorder names the opening and the measured task by one word, so a runner whose two differ cannot be recorded by it.
-  if (taskName === null || task.writer.task_name !== taskName) throw new TypeError("The opening and the task of a measured control task share one task name");
+  const taskName = task.writer.task_name;
+  const openingTaskName = opening.writer.task_name;
+  if (taskName === null || openingTaskName === null) throw new TypeError("The opening and the task of a measured control task are named");
 
   let running: Promise<HeldOutcome<T>> | undefined;
   const runOnce = (signal: AbortSignal): Promise<HeldOutcome<T>> => running ??= (async () => {
@@ -55,9 +61,14 @@ export async function measureControlTask<T>(input: {
     catch (error) { return { error }; }
   })();
 
+  // Told as soon as the opening is filed and verified: a reading that cannot be recorded afterwards rejects the call, with no file.
+  const filed: { opening?: RecordedOpening } = {};
   try {
     const telemetry = await runMachineTelemetry({
       root: input.root, directory: input.directory, stateRoot: input.stateRoot, date: opening.date, run: input.run, signal: input.signal,
+      // A runner opens under its job's name and times one operation of it, so the recorder is told both.
+      opening_task_name: openingTaskName,
+      onOpeningRecorded: recorded => { filed.opening = recorded; },
       execution: {
         run_id: input.control.run_id, attempt: input.run.attempt, pipeline_name: CONTROL_PIPELINE, task_name: taskName,
         shard: 0, git_sha: input.revision, job: input.job,
@@ -70,10 +81,21 @@ export async function measureControlTask<T>(input: {
     });
     return {
       outcome: await runOnce(input.signal),
-      evidence: { opening, task, files: telemetry.machineFiles, hostUnitId: telemetry.hostUnitId, fingerprint: telemetry.fingerprintStatus },
+      evidence: {
+        opening, task, files: telemetry.machineFiles, hostUnitId: telemetry.hostUnitId, fingerprint: telemetry.fingerprintStatus,
+        readingRecorded: true,
+      },
     };
   } catch {
     // Measuring failed before the work, or after it. Either way the work's own outcome is the answer, from its one run.
-    return { outcome: await runOnce(input.signal), evidence: undefined };
+    // An opening already filed is a whole, verified file without the reading, so it is kept alone.
+    const outcome = await runOnce(input.signal);
+    const { opening: recorded } = filed;
+    return {
+      outcome,
+      evidence: recorded === undefined ? undefined : {
+        opening, task, files: [recorded.file], hostUnitId: recorded.hostUnitId, fingerprint: "recorded", readingRecorded: false,
+      },
+    };
   }
 }

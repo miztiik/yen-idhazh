@@ -16,17 +16,21 @@ const lease = () => randomBytes(GARDENER_LEASE_BYTES).toString("hex");
 type Probe = Readonly<{ longRunning: boolean; holdsOpen: boolean; workMs: number }>;
 
 // A route of this probe's kind: it works quietly for a while, and holds the connection open first only when it is
-// told to. The route is the input of the app under test, which does not look inside it.
-function probeRoute(probe: Probe): GardenerRouteImplementation {
+// told to. The route is the input of the app under test, which does not look inside it. `asked` counts the requests
+// that reached it.
+function probeRoute(probe: Probe): GardenerRouteImplementation & { readonly asked: () => number } {
+  let asked = 0;
   return {
     request: z.strictObject({}),
     result: z.strictObject({ worked: z.literal(true) }),
     longRunning: probe.longRunning,
     async answer(_body, { holdOpen }) {
+      asked += 1;
       if (probe.holdsOpen) holdOpen();
       await Bun.sleep(probe.workMs);
       return { worked: true };
     },
+    asked: () => asked,
   };
 }
 
@@ -34,13 +38,13 @@ const settings = await readGardenerServiceSettings(REPOSITORY_ROOT);
 
 describe("what the app tells the listener when a route holds its connection open", () => {
   // The app is called as the listener calls it, with the one binding that opts a request out of the idle timeout recorded.
-  async function callWith(route: GardenerRouteImplementation) {
+  async function callWith(route: GardenerRouteImplementation, changes: { lease?: string; path?: string } = {}) {
     const startup = buildPlanStartup();
     const secret = lease();
     const app = createGardenerApp({ root: REPOSITORY_ROOT, startup, lease: secret, settings, routes: { "plan-gardener-shards": route } });
     const optedOut: string[] = [];
-    const request = new Request(`http://127.0.0.1:${startup.server.port}${PLAN_PATH}`, {
-      method: "POST", body: "{}", headers: { host: `127.0.0.1:${startup.server.port}`, "Content-Type": "application/json", [GARDENER_LEASE_HEADER]: secret },
+    const request = new Request(`http://127.0.0.1:${startup.server.port}${changes.path ?? PLAN_PATH}`, {
+      method: "POST", body: "{}", headers: { host: `127.0.0.1:${startup.server.port}`, "Content-Type": "application/json", [GARDENER_LEASE_HEADER]: changes.lease ?? secret },
     });
     const response = await app.fetch(request, { disableIdleTimeout: () => { optedOut.push("this request"); } });
     return { mode: app.idleTimeoutMode, response, optedOut };
@@ -84,6 +88,16 @@ describe("what the app tells the listener when a route holds its connection open
     });
 
     expect(app.idleTimeoutMode).toBe("bounded");
+  });
+
+  test("a request turned away before a command is taken never reaches the route, so it cannot opt itself out", async () => {
+    const route = probeRoute({ longRunning: true, holdsOpen: true, workMs: 10 });
+
+    const wrongLease = await callWith(route, { lease: "0".repeat(GARDENER_LEASE_BYTES * 2) });
+    const otherPath = await callWith(route, { path: GARDENER_ROUTES["run-gardener-shard"].path });
+
+    expect([wrongLease.response.status, otherPath.response.status]).toEqual([403, 404]);
+    expect([wrongLease.optedOut, otherPath.optedOut, route.asked()]).toEqual([[], [], 0]);
   });
 });
 

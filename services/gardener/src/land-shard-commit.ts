@@ -16,13 +16,11 @@ import type { LandingAuthority } from "./read-landing-authority";
 import { readOperationBaselines } from "./read-operation-baselines";
 import type { OperationBaseline } from "./read-operation-baselines";
 import { createGitRunner } from "./run-git";
+import { runWithoutLazyFetch } from "./run-without-lazy-fetch";
 import { translateDeliveryResult } from "./translate-delivery-result";
 
 // Git's mode for a plain data file, the only mode a landing writes over or deletes. A protocol constant of git.
 const PLAIN_FILE_MODE = "100644";
-// Git's own switch that stops a partial clone downloading an object it lacks, so a step that would have downloaded one
-// fails instead of paying for it quietly. Named in run-git.ts for the commands this package runs.
-const NO_LAZY_FETCH = "GIT_NO_LAZY_FETCH";
 
 // The job a shard runs in. The retry deadline of `config/push-retry.json` is looked up by it, and the file names none
 // for it, so the policy's default applies. A protocol constant: a workflow job's name, which no config can rename.
@@ -74,19 +72,6 @@ async function hashFile(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-// data-delivery builds the environment of every git command it starts from this process's own and has no parameter
-// for it, so the switch is set for the length of the landing and put back after it.
-async function withLazyFetchOff<T>(work: () => Promise<T>): Promise<T> {
-  const before = process.env[NO_LAZY_FETCH];
-  process.env[NO_LAZY_FETCH] = "1";
-  try {
-    return await work();
-  } finally {
-    if (before === undefined) delete process.env[NO_LAZY_FETCH];
-    else process.env[NO_LAZY_FETCH] = before;
-  }
-}
-
 /**
  * Land exactly what the shard wrote and deleted as one commit on main. Checks that name a path run before git does: the
  * checkout has to be at `revision`, and each path is held to the folders the tasks' declarations permit, to the commit
@@ -128,7 +113,7 @@ export async function landShardCommit(input: LandShardCommitInput): Promise<Shar
   for (const path of writes) {
     filed.push({ path, sha256: await hashFile(join(root, ...path.split("/"))), immutable: path === record, baseline: baselineOf(path) });
   }
-  const result = await withLazyFetchOff(() => landCompletedMainBatch({
+  const result = await runWithoutLazyFetch(() => landCompletedMainBatch({
     authority: {
       write_permissions: [...claims.write],
       delete_permissions: [...claims.delete],

@@ -36,3 +36,15 @@ export async function readLandingAuthority(root: string, options: { taskKey: str
     ...(options.maxPushes === undefined ? {} : { max_pushes: options.maxPushes }),
   };
 }
+
+/**
+ * How long a landing's tries may run, in milliseconds: the deadline `config/push-retry.json` gives the job the authority's
+ * task key names, or the policy's `default` for a job it names none for. It is the lookup the delivery makes, so a caller that
+ * waits on a landing can wait as long as the landing may run.
+ */
+export function findLandingDeadlineMs(authority: Pick<LandingAuthority, "retry" | "task_key">): number {
+  const { deadline_seconds } = authority.retry;
+  const seconds = Object.hasOwn(deadline_seconds, authority.task_key) ? deadline_seconds[authority.task_key] : deadline_seconds.default;
+  if (seconds === undefined) throw new TypeError("A push retry policy has a default deadline");
+  return seconds * 1000;
+}
