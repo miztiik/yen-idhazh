@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": "Forecast date",
+    "x": "Year (as of forecast)",
+    "y": "Projected growth (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [
+      "m4",
+      "m5"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5zvjyx3k9g9dks3h",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1782-1794","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "3.8"},
+    {"derived": null,"element_id": "quantity-2178-2190","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "2.7"},
+    {"derived": null,"element_id": "quantity-1719-1731","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "3.9"},
+    {"derived": null,"element_id": "quantity-2254-2266","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "2.6"},
+    {"derived": null,"element_id": "quantity-1834-1846","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "2.2"},
+    {"derived": null,"element_id": "quantity-2271-2283","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "2.2"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "GDP growth (%)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Inflation (%)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "South Korea's Growth Forecasts",
+  "type": "bubble",
+  "version": "2026-11-25"
+}
