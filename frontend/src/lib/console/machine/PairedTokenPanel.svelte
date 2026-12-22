@@ -74,7 +74,7 @@
 				The fixed-history warning applies to individual runs, not UTC-day totals.
 			{/if}
 			{#if historyRange}The query drawer describes the displayed token inputs, not the separate fixed warning history
-				({historyRange.from} through {historyRange.to} UTC).{/if}
+				({historyRange.from} through {historyRange.to} UTC). Refresh all telemetry rereads both.{/if}
 		</p>
 		<div class="halves">
 			{#each lanes as lane (lane.trace)}

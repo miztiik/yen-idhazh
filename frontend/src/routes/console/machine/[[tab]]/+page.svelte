@@ -9,6 +9,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import { daysInWindow, windowOfDays } from '$lib/charts/viewport';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
+	import { providePanelControls } from '$lib/console/panel-controls';
 	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { rowsOf, stateOf } from '$lib/console/voices/record';
@@ -60,6 +61,7 @@
 		changeDays: data.settingsMoved?.changes.map((change) => change.date) ?? []
 	});
 	const reads = useMachineReads({ tab: () => activeTab, window: () => span, widest: () => widest, tokenOptions: () => options });
+	providePanelControls(reads.controls);
 	const modelRule = $derived(settingsRules(data, { from: span?.from ?? '', to: span?.to ?? '' }, 'none'));
 	const hosts = $derived(reads.answer(platformMixQuery));
 	const serving = $derived(reads.answer(queries.servingCohortsQuery));

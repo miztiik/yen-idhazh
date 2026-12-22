@@ -1,6 +1,8 @@
 /** Settle one Hardware tab's bounded reads and ignore work from an older tab, UTC window or refresh. */
 import { onMount, untrack } from 'svelte';
 import { coalesceLedgerQueries } from '../coalesce-ledger-queries';
+import { panelReadQueries, type PanelControls } from '../panel-controls';
+import { refreshPanelQueries } from '../refresh-panel-queries';
 import { retryAsks, routeReach, type PanelQuery, type Range } from '../queries/window';
 import { tokenDeviationsOnce, type TokenHistory } from '../queries/token-deviations';
 import { panelSourceNotes } from '../source-notes';
@@ -32,6 +34,7 @@ export function useMachineReads(request: MachineReadOptions) {
 	let retryRequest = $state(0);
 	let settled = $state.raw<Readonly<Partial<Record<string, RetainedReading<Answer>>>>>({});
 	let tokenHistory = $state.raw<RetainedReading<History> | undefined>(undefined);
+	let unavailablePanels = $state.raw<ReadonlySet<string>>(new Set());
 	let busy = $state(false);
 	let epoch = 0, priorGeneration = -1, priorRetry = 0;
 	let priorView = '';
@@ -53,7 +56,7 @@ export function useMachineReads(request: MachineReadOptions) {
 	const sourceNotes = $derived(asks.flatMap(({ query, range }) => panelSourceNotes(query.ledger, answer(query), range))
 		.concat(request.tab() === 'model-performance' ? tokenHistory?.displayed.result.sourceNotes ?? [] : []));
 	const stale = $derived(asks.some(({ id }) => settled[id]?.failedAttempt != null) ||
-		(request.tab() === 'model-performance' && tokenHistory?.failedAttempt != null));
+		(request.tab() === 'model-performance' && tokenHistory?.failedAttempt != null) || unavailablePanels.size > 0);
 
 	onMount(() => {
 		mounted = true;
@@ -74,13 +77,17 @@ export function useMachineReads(request: MachineReadOptions) {
 		priorRetry = retry;
 		const held = untrack(() => settled);
 		const heldHistory = untrack(() => tokenHistory);
+		const priorUnavailable = untrack(() => unavailablePanels);
 		if (!sameView) {
 			settled = {};
 			tokenHistory = undefined;
+			unavailablePanels = new Set();
 		}
+		const failedNames = new Set([...priorUnavailable].flatMap((panel) =>
+			(PANEL_QUERIES[panel] ?? []).map((query) => query.name)));
 		const selected = retryOnly ? active.filter(({ id }) => {
 			const prior = held[id];
-			return prior === undefined || prior.failedAttempt !== null || hardwareReadingFault(prior.displayed);
+			return failedNames.has(id) || prior === undefined || prior.failedAttempt !== null || hardwareReadingFault(prior.displayed);
 		}) : active;
 		const readHistory = options !== null && (!retryOnly || heldHistory === undefined ||
 			heldHistory.failedAttempt !== null || historyFault(heldHistory.displayed));
@@ -89,7 +96,9 @@ export function useMachineReads(request: MachineReadOptions) {
 		const current = () => mounted && ticket === epoch && request.tab() === tab && request.window() === span &&
 			request.widest() === widest && generation() === refresh;
 		const sessions = new Map(selected.map((ask) => [ask.query.ledger, readSession(ask.query.ledger)]));
+		const recovered = new Set<string>();
 		const publish = (id: string, result: Answer) => {
+			if (!hardwareReadingFault(result)) recovered.add(id);
 			settled = { ...settled, [id]: settleHardwareReading(sameView ? held[id] : undefined, result, hardwareReadingFault) };
 		};
 		const publishHistory = (result: History) => {
@@ -131,7 +140,12 @@ export function useMachineReads(request: MachineReadOptions) {
 			}
 			await Promise.all(reads);
 		};
-		void read().then(() => { if (current()) busy = false; }, (error: unknown) => {
+		void read().then(() => {
+			if (!current()) return;
+			if (sameView) unavailablePanels = new Set([...priorUnavailable].filter((panel) =>
+				!(PANEL_QUERIES[panel] ?? []).every((query) => recovered.has(query.name))));
+			busy = false;
+		}, (error: unknown) => {
 			if (!current()) return;
 			console.warn('[machine] The active Hardware reads could not start.', error);
 			for (const { id } of selected) publish(id, failed);
@@ -140,8 +154,49 @@ export function useMachineReads(request: MachineReadOptions) {
 		});
 	});
 
+	function controls(panelId: string): PanelControls | undefined {
+		const displayRange = request.window();
+		if (displayRange === null) return undefined;
+		const panelAsks = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => byName.get(query.name) ?? []);
+		if (panelAsks.length === 0) return undefined;
+		const queries = panelReadQueries(panelAsks.map(({ query }) => answer(query)), panelAsks.map(() => displayRange));
+		// The separate fixed token baseline is not a portable panel slice.
+		if (panelId === 'read-against-written' || busy || panelAsks.some(({ id }) => settled[id] === undefined)) return { queries };
+		return {
+			queries,
+			refresh: () => {
+				const ticket = epoch, tab = request.tab(), span = request.window(), widest = request.widest();
+				const fresh = generation();
+				const session = readSession();
+				const owned = new Map(panelAsks.map(({ id }) => [id, settled[id]]));
+				const stillCurrent = () => mounted && ticket === epoch && tab === request.tab() &&
+					span === request.window() && widest === request.widest() && fresh === generation() && session === readSession() &&
+					[...owned].every(([id, reading]) => settled[id] === reading);
+				return refreshPanelQueries(panelAsks.map((ask) => ({
+					...ask, displayed: owned.get(ask.id)?.displayed
+				})), stillCurrent, (complete) => {
+					if (!stillCurrent()) return false;
+					if ([...complete.values()].some(hardwareReadingFault)) return false;
+					const next = { ...settled };
+					for (const [id, result] of complete) {
+						next[id] = settleHardwareReading(owned.get(id), result, hardwareReadingFault);
+					}
+					settled = next;
+					unavailablePanels = new Set([...unavailablePanels].filter((id) => id !== panelId &&
+						!(PANEL_QUERIES[id] ?? []).every((query) => complete.has(query.name))));
+				}).then((outcome) => {
+					if (outcome === 'unavailable' && stillCurrent()) {
+						unavailablePanels = new Set([...unavailablePanels, panelId]);
+					}
+					return outcome;
+				});
+			}
+		};
+	}
+
 	return {
 		answer,
+		controls,
 		get busy() { return busy; },
 		get answers() { return answers; },
 		get sourceNotes() { return sourceNotes; },
@@ -159,6 +214,7 @@ export function useMachineReads(request: MachineReadOptions) {
 				}
 				return notes;
 			});
+			if (unavailablePanels.has(panelId)) records.push('This panel could not refresh. Its prior reading is unchanged.');
 			if (panelId === 'read-against-written') {
 				records.push(...(tokenHistory?.displayed.result.gaps ?? []));
 				if (tokenHistory?.failedAttempt != null) {

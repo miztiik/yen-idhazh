@@ -93,7 +93,9 @@ Run token warnings come from a separate fixed-span `item-health` query over
 earlier matching runs. A different cohort, unknown settings or incomplete
 history leaves a run unassessed. Daily totals do not inherit a run warning.
 The query disclosure names the plotted token inputs separately from the
-fixed-history assessment.
+fixed-history assessment. This panel uses route Refresh all telemetry to
+reread both; other panels offer the shared scoped Refresh where the complete
+panel answer can be rerun.
 
 ## Design rationale
 

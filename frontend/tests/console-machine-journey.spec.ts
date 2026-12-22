@@ -7,7 +7,10 @@ const hostIndexes = /\/state\/compact\/(?:host-fingerprint|task-performance)\/in
 const panel = (page: Page, id: string) => page.locator(`[data-console-panel-id="${id}"]`);
 
 test.beforeEach(async ({ context, page }) => {
-	await context.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
+	await context.addInitScript(() => {
+		Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' });
+		Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: '' });
+	});
 	await page.clock.setFixedTime(CANARY_UTC);
 });
 
@@ -30,6 +33,22 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(placements.locator('[data-chart-name="runner-placements-by-run"]')).toBeVisible();
 	await expect(placements.locator('[data-runner-receipts]')).toBeVisible();
 	await expect(placements).toContainText('including retries');
+	await placements.getByRole('button', { name: 'DuckDB Query' }).click();
+	const drawer = placements.locator('[data-panel-query-popover]');
+	await expect(drawer.locator('code')).toHaveCount(2);
+	await expect(drawer).toContainText('host-fingerprint');
+	await expect(drawer).toContainText('task-performance');
+	await drawer.getByRole('button', { name: 'Close query' }).click();
+	const hostIndex = /\/state\/compact\/host-fingerprint\/index\/daily\.json/;
+	const receipt = await placements.locator('[data-runner-receipts] summary').innerText();
+	await page.route(hostIndex, (route) => route.abort('failed'));
+	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(placements).toContainText('This panel could not refresh. Its prior reading is unchanged.');
+	await expect(placements.locator('[data-runner-receipts] summary')).toHaveText(receipt);
+	await page.unroute(hostIndex);
+	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(placements.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
+	await expect(placements).not.toContainText('This panel could not refresh.');
 	expect(native.some((url) => url.includes('/host-fingerprint/') && url.endsWith('.parquet'))).toBe(true);
 	expect(native.some((url) => url.includes('/item-health/') || url.includes('/run-shards/'))).toBe(false);
 	await page.locator('[data-window-preset="7"]').click();
@@ -54,6 +73,8 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(read).toHaveAttribute('aria-label', /total tokens per run/);
 	await expect(cache.locator('[data-pin-chip]')).toHaveCount(0);
 	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
+	await expect(tokens.getByRole('button', { name: 'DuckDB Query' })).toBeVisible();
+	await expect(tokens.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
 	await read.press('Enter');
 	await expect(cache.locator('[data-pin-chip]')).toBeVisible();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveText(await cache.locator('[data-pin-chip]').innerText());
