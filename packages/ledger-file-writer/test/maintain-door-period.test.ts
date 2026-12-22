@@ -277,6 +277,70 @@ describe("a month and a year, from the files below them", () => {
     expect(await exists(join(s.root, packed.target_path))).toBe(true);
     expect(await exists(join(s.root, s.staging, "state", "compact", "visual-prunes", "yearly", "2026", "2026.parquet"))).toBe(false);
   });
+
+  const verifying = { existingTarget: "verify", stagingRoot: ".second-staging" } as const;
+  async function standingMonth(s: Scratch, days: readonly string[]) {
+    const month = written(await maintain(s, "monthly", "2026-12", { compact: days }));
+    // The month file goes in place and its day files stay: what a pass that stopped before deleting them leaves.
+    await installMaintained(s.root, { ...month, delete_paths: [] });
+    await mkdir(join(s.root, ".second-staging"));
+    const target = join(s.root, ...month.target_path.split("/"));
+    return { month, target, bytes: await readFile(target) };
+  }
+  const stagedAgain = (s: Scratch, target: string) => join(s.root, ".second-staging", ...target.split("/"));
+
+  test("verifies a month file no source names, and lets only its day files go", async () => {
+    const s = await repository();
+    const { one, two } = await twoDays(s);
+    const { month, target, bytes } = await standingMonth(s, [one, two]);
+
+    expect(await refusalOf(maintain(s, "monthly", "2026-12", { compact: [one, two] }, { stagingRoot: ".second-staging" })))
+      .toMatchObject({ reason: "target-conflict", path: month.target_path });
+    const result = await maintain(s, "monthly", "2026-12", { compact: [two, one] }, verifying);
+
+    expect(result).toMatchObject({ status: "verified", carried_over: false, delete_paths: sorted([one, two]) });
+    if (result.status !== "verified") throw new Error("the month should verify");
+    expect(result.expected_target_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.input_files.map(file => file.path)).toEqual(sorted([month.target_path, one, two]));
+    expect(Buffer.compare(await readFile(target), bytes)).toBe(0);
+    expect(await exists(stagedAgain(s, month.target_path))).toBe(false);
+  });
+
+  test("refuses a month file that holds other rows than its days, and keeps every file", async () => {
+    const s = await repository();
+    const { one, two } = await twoDays(s);
+    const { month, target, bytes } = await standingMonth(s, [one]);
+
+    expect(await refusalOf(maintain(s, "monthly", "2026-12", { compact: [one, two] }, verifying)))
+      .toMatchObject({ reason: "target-conflict", path: month.target_path });
+    expect(Buffer.compare(await readFile(target), bytes)).toBe(0);
+    for (const day of [one, two]) expect(await exists(join(s.root, ...day.split("/")))).toBe(true);
+    expect(await exists(stagedAgain(s, month.target_path))).toBe(false);
+  });
+
+  test("never deletes a standing month file when the days it is compared with hold no row", async () => {
+    const s = await repository();
+    const { one, two } = await twoDays(s);
+    const { month, target, bytes } = await standingMonth(s, [one, two]);
+    const columns = appendIdentityColumns(describeObjectSchema(VisualPruneRowContract.schema).fields);
+    const empty = await writeStoredFile({
+      root: join(s.root, "state"), registration: PRUNE_REGISTRY, covers: "2026-12-03", period: "daily",
+      rowSchemaVersion: VisualPruneRowContract.schemaVersion, columns, rows: [], writer: writerOf("2026-12-03-1"),
+    });
+
+    expect(await refusalOf(maintain(s, "monthly", "2026-12", { compact: [`state/${empty.path}`] }, verifying)))
+      .toMatchObject({ reason: "target-conflict", path: month.target_path });
+    expect(Buffer.compare(await readFile(target), bytes)).toBe(0);
+  });
+
+  test("writes a month as usual when verify finds no file at the target", async () => {
+    const s = await repository();
+    const { one, two } = await twoDays(s);
+
+    const result = await maintain(s, "monthly", "2026-12", { compact: [one, two] }, { existingTarget: "verify" });
+
+    expect(written(result).delete_paths).toEqual(sorted([one, two]));
+  });
 });
 
 describe("what it leaves alone", () => {
