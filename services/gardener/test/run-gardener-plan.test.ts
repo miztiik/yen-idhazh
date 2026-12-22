@@ -103,6 +103,10 @@ describe("the measured plan", () => {
     const read = process.platform === "linux" ? expect.any(Number) : null;
     expect(kept.task?.row).toMatchObject({ machine_cpu_busy_pct: read, worker_cpu_time_ms: read, worker_rss_peak_kib: read, machine_memory_available_min_kib: read });
     expect(kept.task?.row).toMatchObject({ elapsed_ms: expect.any(Number) });
+    // The listener's events reach the owner's log as events; none of them is refused.
+    expect(owner.stderr).toContain('"type":"host_fingerprint_completed"');
+    expect(owner.stderr).toContain('"type":"host_probe_completed"');
+    expect(owner.stderr).not.toContain("CHILD_DIAGNOSTIC_INVALID");
   }, 240_000);
 
   test("on a runner that did not prepare the machine runtime plans unmeasured: the same four lines, the fixed warning on stderr only, and no bundle", async () => {
