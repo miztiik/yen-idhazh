@@ -28,6 +28,7 @@ from idhazh.contracts.knobs.gardener import (
     DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_MARK_LOOKBACK_DAYS,
     DEFAULT_MAX_DOWNLOADED_MB,
+    DEFAULT_MAX_SHARD_MINUTES,
     DEFAULT_MONTH_LOOKBACK_PERIODS,
     GITHUB_RERUN_DAYS,
     JANUARY_DAYS,
@@ -76,6 +77,11 @@ CONFIG_CASES: Final[list[Case]] = [
     ("a GitHub request timeout of zero", varied(CONFIG, github_request_timeout_seconds=0), False),
     ("a GitHub request timeout that is a word", varied(CONFIG, github_request_timeout_seconds="slow"), False),
     ("a GitHub request timeout that is fractional", varied(CONFIG, github_request_timeout_seconds=30.5), False),
+    ("a longer shard time budget", varied(CONFIG, max_shard_minutes=30), True),
+    ("a shard time budget of one minute", varied(CONFIG, max_shard_minutes=1), True),
+    ("a shard time budget of zero", varied(CONFIG, max_shard_minutes=0), False),
+    ("a shard time budget that is a word", varied(CONFIG, max_shard_minutes="long"), False),
+    ("a shard time budget that is fractional", varied(CONFIG, max_shard_minutes=12.5), False),
     ("attempts equal to shards", varied(CONFIG, attempts=5), False),
     ("attempts below shards", varied(CONFIG, attempts=4), False),
     ("attempts of zero", varied(CONFIG, attempts=0, shards=1), False),
@@ -695,6 +701,7 @@ def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, 
         "DEFAULT_DAY_LOOKBACK_PERIODS": DEFAULT_DAY_LOOKBACK_PERIODS,
         "DEFAULT_MONTH_LOOKBACK_PERIODS": DEFAULT_MONTH_LOOKBACK_PERIODS,
         "DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS": DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
+        "DEFAULT_MAX_SHARD_MINUTES": DEFAULT_MAX_SHARD_MINUTES,
     }
     # The Python collection driver does not read the knob, so only this holds its own literal to the default.
     assert github_collections.REQUEST_TIMEOUT_SECONDS == DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS
@@ -707,15 +714,25 @@ def _snake(name: str) -> str:
 def test_each_python_event_has_one_gardener_type_and_the_fields_its_model_declares(
     typescript: dict[str, Any],
 ) -> None:
-    """The log level moves to `severity`; `PeriodsTaken` and `StepChoice` ride inside other events."""
+    """The log level moves to `severity`; `PeriodsTaken` and `StepChoice` ride inside other events.
+
+    A TypeScript event may carry a field its Python line never had, but only one the binding script names,
+    and never one the Python model declares.
+    """
     carried_inside_another_event = {"StepChoice", "PeriodsTaken"}
     dropped_with_the_text_logger = {"LoggedText"}
     models = _event_models()
     events = set(models) - carried_inside_another_event - dropped_with_the_text_logger
+    typescript_only = typescript["events"]["typescriptOnly"]
     assert set(typescript["events"]["types"]) == events
+    assert set(typescript_only) <= events
     for name in events:
         assert typescript["events"]["types"][name] == f"gardener_{_snake(name)}", name
-        assert typescript["events"]["fields"][name] == ["severity", *models[name].model_fields], name
+        extra = typescript_only.get(name, [])
+        declared = typescript["events"]["fields"][name]
+        assert not set(extra) & set(models[name].model_fields), name
+        assert set(extra) <= set(declared), name
+        assert [field for field in declared if field not in extra] == ["severity", *models[name].model_fields], name
     for name in carried_inside_another_event:
         assert typescript["events"]["nested"][name] == list(models[name].model_fields), name
 

@@ -56,6 +56,7 @@ async function contextOver(checkout: string, name: string, changes: Record<strin
   const context: TaskContext = {
     repo_root: checkout, today: TODAY, policy, run_id: RUN_ID, attempt: 1, job: "run-tasks", shard: 0, git_sha: GIT_SHA,
     owned_folders: [...await git.committedFolders(policy.owns)], listing, first_ledger_year: "2026", operator_range: null, period_range: null,
+    time_left_ms: () => null,
   };
   return { context, listing };
 }
