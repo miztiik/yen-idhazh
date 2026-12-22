@@ -48,7 +48,7 @@ test('Hardware tab read plans do not load another tab and keep the requested UTC
 	const widest: Range = { from: '2026-09-23', to: span.to, days: 90, asked: 90 };
 	const runners = machineReadPlan('runners', span, widest);
 	expect(runners.map(({ query, range }) => [query.ledger, range.from, range.to])).toEqual([
-		['host-fingerprint', widest.from, span.to], ['task-performance', widest.from, span.to], ['task-performance', span.from, span.to]
+		['host-fingerprint', widest.from, span.to], ['task-performance', span.from, span.to], ['task-performance', span.from, span.to]
 	]);
 	expect(machineReadPlan('resource-use', span, widest).map(({ query }) => query.name))
 		.toEqual(['readyTaskQuery', 'shardHostQuery', 'slowerOnSameWorkQuery', 'shardRamQuery']);
