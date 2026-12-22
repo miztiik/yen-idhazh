@@ -136,6 +136,7 @@ test("shared hosting awaits cancelled work, application close and the final diag
         const value: unknown = await response.json();
         const failed = await fetch(new URL("/fail", origin), { signal: deadline, headers: writeTraceContext(receiving) });
         expect(failed.status).toBe(500);
+        expect(failed.headers.get("cache-control")).toBe("no-store");
         expect(await failed.json()).toEqual({ code: "API_OPERATION_FAILED" });
         pending = fetch(new URL("/wait", origin), { signal: deadline });
         void pending.catch(() => {});

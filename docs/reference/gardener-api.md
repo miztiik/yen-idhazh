@@ -113,6 +113,10 @@ Table C - Refusal codes
 | C6 | `CANCELLED` | 503 | The owner left before the work finished. |
 | C7 | `UNCONFIRMED` | 500 | A push could not be confirmed either way. |
 
+A 500 that carries no refusal code is not an answer of the Gardener's: something inside
+the child threw. The owner ends as `GARDENER_TASK_FAILED Error` with exit 1. The child's
+own error type and place stay in the child.
+
 The plan and history check routes return C1 and C2 only, the shard route C1, C2 and C6,
 and the publish route C1, C2, C3 and C6; the endings of a delivery are replies and not
 refusals, so C4, C5 and C7 belong to routes still to come. A refusal quotes no text the

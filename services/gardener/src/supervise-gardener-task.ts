@@ -11,11 +11,9 @@ import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import { captureGardenerFailure, GardenerStartupFailureSchema, GardenerTaskError } from "./capture-gardener-failure";
 import { decodeGardenerDiagnostic } from "./decode-gardener-diagnostic";
-import {
-  GARDENER_ADMISSION_STATUSES, GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROUTES, gardenerRefusalStatus,
-  GardenerHealthSchema, GardenerRefusalSchema,
-} from "./declare-gardener-protocol";
+import { GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROUTES, GardenerHealthSchema } from "./declare-gardener-protocol";
 import type { GardenerCommandRoute, GardenerRefusal } from "./declare-gardener-protocol";
+import { readGardenerReply } from "./read-gardener-reply";
 import type { GardenerServiceSettings } from "./read-gardener-service-settings";
 import { GardenerListenerStartupSchema, readGardenerApiIdentity } from "./read-gardener-startup";
 import type { GardenerStartupDraft } from "./read-gardener-startup";
@@ -97,20 +95,7 @@ export async function superviseGardenerTask<Result>(input: {
           signal: AbortSignal.any([ownerSignal, timeout]),
           ...(encoded === undefined ? { headers } : { headers: { ...headers, "Content-Type": "application/json" }, body: encoded }),
         });
-        const json = await readJson(response, settings.max_response_bytes);
-        const refusal = GardenerRefusalSchema.safeParse(json);
-        if (refusal.success) {
-          // A refusal's status is the one its code maps to; a request the child turned away at its door is INPUT with its own.
-          const turnedAway = refusal.data.code === "INPUT" && (GARDENER_ADMISSION_STATUSES as readonly number[]).includes(response.status);
-          if (response.status !== gardenerRefusalStatus(refusal.data.code) && !turnedAway) {
-            throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
-          }
-          return refusal.data;
-        }
-        const result = input.result.safeParse(json);
-        if (!result.success) throw new GardenerTaskError("GARDENER_RESPONSE_INVALID", result.error);
-        if (response.status !== 200) throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
-        return result.data;
+        return readGardenerReply(response.status, await readJson(response, settings.max_response_bytes), input.result);
       } catch (error) {
         // The request's own clock ran out, and nobody asked the owner to stop: the child is closed and the run says why.
         if (input.timedOutCode !== undefined && timeout.aborted && !ownerSignal.aborted) throw new GardenerTaskError(input.timedOutCode, error);
