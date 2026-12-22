@@ -13,6 +13,7 @@ import { API_HEALTH_PATH, ApiReadySchema } from "@idhazh/serve-pipeline-apis/sta
 import { loadHonoSettings, apiOrigin } from "@idhazh/serve-pipeline-apis/settings";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
+import { withMachineSession } from "../src/api/open-machine-session";
 import { readVerifiedHostFingerprintFile, runMachineTelemetry } from "../src/api/run-machine-telemetry";
 import type { RecordedOpening } from "../src/api/run-machine-telemetry";
 import { runRecordingTask } from "../src/api/run-recording-task";
@@ -410,6 +411,43 @@ test("shared runMachineTelemetry given the runner's opening captures none, and l
       }
       expect(rows).toEqual([expect.objectContaining({ task_name: "second-operation", outcome: "success", host_unit_id: telemetry.hostUnitId })]);
     }
+  } finally {
+    await fixture.close();
+  }
+}, 60000);
+
+test("one machine session files one opening, then a reading for each task timed on it under that task's own name and outcome", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const stateRoot = join(fixture.root, "state");
+    const { opening, readings } = await withMachineSession({
+      root: fixture.root, directory: fixture.evidence, stateRoot, date, run: { ...fixture.startup.run, run_id: "710", attempt: 1 },
+      execution: { run_id: `${date}-710`, attempt: 1, pipeline_name: "shared-telemetry", shard: 0, git_sha: "b".repeat(40), job: "session-job" },
+      use: async session => {
+        const opening = await session.captureOpening("session-job");
+        const hostUnitId = opening?.hostUnitId ?? null;
+        const failed = await session.timeTask({ task_name: "failing-task", hostUnitId, executeTask: async () => { throw new Error("boom"); } });
+        const deferred = await session.timeTask({
+          task_name: "deferred-task", hostUnitId, outcomeOf: () => "cancelled", executeTask: async () => "later",
+        });
+        return { opening, readings: [failed, deferred] };
+      },
+    });
+    if (opening === undefined) throw new Error("The opening must be filed");
+    expect(readings.map(reading => [reading.result, reading.taskError === undefined, reading.performanceFiles.length]))
+      .toEqual([[undefined, false, 1], ["later", true, 1]]);
+
+    const registration = await loadTaskPerformanceRegistration(join(fixture.root, "config", "ledgers.json"));
+    const rows = [];
+    for await (const file of readPrivateRawDay(stateRoot, registration, date, CurrentTaskPerformanceRowContract)) {
+      rows.push(...file.rows.map(({ row }) => row));
+    }
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ task_name: "failing-task", outcome: "error", host_unit_id: opening.hostUnitId }),
+      expect.objectContaining({ task_name: "deferred-task", outcome: "cancelled", host_unit_id: opening.hostUnitId }),
+    ]));
   } finally {
     await fixture.close();
   }
