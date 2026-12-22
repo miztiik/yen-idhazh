@@ -26,6 +26,9 @@ export { judgeLedgerContract, JUDGE_LEDGER_BRIDGE_VERSION, similarityJudgeLedger
 export { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet, readStoredPlannerParquet } from "./read-planner-file";
 export { validatePlannerFiles } from "./validate-planner-files";
 export { initializeParquetWasm } from "./parquet/wasm-serializer";
+export { countParquetRows } from "./parquet/count-footer-rows";
+export { parseLedgerFilePath } from "./parse-ledger-file-path";
+export type { LedgerFileLocation } from "./parse-ledger-file-path";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 export {
   checkParquetFields, decodeParquetRows, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
@@ -127,6 +130,7 @@ export { firstWinsByKey, preferByKey } from "./settle/settle-rows-by-key";
 // --- One ledger period, from named sources to a verified compact file under a staging root ---
 export { maintainLedgerPeriod } from "./maintenance/maintain-ledger-period";
 export type { MaintainLedgerPeriodInput } from "./maintenance/maintain-ledger-period";
+export { newestStampOf } from "./maintenance/read-named-file";
 export { PERIOD_REFUSALS } from "./maintenance/period-maintenance-result";
 export type {
   CompactPeriodName, MaintainedSource, PeriodMaintenanceResult, PeriodNotices, PeriodRefusal,
