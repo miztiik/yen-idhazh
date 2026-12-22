@@ -5,7 +5,7 @@ import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { z } from "zod";
 import { decodeUtf8, readSimilaritySystemPrompt, SimilarityAppSchema } from "./read-similarity-config";
 import { similarityBoundedReading, similarityReadingStamp } from "./derive-similarity-reading";
-import { ReviewJudgeSchema, SimilarityJudgeSchema } from "./declare-similarity-settings";
+import { ReviewJudgeSchema, SimilarityJudgeSchema, boundedReasoningBudget } from "./declare-similarity-settings";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
 
 export const JUDGE_FILE = "judges/content-similarity-judge.json";
@@ -66,8 +66,9 @@ export async function readSimilarityPreparationSettings(configRoot: string) {
         readSimilaritySystemPrompt(configRoot, compare_articles, judge.explanation), namedConfig(configRoot, judge.models_file),
       ]);
       const model = GuardrailsModelFileSchema.parse(preset).summarizer;
-      const grammar = judge.bounded_thinking === null ? undefined
-        : similarityBoundedReading(model, judge.bounded_thinking, judge.explanation).grammar;
+      const budget = boundedReasoningBudget(judge.reasoning);
+      const grammar = budget === null ? undefined
+        : similarityBoundedReading(model, budget, judge.explanation).grammar;
       return similarityReadingStamp(system, model.id, judge.judge_temperature, grammar, judge.explanation);
     },
   };

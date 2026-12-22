@@ -42,6 +42,7 @@ import {
   validateEvaluationSetInputs,
 } from "./freeze-similarity-evaluation";
 import { readChatVerdict, verdictJsonSchema } from "./read-chat-verdict";
+import { boundedReasoningBudget } from "./declare-similarity-settings";
 import type { ExplanationKnobs } from "./declare-similarity-settings";
 import {
   decodeUtf8,
@@ -150,6 +151,7 @@ function serializeJudgeSettingsForDigest(judge: ReviewJudgeKnobs): Record<string
     draw: serializedDraw,
     flush_every_pairs: judge.flush_every_pairs,
     judge_temperature: jsonFloat(judge.judge_temperature),
+    reasoning: judge.reasoning,
     ...(judge.explanation.enabled ? { explanation: judge.explanation } : {}),
     thresholds: {
       far_gap: jsonFloat(thresholds.far_gap),
@@ -176,9 +178,6 @@ function serializeJudgeSettingsForDigest(judge: ReviewJudgeKnobs): Record<string
     },
     version: judge.version,
   };
-  if (judge.bounded_thinking !== null) {
-    serializedJudge.bounded_thinking = judge.bounded_thinking;
-  }
   if (judge.request_timeout_minutes !== null) {
     serializedJudge.request_timeout_minutes = jsonFloat(judge.request_timeout_minutes);
   }
@@ -231,8 +230,17 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
   }
   const judge = reviewSettings.judge;
   const system = await readSimilaritySystemPrompt(root, app.prompt_files.compare_articles, judge.explanation);
-  const grammar = judge.bounded_thinking !== null
-    ? similarityBoundedReading(rawSummarizer, judge.bounded_thinking, judge.explanation).grammar
+  const budget = boundedReasoningBudget(judge.reasoning);
+  const thinks = judge.reasoning.mode === "on";
+  // A capped setting is checked against the preset, closing frame included, by similarityBoundedReading below.
+  if (thinks && budget === null && rawSummarizer.thinking_close === null) {
+    throw new Error(
+      `Similarity requires the selected thinking preset: reasoning.mode is "on", but config/${modelSource.models_file} `
+      + 'declares no thinking_close. Set reasoning.mode "off" or name a preset that declares thinking_close.',
+    );
+  }
+  const grammar = budget !== null
+    ? similarityBoundedReading(rawSummarizer, budget, judge.explanation).grammar
     : canonicalSimilarityJson(verdictJsonSchema(judge.explanation), false);
   const stamp = similarityReadingStamp(system, rawSummarizer.id, judge.judge_temperature, grammar, judge.explanation);
 
@@ -275,11 +283,10 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
   const origin = new URL(app.model_server.base_url).origin;
   const timeoutMinutes = judge.request_timeout_minutes ?? rawSummarizer.request_timeout_minutes;
   const timeoutMs = Math.max(1, Math.round(timeoutMinutes * 60_000));
-  const thinks = rawSummarizer.thinking_close !== null;
   const envelopeSha256 = deriveChatEnvelopeSha256(rawSummarizer.thinking_close);
 
   const buildRequest = (leftSummary: string, rightSummary: string): Record<string, unknown> => {
-    if (judge.bounded_thinking !== null) {
+    if (budget !== null) {
       const configForChat: SimilarityConfig = {
         judge: {
           version: judge.version,
@@ -291,7 +298,7 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
           flush_every_pairs: judge.flush_every_pairs,
           judge_temperature: 0,
           request_timeout_minutes: judge.request_timeout_minutes,
-          bounded_thinking: judge.bounded_thinking,
+          reasoning: { mode: "on", budget_tokens: budget },
           explanation: judge.explanation,
         },
         model: rawSummarizer,

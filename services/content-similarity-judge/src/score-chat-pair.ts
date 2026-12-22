@@ -36,7 +36,7 @@ export class IncompletePair extends Error {
 
 export function similarityChatRequest(config: SimilarityConfig, left: string, right: string) {
   const { judge, model, system } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking, judge.explanation);
+  const envelope = similarityBoundedReading(model, judge.reasoning.budget_tokens, judge.explanation);
   const { max_tokens: _max, ...sampling } = model.sampling;
   const controls = {
     model: model.id, max_tokens: envelope.limit, n: 1, stream: false,
@@ -68,7 +68,7 @@ export function chatPairReader(
   config: SimilarityConfig, deadline: number, signal: AbortSignal, transport?: SimilarityChatTransport,
 ) {
   const { judge, model, system, origin } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking, judge.explanation);
+  const envelope = similarityBoundedReading(model, judge.reasoning.budget_tokens, judge.explanation);
   const stamp = {
     ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar, judge.explanation), thinking_spans: 1,
   };

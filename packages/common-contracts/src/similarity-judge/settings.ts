@@ -1,4 +1,6 @@
 /** The judge's settings, shared by preparation, shard execution and nightly review. */
+import { ReasoningSettingSchema } from "../declare-reasoning-setting";
+import type { ReasoningSetting } from "../declare-reasoning-setting";
 import { SelectedModelSchema } from "../schemas/council-worker.schema";
 import { DrawKnobs, GRID_NOISE } from "../story-draw/declare-story-draw";
 import { z } from "zod";
@@ -54,6 +56,13 @@ export const ExplanationSettings = z.strictObject({
 });
 export type ExplanationKnobs = z.infer<typeof ExplanationSettings>;
 
+/**
+ * The cap on thinking when `reasoning` is `on` with `budget_tokens`, which is what bounded means here; null for any
+ * other setting.
+ */
+export const boundedReasoningBudget = (reasoning: ReasoningSetting): number | null =>
+  reasoning.mode === "on" ? reasoning.budget_tokens ?? null : null;
+
 export const SimilarityJudgeSchema = z.strictObject({
   version: UtcDay,
   lifecycle_status: z.enum(["active", "paused"]),
@@ -64,10 +73,14 @@ export const SimilarityJudgeSchema = z.strictObject({
   diagnostics: ReviewDiagnostics.prefault({}),
   flush_every_pairs: PositiveCount,
   judge_temperature: z.number().min(0).max(2),
-  bounded_thinking: z.strictObject({ max_reasoning_tokens: PositiveCount }).nullable().default(null),
+  reasoning: ReasoningSettingSchema.default({ mode: "off" }),
   explanation: ExplanationSettings.prefault({}),
   request_timeout_minutes: Positive.nullable().default(null),
-}).refine(row => row.bounded_thinking === null || row.judge_temperature === 0).meta({
+}, {
+  error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("bounded_thinking")
+    ? "content-similarity-judge.bounded_thinking is now content-similarity-judge.reasoning"
+    : undefined,
+}).refine(row => boundedReasoningBudget(row.reasoning) === null || row.judge_temperature === 0).meta({
   $id: "content-similarity-judge.schema.json",
 });
 

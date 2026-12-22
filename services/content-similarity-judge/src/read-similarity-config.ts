@@ -5,7 +5,7 @@ import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtim
 import { measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import type { SimilarityStartup } from "./declare-similarity-shard";
-import { SimilarityJudgeSchema } from "./declare-similarity-settings";
+import { SimilarityJudgeSchema, boundedReasoningBudget } from "./declare-similarity-settings";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
 import type { ExplanationKnobs } from "./declare-similarity-settings";
 export { SimilarityJudgeSchema } from "./declare-similarity-settings";
@@ -42,10 +42,13 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
   const clusterRecipe = ClusterRecipeWindowAndDrawSchema.parse(await json(clusterSettings.recipe_file));
-  if (judgeBase.bounded_thinking === null) {
-    throw new PreparedWorkRefused("Similarity shard requires bounded thinking");
+  const budget = boundedReasoningBudget(judgeBase.reasoning);
+  if (budget === null) {
+    throw new PreparedWorkRefused("Similarity shard requires bounded reasoning");
   }
-  const judge = { ...judgeBase, bounded_thinking: judgeBase.bounded_thinking, draw: clusterRecipe.draw };
+  const judge = {
+    ...judgeBase, reasoning: { mode: "on" as const, budget_tokens: budget }, draw: clusterRecipe.draw,
+  };
   const today = new Date().toISOString().slice(0, 10);
   if (judge.version > today || canaries.version > today || startup.identity.shards !== roster.shards
     || judge.lifecycle_status !== (startup.trial ? "paused" : "active")

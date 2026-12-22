@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -346,7 +346,7 @@ row still counts there. `slice_pairs_usable` and `sampling_chance` are filled to
 by the collecting job.
 
 `tokens_in` and `tokens_out` sum the server's reported usage in both orders.
-With bounded thinking, each order sends its prompt once and the output count
+With [bounded reasoning](#how-the-judge-reads-a-pair), each order sends its prompt once and the output count
 includes both reasoning and the verdict. The split decode counts both
 requests in each order, including the repeated prompt and appended reasoning
 in the second request. These totals count sent and generated tokens, not
@@ -387,11 +387,15 @@ is never read a third time, because a third reading with no rule for breaking th
 a coin toss wearing a number. The row is still filed with both verdicts, so a disagreement is
 a fact somebody can count: the night's `disagreement_rate` does.
 
-**Bounded thinking uses one `/v1/chat/completions` request per order.**
-The caller supplies system and user messages, the preset's own template variables
-and llama-server's `enable_thinking` set on.
+**Bounded reasoning uses one `/v1/chat/completions` request per order.**
+[Bounded](../../concepts/config/content-similarity-judge.md) means the judge's
+`reasoning` setting is `on` with a `budget_tokens` cap, as committed. Every pair,
+known-answer or drawn, is read this way, and the production shard refuses any
+other setting.
+The caller supplies system and user messages, the preset's own template variables,
+llama-server's `enable_thinking` set on and the cap as `reasoning_budget_tokens`.
 The server renders its own template and closes thought when
-`bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
+`reasoning.budget_tokens` is reached. The total output allowance
 adds room for the preset's closing frame, the longest formatted verdict object
 and the end token. A strict JSON `response_format` requires an object containing
 only `verdict`, with the three permitted values, while explanations are off.
