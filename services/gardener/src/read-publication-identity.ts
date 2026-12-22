@@ -3,11 +3,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { nameContractRule } from "./name-contract-rule";
+import { nameReadFailure } from "./name-read-failure";
 
 // The committed file that names who authors and commits generated output.
 const IDENTITY_FILE = "config/data-delivery.json";
-const INVALID_RULE = "is invalid: expected only a single-line name and a valid email";
-const MISSING_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"]);
 // A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -22,24 +22,23 @@ export type PublicationIdentity = z.infer<typeof PublicationIdentitySchema>;
 
 /**
  * Read the identity from `repo`, the checkout that is rewritten. It is a committed config file and is read
- * as data; the refusal names the file and our own rule, never the text it held.
+ * as data; the refusal names the file and a closed rule, never the text it held.
  */
 export async function readPublicationIdentity(repo: string): Promise<PublicationIdentity> {
   let bytes: Uint8Array;
   try {
     bytes = await readFile(join(repo, IDENTITY_FILE));
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "";
-    throw new GardenerDeclarationRefusal(IDENTITY_FILE, MISSING_CODES.has(code) ? "is missing" : "could not be read");
+    throw new GardenerDeclarationRefusal(IDENTITY_FILE, nameReadFailure(error));
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
-    throw new GardenerDeclarationRefusal(IDENTITY_FILE, INVALID_RULE);
+    throw new GardenerDeclarationRefusal(IDENTITY_FILE, "not-json");
   }
   const identity = PublicationIdentitySchema.safeParse(parsed);
-  if (!identity.success) throw new GardenerDeclarationRefusal(IDENTITY_FILE, INVALID_RULE);
+  if (!identity.success) throw new GardenerDeclarationRefusal(IDENTITY_FILE, nameContractRule(PublicationIdentitySchema, identity.error));
   return identity.data;
 }
 

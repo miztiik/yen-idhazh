@@ -5,15 +5,14 @@ import { GardenerConfigSchema, TaskPolicySchema } from "@idhazh/common-contracts
 import type { GardenerConfig, TaskPolicy } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { nameContractRule } from "./name-contract-rule";
+import { nameReadFailure } from "./name-read-failure";
 
 // Where the committed files sit under a config root. The config cannot name its own place, so these are
 // the repository's layout and not a knob.
 const GARDENER_CONFIG_FILE = "gardener/config/idhazh_gardener.json";
 const DECLARATION_FOLDER = "gardener";
 
-// A key a refusal shows comes from a contract. A key the file made up is shown as `?`.
-const SHOWN_KEY = /^[A-Za-z0-9_-]{1,64}$/;
-const MISSING_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"]);
 // A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -30,32 +29,19 @@ async function readCommittedJson(configRoot: string, relative: string): Promise<
   try {
     bytes = await readFile(join(configRoot, relative));
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String(error.code) : "";
-    throw new GardenerDeclarationRefusal(file, MISSING_CODES.has(code) ? "is missing" : "cannot be read");
+    throw new GardenerDeclarationRefusal(file, nameReadFailure(error));
   }
   try {
     return JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
     // The parser's own message can quote the text it stopped at, so it is dropped and not kept as a cause.
-    throw new GardenerDeclarationRefusal(file, "is not valid JSON");
+    throw new GardenerDeclarationRefusal(file, "not-json");
   }
-}
-
-function describeBrokenRule(error: z.ZodError): string {
-  const issue = error.issues[0];
-  if (issue === undefined) return "breaks its contract";
-  const where = issue.path
-    .map(segment => (typeof segment === "string" && !SHOWN_KEY.test(segment) ? "?" : String(segment)))
-    .join(".");
-  // Only a rule the contracts wrote keeps its wording. A built-in check can quote the value it refused,
-  // an unknown key for one, so only its code is kept.
-  const what = issue.code === "custom" ? issue.message : issue.code;
-  return `breaks its contract at ${where === "" ? "the top level" : where}: ${what}`;
 }
 
 function keepContract<Output>(schema: z.ZodType<Output>, value: unknown, relative: string): Output {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new GardenerDeclarationRefusal(`config/${relative}`, describeBrokenRule(parsed.error));
+  if (!parsed.success) throw new GardenerDeclarationRefusal(`config/${relative}`, nameContractRule(schema, parsed.error));
   return parsed.data;
 }
 

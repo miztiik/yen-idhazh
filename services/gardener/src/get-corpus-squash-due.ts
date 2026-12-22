@@ -3,8 +3,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CorpusSquashCheckpointSchema, TaskLifecycleStatusSchema } from "@idhazh/common-contracts";
 import type { TaskLifecycleStatus } from "@idhazh/common-contracts";
+import { z } from "zod";
 import { CorpusCheckpointRefusal } from "./declare-corpus-checkpoint-refusal";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { nameContractRule } from "./name-contract-rule";
+import { nameReadFailure } from "./name-read-failure";
 import { readCorpusDatasetRoot, requireCorpusCheckpoint } from "./read-corpus-checkpoint-location";
 import { daysBetween, formatUtcDay, readUtcDay, startOfDayBefore } from "./read-utc-day";
 
@@ -15,6 +18,10 @@ export const SQUASH_DECLARATION_FILE = "config/gardener/corpus-squash.json";
 export const LAST_RUN_KEY = "last_run";
 // The one status that runs.
 const ACTIVE = "active";
+
+// The one key of the declaration this reads that a contract owns whole. It is checked under its key, so the
+// refusal names the key: `invalid_value@lifecycle_status`.
+const StatusDeclarationSchema = z.object({ lifecycle_status: TaskLifecycleStatusSchema });
 
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -34,21 +41,27 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function requireWholeDays(name: string, value: unknown): number {
+function requireWholeDays(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, `${name} must be a whole number of days, 1 or more`);
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "not-a-whole-day-count");
   }
   return value;
 }
 
 async function readDeclaration(repo: string): Promise<Record<string, unknown>> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(join(repo, SQUASH_DECLARATION_FILE));
+  } catch (error) {
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, nameReadFailure(error));
+  }
   let declared: unknown;
   try {
-    declared = JSON.parse(STRICT_UTF8.decode(await readFile(join(repo, SQUASH_DECLARATION_FILE))));
+    declared = JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "cannot be read");
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "not-json");
   }
-  if (!isObject(declared)) throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "is not a JSON object");
+  if (!isObject(declared)) throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "not-an-object");
   return declared;
 }
 
@@ -84,16 +97,17 @@ async function readCheckpoint(repo: string): Promise<string | null> {
  */
 export async function getCorpusSquashDue(input: { readonly repo: string; readonly force: boolean; readonly now?: () => number }): Promise<CorpusSquashDue> {
   const declared = await readDeclaration(input.repo);
-  const every = requireWholeDays("every_days", declared.every_days);
+  const every = requireWholeDays(declared.every_days);
   const window = declared.window;
   if (!isObject(window) || window.unit !== "days") {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "window must be whole days, {unit: days, value}");
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "window-not-days");
   }
-  const keep = requireWholeDays("window.value", window.value);
-  const status = TaskLifecycleStatusSchema.safeParse(declared.lifecycle_status);
+  const keep = requireWholeDays(window.value);
+  const status = StatusDeclarationSchema.safeParse(declared);
   if (!status.success) {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "lifecycle_status must be active, paused or retired");
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, nameContractRule(StatusDeclarationSchema, status.error));
   }
+  const lifecycleStatus = status.data.lifecycle_status;
 
   const todayMs = readUtcDay(formatUtcDay((input.now ?? Date.now)()));
   if (todayMs === null) throw new RangeError("the clock gave a day this program cannot spell");
@@ -102,7 +116,7 @@ export async function getCorpusSquashDue(input: { readonly repo: string; readonl
   try {
     boundary = startOfDayBefore(todayMs, keep);
   } catch {
-    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "window.value reaches back past the first day this program can spell");
+    throw new GardenerDeclarationRefusal(SQUASH_DECLARATION_FILE, "window-before-first-day");
   }
 
   // Never run is always due. Without the stamp this fires again tomorrow and every day after, which is a
@@ -110,11 +124,11 @@ export async function getCorpusSquashDue(input: { readonly repo: string; readonl
   const lastMs = last === null ? null : readUtcDay(last);
   const elapsed = lastMs === null ? null : daysBetween(lastMs, todayMs);
   return {
-    due: status.data === ACTIVE && (input.force || elapsed === null || elapsed >= every),
+    due: lifecycleStatus === ACTIVE && (input.force || elapsed === null || elapsed >= every),
     keep_days: keep,
     today: formatUtcDay(todayMs),
     boundary: formatUtcDay(boundary),
     last_run: last,
-    lifecycle_status: status.data,
+    lifecycle_status: lifecycleStatus,
   };
 }

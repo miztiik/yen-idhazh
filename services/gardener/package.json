@@ -3,13 +3,14 @@
   "version": "2026.12.21",
   "private": true,
   "type": "module",
-  "description": "The Gardener's native service. It holds the pure shard planner and the reader of the task declarations the config names; no listener yet and no browser bundle.",
+  "description": "The Gardener's native service. It holds the pure shard planner, the reader of the task declarations the config names and the job-local HTTP service that serves them; no browser bundle.",
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
     "zod": "^4.1.12"
   },
   "devDependencies": {

@@ -377,7 +377,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
 		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true],
-		[['config/hono-server.json'], true, true, false, false, true, true],
+		[['config/hono-server.json'], true, true, false, false, true, true, false, false, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
@@ -404,6 +404,7 @@ test('the Gardener package and what it reads select its own job', () => {
 		'services/gardener/src/plan-gardener-shards.ts', 'services/gardener/bun.lock',
 		'config/gardener/traces.json', 'config/gardener/config/idhazh_gardener.json',
 		'packages/common-contracts/src/schemas/gardener-plan.schema.ts',
+		'config/gardener-service.json', 'config/hono-server.json', 'services/serve-pipeline-apis/src/create-api-app.ts',
 		'frontend/scripts/test-scope.ts', '.github/workflows/ci.yml', 'full-ci-run', 'unresolved-change-base'
 	]) {
 		for (const separator of ['/', '\\']) {
@@ -411,7 +412,7 @@ test('the Gardener package and what it reads select its own job', () => {
 		}
 	}
 	for (const path of [
-		'docs/a.md', 'backend/idhazh/discover.py', 'config/hono-server.json',
+		'docs/a.md', 'backend/idhazh/discover.py',
 		'services/top-stories/src/select-top-stories.ts', '.github/workflows/idhazh-gardener.yml'
 	]) {
 		assert.equal(ciAnswer([path]).gardener, false, path);

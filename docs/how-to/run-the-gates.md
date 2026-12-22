@@ -199,8 +199,9 @@ code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
 the standalone Python suite and cross-language wire check on Linux. `gardener`
 runs the Gardener package's check and tests, and its Python parity test, in a job
-of their own, for changes to `services/gardener/`, the shared contracts and
-`config/gardener/`.
+of their own, for changes to `services/gardener/`, the shared contracts, the
+listener host `services/serve-pipeline-apis/`, `config/gardener/`,
+`config/gardener-service.json` and `config/hono-server.json`.
 `workflow_files` selects the workflow-file lint when a path under
 `.github/workflows/` or `.github/actions/` changes. Dispatch
 and unreadable ranges select all these checks. A document named in
@@ -476,9 +477,9 @@ scratch evidence and the publication boundary.
 For the Gardener planner (`services/gardener`), install the contracts and the
 package (using `--linker=isolated` on Windows if file copying is blocked), check
 and test it, then hold it to the Python planner it replaces. The parity test
-starts the TypeScript planner with `bun`, so the package must be installed before
-pytest runs; the `gates` job installs it for that reason, while the package's own
-check and tests run in the `gardener` job:
+starts the TypeScript planner, and the owner that serves it, with `bun`, so the
+package must be installed before pytest runs; the `gates` job installs it for that
+reason, while the package's own check and tests run in the `gardener` job:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\packages\common-contracts

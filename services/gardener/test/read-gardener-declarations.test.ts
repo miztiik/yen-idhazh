@@ -1,4 +1,4 @@
-/** Does a wake read only the declarations its config names, refuse what breaks a contract, and never quote the file it refused? */
+/** Does a wake read only the declarations its config names, refuse what breaks a contract by a closed rule, and never quote the file it refused? */
 import { afterAll, describe, expect, test } from "bun:test";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
@@ -55,15 +55,15 @@ describe("which files a wake reads", () => {
     const refusal = await captureRefusal(root);
 
     expect(refusal.file).toBe("config/gardener/trials.json");
-    expect(refusal.rule).toBe("is missing");
-    expect(refusal.message).toBe("config/gardener/trials.json is missing");
+    expect(refusal.rule).toBe("missing");
+    expect(refusal.message).toBe("config/gardener/trials.json missing");
   });
 
   test("a config that is not there is refused, naming its file", async () => {
     const refusal = await captureRefusal(await makeConfigRoot());
 
     expect(refusal.file).toBe("config/gardener/config/idhazh_gardener.json");
-    expect(refusal.rule).toBe("is missing");
+    expect(refusal.rule).toBe("missing");
   });
 });
 
@@ -75,7 +75,7 @@ describe("what the config may name", () => {
     const refusal = await captureRefusal(root);
 
     expect(refusal.file).toBe("config/gardener/config/idhazh_gardener.json");
-    expect(refusal.rule).toBe("breaks its contract at task_names: task_names repeats a task");
+    expect(refusal.rule).toBe("custom@task_names");
   });
 
   test.each([
@@ -92,16 +92,14 @@ describe("what the config may name", () => {
 
     // Had a path been made from the name, the refusal would name that file as missing instead.
     expect(refusal.file).toBe("config/gardener/config/idhazh_gardener.json");
-    expect(refusal.rule).toStartWith("breaks its contract at task_names.0: ");
+    expect(refusal.rule).toBe("invalid_format@task_names");
   });
 
-  test("attempts at or below shards is refused with the config's own sentence", async () => {
+  test("attempts at or below shards is refused by the config's own rule", async () => {
     const root = await makeConfigRoot();
     await writeCommittedFile(root, CONFIG_FILE, JSON.stringify({ ...buildConfigFile(5, []), attempts: 5 }));
 
-    const refusal = await captureRefusal(root);
-
-    expect(refusal.rule).toStartWith("breaks its contract at attempts: attempts must be above shards");
+    expect((await captureRefusal(root)).rule).toBe("custom@attempts");
   });
 });
 
@@ -113,7 +111,7 @@ describe("a declaration the planner never read before", () => {
     const refusal = await captureRefusal(root);
 
     expect(refusal.file).toBe("config/gardener/traces.json");
-    expect(refusal.rule).toBe("breaks its contract at the top level: unrecognized_keys");
+    expect(refusal.rule).toBe("unrecognized_keys@");
     expect(refusal.message).not.toContain(MARKER);
   });
 
@@ -121,7 +119,7 @@ describe("a declaration the planner never read before", () => {
     const root = await makeConfigRoot();
     await writeGarden(root, 2, { traces: buildDeclaration("retention", "active", { window: { unit: "days", value: 0 } }) });
 
-    expect((await captureRefusal(root)).rule).toBe("breaks its contract at window.value: too_small");
+    expect((await captureRefusal(root)).rule).toBe("too_small@window.value");
   });
 
   test("a kind nobody declared is refused at its discriminator", async () => {
@@ -130,15 +128,28 @@ describe("a declaration the planner never read before", () => {
 
     const refusal = await captureRefusal(root);
 
-    expect(refusal.rule).toBe("breaks its contract at kind: invalid_union");
+    expect(refusal.rule).toBe("invalid_union@kind");
     expect(refusal.message).not.toContain(MARKER);
   });
 
-  test("a cross-field rule keeps the contract's own sentence", async () => {
+  test("a cross-field rule is named by its path and never by its sentence, which quotes a committed folder", async () => {
     const root = await makeConfigRoot();
     await writeGarden(root, 2, { traces: buildDeclaration("retention", "active", { reads: ["state/traces/2026"] }) });
 
-    expect((await captureRefusal(root)).rule).toContain("state/traces/2026 is in reads and one folder is or holds the other in owns");
+    const refusal = await captureRefusal(root);
+
+    expect(refusal.rule).toBe("custom@reads");
+    expect(refusal.message).not.toContain("state/traces");
+  });
+
+  test("a key a record holds is shown as `*`, though it is spelt like a slug", async () => {
+    const root = await makeConfigRoot();
+    await writeGarden(root, 2, { traces: buildDeclaration("retention", "active", { series: { [MARKER]: { unit: "days", value: 0 } } }) });
+
+    const refusal = await captureRefusal(root);
+
+    expect(refusal.rule).toBe("too_small@series.*.value");
+    expect(refusal.message).not.toContain(MARKER);
   });
 });
 
@@ -155,7 +166,7 @@ describe("text that is not JSON", () => {
     const refusal = await captureRefusal(root);
 
     expect(refusal.file).toBe("config/gardener/traces.json");
-    expect(refusal.rule).toBe("is not valid JSON");
+    expect(refusal.rule).toBe("not-json");
     expect(refusal.message).not.toContain(MARKER);
     expect(refusal.cause).toBeUndefined();
   });

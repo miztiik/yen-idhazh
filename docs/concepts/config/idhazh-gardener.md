@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -259,6 +259,55 @@ names the file an operator edits and the rule it broke.
 | A ledger consented for the Data explorer in `config/ledgers.json` whose compaction keeps its months forever and packs no year | A reader's first request would grow with the archive. Packing years bounds it: the month files last only until their year is packed, and the yearly index grows by one entry a year |
 | A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds |
 | A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds |
+
+**How a refusal names its rule.** A refused file is named by its committed path and
+one closed rule, and the rule is never the contract's own sentence, because a
+sentence can quote a committed folder
+([the grammar](../../reference/gardener-api.md#what-a-refused-config-names)). A file
+that cannot be read as JSON is `missing`, `unreadable` or `not-json`. A file a
+contract refuses is `<issue code>@<keys>`. A rule a reader checks by hand, which no
+contract names, is one word of a closed list, one word for a rule. The plan reads the
+config and each declaration it names through the TypeScript contracts, and the
+contracts' own tests pin the code and keys of each rule they wrote, so these are the
+ids a person sees for them:
+
+| Id | File | What it refuses |
+| --- | --- | --- |
+| `custom@task_names` | the config | A task named twice |
+| `custom@attempts` | the config | `attempts` at or below `shards` |
+| `custom@reads` | a declaration | A folder in `reads` that is, holds or sits inside one in `owns` |
+| `custom@state_roots` | a compaction | A state root named twice |
+| `custom@monthly_window` | a compaction | `monthly_keep_days` beside a `monthly_window` that is not forever |
+| `custom@monthly_keep_days` | a compaction | `monthly_keep_days` below `daily_keep_days` plus 32 |
+| `custom@yearly_keep_months` | a compaction | A finite `yearly_keep_months` with no `monthly_keep_days` |
+| `custom@yearly_prune_enable` | a compaction | `yearly_prune_enable` with no finite `yearly_keep_months` |
+
+Every other contract rule is the validator's own code at the key it failed on:
+`unrecognized_keys@` for a key the file's kind does not have, `invalid_union@kind`
+for a kind nobody declared, `too_small@window.value` for a window below 1,
+`invalid_type@first_ledger_year` for a year written as a number. The rules in the
+table above that check the declarations as a set, such as two tasks owning one
+folder, are the typed loader's and have no id yet: each gets one word of the closed
+list below when the planner takes it over.
+
+**The history job reads two files by hand.** The due check reads three keys of
+`config/gardener/corpus-squash.json` without the history contract, because a stamp it
+cannot read must stop it. A fault in the shape of the file, or in either day count,
+is a word of the closed list. The status is the one key it checks with the contract's
+own check, so its id is the contract's, `invalid_value@lifecycle_status`.
+
+| Word | What it refuses |
+| --- | --- |
+| `not-an-object` | JSON that is not an object |
+| `not-a-whole-day-count` | An `every_days` or a `window.value` that is not a whole number, 1 or more. The two keys share one word because the rule is one |
+| `window-not-days` | A `window` that is not `{unit: days, value}` |
+| `window-before-first-day` | A `window.value` so large that the cut falls before 0001-01-01, the first day the program can spell |
+
+The commit identity the rewrite reads from `config/data-delivery.json` is checked by
+its own schema, so its faults are contract ids: `invalid_format@name` and
+`invalid_format@email` for a name or an address that could break out of a commit's
+author line, `unrecognized_keys@` for a key it does not have, and `invalid_type@email`
+for one it lacks. Neither file's refusal quotes a word of the file.
 
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it

@@ -3,6 +3,7 @@ import {
   CloudEventSchema, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES,
 } from "@idhazh/common-contracts";
 import type { GardenerCloudEvent, GardenerEventName } from "@idhazh/common-contracts";
+import { GARDENER_EVENT_SOURCE } from "./create-gardener-event";
 
 export type GardenerEventRead =
   | { readonly kind: "event"; readonly event: GardenerCloudEvent }
@@ -14,9 +15,22 @@ const NAME_OF_TYPE: ReadonlyMap<string, GardenerEventName> = new Map(
 );
 
 /**
- * Decode one line. A line that is not JSON, is not a CloudEvent, names a type outside the closed table, or
- * carries data its schema refuses is invalid; nothing about it is trusted, and nothing in it is quoted.
+ * Read one parsed line. A value that is not a CloudEvent, comes from another producer, names a type outside the
+ * closed table, or carries data its schema refuses is invalid; nothing about it is trusted, and nothing in it is
+ * quoted.
  */
+export function readGardenerEvent(value: unknown): GardenerEventRead {
+  const envelope = CloudEventSchema.safeParse(value);
+  if (!envelope.success || envelope.data.source !== GARDENER_EVENT_SOURCE) return { kind: "invalid" };
+  const name = NAME_OF_TYPE.get(envelope.data.type);
+  if (name === undefined) return { kind: "invalid" };
+  const data = GARDENER_EVENT_DATA_SCHEMAS[name].safeParse(envelope.data.data);
+  if (!data.success) return { kind: "invalid" };
+  // The type was found in the table and the data kept that type's schema, so the pair is one member of the union.
+  return { kind: "event", event: { ...envelope.data, data: data.data } as GardenerCloudEvent };
+}
+
+/** Decode one line of text: a line that is not JSON is invalid. */
 export function readGardenerEventLine(line: string): GardenerEventRead {
   let value: unknown;
   try {
@@ -24,12 +38,5 @@ export function readGardenerEventLine(line: string): GardenerEventRead {
   } catch {
     return { kind: "invalid" };
   }
-  const envelope = CloudEventSchema.safeParse(value);
-  if (!envelope.success) return { kind: "invalid" };
-  const name = NAME_OF_TYPE.get(envelope.data.type);
-  if (name === undefined) return { kind: "invalid" };
-  const data = GARDENER_EVENT_DATA_SCHEMAS[name].safeParse(envelope.data.data);
-  if (!data.success) return { kind: "invalid" };
-  // The type was found in the table and the data kept that type's schema, so the pair is one member of the union.
-  return { kind: "event", event: { ...envelope.data, data: data.data } as GardenerCloudEvent };
+  return readGardenerEvent(value);
 }
