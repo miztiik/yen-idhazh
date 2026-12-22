@@ -188,6 +188,63 @@ from its declaration, which the runner's pre-flight holds to the ledger folder
 the task is bound to own. A ledger family that takes no new rows files no
 report, as at the Python door.
 
+**The shard runner library.** `run-shard-tasks.ts` runs the tasks of one shard
+and files its record, and nothing calls it yet: the shard still runs `runner.py`
+under `gardener_publish.py`, and the library starts no process, serves no route
+and lands nothing. It takes the names to run, the checkout, the declarations, the
+run's identity (`run_id`, `attempt`, `shard`, the commit and the UTC day), where
+the events go, the folders the commit holds (or none, to take the checkout as it
+stands), a range a person named (which runs one task), the tasks that serve
+declarations, a listing and the clocks, all as values, and it reads no
+environment and no clock of its own for the day. It hands back a `ShardRun`: the
+record and the files to write, delete and append, how each task ended, what the
+tasks downloaded and whether that passed `max_downloaded_mb`; or, when a check
+refused the shard, the one check and how each task that ran before it ended.
+
+In order, and each step before the next. The tasks are bound, and a declaration
+nothing serves, a task whose kind is not the declaration's, a declaration that owns
+a folder its task's ledgers do not, and a history task are each one refusal,
+`task-not-served`. The ledger registry and the writer settings are read once, so a
+broken one stops the shard before it deletes. Each task then runs with a context of
+its own, says what it is about to run with and how it ended, one event each in a
+child of the run's trace, and is held to what it owns before the next begins: a
+path it touched outside its folders is `path-not-owned` (`path-malformed` when it
+is no clean repository path), a report it filed that is not a fresh raw file of a
+ledger it appends to under the wake's day is `append-outside-day`. A task that
+fails ends its own row `failed` or `deferred` and its siblings still run. Last,
+`record-gardener-shard.ts`, the only writer of `state/raw/gardener`, files one row
+a task in one file, a dry run's too. It files nothing into a family that is paused
+or retired, so that shard is refused as `record-not-filed` after its tasks ran, as
+at the Python door; a record anywhere but the raw day folder of the Gardener's
+ledger is `record-misplaced`. A refusal is a closed id, the task and a path spelt
+in the grammar of a path, and no word of a file reaches one.
+
+`backend/tests/gardener/test_shard_runner_typescript_parity.py` runs the Python
+runner and the library over the same gardens - the four retention tasks live and
+dry, the plain tasks the Python runner tests use, a task that fails with its
+sibling still running, a paused family, a task that reaches outside its folders,
+the reports a task files, and a collection task through a stand-in, because the
+real one needs the network - and holds the two records, read by the Python ledger
+reader, equal cell for cell except `duration_ms`, with the same `unit_id` the
+record's identity derives from, the same files to land and to delete, and the same
+events. Differences on purpose: a refusal is a closed id where Python printed a
+sentence; a path that climbs out of a folder (`state/mine/../other`), which
+Python's check counted as inside it and a later model refused after the record was
+written, is `path-malformed` at the check; the pre-flight is per shard, and `bind-committed-declarations.test.ts`
+lists the declarations nothing serves yet in place of the runtime check of
+declarations against modules in both directions; a name no declaration carries is a
+caller's mistake and not a refusal; and
+the library has no `standalone` mode, no multi-root pass for a compaction and no
+planner-local folders yet, because the tasks that need them are not ported, and a
+compaction of trial roots is refused as `task-not-served` until that pass exists,
+because running it once would pack the production ledger in place of the trial ones.
+Measurement is not here: the opening fingerprint and the per-task performance rows
+are another piece of work. One discrepancy is kept and named: every row carries
+`cone_bytes` empty, because the runner's one caller has always passed no weights,
+although [what a shard downloads](#what-a-shard-downloads) and
+[the record](#the-record) say each row carries what the owned folders weighed; the
+library keeps it, and weighing them is its own piece of work.
+
 **The telemetry aggregate task.** `telemetry-aggregate` also exists as a
 TypeScript task (`run-telemetry-aggregate.ts`), and nothing runs it yet. For each
 item-health month past the full-grain series it reads every day of the month

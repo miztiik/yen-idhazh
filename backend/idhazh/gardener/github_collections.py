@@ -74,6 +74,11 @@ API_ROOT: Final = "https://api.github.com"
 #: difference between six requests and 612 for the artifact collection.
 PAGE_SIZE: Final = 100
 
+#: The seconds one request may take before it is ended. The same number as the
+#: `github_request_timeout_seconds` knob's default, which a binding test holds
+#: equal: this driver does not read the knob and goes with the Python runner.
+REQUEST_TIMEOUT_SECONDS: Final = 30
+
 #: The most runs one search by creation instant returns, however many pages are
 #: asked for. GitHub's number, not a knob: a span holding more is read in parts.
 SEARCH_LIMIT: Final = 1000
@@ -139,13 +144,13 @@ class RestApi:
 
     def read(self, path: str) -> dict[str, Any]:
         request = urllib.request.Request(self._url(path), headers=self._headers, method="GET")
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             payload: dict[str, Any] = json.loads(response.read().decode("utf-8"))
         return payload
 
     def remove(self, path: str) -> None:
         request = urllib.request.Request(self._url(path), headers=self._headers, method="DELETE")
-        with urllib.request.urlopen(request, timeout=30):
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS):
             return
 
 
