@@ -1173,6 +1173,7 @@ purpose.
 
 **The day step.** `runCompaction` (`run-compaction.ts`) runs a compaction's day
 step for one door ledger, from its indexes to the files it writes and deletes. It
+first rebuilds any absent index and expires the years past the keep line. It
 is not in the task table, so nothing serves it, and the `run-tasks` job still runs
 `compaction.py`. What it does, what it does not do yet and where it differs from
 Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
