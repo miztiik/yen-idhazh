@@ -95,8 +95,6 @@ jobs:
       - name: Record verified Work evidence locally
         if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true
-        env:
-          WORK_DELIVERY_ALLOWED: 'false'
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts record
       - name: Retire private work accounting
         if: always()

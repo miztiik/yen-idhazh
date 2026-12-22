@@ -52,10 +52,11 @@ from datetime import date, timedelta
 from typing import Any, Final, Protocol
 from urllib.parse import quote
 
+from idhazh import error_cause
 from idhazh.contracts.gardener_events import ListEndMissing, PageCountChanged, PageOutOfOrder
 from idhazh.contracts.knobs.gardener import PrunableCollection
-from idhazh.gardener import error_cause, event_log
-from idhazh.gardener.error_cause import ErrorCause
+from idhazh.error_cause import ErrorCause
+from idhazh.gardener import event_log
 from idhazh.gardener.one_at_a_time import Collection, Member
 
 #: The environment variable the token arrives in. Actions sets it on the step

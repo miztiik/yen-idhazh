@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -102,24 +102,12 @@ headline must clear three deterministic event-compatibility guards in order:
 The strongest permitted join goes first. After a join, the policy recomputes
 the centers and checks proposed joins against every member again.
 
-When `verification.mode` is `"shadow"` or `"enforce"`, `verify-ambiguous-joins.ts`
-runs a bounded two-wave Stage-2 sequence-pair pass through
-`/api/2026-12-11/verify-story-pairs` (`max_verified_pairs`,
-`max_verify_ms`) over headlines and contiguous opening summary sentences (`<= 2`
-sentences, `<= 750` characters). The committed default is `"off"`: both
-Stage-2 waves are skipped and Stage-1 plus deterministic guards decide
-membership. Wave 1 audits non-headline baseline joins below
-`verification.auto_accept_ceiling` across both proposed clusters' anchors and
-their lowest-cosine cross-member witness; Wave 2 checks guard-clean grey-zone
-candidates in `[verification.candidate_floor, policy.floor_min)`. In `"shadow"`
-mode, Stage-2 records `StoryEventDecision` outcomes and Stage-2 counters
-without altering published membership. In `"enforce"` mode, joins judged
-`different_event` stay apart while grey-zone candidates judged `same_event` on
-all witnesses merge. If no verifier is configured or the first batch returns
-`status: "unavailable"`, Stage-2 short-circuits immediately with zero further
-batches and zero `merges_deferred_stage2` counts; `merges_deferred_stage2`
-counts only active-verifier `"insufficient_evidence"`, `"budget_exhausted"`,
-`"context_exceeded"` or `"invalid_output"` deferrals.
+Membership is decided by the bi-encoder score and deterministic event,
+same-outlet and complete-link diameter guards described above. Council's
+`near_floor_rejected` draw stratum still uses `draw_near_floor_min` as its lower
+bound. The native recipe reader translates the former
+`verification.candidate_floor` value from older recipe versions to that draw
+setting, preserving classification without retaining a verifier setting.
 
 Assembly can cluster reports from one outlet if their URLs differ and they
 clear the same-outlet margin and event-anchor checks. The
@@ -187,8 +175,8 @@ vs single-outlet corroboration, repeated-summary groups, 36-hour earlier-edition
 links, skip reasons, group-centre cosine extremes (mean, P10 min, weakest min),
 intrinsic geometry (`silhouette_grouped`, `silhouette_all`,
 `davies_bouldin_index`, `calinski_harabasz_index`, `dbcv_index`,
-`hubness_skewness_k10`), Stage-1 triggers, deterministic guard vetoes, Stage-2
-verification counts, 36-hour UUIDv5 churn, stage latencies and vector-cache
+`hubness_skewness_k10`), accepted merge triggers, deterministic guard vetoes,
+36-hour UUIDv5 churn, stage latencies and vector-cache
 reuse. Historical `2026-12-07` rows read back with `null` on those rollup
 columns rather than fake zeros, and both the Console merge-floor guide and the
 nightly Judge's `draw` allocation read the single-sourced cluster recipe under
@@ -212,11 +200,10 @@ cosines at `0.8762` (reaching `1.0000` guarded `b_cubed_f1` from `0.4810`
 unguarded), whereas `"task: clustering | query: "` raised
 `hubness_skewness_k10` to `0.8904` (`+0.8212`) and pushed distinct solar
 tenders to `0.9340` cosine by grouping broad topics rather than single events.
-Stage-2 previously vetoed some close joins and rescued others below the
-Stage-1 floor. Shadow logging and enforce behavior remain available as optional
-modes. The reason verification is opt-in and the exact paired rollback are in
-[the text encoder rationale](../text-encoder.md#design-rationale). A false join
-hides a different report behind an anchor; a missed join leaves both cards
+A recipe change updates its identity, so Council follows its existing
+matching-history rule rather than treating an older draw as if it used the new
+recipe. Historical published digests and ledger rows are not rewritten. A false
+join hides a different report behind an anchor; a missed join leaves both cards
 visible.
 
 ## See also

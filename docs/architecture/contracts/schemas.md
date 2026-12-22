@@ -49,12 +49,16 @@ their separate owners; their fields are bound to the corresponding handoffs.
 This changes neither the saved wire shapes nor historical read rules.
 
 Independent Digest runs add two private, current-only Zod contracts, stamped
-`2026-12-20` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
+`2026-12-21` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
 `selection-evidence.json`: selection SHA-256, dispatch count, UTC day, resolved
 Work controls and actual Plan writer and trace. The Work finalizer writes
 `work-evidence.json`: the exact Plan reference and selection SHA-256, its own
-writer and linked trace, and an ordered list of shard outcomes and archive
-references or explicit absence. Authentication comes from Actions metadata and
+writer and linked trace, and an ordered list of shard outcomes, each with its
+items archive reference and its sealed receipts archive reference, or explicit
+absence of either. The receipts reference is bound to the same Work attempt
+and terminal job as the items archive; an unbound or ambiguous receipts archive
+is recorded as absent, because receipts are evidence and never gate an edition.
+Authentication comes from Actions metadata and
 exact archive and member bytes, not trace IDs. The original selection and
 worker member formats do not change.
 
@@ -617,6 +621,7 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 | `test_frontend_console_lists.py` | console lists still name what their contracts declare - the eval panel's current column map, the census row's and feed record's column lists in `ledger-rows.ts`, settings vocabulary, historical reason tokens, bandwidth margin, prompt-reuse column grammar and strip routes |
 | `test_frontend_index_shapes.py` | the query door's `CompactEntry` and `CompactIndex` copy each field with the contract's type in its order, by the same kind of narrow mapper; `COMPACT_INDEX_STAMP` is `CompactIndex.schema_version()`; `COMPACT_PERIODS` is `Period`; `ENTRY_STATES` is `EntryState`; every ledger the door may query is a `LedgerName`; and `LEDGER_FAULTS` in `slice-shapes.ts` names `LedgerFault`'s members in order |
 | `test_chart_evidence_binding.py` | `ChartEvidence` in `frontend/src/lib/chart-evidence.ts` has the shared model's exact fields and numeric/null types; the visual decision, run manifest and public run-day embed the same model, and the existing manifest reader exposes it |
+| `test_reasoning_setting.py` | The Pydantic `ReasoningSetting` accepts and refuses the same cases, under the same test names, as `ReasoningSettingSchema` in `packages/common-contracts/test/declare-reasoning-setting.test.ts` |
 
 `test_no_generated_layer.py` refuses the generated trees coming back one file at a time.
 

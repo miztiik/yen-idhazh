@@ -25,7 +25,8 @@ an archive or infers history from the current day. Assemble records the day,
 its run manifest and visuals after writing them. A visual filename comes from
 the validated day and item identity, not fetched prose or a supplied path.
 Assemble also records the Work receipt files it confirmed on `main` in that
-run, at their landed byte counts.
+run, at their landed byte counts. Work no longer writes the inventory: the
+publisher is its only writer.
 The dispatcher records the named search JSON and binary shards, the
 source-health view and the console band in the inventory after publication. It
 writes the band but not the source-health view, which only its on-demand fold

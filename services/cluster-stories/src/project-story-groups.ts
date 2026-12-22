@@ -8,6 +8,7 @@ import {
   Article, ArticleWindow, AssembleStoryItem, EARLIER_OUTLETS_MAX, ProjectedStoryItem, Recipe,
 } from "./declare-cluster-contracts";
 import type { Cluster, EarlierStoryProjection, Placement } from "./declare-cluster-contracts";
+import { RecipePolicy } from "./declare-cluster-settings";
 import type { RepresentedWindow } from "./represent-articles";
 import { containsPublishedAlnum } from "./story-unicode";
 import { toWindowArticle } from "./check-story-admission";
@@ -131,7 +132,7 @@ const OfflineClusterInputSchema = z.strictObject({
   earlier_days: z.array(OfflineEarlierDaySchema).default([]),
   full_vectors: z.record(z.string(), z.array(z.number().finite()).min(1)),
   title_vectors: z.record(z.string(), z.array(z.number().finite()).min(1)).default({}),
-  same_story: Recipe.shape.policy,
+  same_story: RecipePolicy,
   group_identical_titles: z.boolean().default(true),
   allow_undated_same_day: z.boolean().default(true),
   window_hours: z.number().nonnegative().default(36),

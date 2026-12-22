@@ -195,11 +195,11 @@ close. Record reads the sealed item files after that listener stops. The flat
 `items-*` artifact is uploaded before telemetry delivery, even when Work fails.
 Work records visual attempts when the decision is made, even if later scoring
 never settles the item. Verified Record, visual-attempt, machine and trace bytes
-may update the inventory on an exact base; a cancelled job retains available
-receipt files without starting a push. Whether or not it delivers, each shard
+are sealed, not pushed: the Work job has a read-only token and writes nothing to
+Git. Each shard
 stages those verified files and a manifest naming them by scope, file id and
 SHA-256, flat in one directory, and uploads that directory as `work-receipts-N`
-for 7 days. The manifest carries no path; see
+for 7 days; Assemble lands them. The manifest carries no path; see
 [schemas](../architecture/contracts/schemas.md).
 The canary and trial Work commands never deliver production receipts. Read the
 wiring on a run: the
@@ -326,7 +326,9 @@ the original `selected-articles.json` and `selection-evidence.json`. Work
 accepts its exact reference, reads the sealed matrix and controls, and runs
 the same native Work and Record locally, and stages the same sealed receipts
 archive as the scheduled job (`work-receipts-N-<run>-<attempt>`) without
-delivering it. Plan intake and Work indexing use
+delivering it. The Work index names each shard's receipts archive beside its
+items archive, and recovery `handoff` admits and lands those receipts as
+retained recovery does. Plan intake and Work indexing use
 the checked-out `assemble` deadline (or `default`) from `config/push-retry.json`
 without loading the Publisher supervisor or its delivery service. The Work
 summary names the archive holding `work-evidence.json`; it covers every

@@ -22,10 +22,10 @@ from typing import Final
 
 import pytest
 
+from idhazh.error_cause import OverBudgetError
 from idhazh.gardener.file_listing import (
     FileListing,
     FileNotFetchedError,
-    OverBudgetError,
     PathNotNamedError,
     TreeEntry,
 )

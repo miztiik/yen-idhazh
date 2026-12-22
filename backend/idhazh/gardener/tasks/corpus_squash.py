@@ -17,7 +17,7 @@ from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.knobs.gardener import TaskKind
 from idhazh.corpus_location import load_corpus_root, require_checkpoint
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.HISTORY
 

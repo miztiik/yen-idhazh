@@ -7,9 +7,10 @@ import { readSealedDigestSelection } from "@idhazh/common-contracts/read-sealed-
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import type { DigestWorkerMembers } from "../../../backend/digest-publication/src/read-digest-worker-items";
 import {
-  createDigestHandoffActions, digestShardArtifactName, digestStageArtifactName, sameDigestArtifact,
-  type DigestHandoffActions,
+  createDigestHandoffActions, digestReceiptsArtifactName, digestShardArtifactName, digestStageArtifactName,
+  sameDigestArtifact, type DigestHandoffActions,
 } from "./read-digest-handoff-actions";
+import type { WorkEvidenceSource } from "./admit-work-receipts";
 import type { DigestArchiveLimits } from "./read-digest-actions-artifacts";
 import { readRetainedArchive } from "./read-retained-archive";
 import { verifyRetainedArchive } from "./restore-digest-inputs";
@@ -103,6 +104,22 @@ export function createDigestHandoffReader(input: DigestHandoffBinding & {
     }
     if (assigned.size > 0 && !completedShards.some(shard =>
       shard.members.some(member => member.name.endsWith(".article.json")))) throw new Error("No retained worker output");
+    // Receipts are evidence: one that cannot be verified or fetched costs only its own shard's evidence.
+    const receiptArchives = new Map<number, Uint8Array>();
+    let receiptsUnavailable = false;
+    for (const { shard, receipts } of index.shards) {
+      if (receipts === null) continue;
+      try {
+        await work.verifyArtifact(receipts, digestReceiptsArtifactName(workRef, shard), jobs[shard]!);
+        const archive = { id: Number(receipts.artifact_id), digest: `sha256:${receipts.archive_sha256}` };
+        const bytes = await actions.readZip(archive);
+        verifyRetainedArchive(archive, bytes);
+        receiptArchives.set(shard, bytes);
+      } catch {
+        signal.throwIfAborted();
+        receiptsUnavailable = true;
+      }
+    }
     const admission = admitDigestInput({
       source: { runId: workRef.run_id, attempt: workRef.attempt, revision: work.revision },
       planSource: { runId: plan.ref.run_id, attempt: plan.ref.attempt, revision: plan.seal.writer.git_sha },
@@ -111,7 +128,15 @@ export function createDigestHandoffReader(input: DigestHandoffBinding & {
     });
     const { traceId: planTrace, spanId: planSpan } = plan.seal.trace;
     const { traceId: workTrace, spanId: workSpan } = index.trace;
-    return { admission, links: [{ traceId: planTrace, spanId: planSpan }, { traceId: workTrace, spanId: workSpan }] };
+    const workEvidence: WorkEvidenceSource = {
+      receipts: { archives: receiptArchives, unavailable: receiptsUnavailable },
+      run: { runId: index.writer.run_id, attempt: workRef.attempt, date: index.date },
+      revision: work.revision,
+    };
+    return {
+      admission, workEvidence,
+      links: [{ traceId: planTrace, spanId: planSpan }, { traceId: workTrace, spanId: workSpan }],
+    };
   }
   return { readPlan, readHandoff };
 }

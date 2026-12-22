@@ -1,16 +1,15 @@
 """Does one pass delete only what the window holds, stop at its ceiling, and survive being cut short?
 
-Four properties, and the third is the one the design exists for.
+Three properties, and the third is the one the design exists for.
 
 The window decides which members qualify. The ceiling decides how many of them
-one pass takes. The refusal list decides which collections may be pointed at.
-And an interruption leaves members 1 to N deleted, N+1 onward untouched, and a
-record naming where the next pass starts - no rollback, nothing half-done. A
-walk from a mark adds the day a pass handled through, which the next pass
-starts after.
+one pass takes. And an interruption leaves members 1 to N deleted, N+1 onward
+untouched, and a record naming where the next pass starts - no rollback, nothing
+half-done. A walk from a mark adds the day a pass handled through, which the
+next pass starts after.
 
 Every collection here is BUILT out of real files in `tmp_path` (CLAUDE.md
-section 13). The core's whole contract is three callables, so a test that
+section 12). The core's whole contract is three callables, so a test that
 supplied anything less than real ones would be testing a description of the
 core rather than the core. The one failure that has to be forced is a delete
 that cannot work, and it is forced by handing `unlink` a directory - a real
@@ -29,7 +28,8 @@ from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.gardener_events import MemberOutOfOrder, TaskOutcome, WindowChosen
 from idhazh.contracts.gardener_fault import GardenerFault
 from idhazh.gardener import event_log, one_at_a_time
-from idhazh.gardener.one_at_a_time import Collection, Member, PruneInterruptedError, Window
+from idhazh.gardener.one_at_a_time import Collection, Member, Window
+from idhazh.prune_pass import PruneInterruptedError
 
 from ._events import the_event
 
@@ -636,32 +636,3 @@ def test_a_walk_needs_a_day_to_start_after_and_a_line_to_end_on(
 ) -> None:
     with pytest.raises(ValueError, match=refusal):
         one_at_a_time.take(a_walk(tmp_path, WALK), window=window, ceiling=None, mark=mark)
-
-
-# --- The refusal list ----------------------------------------------------------
-
-
-def test_a_refused_name_is_answered_with_its_reason() -> None:
-    """Somebody who typed a refused word is holding a real question."""
-    with pytest.raises(ValueError) as refusal:
-        one_at_a_time.refuse_by_name(
-            "published", allowed=("item-health",), refused={"published": "it cannot forget"}
-        )
-
-    assert "published is refused" in str(refusal.value)
-    assert "it cannot forget" in str(refusal.value), "the refusal did not say why"
-
-
-@pytest.mark.parametrize(
-    "name", ["state/item-health", "../item-health", "/etc/passwd", "traces", ""]
-)
-def test_a_name_outside_the_vocabulary_is_refused(name: str) -> None:
-    """A path is never a name, which is what stops this being a deletion primitive."""
-    with pytest.raises(ValueError, match="the name of a collection"):
-        one_at_a_time.refuse_by_name(name, allowed=("item-health",), refused={})
-
-
-def test_the_noun_in_a_refusal_is_the_caller_s_own_word() -> None:
-    """A ledger and a GitHub collection are the same shape and not the same word."""
-    with pytest.raises(ValueError, match="the name of a ledger"):
-        one_at_a_time.refuse_by_name("nope", allowed=("item-health",), refused={}, noun="ledger")

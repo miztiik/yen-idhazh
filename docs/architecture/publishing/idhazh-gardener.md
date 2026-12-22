@@ -20,7 +20,7 @@ The gardener runs **tasks**. A task is two things that land together:
   (`dry_run`), and which kind it is;
 - **a module** under `backend/idhazh/gardener/tasks/`, holding exactly two
   names: `KIND`, the kind it serves, and `run`, which takes a `TaskContext` and
-  returns a `Pass`.
+  returns a `Pass` (`backend/idhazh/prune_pass.py`).
 
 `config/gardener/config/idhazh_gardener.json` names the complete task list. For each listed
 task, `registry.discover()` imports only its named module and the shared module
@@ -42,7 +42,7 @@ cannot change which tasks a wake plans.
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
 | 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on |
-| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused |
+| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
 | 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
@@ -129,7 +129,12 @@ refusal on one side to a refusal on the other. One difference is on purpose:
 through the TypeScript contracts, so it reads every key where the Python script
 reads two, and a declaration that breaks its contract is refused when the wake
 is planned and not later, in its shard. A refusal names the file and the rule
-and never quotes the file.
+and never quotes the file. The libraries every task and the shard runner stand
+on - when a period is old enough, which folders a task owns, what a task is
+handed, what an error means, the event lines, the file listing with its sparse
+fetch and download budget, the dated-tree walks, the period inputs and the
+one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
+nothing calls them yet.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
@@ -390,7 +395,7 @@ Each row also carries `cone_bytes`, what the shard's owned folders weighed, and
 **A row says why its pass stopped, and what it recovered instead of stopping.**
 Every error a task meets is read once for what it means, from its type, status
 code and the closed temporary-refusal header signals on a 403, and never from
-its text (`backend/idhazh/gardener/error_cause.py`). A pass that stopped names
+its text (`backend/idhazh/error_cause.py`). A pass that stopped names
 the cause in `fault`, one closed word declared in
 `backend/idhazh/contracts/gardener_fault.py`, beside `stopped_because` and
 `resume_from`:

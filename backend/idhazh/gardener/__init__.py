@@ -20,13 +20,17 @@ a wake's tasks into shards, and lands one record per shard on main.
 - `run_summary` says what one shard did, as Markdown for its job's summary page.
 - `one_at_a_time` deletes a collection's members one at a time, under a ceiling.
 - `github_collections` lists and deletes what GitHub holds for this repository.
-- `error_cause` says what an error a pass meets means: a member gone, one GitHub
-  will not delete, an API that is down, a download budget spent, or a code defect.
 
 Landing a shard's commit on main runs git, and nothing in this package starts a
 process, so the commit loop is `backend/utilities/gardener_publish.py`.
 
-A second driver of `one_at_a_time` lives in `idhazh.telemetry.prune`, because its
-question is an operator's ("which ledger, and which days?") and it belongs beside
-the command an operator types.
+What `idhazh telemetry prune` shares with this package lives beside it in
+`idhazh`, so that command does not import this one: the record a pass leaves
+(`prune_pass`), how a refusal by name reads (`refuse_by_name`), what an error a
+pass meets means (`error_cause`) and the oldest day a retention window keeps
+(`first_kept_day`). They are modules of `idhazh` itself and not of
+`idhazh.telemetry`, because importing anything from that package runs it, and it
+loads an HTTP client that this package's task discovery must not. The operator's
+prune is a second driver of that record, and its question ("which ledger, and
+which days?") belongs beside the command an operator types.
 """

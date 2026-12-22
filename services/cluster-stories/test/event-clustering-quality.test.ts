@@ -673,6 +673,12 @@ test("splits G20 summit/bilateral/Nvidia snowballs, demotes commentary/periphera
     diagnostics,
   });
   expect(rollup.boilerplate_collapsed_groups).toBe(1);
+  expect([
+    rollup.merges_verified_same_event,
+    rollup.merges_rejected_different_event,
+    rollup.merges_deferred_stage2,
+    rollup.verify_elapsed_ms,
+  ]).toEqual([0, 0, 0, 0]);
   const expectedWeightedMean =
     (cepa.centroid_mean_cosine! * 4 + syndicated.centroid_mean_cosine! * 3) / 7;
   expect(rollup.grouped_centroid_mean_cosine).toBeCloseTo(expectedWeightedMean, 12);
