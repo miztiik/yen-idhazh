@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-22
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -175,6 +175,11 @@ desk floor and be clear of any other qualifying section by the configured margin
 Each tag must meet the existing semantic lens floor, independently of section
 membership. When semantic comparison drops, the worker sends existing phrase
 matches for active tags instead. Those matches do not assign a section.
+An encoder that does not answer, or one that skips a text, drops semantic comparison
+for the whole shard and logs one `digest_label_evidence_degraded` line naming the
+reason. The client cuts each article to the process's character cap first, so a long
+article is read as far as the cap allows and not skipped
+([the client](../architecture/text-encoder.md#calling-it-from-typescript)).
 
 The worker checks the whole reply against the selected item IDs and remaining
 shard time before writing any prepared Article or starting summary. Bad or
