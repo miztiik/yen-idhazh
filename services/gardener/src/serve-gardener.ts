@@ -18,6 +18,7 @@ const ROUTES: GardenerRouteLoaders = {
   "run-gardener-shard": async () => (await import("./answer-run-gardener-shard")).runGardenerShardRoute,
   "publish-gardener-fingerprints": async () => (await import("./answer-publish-gardener-fingerprints")).publishGardenerFingerprintsRoute,
   "get-corpus-squash-due": async () => (await import("./answer-get-corpus-squash-due")).getCorpusSquashDueRoute,
+  "rewrite-corpus-history": async () => (await import("./answer-rewrite-corpus-history")).rewriteCorpusHistoryRoute,
 };
 
 export function runGardenerServer() {

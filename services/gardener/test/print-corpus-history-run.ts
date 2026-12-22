@@ -1,9 +1,9 @@
 /** What does the TypeScript corpus history rewrite do to one repository, for the Python parity test to compare with the Python program's? */
 import { HistoryPolicySchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+import { recordCorpusCheckpoint } from "../src/record-corpus-checkpoint";
 import { rewriteCorpusHistory } from "../src/rewrite-corpus-history";
 import type { CorpusHistoryProgress } from "../src/rewrite-corpus-history";
-import { recordCorpusCheckpoint } from "./record-corpus-checkpoint";
 
 // Run by backend/tests/gardener/test_corpus_history_typescript_parity.py, and deleted with it when the Python rewrite is.
 const RequestSchema = z.strictObject({

@@ -1,6 +1,5 @@
 /** Run the history job's due check as one owned Gardener call and print the six step-output lines its workflow reads. */
 import { realpath } from "node:fs/promises";
-import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
@@ -11,18 +10,12 @@ import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerHistoryCheckEnvironment } from "./read-gardener-history-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
-import { HistoryRootSchema, resolveHistoryRoot } from "./resolve-history-root";
+import { readHistoryRootArgument, resolveHistoryRoot } from "./resolve-history-root";
 import { superviseGardenerTask } from "./supervise-gardener-task";
 
 // Where this run's server evidence and log go: under the ignored scratch root, one folder for each role so a job
 // that starts two roles keeps both. It is a place in the repository's layout, not a tunable.
 const EVIDENCE_DIRECTORY = "backend/var/gardener/history/check";
-
-// The data root comes from the step's own command line, never from the environment or a request.
-function readHistoryRootArgument(args: readonly string[]): string {
-  const { values } = parseArgs({ args: [...args], options: { "history-root": { type: "string" } } });
-  return HistoryRootSchema.parse(values["history-root"]);
-}
 
 async function runGardenerHistoryCheck(root: string, args: readonly string[], signal: AbortSignal): Promise<number> {
   // The one clock read of the run: the instant it started, and the UTC day that instant falls on.

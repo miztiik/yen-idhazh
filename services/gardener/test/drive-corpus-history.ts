@@ -2,12 +2,12 @@
 import { HistoryPolicySchema } from "@idhazh/common-contracts";
 import type { HistoryPolicy } from "@idhazh/common-contracts";
 import type { CorpusHistoryResult } from "../src/declare-corpus-history-result";
+import { recordCorpusCheckpoint } from "../src/record-corpus-checkpoint";
 import { rewriteCorpusHistory } from "../src/rewrite-corpus-history";
 import type { CorpusHistoryProgress, RecordRunContext, WrittenPaths } from "../src/rewrite-corpus-history";
 import { buildDeclaration } from "./build-gardener-config";
 import { HISTORY_NOW_MS, HISTORY_TODAY } from "./build-history-repository";
 import type { HistoryFixture } from "./build-history-repository";
-import { recordCorpusCheckpoint } from "./record-corpus-checkpoint";
 
 /** The squash's declaration, keeping 60 days, live, three pushes and no wait between them, with some keys changed. */
 export function declareHistory(changes: Record<string, unknown> = {}): HistoryPolicy {
@@ -23,6 +23,7 @@ export type RunOptions = {
   readonly repo?: string;
   // Collects git's words as they arrive, for a run that throws and so returns no `Run` to read them from.
   readonly diagnostics?: string[];
+  readonly signal?: AbortSignal;
 };
 
 export type Run = {
@@ -51,6 +52,7 @@ export async function runHistory(fixture: HistoryFixture, checkout: string, opti
     report: event => void events.push(event),
     gitEnvironment: fixture.isolation,
     writeGitDiagnostic: text => void diagnostics.push(text),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   return { result, events, diagnostics, recorded };
 }
