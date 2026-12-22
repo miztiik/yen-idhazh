@@ -5,6 +5,7 @@ import { bindShardTasks } from "./bind-shard-tasks";
 import type { BoundTask } from "./bind-shard-tasks";
 import { checkRecordFiled, checkTaskWrites } from "./check-shard-ownership";
 import { pathsForTask, scheduledRange } from "./choose-period-inputs";
+import { createShardTimeLeft } from "./create-shard-time-left";
 import { createTaskFinishedData } from "./create-task-finished-data";
 import { createTaskPlannedData } from "./create-task-planned-data";
 import { decideTaskFolders } from "./decide-task-folders";
@@ -54,6 +55,9 @@ export type RunShardTasksInput = Readonly<{
   // the listing is read off the disk for the periods each task names, and it downloads nothing.
   listing?: FileListing;
   clock?: ShardClock;
+  // How long the shard may run. `config` holds it to the declarations' `max_shard_minutes`, as a scheduled wake is;
+  // `none` is a person's own command, whose tasks see no time limit. Left out, it is `config`.
+  timeBudget?: "config" | "none";
 }>;
 
 type DoneTask = Readonly<{ held: BoundTask; context: TaskContext; ran: RanTask }>;
@@ -91,6 +95,9 @@ function landedBy(done: DoneTask): { written: readonly string[]; appended: reado
  * What the tasks downloaded is read off the listing once they have run and held to `max_downloaded_mb`. Over it,
  * the result says so, and the record is still filed, because the downloads are paid for by the time the number is
  * known and stopping then would only stop the passes that shrink the tree.
+ *
+ * Time is held in the same way: a task is told how much of `max_shard_minutes` is left, counted from the start of this
+ * call, and one that ignores it is not stopped here. A person's own command runs with `timeBudget: "none"`.
  */
 export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun> {
   const identity = ShardIdentitySchema.parse(input.identity);
@@ -98,6 +105,7 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
   const clock = input.clock ?? SYSTEM_CLOCK;
   if (new Set(names).size !== names.length) throw new TaskInputError("a shard names each task once");
   if (periodRange !== null && names.length !== 1) throw new TaskInputError("a named period range runs one task, not a shard");
+  const timeLeft = createShardTimeLeft(clock, input.timeBudget === "none" ? null : declarations.config.max_shard_minutes);
 
   const configRoot = join(repoRoot, CONFIG_FOLDER);
   const catalog = await readLedgerCatalog(configRoot);
@@ -120,7 +128,7 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
       repo_root: repoRoot, today: identity.today, policy, run_id: identity.run_id, attempt: identity.attempt, job: SHARD_JOB,
       shard: identity.shard, git_sha: identity.revision, owned_folders: folders.walk, listing: listing.within(folders.listed),
       first_ledger_year: declarations.config.first_ledger_year, operator_range: periodRange, period_range: range,
-      time_left_ms: () => null,
+      time_left_ms: timeLeft,
     };
     // One context for each task, a child of the run's, so every line a task says is told from its siblings'.
     const emit = createGardenerEventEmitter({ ...events, context: createChildContext(events.context) });

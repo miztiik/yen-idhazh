@@ -201,6 +201,10 @@ environment and no clock of its own for the day. It hands back a `ShardRun`: the
 record and the files to write, delete and append, how each task ended, what the
 tasks downloaded and whether that passed `max_downloaded_mb`; or, when a check
 refused the shard, the one check and how each task that ran before it ended.
+Each task's context also carries `time_left_ms()`: the milliseconds left of
+`max_shard_minutes`, counted from the start of the call, never below zero, and
+null when the caller says the run has no budget, as a person's own command will.
+No task reads it yet, and the library does not stop one that ignores it.
 
 In order, and each step before the next. The tasks are bound, and a declaration
 nothing serves, a task whose kind is not the declaration's, a declaration that owns
