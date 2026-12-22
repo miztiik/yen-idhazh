@@ -36,7 +36,7 @@ cannot change which tasks a wake plans.
 
 | Step | Job | Who | What it does |
 | --- | --- | --- | --- |
-| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript and serves it as a route of the Gardener's own service, which can also time its own planning and keep the control evidence ([how](../../reference/gardener-api.md#measure-the-plan)); no job calls it yet |
+| 1 | `plan` | `services/gardener/src/run-gardener-plan.ts` | Splits the admitted active tasks into shards and prints the plan, from `config/` and the manual dispatch event, if any. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md)); with the machine runtime prepared it also times its planning and keeps the evidence `publish-fingerprints` appends. `backend/utilities/gardener_shards.py` plans the same wake in Python, and is the oracle the TypeScript planner is held to |
 | 2 | `run-tasks`, one job a shard | `backend/utilities/gardener_publish.py --shard N` | Loads the named declarations and selects fixed UTC periods and compact indexes. Planner paths are listed locally; other families are listed from the commit. It then finds the modules and runs the pre-flight |
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
@@ -101,8 +101,8 @@ answered with the named periods inside it. A step that chooses its periods as
 it runs - every step of a compaction - names them first, and the shard lists
 them from the same commit then.
 
-**The plan is written twice.** The plan job runs before anything of ours is
-installed, so `gardener_shards.py` cannot import the typed planner in
+**The plan is written twice.** The plan job once ran before anything of ours was
+installed, so `gardener_shards.py` could not import the typed planner in
 `idhazh.gardener.shards`. The two emit one payload for one config, byte for byte,
 and `backend/tests/contracts/test_gardener_plan.py` holds them to it and to the
 `GardenerPlan` model. With no task for the matrix the payload is the empty
@@ -116,9 +116,10 @@ example `shard 0: compact-feed-health, traces`, so a run's page shows what every
 shard ran without opening a job; the workflow holds that format and never a
 list of tasks.
 
-**The native service.** A third writer of the plan now exists in TypeScript, in
-`services/gardener`, and nothing calls it yet: the plan job still runs
-`gardener_shards.py`, and the Python planners are deleted when the job flips.
+**The native service.** A third writer of the plan is written in TypeScript, in
+`services/gardener`, and it is the one the plan job runs, through
+`run-gardener-plan.ts`. The Python planners stay as the oracle it is held to,
+until they are deleted.
 `plan-gardener-shards.ts` deals the same shards, and
 `format-gardener-plan-outputs.ts` prints the same four step-output lines and the
 same one-line payload, byte for byte.
@@ -146,7 +147,7 @@ service ([Gardener API](../../reference/gardener-api.md)). The owner
 `run-gardener-plan.ts` reads the runner's event once, starts one child with the
 `plan` role, sends it the dispatch and prints the four step-output lines to its
 stdout, which is what the workflow appends to its step outputs. The route
-exists, and no job runs the owner yet. When the runner prepared the machine
+exists, and the plan job runs the owner. When the runner prepared the machine
 runtime and the caller names the control run, the route also times its own
 planning and keeps the two native files and their receipts as a bundle
 ([measure the plan](../../reference/gardener-api.md#measure-the-plan)). The parity
@@ -232,7 +233,7 @@ flowchart TB
   WAKE["a wake: 00:40 UTC every day,<br/>or a person's dispatch"]
 
   subgraph OPS["Idhazh Gardener - idhazh-gardener.yml"]
-    PLAN["plan job: gardener_shards.py<br/>standard library only;<br/>reads config and manual dispatch"]
+    PLAN["plan job: run-gardener-plan.ts<br/>times its own planning;<br/>reads config and manual dispatch"]
     ANY{"any active task<br/>for the matrix?"}
     IDLE["no shard runs"]
     TEND["run-tasks job, one a shard:<br/>gardener_publish.py --shard N<br/>reads named planner paths locally;<br/>other families from the commit"]
@@ -778,20 +779,23 @@ The existing shard record and closing host clock still write as before.
 ### Control runner evidence
 
 The `plan`, `history` and `publish-fingerprints` runners each take one native
-opening fingerprint when enabled. Their [Host Probes](../../reference/host-probe-api.md)
-measure `plan`, `check-history-eligibility`, and `prepare-control-append`.
+opening fingerprint when enabled. `history` and `publish-fingerprints` measure
+`check-history-eligibility` and `prepare-control-append` with
+[Host Probes](../../reference/host-probe-api.md); the Gardener service's own
+route measures `plan`.
 The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
 observation, not a not-due decision. `corpus-squash` is profiled only if the
 existing due gate and setup steps reach the command.
 
-The Gardener service's plan route can take the `plan` evidence itself
+The Gardener service's plan route takes the `plan` evidence itself
 ([measure the plan](../../reference/gardener-api.md#measure-the-plan)): it starts
 the machine listener, takes the opening fingerprint, times only its planning and
 keeps the two native files and their receipts as a bundle laid out as the Python
 wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
-the Python wrapper profiles its own process. The plan job does not ask for it yet.
+the Python wrapper profiles its own process. The plan job asks for it and uploads
+the bundle.
 
 History runs the original commands on their fresh `main` checkouts with the
 same permissions. Its credential-free instrument checkout stays on the
@@ -1278,8 +1282,10 @@ text included. It sits in the package, as `backend/idhazh/crash_trace.py`,
 because the `idhazh` commands that run gardener code install it too, and the
 package imports nothing from `backend/utilities/`. It and the package's
 `__init__.py` are the standard library alone, because the planner imports them
-with nothing installed, which is why the plan job checks out `backend/idhazh`
-beside `config` and `backend/utilities`. A module directly in `backend/` was
+with nothing installed, which is why the plan job checked out `backend/idhazh`
+beside `config` and `backend/utilities` while it ran Python. The Gardener service's
+own owner prints its crash line now, and the plan job checks out neither folder.
+A module directly in `backend/` was
 rejected: the package would import a file its wheel does not hold, and the plan
 job would get that file only through git's rule that a sparse checkout also
 writes the files directly inside each listed folder's parent folders. Each
