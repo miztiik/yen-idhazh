@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { GARDENER_LEASE_BYTES } from "../src/declare-gardener-protocol";
 import { GardenerListenerStartupSchema, GardenerStartupSchema, readGardenerApiIdentity } from "../src/read-gardener-startup";
-import { buildPlanStartup, buildRunTasksStartup } from "./build-gardener-service";
+import { buildPlanStartup, buildPublishStartup, buildRunTasksStartup } from "./build-gardener-service";
 
 const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
 const valid = { ...buildPlanStartup(), lease };
@@ -113,5 +113,43 @@ describe("the startup of a shard", () => {
     const { control: _control, role: _planRole, writesAllowed: _planWrites, ...planShared } = valid;
 
     expect(Object.keys(shared).sort()).toEqual(Object.keys(planShared).sort());
+  });
+});
+
+describe("a publish startup", () => {
+  const publish = { ...buildPublishStartup(), lease };
+  const firstPublishIssuePath = (changes: Record<string, unknown>): PropertyKey[] | undefined => {
+    const parsed = GardenerListenerStartupSchema.safeParse({ ...publish, ...changes });
+    return parsed.success ? undefined : parsed.error.issues[0]?.path;
+  };
+
+  test("is read whole, and its readiness identity names the one gardener module", () => {
+    const parsed = GardenerListenerStartupSchema.parse(publish);
+
+    expect(parsed.role).toBe("publish-fingerprints");
+    expect(readGardenerApiIdentity(parsed, 4242)).toMatchObject({ pid: 4242, group: "gardener", modules: ["gardener"], enabled: true });
+  });
+
+  test("states the control run id and whether it measures, and allows the writes only this job makes", () => {
+    const { run_id: _runId, ...withoutRunId } = publish;
+    const { measure: _measure, ...withoutMeasure } = publish;
+
+    expect(GardenerListenerStartupSchema.safeParse(withoutRunId).success).toBe(false);
+    expect(GardenerListenerStartupSchema.safeParse(withoutMeasure).success).toBe(false);
+    expect(firstPublishIssuePath({ run_id: "17" })).toEqual(["run_id"]);
+    expect(firstPublishIssuePath({ run_id: "2026-02-30" })).toEqual(["run_id"]);
+    expect(firstPublishIssuePath({ measure: "true" })).toEqual(["measure"]);
+    expect(firstPublishIssuePath({ writesAllowed: false })).toEqual(["writesAllowed"]);
+  });
+
+  test("names no path to read, no attempt and no committer: a key it does not declare is refused", () => {
+    for (const key of ["incoming", "plan_attempt", "committer", "control"]) {
+      expect(GardenerListenerStartupSchema.safeParse({ ...publish, [key]: "x" }).success).toBe(false);
+    }
+  });
+
+  test("is not a plan startup: the plan's own control key is not one it may carry, and a plan may not carry its", () => {
+    expect(GardenerListenerStartupSchema.safeParse({ ...publish, control: null }).success).toBe(false);
+    expect(GardenerListenerStartupSchema.safeParse({ ...valid, run_id: "2026-11-30-17", measure: false }).success).toBe(false);
   });
 });

@@ -13,6 +13,11 @@ export const CONTROL_TASK_PRODUCER = "host-probes";
 
 export const CONTROL_JOBS = ["plan", "history", "publish-fingerprints"] as const;
 export type ControlJob = (typeof CONTROL_JOBS)[number];
+/** The job that appends the others' evidence to main, and keeps evidence of its own beside it. */
+export const APPEND_JOB = "publish-fingerprints" as const satisfies ControlJob;
+/** The jobs whose bundles the append downloads, the ones that upload evidence. The append itself uploads none: its evidence is the bundle it keeps. */
+export const UPLOADING_JOBS = ["plan", "history"] as const satisfies readonly ControlJob[];
+export type UploadingJob = (typeof UPLOADING_JOBS)[number];
 export const CONTROL_OPERATIONS = ["plan", "check-history-eligibility", "corpus-squash", "prepare-control-append"] as const;
 export type ControlOperation = (typeof CONTROL_OPERATIONS)[number];
 

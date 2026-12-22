@@ -1,6 +1,6 @@
 /** Does a measured control task run exactly once however measuring goes, answer as the unmeasured task would, and say what failed in closed words? */
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
 import { CONTROL_BUNDLE_FOLDER, MACHINE_STATE_FOLDER, runMeasuredControlTask } from "../src/run-measured-control-task";
@@ -124,19 +124,22 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
     expect(await exists(join(root, BUNDLE))).toBe(false);
   }, 120_000);
 
-  test("when the reading cannot be recorded after the work ran: the work's own answer stands, and the work is not run again", async () => {
+  test("when the reading cannot be recorded after the work ran: the work's own answer stands, the work is not run again, and the opening it filed is kept alone", async () => {
     const root = await buildMeasuredRoot();
-    const ledgers = JSON.parse(await readFile(join(root, "config", "ledgers.json"), "utf8"));
-    const family = ledgers.families.find((entry: { name: string }) => entry.name === "task-performance");
-    family.ledgers[0].prefix = ["not-the-task-performance-folder"];
-    await writeFile(join(root, "config", "ledgers.json"), JSON.stringify(ledgers));
+    // A file where the task reading's folder must go: the opening is written, and the reading cannot be.
+    const raw = join(root, startup.directory, MACHINE_STATE_FOLDER, "raw");
+    await mkdir(raw, { recursive: true });
+    await writeFile(join(raw, "task-performance"), "not a folder");
 
     const { outcome, calls, codes } = await measure(root);
 
     expect(outcome).toEqual({ value: { planned: true } });
     expect(calls).toBe(1);
     expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
-    expect(await exists(join(root, BUNDLE))).toBe(false);
+    // The opening was filed before the recording failed, so the bundle holds it and the verifier admits it, with no reading.
+    const kept = await readPlanBundle(root, BUNDLE, CONTROL_ID);
+    expect(kept.opening).toBeDefined();
+    expect(kept.task).toBeUndefined();
   }, 120_000);
 
   test("when the bundle cannot be made: the answer stands and the machine's own files stay where they were written", async () => {

@@ -16,6 +16,7 @@ import { GardenerListenerStartupSchema, readGardenerApiIdentity } from "./read-g
 const ROUTES: GardenerRouteLoaders = {
   "plan-gardener-shards": async () => (await import("./answer-plan-gardener-shards")).planGardenerShardsRoute,
   "run-gardener-shard": async () => (await import("./answer-run-gardener-shard")).runGardenerShardRoute,
+  "publish-gardener-fingerprints": async () => (await import("./answer-publish-gardener-fingerprints")).publishGardenerFingerprintsRoute,
 };
 
 export function runGardenerServer() {
