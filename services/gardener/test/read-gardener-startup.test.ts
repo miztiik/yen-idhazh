@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { GARDENER_LEASE_BYTES } from "../src/declare-gardener-protocol";
 import { GardenerListenerStartupSchema, GardenerStartupSchema, readGardenerApiIdentity } from "../src/read-gardener-startup";
-import { buildPlanStartup } from "./build-gardener-service";
+import { buildPlanStartup, buildRunTasksStartup } from "./build-gardener-service";
 
 const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
 const valid = { ...buildPlanStartup(), lease };
+const validShard = { ...buildRunTasksStartup(), lease };
 
-function firstIssuePath(changes: Record<string, unknown>): PropertyKey[] | undefined {
-  const parsed = GardenerListenerStartupSchema.safeParse({ ...valid, ...changes });
+function firstIssuePath(changes: Record<string, unknown>, base: Record<string, unknown> = valid): PropertyKey[] | undefined {
+  const parsed = GardenerListenerStartupSchema.safeParse({ ...base, ...changes });
   return parsed.success ? undefined : parsed.error.issues[0]?.path;
 }
 
@@ -50,7 +51,7 @@ describe("a startup that is refused", () => {
   });
 
   test("a role with no implementation yet, an unknown role and no role are refused", () => {
-    for (const role of ["run-tasks", "history-rewrite", "root"]) expect(firstIssuePath({ role })).toEqual(["role"]);
+    for (const role of ["history-check", "history-rewrite", "root"]) expect(firstIssuePath({ role })).toEqual(["role"]);
     expect(GardenerListenerStartupSchema.safeParse({ ...valid, role: undefined }).success).toBe(false);
   });
 
@@ -61,10 +62,14 @@ describe("a startup that is refused", () => {
 
   test("the control run a plan is measured under is a key every plan startup states, null or a real run id and nothing more", () => {
     const { control: _control, ...withoutControl } = valid;
+    const controlOf = (changes: Record<string, unknown>) => {
+      const parsed = GardenerListenerStartupSchema.parse({ ...valid, ...changes });
+      return parsed.role === "plan" ? parsed.control : undefined;
+    };
 
     expect(GardenerListenerStartupSchema.safeParse(withoutControl).success).toBe(false);
-    expect(GardenerListenerStartupSchema.parse({ ...valid, control: null }).control).toBeNull();
-    expect(GardenerListenerStartupSchema.parse({ ...valid, control: { run_id: "2026-12-22-17" } }).control).toEqual({ run_id: "2026-12-22-17" });
+    expect(controlOf({ control: null })).toBeNull();
+    expect(controlOf({ control: { run_id: "2026-12-22-17" } })).toEqual({ run_id: "2026-12-22-17" });
     expect(firstIssuePath({ control: { run_id: "17" } })).toEqual(["control", "run_id"]);
     expect(GardenerListenerStartupSchema.safeParse({ ...valid, control: { run_id: "2026-12-22-17", attempt: 1 } }).success).toBe(false);
   });
@@ -76,5 +81,37 @@ describe("a startup that is refused", () => {
     expect(rolesOf(GardenerListenerStartupSchema.options)).toEqual(rolesOf(GardenerStartupSchema.options));
     expect(GardenerStartupSchema.safeParse(withoutLease).success).toBe(true);
     expect(GardenerStartupSchema.safeParse(valid).success).toBe(false);
+  });
+});
+
+describe("the startup of a shard", () => {
+  test("is read whole, with the wake's run id beside the numeric run the server's evidence names, and it may write", () => {
+    const parsed = GardenerListenerStartupSchema.parse(validShard);
+
+    expect(parsed).toMatchObject({ role: "run-tasks", writesAllowed: true, run_id: "2026-12-21-17" });
+    expect(parsed.run.run_id).toBe("17");
+    expect(readGardenerApiIdentity(parsed, 4242)).toMatchObject({ pid: 4242, port: 8800, group: "gardener", modules: ["gardener"] });
+  });
+
+  test.each([
+    ["writes switched off, which a shard that pushes cannot have", { writesAllowed: false }, "writesAllowed"],
+    ["a run id that is only the numeric run", { run_id: "17" }, "run_id"],
+    ["a run id that is not a day then a number", { run_id: "yesterday-17" }, "run_id"],
+    ["no run id", { run_id: undefined }, "run_id"],
+    ["the plan's control key, which a shard does not take", { control: null }, "control"],
+    ["a shard number, which the command carries and not the startup", { shard: 0 }, "shard"],
+  ])("refuses %s", (_name, changes, field) => {
+    const refused = GardenerListenerStartupSchema.safeParse({ ...validShard, ...changes });
+    const named = refused.error?.issues.flatMap(issue => (issue.code === "unrecognized_keys" ? issue.keys : issue.path.map(String))) ?? [];
+
+    expect(refused.success).toBe(false);
+    expect(named).toContain(field);
+  });
+
+  test("shares every control with the plan's startup but its two role keys", () => {
+    const { run_id: _run, role: _shardRole, writesAllowed: _shardWrites, ...shared } = validShard;
+    const { control: _control, role: _planRole, writesAllowed: _planWrites, ...planShared } = valid;
+
+    expect(Object.keys(shared).sort()).toEqual(Object.keys(planShared).sort());
   });
 });

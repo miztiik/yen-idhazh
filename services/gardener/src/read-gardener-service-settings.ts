@@ -5,10 +5,15 @@ import { join } from "node:path";
 import { PositiveCountSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
-export const GARDENER_SERVICE_SETTINGS_VERSION = "2026-12-21" as const;
+export const GARDENER_SERVICE_SETTINGS_VERSION = "2026-12-22" as const;
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 // A timer cannot hold a longer delay than this.
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
+
+// An estimate, not a measurement (Guardrail 10): a shard job is cancelled at 20 minutes, and one that has not answered
+// by 18 has hung, so its owner stops the child and says so while the job still has time to. Where a wake's shards
+// really end is in the committed run times, and this moves when they say so.
+export const DEFAULT_SHARD_TIMEOUT_MS = 18 * 60 * 1000;
 
 export const GardenerServiceSettingsSchema = z.strictObject({
   version: z.literal(GARDENER_SERVICE_SETTINGS_VERSION),
@@ -16,11 +21,16 @@ export const GardenerServiceSettingsSchema = z.strictObject({
   max_response_bytes: BytesSchema.describe("The largest reply, readiness line or schema document either side reads."),
   body_timeout_ms: TimeoutSchema.describe("How long the child waits for a command body to arrive."),
   plan_timeout_ms: TimeoutSchema.describe("How long the owner waits for the plan reply."),
+  shard_timeout_ms: TimeoutSchema.default(DEFAULT_SHARD_TIMEOUT_MS)
+    .describe("How long the shard owner waits for a shard, from starting its child to the reply, before it stops the child and ends as timed out."),
   max_event_bytes: BytesSchema.describe("The largest runner event file the owner reads."),
 }).meta({
   version: GARDENER_SERVICE_SETTINGS_VERSION,
   readCompatibility: "current_only; the owner and its child read one committed file at one commit",
-  changelog: [{ version: GARDENER_SERVICE_SETTINGS_VERSION, change: "Declare the Gardener service's request, reply, timeout and event-file bounds." }],
+  changelog: [
+    { version: GARDENER_SERVICE_SETTINGS_VERSION, change: "Add shard_timeout_ms, defaulting to 18 minutes." },
+    { version: "2026-12-21", change: "Declare the Gardener service's request, reply, timeout and event-file bounds." },
+  ],
 });
 export type GardenerServiceSettings = z.infer<typeof GardenerServiceSettingsSchema>;
 

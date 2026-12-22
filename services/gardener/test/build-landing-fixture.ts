@@ -48,6 +48,19 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 // The registry the repository commits, so the Gardener's own record folder is the one a shard really files into.
 export const CATALOG = parseLedgerCatalog(JSON.parse(readFileSync(join(REPO_ROOT, "config", "ledgers.json"), "utf8")));
 
+// A pre-receive hook that moves main to the next of another writer's prepared commits, `refs/race/<n>` on the n-th push,
+// and then refuses that push: on every try another writer lands first. It steps out of the quarantine the pushed objects
+// wait in, because git refuses a ref update from inside it.
+export const MOVE_MAIN_THEN_REFUSE = [
+  'race=$(( $(cat "$GIT_DIR/race-count" 2>/dev/null || echo 0) + 1 ))',
+  'echo "$race" > "$GIT_DIR/race-count"',
+  "unset GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  'git update-ref refs/heads/main "refs/race/$race" || exit 2',
+  "exit 1",
+].join("\n");
+// The same, once: the first push loses to another writer, and every later one is let through.
+export const MOVE_MAIN_ONCE_THEN_REFUSE = ['if [ -f "$GIT_DIR/raced" ]; then exit 0; fi', 'touch "$GIT_DIR/raced"', MOVE_MAIN_THEN_REFUSE].join("\n");
+
 // The settings that make git read nothing of the machine, and the variables that would point it elsewhere.
 const HELD = ["HOME", "USERPROFILE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT"] as const;
 
