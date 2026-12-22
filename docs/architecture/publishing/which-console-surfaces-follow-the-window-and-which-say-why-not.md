@@ -116,15 +116,11 @@ endpoint. Its selected-window label belongs to the persistent state frame,
 so waiting, quiet and unavailable records still name the chosen span without
 inventing dates.
 
-[Hardware's item readings](console-machine.md#the-publication-boundary)
-follow live-aware item-health, while host mix follows the host record. The
-run count alone uses the shared item, host and shard-count dates. Both memory
-timelines and their inspected readings follow the item window.
-Fixed-work settings markers use
-that panel's own clamped item window; the read/write assessment uses the
-widest configured item window regardless of the current preset. Optional
-host and serving evidence only enriches matching readings and does not
-choose an endpoint.
+[Hardware](console-machine.md#the-publication-boundary) keeps one requested UTC
+calendar across Runners, Resource use and Model performance. Each tab reads
+only its mounted comparisons. Missing or older evidence does not move its
+calendar. The widest host read stabilizes L3 identities and the separate
+fixed item history supports run token warnings regardless of the preset.
 
 The Summaries load carries the article and score readers' existing typed
 coverage into the private cards. Empty cards are quiet only when both records

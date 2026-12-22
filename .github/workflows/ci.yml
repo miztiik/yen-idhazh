@@ -173,6 +173,7 @@ jobs:
       # them and adds no package to the list below.
       - name: Install the Gardener planner for its Python parity test
         run: |
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
 
@@ -343,6 +344,7 @@ jobs:
       - name: Check and test the Gardener package
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/host-probes
           bun install --frozen-lockfile --cwd services/gardener

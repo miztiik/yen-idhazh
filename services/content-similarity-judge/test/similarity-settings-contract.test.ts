@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { MAX_CANARY_PAIRS, SimilarityCanariesSchema } from "../src/declare-similarity-canaries";
-import { ReviewJudgeSchema, SimilarityJudgeSchema } from "../src/declare-similarity-settings";
+import { boundedReasoningBudget, ReviewJudgeSchema, SimilarityJudgeSchema } from "../src/declare-similarity-settings";
 
 const ROOT = join(import.meta.dir, "../../..");
 const synthetic = (id = "synthetic-same-1") => ({
@@ -95,7 +95,7 @@ test("committed judge settings retain values and reject retired draw ownership a
     expect(() => SimilarityJudgeSchema.parse({ ...raw, explanation })).toThrow();
   }
   for (const changed of [{ draw: {} }, { typo: 1 }, { judge_temperature: 0.5 },
-    { request_timeout_minutes: 0 }, { bounded_thinking: { max_reasoning_tokens: 0 } }]) {
+    { request_timeout_minutes: 0 }, { reasoning: { mode: "on", budget_tokens: 0 } }]) {
     expect(() => SimilarityJudgeSchema.parse({ ...raw, ...changed })).toThrow();
   }
   const pointer = JSON.parse(await readFile(join(ROOT, "config/cluster-stories/settings.json"), "utf8"));
@@ -104,6 +104,35 @@ test("committed judge settings retain values and reject retired draw ownership a
   expect(() => ReviewJudgeSchema.parse({ ...raw, draw: recipe.draw, thresholds: {
     ...raw.thresholds, smallest_gap: 0.001,
   } })).toThrow();
+});
+test("the committed judge reasons on for every pair, capped at 128 tokens, which is what bounded means", async () => {
+  const raw = JSON.parse(await readFile(join(ROOT, "config/judges/content-similarity-judge.json"), "utf8"));
+  const judge = SimilarityJudgeSchema.parse(raw);
+  expect(judge.reasoning).toEqual({ mode: "on", budget_tokens: 128 });
+  expect(boundedReasoningBudget(judge.reasoning)).toBe(128);
+  expect(boundedReasoningBudget({ mode: "on" })).toBeNull();
+  expect(boundedReasoningBudget({ mode: "off" })).toBeNull();
+});
+test("a bounded setting needs temperature 0 and a budget of 0 is refused, while an uncapped one may run warm", async () => {
+  const raw = JSON.parse(await readFile(join(ROOT, "config/judges/content-similarity-judge.json"), "utf8"));
+  const parses = (changed: object) => SimilarityJudgeSchema.safeParse({ ...raw, ...changed }).success;
+  expect(parses({ reasoning: { mode: "on", budget_tokens: 128 }, judge_temperature: 0.5 })).toBe(false);
+  expect(parses({ reasoning: { mode: "on", budget_tokens: 0 } })).toBe(false);
+  for (const reasoning of [{ mode: "off" }, { mode: "on" }]) {
+    expect(parses({ reasoning, judge_temperature: 0.5 })).toBe(true);
+  }
+  const { reasoning: _reasoning, ...unspecified } = raw;
+  expect(SimilarityJudgeSchema.parse({ ...unspecified, judge_temperature: 0.5 }).reasoning).toEqual({ mode: "off" });
+});
+test("a file still carrying bounded_thinking is refused by name instead of ignored", async () => {
+  const { reasoning: _reasoning, ...raw } = JSON.parse(
+    await readFile(join(ROOT, "config/judges/content-similarity-judge.json"), "utf8"),
+  );
+  const refused = SimilarityJudgeSchema.safeParse({ ...raw, bounded_thinking: { max_reasoning_tokens: 128 } });
+  expect(refused.success).toBe(false);
+  expect(refused.error?.issues.map(issue => issue.message)).toEqual([
+    "content-similarity-judge.bounded_thinking is now content-similarity-judge.reasoning",
+  ]);
 });
 test("settings and canaries expose JSON Schema under their unchanged file stems", () => {
   expect(z.toJSONSchema(SimilarityJudgeSchema).$id).toBe("content-similarity-judge.schema.json");

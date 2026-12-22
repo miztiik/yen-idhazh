@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Odds (%)",
+    "y": "Source / Market"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-cpe38s81fhb0kn82",
+  "marks": [
+    {"derived": null,"element_id": "quantity-893-902","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-1422-1432","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-938-948","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "34"},
+    {"derived": null,"element_id": "quantity-1395-1405","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Polymarket odds, 34% to 31%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Kalshi favorability, 32% to 30%","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Vance's 2028 Nomination Odds, Week of Heckling",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

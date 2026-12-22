@@ -159,6 +159,35 @@ line is `CONFIG_REFUSED <file> <rule>`, so the job's log says which committed fi
 broke and which rule it broke without quoting a word of the file
 ([Gardener API](../../reference/gardener-api.md#what-a-refused-config-names)).
 
+**The task registry.** `bind-gardener-task.ts` binds each declaration to the
+function that runs it from a closed table in `declare-gardener-tasks.ts`: the
+task named for the declaration first, else the one shared by its kind. No folder
+is listed and no config value names code. A declaration nothing serves, and a
+task whose kind disagrees with the declaration it serves, are a
+`GardenerTaskDiscoveryError` that stops the shard before any task runs, as
+`DiscoveryError` does in `registry.py`. A task is a function from its context and
+the sink that says its events to one pass, and it declares its own kind and the
+ledger folders it owns beside its function.
+
+**The retention tasks.** `traces`, `digest-fragments`, `trials` and
+`visual-prune` also exist as TypeScript tasks (`run-traces-retention.ts`,
+`run-digest-fragments-retention.ts`, `run-trials-retention.ts`,
+`run-visual-prune.ts`), and nothing runs them yet. Each walks the folder its
+declaration owns from the listing, never from the disk, so a file the commit does
+not list is never taken, and a dated file whose name the record cannot hold stops
+the pass at it. `visual-prune` files its one report through the ledger door
+before the pass ends, and a failure filing it carries what the pass had already
+deleted. `backend/tests/gardener/test_retention_tasks_typescript_parity.py` holds
+each task to its Python twin over one tree, dry and live, over whole folders and a
+scheduled wake, and holds the report to the same row and writer identity. Three
+differences are on purpose: a trace or trial path is dated only by a real
+calendar day in ASCII digits, where Python dated a month of 13 by arithmetic and
+raised on a month of 00; each deleted file tidies its own empty folders, so a pass
+that stops part way has tidied what it deleted; and the tree a task walks is read
+from its declaration, which the runner's pre-flight holds to the ledger folder
+the task is bound to own. A ledger family that takes no new rows files no
+report, as at the Python door.
+
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
 whether it can squash after them. The squash is not in the matrix: it rewrites
@@ -911,6 +940,29 @@ costs completeness and never safety. Neither check sees an artifact made and
 another gone between two reads, which leave the count as it was. GitHub's own
 retention - 90 days in this repository, read on 2026-10-05 - deletes an
 artifact missed that way at most 60 days after the 30-day line.
+
+**The native collection tasks.** A TypeScript copy of both tasks exists in
+`services/gardener`, and nothing calls it yet: the `run-tasks` job still runs
+`collection.py`, and the Python task is deleted when the job flips.
+`run-collection-prune.ts` joins the same pieces - the mark, the runs, the
+artifacts, where a first walk starts, and the one-at-a-time core - and
+`backend/tests/gardener/test_collection_task_typescript_parity.py` holds it to
+the Python task over the same recorded answers and the same record: the same
+pass, events, addresses read and ids deleted, in the same order, dry and live.
+GitHub is spoken to through `gh api` and not an HTTP client of ours: `gh` finds
+the token in its own environment, so the task never reads, passes, logs or stores
+one, and the repository from `GITHUB_REPOSITORY` is checked as an identity before
+it enters an address. The mark is read from the record's Parquet files by the
+ledger writer package's stored-row reader, and the rows of a day settle by that
+package's declaration of the `gardener` ledger
+([`LEDGER_DECLARATIONS`](../contracts/persistence.md)), so the Gardener holds no
+second copy of what makes two rows one record or which one stays. A record file
+or index this build cannot read is said once as a `raw-file-skipped` event and
+read as holding nothing, as before. One difference is on purpose: a page that is
+not the shape GitHub documents - a key missing, a list that is not a list, an id
+that is not a counting number, a date that is not a UTC instant - refuses by one
+closed word and stops the pass `failed`, quoting nothing it read, where the
+Python read a missing list as empty and a missing size as 0.
 
 ## The compaction
 

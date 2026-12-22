@@ -52,11 +52,13 @@ export function fleetCacheView(jobs: readonly FleetJob[], options: FleetOptions)
 		lines[dayOf.get(job.date)!].push({
 			runId: job.runId, job: job.job, pipelineName: job.pipelineName, taskName: job.taskName,
 			shard: job.shard, machine: identity.label, swatch: row.colour,
+			attempt: job.attempt, unitId: job.unitId,
 			l3Cache: row.label, rate: job.rate, row: row.key, councilSpeed: job.councilSpeed
 		});
 	}
 	for (const day of lines) day.sort((a, b) =>
 		a.runId.localeCompare(b.runId) ||
+		(a.attempt ?? 0) - (b.attempt ?? 0) ||
 		(a.pipelineName ?? a.job ?? '').localeCompare(b.pipelineName ?? b.job ?? '') ||
 		(a.taskName ?? '').localeCompare(b.taskName ?? '') || (a.shard ?? -1) - (b.shard ?? -1));
 	const lost = (options.lost ?? []).some((day) => day.date >= options.start && day.date <= options.end);
