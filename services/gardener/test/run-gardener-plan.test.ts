@@ -1,4 +1,4 @@
-/** Does the owner CLI print the planner's four step outputs through a real child, and refuse with one code and an exit status? */
+/** Does the owner CLI print the planner's four step outputs through a real child, and refuse with one code, the file and rule of a refused config, and an exit status? */
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,6 +19,8 @@ const CLI = fileURLToPath(new URL("../src/run-gardener-plan.ts", import.meta.url
 const EVIDENCE = "backend/var/gardener/plan";
 const SCHEDULED = { event: "schedule", telemetry_proof: false, force: false };
 const PROOF = { event: "workflow_dispatch", telemetry_proof: true, force: false };
+// Text no line the owner prints may repeat: what a committed file said is never part of a refusal.
+const MARKER = "marker-text-from-the-file";
 // Nothing the runner set for this test run may steer the owner, so only what a case names is in its environment.
 const inheritedEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GITHUB_")));
 
@@ -84,16 +86,17 @@ describe("a refused run", () => {
     expect(owner.exitCode).toBe(2);
   }, 180_000);
 
-  test("a declaration that breaks its contract prints no step output, ends with CONFIG_REFUSED and exits 2", async () => {
+  test("a declaration that breaks its contract prints no step output, ends with CONFIG_REFUSED, its file and the rule, and exits 2", async () => {
     const root = await makeCheckoutRoot();
     await writeServiceConfig(root);
     await writeGarden(join(root, "config"), 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention") });
-    await writeCommittedFile(join(root, "config"), "gardener/seen.json", JSON.stringify({ ...buildDeclaration("retention"), kind: "pruning" }));
+    await writeCommittedFile(join(root, "config"), "gardener/seen.json", JSON.stringify({ ...buildDeclaration("retention"), kind: MARKER }));
 
     const owner = await runOwner(root, { GITHUB_EVENT_NAME: "schedule" });
 
     expect(owner.stdout).toBe("");
-    expect(owner.lines.filter(line => line !== "").at(-1)).toBe("CONFIG_REFUSED");
+    expect(owner.lines.filter(line => line !== "").at(-1)).toBe("CONFIG_REFUSED config/gardener/seen.json invalid_union@kind");
+    expect(owner.stderr).not.toContain(MARKER);
     expect(owner.exitCode).toBe(2);
   }, 180_000);
 

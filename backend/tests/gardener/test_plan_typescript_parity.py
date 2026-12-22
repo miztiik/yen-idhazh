@@ -4,20 +4,23 @@ Temporary. The plan job still runs `backend/utilities/gardener_shards.py`. `serv
 TypeScript planner that replaces it and the owner that serves it, and nothing calls either yet, so until the job
 flips this test is what says the replacement answers as the original does. For the committed config and for
 several gardens written to a temp config root, the four step-output lines and the one-line payload match byte
-for byte, and a refusal on one side is a refusal of the same kind on the other. The owner CLI the plan job will
+for byte, and a refusal on one side is a refusal of the same kind on the other. A refused config names the same
+committed file on both sides: the file its Python refusal text starts with. The owner CLI the plan job will
 run, started over a real child, prints those same lines to its stdout, or ends with the code for the same kind
-of refusal. Delete this file, and the harness it runs, `services/gardener/test/print-gardener-plans.ts`, with
-`gardener_shards.py` when the job flips.
+of refusal and, for a refused config, that file and one closed rule. Delete this file, and the harness it runs,
+`services/gardener/test/print-gardener-plans.ts`, with `gardener_shards.py` when the job flips.
 
 The script reads two keys of a declaration and the TypeScript planner reads every key through the
 contracts, so a declaration the contracts refuse is planned by one and refused by the other. Every
-declaration below is a real committed one, so both read it.
+declaration below is a real committed one, so both read it. Each refused case breaks exactly one file: with
+two broken files the Python planner names the first in config order and the TypeScript one the first sorted.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -39,6 +42,8 @@ OWNER: Final = SERVICE / "src" / "run-gardener-plan.ts"
 DISPATCH: Final = "workflow_dispatch"
 #: The code the owner ends with for each kind of refusal the Python planner makes.
 OWNER_REFUSAL: Final = {"dispatch": "INPUT", "declaration": "CONFIG_REFUSED"}
+#: The one closed rule the owner names after the file of a refused config: a word, or `<issue code>@<key path>`.
+OWNER_RULE: Final = r"(?:missing|unreadable|not-json|[a-z]+(?:_[a-z]+)*@[A-Za-z0-9_.*]*)"
 #: The real committed declaration each kind of task below starts from.
 BASES: Final = {
     "retention": "traces",
@@ -46,6 +51,8 @@ BASES: Final = {
     "compaction": "compact-host-fingerprint",
     "history": "corpus-squash",
 }
+#: The committed file a refusal of the Gardener config itself names.
+GARDENER_CONFIG_FILE: Final = "config/gardener/config/idhazh_gardener.json"
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,8 @@ class Case:
     event_path: Path | None = None
     #: None means both print the same bytes. A word means both refuse, and name this kind of refusal.
     refusal: str | None = None
+    #: The committed file a refused config names on both sides, and None for every other case.
+    file: str | None = None
 
 
 @cache
@@ -69,6 +78,10 @@ def read_base_declaration(kind: str) -> dict[str, Any]:
 
 def read_declaration(kind: str, status: str = "active") -> dict[str, Any]:
     return {**read_base_declaration(kind), "lifecycle_status": status}
+
+
+def without(declaration: dict[str, Any], key: str) -> dict[str, Any]:
+    return {name: value for name, value in declaration.items() if name != key}
 
 
 def write_config_root(
@@ -98,7 +111,7 @@ def build_event_text(**values: object) -> str:
 def write_case(
     root: Path, key: str, *, tasks: dict[str, dict[str, Any]] | None = None, shards: int = 5,
     names: list[str] | None = None, event: str | None = None, event_name: str | None = None,
-    refusal: str | None = None, config_root: Path | None = None,
+    refusal: str | None = None, file: str | None = None, config_root: Path | None = None,
 ) -> Case:
     """One case under its own folder, reading the committed config unless it has `tasks`.
 
@@ -113,7 +126,7 @@ def write_case(
         event_path = folder / "event.json"
         event_path.write_text(event, encoding="ascii", newline="\n")
     name = event_name or (DISPATCH if event is not None else "schedule")
-    return Case(config_root or CONFIG_DIR, name, event_path, refusal)
+    return Case(config_root or CONFIG_DIR, name, event_path, refusal, file)
 
 
 @pytest.fixture(scope="module")
@@ -198,14 +211,23 @@ def planning_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Case]:
         ),
         "a named declaration that is missing": write_case(
             root, "r7", tasks={"seen": read_declaration("retention")}, names=["seen", "traces"],
-            refusal="declaration",
+            refusal="declaration", file="config/gardener/traces.json",
         ),
         "a task named twice": write_case(
             root, "r8", tasks={"seen": read_declaration("retention")}, names=["seen", "seen"],
-            refusal="declaration",
+            refusal="declaration", file=GARDENER_CONFIG_FILE,
         ),
         "a name that is not a slug": write_case(
             root, "r9", tasks={"Seen": read_declaration("retention")}, refusal="declaration",
+            file=GARDENER_CONFIG_FILE,
+        ),
+        "an active declaration with no kind": write_case(
+            root, "r10", tasks={"seen": without(read_declaration("retention"), "kind")},
+            refusal="declaration", file="config/gardener/seen.json",
+        ),
+        "a declaration with no lifecycle_status": write_case(
+            root, "r11", tasks={"seen": without(read_declaration("retention"), "lifecycle_status")},
+            refusal="declaration", file="config/gardener/seen.json",
         ),
     }
 
@@ -220,13 +242,15 @@ def plan_with_python(case: Case) -> dict[str, Any]:
     try:
         allowed = gardener_shards.dispatch_task_filter(env)
     except ValueError:
-        return {"refusal": "dispatch", "outputs": [], "payload": ""}
+        return {"refusal": "dispatch", "file": None, "outputs": [], "payload": ""}
     try:
         planned = gardener_shards.plan(case.config_root, allowed_tasks=allowed)
-    except SystemExit:
-        return {"refusal": "declaration", "outputs": [], "payload": ""}
+    except SystemExit as refused:
+        # The refusal text starts with the committed file it names, then says what is wrong with it.
+        return {"refusal": "declaration", "file": str(refused.code).split(" ", 1)[0], "outputs": [], "payload": ""}
     return {
         "refusal": None,
+        "file": None,
         "outputs": gardener_shards.outputs(planned, history_allowed=allowed is None),
         "payload": gardener_shards.payload(planned),
     }
@@ -262,6 +286,7 @@ def test_both_planners_print_the_same_bytes_and_refuse_alike(
     for name, case in planning_cases.items():
         said = plan_with_python(case)
         assert said["refusal"] == case.refusal, f"the Python planner changed its answer: {name}"
+        assert said["file"] == case.file, f"the Python planner names another file: {name}"
         assert typescript_plans[name] == said, f"the planners disagree: {name}"
 
 
@@ -364,7 +389,7 @@ def run_owner(checkout: Path, case: Case) -> subprocess.CompletedProcess[bytes]:
     )
 
 
-def test_the_owner_prints_the_bytes_the_python_planner_prints_or_ends_with_the_code_for_its_refusal(
+def test_the_owner_prints_the_bytes_the_python_planner_prints_or_ends_with_its_refusal(
     owner_cases: dict[str, tuple[Path, Case]],
 ) -> None:
     for name, (checkout, case) in owner_cases.items():
@@ -378,4 +403,7 @@ def test_the_owner_prints_the_bytes_the_python_planner_prints_or_ends_with_the_c
         else:
             assert owner.returncode == 2, f"the owner did not refuse: {name}: {stderr}"
             assert owner.stdout == b"", f"a refused owner printed step outputs: {name}"
-            assert stderr.splitlines()[-1] == OWNER_REFUSAL[said["refusal"]], f"the owner refused differently: {name}"
+            code = OWNER_REFUSAL[said["refusal"]]
+            # A refused config is the code, the file Python names and one closed rule; any other refusal is its code.
+            expected = code if said["file"] is None else f"{re.escape(code)} {re.escape(said['file'])} {OWNER_RULE}"
+            assert re.fullmatch(expected, stderr.splitlines()[-1]), f"the owner refused differently: {name}: {stderr}"

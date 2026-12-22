@@ -3,6 +3,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CodePlaceSchema, ErrorTypeSchema } from "@idhazh/common-contracts";
 import { GardenerTaskError, UNEXPECTED_FAILURE_CODE } from "./capture-gardener-failure";
+import type { GardenerRefusal } from "./declare-gardener-protocol";
 
 export type GardenerFailureReport = {
   readonly line: string;
@@ -46,4 +47,13 @@ export function reportGardenerFailure(error: unknown, root: string, cancelled = 
   const thrown = error instanceof GardenerTaskError ? error.cause : error;
   const place = findPlace(thrown, root);
   return { line: `${UNEXPECTED_FAILURE_CODE} ${nameErrorType(thrown)}${place === undefined ? "" : ` at ${place}`}`, exitCode: 1 };
+}
+
+/**
+ * The line a refused run leaves. A refused config names the committed file and the closed rule it broke, as
+ * `CONFIG_REFUSED <file> <rule>`; every other refusal is its code alone.
+ */
+export function reportGardenerRefusal(refusal: GardenerRefusal): GardenerFailureReport {
+  const { code, declaration } = refusal;
+  return { line: declaration === undefined ? code : `${code} ${declaration.file} ${declaration.rule}`, exitCode: 2 };
 }

@@ -110,6 +110,10 @@ test("a plan-role child serves its owner one command and nothing of another job,
       expect(Object.keys(JSON.parse(schemaText).components.schemas).sort()).toEqual([
         "GardenerHealth", "GardenerRefusal", "PlanGardenerShardsRequest", "PlanGardenerShardsResult",
       ]);
+      // A refusal may name the declaration of a refused config, and only that.
+      const refusalSchema = JSON.parse(schemaText).components.schemas.GardenerRefusal;
+      expect(Object.keys(refusalSchema.properties.declaration.properties).sort()).toEqual(["file", "rule"]);
+      expect(refusalSchema.required).not.toContain("declaration");
       expect(schemaText).not.toContain(lease);
 
       // A body that cannot be read leaves the command unused: too large, not JSON, or not declared as JSON.

@@ -142,11 +142,13 @@ service ([Gardener API](../../reference/gardener-api.md)). The owner
 `plan` role, sends it the dispatch and prints the four step-output lines to its
 stdout, which is what the workflow appends to its step outputs. The route
 exists, and no job runs the owner yet. The parity test also runs the owner over a
-real child and holds its stdout to the Python bytes, and its refusals to the code
-for the same kind: a dispatch the planner refuses is `INPUT`, and a declaration
-it refuses is `CONFIG_REFUSED`. Over HTTP a refusal is that code alone: the file
-and the rule that broke are not in the job's log, and a person who needs them
-runs the pure planner over the same checkout.
+real child and holds its stdout to the Python bytes, and its refusals to the same
+kind: a dispatch the planner refuses is `INPUT`, and a declaration it refuses is
+`CONFIG_REFUSED` with the file the Python refusal names. Over HTTP a refusal of a
+config carries that file and one closed rule beside its code, and the owner's last
+line is `CONFIG_REFUSED <file> <rule>`, so the job's log says which committed file
+broke and which rule it broke without quoting a word of the file
+([Gardener API](../../reference/gardener-api.md#what-a-refused-config-names)).
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks

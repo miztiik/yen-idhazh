@@ -1,7 +1,7 @@
 /** Which plan does one plan command get from the declarations committed under the checkout? */
 import { join } from "node:path";
 import { chooseDispatchedTasks } from "./choose-dispatched-tasks";
-import { createGardenerRefusal, GARDENER_SCHEMA_VERSION } from "./declare-gardener-protocol";
+import { createConfigRefusal, createGardenerRefusal, GARDENER_SCHEMA_VERSION } from "./declare-gardener-protocol";
 import { GardenerDeclarationRefusal, GardenerDispatchRefusal } from "./declare-gardener-refusals";
 import type { GardenerRouteImplementation } from "./declare-gardener-route";
 import { PlanGardenerShardsRequestSchema, PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
@@ -25,7 +25,8 @@ export const planGardenerShardsRoute: GardenerRouteImplementation = {
       return PlanGardenerShardsResultSchema.parse({ version: GARDENER_SCHEMA_VERSION, status: "planned", plan, history_allowed });
     } catch (error) {
       if (error instanceof GardenerDispatchRefusal) return createGardenerRefusal("INPUT");
-      if (error instanceof GardenerDeclarationRefusal) return createGardenerRefusal("CONFIG_REFUSED");
+      // The refusal names the file and the closed rule the reader found, and nothing else it read.
+      if (error instanceof GardenerDeclarationRefusal) return createConfigRefusal({ file: error.file, rule: error.rule });
       throw error;
     }
   },

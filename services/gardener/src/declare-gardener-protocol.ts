@@ -1,6 +1,8 @@
 /** Which routes, roles, lease and refusal words make up the Gardener's private HTTP protocol? */
 import { CommitShaSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+import { BrokenDeclarationSchema } from "./declare-gardener-refusals";
+import type { BrokenDeclaration } from "./declare-gardener-refusals";
 
 // The date of the HTTP route family: a protocol constant, never read from a clock. A breaking route change
 // advances it and retires the old paths, so every real client and this service switch together.
@@ -74,15 +76,24 @@ export const GardenerRefusalSchema = z.strictObject({
   status: z.literal("refused"),
   code: GardenerRefusalCodeSchema,
   candidate_commit: CommitShaSchema.optional().describe("The commit an unconfirmed landing was pushing, and only then."),
+  declaration: BrokenDeclarationSchema.optional().describe("The committed file a refused config broke and the closed rule it broke, and only then."),
 }).superRefine((refusal, context) => {
   if ((refusal.code === "UNCONFIRMED") !== (refusal.candidate_commit !== undefined)) {
     context.addIssue({ code: "custom", path: ["candidate_commit"], message: "Only an unconfirmed landing names its candidate" });
   }
+  if ((refusal.code === "CONFIG_REFUSED") !== (refusal.declaration !== undefined)) {
+    context.addIssue({ code: "custom", path: ["declaration"], message: "Only a refused config names its declaration, and every one does" });
+  }
 }).meta(declareGardenerContract("Declare the Gardener's refusal."));
 export type GardenerRefusal = z.infer<typeof GardenerRefusalSchema>;
 
-export function createGardenerRefusal(code: Exclude<GardenerRefusalCode, "UNCONFIRMED">): GardenerRefusal {
+// A refusal that needs more than its code has a constructor of its own, so no route can refuse without it.
+export function createGardenerRefusal(code: Exclude<GardenerRefusalCode, "CONFIG_REFUSED" | "UNCONFIRMED">): GardenerRefusal {
   return { version: GARDENER_SCHEMA_VERSION, status: "refused", code };
+}
+
+export function createConfigRefusal(declaration: BrokenDeclaration): GardenerRefusal {
+  return { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CONFIG_REFUSED", declaration: BrokenDeclarationSchema.parse(declaration) };
 }
 
 export const GardenerHealthSchema = z.strictObject({

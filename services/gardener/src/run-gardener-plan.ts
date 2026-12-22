@@ -7,7 +7,7 @@ import { PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
 import { formatGardenerPlanOutputs } from "./format-gardener-plan-outputs";
 import { readGardenerPlanEnvironment } from "./read-gardener-plan-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
-import { reportGardenerFailure } from "./report-gardener-failure";
+import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
 import { superviseGardenerTask } from "./supervise-gardener-task";
 
 // Where this run's server evidence and log go: under the ignored scratch root, one folder for each role so a job
@@ -36,8 +36,9 @@ async function runGardenerPlan(root: string, signal: AbortSignal): Promise<numbe
     timeoutMs: settings.plan_timeout_ms,
   });
   if (reply.status === "refused") {
-    process.stderr.write(`${reply.code}\n`);
-    return 2;
+    const report = reportGardenerRefusal(reply);
+    process.stderr.write(`${report.line}\n`);
+    return report.exitCode;
   }
   // The workflow appends stdout to its step outputs, so nothing but these four lines goes there.
   process.stdout.write(`${formatGardenerPlanOutputs(reply.plan, reply.history_allowed).join("\n")}\n`);

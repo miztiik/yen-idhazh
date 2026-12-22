@@ -72,15 +72,18 @@ owner's.
 
 ## Refusals
 
-A refusal is `{version, status: "refused", code}`. Only `UNCONFIRMED` also names
-the commit it was landing (`candidate_commit`), and no other code may.
+A refusal is `{version, status: "refused", code}`. Two codes name one thing more, and
+no other code may. `UNCONFIRMED` names the commit it was landing
+(`candidate_commit`). `CONFIG_REFUSED` names the committed file that broke and the
+one rule it broke (`declaration: {file, rule}`), and every one does, so no route
+can refuse a config without saying which.
 
 Table C - Refusal codes
 
 | Id | Code | Status | Meaning |
 | --- | --- | --- | --- |
 | C1 | `INPUT` | 422 | The command, or the request that carried it, is not acceptable. |
-| C2 | `CONFIG_REFUSED` | 422 | A committed config or declaration is missing, unreadable or breaks its contract. |
+| C2 | `CONFIG_REFUSED` | 422 | A committed config or declaration is missing, unreadable or breaks its contract. Names the file and the rule, as `declaration`. |
 | C3 | `CHECK_REFUSED` | 422 | A check before or after a shard's tasks refused the shard. |
 | C4 | `LISTING_FAILED` | 502 | The commit's files could not be listed. |
 | C5 | `DELIVERY` | 502 | A commit could not be delivered. |
@@ -88,7 +91,37 @@ Table C - Refusal codes
 | C7 | `UNCONFIRMED` | 500 | A push could not be confirmed either way. |
 
 The plan route returns C1 and C2 only; the others belong to the routes still to
-come. A refusal never quotes a file, a path or any text the process read.
+come. A refusal quotes no text the process read: the file is a path this
+repository's layout or the config's own checked task name makes, and the rule is
+one of a closed few, so a word of a committed file never reaches a reply or a log.
+
+### What a refused config names
+
+`file` is the committed file, from the repository root with POSIX separators:
+`config/gardener/config/idhazh_gardener.json`, or `config/gardener/<task>.json` for
+a task the config names. The task name has already passed the config's slug rule,
+so no text of a file makes the path. The schema refuses a `file` that is not a
+`.json` path under `config/`, and one that is absolute, climbs with `..` or holds a
+backslash.
+
+`rule` is one of four spellings, and never a sentence. The schema refuses one with
+a space, a quote, `::` or a line break, so none can be sent.
+
+- `missing`: nothing is there to read, no file or a folder in its place.
+- `unreadable`: the file is there and could not be read.
+- `not-json`: the bytes are not UTF-8 JSON. The parser's own message is dropped,
+  because it can quote the text it stopped at.
+- `<code>@<path>`: the file parsed and its contract refused it. `<code>` is the
+  validator's issue code, such as `too_small`, `invalid_type`, `invalid_union`,
+  `unrecognized_keys` or `custom`. `<path>` is the dotted keys the contract declares
+  down to the fault, with the position of a list item left out and a key the file
+  made up, one a record holds such as a name under `series`, shown as `*`. A fault at
+  the top of the file has no keys, so it reads `unrecognized_keys@`.
+
+For example `too_small@window.value`, `custom@monthly_keep_days`,
+`invalid_key@series.*` and `unrecognized_keys@`. Only the first fault of a file is
+named, and the rules it can name are listed in
+[Gardener config](../concepts/config/idhazh-gardener.md#what-the-loader-refuses).
 
 ## How a child is started
 
@@ -122,7 +155,7 @@ names; `history_allowed` is false when a telemetry-proof dispatch narrowed the
 matrix. The route judges the dispatch before it reads any declaration. A dispatch
 that forces a proof, a body the contract does not declare, or a flag that is not a
 boolean is `INPUT`; a config or declaration that is missing or breaks its
-contract is `CONFIG_REFUSED`.
+contract is `CONFIG_REFUSED`, naming the file and the rule.
 
 ## Run the owner
 
@@ -145,7 +178,7 @@ Table D - What a run leaves
 | Id | Where | What |
 | --- | --- | --- |
 | D1 | stdout | The four step-output lines `any_active_task`, `shard_count`, `matrix` and `history_allowed`, and nothing else, because the workflow appends stdout to its step outputs. They match `gardener_shards.py` byte for byte. |
-| D2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
+| D2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, and for `CONFIG_REFUSED` the code, the file and the rule (`CONFIG_REFUSED config/gardener/seen.json invalid_union@kind`); `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
 | D3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
 | D4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. |
 
@@ -153,8 +186,10 @@ Table D - What a run leaves
 
 The plan route writes no Gardener task event. When a request is refused, the
 child writes one code-only line on stderr, `GARDENER_REFUSED_<code>`, and the
-owner turns it into one lifecycle event of the shared server type; a failure to
-cancel a half-sent body is `GARDENER_BODY_CLEANUP_FAILED`. The owner relays a
+owner turns it into one lifecycle event of the shared server type. The file and
+rule of a refused config are in the reply, which the owner prints, and not in
+that line. A failure to cancel a half-sent body is `GARDENER_BODY_CLEANUP_FAILED`.
+The owner relays a
 `gardener_*` task event from the closed table in
 [`declare-gardener-event-types.ts`](../../packages/common-contracts/src/declare-gardener-event-types.ts)
 only when its source, its data and its trace are valid, and refuses any other
@@ -172,7 +207,7 @@ Table E - Service bounds
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
 | E1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes. |
-| E2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 6446 bytes, so the bound leaves about five times that; the plan reply for the 44 committed tasks is 3020. |
+| E2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7208 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
 | E3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
 | E4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
 | E5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
@@ -190,10 +225,27 @@ request, and no bug in a route's own checks, can reach another job's work.
 
 The plan route has no event of its own. A request-level event would be a new
 member of the closed table in the shared contracts, which every Gardener route
-would then share, so it is left to the row that needs one. The cost is that a
-refusal reaches the job's log as its code alone: the file and the rule that broke
-are in the process that refused, not in the reply. A person who needs them runs
-the pure planner over the same checkout.
+would then share, so it is left to the row that needs one. A refusal that the
+program ends on is printed command output and not an event, so a refused config
+carries what it needs on the reply: one optional `declaration`, present exactly when
+the code is `CONFIG_REFUSED`, which the owner's last line prints. The reply is
+written and read by one job at one commit, so the body changed in one pull request
+and no older reader exists.
+
+An event would have split one fact across two channels joined by a trace id, with
+nothing to stop a route refusing without emitting, and a line that failed its
+schema would degrade to a code-only `CHILD_DIAGNOSTIC_INVALID` warning, so the
+diagnostic could vanish exactly when it was wrong where a bad reply fails the run.
+Reading the files again in the owner would run the plan twice, and a side file is a
+second channel with a path contract of its own.
+
+What the reply gives up is a body made only of words this contract wrote. The
+contract's own sentence could not be the rule: the `reads` rule quotes a committed
+folder, and a built-in check can quote the value it refused. So the rule is the
+validator's issue code and the contract's keys, which the contracts' own tests
+already pin for every rule they wrote, and the file is a path the layout or a
+checked task name makes. The next refusal that carries a payload of its own, a named
+check for `CHECK_REFUSED`, is the point to make the reply a union on `code`.
 
 ## See also
 

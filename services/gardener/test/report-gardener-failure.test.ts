@@ -3,13 +3,27 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GardenerTaskError } from "../src/capture-gardener-failure";
-import { reportGardenerFailure } from "../src/report-gardener-failure";
+import { createConfigRefusal, createGardenerRefusal } from "../src/declare-gardener-protocol";
+import { reportGardenerFailure, reportGardenerRefusal } from "../src/report-gardener-failure";
 import { makeCheckoutRoot, removeCheckoutRoots, SERVICE_ROOT } from "./build-gardener-service";
 
 afterAll(removeCheckoutRoots);
 
 // Text no report may repeat.
 const MARKER = "marker-text-from-a-message";
+
+describe("a refused reply", () => {
+  test("a refused config leaves CONFIG_REFUSED, its file and its rule on one line, and exits 2", () => {
+    expect(reportGardenerRefusal(createConfigRefusal({ file: "config/gardener/seen.json", rule: "too_small@window.value" }))).toEqual({
+      line: "CONFIG_REFUSED config/gardener/seen.json too_small@window.value", exitCode: 2,
+    });
+  });
+
+  test("any other refusal leaves its code alone and exits 2", () => {
+    expect(reportGardenerRefusal(createGardenerRefusal("INPUT"))).toEqual({ line: "INPUT", exitCode: 2 });
+    expect(reportGardenerRefusal(createGardenerRefusal("DELIVERY"))).toEqual({ line: "DELIVERY", exitCode: 2 });
+  });
+});
 
 describe("a refusal or a coded failure", () => {
   test("leaves its code alone and exits 2, whatever it was caused by", () => {

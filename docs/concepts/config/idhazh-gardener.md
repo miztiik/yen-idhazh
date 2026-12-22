@@ -260,6 +260,33 @@ names the file an operator edits and the rule it broke.
 | A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds |
 | A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds |
 
+**How a refusal names its rule.** The plan reads the config and each declaration it
+names through the TypeScript contracts. A file that fails one is refused with its
+committed path and one closed id, `<issue code>@<keys>`, and never with the rule's
+own sentence, because a sentence can quote a committed folder
+([the grammar](../../reference/gardener-api.md#what-a-refused-config-names)). The
+contracts' own tests pin the code and keys of each rule they wrote, so these are the
+ids a person sees for them:
+
+| Id | File | What it refuses |
+| --- | --- | --- |
+| `custom@task_names` | the config | A task named twice |
+| `custom@attempts` | the config | `attempts` at or below `shards` |
+| `custom@reads` | a declaration | A folder in `reads` that is, holds or sits inside one in `owns` |
+| `custom@state_roots` | a compaction | A state root named twice |
+| `custom@monthly_window` | a compaction | `monthly_keep_days` beside a `monthly_window` that is not forever |
+| `custom@monthly_keep_days` | a compaction | `monthly_keep_days` below `daily_keep_days` plus 32 |
+| `custom@yearly_keep_months` | a compaction | A finite `yearly_keep_months` with no `monthly_keep_days` |
+| `custom@yearly_prune_enable` | a compaction | `yearly_prune_enable` with no finite `yearly_keep_months` |
+
+Every other contract rule is the validator's own code at the key it failed on:
+`unrecognized_keys@` for a key the file's kind does not have, `invalid_union@kind`
+for a kind nobody declared, `too_small@window.value` for a window below 1,
+`invalid_type@first_ledger_year` for a year written as a number. The rules in the
+table above that check the declarations as a set, such as two tasks owning one
+folder, are the typed loader's and have no id yet: each gets one hyphenated word
+from one closed list when the planner takes it over.
+
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it
 rather than to `backend/utilities/corpus_history.py`. **The deletion of a folder**
