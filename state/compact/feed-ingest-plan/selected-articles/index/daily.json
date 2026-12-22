@@ -24,7 +24,15 @@
     {"bytes": 35681,"covers": "2026-11-08","file_sha256": "c55bc7afcd5c6ae17f6000272167d0be044b664cb4e1dc2954c087d43d1a5311","rows": 100},
     {"bytes": 30848,"covers": "2026-11-10","file_sha256": "a91a84dd9904d51e711a103cc2243c95fb1d4244dc6d95ac486c830ee0c24e9c","rows": 76},
     {"bytes": 35891,"covers": "2026-11-19","file_sha256": "14fb4ef89065eb913c45fb8b23f55aabe33625f1b360655409013356bb26010c","rows": 100},
-    {"bytes": 36823,"covers": "2026-11-26","file_sha256": "ae402e4e71975364865f73228fc33b5e1750577ddc145d8bef196afebafad1a1","rows": 112}
+    {"bytes": 36823,"covers": "2026-11-26","file_sha256": "ae402e4e71975364865f73228fc33b5e1750577ddc145d8bef196afebafad1a1","rows": 112},
+    {"bytes": 116078,"covers": "2026-11-27","file_sha256": "e06205443f163f8da5491caab291bd3329912243e6ecffd9bbae0763977b7cf8","rows": 800},
+    {"bytes": 76913,"covers": "2026-11-28","file_sha256": "0c71fd49da167896e8c7c91b81be86658a243c8291e30e02a65ef14d229f52db","rows": 400},
+    {"bytes": 92540,"covers": "2026-11-29","file_sha256": "624682648278a0866c60d1defecb9fdc01e66da642893959ca49bcf38accfcb2","rows": 800},
+    {"bytes": 98820,"covers": "2026-11-30","file_sha256": "6f6d57d9fd0f4f75dda9d4f58f6edde5a682bc78564735b2ad3ff8206034bdf5","rows": 600},
+    {"bytes": 95791,"covers": "2026-12-01","file_sha256": "4f49f7576cfbc2845b201af1a37f33629bf420aa2f1bea07118d001cb58b363a","rows": 600},
+    {"bytes": 104352,"covers": "2026-12-02","file_sha256": "6a55e8a814680a0e010b4891a5ef58d5993f6d9404910931d723afa0a193bab7","rows": 700},
+    {"bytes": 64856,"covers": "2026-12-03","file_sha256": "5e1d2e209ffb55d9b95ffabce6eb0d980116c560fc622e18a1ba9cb5ab36ab81","rows": 300},
+    {"bytes": 78214,"covers": "2026-12-04","file_sha256": "2551348a68a9887e778c83da938b4fc3aa976dc5a5163636bdf989a7a6c02aea","rows": 500}
   ],
   "ledger": "selected-articles",
   "period": "daily",
