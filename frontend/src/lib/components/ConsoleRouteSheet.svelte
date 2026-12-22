@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import type { ConsoleDestination, ConsoleDestinationId } from '$lib/console/console-destinations';
 	import { ROUTE_GLYPHS } from '$lib/console/route-glyph';
+	import type { MachineGroupHref } from '$lib/console/machine/tabs';
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
@@ -16,7 +17,7 @@
 		open: boolean;
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string; href?: string }[];
+		groups?: readonly { id: string; title: string; href?: MachineGroupHref }[];
 		onClose: (options?: { restoreFocus?: boolean }) => void;
 	} = $props();
 

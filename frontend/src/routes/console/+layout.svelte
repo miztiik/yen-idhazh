@@ -14,7 +14,7 @@
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
-	import { machineGroupAt, machineTabHref } from '$lib/console/machine/tabs';
+	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
@@ -46,10 +46,7 @@
 	const contents = $derived.by(() => {
 		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
 		if (active !== 'machine') return groups;
-		return groups.map((group) => {
-			const target = machineGroupAt(`#${group.id}`, groups);
-			return target === null ? group : { ...group, href: `${machineTabHref(target.tab, base)}${target.hash}` };
-		});
+		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
 	});
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');

@@ -15,6 +15,7 @@ import { sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { buildLedger, buildRows } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
 import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
+import { machineGroupHref } from '../src/lib/console/machine/tabs';
 import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
 import { readyTaskQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
 import { readyWork, readyWorkHosts } from '../src/lib/console/machine/ready-work';
@@ -52,6 +53,12 @@ test('Hardware tab read plans do not load another tab and keep the requested UTC
 		.toEqual(['readyTaskQuery', 'shardHostQuery', 'slowerOnSameWorkQuery', 'shardRamQuery']);
 	expect(machineReadPlan('model-performance', span, widest).every(({ query, range }) =>
 		query.ledger === 'item-health' && range.from === span.from && range.to === span.to)).toBe(true);
+});
+
+test('Hardware section links use the app base and a closed tab path, never an unknown group address', () => {
+	const groups = [{ id: 'task-resources', panels: ['task-cpu'] }];
+	expect(machineGroupHref('task-resources', groups, '/project/')).toBe('/project/console/machine/resource-use/#task-resources');
+	expect(machineGroupHref('https://outside.invalid/', groups, '/project/')).toBeUndefined();
 });
 
 test('Runner run slots count unnumbered jobs and retries, but not jobs without a run ID', () => {
