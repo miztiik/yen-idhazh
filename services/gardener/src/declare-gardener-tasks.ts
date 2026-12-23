@@ -31,11 +31,15 @@ export const GARDENER_TASKS = {
     // One compaction task, registered under each declaration it serves by name: registering it for the whole kind
     // would also serve the ledgers that are not ready for it.
     "compact-content-similarity-judge-holdout-pairs": COMPACTION_TASK,
+    "compact-content-similarity-judge-pair-verdicts": COMPACTION_TASK,
+    "compact-content-similarity-judge-threshold-history": COMPACTION_TASK,
+    "compact-council-run-records": COMPACTION_TASK,
     "compact-counterfactual-scores": COMPACTION_TASK,
     "compact-feed-health": COMPACTION_TASK,
     "compact-feed-retirements": COMPACTION_TASK,
     "compact-gardener": COMPACTION_TASK,
     "compact-harvest-corpus-runs": COMPACTION_TASK,
+    "compact-host-fingerprint": COMPACTION_TASK,
     "compact-item-health": COMPACTION_TASK,
     "compact-item-health-summary": COMPACTION_TASK,
     "compact-live-telemetry-runs": COMPACTION_TASK,
@@ -45,6 +49,7 @@ export const GARDENER_TASKS = {
     "compact-published": COMPACTION_TASK,
     "compact-run-shards": COMPACTION_TASK,
     "compact-seen": COMPACTION_TASK,
+    "compact-story-clusters": COMPACTION_TASK,
     "compact-story-grouping": COMPACTION_TASK,
     "compact-summary-quality-evals": COMPACTION_TASK,
     "compact-task-performance": COMPACTION_TASK,

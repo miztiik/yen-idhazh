@@ -22,16 +22,11 @@ const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, gith
 // first test below fails on the difference, naming each name, until it does. A name added to the config that no
 // task serves has to be listed here too, on purpose, and not found missing by a wake.
 const UNSERVED_NOW: readonly string[] = [
-  "compact-content-similarity-judge-pair-verdicts",
-  "compact-content-similarity-judge-threshold-history",
-  "compact-council-run-records",
   "compact-feed-ingest-plan-discovered-articles",
   "compact-feed-ingest-plan-feed-health-state",
   "compact-feed-ingest-plan-plan-runs",
   "compact-feed-ingest-plan-rejected-articles",
   "compact-feed-ingest-plan-selected-articles",
-  "compact-host-fingerprint",
-  "compact-story-clusters",
   "compact-trial-host-fingerprint",
   "compact-trial-item-health",
   "compact-trial-summary-quality-evals",
