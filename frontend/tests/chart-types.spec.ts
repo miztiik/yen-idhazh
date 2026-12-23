@@ -148,6 +148,12 @@ test('only an explicitly held date draws pin marks, even while another date is i
 	expect(inspecting).toContain(`x1="${geometry.columns[2]}" x2="${geometry.columns[2]}" y1="${geometry.frame.top}" y2="${geometry.frame.bottom}" data-chart-crosshair`);
 });
 
+test('columns sharing a date keep their own names on the axis', () => {
+	const points = [{ date: '2026-09-01', key: 'a', value: 1 }, { date: '2026-09-01', key: 'b', value: 2 }];
+	const geometry = dateSeries([{ ...counted, points }], { ...options, rule: declined, names: ['Run 1', 'Run 2'] });
+	expect(geometry?.ticks.map((tick) => tick.text)).toEqual(['Run 1', 'Run 2']);
+});
+
 test('held steps, point-only readings and a collapsed spread retain their drawing', () => {
 	const trend = points.map(({ date, value }) => ({ date, value }));
 	const [band, step, guide, dots] = dateSeries([
