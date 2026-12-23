@@ -98,6 +98,15 @@ from the validated selection and send no token to it. Standalone summary
 evaluation runs the same program once during asset preparation; an explicitly
 supplied `LLAMA_CPP_RELEASE` reuses an existing selection.
 
+Standalone Summary Eval gets the weights through the shared serving package.
+Preparation reads only the named model and companions at their mutable sources.
+It records each observed file identity and checks the downloaded bytes against
+it. Generation reopens the same receipt and staged files, verifies their bytes,
+and runs only a private extraction of the selected archive. Source changes
+between observation and download stop the attempt; a new invocation observes
+the source again. Neither recorded model digests nor the legacy preset's byte
+fields select a weight revision in this path.
+
 **A step spells no URL, no filename, no digest and no flag.** It passes a config
 root and, where the platform will not let a program read it, a token. A value
 carried from step to step is a place it could be pasted into a command, so the
