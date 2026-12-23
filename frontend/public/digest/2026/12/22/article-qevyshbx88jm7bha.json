@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Energy type",
+    "y": "Curtailment rate (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-qevyshbx88jm7bha",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Solar: lower bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Solar: upper bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Wind: lower bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Wind: upper bound","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-649-652","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "14"},
+    {"derived": null,"element_id": "quantity-656-659","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "29"},
+    {"derived": null,"element_id": "quantity-674-676","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "6"},
+    {"derived": null,"element_id": "quantity-680-683","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "13"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Solar and Wind Curtailment Forecasts for 2029",
+  "type": "dot",
+  "version": "2026-11-25"
+}

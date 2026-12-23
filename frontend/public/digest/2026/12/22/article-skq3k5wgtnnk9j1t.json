@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Placement group",
+    "y": "Amount per winner"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-skq3k5wgtnnk9j1t",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Grand-prize winner (Khushi)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Four runners-up each","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Second-round eliminees each","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "First-round eliminees each","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-100-108","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000000"},
+    {"derived": null,"element_id": "quantity-2646-2654","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1000000"},
+    {"derived": null,"element_id": "quantity-2729-2736","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "500000"},
+    {"derived": null,"element_id": "quantity-2822-2829","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "300000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Prize distribution at Punjab Da Crorepati finale",
+  "type": "bar",
+  "version": "2026-11-25"
+}
