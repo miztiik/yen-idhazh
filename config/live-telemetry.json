@@ -1,0 +1,11 @@
+{
+  "version": "2026-12-23",
+  "max_request_bytes": 16384,
+  "max_response_bytes": 16384,
+  "body_read_timeout_ms": 5000,
+  "git_timeout_ms": 300000,
+  "logging": {
+    "level": "INFO",
+    "max_event_bytes": 8192
+  }
+}

@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-23
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -11,9 +11,10 @@ Daily compaction runs once per UTC day under [Idhazh Gardener](idhazh-gardener.m
 and leaves the current day (and any uncompacted recent days) in `state/raw/`.
 The live telemetry pipeline bridges that gap by publishing a small, read-only,
 ephemeral Parquet snapshot of uncompacted tail days to a single-commit orphan
-branch.
+branch. One job-local TypeScript API, `services/live-telemetry`, builds, pushes
+and records it ([routes](../../reference/api-routing.md#current-live-telemetry-family)).
 
-1. **Snapshot builder (`backend/idhazh/ledger/live_snapshot.py`)**:
+1. **Snapshot builder ([`build-live-snapshot.ts`](../../../services/live-telemetry/src/build-live-snapshot.ts))**:
    - Reads `config/ledgers.json` and selects every ledger with
      `publish_to_data_explorer: true` and `grain: "raw-and-compact"`.
    - For each consented ledger, reads only the three named compact indexes
@@ -22,59 +23,52 @@ branch.
      ledger has never been compacted.
    - Computes the exact bounded candidate UTC days strictly after
      `compact_through` up to UTC today, capped to at most
-     `ledger.live_max_tail_days` days (default `7`; Guardrail #12). Only those
-     exact `state/raw/<prefix>/<YYYY>/<MM>/<DD>/` folders are inspected;
-     `state/raw/` is never walked.
-   - Settles each non-empty candidate day into a daily Parquet file at
-     `state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet`:
-     - Python-owned ledgers settle through `raw_files.settle_registered_rows`
-       and `render_period` (preserving host history) without modifying or
-       deleting any raw file.
-     - TypeScript planner ledgers delegate to
-       `planner_maintenance.maintain_period` in an isolated temporary directory
-       with no compact tier so source raw files remain untouched.
-     - Unreadable raw files are skipped and counted in `set_aside` rather than
-       failing the day.
-   - Emits `state/live/index.json` validated through `LiveIndex`
-     (`backend/idhazh/contracts/live_index.py`), omitting ledgers that have no
-     settled live days.
+     `ledger.live_max_tail_days` days (default `7`; Guardrail #12). Git lists
+     only those `state/raw/<prefix>/<YYYY>/<MM>/<DD>/` folders in the checked-out
+     commit; `state/raw/` is never walked.
+   - Copies each day's files into a scratch folder and packs them into
+     `state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet` with the shared ledger writer,
+     the packer compaction uses, so planner and other ledgers settle by the same
+     declared rules. Source raw files are never modified.
+   - A file the packer cannot read is left out, counted in `set_aside` and named
+     in a `live_snapshot_input_skipped` event; the rest of the day is packed.
+   - Writes `state/live/index.json`, validated through
+     [`LiveIndexSchema`](../../../packages/common-contracts/src/schemas/live-index.schema.ts),
+     omitting ledgers that have no settled live days.
 
-2. **Single-writer orphan branch publisher (`backend/utilities/publish_live_telemetry.py`)**:
+2. **Single-writer orphan branch publisher
+   ([`publish-live-snapshot.ts`](../../../services/live-telemetry/src/publish-live-snapshot.ts))**:
    - Invoked by `.github/workflows/live-telemetry.yml` under concurrency group
      `live-telemetry` (`cancel-in-progress: false`).
    - Triggers on `workflow_run` completion of `Content refresh`, `LLM-COUNCIL`,
      `Idhazh Gardener`, and `Pages publication` on `main`, an hourly UTC schedule
      (`50 * * * *`), and manual dispatch on `main`.
-   - Before an automatic build, `backend/utilities/live_telemetry_delivery.py`
-     looks for an exact cache key for the UTC window, config and writer
-     revision, named compact indexes, exact raw day trees, and live branch
-     tip. On a hit, the run logs a skip without a build or run record. Manual
-     dispatch bypasses this check.
+   - Before an automatic build, `name-live-delivery` looks for an exact cache key
+     for the UTC window, config and writer revision, named compact indexes, exact
+     raw day trees, and live branch tip. On a hit, the run logs a skip without a
+     build or run record. Manual dispatch bypasses this check.
    - Reads `ledger.live_branch` (default `live-telemetry`) and refuses `main`,
-     `refs/heads/main`, or any branch matching the remote default branch.
+     full ref names, or any branch matching the remote default branch.
    - Compares the freshly built snapshot against the current remote branch tip
-     before writing a commit, including `live-telemetry-runs`: if
-     `max_tail_days`, ledger watermarks, day lists, row counts, `set_aside`
-     counts, and file digests match (falling back to the Parquet footer
-     `content_sha256` for TypeScript planner ledgers whose writer mints a
-     random UUIDv8 `file_id` per run), the publisher logs `unchanged` and skips
-     pushing.
-   - Writes the JSON publish summary to `backend/var/live-telemetry-result.json`
-     when `--result-file` is passed, then `record_live_telemetry_run.py` runs
-     under `if: always()` to append one `LiveTelemetryRunRow` (`pushed`,
-     `partial_failure`, `unchanged`, `failed`, or `cancelled`) to
-     `state/raw/live-telemetry-runs/` through
-     [native main delivery](committing.md#deliver-completed-python-output-to-main).
-     Only a confirmed landing emits `record_base` and `record_commit`: the
-     actual parent and candidate of the run-record append, not the later
-     `main` tip that may have confirmed it.
-   - After a successful record step, runs the snapshot publisher once more to
-     include that completed run. This pass does not overwrite the first publish
-     summary or record another run. It saves evidence only for a complete
-     delivery whose inputs match a committed tree, including the new run
-     record. A partial build or a change to the selected source paths during
-     recording does not establish a match. Run-record changes can refresh the
-     branch without increasing the reported count of changed content ledgers.
+     before writing a commit, including `live-telemetry-runs`. A day is unchanged
+     when its row count, `set_aside` count and row digest match the branch's
+     file. When `max_tail_days`, every ledger watermark and every day are
+     unchanged, the publisher reports `unchanged` and skips pushing.
+   - Writes the JSON publish report to `backend/var/live-telemetry-result.json`,
+     then `record-live-run` runs under `if: always()` to append one
+     `LiveTelemetryRunRow` (`pushed`, `partial_failure`, `unchanged`, `failed`,
+     or `cancelled`) to `state/raw/live-telemetry-runs/` through
+     [native main delivery](committing.md#commit-an-exact-base-batch). Only a
+     confirmed landing emits `record_base` and `record_commit`: the actual parent
+     and candidate of the run-record append, not the later `main` tip that may
+     have confirmed it.
+   - After a successful record step, publishes once more to include that
+     completed run. This pass does not overwrite the first publish report or
+     record another run. It saves evidence only for a complete delivery whose
+     inputs match a committed tree, including the new run record. A partial build
+     or a change to the selected source paths during recording does not establish
+     a match. Run-record changes can refresh the branch without increasing the
+     reported count of changed content ledgers.
    - Otherwise, writes blobs and a parentless commit tree using a private
      `GIT_INDEX_FILE` and pushes with `--no-thin --force-with-lease`. Keeping
      the branch parentless bounds its history to exactly one commit. The
@@ -82,9 +76,8 @@ branch.
      never trigger CI or site workflows.
 
 3. **Data explorer and Operations live overlay (`frontend/src/lib/data/`)**:
-   - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`,
-     `LiveLedgerRecord`, `LiveDayEntry`, and `LIVE_INDEX_STAMP`, held in step
-     by `backend/tests/contracts/test_frontend_index_shapes.py`.
+   - `frontend/src/lib/data/live-index.ts` mirrors `LiveIndexSchema` and its
+     stamp, held in step by `frontend/tests/live-telemetry.spec.ts`.
    - Data explorer (`ask-reader.ts`) and the shared panel reader (`panel-handoff.ts`)
      share manifest validation and live file addressing in `live-overlay.ts`.
      Eligible chart ledgers use the live path by default.
@@ -135,7 +128,9 @@ Consider a UTC day rollover:
 ## Configuration
 
 All live-telemetry knobs live under `ledger` in `config/idhazh.json` and are
-validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`):
+validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`); the
+publisher reads the same block. `config/live-telemetry.json` holds the API's
+request, Git timeout and logging bounds.
 
 | Key | Default | Role |
 | --- | --- | --- |
@@ -167,6 +162,12 @@ its first publish result, then makes a final pass to include that record even
 if no content ledger changed. The final pass writes no run record, and neither
 pass starts another workflow. Open Console pages keep their read session
 until **Refresh telemetry** is used; publishing does not push updates to a tab.
+
+**An unchanged day keeps the file the branch already holds.** The shared Parquet
+writer orders footer keys at random, and planner files carry random file ids, so
+the same rows never build the same bytes twice. A day whose row digest matches
+is pushed as the branch's existing object, so its bytes and hash, and with them
+the browser cache entry, change only when its rows do.
 
 **Settled daily Parquet on a single-commit orphan branch avoids main-branch bloat and browser fan-out.**
 Several alternatives were weighed against static-first publication (Guardrail #1)

@@ -2,19 +2,18 @@
  * Can this build read a live telemetry index, and what uncompacted days does it name?
  *
  * `state/live/index.json` is written by the single-writer live telemetry snapshot builder
- * and declared once as `LiveIndex` and its records in
- * `backend/idhazh/contracts/live_index.py`. This module holds the frontend's hand
- * copy of those shapes, the stamp this build reads, and the strict guard that
- * decides whether a fetched live manifest may be acted on.
- * `backend/tests/contracts/test_frontend_index_shapes.py` holds the copy and stamp
- * in step with the Pydantic originals.
+ * and declared once as `LiveIndexSchema` in
+ * `packages/common-contracts/src/schemas/live-index.schema.ts`. This module holds the
+ * frontend's hand copy of those shapes, the stamp this build reads, and the strict guard
+ * that decides whether a fetched live manifest may be acted on.
+ * `frontend/tests/live-telemetry.spec.ts` holds the copy and stamp in step with the schema.
  *
  * Imports nothing tied to one environment, so a Node test loads it as it is.
  */
 
 import { isDay, type LedgerName } from './slice-shapes.ts';
 
-/** The `LiveIndex` stamp this build reads: `LiveIndex.schema_version()`. */
+/** The live index stamp this build reads: `LIVE_INDEX_VERSION`. */
 export const LIVE_INDEX_STAMP = '2026-11-29';
 
 /** One settled uncompacted daily Parquet snapshot for a single ledger. */

@@ -286,11 +286,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.LIVE_TELEMETRY_RUNS: LedgerStaging(
-        writer=(
-            "utilities.record_live_telemetry_run.record_live_telemetry_run, called by "
-            "live-telemetry.yml after publishing through the ledger door"
-        ),
-        symbol="utilities.record_live_telemetry_run.record_live_telemetry_run",
+        writer="TypeScript services/live-telemetry record API, called by live-telemetry.yml",
+        symbol=None,
         job_labels=frozenset(),
     ),
 }

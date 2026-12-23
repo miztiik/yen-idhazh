@@ -331,7 +331,7 @@ authorize replay. The HTTP status and body are unchanged.
 
 ### Deliver completed Python output to main
 
-Verified trials, Live telemetry run records, Gardener control evidence and
+Verified trials, Gardener control evidence and
 Gardener shards keep their admission and writer identity in Python.
 Each producer starts one Bun child with the checkout and source root, sends the exact
 named writes and their original Git evidence over stdin, and reads one
@@ -356,7 +356,9 @@ transport also reports a failure.
 The separate Live telemetry snapshot branch and Gardener history rewrite do
 not use this transaction. The
 [Pages run record](../../reference/api-routing.md#current-pages-publication-family)
-calls it from TypeScript, with no child process.
+and the
+[Live telemetry run record](../../reference/api-routing.md#current-live-telemetry-family)
+call it from TypeScript, with no child process.
 
 ### Land Work evidence from Assemble
 
@@ -525,9 +527,7 @@ It supplies Bun and the existing native packages. A built-site column check
 still validates its own output; runtime setup does not validate a site.
 
 1. Reuse an adapter when its policy fits. See
-   [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
-   for Live telemetry run outcomes, or
+   [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py) or
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
 2. Declare the writer's owned paths and ledger prefixes independently of its
    output. Use the ledger registry's
