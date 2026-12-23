@@ -63,8 +63,9 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 ## A reply is published as the model wrote it
 
 The `summarize` block in `config/idhazh.json` supplies soft guides substituted
-into the digest's prompt files at render time. The prompt asks for a complete
-opening sentence supported by the source and for prose, not placeholders. The
+into the digest's prompt files at render time. The prompt asks the summary to
+open with the most important fact the title leaves out, and for prose, not
+placeholders. The
 [length line](../../concepts/config/summary-length.md#what-the-prompt-states)
 asks each article for a share of its own words (15 percent by default) in
 paragraphs of 2 to 3 sentences, without padding short sources. A reply that
@@ -412,6 +413,13 @@ Changing prompt wording or policy changes this identity. The digest makes the ch
 Prompt changes affect new work, not frozen published days. Do not rebuild the archive as an incidental part of a prompt edit. An evaluation harness must exercise the same request construction and transport as the production path it claims to assess.
 
 ## Design rationale
+
+**Why the summary opens on a fact the title leaves out.** A sentence that
+repeats the headline and adds one detail still "adds to" the title, so asking for
+that did not stop repetition: 6 of 8 openings read on 2026-12-23 restated the
+headline. Naming what the opening holds gives the model something to write rather
+than something to avoid. Grounding and the placeholder ban have their own lines
+in the prompt, so this line does not repeat them.
 
 Do not spend a model request on names alone. The first of the two calls the pipeline used to make only labelled what
 code could already find: on 66 captured articles it took 3.67 of 7.04 hours of model time
