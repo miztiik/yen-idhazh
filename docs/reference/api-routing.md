@@ -533,14 +533,32 @@ The [Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes
 their statuses, and the owner programs that call the plan, shard, publish, history
 check and history rewrite routes.
 
+## Current llama serving family
+
+The job-local serving listener verifies one owned native model before it admits
+requests. A private lease binds the caller to that listener; no operation can
+select a model file, recipient, or process. The Zod routes and their OpenAPI
+description live in `services/llama-serving/src/declare-serving-api.ts`.
+
+Table S - Llama serving operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| S1 | GET | `/api/2026-12-23/get-model-readiness` | Proved model, runtime, slot and template facts. |
+| S2 | POST | `/api/2026-12-23/render-model-template` | Render the supplied turns without decoding. |
+| S3 | POST | `/api/2026-12-23/tokenize-model-text` | Count or inspect tokens using the loaded tokenizer. |
+| S4 | POST | `/api/2026-12-23/generate-model-completion` | One bounded, non-streaming generation request. |
+| S5 | GET | `/api/2026-12-23/read-model-slots` | Read the admitted slot projection, or report it unavailable. |
+| S6 | GET | `/api/2026-12-23/get-llama-serving-schema` | Describe the native contracts without a UI. |
+
 ## Upstream native-protocol exception
 
 Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
 measurements can use `/apply-template` and `/tokenize`; runtime probes use
 `/props`, `/health`, `/metrics` and `/v1/models`. These paths implement an
-external protocol, not a first-party route family. Callers use the native
-server directly at the committed `model_server.base_url`; they do not add
-evaluator aliases or translate these paths into repository-dated operations.
+external protocol, not a first-party route family. The serving API uses these
+paths internally. Callers that have not moved to that API still use the
+committed `model_server.base_url`.
 See the [CI model runtime policy](ci-model-runtime.md) for runtime selection
 and launch.
 

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LLAMA_SERVING_CONTRACT_VERSION, type ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { loadFaithfulnessCallerSettings } from "../src/contracts/faithfulness-wire.schema";
 import {
   describeSummaryEvalArtifactSchemas, OBSERVED_PREPARATION_VERSION, PreparedRunSchema, SUMMARY_EVAL_VERSION, type PreparedRun,
@@ -21,7 +22,7 @@ import {
   PROBE_USER,
 } from "../src/derive-turn-markers";
 import { parseManualEventObject } from "../src/read-dispatch-inputs";
-import { selectEvaluationModel, stageRunConfiguration, verifyStagedSelection } from "../src/select-evaluation-model";
+import { stageRunConfiguration, verifyEvaluationPresetSource } from "../src/stage-evaluation-config";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -163,19 +164,17 @@ describe("dispatch input parsing and model selection", () => {
     ).toThrow("The dispatch input exceeds its byte allowance.");
   });
 
-  test("selects committed model declaration and stages isolated run configuration", () => {
-    const selected = selectEvaluationModel(REPO_ROOT, "models/ornith-1.5-9b-q4km.json");
-    expect(selected.identity.model_id).toBe("ornith-1-5-9b-q4-k-m");
-    expect(selected.native.host).toBe("127.0.0.1");
-
+  test("stages the configured preset and refuses changed preset bytes", async () => {
+    const preset = await readServingPreset({ configRoot: join(REPO_ROOT, "config") });
+    const identity = { models_file: preset.models_file, declaration_sha256: preset.preset_sha256 };
     const scratch = mkdtempSync(join(tmpdir(), "summary-eval-stage-"));
     try {
-      stageRunConfiguration(REPO_ROOT, scratch, selected);
-      expect(() => verifyStagedSelection(scratch, selected)).not.toThrow();
+      stageRunConfiguration(REPO_ROOT, scratch, preset.models_file);
+      expect(() => verifyEvaluationPresetSource(scratch, "", identity)).not.toThrow();
 
       // Tampering with staged declaration bytes fails verification.
-      writeFileSync(join(scratch, "config", selected.identity.models_file), "{}", "utf8");
-      expect(() => verifyStagedSelection(scratch, selected)).toThrow(
+      writeFileSync(join(scratch, "config", preset.models_file), "{}", "utf8");
+      expect(() => verifyEvaluationPresetSource(scratch, "", identity)).toThrow(
         "The saved generation does not match this run, source and model.",
       );
     } finally {
@@ -185,13 +184,13 @@ describe("dispatch input parsing and model selection", () => {
 });
 
 describe("turn marker derivation and completion decoding", () => {
-  test("derives ChatML markers, rejects unsanitized custom markers, and strips inline reasoning", () => {
+  test("derives ChatML markers, rejects unsanitized custom markers, and strips inline reasoning", async () => {
     const plain = `<|im_start|>system\n${PROBE_SYSTEM}<|im_end|>\n<|im_start|>user\n${PROBE_USER}<|im_end|>\n<|im_start|>assistant\n`;
     const thinking = `<|im_start|>system\n${PROBE_SYSTEM}<|im_end|>\n<|im_start|>user\n${PROBE_USER}<|im_end|>\n<|im_start|>assistant\n<think>\n`;
     const history = `<|im_start|>user\n${PROBE_USER}<|im_end|>\n<|im_start|>assistant\n${PROBE_REPLY}<|im_end|>\n<|im_start|>user\n${PROBE_FOLLOW_UP}<|im_end|>\n<|im_start|>assistant\n`;
 
     const markers = deriveTurnMarkersFromRenderings({
-      modelId: "ornith-1-5-9b-q4-k-m",
+      modelId: "recorded-template",
       plain,
       thinking,
       history,
@@ -211,7 +210,7 @@ describe("turn marker derivation and completion decoding", () => {
       }),
     ).toThrow();
 
-    const selected = selectEvaluationModel(REPO_ROOT, "models/ornith-1.5-9b-q4km.json");
+    const selected = await readServingPreset({ configRoot: join(REPO_ROOT, "config") });
     const payload = buildConstrainedSummaryPayload({
       entry: selected.entry,
       systemPrompt: "Summarize faithfully.",

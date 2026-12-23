@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
-export const WORKFLOW_SETTINGS_VERSION = "2026-11-07" as const;
+export const WORKFLOW_SETTINGS_VERSION = "2026-12-23" as const;
 export const DEFAULT_WORKFLOW_SETTINGS_PATH = "config/summary-evals/workflow.json" as const;
 
 const PositiveInt = z.int().positive();
@@ -55,7 +55,6 @@ export const AuthoredWorkflowSettingsSchema = z.strictObject({
   task_name: ContextIdentitySchema,
   output_directory: RelativePosixPathSchema,
   generation_prompt_file: PromptFileSchema,
-  native_startup_timeout_ms: PositiveInt,
   native_shutdown_timeout_ms: PositiveInt,
   native_forced_stop_ms: PositiveInt,
   native_max_metadata_bytes: PositiveInt,
@@ -70,7 +69,8 @@ export const AuthoredWorkflowSettingsSchema = z.strictObject({
   version: WORKFLOW_SETTINGS_VERSION,
   readCompatibility: "current_only; resolve the prompt into unchanged workflow controls",
   changelog: [
-    { version: WORKFLOW_SETTINGS_VERSION, change: "Name the generation instruction file." },
+    { version: WORKFLOW_SETTINGS_VERSION, change: "Read llama startup supervision from the serving listener map." },
+    { version: "2026-11-07", change: "Name the generation instruction file." },
     { version: "2026-11-05", change: "Declare independent native workflow controls." },
   ],
 });

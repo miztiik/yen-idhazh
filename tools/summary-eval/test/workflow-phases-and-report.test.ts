@@ -1,9 +1,12 @@
 /** Does the TypeScript summary-eval workflow execute prepare, generate, evaluate, and report with sibling isolation? */
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LLAMA_SERVING_CONTRACT_VERSION, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { publishEvaluationReport } from "../src/collect-evaluation-results";
 import {
   GenerationReceiptSchema,
@@ -12,6 +15,7 @@ import {
   PreparedRunSchema,
 } from "../src/contracts/summary-eval-artifacts.schema";
 import { prepareEvaluationAssets } from "../src/prepare-evaluation-run";
+import type { PrepareAssetHooks } from "../src/prepare-evaluation-run";
 import { renderSavedScoresReport } from "../src/render-saved-scores";
 import { collectWorkflowPhase } from "../src/run-workflow-phase";
 import { createLoopbackFaithfulnessSupervisor, getFreeLoopbackPort } from "./loopback-evaluators-fixture";
@@ -20,11 +24,16 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const LLAMA_CHILD = fileURLToPath(new URL("./serve-recorded-llama-child.ts", import.meta.url));
 const MACHINE_CHILD = fileURLToPath(new URL("./serve-recorded-machine-child.ts", import.meta.url));
 const UNIEVAL_CHILD = fileURLToPath(new URL("./serve-recorded-unieval-child.ts", import.meta.url));
+const onLinux = test.skipIf(process.platform !== "linux");
+const hash = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
+const shellWord = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function createIsolatedWorkspace() {
   const root = mkdtempSync(join(tmpdir(), "summary-eval-e2e-"));
   const llamaPort = await getFreeLoopbackPort();
   const unievalPort = await getFreeLoopbackPort();
+  const servingPort = await getFreeLoopbackPort();
+  const committed = await readServingPreset({ configRoot: join(REPO_ROOT, "config") });
 
   mkdirSync(join(root, "config", "summary-evals", "unieval-evaluator"), { recursive: true });
   mkdirSync(join(root, "config", "models"), { recursive: true });
@@ -32,10 +41,11 @@ async function createIsolatedWorkspace() {
 
   for (const file of [
     "hono-server.json",
+    "llama-serving.json",
     "host-fingerprints.json",
     "host-probes.json",
     "ledgers.json",
-    "models/ornith-1.5-9b-q4km.json",
+    committed.models_file,
     "prompts/generate-evaluation-summary.txt",
     "prompts/evaluate-fluency.txt",
     "prompts/evaluate-coherence.txt",
@@ -53,6 +63,10 @@ async function createIsolatedWorkspace() {
   };
   appCfg.model_server.base_url = `http://127.0.0.1:${llamaPort}`;
   writeFileSync(join(root, "config", "idhazh.json"), JSON.stringify(appCfg, null, 2), "utf8");
+  const listenerPath = join(root, "config", "hono-server.json");
+  const listenerMap = JSON.parse(readFileSync(listenerPath, "utf8"));
+  listenerMap.listeners["llama-serving"].port = servingPort;
+  writeFileSync(listenerPath, JSON.stringify(listenerMap), "utf8");
 
   writeFileSync(
     join(root, "config", "summary-evals", "api.json"),
@@ -92,7 +106,7 @@ async function createIsolatedWorkspace() {
         reference_summary_text: "Independent reference summary.",
         evaluate_relevance: true,
         consistency_source_mode: "full_source_prompt",
-        models_file: "models/ornith-1.5-9b-q4km.json",
+        models_file: "",
       },
     }),
     "utf8",
@@ -112,20 +126,64 @@ async function createIsolatedWorkspace() {
     GITHUB_STEP_SUMMARY: stepSummaryPath,
   };
 
-  return { root, llamaPort, unievalPort, supported, env, githubOutputPath, stepSummaryPath };
+  const selected = await readServingPreset({ configRoot: join(root, "config") });
+  const runtime = join(root, "recorded-runtime");
+  const scratch = join(root, "backend", "var", "summary-eval-tests", "scratch");
+  const asset = "llama-b1-bin-ubuntu-x64.tar.gz";
+  const archive = join(scratch, asset);
+  const weightDir = join(root, "backend", "models");
+  mkdirSync(runtime);
+  mkdirSync(scratch, { recursive: true });
+  mkdirSync(weightDir, { recursive: true });
+  const files = selected.files.map((assetSource, index) => {
+    const weights = Buffer.from(`Recorded native child asset ${index}.`);
+    const target = join(weightDir, ...assetSource.file.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, weights);
+    return {
+      ...assetSource, revision: "a".repeat(40),
+      byte_count: weights.length, content_id: { kind: "sha256", digest: hash(weights) },
+    };
+  });
+  writeFileSync(join(runtime, "reply.txt"), supported.summary_text, "utf8");
+  writeFileSync(join(runtime, "llama-server"), `#!/bin/bash
+set -euo pipefail
+if [[ "\${1:-}" == --help ]]; then
+  printf '%s\\n' '-m, --model' '--alias' '--host' '--port' '--no-context-shift'
+  exit 0
+fi
+while (($#)); do
+  case "$1" in
+    --port) port="$2"; shift ;;
+    --model) weights="$2"; shift ;;
+    --alias) alias="$2"; shift ;;
+  esac
+  shift
+done
+exec ${shellWord(process.execPath)} run --no-install ${shellWord(LLAMA_CHILD)} "$port" "$weights" "$alias" "\${0%/*}/reply.txt"
+`, { mode: 0o700 });
+  const packed = Bun.spawnSync(["tar", "-czf", archive, "-C", root, "recorded-runtime"]);
+  if (packed.exitCode !== 0) throw new Error("Could not pack the recorded native child");
+  const release = { build: "b1", asset, sha256: hash(readFileSync(archive)) };
+  const observeLlama: NonNullable<PrepareAssetHooks["observeLlama"]> = async preset => ({
+    release,
+    observation: ModelObservationSchema.parse({
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: preset.models_file,
+      preset_sha256: preset.preset_sha256, model_id: preset.entry.id, files,
+    }),
+  });
+  return { root, unievalPort, supported, env, githubOutputPath, stepSummaryPath, observeLlama };
 }
 
 describe("end-to-end summary-eval workflow phases and reporting", () => {
-  test("completes prepare, generate, evaluate, and report with escaped Markdown and verified receipts", async () => {
+  onLinux("completes prepare, generate, evaluate, and report with escaped Markdown and verified receipts", async () => {
     const ws = await createIsolatedWorkspace();
     try {
       const prepared = await prepareEvaluationAssets({
         root: ws.root,
         artifactOutputPath: ws.githubOutputPath,
         env: ws.env,
-        hooks: {
-          prepareLlama: async () => {},
-        },
+        hooks: { observeLlama: ws.observeLlama },
       });
       expect(prepared.status).toBe("complete");
       expect(readFileSync(ws.githubOutputPath, "utf8")).toContain("output_directory=backend/var/summary-eval-tests");
@@ -135,20 +193,6 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
         phase: "generation",
         env: ws.env,
         overrides: {
-          llamaCommand: {
-            executable: process.execPath,
-            args: [
-              "run",
-              "--no-install",
-              LLAMA_CHILD,
-              String(ws.llamaPort),
-              `backend/models/${prepared.selected.filename}`,
-              prepared.selected.model_id,
-              ws.supported.summary_text,
-            ],
-            skipPortOwnerKernelCheck: true,
-            skipWeightDigestCheck: true,
-          },
           machineCommand: {
             executable: process.execPath,
             args: ["run", "--no-install", MACHINE_CHILD],
@@ -212,35 +256,19 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
     }
   }, 30_000);
 
-  test("preserves sibling faithfulness score as partial when UniEval fails", async () => {
+  onLinux("preserves sibling faithfulness score as partial when UniEval fails", async () => {
     const ws = await createIsolatedWorkspace();
     try {
-      const prepared = await prepareEvaluationAssets({
+      await prepareEvaluationAssets({
         root: ws.root,
         env: ws.env,
-        hooks: {
-          prepareLlama: async () => {},
-        },
+        hooks: { observeLlama: ws.observeLlama },
       });
       await collectWorkflowPhase({
         root: ws.root,
         phase: "generation",
         env: ws.env,
         overrides: {
-          llamaCommand: {
-            executable: process.execPath,
-            args: [
-              "run",
-              "--no-install",
-              LLAMA_CHILD,
-              String(ws.llamaPort),
-              `backend/models/${prepared.selected.filename}`,
-              prepared.selected.model_id,
-              ws.supported.summary_text,
-            ],
-            skipPortOwnerKernelCheck: true,
-            skipWeightDigestCheck: true,
-          },
           machineCommand: {
             executable: process.execPath,
             args: ["run", "--no-install", MACHINE_CHILD],

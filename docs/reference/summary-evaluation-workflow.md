@@ -1,6 +1,6 @@
 # Summary evaluation workflow
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-23
 
 Which inputs, saved results and process outcomes belong to the manual
 `summary-eval-tests.yml` workflow. Its task programs live in the TypeScript
@@ -37,12 +37,15 @@ never generation or HHEM. Optional `models_file` is a JSON path relative to
 `config/`, defaulting to `config/idhazh.json.models_file`.
 
 One dispatch selects one summarizer. `config/summary-evals/workflow.json`
-(`version: "2026-11-07"`) owns `generation_prompt_file`
-(`prompts/generate-evaluation-summary.txt` relative to `config/`), byte limits,
-startup/shutdown waits and run-local output directories. Same-run disposable
-contracts in `tools/summary-eval/src/contracts/summary-eval-artifacts.schema.ts`
-use strict Zod v4 (`version: "2026-12-17"`, `readCompatibility: "current_only"`).
-Neither scorer reads `workflow.json`.
+owns `generation_prompt_file`
+(`prompts/generate-evaluation-summary.txt` relative to `config/`), caller byte
+limits and run-local output directories. Preparation observes the selected
+model's current source files and runtime release. Generation verifies that
+observation without looking it up again, and calls the
+[leased serving API](api-routing.md#current-llama-serving-family). The
+preparation reader still accepts earlier evidence for reporting, but generation
+requires the observed preparation. Generation and evaluation receipts keep
+their original formats. Neither scorer reads `workflow.json`.
 
 Source text enters only the fenced user-data turn after source-text turn-marker
 and sanitizer checks; it never selects a shell argument, filename, model
@@ -58,8 +61,8 @@ Table A - Task order
 
 | Id | Task | Work and ownership |
 | --- | --- | --- |
-| A1 | Prepare | Install locked tooling, validate workflow inputs and the model declaration, select the native generator release, and verify its GGUF weights. |
-| A2 | Generate | Start `llama-server` (`setpriv --pdeathsig` on Linux) and the Hono `machine` listener, verify model readiness and turn markers, run constrained generation (`@idhazh/summary-generator` / `/v1/chat/completions`), atomically write `generation.json`, close the machine profile, and confirm shutdown of both children. |
+| A1 | Prepare | Validate workflow inputs, observe the mutable model sources and selected release once, and fetch and verify the named assets. |
+| A2 | Generate | Reverify the staged bytes, start the owned llama.cpp child under the serving API, prove its template and constrained reply, and write `generation.json` from a validated API reply. Close the machine profile and confirm the model exited before evaluators can load. |
 | A3 | Evaluate | Validate generation and its confirmed shutdown. Prepare each scorer's assets, start its owned process, score the saved pair independently, and confirm shutdown. A failure at any of these boundaries does not stop the sibling scorer. |
 | A4 | Report | Read saved JSON artifacts under `backend/var/summary-eval-tests/`, write `results.json` and escaped `report.md`, and append `report.md` to `GITHUB_STEP_SUMMARY`. |
 | A5 | Retain | Upload `results.json` and `report.md` on success or failure; upload `logs/` and `native-logs/` after errors or cancellation. |
@@ -78,7 +81,7 @@ Table B - Named output under `backend/var/summary-eval-tests/`
 
 | Id | File | Meaning |
 | --- | --- | --- |
-| B1 | `run.json` | `PreparedRun`: run/attempt, UTC start, source revision, model declaration, source and nullable reference digests, relevance selection, status and safe errors. |
+| B1 | `run.json` | `PreparedRun`: run/attempt, UTC start, source revision, observed model and runtime release, source and nullable reference digests, relevance selection, status and safe errors. |
 | B2 | `generation.json` | `GenerationReceipt`: observed loaded model, exact summary text and digest, bound identities, status and safe errors. |
 | B3 | `generation-phase.json` | `PhaseEvidence`: host and server outcomes, shutdown and errors, bound to `generation.json` by `generation_sha256`. |
 | B4 | `evaluation.json` | `PhaseEvidence`: validated native scorer results, owned-process health and shutdown, host CPU/RAM and safe errors. |

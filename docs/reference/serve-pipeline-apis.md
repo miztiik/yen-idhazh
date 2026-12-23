@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-21` adds the job-local gardener. Maps dated `2026-12-19` (which renamed the Top stories listener and added the digest publisher), `2026-12-17`, `2026-12-16`, `2026-12-08`, `2026-12-07` and `2026-12-06` retain their original groups; unchanged groups remain readable, but a group added by a later map cannot start from an older one, and an older map that names it is refused. `assembly` is not a runtime alias. |
+| A1 | `version` | `2026-12-23` adds job-local llama serving. The Gardener map from `2026-12-21` and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -39,6 +39,7 @@ Table A - Listener settings
 | A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. Its [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) waits the readiness wait for a ready process, the shutdown wait for it to drain, and gives its command the forced-exit wait to leave after a stop signal. |
 | A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
 | A18 | `listeners.gardener.port` | `8800`; the Gardener's own job-local listener. It has no supervision override, so the shared waits apply. |
+| A19 | `listeners.llama-serving` | Port `8801`, separate from the native model socket. Retains the shared model startup probe's ten-minute allowance and Summary Eval's fifteen-second graceful stop before forced exit. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate

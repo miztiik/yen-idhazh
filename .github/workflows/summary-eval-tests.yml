@@ -24,7 +24,6 @@ on:
         description: Model JSON path relative to config/; blank uses the committed pointer
         required: false
         type: string
-        default: models/ornith-1.5-9b-q4km.json
 
 permissions:
   contents: read
@@ -56,6 +55,7 @@ jobs:
           bun install --frozen-lockfile --cwd services/host-fingerprints
           bun install --frozen-lockfile --cwd services/task-performance
           bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --cwd tools/select-runtime-release
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun install --frozen-lockfile --cwd tools/summary-eval

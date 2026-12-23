@@ -1,0 +1,24 @@
+{
+  "version": "2026-12-22",
+  "max_request_bytes": 1048576,
+  "max_response_bytes": 1048576,
+  "max_native_metadata_bytes": 2097152,
+  "body_read_timeout_ms": 5000,
+  "entry_proof_output_tokens": 32,
+  "assets": {
+    "model_hub_origin": "https://huggingface.co",
+    "runtime_release_base_url": "https://github.com/ggml-org/llama.cpp/releases/download",
+    "metadata_timeout_ms": 30000,
+    "metadata_max_header_bytes": 65536,
+    "download_connect_seconds": 60,
+    "download_timeout_seconds": 1800,
+    "download_retries": 2,
+    "download_min_bytes_per_second": 1000000,
+    "download_max_redirects": 5,
+    "archive_max_bytes": 268435456,
+    "archive_max_unpacked_bytes": 1073741824,
+    "archive_max_members": 256,
+    "archive_max_listing_bytes": 65536,
+    "tool_timeout_ms": 120000
+  }
+}

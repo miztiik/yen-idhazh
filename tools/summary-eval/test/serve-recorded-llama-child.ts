@@ -1,8 +1,10 @@
 /** Serve recorded llama-server /health, /props, /apply-template, and /v1/chat/completions over loopback. */
+export {};
+
 const port = Number(Bun.argv[2]!);
 const modelPath = Bun.argv[3]!;
 const modelAlias = Bun.argv[4]!;
-const summaryReply = Bun.argv[5] ?? "The library opened a reading room with twelve desks.";
+const summaryReply = await Bun.file(Bun.argv[5]!).text();
 const finishReason = Bun.argv[6] ?? "stop";
 
 function renderChatMl(
@@ -25,7 +27,13 @@ const server = Bun.serve({
       return Response.json({ status: "ok" });
     }
     if (req.method === "GET" && url.pathname === "/props") {
-      return Response.json({ model_path: modelPath, model_alias: modelAlias });
+      return Response.json({
+        model_path: modelPath, model_alias: modelAlias, build_info: "b1-recorded",
+        default_generation_settings: { n_ctx: 8192 }, total_slots: 1,
+      });
+    }
+    if (req.method === "GET" && url.pathname === "/v1/models") {
+      return Response.json({ data: [{ id: modelAlias }] });
     }
     if (req.method === "POST" && url.pathname === "/apply-template") {
       const body = await req.json() as {
@@ -36,6 +44,12 @@ const server = Bun.serve({
       return Response.json({ prompt: renderChatMl(body.messages, thinking) });
     }
     if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
+      const body = await req.json() as { response_format?: { json_schema?: { name?: string } } };
+      const content = body.response_format?.json_schema?.name === "proof"
+        ? '{"title":"ready"}'
+        : JSON.stringify({
+          title: "Town Library Reading Room", summary: summaryReply,
+        });
       return Response.json({
         model: modelAlias,
         choices: [
@@ -43,10 +57,7 @@ const server = Bun.serve({
             index: 0,
             finish_reason: finishReason,
             message: {
-              content: `<think>Verified facts.</think>${JSON.stringify({
-                title: "Town Library Reading Room",
-                summary: summaryReply,
-              })}`,
+              content,
               reasoning_content: null,
             },
           },

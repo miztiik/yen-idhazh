@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { nativeModelReady, readNativeModel, requireNativeModelIdentity } from "./read-native-model";
-import type { NativeModelOrigin } from "./read-native-model";
+import type { NativeModelOrigin, NativeProbePath } from "./read-native-model";
 
 // Preserve the previous native owner's independent kernel, probe and shutdown bounds.
 const KERNEL_BYTES = 1 << 20;
@@ -15,6 +15,17 @@ const POLL_MS = 200;
 const TERM_MS = 10_000;
 const KILL_MS = 5_000;
 const METRICS_MS = 30_000;
+
+export type NativeModelEvent = "started" | "ready" | "stopped" | "failed";
+export type NativeModelFault = "STARTUP_FAILED" | "CHILD_EXITED" | "CLEANUP_FAILED";
+export type NativeModelLifetime = {
+  signal: AbortSignal;
+  startedAt: string;
+  assertOwned: () => void;
+  read: (path: NativeProbePath, timeoutMs: number, maxBytes?: number) => Promise<string | null>;
+  scrape: () => Promise<string | null>;
+  pin: { pid: number; start_ticks: string };
+};
 
 function listeners(pid: number | "self", port: number) {
   return (["tcp", "tcp6"] as const).flatMap(table => {
@@ -68,7 +79,7 @@ function ownsListener(pid: number, ticks: string, origin: NativeModelOrigin) {
   }
 }
 
-function emit(action: "started" | "ready" | "stopped" | "failed", code: "STARTUP_FAILED" | "CHILD_EXITED" | "CLEANUP_FAILED" | null = null) {
+function emit(action: NativeModelEvent, code: NativeModelFault | null = null) {
   try {
     process.stderr.write(`${JSON.stringify({
       specversion: "1.0", id: randomUUID(), source: "/llama-server", type: `llama-server.llama.${action}`,
@@ -123,12 +134,12 @@ async function waitForExit(child: Child, ms: number) {
   }
 }
 
-async function reapChild(child: Child) {
+async function reapChild(child: Child, shutdownMs: number, forceMs: number) {
   if (hasExited(child)) { await child.exited; return false; }
   child.kill("SIGTERM");
-  if (await waitForExit(child, TERM_MS)) return false;
+  if (await waitForExit(child, shutdownMs)) return false;
   child.kill("SIGKILL");
-  if (!(await waitForExit(child, KILL_MS))) throw new Error("Owned native child could not be reaped");
+  if (!(await waitForExit(child, forceMs))) throw new Error("Owned native child could not be reaped");
   return true;
 }
 
@@ -136,12 +147,17 @@ export async function withOwnedNativeModel(input: {
   task: string;
   command: [string, ...string[]]; origin: NativeModelOrigin; weights: string; alias: string;
   preambleMs: number; signal: AbortSignal;
-  work: (model: {
-    signal: AbortSignal; startedAt: string; assertOwned: () => void; scrape: () => Promise<string | null>;
-    pin: { pid: number; start_ticks: string };
-  }) => Promise<number>;
+  prepareMemory?: boolean | undefined;
+  probeMs?: number | undefined;
+  pollMs?: number | undefined;
+  metricsMs?: number | undefined;
+  shutdownMs?: number | undefined;
+  forceMs?: number | undefined;
+  observe?: ((event: NativeModelEvent, fault?: NativeModelFault) => void) | undefined;
+  work: (model: NativeModelLifetime) => Promise<number>;
 }) {
   const { task, command, origin, weights, alias, signal } = input;
+  const observe = input.observe ?? emit;
   let child: Child | undefined;
   let ready = false;
   let closing = false;
@@ -154,7 +170,7 @@ export async function withOwnedNativeModel(input: {
     workSignal.throwIfAborted();
     const argv = parentBoundCommand(task, command);
     if (listeners("self", origin.port).length !== 0) throw new Error(`${task} model port already has a listener`);
-    await raiseMemlock(task, workSignal);
+    if (input.prepareMemory !== false) await raiseMemlock(task, workSignal);
     const startedAt = new Date().toISOString();
     const deadline = performance.now() + input.preambleMs;
     // Only the verified libraries reach the child. In particular no LLAMA_ARG_*, loader or Bash overrides are inherited.
@@ -165,7 +181,7 @@ export async function withOwnedNativeModel(input: {
     void owned.exited.then(() => {
       if (!closing) exit.abort(new Error("Owned native model exited before shutdown"));
     });
-    emit("started");
+    observe("started");
     const ticks = readProcessIdentity(owned.pid, KERNEL_BYTES, {}).value?.start_ticks;
     if (ticks === undefined) throw new Error("Native model process start ticks could not be verified");
     const owns = () => !hasExited(owned) && ownsListener(owned.pid, ticks, origin);
@@ -173,44 +189,46 @@ export async function withOwnedNativeModel(input: {
       workSignal.throwIfAborted();
       if (!owns()) throw new Error("The verified native model no longer owns the loopback listener");
     };
-    async function read(path: "/health" | "/props" | "/metrics", timeout: number) {
+    async function read(path: NativeProbePath, timeout: number, maxBytes?: number) {
       assertOwned();
-      const body = await readNativeModel(origin, path, timeout, workSignal);
+      const body = await readNativeModel(origin, path, timeout, workSignal, maxBytes);
       assertOwned();
       return body;
     }
     const remaining = () => Math.max(0, Math.floor(deadline - performance.now()));
+    const probeMs = input.probeMs ?? PROBE_MS;
     while (remaining() > 0) {
       workSignal.throwIfAborted();
-      if (owns() && nativeModelReady(await read("/health", Math.min(remaining(), PROBE_MS))) && remaining() > 0) {
-        const props = await read("/props", Math.min(remaining(), PROBE_MS));
+      if (owns() && nativeModelReady(await read("/health", Math.min(remaining(), probeMs))) && remaining() > 0) {
+        const props = await read("/props", Math.min(remaining(), probeMs));
         if (props !== null) {
           requireNativeModelIdentity(props, weights, alias);
           ready = remaining() > 0;
           break;
         }
       }
-      await sleep(Math.min(POLL_MS, remaining()), undefined, { signal: workSignal });
+      await sleep(Math.min(input.pollMs ?? POLL_MS, remaining()), undefined, { signal: workSignal });
     }
     if (!ready) throw new Error(`Native model did not prove readiness within the ${task} preamble`);
-    emit("ready");
+    observe("ready");
     result = await input.work({
-      signal: workSignal, startedAt, assertOwned, scrape: () => read("/metrics", METRICS_MS),
+      signal: workSignal, startedAt, assertOwned, read,
+      scrape: () => read("/metrics", input.metricsMs ?? METRICS_MS),
       pin: { pid: owned.pid, start_ticks: ticks },
     });
     if (result === 0) workSignal.throwIfAborted();
     return result;
   } catch (error) {
     failed = true;
-    if (!ready) emit("failed", "STARTUP_FAILED");
+    if (!ready) observe("failed", "STARTUP_FAILED");
     throw error;
   } finally {
     if (child !== undefined) {
       closing = true;
       const early = hasExited(child);
-      let code: "CHILD_EXITED" | "CLEANUP_FAILED" = "CLEANUP_FAILED";
+      let code: NativeModelFault = "CLEANUP_FAILED";
       try {
-        const forced = await reapChild(child);
+        const forced = await reapChild(child, input.shutdownMs ?? TERM_MS, input.forceMs ?? KILL_MS);
         if (ready && early) {
           code = "CHILD_EXITED";
           throw new Error("Owned native model exited before shutdown");
@@ -218,9 +236,9 @@ export async function withOwnedNativeModel(input: {
         if (forced || (ready && child.exitCode !== 0 && child.signalCode !== "SIGTERM")) {
           throw new Error("Owned native model did not stop cleanly");
         }
-        if (ready) emit("stopped");
+        if (ready) observe("stopped");
       } catch (error) {
-        emit("failed", code);
+        observe("failed", code);
         if (!failed && (result === undefined || result === 0)) throw error;
       }
     }

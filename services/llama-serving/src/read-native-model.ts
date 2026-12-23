@@ -7,7 +7,7 @@ import { SERVING_SERIES } from "@idhazh/common-contracts";
 const Health = z.object({ status: z.literal("ok") });
 const Identity = z.object({ model_path: z.string(), model_alias: z.string() });
 const PROBE_BYTES = 1 << 20;
-type NativeEndpoint = "/health" | "/props" | "/metrics";
+export type NativeProbePath = "/health" | "/props" | "/metrics" | "/v1/models";
 
 export type NativeModelOrigin = { url: string; host: "127.0.0.1" | "::1"; port: number };
 
@@ -19,7 +19,7 @@ export function parseNativeModelOrigin(baseUrl: string): NativeModelOrigin | und
 }
 
 export async function readNativeModel(
-  origin: NativeModelOrigin, path: NativeEndpoint, timeoutMs: number, signal: AbortSignal,
+  origin: NativeModelOrigin, path: NativeProbePath, timeoutMs: number, signal: AbortSignal, maxBytes = PROBE_BYTES,
 ): Promise<string | null> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   try {
@@ -35,7 +35,7 @@ export async function readNativeModel(
     let size = 0;
     for await (const chunk of reply) {
       size += chunk.length;
-      if (size > PROBE_BYTES) {
+      if (size > maxBytes) {
         reply.destroy();
         return null;
       }

@@ -16,6 +16,7 @@
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
     "@idhazh/host-probes": "file:../../services/host-probes",
+    "@idhazh/llama-serving": "file:../../services/llama-serving",
     "@idhazh/select-runtime-release": "file:../select-runtime-release",
     "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
     "zod": "^4.1.12"

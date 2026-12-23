@@ -205,12 +205,11 @@ const PreparedRunFields = z.strictObject({
     ctx.addIssue({ code: "custom", message: "Preparation errors must identify their own phase" });
   }
 });
-export const LegacyPreparedRunSchema = PreparedRunFields.safeExtend({
+const LegacyPreparedRunSchema = PreparedRunFields.safeExtend({
   version: z.literal(SUMMARY_EVAL_VERSION),
   selected: ModelSelectionSchema,
 });
-export type LegacyPreparedRun = z.infer<typeof LegacyPreparedRunSchema>;
-const ObservedPreparedRunSchema = PreparedRunFields.safeExtend({
+export const ObservedPreparedRunSchema = PreparedRunFields.safeExtend({
   version: z.literal(OBSERVED_PREPARATION_VERSION),
   selected: ModelSelectionSchema.nullable(),
   model_observation: ModelObservationSchema.nullable(),
@@ -231,6 +230,13 @@ const ObservedPreparedRunSchema = PreparedRunFields.safeExtend({
     }
   }
 });
+export const CompleteObservedPreparationSchema = ObservedPreparedRunSchema.safeExtend({
+  status: z.literal("complete"),
+  selected: ModelSelectionSchema,
+  model_observation: ModelObservationSchema,
+  llama_cpp_release: LlamaRuntimeReleaseSchema,
+});
+export type CompleteObservedPreparation = z.infer<typeof CompleteObservedPreparationSchema>;
 export const PreparedRunSchema = z.discriminatedUnion(
   "version", [LegacyPreparedRunSchema, ObservedPreparedRunSchema],
 ).meta({
