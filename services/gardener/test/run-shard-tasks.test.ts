@@ -35,7 +35,7 @@ const days = { unit: "days", value: 3 } as const;
 const retention = (changes: Declaration): Declaration => buildDeclaration("retention", "active", { window: days, lookback: 26, max_deletes_per_run: null, ...changes });
 const OLD_DAYS = retention({ dry_run: false, owns: ["state/old-days"] });
 const REHEARSAL = retention({ dry_run: true, owns: ["state/rehearsal"] });
-const COMPACT_GARDENER = buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false });
+const COMPACT_GARDENER = buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false, monthly_window: { unit: "forever" } });
 const RUNNER = declare({ "compact-gardener": COMPACT_GARDENER, "old-days": OLD_DAYS, rehearsal: REHEARSAL });
 
 const finishedOf = (outcome: ShardOutcome, task: string) => outcome.run.finished.find(each => each.task === task);
@@ -507,6 +507,10 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
     ["a declaration that owns a folder the task's own ledgers do not", "traces", retention({ dry_run: true, owns: ["state/not-traces"] })],
     ["a compaction of trial roots, whose pass for each root is not built yet", "trial-compaction", buildDeclaration("compaction", "active", {
       owns: ["state/raw/pipeline-tests/a/gardener", "state/compact/pipeline-tests/a/gardener"], state_roots: ["state/pipeline-tests/a"],
+      monthly_window: { unit: "forever" },
+    })],
+    ["a compaction whose monthly window drops months, which no code does here", "compact-window", buildDeclaration("compaction", "active", {
+      owns: ["state/compact/gardener"], monthly_window: { unit: "months", value: 14 },
     })],
   ])("%s is one refusal naming the task, and no task ran and nothing was filed", async (_label, name, declaration) => {
     const root = await plantGarden(FILES);
