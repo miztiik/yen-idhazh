@@ -1,6 +1,6 @@
 # Console Payloads
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-23
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
@@ -223,6 +223,8 @@ nearest recorded predecessor. Settings compare each nonempty named input to
 its newest earlier day holding that name. Multiple runs retain all values that
 day; a revert is a change, but a later use of either value from a mixed day is
 not. Historic joined flags are normalized by `PipelineInputs` first.
+The [input record](../contracts/determinism.md#where-model-evidence-stops)
+defines which changes to a model observation count as companion changes.
 
 Checker movement reads `summary-quality-evals` through `day_metrics.read_score_rows`.
 Whole `scorer_version` strings detect checker movement. Removing `metrics-`,

@@ -314,11 +314,16 @@ class RunManifest(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "discard historical run determinism_violations and pipeline_fingerprints; "
-                "preserve run counts, clocks, outcomes and input manifests"
+                "preserve pinned historical model references and leave missing observations unknown"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-23",
+            change="Preserve Work's verified model files and their tagged companion identities.",
+            why="A preset selects sources, not the bytes a run served.",
+        ),
         ChangelogEntry(
             version="2026-11-15",
             change="Remove run determinism_violations.",
@@ -333,11 +338,6 @@ class RunManifest(Contract):
             version="2026-10-10",
             change="Added chart_evidence totals for published numeric figures.",
             why="Weighted rates need exact totals and must preserve historical unknown evidence.",
-        ),
-        ChangelogEntry(
-            version="2026-09-23",
-            change="The recorded sampling block is every key sent, not the three read by name.",
-            why="Ten keys could move the decode with the record unchanged.",
         ),
         ChangelogEntry(
             version="2026-09-20",

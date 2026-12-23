@@ -1,6 +1,7 @@
 /** How are exactly one sealed Plan and one indexed Work attempt admitted without discovery or substitution? */
+import { isDeepStrictEqual } from "node:util";
 import {
-  DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE,
+  DIGEST_MODEL_OBSERVATION_SELECTION_VERSION, DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE,
   DigestWorkEvidenceSchema, WORK_EVIDENCE_FILE, type DigestArtifactReference,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { readSealedDigestSelection } from "@idhazh/common-contracts/read-sealed-digest-selection";
@@ -23,7 +24,7 @@ export type DigestHandoffBinding = {
 };
 
 export class DigestPlanMismatch extends Error {
-  constructor() { super("Work evidence names a different Plan or selection"); }
+  constructor(message = "Work evidence names a different Plan or selection") { super(message); }
 }
 
 function json(bytes: Uint8Array) {
@@ -126,6 +127,16 @@ export function createDigestHandoffReader(input: DigestHandoffBinding & {
       faithfulnessRequested: plan.seal.controls.faithfulness,
       selection: plan.selection, dispatchCount, accountingDate: index.date, completedShards,
     });
+    if (plan.seal.version === DIGEST_MODEL_OBSERVATION_SELECTION_VERSION) {
+      const expected = plan.seal.controls.model_observation;
+      const inputs = admission.workers.inputs;
+      const observed = inputs?.model_observation;
+      if (observed === undefined
+        ? expected.files.length > 1 || (inputs !== null && inputs.model_sha256 !== expected.files[0].content_id.digest)
+        : !isDeepStrictEqual(observed, expected)) {
+        throw new DigestPlanMismatch("Verified Work model observation is missing or differs from the sealed Plan");
+      }
+    }
     const { traceId: planTrace, spanId: planSpan } = plan.seal.trace;
     const { traceId: workTrace, spanId: workSpan } = index.trace;
     const workEvidence: WorkEvidenceSource = {

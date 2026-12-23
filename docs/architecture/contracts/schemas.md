@@ -60,8 +60,8 @@ absence of either. The receipts reference is bound to the same Work attempt
 and terminal job as the items archive; an unbound or ambiguous receipts archive
 is recorded as absent, because receipts are evidence and never gate an edition.
 Authentication comes from Actions metadata and
-exact archive and member bytes, not trace IDs. The original selection and
-worker member formats do not change.
+exact archive and member bytes, not trace IDs. These seals do not replace the
+original selection or worker members.
 
 Each Work shard also seals a private, current-only `work-receipts-manifest.json`,
 stamped `2026-12-21` in `work-receipts-manifest.schema.ts`: the UTC day, the
@@ -650,9 +650,19 @@ Digest Plan, Council admission and standalone Summary Eval write their
 observed handoff versions. The readers still verify prior versions for
 completed work and recovery; a new model launch requires a current
 observation. A Council model-free selection remains different from a model
-selected but not observed. Neither admits a model launch. Existing Work
-receipts, run manifests, item and performance rows, and prepared-judge
-startup payloads retain their contracts.
+selected but not observed. Neither admits a model launch. Work receipts,
+item and performance rows, and prepared-judge startup payloads are unchanged.
+
+The Digest `PipelineInputs` schema and `RunManifest` envelope move to
+`2026-12-23`. The additive `inputs.json` field `model_observation` carries the
+serving owner's existing `2026-12-22` observation unchanged into the run
+record. Absence is historical unknown, not an empty companion list. `model_sha256` still means
+the primary weights alone. Published companion references carry the observed
+size, revision and tagged content identity, with the flag from the selected
+preset. A Git blob identity is not a SHA-256. Legacy pinned references retain
+their original fields, and historical inputs are not backfilled. The
+[native console parity test](../../../backend/digest-publication/test/console-band-python-parity.test.ts)
+holds the retained Python reader and comparison in step.
 
 The `server` block uses native flag spellings; launch controls belong to the
 serving owner, not to the preset. The `sampling` block uses request

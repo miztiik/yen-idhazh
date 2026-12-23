@@ -30,6 +30,7 @@ export async function readDigestServingModel(input: {
     summarizerReasoning, presetThinks: model.thinking_close !== null, modelsFile: preset.models_file,
   });
   return {
+    observation,
     modelsFile: preset.models_file,
     presetSha256: observation.preset_sha256,
     modelId: observation.model_id,

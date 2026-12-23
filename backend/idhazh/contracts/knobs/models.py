@@ -18,11 +18,13 @@ from idhazh.contracts.base import (
     Slug,
 )
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
-
-COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
-MODEL_REPOSITORY_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
-WEIGHTS_FILE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*\.gguf$"
-NATIVE_FLAG_PATTERN: Final = r"^--?[A-Za-z0-9][A-Za-z0-9-]*$"
+from idhazh.contracts.llama_model_evidence import (
+    COMPANION_PATH_PATTERN,
+    MODEL_REPOSITORY_PATTERN,
+    NATIVE_FLAG_PATTERN,
+    WEIGHTS_FILE_PATTERN,
+    ObservedModelCompanion,
+)
 
 #: The key llama-server itself reads to switch reasoning, so it cannot vary per
 #: model: the server parses `chat_template_kwargs.enable_thinking` as a boolean,
@@ -172,7 +174,7 @@ class ModelRef(Model):
             "because the builder reads only the block above."
         ),
     )
-    companion_files: tuple[CompanionFile, ...] = Field(
+    companion_files: tuple[CompanionFile | ObservedModelCompanion, ...] = Field(
         default=(),
         description=(
             "Every extra file these weights need beside the GGUF the entry names. The "

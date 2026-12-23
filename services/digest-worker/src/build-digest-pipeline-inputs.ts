@@ -328,6 +328,7 @@ export async function buildDigestPipelineInputs(input: {
   const environment = input.environment ?? process.env;
   const inputs = {
     model_sha256: runtime.modelSha256,
+    model_observation: runtime.observation,
     quantisation: runtime.quantisation,
     runtime_build: runtime.runtimeBuild,
     chat_template_sha256: sha256(chatTemplate),

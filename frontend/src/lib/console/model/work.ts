@@ -296,6 +296,7 @@ type IdentityKind = 'stamp' | 'manifest';
 interface DayIdentity {
 	kind: IdentityKind;
 	values: Set<string>;
+	companions: Set<string>;
 }
 
 /** What each date ran, and which record says so.
@@ -314,13 +315,16 @@ function identitiesByDate(
 	runs: readonly RecordedRunDay[]
 ): Map<string, DayIdentity> {
 	const found = new Map<string, DayIdentity>();
-	const add = (date: string, kind: IdentityKind, identity: string) => {
-		const held = found.get(date);
+	const add = (date: string, kind: IdentityKind, identity: string, companionIdentity?: string) => {
+		let held = found.get(date);
 		if (held === undefined || (held.kind === 'stamp' && kind === 'manifest')) {
-			found.set(date, { kind, values: new Set([identity]) });
-			return;
+			held = { kind, values: new Set(), companions: new Set() };
+			found.set(date, held);
 		}
-		if (held.kind === kind) held.values.add(identity);
+		if (held.kind === kind) {
+			held.values.add(identity);
+			if (companionIdentity !== undefined) held.companions.add(companionIdentity);
+		}
 	};
 	for (const row of scores) {
 		const date = row.date ?? '';
@@ -335,7 +339,10 @@ function identitiesByDate(
 			// draws the line and the sentence that explains it cannot disagree about
 			// whether a day moved. It is also what makes a record written under the
 			// joined settings spelling comparable to one written after.
-			add(day.date, 'manifest', JSON.stringify([...comparableInputs(record.inputs)].sort()));
+			const settings = comparableInputs(record.inputs);
+			const companions = settings.get('model_observation');
+			settings.delete('model_observation');
+			add(day.date, 'manifest', JSON.stringify([...settings].sort()), companions);
 		}
 	}
 	return found;
@@ -346,7 +353,9 @@ function identitiesByDate(
  * What is compared is each run's recorded input manifest: the weights and their
  * digest, the llama.cpp build, the chat template, the prompt, the output schema,
  * the truncation cap, the decode and runtime settings, and the extractor and
- * sanitizer versions (`backend/idhazh/contracts/fingerprint.py`).
+ * sanitizer versions (`backend/idhazh/contracts/fingerprint.py`). Companion
+ * identities compare against the most recent known list: an unrecorded day
+ * cannot replace a recorded list, but a recorded empty list can.
  *
  * `model_id` cannot stand in for it. Measured 2026-08-27 over 2,232 rows the
  * inputs moved four times while every row named one model, so a slug attributes
@@ -377,13 +386,17 @@ export function pipelineChanges(
 	const identities = identitiesByDate(scores, runs);
 	const dates = [...identities.keys()].sort();
 	const changes: string[] = [];
-	for (let index = 1; index < dates.length; index += 1) {
-		const before = identities.get(dates[index - 1]) as DayIdentity;
-		const now = identities.get(dates[index]) as DayIdentity;
-		if (before.kind !== now.kind) continue;
-		if ([...now.values].some((identity) => !before.values.has(identity))) {
-			changes.push(dates[index]);
-		}
+	let before: DayIdentity | undefined;
+	let earlierCompanions: Set<string> | undefined;
+	for (const date of dates) {
+		const now = identities.get(date) as DayIdentity;
+		const settingsMoved = before?.kind === now.kind &&
+			[...now.values].some((identity) => !before!.values.has(identity));
+		const companionsMoved = earlierCompanions !== undefined &&
+			[...now.companions].some((identity) => !earlierCompanions!.has(identity));
+		if (settingsMoved || companionsMoved) changes.push(date);
+		before = now;
+		if (now.companions.size > 0) earlierCompanions = now.companions;
 	}
 	return changes;
 }

@@ -1,6 +1,6 @@
 /** Record byte identity from one direct HEAD for each source at the Hub's mutable channel. */
 import { request } from "node:https";
-import type { OperationMetadata } from "@idhazh/common-contracts";
+import { CommitShaSchema, type OperationMetadata } from "@idhazh/common-contracts";
 import {
   LLAMA_SERVING_CONTRACT_VERSION, ModelObservationSchema, type ModelObservation,
 } from "@idhazh/common-contracts/schemas/llama-serving";
@@ -54,7 +54,9 @@ function observeFile(source: Source, reply: HeadReply, maxHeaderBytes: number) {
   const etag = headers.get(linked ? "x-linked-etag" : "etag");
   const digest = /^"([a-f0-9]+)"$/u.exec(etag ?? "")?.[1] ?? etag;
   const byte_count = bytes !== undefined && /^[1-9]\d*$/u.test(bytes) ? Number(bytes) : NaN;
-  return { ...source, revision, byte_count, content_id: { kind: linked ? "sha256" : "git-blob", digest } };
+  // A cached plain file can have linked headers while keeping its Git blob ID.
+  const kind = linked && !CommitShaSchema.safeParse(digest).success ? "sha256" : "git-blob";
+  return { ...source, revision, byte_count, content_id: { kind, digest } };
 }
 
 export async function resolveModelObservation(

@@ -15,7 +15,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 from idhazh import config
 from idhazh.contracts import canonical_json
 from idhazh.contracts.app_config import AppConfig
-from idhazh.contracts.knobs.models import ModelsConfig
+from idhazh.contracts.knobs.models import CompanionFile, ModelsConfig
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.model_budget import context_tokens, reply_tokens
 
@@ -131,7 +131,9 @@ def test_a_run_manifest_that_named_a_draft_head_still_reads() -> None:
     use = RunManifest.model_validate(current).runs[0].models[0].model_ref
     assert use.draft == recorded
     assert use.sha256 == "2" * 64 and use.byte_count == 1024
-    assert use.companion_files[0].sha256 == "3" * 64
+    companion = use.companion_files[0]
+    assert isinstance(companion, CompanionFile)
+    assert companion.sha256 == "3" * 64
 
 
 def test_a_run_manifest_written_before_the_settings_moved_still_reads() -> None:
