@@ -54,9 +54,21 @@ export const VisualPruneRowSchema = z.strictObject({
 }).meta({
   version: VISUAL_PRUNE_ROW_VERSION,
   changelog: [
-    { version: VISUAL_PRUNE_ROW_VERSION, change: "Byte totals cover the named candidate window." },
-    { version: "2026-10-03T15:00", change: "Candidates and oldest kept are limited to the named period window." },
-    { version: "2026-09-06T13:00", change: "Initial shape: the policy in force, the cutoff it computed, what it found." },
+    {
+      version: VISUAL_PRUNE_ROW_VERSION,
+      change: "Byte totals cover the named candidate window.",
+      why: "A whole-tree total reads more files as the archive grows.",
+    },
+    {
+      version: "2026-10-03T15:00",
+      change: "Candidates and oldest kept are limited to the named period window.",
+      why: "A scheduled cleanup reads a fixed period window and names it in the report.",
+    },
+    {
+      version: "2026-09-06T13:00",
+      change: "Initial shape: the policy in force, the cutoff it computed, what it found.",
+      why: "The cleanup counted what it deleted into a job log that GitHub keeps.",
+    },
   ],
 });
 export type VisualPruneRow = z.infer<typeof VisualPruneRowSchema>;

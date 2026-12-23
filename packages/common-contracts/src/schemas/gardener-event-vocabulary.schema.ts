@@ -8,9 +8,21 @@ export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
   changelog: [
-    { version: GARDENER_EVENT_VERSION, change: "Add the shard-over-download-budget event, and writer_failure to TaskFinished." },
-    { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
-    { version: "2026-12-21", change: "Declare the native Gardener task events." },
+    {
+      version: GARDENER_EVENT_VERSION,
+      change: "Add the shard-over-download-budget event, and writer_failure to TaskFinished.",
+      why: "An over-budget shard or a failed ledger write names its cause in the log.",
+    },
+    {
+      version: "2026-12-22",
+      change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named.",
+      why: "A refused period or a stale landing can be diagnosed from the log alone.",
+    },
+    {
+      version: "2026-12-21",
+      change: "Declare the native Gardener task events.",
+      why: "The job log shows what each task did as events a reader can parse.",
+    },
   ],
 } as const;
 

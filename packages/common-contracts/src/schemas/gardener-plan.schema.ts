@@ -73,6 +73,10 @@ export const GardenerPlanSchema = z.strictObject({
 }).meta({
   version: GARDENER_PLAN_VERSION,
   readCompatibility: "current_only; the plan job writes it and the matrix jobs of the same run read it",
-  changelog: [{ version: GARDENER_PLAN_VERSION, change: "Declare the native Gardener plan." }],
+  changelog: [{
+    version: GARDENER_PLAN_VERSION,
+    change: "Declare the native Gardener plan.",
+    why: "The plan job hands each run job its shard through one declared shape.",
+  }],
 });
 export type GardenerPlan = z.infer<typeof GardenerPlanSchema>;
