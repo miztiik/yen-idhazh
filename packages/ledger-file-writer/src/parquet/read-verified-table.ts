@@ -150,8 +150,10 @@ export function readVerifiedParquetRows(bytes: Uint8Array, expectedDigest: strin
   return verifyParquetRows(decodeParquetTable(bytes, failure), expectedDigest, failure);
 }
 
-export function decodeParquetTable(bytes: Uint8Array, failure: FileError): Table {
-  return tableFromIPC(parseContainer(() => readParquet(bytes), failure).intoIPCStream());
+/** The whole file, or only the named row group of it. */
+export function decodeParquetTable(bytes: Uint8Array, failure: FileError, rowGroup: number | null = null): Table {
+  const options = rowGroup === null ? null : { rowGroups: [rowGroup] };
+  return tableFromIPC(parseContainer(() => readParquet(bytes, options), failure).intoIPCStream());
 }
 
 export function verifyParquetRows(table: Table, expectedDigest: string, failure: FileError) {
