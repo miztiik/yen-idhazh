@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { CompactIndexSchema, PeriodRefusalReasonSchema } from "@idhazh/common-contracts";
-import { PERIOD_REFUSALS } from "@idhazh/ledger-file-writer";
+import { CompactIndexSchema, MaintenanceFailureCodeSchema, MaintenanceStageSchema, PeriodRefusalReasonSchema } from "@idhazh/common-contracts";
+import { MAINTENANCE_FAILURE_CODES, MAINTENANCE_STAGES, PERIOD_REFUSALS } from "@idhazh/ledger-file-writer";
 import { FileListing } from "../src/list-task-files";
 import { compactIndexPathsOf } from "../src/name-ledger-folders";
 import { BYTES_PER_MEGABYTE } from "../src/read-download-budget";
@@ -238,5 +238,9 @@ describe("a compaction's day step", () => {
 
   test("a PeriodRefused event takes exactly the refusal words the ledger writer answers with", () => {
     expect(PeriodRefusalReasonSchema.options).toEqual([...PERIOD_REFUSALS]);
+  });
+
+  test("a finished task takes exactly the stages and codes a writer failure names", () => {
+    expect([MaintenanceStageSchema.options, MaintenanceFailureCodeSchema.options]).toEqual([[...MAINTENANCE_STAGES], [...MAINTENANCE_FAILURE_CODES]]);
   });
 });

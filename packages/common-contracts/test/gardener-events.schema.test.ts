@@ -278,7 +278,7 @@ test("every event schema declares the native events stamp and is read only at th
     expect(metadata.version, name).toBe("2026-12-23");
     expect(metadata.readCompatibility.startsWith("current_only"), name).toBe(true);
     expect(metadata.changelog, name).toEqual([
-      { version: "2026-12-23", change: "Add the event a shard over its download budget says, naming its heaviest folders." },
+      { version: "2026-12-23", change: "Add the shard-over-download-budget event, and writer_failure to TaskFinished." },
       { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
       { version: "2026-12-21", change: "Declare the native Gardener task events." },
     ]);
