@@ -216,6 +216,11 @@ separate recorded keys; a group whose polarity cannot be resolved is refused.
 Repeated or overlapping consumed declarations are refused instead of guessed.
 No live help process, alias table or extra parser dependency is needed.
 
+The shared serving API checks launch-owned aliases against help from its
+verified binary. It reads option declarations, not wrapped descriptions.
+Repeated option declarations can only add aliases the preset may not set;
+they never choose an argument spelling or prevent unrelated settings loading.
+
 ## Every download fails loudly, and every weight is checked
 
 **One function fetches bytes: `_download` in `model_runtime.py`.** It is the

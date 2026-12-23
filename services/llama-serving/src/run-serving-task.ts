@@ -40,7 +40,7 @@ export type ServingTaskClient = {
 
 const Lifecycle = z.strictObject({
   phase: z.enum(["started", "ready", "stopped", "failed", "serving-unavailable"]),
-  code: z.enum(["STARTUP_FAILED", "CHILD_EXITED", "CLEANUP_FAILED", "TASK_FAILED", "CANCELLED", "COUNTERS_UNAVAILABLE"]).nullable(),
+  code: z.enum(["STARTUP_FAILED", "FLAG_CHECK_FAILED", "CHILD_EXITED", "CLEANUP_FAILED", "TASK_FAILED", "CANCELLED", "COUNTERS_UNAVAILABLE"]).nullable(),
   elapsed_ms: z.number().nonnegative(),
 });
 
@@ -158,6 +158,9 @@ export async function runServingTask<T>(input: {
   try {
     await verifyNativeLaunchFlags({
       binary, preset, timeoutMs: input.toolTimeoutMs, maxBytes: limits.max_native_metadata_bytes, signal: ownedSignal,
+    }).catch(error => {
+      emit("failed", signal.aborted ? "CANCELLED" : "FLAG_CHECK_FAILED");
+      throw error;
     });
     await run();
   } catch (error) {

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { verifyPresetFlagAliases } from "../src/build-native-model-command";
 import { withOwnedNativeModel } from "../src/own-native-model";
 import { readNativeModel, readNativeServingCounters, requireNativeModelIdentity } from "../src/read-native-model";
 
@@ -13,6 +14,15 @@ const host = "127.0.0.1";
 const alias = "selected-model";
 const weights = join(tmpdir(), "selected-model.gguf");
 const onLinux = test.skipIf(process.platform !== "linux");
+
+test("wrapped native help does not block launch, and additional owned aliases stay refused", async () => {
+  const help = await readFile(join(repo, "backend", "idhazh", "llm", "b12359-llama-server-help.txt"), "utf8");
+  const preset = { id: alias, server: { "--threads": 2 }, companion_files: [] };
+  expect(() => verifyPresetFlagAliases(preset, help)).not.toThrow();
+  const otherMode = `${help}\n --hf-repo, --fetch-weights SOURCE\n --fetch-weights, -fw SOURCE\n`;
+  expect(() => verifyPresetFlagAliases({ ...preset, server: { "-fw": "another-source" } }, otherMode))
+    .toThrow("Preset overrides a launch field");
+});
 
 test("only complete native token/time pairs and a positive context peak become serving readings", () => {
   expect(readNativeServingCounters(counters)).toEqual({
