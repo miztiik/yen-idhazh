@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Loan segment",
+    "y": "Share of total loans (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-7fj6bk00kpzbncdf",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Vehicle finance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Mortgage and LAP","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Commercial banking","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Secured loans overall","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Microfinance","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Personal loans and cards","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Gold loans","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1882-1893","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "34"},
+    {"derived": null,"element_id": "quantity-2360-2371","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "29"},
+    {"derived": null,"element_id": "quantity-1981-1992","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "23"},
+    {"derived": null,"element_id": "quantity-1789-1800","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "90"},
+    {"derived": null,"element_id": "quantity-2069-2079","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "5"},
+    {"derived": null,"element_id": "quantity-2131-2141","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-2191-2201","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "3"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AU SFB loan-book segments",
+  "type": "bar",
+  "version": "2026-11-25"
+}
