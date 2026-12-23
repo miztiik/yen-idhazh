@@ -77,6 +77,19 @@ test.describe('the boundary, after the inputs became a record', () => {
     test('a run that recorded nothing contributes no identity', () => {
         expect(pipelineChanges([], [runDay(first, { prompt_sha256: 'aaa' }), runDay(second, null)])).toEqual([]);
     });
+    test('an unrecorded companion list neither adds a boundary nor erases a known empty list', () => {
+        const unknown = { model_sha256: 'a'.repeat(64) };
+        const primary = { content_id: { kind: 'sha256', digest: unknown.model_sha256 } };
+        const single = { ...unknown, model_observation: { files: [primary] } };
+        const multi = { ...unknown, model_observation: {
+            files: [primary, { content_id: { kind: 'git-blob', digest: 'b'.repeat(40) } }]
+        } };
+        expect(pipelineChanges([], [
+            runDay(first, unknown), runDay(second, single), runDay(third, unknown),
+            runDay('2026-03-04', multi), runDay('2026-03-05', single),
+            runDay('2026-03-06', multi)
+        ])).toEqual(['2026-03-04', '2026-03-05', '2026-03-06']);
+    });
     test('a stamped day against a recorded day is never a boundary, whatever the dates are', () => {
         expect(pipelineChanges([{ date: first, pipeline_fingerprint: 'aaa' }], [runDay(second, { prompt_sha256: 'aaa' })])).toEqual([]);
     });
