@@ -92,6 +92,8 @@ export interface DateSeriesOptions {
 	zero?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
 	density: number;
+	/** Axis labels for columns that share a date, one per column in drawn order. */
+	names?: readonly string[];
 	/** How many ticks the value axis aims for. */
 	valueTicks: number;
 	/** Keep the scale above a guide even when no reading crosses it. */
@@ -122,8 +124,8 @@ export interface DateSeriesOptions {
 }
 
 /** Old callers keep their drawing; new chart options require a declared rule. */
-export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks' | 'zero'> & {
-	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never; zero?: never;
+export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks' | 'zero' | 'names'> & {
+	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never; zero?: never; names?: never;
 };
 
 export interface PlacedPoint {
@@ -373,8 +375,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 
 	const band = bandScale(slotKeys, box, 'x', opts.padding);
 	const columns = slotKeys.map((slotKey) => (band(slotKey) ?? 0) + band.bandwidth() / 2);
-	const rawTicks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels });
-	const ticks = !hasRunKeys
+	const rawTicks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels, names: opts.names });
+	const ticks = !hasRunKeys || opts.names !== undefined
 		? rawTicks
 		: (() => {
 				const deduped = [...rawTicks];

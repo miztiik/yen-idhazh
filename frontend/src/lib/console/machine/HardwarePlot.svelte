@@ -28,13 +28,15 @@
 
 	const noSettingsRule = { declined: 'This reading does not use a model settings baseline.' };
 	let {
-		name, label, chart, slots, series, selection, events, marks, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
+		name, label, chart, slots, series, selection, events, marks, names, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
 		stacked = false, overlaid = false, integerTicks = false, zero = true, log = false, empty = 'Nothing recorded for this comparison.'
 	}: {
 		name: string; label: string; chart: ChartConfig; slots: readonly HardwareSlot[];
 		series: readonly SeriesInput[]; selection: HardwareSelection;
 		events?: readonly (readonly ReadoutLine[])[];
 		marks?: Snippet<[SeriesGeometry]>;
+		/** What the axis and readout call each slot instead of its date. */
+		names?: readonly string[];
 		valueFormat?: (value: number) => string; domain?: [number, number]; floor?: number; extent?: readonly number[];
 		guides?: readonly { at: number; label: string }[];
 		rule?: ModelRule; stacked?: boolean; overlaid?: boolean; integerTicks?: boolean; zero?: boolean; log?: boolean; empty?: string;
@@ -51,11 +53,12 @@
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
 		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
 		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, zero, valueFormat,
-		logZeroLane: log, logExtent: log ? extent : undefined
+		logZeroLane: log, logExtent: log ? extent : undefined, names
 	}));
 	const readout = $derived(geometry === null ? null : {
 		...geometry.readout,
-		columns: slots.map((slot) => `${shortDate(slot.date)} UTC${slot.runId === null ? '' : ` / ${slot.runId}`}`),
+		columns: slots.map((slot, index) => names !== undefined ? `${names[index]} / ${shortDate(slot.date)} UTC`
+			: `${shortDate(slot.date)} UTC${slot.runId === null ? '' : ` / ${slot.runId}`}`),
 		...(events === undefined ? {} : { events: geometry.readout.events.map((base, index) => [...base, ...(events[index] ?? [])]) })
 	});
 </script>

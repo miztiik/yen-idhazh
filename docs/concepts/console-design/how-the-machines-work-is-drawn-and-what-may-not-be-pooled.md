@@ -1,6 +1,6 @@
 # How the machine's work is drawn, and what may not be pooled
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 A run can get different processors on its different shards. Show jobs, tasks
 and serving measurements at the grain that recorded them. A run can have a
@@ -8,16 +8,15 @@ token total, but it does not have one processor. The
 [Hardware publication contract](../../architecture/publishing/console-machine.md)
 owns the calculations and source ledgers.
 
-## Runners use one capacity colour and keep the original receipts
+## Runners use one capacity colour per cache size
 
 - Use one rounded stack per UTC day and the same L3 colours in the run stacks
   beneath it. Order each stack by the recorded counts, largest at the bottom.
   Paint groups by exact bytes, even though their labels use MiB. Missing L3
   stays neutral; measured zero is not missing.
-- Keep the date selector in the header. The selected day or run keeps its job
-  receipts below the plot, with full processor names and attempt details.
-  Selecting a run does not shift the daily chart. On phones, names and
-  receipts wrap rather than scroll the whole page.
+- The key sits directly under the daily chart and counts the chosen day's
+  jobs. Run columns are named `Run N`. Selecting a run does not shift the
+  daily chart, and no job list is drawn under either plot.
 - Separate prefill and decode on their own scales, prefill first. Use separate
   workload/model traces and name them in the key. Colour can identify a
   processor and cache pair in the overlay, but only labels establish the
