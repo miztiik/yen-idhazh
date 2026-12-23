@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-23
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -70,56 +70,60 @@ the title and our own summary.
 
 ## Turning state cleanup on
 
-Each retention pass is a gardener task, and each task's declaration under
-`config/gardener/` ships with `dry_run: true`. **A pass names every file a live
-pass would take, in its log, and takes none of them.** That is on purpose:
-The `history` job of `.github/workflows/idhazh-gardener.yml` force-pushes `main` on a schedule
-([../../CLAUDE.md](../../CLAUDE.md) section 8), so a file a task deletes wrongly
+Each cleanup pass is a gardener task, and its declaration under
+`config/gardener/` says with `dry_run` whether it deletes. **A task with
+`dry_run: true` names everything a live pass would take, in its log, and takes
+none of it.** Check that list before a task goes live: the `history` job of
+`.github/workflows/idhazh-gardener.yml` force-pushes `main` on a schedule
+([../../CLAUDE.md](../../CLAUDE.md) section 7), so a file a task deletes wrongly
 stops being recoverable once that prune passes over the range. `git revert` is
-not a recovery path here. Until the gardener's own workflow runs the tasks on a
-schedule, `python -m idhazh gardener run-task NAME --run-id RUN_ID --attempt N
---git-sha SHA` runs one in a checkout and logs what it would take.
+not a recovery path here. The gardener workflow wakes its tasks every day. To run one
+by hand in a checkout
+([setup](../architecture/publishing/idhazh-gardener.md#local-runs)), use
+`bun run services/gardener/src/run-gardener-task.ts NAME --run-id RUN_ID
+--attempt N --git-sha SHA`. It commits and pushes nothing, but a live task still
+deletes what it takes: files in that checkout, or items on GitHub for a
+collection task.
 
 Turning one task's deletion on is a change of its own to that task's
 declaration, and this is the order:
 
-1. Wait for a scheduled pass whose output would name at least one file. **For the
- fourteen-month tasks the first such day is 2027-10-01**, when `2026-08` falls
- below their windows. Before then the list is empty every day and the switch
- proves nothing.
+1. Wait for a scheduled pass whose output would name at least one file. For
+ `telemetry-aggregate`, the one task with a fourteen-month window, **the first
+ such day is 2027-10-01**, when `2026-08` falls below its window. It takes no
+ file, so its dry run names the summary files it would write, in
+ `data.written`. A switch proves nothing while the list is empty.
 2. Read that run's log: `gh run view <runId> --repo <account/repo> --job <jobId>
- --log`. Each task logs one `task-finished` line of JSON
+ --log`. Each task logs one `gardener_task_finished` event, one line of JSON
  ([the gardener page](../architecture/publishing/idhazh-gardener.md#what-a-shard-logs)):
- `outcome` says `dry-run`, and `taken` lists every file a live pass would take.
+ `data.outcome` says `dry-run`, and `data.taken` lists what a live pass would
+ take: file paths, or item ids for a collection task.
 3. Check the list against the task's current owned trees. The telemetry
  aggregate owns no public tree and never deletes native source rows; its old
  public-copy deletion is retired. An unexpected path means the switch waits.
- The item-health and feed-health rows are not on that list: their compactions
- delete them, and a compaction's own list is read as
+ The item-health, feed-health and eval rows are not on that list: their
+ compactions delete those files, and a compaction's own list is read as
  [the compaction page](../architecture/publishing/ledger-compaction.md#what-a-dry-run-does-and-what-the-record-says)
- says. The eval rows are on no list at all, because nothing deletes one.
-4. `compact-summary-quality-evals` keeps every month: its `monthly_window` is `forever`, so a
- live pass packs the eval rows into fewer files and drops none of them
- ([../concepts/evaluation.md](../concepts/evaluation.md#design-rationale)).
+ says.
+4. `compact-summary-quality-evals` keeps every month: its `monthly_window` is
+ `forever`, so no month of eval rows is deleted on its own. Its rows go only
+ with their year, which expires 36 calendar months after it ends
+ ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 5. Only then set that task's `dry_run` to `false` in its own declaration. Name
  the decision and its reason in plain words in that commit's message, and in the
  same change correct every doc sentence the switch makes false.
 
-**The console ledgers' packing tasks are the ones to turn on first.**
-`compact-item-health` and `compact-host-fingerprint` pack live.
-`compact-summary-quality-evals` ships report-only, and the console reads its packed files, so
-until it runs live the console shows its days up to the day the migration ran.
+**The console ledgers' packing tasks pack live.** `compact-item-health`,
+`compact-host-fingerprint` and `compact-summary-quality-evals` all have
+`dry_run: false`, so the packed files the console reads stay current.
 
 **Each task is switched on by itself, and the picture cleanup is a task of its
 own.** `visual-prune` files a row under `state/raw/visual-prunes/` saying what it
-found on every pass, and setting another task live leaves it reporting.
-`retention.image_months` is `13` from 2026-09-13, so the pass does name a cutoff -
-and nothing published is old enough to sit behind it. Switching it on is a
-separate change with its own conditions
+found on every pass, and it is live (`dry_run: false`).
+Its 390-day window is the thirteen months `retention.image_months` states to
+readers, so each pass names a cutoff - and nothing published is old enough yet to
+sit behind it
 ([../architecture/publishing/retention.md](../architecture/publishing/retention.md#the-cleanup-says-what-it-did-not-clear)).
-
-One consequence to know before step 5. The published copy goes with its private
-source, so `/console/`'s per-item detail stops reaching back past the window.
 
 What each ledger keeps, and why, is on the doc that owns it:
 [../architecture/sources/health.md](../architecture/sources/health.md) for feed
@@ -212,7 +216,7 @@ A ledger the door files, such as `item-health`, is a target too. The command
 takes those days' rows out of every raw, daily, monthly and yearly file that
 holds them, and a live pass also needs `--run-id` and `--commit`, which each
 rebuilt file names as its writer. `summary-quality-evals` is refused by its own
-declaration, because every eval row is kept for ever. The steps are in
+declaration, which leaves removing old eval rows to yearly expiry. The steps are in
 [prune-a-collection.md](prune-a-collection.md#a-ledger-the-door-files).
 
 ## When fewer articles are selected

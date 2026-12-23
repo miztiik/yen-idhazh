@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-23
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -66,6 +66,12 @@ The tell: a test that posts a body over a handler's bound through a real listene
 **`server.stop(true)` waits for a handler that never settles, even after its client has gone (seen 2026-12-15, Bun 1.3.13, Windows; not tried on Linux).**
 A test listener whose handler awaits a promise nothing resolves leaves `stop(true)` pending, so the file hangs after its assertions have run.
 The tell: the client side has already failed or timed out, and the test then reports nothing until its own timeout. Hold the handler on a promise the test owns and settle it before `stop(true)`; stopping then takes no time. `services/content-similarity-judge/test/request-cluster-draw.test.ts` does this.
+
+## Bun piped stdin
+
+**On Linux, a child that reads piped stdin between heavy work can get a false end of file (seen 2026-12-23, Bun 1.3.13; not seen on Windows).**
+It came right after a later line, with the pipe unchanged: `process.stdin` with `readline` then exited mid-input, and `Bun.stdin.stream()` hung. A small echo probe with delays did not reproduce it.
+The tell: the child stops early with nothing on stderr. Give such a harness its input as a file instead. A listener that reads one startup line and then waits for end of file has not shown it.
 
 ## Nested subagents
 

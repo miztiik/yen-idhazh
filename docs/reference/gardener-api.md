@@ -15,10 +15,10 @@ evidence; this page owns what the Gardener adds to them.
 
 Five routes are implemented. The plan job runs the planning route through its
 owner, which also times it and keeps evidence of its run
-([measure the plan](#measure-the-plan)). The shard route and its owner are built and
-tested, and no job calls them yet: the `run-tasks` job still runs Python
-([run a shard](#run-a-shard)). On a prepared runner the shard route also times its own
-tasks ([measure a shard](#measure-a-shard)). The publish job runs the append route through its owner,
+([measure the plan](#measure-the-plan)). The `run-tasks` job runs the shard route
+through its owner ([run a shard](#run-a-shard)), and on a prepared runner the route
+also times its own tasks ([measure a shard](#measure-a-shard)). The publish job runs
+the append route through its owner,
 which puts the control evidence of a wake on `main` and times its own checking
 ([publish the control evidence](#publish-the-control-evidence)). The `history` job runs
 the other two, each through its own owner: the history check answers whether the corpus
@@ -40,7 +40,7 @@ Table A - Routes
 | Id | Role | Method and path | Today |
 | --- | --- | --- | --- |
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
-| A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
+| A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served. |
 | A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
 | A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served. |
 | A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Served. |
@@ -275,7 +275,7 @@ Table D - The bundle a measured plan leaves, under `backend/var/gardener/plan/`
 | D3 | `control/state/raw/<ledger>/<YYYY>/<MM>/<DD>/<file_id>.parquet` | The two native files the receipts name, byte for byte as the listener wrote them. |
 | D4 | `machine-state/` | The listener's private state root. It is not part of the bundle. |
 
-The names and layout are the ones the Python verifier of the publish job reads. A
+The names and layout are the ones the publish job reads. A
 file is copied into the bundle and read back through the same check a verifier
 applies (`read-control-evidence.ts`; in Python, `machine_evidence.read_receipt`),
 and only then is its receipt written, so no receipt names a file that failed it.
@@ -398,8 +398,8 @@ wake does the work again. It is a warning and not a failure.
 ### Measure a shard
 
 When the shard startup says `measure` ([Run the owner](#run-the-owner)), the route times
-its own tasks and lands what that leaves with the shard's commit, as the Python shard job
-does. One machine listener serves the whole shard. When `observability.host_fingerprint`
+its own tasks and lands what that leaves with the shard's commit. One machine listener
+serves the whole shard. When `observability.host_fingerprint`
 is on, it takes one opening fingerprint of the runner: pipeline `gardener`, task and job
 `run-tasks`, producer `telemetry.silicon`. The capture waits at most the readiness wait of
 the machine listener, so a probe that hangs cannot hold the shard. Each task then gets one
@@ -984,9 +984,9 @@ measured from outside could not do.
 
 A shard's evidence joins the shard's one commit, so one push lands the work and its
 readings together and a shard that lands nothing leaves no reading behind. The route
-drops a file it cannot verify, with a warning, where the Python shard job fails the
-publish: a reading is about the run and is not the run's product, so it must never cost
-the shard its work. The landing still refuses a path outside the two raw day folders, or
+drops a file it cannot verify, with a warning, and does not fail the publish: a reading
+is about the run and is not the run's product, so it must never cost the shard its work.
+The landing still refuses a path outside the two raw day folders, or
 one the shard also writes or deletes, because a commit that did either would not be the
 one the route built. The owner waits no longer for a measured shard: the job installs the
 packages before the owner starts, so the few minutes left under the job's 20 cannot hold

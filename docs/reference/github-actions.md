@@ -352,10 +352,9 @@ The host service uses committed telemetry, placement and task-selected copy
 controls. It returns one completed raw host Parquet file, or an explicit
 disabled result. The caller validates it and combines it with the current
 planner metadata for the [bounded commit adapter](../architecture/publishing/committing.md#design-rationale).
-Only the four planner ledgers maintain their existing raw-day indexes.
-There is no host index, remote host service or direct collector call. The
-workflow records a host fingerprint but does not profile live planner CPU or
-RAM.
+No raw-day or host index is written, and there is no remote host service or
+direct collector call. The workflow records a host fingerprint but does not
+profile live planner CPU or RAM.
 
 Three optional age-window controls cover institutional sources, trade press
 and community sources separately. Blank follows configuration; otherwise the

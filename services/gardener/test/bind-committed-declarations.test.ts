@@ -18,12 +18,6 @@ const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG
 // no network is touched here.
 const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, githubTimeoutMs: 1, signal: new AbortController().signal });
 
-// The declarations of the committed config that no task of this build serves yet. The shard flips only when this
-// list is empty, so it is data a row edits: the row that ports a task deletes the names the task serves, and the
-// first test below fails on the difference, naming each name, until it does. A name added to the config that no
-// task serves has to be listed here too, on purpose, and not found missing by a wake.
-const UNSERVED_NOW: readonly string[] = [];
-
 const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
 
 // A declaration a wake may run: not retired, and not the history task, which runs in a job of its own.
@@ -34,12 +28,8 @@ function unservedBy(tables: GardenerTaskTables): string[] {
 }
 
 describe("the declarations a wake may run", () => {
-  test("are served by this build's tasks except the ones listed, which is what the shard's flip waits on", () => {
-    expect(unservedBy(SERVED)).toEqual([...UNSERVED_NOW].sort());
-  });
-
-  test("are all declared, so a name left in the list after its declaration was retired or renamed is found here", () => {
-    expect(UNSERVED_NOW.filter(name => !matrix.some(([declared]) => declared === name))).toEqual([]);
+  test("are every one served by this build's tasks, so no wake refuses a shard for a task nothing serves", () => {
+    expect(unservedBy(SERVED)).toEqual([]);
   });
 
   test("include the two GitHub collections, which the shard serves with one task built for the run", () => {
@@ -60,8 +50,7 @@ describe("the tasks this build serves", () => {
     }
   });
 
-  test("none is one a list above still calls unserved, and each shared task serves a kind some declaration has", () => {
-    expect(Object.keys(SERVED.named).filter(name => UNSERVED_NOW.includes(name))).toEqual([]);
+  test("shared by a kind each serve a kind some declaration has", () => {
     for (const kind of Object.keys(SERVED.shared)) expect([...declarations.tasks.values()].some(policy => policy.kind === kind)).toBe(true);
   });
 

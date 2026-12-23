@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -377,13 +377,13 @@ jobs; nothing reads those rows yet, and the cleanup deletes nothing today.
   - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compaction_task` in `backend/idhazh/config.py` builds that name, and `test_a_compaction_and_a_door_ledger_come_together` refuses a door ledger without one.
   - That task's name in `task_names` of `config/gardener/config/idhazh_gardener.json`. The gardener loads only the declarations named there.
   - The standard [Parquet retention policy](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship): live daily, monthly and yearly packing with yearly expiry. The Gardener contract checks that every production Parquet ledger reaches it.
-  - Its entry in `backend/tests/contracts/test_gardener_config.py` - the ledger in `RETENTION_LEDGERS`, or its task in `MOVED_LEDGER_TASKS` - which `test_every_ledger_uses_the_approved_live_retention_chain` reads, so a compaction missing from both is refused. A switch ships in dry run, and the commit that turns one live names the maintainer's decision in its message; no test holds that list (maintainer ruling, 2026-10-11).
+  - No test entry: `test_every_production_parquet_ledger_packs_through_yearly_expiry` in `backend/tests/contracts/test_gardener_config.py` finds every raw-and-compact ledger in the registry and holds its compaction to that live policy.
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.
 
 **Remove a family's rows for good.** Retire the family first, so no run writes it again. Deleting what it holds is then a person's decision, made on purpose and never by a status change ([The three lifecycle statuses](#the-three-lifecycle-statuses-and-what-each-one-changes)).
 
-**Remove a ledger.** Reverse the steps above in one change, because the registry refuses a member with no entry and an entry with no member. Delete its writer and loaders, its row contract and fixtures, its key and row contract in `_DOOR_SHAPES`, its row in `REGISTRY`, its TypeScript row contract and its entry in the column parity test, its compaction declaration and its name in `task_names`, its entry in `test_gardener_config.py`, its `LedgerName` member, its entry in `config/ledgers.json`, its value in the TypeScript `LedgerNameSchema`, and its index ceiling in `page_weight.payload_ceilings_bytes` when it consented to the explorer. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
+**Remove a ledger.** Reverse the steps above in one change, because the registry refuses a member with no entry and an entry with no member. Delete its writer and loaders, its row contract and fixtures, its key and row contract in `_DOOR_SHAPES`, its row in `REGISTRY`, its TypeScript row contract and its entry in the column parity test, its compaction declaration and its name in `task_names`, its `LedgerName` member, its entry in `config/ledgers.json`, its value in the TypeScript `LedgerNameSchema`, and its index ceiling in `page_weight.payload_ceilings_bytes` when it consented to the explorer. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
 
 ```mermaid
 %%{init: {"theme": "base", "htmlLabels": false, "themeVariables": {"background": "#ffffff", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f1f5f9", "clusterBorder": "#64748b", "titleColor": "#1f2937", "edgeLabelBackground": "#f8fafc", "fontSize": "14px"}}}%%

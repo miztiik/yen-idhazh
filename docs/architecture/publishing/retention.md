@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -11,7 +11,7 @@ own the active windows, deletion ceilings and dry-run settings.
 
 - Read retention policy from config. A site-size warning is not permission to delete data, and a size forecast is not a deletion schedule.
 - Use UTC boundaries. Decide age from the period being retained, not when the job woke. Delete only below the retention floor, so a pass using a past date cannot delete newer data.
-- A scheduled pass reads the period that just expired and the configured number of earlier periods. Its report describes only that fixed window, not the full backlog. Use `idhazh gardener run-task` with inclusive `--from` and `--to` dates or months to drain older periods.
+- A scheduled pass reads the period that just expired and the configured number of earlier periods. Its report describes only that fixed window, not the full backlog. To drain older periods, run `bun run services/gardener/src/run-gardener-task.ts NAME` with inclusive `--from` and `--to` dates or months ([local runs](idhazh-gardener.md#local-runs)). It pushes nothing, so commit what it deletes.
 - If a backlog exists when a fixed window is introduced, drain it once with a known inclusive range. The scheduled task does not scan the archive to find older periods.
 - Keep every period a supported reader can request. Compare calendar windows at their actual partition boundaries; do not approximate every month as thirty days.
 - Respect each task's ownership, lifecycle status, dry-run setting and deletion ceiling. Do not assume all tasks have the same mode.
@@ -69,9 +69,9 @@ that constrain them belong to
 | --- | --- |
 | Seen addresses | Keep the planner's full read window. Delete only older days, using the same window rule as the reader. |
 | Published identities | Preserve the information that prevents duplicate publication. The manual prune refuses this ledger. |
-| Item health | Write and validate the required day-and-stage summary before deleting an aged source month and its published copy. |
+| Item health | Write and validate the required day-and-stage summary before an aged source month's rows are deleted. |
 | Feed health | Delete expired records when no reader needs them; do not invent an unused aggregate. Feed retirements have a separate policy so cleanup does not revive retired sources. |
-| Summary-quality evals | Keep every row. `compact-summary-quality-evals` may pack rows but never drops a period. |
+| Summary-quality evals | `compact-summary-quality-evals` may pack rows. A row goes only with its year, when yearly expiry reaches it 36 calendar months after it ends. |
 | Raw and compact ledgers | Follow the ledger's compaction declaration. A legacy task's retirement must not silently shorten the period retained. |
 | Trial records and other task-owned data | Follow the owning declaration, not a blanket cleanup of `state/`. |
 
@@ -81,8 +81,9 @@ Claims about aggregated data must stay within what the aggregate preserves.
 
 ### Eval rows
 
-Every eval row is kept for ever, and a monthly figure is computed from the rows
-when a chart draws it
+An eval row is kept until its year expires, 36 calendar months after the year
+ends ([ledger compaction](ledger-compaction.md#yearly-expiry)). A monthly figure
+is computed from the rows when a chart draws it
 ([../../concepts/evaluation.md](../../concepts/evaluation.md#design-rationale)).
 
 ## A named prune: one ledger, one range of days
@@ -103,7 +104,7 @@ idhazh telemetry prune --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-D
 - `--max-deletes` bounds a pass and reports where to resume. Without it, the supplied range sets the default bound.
 - `published` and `seen` are refused by their compaction declarations, which print their own reasons.
 - A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
-- `summary-quality-evals` is refused by its declaration: every eval row is kept for ever.
+- `summary-quality-evals` is refused by its declaration: only yearly expiry removes old eval rows.
 - Do not point the command at unsupported raw trees or file layouts. Their owning tasks decide retention.
 
 The procedure and failure handling are in
@@ -112,11 +113,12 @@ guarantee is in [atomic deletes](../../concepts/atomic-deletes.md).
 
 ## The cleanup says what it did not clear
 
-Every visual-prune pass writes a `VisualPruneRow`, including dry runs and passes
-with no candidates. It records the policy, cutoff, candidates, deletions,
-`skipped_by_fuse`, remaining visual coverage and the named candidate window's
-before-and-after byte totals. The report is written through the shared ledger writer under
-`state/raw/visual-prunes/`; the task declares that report in `appends_to`.
+Every visual-prune pass that walks the digest tree writes a `VisualPruneRow`,
+including dry runs and passes with no candidates. It records the policy, cutoff,
+candidates, deletions, `skipped_by_fuse`, remaining visual coverage and the
+named candidate window's before-and-after byte totals. The report is written
+through the shared ledger writer under `state/raw/visual-prunes/`; the task
+declares that report in `appends_to`.
 
 `skipped_by_fuse` counts candidates held back by the deletion ceiling, on both
 live and dry runs. It is not every file left after a dry run. On a live pass,

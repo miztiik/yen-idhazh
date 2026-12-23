@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-23
 
 Which data does each feed planner ledger retain?
 
@@ -25,8 +25,8 @@ URLs under the [response option](../architecture/sources/feed-plan-runner.md#ent
 that option adds no ledger column, including to `plan-runs`.
 
 The TypeScript schemas own planner settings, events, requests, receipts, stage
-payloads and these ledgers. Python runs the gardener scheduler and delegates
-planner validation and compaction to the TypeScript writer.
+payloads and these ledgers. The Gardener's compaction validates and packs these
+ledgers with the TypeScript writer in `packages/ledger-file-writer`.
 
 ## Contents
 
