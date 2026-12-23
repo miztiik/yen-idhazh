@@ -31,15 +31,11 @@ const UNSERVED_NOW: readonly string[] = [
   "compact-feed-ingest-plan-rejected-articles",
   "compact-feed-ingest-plan-selected-articles",
   "compact-host-fingerprint",
-  "compact-item-health",
   "compact-story-clusters",
-  "compact-summary-quality-evals",
-  "compact-task-performance",
   "compact-trial-host-fingerprint",
   "compact-trial-item-health",
   "compact-trial-summary-quality-evals",
   "compact-trial-visual-design-attempts",
-  "compact-visual-design-attempts",
 ];
 
 const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
