@@ -298,7 +298,8 @@ column - four series or one - and the rules are not negotiable per chart:
  soft inspection tint and `cursor: crosshair`. An explicitly held date adds
  a stronger band behind the marks and left/right rules with a pushpin at the
  top. The rules and pin stay at the held date while the separate inspection
- guide follows hover or keyboard inspection. Use the shared selection's
+ guide follows hover or keyboard inspection. Selecting the held date again
+ releases it. Use the shared selection's
  `pinned` value for `DateSeries.held`; `DateSeries.picked` is a resting column
  and never draws pin marks. Show the inspected day's measured
  points in their series colours and keep coincident values at their true
