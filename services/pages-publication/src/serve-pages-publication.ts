@@ -26,6 +26,7 @@ export function runPagesServer() {
               config,
               gh: createGhRunner({ timeoutMs: config.github_timeout_ms, signal: cancellation }),
               git: createGitRunner({ root, timeoutMs: config.git_timeout_ms, signal: cancellation }),
+              record: { root, stateRoot: startup.state_root, deliver: startup.deliver },
             }),
           }));
           return { server, ready: { ...identity, port: server.port } };

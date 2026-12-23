@@ -29,7 +29,7 @@ function api(gh: GhRun) {
   const events: PagesDiagnosticEvent[] = [];
   const app = createPagesApp({
     config, gh, git: async () => { throw new Error("This case needs no Git comparison"); },
-    writeEvent: event => events.push(event),
+    record: { root: ".", stateRoot: "state", deliver: false }, writeEvent: event => events.push(event),
   });
   const decide = (body: unknown, headers: Record<string, string> = {}) => app.fetch(new Request(
     `${ORIGIN}${DECIDE_PUBLICATION_PATH}`,

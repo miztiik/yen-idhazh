@@ -560,23 +560,27 @@ error details do not cross the adapter.
 
 ## Current pages publication family
 
-`services/pages-publication` answers whether a Pages run publishes. Its paths
-are declared in `services/pages-publication/src/declare-api-paths.ts`, its
-payloads in `declare-publication-contracts.ts`, and its committed bounds and
-data-only paths in `config/pages-publication.json`.
+`services/pages-publication` decides whether a Pages run publishes and records
+how the run ended. Its paths are declared in
+`services/pages-publication/src/declare-api-paths.ts`, its payloads in
+`declare-publication-contracts.ts`, and its committed bounds and data-only paths
+in `config/pages-publication.json`.
 
 Table T - Pages publication operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
 | T1 | POST | `/api/2026-12-23/decide-pages-publication` | Decide from the event, the default branch and, for automatic runs, bounded CI and deployment evidence. A refusal publishes nothing: `PAGES_INVALID_REQUEST`, `PAGES_BODY_TOO_LARGE`, `PAGES_GITHUB_UNAVAILABLE`, `PAGES_GITHUB_ANSWER_INVALID` or `PAGES_DECISION_FAILED`. |
-| T2 | GET | `/api/2026-12-23/get-pages-publication-health` | Configured request bounds, without GitHub or Git reads. |
-| T3 | GET | `/api/2026-12-23/get-pages-publication-schema` | The request, result and refusal JSON Schemas. |
+| T2 | POST | `/api/2026-12-23/record-pages-publication` | Write the run's `pages-publications` row and, unless the listener was started without delivery, land that one new file on `main`. The answer names the delivery outcome; the workflow entry fails its step when the file did not land. Refusals: `PAGES_INVALID_REQUEST`, `PAGES_BODY_TOO_LARGE` or `PAGES_RECORD_FAILED`. |
+| T3 | GET | `/api/2026-12-23/get-pages-publication-health` | Configured request bounds, without GitHub or Git reads. |
+| T4 | GET | `/api/2026-12-23/get-pages-publication-schema` | The request, result and refusal JSON Schemas of both operations. |
 
 Each decision writes one `pages_publication_decided` or
 `pages_publication_failed` CloudEvent to stderr, plus
 `pages_publication_evidence_unusable` when an evidence commit or the corpus
-settings cannot be read. None holds a token, a reply body or an exception text.
+settings cannot be read. Each record writes one
+`pages_publication_record_finished` or `pages_publication_failed` event. None
+holds a token, a reply body or an exception text.
 
 ## Upstream native-protocol exception
 

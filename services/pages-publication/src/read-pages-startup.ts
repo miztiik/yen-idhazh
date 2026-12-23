@@ -1,17 +1,23 @@
 /** Which private controls start a publication listener in its own checkout? */
 import { z } from "zod";
-import { ApiHostStartupSchema, ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
+import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
-export const PAGES_STARTUP_VERSION = "2026-12-23" as const;
+export const PAGES_STARTUP_VERSION = "2026-12-23T14:30" as const;
 
 export const PagesApiStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,
   group: z.literal("pages-publication"),
   nonce: z.uuid(),
+  // Where a record is written, and whether it is delivered to main. Never set by a request.
+  state_root: PrivatePathSchema,
+  deliver: z.boolean(),
 }).meta({
   version: PAGES_STARTUP_VERSION,
   readCompatibility: "current_only; private startup configures the publication listener",
-  changelog: [{ version: PAGES_STARTUP_VERSION, change: "Declare private startup controls for the publication listener." }],
+  changelog: [
+    { version: PAGES_STARTUP_VERSION, change: "Name the record's ledger root and whether it is delivered." },
+    { version: "2026-12-23", change: "Declare private startup controls for the publication listener." },
+  ],
 });
 export type PagesApiStartup = z.infer<typeof PagesApiStartupSchema>;
 

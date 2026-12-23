@@ -20,11 +20,17 @@ from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
+from idhazh.contracts.pages_publication import (
+    PagesDecisionReason,
+    PagesJobConclusion,
+    PagesOutcome,
+    PagesPublicationRow,
+    PagesTrigger,
+)
 from idhazh.contracts.seen import PublishedRow
 from utilities import live_telemetry_delivery, publish_live_telemetry
 from utilities.native_publication import Status
 from utilities.record_live_telemetry_run import build_live_telemetry_row, record_live_telemetry_run
-from utilities.record_pages_publication import record_pages_publication
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
@@ -107,6 +113,43 @@ def _write_published(state_dir: Path, day: str, url_key: str, item_id: str) -> P
             job=ServerJob.ASSEMBLE,
             shard=0,
             producer="assemble",
+            git_sha=_GIT_SHA,
+        ),
+        fmt=Format.PARQUET,
+    )
+    assert len(written) == 1
+    return written[0]
+
+
+def _write_pages_record(state_dir: Path, day: str) -> Path:
+    written = ledger.persist(
+        state_dir,
+        [
+            PagesPublicationRow(
+                version=PagesPublicationRow.schema_version(),
+                date=day,
+                workflow_run_id=200,
+                workflow_run_attempt=1,
+                trigger_event=PagesTrigger.SCHEDULE,
+                target_sha=_GIT_SHA,
+                recorded_at_utc=f"{day}T10:50:00Z",
+                publish_decided=False,
+                decision_reason=PagesDecisionReason.CI_BLOCKED,
+                outcome=PagesOutcome.SKIPPED_BY_DECIDE,
+                decide_conclusion=PagesJobConclusion.SUCCESS,
+                build_conclusion=PagesJobConclusion.SKIPPED,
+                deploy_conclusion=PagesJobConclusion.SKIPPED,
+            )
+        ],
+        ledger=LedgerName.PAGES_PUBLICATIONS,
+        covers=day,
+        identity=WriterIdentity.for_pipeline_task(
+            run_id=f"{day}-200",
+            attempt=1,
+            pipeline_name="pages-publication",
+            task_name="record",
+            shard=0,
+            producer="pages-publication.record",
             git_sha=_GIT_SHA,
         ),
         fmt=Format.PARQUET,
@@ -390,47 +433,12 @@ def test_confirmed_delivery_reuses_only_the_same_committed_inputs_and_live_tip(
     _record_revision(fresh, instant, "101")
     pages = tmp_path / "pages"
     _git(tmp_path, "clone", "--quiet", "--depth=1", origin.as_uri(), str(pages))
-    pages_source = _git(pages, "rev-parse", "HEAD").strip()
     stranded = live_telemetry_delivery.lookup_key(pages, today=day)
     assert stranded and stranded != key
 
-    pages_env = {
-        "PAGES_WORKFLOW_RUN_ID": "200",
-        "PAGES_DECIDE_RESULT": "success",
-        "PAGES_BUILD_RESULT": "skipped",
-        "PAGES_DEPLOY_RESULT": "skipped",
-        "PAGES_PUBLISH_DECIDED": "false",
-    }
-    assert record_pages_publication(
-        repo_root=pages, env=pages_env, recorded_at=instant, dry_run=True
-    ) is None
-    assert _git(origin, "rev-parse", "refs/heads/main").strip() == pages_source
-    assert not (pages / "state/raw/pages-publications").exists()
-
-    mover = tmp_path / "pages-mover"
-    _git(tmp_path, "clone", "--quiet", "--depth=1", origin.as_uri(), str(mover))
-    unrelated = mover / "unrelated.txt"
-    unrelated.write_text("A newer commit unrelated to Pages.\n", encoding="ascii")
-    _commit_inputs(mover, unrelated)
-    moved = _git(mover, "rev-parse", "HEAD").strip()
-    assert moved != pages_source
-    result = record_pages_publication(
-        repo_root=pages, env=pages_env, recorded_at=instant,
-    )
-    assert result and result.status is Status.LANDED and result.candidate
-    assert result.base == moved and result.push_count == 1
-    assert _git(origin, "rev-list", "--parents", "-n", "1", "main").split() == [
-        result.candidate, moved,
-    ]
-    assert _git(pages, "rev-parse", "HEAD").strip() == pages_source
-    [record_path] = _git(
-        origin, "diff-tree", "--no-commit-id", "--name-only", "-r", "main"
-    ).splitlines()
-    assert record_path.startswith("state/raw/pages-publications/2026/11/12/")
-    assert ledger.read_envelope(pages / record_path).identity.git_sha == pages_source
+    _commit_inputs(pages, _write_pages_record(pages / "state", day))
     check = tmp_path / "check"
     _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(check))
-    assert (check / record_path).read_bytes() == (pages / record_path).read_bytes()
     after_pages = live_telemetry_delivery.lookup_key(check, today=day)
     assert after_pages and after_pages != stranded
 

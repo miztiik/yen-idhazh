@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -331,8 +331,8 @@ authorize replay. The HTTP status and body are unchanged.
 
 ### Deliver completed Python output to main
 
-Pages outcomes, verified trials, Live telemetry run records, Gardener control
-evidence and Gardener shards keep their admission and writer identity in Python.
+Verified trials, Live telemetry run records, Gardener control evidence and
+Gardener shards keep their admission and writer identity in Python.
 Each producer starts one Bun child with the checkout and source root, sends the exact
 named writes and their original Git evidence over stdin, and reads one
 validated result from stdout. The child's write permissions come from the
@@ -354,11 +354,13 @@ outcome cannot be verified never triggers another push. An acknowledged update
 whose candidate or exact effects are no longer visible is lost, even when the
 transport also reports a failure.
 The separate Live telemetry snapshot branch and Gardener history rewrite do
-not use this transaction.
+not use this transaction. The
+[Pages run record](../../reference/api-routing.md#current-pages-publication-family)
+calls it from TypeScript, with no child process.
 
 ### Land Work evidence from Assemble
 
-The digest Assemble command is the one TypeScript caller of this transaction,
+The digest Assemble command calls this transaction from TypeScript,
 in the scheduled run and in both recovery sources. Each Work shard seals its
 completed Record, host, task, trace and
 visual-attempt files as a flat `work-receipts-N` archive: the files plus a
@@ -524,8 +526,6 @@ still validates its own output; runtime setup does not validate a site.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
-   for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
    for Live telemetry run outcomes, or
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).

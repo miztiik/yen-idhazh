@@ -8,14 +8,16 @@ import { AccountingDaySchema } from "./recorded-instant.schema";
 
 // backend/idhazh/contracts/pages_publication.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
 export const PAGES_PUBLICATION_ROW_VERSION = "2026-11-29" as const;
-const PagesTriggerSchema = z.enum(["schedule", "workflow_run", "workflow_dispatch", "other"]);
-const PagesJobConclusionSchema = z.enum([
+export const PagesTriggerSchema = z.enum(["schedule", "workflow_run", "workflow_dispatch", "other"]);
+export const PagesJobConclusionSchema = z.enum([
   "success", "failure", "cancelled", "skipped", "timed_out", "not_run", "other",
 ]);
-const PagesOutcomeSchema = z.enum([
+export type PagesJobConclusion = z.infer<typeof PagesJobConclusionSchema>;
+export const PagesOutcomeSchema = z.enum([
   "deployed", "skipped_by_decide", "ignored_trigger", "cancelled",
   "decide_failed", "build_failed", "deploy_failed", "other",
 ]);
+export type PagesOutcome = z.infer<typeof PagesOutcomeSchema>;
 export const PagesDecisionReasonSchema = z.enum([
   "manual_dispatch", "non_default_branch", "ci_blocked", "same_as_deployed", "ci_not_verified",
   "ci_verified_data_only", "code_differs_from_ci", "unsupported_event", "not_evaluated", "other",

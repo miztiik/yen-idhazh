@@ -3,7 +3,7 @@
   "version": "2026.12.23",
   "private": true,
   "type": "module",
-  "description": "Job-local API that decides whether the site may be published from a default-branch commit. Hono, Zod and shared contracts host and validate it; gh and git supply its evidence; no published-site bytes.",
+  "description": "Job-local API that decides whether the site may be published from a default-branch commit, and records each finished Pages run in the pages-publications ledger. Hono, Zod and shared contracts host and validate it; gh and git supply its evidence; the shared ledger writer and data delivery file the record; no published-site bytes.",
   "exports": {
     "./contracts": "./src/declare-publication-contracts.ts",
     "./paths": "./src/declare-api-paths.ts"
@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/data-delivery": "file:../../packages/data-delivery",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
     "hono": "^4.10.0",
     "zod": "^4.1.12"

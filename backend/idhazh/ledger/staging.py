@@ -281,11 +281,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.PAGES_PUBLICATIONS: LedgerStaging(
-        writer=(
-            "utilities.record_pages_publication.record_pages_publication, called by the "
-            "final record job in pages.yml through the ledger door"
-        ),
-        symbol="utilities.record_pages_publication.record_pages_publication",
+        writer="TypeScript services/pages-publication record API, called by pages.yml",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.LIVE_TELEMETRY_RUNS: LedgerStaging(
