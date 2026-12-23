@@ -1,7 +1,8 @@
-/** Does a task end on the right word and give a person accurate next-step copy, and does its finished event say what its pass did and name its error by type alone? */
+/** Does a task end on the right word and give a person accurate next-step copy, and does its finished event say what its pass did and name its error without quoting it? */
 import { describe, expect, test } from "bun:test";
 import { GardenerFaultSchema, RecoveryNoteSchema, TaskOutcomeSchema, stopFor } from "@idhazh/common-contracts";
 import type { GardenerFault, TaskOutcome } from "@idhazh/common-contracts";
+import { PeriodMaintenanceFailure } from "@idhazh/ledger-file-writer";
 import { classifyTaskOutcome } from "../src/classify-task-outcome";
 import { createTaskFinishedData } from "../src/create-task-finished-data";
 import { FAULT_REASONS, RECOVERY_NOTES, TASK_NEXT_STEPS, nextStepOf } from "../src/declare-task-next-steps";
@@ -130,6 +131,15 @@ describe("a finished task's event", () => {
   });
 
   test("a pass that raised nothing names no error and no place", () => {
-    expect([finishedOf(NOTHING).error, finishedOf(NOTHING).where]).toEqual([null, null]);
+    expect([finishedOf(NOTHING).error, finishedOf(NOTHING).where, finishedOf(NOTHING).writer_failure]).toEqual([null, null, null]);
+  });
+
+  test("a ledger file writer failure names its stage and code, and nothing its cause said", () => {
+    const full = Object.assign(new Error("no space left writing example.invalid/row"), { code: "ENOSPC" });
+
+    const data = finishedOf(aPass({ dry_run: false, stopped_because: "failed", taken: [] }), new PeriodMaintenanceFailure("write-compact", full));
+
+    expect([data.error, data.writer_failure]).toEqual(["PeriodMaintenanceFailure", { stage: "write-compact", code: "no-space" }]);
+    expect(JSON.stringify(data)).not.toContain("example.invalid");
   });
 });

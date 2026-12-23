@@ -8,7 +8,7 @@ export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
   changelog: [
-    { version: GARDENER_EVENT_VERSION, change: "Add the event a shard over its download budget says, naming its heaviest folders." },
+    { version: GARDENER_EVENT_VERSION, change: "Add the shard-over-download-budget event, and writer_failure to TaskFinished." },
     { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
     { version: "2026-12-21", change: "Declare the native Gardener task events." },
   ],
@@ -49,6 +49,14 @@ export const PeriodRefusalReasonSchema = z.enum([
   "write-refused", "read-back",
 ]);
 export type PeriodRefusalReason = z.infer<typeof PeriodRefusalReasonSchema>;
+
+// Where the packing maintainer failed without refusing, and why: copies of the ledger file writer's
+// `MAINTENANCE_STAGES` and `MAINTENANCE_FAILURE_CODES`.
+export const MaintenanceStageSchema = z.enum([
+  "name-sources", "inspect-sources", "read-sources", "settle-rows", "write-compact", "verify-output",
+  "verify-sources-after-write",
+]);
+export const MaintenanceFailureCodeSchema = z.enum(["permission-denied", "no-space", "io-error", "unexpected-error"]);
 
 // Replaces the log level each Python line carried; the gardener logs nothing below info.
 export const GardenerSeveritySchema = z.enum(["info", "warning", "error"]);
