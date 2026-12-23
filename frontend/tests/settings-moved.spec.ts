@@ -179,6 +179,10 @@ test('one-day rule notes use the singular without changing multi-day or checker 
 	expect(settingsRules(empty, ruleWindow, 'none')).toEqual({
 		changes: [], note: 'Nothing changed about how the summaries are written inside these 5 days.'
 	});
+	const quiet = { quietWhenUnchanged: true };
+	expect(settingsRules(empty, ruleWindow, 'none', undefined, quiet)).toEqual({ changes: [], note: null });
+	const later = { ...empty, settingsMoved: { compared_from: '2026-09-22', changes: [] } };
+	expect(settingsRules(later, ruleWindow, 'none', undefined, quiet)).toEqual(settingsRules(later, ruleWindow, 'none'));
 });
 
 test('the band treats absent and malformed movement fields as unknown separately', () => {

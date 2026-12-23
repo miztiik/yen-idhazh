@@ -57,5 +57,19 @@
     "read_write_history_runs": 30,
     "read_write_min_prior_runs": 10,
     "read_write_stddev_multiplier": 3
+  },
+  "polarity": {
+    "platform-mix": "higher-is-better",
+    "task-cpu": "lower-is-better",
+    "shard-elapsed": "lower-is-better",
+    "processor-use": "lower-is-better",
+    "article-cost": "lower-is-better",
+    "shard-memory": "higher-is-better",
+    "context-headroom": "lower-is-better",
+    "prompt-used": "lower-is-better",
+    "prompt-left": "higher-is-better",
+    "prompt-reuse": "higher-is-better",
+    "tokens-read": "no-agreed-direction",
+    "tokens-written": "no-agreed-direction"
   }
 }

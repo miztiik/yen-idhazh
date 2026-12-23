@@ -254,12 +254,16 @@ export interface SettingsMoved {
 	settings: string[];
 }
 
-/** Retain each available rule independently when another kind did not arrive. */
+/** Retain each available rule independently when another kind did not arrive.
+ *
+ * `quietWhenUnchanged` prints no sentence when nothing changed: the missing
+ * dated line already says so. Gaps in what could be marked are still said. */
 export function settingsRules(
 	shell: ConsoleShell,
 	window: { from: DateStamp; to: DateStamp },
 	checker: 'none' | 'score' | 'every',
-	spanWords?: string
+	spanWords?: string,
+	{ quietWhenUnchanged = false } = {}
 ): ModelRule {
 	const requested = [
 		{ kind: 'settings' as const, record: shell.settingsMoved, verb: 'written' },
@@ -300,7 +304,7 @@ export function settingsRules(
 	}
 	changes.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 :
 		a.kind === b.kind ? 0 : a.kind === 'settings' ? -1 : 1);
-	if (changes.length === 0 && notes.length === 0) {
+	if (changes.length === 0 && notes.length === 0 && !quietWhenUnchanged) {
 		const days = (Date.parse(window.to) - Date.parse(window.from)) / 86_400_000 + 1;
 		notes.push(checker === 'score'
 			? `Nothing changed about how the summaries are written or the faithfulness scorer inside ${spanWords ?? nameSpan(days)}.`

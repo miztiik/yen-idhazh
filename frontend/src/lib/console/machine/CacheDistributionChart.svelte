@@ -4,7 +4,7 @@
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
-	import type { ChartToken } from '$lib/charts/theme';
+	import type { ChartToken, MovementPolarity } from '$lib/charts/theme';
 	import type { ChartConfig } from '$lib/server/config';
 	import { formatNumber } from '$lib/number-format';
 	import HardwarePlot from './HardwarePlot.svelte';
@@ -13,10 +13,10 @@
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { cacheDistribution } from './prompt-distributions';
 
-	let { kind, title, chart, slots, selection, readings, token, rule }: {
+	let { kind, title, chart, slots, selection, readings, token, rule, polarity }: {
 		kind: string; title: string; chart: ChartConfig; slots: readonly HardwareSlot[];
 		selection: HardwareSelection; readings: readonly ReturnType<typeof cacheDistribution>[];
-		token: ChartToken; rule: ModelRule;
+		token: ChartToken; rule: ModelRule; polarity: MovementPolarity;
 	} = $props();
 	const pct = (value: number) => `${formatNumber(value, chart.number_format, { si: false })}%`;
 	const count = (value: number) => formatNumber(value, chart.number_format, { exact: true });
@@ -38,7 +38,7 @@
 
 <section>
 	<h4>{title}</h4>
-	<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
+	<HeadlineMetric series={movement} index={active} {polarity}
 		pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 		formatValue={(n) => `${pct(n)} cached`} emptyText="Not recorded" />
 	<HardwarePlot name="cache-{kind}" label="{title} cached-share distribution" {chart} {slots} {series} {selection}

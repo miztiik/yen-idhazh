@@ -4,8 +4,9 @@
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
+	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import { FLEET_PALETTE } from '$lib/charts/fleet-identity';
-	import type { ChartToken } from '$lib/charts/theme';
+	import type { ChartToken, MovementPolarity } from '$lib/charts/theme';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
 	import type { ReadoutLine } from '$lib/charts/readout';
@@ -19,15 +20,22 @@
 	import { processorUse, taskSpend, unitCost } from './task-resource-series';
 
 	type PanelId = 'task-cpu' | 'shard-elapsed' | 'processor-use' | 'article-cost';
-	let { id, answer, rows, calendar, chart, rule, notes }: {
+	let { id, answer, rows, calendar, chart, rule, notes, polarity }: {
 		id: PanelId; answer: Answer; rows: readonly ReadyWork[]; calendar: readonly string[];
-		chart: ChartConfig; rule: ModelRule; notes: readonly string[];
+		chart: ChartConfig; rule: ModelRule; notes: readonly string[]; polarity: MovementPolarity;
 	} = $props();
 	const definitions = {
-		'task-cpu': { title: 'Task CPU across jobs', note: 'CPU time charged to the task process group. The sum is not elapsed time.', unit: 'CPU-h' },
-		'shard-elapsed': { title: 'Elapsed shard time', note: 'Time from readiness to final local output, summed across shards. Concurrent shards can overlap.', unit: 'shard-h' },
-		'processor-use': { title: 'Processor use', note: 'Median average cores during work. Whole runner and outside-task readings require a paired runner sample.', unit: 'cores' },
-		'article-cost': { title: 'Unit cost', note: 'Task CPU and elapsed seconds per completed unit of one job, using the same successful shards for both.', unit: 's/unit' }
+		'task-cpu': { title: 'Task CPU across jobs', unit: 'CPU-h', help: [
+			'CPU-hours add active processor time, including helpers inside the task.',
+			'The total grows with the number of items. Unit cost compares time per completed item.'] },
+		'shard-elapsed': { title: 'Elapsed shard time', unit: 'shard-h', help: [
+			'Shard-hours add elapsed clock time across measured shards.',
+			'Shards can overlap, so the total is not how long the run took to finish.'] },
+		'processor-use': { title: 'Processor use', unit: 'cores', help: [
+			'Task cores are CPU seconds divided by elapsed seconds, shown for the median shard. This is not peak parallelism.',
+			'Outside the task is whole-runner cores minus task cores on shards that recorded both. It does not name a process.'] },
+		'article-cost': { title: 'Unit cost', unit: 's/unit', help: [
+			'Task CPU seconds and elapsed seconds, each divided by the articles or verdicts finished on the same successful shards.'] }
 	} as const;
 	const definition = $derived(definitions[id]);
 	let grain = $state<HardwareGrain>('run');
@@ -38,6 +46,15 @@
 	const jobChoice = $derived(id === 'article-cost' ? comparableJobs : jobs);
 	const selectedJob = $derived(jobChoice.includes(job) ? job : id === 'article-cost' ? jobChoice[0] ?? '' : '');
 	const visibleRows = $derived(rows.filter((row) => selectedJob ? row.job === selectedJob : id !== 'article-cost'));
+	const stacked = $derived(id === 'task-cpu' || id === 'shard-elapsed');
+	const jobName = (one: string) => one.split('/')
+		.map((part) => part.replace(/^judge-/, '').replace(/-judge$/, '').replaceAll('-', ' ')).join(' / ');
+	const jobToken = (one: string): ChartToken => FLEET_PALETTE[jobs.indexOf(one) % FLEET_PALETTE.length];
+	const jobItems = $derived([
+		...(id === 'article-cost' ? [] : [{ value: '', shown: 'All jobs', spoken: 'All jobs' }]),
+		...jobChoice.map((one) => ({ value: one, shown: jobName(one), spoken: jobName(one),
+			swatch: stacked ? `var(${jobToken(one)})` : null }))
+	]);
 	const slots = $derived(hardwareSlots(visibleRows, calendar, grain, (row) => row));
 	const numeric = (value: number) => formatNumber(value, chart.number_format, { si: false });
 	const printed = (value: number) => `${numeric(value)} ${definition.unit}`;
@@ -83,7 +100,7 @@
 		return {
 			values: readings.map((row) => row.total),
 			series: jobs.filter((one) => !selectedJob || selectedJob === one).map((one) =>
-				seriesOf(one, FLEET_PALETTE[jobs.indexOf(one) % FLEET_PALETTE.length], readings.map((row) => row.byJob.get(one) ?? null))),
+				seriesOf(jobName(one), jobToken(one), readings.map((row) => row.byJob.get(one) ?? null))),
 			facts: readings.map((row, index) => [
 				fact('Measured shards', `${row.measured} of ${slots[index].rows.length}`),
 				...(row.total === null ? [] : [fact('Total', printed(row.total))])
@@ -100,28 +117,26 @@
 	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
 </script>
 
-<Panel {id} title={definition.title} heading="h3" note={definition.note} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+<Panel {id} title={definition.title} heading="h3" help={definition.help} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="{id}-grain" ariaLabel="{definition.title} grain" options={HARDWARE_GRAINS} value={grain}
 			onChange={(value) => { grain = value; selection.clear(); }} />
 	{/snippet}
 	{#snippet filters()}
 		{#if jobChoice.length > 0}
-			<label class="job">Job
-				<select value={selectedJob} onchange={(event) => { job = event.currentTarget.value; selection.clear(); }}>
-					{#if id !== 'article-cost'}<option value="">All jobs</option>{/if}
-					{#each jobChoice as one (one)}<option value={one}>{one}</option>{/each}
-				</select>
-			</label>
+			<fieldset class="job">
+				<legend class="sr-only">Filter by job</legend>
+				<ChoiceTiles pill name="{id}-job" tileAttribute="data-job" items={jobItems} selected={selectedJob}
+					onChange={(value) => { job = value; selection.clear(); }} />
+			</fieldset>
 		{/if}
 	{/snippet}
 	{#if measures.values.some((value) => value !== null)}
 		<HeadlineMetric series={movement} index={active} formatValue={printed}
-			pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
-			polarity={id === 'processor-use' ? 'no-agreed-direction' : 'lower-is-better'} />
+			pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} {polarity} />
 		<HardwarePlot name={id} label="{definition.title}, {grain === 'run' ? 'by run' : 'by UTC day'}"
 			{chart} {slots} {selection} series={measures.series} events={measures.facts}
-			{rule} valueFormat={printed} stacked={id === 'task-cpu' || id === 'shard-elapsed'} />
+			{rule} valueFormat={printed} {stacked} />
 		<CompactChartKey groups={[key, measures.facts[active] ?? []]} subject={definition.title} />
 	{:else}
 		<p>{id === 'article-cost' ? 'No successful work has both CPU and elapsed readings and a completed count in this window.'
@@ -130,6 +145,5 @@
 </Panel>
 
 <style>
-	.job { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); color: var(--color-text-secondary); }
-	select { min-inline-size: 0; max-inline-size: 100%; }
+	.job { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 </style>

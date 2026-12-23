@@ -10,7 +10,7 @@
 	import { daysInWindow, windowOfDays } from '$lib/charts/viewport';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import { providePanelControls } from '$lib/console/panel-controls';
-	import { consoleKnobs, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs, routePolarity, tokenDeviationRules } from '$lib/console/route-console';
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { rowsOf, stateOf } from '$lib/console/voices/record';
 	import { platformMixQuery, slowerOnSameWorkQuery, readAgainstWrittenQuery } from '$lib/console/queries/machine';
@@ -33,6 +33,8 @@
 	const hardware = routeKnobs('machine', ['serving_processor_limit', 'memory_tightest_shards', 'memory_room_guide_gib',
 		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']);
 	const deviations = tokenDeviationRules(hardware);
+	const polarity = routePolarity('machine', ['platform-mix', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
+		'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse', 'tokens-read', 'tokens-written']);
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
@@ -58,7 +60,8 @@
 	});
 	const reads = useMachineReads({ tab: () => activeTab, window: () => span, widest: () => widest, tokenOptions: () => options });
 	providePanelControls(reads.controls);
-	const modelRule = $derived(settingsRules(data, { from: span?.from ?? '', to: span?.to ?? '' }, 'none'));
+	const modelRule = $derived(settingsRules(data, { from: span?.from ?? '', to: span?.to ?? '' }, 'none',
+		undefined, { quietWhenUnchanged: true }));
 	const hosts = $derived(reads.answer(platformMixQuery));
 	const serving = $derived(reads.answer(queries.servingCohortsQuery));
 	const task = $derived(reads.answer(queries.readyTaskQuery));
@@ -115,21 +118,22 @@
 					{#if activeTab === 'model-performance'}
 						<PromptSlotPanels answer={reads.answer(queries.promptSlotsQuery)} {calendar} {chart}
 							panels={visible.filter((id) => id === 'context-headroom' || id === 'prompt-length-extremes')}
-							notes={reads.notes('context-headroom')} rule={modelRule} />
+							notes={reads.notes('context-headroom')} rule={modelRule} {polarity} />
 						<LinkedModelPanels cache={reads.answer(queries.promptReuseBySlotQuery)} tokens={reads.answer(readAgainstWrittenQuery)}
 							{calendar} {chart} panels={visible.filter((id) => id === 'prompt-reuse' || id === 'read-against-written')}
 							cacheNotes={reads.notes('prompt-reuse')} tokenNotes={reads.notes('read-against-written')}
-							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} />
+							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} {polarity} />
 					{:else}
 						{#each visible as id (id)}
 							{#if id === 'platform-mix'}
 								<RunnerPlacements {hosts} {serving} {calendar} {chart} {knobs}
-									recording={data.machineConfig.recording} notes={reads.notes(id)} />
+									recording={data.machineConfig.recording} notes={reads.notes(id)} polarity={polarity[id]} />
 							{:else if id === 'serving-throughput'}
 								<ServingThroughput {hosts} {serving} readyWork={reads.answer(queries.servingProcessQuery)}
 									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)} />
 							{:else if id === 'task-cpu' || id === 'shard-elapsed' || id === 'processor-use' || id === 'article-cost'}
-								<TaskResourcePanel {id} answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)} />
+								<TaskResourcePanel {id} answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
+									polarity={polarity[id]} />
 							{:else if id === 'slower-on-same-work'}
 								<Panel {id} title="Fixed-work timing" heading="h3" state={stateOf(fixedWork)} partialNotes={reads.notes(id)}
 									reserved={{ width: chart.width_px, height: chart.height_px, record: true }}>
@@ -137,7 +141,7 @@
 								</Panel>
 							{:else if id === 'shard-memory'}
 								<ShardRamPanel answer={memory} rows={memoryRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
-									limit={hardware.memory_tightest_shards} guide={hardware.memory_room_guide_gib} />
+									limit={hardware.memory_tightest_shards} guide={hardware.memory_room_guide_gib} polarity={polarity[id]} />
 							{/if}
 						{/each}
 					{/if}

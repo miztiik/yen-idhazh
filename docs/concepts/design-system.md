@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -97,6 +97,8 @@ Use status fill tokens for solid marks and band tokens for text. The fill's cont
 ### Movement colour reads the measure, not the sign
 
 Declare polarity with the measure: lower-is-better, higher-is-better or no-agreed-direction. Zero and directionless changes are neutral. Print the sign and explain a neutral direction where needed. Movement colours are distinct from confidence colours: slower does not mean invalid.
+
+Headline directions live in each route's `config/console/<route>.json` under `polarity`, keyed by panel or measure, so changing which way is green needs no source edit. A route that asks for a direction it does not name stops the build; a headline that asks for none stays neutral.
 
 `HeadlineMetric` percentage delta pills use dedicated high-legibility operator tokens (`console_style.colors.{light,dark}.headline_delta_good` and `headline_delta_bad`, emitting `--headline-delta-good*` and `--headline-delta-bad*`) so small day-over-day pills read clearly on both themes while preserving `lower-is-better` polarity (fewer failures down-arrow is green). These tokens are scoped strictly to `HeadlineMetric` delta pills and never repaint chart bars, series lines, or ordinary movement text.
 

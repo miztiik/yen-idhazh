@@ -6,6 +6,7 @@
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
+	import type { MovementPolarity } from '$lib/charts/theme';
 	import { formatNumber } from '$lib/number-format';
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
@@ -14,10 +15,14 @@
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { KIB_PER_GIB, ramEnvelope, type ShardRam } from './shard-ram';
 
-	let { answer, rows, calendar, chart, limit, guide, rule, notes }: {
+	let { answer, rows, calendar, chart, limit, guide, rule, notes, polarity }: {
 		answer: Answer; rows: readonly ShardRam[]; calendar: readonly string[]; chart: ChartConfig;
-		limit: number; guide: number; rule: ModelRule; notes: readonly string[];
+		limit: number; guide: number; rule: ModelRule; notes: readonly string[]; polarity: MovementPolarity;
 	} = $props();
+	const HELP = [
+		'Each bar is the most RAM any measured shard used, inside that shard\'s capacity. The short line marks the lowest shard peak.',
+		'Least RAM left belongs to the tightest shard, which can differ from the highest bar.'
+	];
 	let grain = $state<HardwareGrain>('run');
 	let shardId = $state<string | null>(null);
 	const slots = $derived(hardwareSlots(rows, calendar, grain, (row) => row));
@@ -47,15 +52,14 @@
 </script>
 
 <Panel id="shard-memory" title="Shard memory headroom" heading="h3"
-	note="Each bar shows RAM used and the capacity from the same task API sample. The clear space is the RAM left in that sample."
-	state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+	help={HELP} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="memory-grain" ariaLabel="Shard memory grain" options={HARDWARE_GRAINS} value={grain}
 			onChange={(value) => { grain = value; selection.clear(); shardId = null; }} />
 	{/snippet}
 	{#snippet headline()}
 		{#if hasReadings}
-			<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
+			<HeadlineMetric series={movement} index={active} {polarity}
 				pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 				formatValue={(value) => `${readable(value)} least RAM left`} />
 		{/if}

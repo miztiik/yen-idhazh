@@ -5,7 +5,7 @@
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { columnPick, pointerReadout, readoutMarks, readoutOf } from '$lib/charts/readout';
-	import { PIPELINE_PUBLISHED_TOKEN } from '$lib/charts/theme';
+	import { PIPELINE_PUBLISHED_TOKEN, type MovementPolarity } from '$lib/charts/theme';
 	import { AXIS_LABEL_GAP_PX, chartWidth, dayTicks, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { createDaySelection, type DaySelection } from '$lib/console/sync-day-selection.svelte';
@@ -14,10 +14,11 @@
 	import type { ChartDay } from '$lib/server/chart-days';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
-	let { days, publishedItems, window, requestedDays, knobs, chart, daySelection }: {
+	let { days, publishedItems, window, requestedDays, knobs, chart, daySelection, polarity }: {
 		days: ChartDay[]; publishedItems: Readonly<Record<string, number>>; window: TimeWindow; knobs: ConsoleConfig; chart: ChartConfig;
 		requestedDays?: number;
 		daySelection?: DaySelection<string>;
+		polarity: MovementPolarity;
 	} = $props();
 	const localSelection = createDaySelection<string>();
 	const selection = $derived(daySelection ?? localSelection);
@@ -59,7 +60,7 @@
 				<HeadlineMetric
 					series={dailySeries}
 					index={headlineIndex}
-					polarity="higher-is-better"
+					{polarity}
 					pinnedDay={pinnedIndex === null ? null : selection.pinned}
 					onClearPin={() => selection.clear()}
 				/>

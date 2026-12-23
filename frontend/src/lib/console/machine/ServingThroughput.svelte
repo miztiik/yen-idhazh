@@ -75,11 +75,14 @@
 	}));
 	const primary = $derived(stateOf(hosts) === 'ready' ? stateOf(serving) : stateOf(hosts));
 	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const HELP = [
+		'Phase lanes show each day from P10 to P90, and Overlay shows the medians.',
+		'Both describe the work the pipeline recorded, not a CPU benchmark.'
+	];
 </script>
 
 <Panel id="serving-throughput" title="Model serving throughput by processor and L3" heading="h3"
-	note="Phase lanes show the measured daily P10 to P90. The overlay shows the medians. Both describe recorded work, not CPU benchmarks."
-	state={primary} partialNotes={notes} reserved={reserve}>
+	help={HELP} state={primary} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="serving-view" ariaLabel="Serving throughput view" options={choices} value={view} onChange={(value) => view = value} />
 	{/snippet}
