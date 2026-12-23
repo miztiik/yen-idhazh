@@ -208,7 +208,7 @@ the current date stamp. No Python row mirror or second publication projection
 is retained. Native behavioral tests and Python lifecycle tests protect that
 boundary. `holdout-pairs` does not use this bridge.
 
-The four current planner ledgers instead use their declared row identities
+The five planner ledgers instead use their declared row identities
 and TypeScript-owned minimal envelope. They never add generic `unit_id`, Git
 SHA or writer-identity columns. Discovery retains the global earliest URL
 sighting. Selected, health and run rows retain distinct actual
@@ -273,7 +273,7 @@ from a reading of the runner, in `estimate-pack-cost.ts`.
 
 **The day step also exists in TypeScript, and no job runs it yet.**
 `runCompaction` in `services/gardener/src/run-compaction.ts` runs this pass's day
-step for one door ledger. It reads the indexes and marks, takes again each day at
+step for one ledger. It reads the indexes and marks, takes again each day at
 or below the daily mark that holds raw files and whose month is not closed, then
 the due days, and packs each through `maintainLedgerPeriod`, setting aside a raw
 file it cannot read where the ledger's declaration allows it. Nothing under
@@ -327,6 +327,23 @@ trees, and the TypeScript reader [applies this pass's read rules to their
 files](../contracts/persistence.md#the-door). One count differs: this pass checks
 every month file of a host year before it reads a row, so a refused host year
 counts no file as looked at, where the TypeScript counts the ones it read.
+
+**The planner ledgers run there too.** `runCompaction` also serves the five
+`feed-ingest-plan` ledgers. The table in `declare-period-taker.ts` picks a
+ledger's day, month and year functions, and how its files are adopted into an
+index, by the way its files are stored. The planner day step builds one list in
+this pass's order - a closed month or a packed year that raw files landed in,
+then the raw days at or below the daily mark, then the due days - under one cap
+of `max_periods_per_run`, and `maintainLedgerPeriod` does each period whole.
+Neither pass rebuilds a planner index from its files.
+`backend/tests/gardener/tasks/test_compaction_planner_typescript_parity.py` wakes
+both over the same trees and holds their passes, chosen periods, refusals and
+written files equal. Where the two differ: in a wake that closes a month or packs
+a year holding raw files, this pass plans those raw days again, finds the file it
+has just staged missing and refuses them as `packed-file-unreadable`, while the
+TypeScript leaves what it has already written out of its plan; and when the writer
+fails unexpectedly the TypeScript files the error's class and code place, not the
+stage and code this pass logs.
 
 **A ledger is served by name only after both passes agree over private copies of
 its committed files**, dry and live, apart from the differences above, because no
@@ -416,7 +433,10 @@ in yearly, monthly, daily order, then deletes source files. Monthly absorption
 and new days share one final daily index. Index bytes grow linearly with the
 final entry count, not with that count times the number of days taken. Before
 the indexes land, source files survive, and the next pass adopts any period
-file this one wrote. A runner lands a whole pass in one commit, so `main` never
+file this one wrote. A planner period is the exception: its writer reads a period
+file it finds instead of the days it holds, and with no raw file left to add it
+answers that the file is already current, so the pass records nothing and no
+index names the file. A runner lands a whole pass in one commit, so `main` never
 holds part of one. A pass on a person's machine that stops after its indexes
 landed has moved its marks, and no later pass comes back for the source files
 it left: restore the ledger's `state/compact/` and `state/raw/` folders from

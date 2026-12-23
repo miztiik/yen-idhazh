@@ -2,7 +2,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
-import { LEDGER_DECLARATIONS, type DoorLedgerDeclaration, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
+import { LEDGER_DECLARATIONS, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
 import { addIndexWrites } from "./add-index-writes";
 import { applyChangeSet } from "./apply-change-set";
 import { chooseCompactionPeriods } from "./choose-compaction-periods";
@@ -13,6 +13,7 @@ import type { Stop } from "./declare-compaction-stop";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { LedgerRecord } from "./declare-ledger-record";
 import type { PeriodEntries } from "./declare-period-entries";
+import { periodTakerOf } from "./declare-period-taker";
 import { isServedCompactionPolicy, type ServedCompactionPolicy } from "./declare-served-compaction-policy";
 import type { TaskContext } from "./declare-task-context";
 import { OverBudgetError, TaskInputError } from "./declare-task-errors";
@@ -27,10 +28,7 @@ import { dayBounds } from "./name-utc-periods";
 import { readDoorLedger } from "./read-door-ledger";
 import { readLedgerRecord } from "./read-ledger-record";
 import { rebuildAbsentIndexes } from "./rebuild-absent-indexes";
-import { runDayStep } from "./run-day-step";
 import { runExpiryStep } from "./run-expiry-step";
-import { runMonthStep } from "./run-month-step";
-import { runYearStep } from "./run-year-step";
 import { stopOverDownloadBudget } from "./stop-over-download-budget";
 
 // The producer each file the pass writes names in its footer, and the scratch folder, which git ignores, where the
@@ -38,10 +36,10 @@ import { stopOverDownloadBudget } from "./stop-over-download-budget";
 const PRODUCER = "gardener.tasks.compaction";
 const STAGING_FOLDER = "backend/var/gardener/staging";
 
-function declarationOf(ledger: string): DoorLedgerDeclaration<object> {
+function declarationOf(ledger: string): LedgerDeclaration<object> {
   const declarations: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
   const declaration = Object.hasOwn(declarations, ledger) ? declarations[ledger] : undefined;
-  if (declaration?.storage !== "door") throw new TaskInputError(`compaction serves no ledger ${ledger}: it keeps no door files`);
+  if (declaration === undefined) throw new TaskInputError(`compaction serves no ledger ${ledger}: it has no ledger declaration`);
   return declaration;
 }
 
@@ -70,7 +68,7 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
     throw new TaskInputError("compaction takes a compaction declaration whose monthly window keeps every month");
   }
   const { ledger } = policy;
-  const declaration = declarationOf(ledger);
+  const taker = periodTakerOf(declarationOf(ledger));
   const { door, folders } = await readDoorLedger(repoRoot, ledger);
   const changes = new ChangeSet();
   let record: LedgerRecord;
@@ -80,7 +78,9 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
     record = await readLedgerRecord({ repoRoot, listing: context.listing, ledger, folders, emit });
     // Kept from before any rebuild, so a rebuilt entry counts as one this pass wrote.
     before = record.entriesNow();
-    listing = await rebuildAbsentIndexes({ context, policy, listing: context.listing, folders, door, declaration, record, changes });
+    listing = await rebuildAbsentIndexes({
+      context, policy, listing: context.listing, folders, door, adoptFile: taker.adoptFile, record, changes,
+    });
   } catch (error) {
     if (!(error instanceof OverBudgetError)) throw error;
     return stopAtIndexes(context, emit, policy, folders, error);
@@ -107,10 +107,10 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
   let stops: readonly Stop[];
   try {
     // Years, then months, then days: a period whose last part this pass writes waits for the next wake.
-    const step = { context, policy, chosen, folders, door, declaration, record, changes, writer, stagingRoot, emit };
-    const yearStep = await runYearStep({ ...step, listing });
-    const monthStep = await runMonthStep({ ...step, listing: yearStep.listing });
-    const dayStops = await runDayStep({ ...step, listing: monthStep.listing });
+    const step = { context, policy, chosen, folders, door, record, changes, writer, stagingRoot, emit };
+    const yearStep = await taker.takeYears({ ...step, listing });
+    const monthStep = await taker.takeMonths({ ...step, listing: yearStep.listing });
+    const dayStops = await taker.takeDays({ ...step, listing: monthStep.listing });
     stops = [...expiry.stops, ...yearStep.stops, ...monthStep.stops, ...dayStops];
     addIndexWrites({ changes, record, folders, ledger });
     if (!policy.dry_run) await applyChangeSet(repoRoot, changes);
