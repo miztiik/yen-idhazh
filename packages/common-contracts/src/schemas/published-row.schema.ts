@@ -22,10 +22,26 @@ export const StrictPublishedRowSchema = z.strictObject({
 }).meta({
   version: PUBLISHED_ROW_SCHEMA_VERSION,
   changelog: [
-    { version: PUBLISHED_ROW_SCHEMA_VERSION, change: "item_id accepts a second shape: sixteen Crockford base32 symbols." },
-    { version: "2026-09-08", change: "Named the day file instead of the flat state/published.csv." },
-    { version: "2026-08-26", change: "Removed canonical_url." },
-    { version: "2026-08-22T11:00", change: "Initial shape: the address, the day it ran, and the item it ran as." },
+    {
+      version: PUBLISHED_ROW_SCHEMA_VERSION,
+      change: "item_id accepts a second shape: sixteen Crockford base32 symbols.",
+      why: "Ten decimal digits is 33 bits of an address, which collides on a busy day.",
+    },
+    {
+      version: "2026-09-08",
+      change: "Named the day file instead of the flat state/published.csv.",
+      why: "The flat file was split into state/published/YYYY/MM/DD.csv and removed.",
+    },
+    {
+      version: "2026-08-26",
+      change: "Removed canonical_url.",
+      why: "Nothing on the read path opened it: load_published maps url_key to published_on.",
+    },
+    {
+      version: "2026-08-22T11:00",
+      change: "Initial shape: the address, the day it ran, and the item it ran as.",
+      why: "A freshness window cannot stop a repeat on its own.",
+    },
   ],
 });
 export const StrictPublishedRowContract = {
