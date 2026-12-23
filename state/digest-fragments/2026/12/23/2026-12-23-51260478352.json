@@ -1,0 +1,19 @@
+{
+  "completed_at": "2026-12-23T06:38:32Z",
+  "date": "2026-12-23",
+  "embeddings": {
+    "dimensions": 384,
+    "dtype": "int8",
+    "model_id": "all-minilm-l6-v2-quantized",
+    "vectors": {
+      "article-vk73w7dm0dhbgg9c": "/QMECAkQB/39Bgn+DQUDCPz9/An+CAX/+wT7/P0EAv0ABAD6DAH+AgL3/wD2+wYI+vMB/wr3BfIACgIB/wEBAgEG9gQQDf4BA/4DAAT/Bf7+9AwFCPb/+Pz3CQEPCAn98frxCPsG9gYC/f74+gQFAAL+Bf77CQUBCfL5AAsI+QACDQH+AAD5AQQCAwMH/gACBg8A/wn+BQEAABEDCgP9AwX/AAgG//X6/v4F/Pz98vf3A/sD/Qj4Afr3Cv4D+v74BPAB+QAE/AsE+vP8AgMB/wP9C/oD9ff5+Qz//gME8gDz/Pn9//n7BwQC+vsG/gMHCPn49wUD+wYBCAn8AP35/PkF9gMAAAAGAAz++f/9AwP++gD6/gj18wj8/QEGCO//Afv49AQA/Pz7AQP9+PvzBQb0APwDAxIAAwb29PkIBAAA/wD7/vz+Avv5BvoJ9wX6BPr3/QQE+goGAfgC+Qj2/gH+9QoL/QUA/vcECAL7+vUG+wT8AQ3/BQH//goG9QD/"
+    }
+  },
+  "failed_item_ids": [],
+  "items": [
+    {"also_covered_by": null,"also_ran_earlier": [],"article_kind": "opinion","band": "medium","band_reason": "not_scored","carried_by": null,"entities": [],"events": [],"introduced_by_run": 1,"item_id": "article-vk73w7dm0dhbgg9c","on_front_page": null,"published_at": "2026-12-23T05:28:31Z","rank_score": 3.040077258751187,"reader_note": null,"same_story_as": null,"section_id": null,"sentiment": "negative","source_form": "unknown","source_id": "independent-world","source_name": "The Independent - World","source_url": "https://www.independent.co.uk/news/world/australasia/australia-duress-alarms-security-helen-haines-b3107401.html","stances": [{"axis": "stance-on-borders","value": "not-applicable"},{"axis": "stance-on-change","value": "not-applicable"},{"axis": "stance-on-economic-power","value": "not-applicable"},{"axis": "stance-on-personal-sphere","value": "not-applicable"},{"axis": "stance-on-state-power","value": "not-applicable"}],"summary": "Following an alleged October attack that left independent MP Helen Haines with both legs amputated, Australia agreed in principle to all 12 recommendations of a fast-tracked security review. The measures would give every federal parliamentarian mobile duress alarms linked to emergency services and set minimum home-security standards, alongside improved protections for staff private information such as residential addresses.\n\nThe attack prompted several politicians to report sharply rising threats; Labor MP Ali France said online abuse had increased significantly since the incident, with a moderation tool screening nearly 100,000 abusive comments over five months. Federal police commissioner Krissy Barrett reported that authorities are now charging someone almost weekly for offences targeting high-profile officials and that threats have tripled in six years. Social services minister Tanya Plibersek warned such intimidation risks driving younger women out of public life.","tags": [],"time_source": "feed","title": "Australian lawmakers to get personal duress alarms after attack on Helen Haines","truncated": false,"updated_at": null,"updated_by_run": null,"visual": null,"watchlist_hit": null}
+  ],
+  "items_planned": 1,
+  "run_id": "2026-12-23-51260478352",
+  "version": "2026-12-08"
+}
