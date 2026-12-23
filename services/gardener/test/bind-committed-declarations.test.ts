@@ -21,12 +21,7 @@ const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, gith
 // list is empty, so it is data a row edits: the row that ports a task deletes the names the task serves, and the
 // first test below fails on the difference, naming each name, until it does. A name added to the config that no
 // task serves has to be listed here too, on purpose, and not found missing by a wake.
-const UNSERVED_NOW: readonly string[] = [
-  "compact-trial-host-fingerprint",
-  "compact-trial-item-health",
-  "compact-trial-summary-quality-evals",
-  "compact-trial-visual-design-attempts",
-];
+const UNSERVED_NOW: readonly string[] = [];
 
 const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
 
