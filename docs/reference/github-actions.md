@@ -469,19 +469,21 @@ ordinary required CI remains independent. See the
 
 ## Live telemetry
 
-`live-telemetry.yml` runs [`publish_live_telemetry.py`](../../backend/utilities/publish_live_telemetry.py)
-with concurrency group `live-telemetry` (`cancel-in-progress: false`) and
-`contents: write` using the default `GITHUB_TOKEN`. It triggers after
-`Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication`
+`live-telemetry.yml` runs the
+[live telemetry API](api-routing.md#current-live-telemetry-family)
+(`services/live-telemetry`) with concurrency group `live-telemetry`
+(`cancel-in-progress: false`) and `contents: write` using the default
+`GITHUB_TOKEN`. It installs Bun packages only; no step starts Python. It triggers
+after `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, or `Pages publication`
 completes on `main`, on an hourly UTC schedule (`50 * * * *`), or via manual
 dispatch on `main`. Automatic runs with confirmed matching inputs skip the
 build and record no publish attempt; manual runs always reconcile.
 
 The job reads `state/compact/` and bounded tail days under `state/raw/`
 (`ledger.live_max_tail_days`), builds settled daily Parquet snapshots and a
-validated `state/live/index.json` in a temporary directory, skips pushing when the
-remote snapshot payload is unchanged, and otherwise commits one parentless tree
-and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
+validated `state/live/index.json` in a temporary directory, skips pushing when
+the branch already holds the same rows, and otherwise commits one parentless
+tree and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
 (refusing `main` and the remote default branch). Pushes with the default
 `GITHUB_TOKEN` do not trigger CI or other workflows. See
 [live telemetry snapshots](../architecture/publishing/live-telemetry.md).
