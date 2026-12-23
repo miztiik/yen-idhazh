@@ -40,12 +40,14 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   oracle.verify(sibling);
   const recording = await recordedGuardrails();
   const replay = replayGuardrailsReplies(recording);
-  const { judge, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
+  const { model, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
+  if (model === null) throw new Error("The verified sibling needs an observed model");
   const checked = await readPreparedCanaryShard(root, sibling, trial);
   const { receiptSha256 } = checked;
   const startup = PreparedJudgeStartupSchema.parse({
     identity: { ...sibling, preparation_sha256: receiptSha256 }, trial,
-    model: judge.model, deadline_uptime_ms: councilHostUptimeMs() + budgetMs,
+    model: { ...model.selected, weights_sha256: model.observation.files[0].content_id.digest },
+    deadline_uptime_ms: councilHostUptimeMs() + budgetMs,
   });
   const signal = new AbortController().signal;
   const timing = { started: performance.now(), startedAt: utcStamp() };
