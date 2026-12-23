@@ -811,9 +811,9 @@ in its existing workflow. Evaluator/workflow verification is explicit, as
 described above. These checks do not dispatch either live
 content workflow or prove new summary quality.
 
-The pages publication API decides publication with real Git repositories and
-recorded `gh` replies, so it needs no network. CI runs its check and test with
-the other packages:
+The pages publication API decides and records runs against real Git
+repositories and recorded `gh` replies, so it needs no network. CI runs its
+check and test with the other packages:
 
 ```bash
 bun install --frozen-lockfile --cwd services/pages-publication
