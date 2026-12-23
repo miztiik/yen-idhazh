@@ -22,11 +22,6 @@ const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, gith
 // first test below fails on the difference, naming each name, until it does. A name added to the config that no
 // task serves has to be listed here too, on purpose, and not found missing by a wake.
 const UNSERVED_NOW: readonly string[] = [
-  "compact-feed-ingest-plan-discovered-articles",
-  "compact-feed-ingest-plan-feed-health-state",
-  "compact-feed-ingest-plan-plan-runs",
-  "compact-feed-ingest-plan-rejected-articles",
-  "compact-feed-ingest-plan-selected-articles",
   "compact-trial-host-fingerprint",
   "compact-trial-item-health",
   "compact-trial-summary-quality-evals",
@@ -82,7 +77,7 @@ describe("the tasks this build serves", () => {
     for (const kind of Object.keys(SERVED.shared)) expect([...declarations.tasks.values()].some(policy => policy.kind === kind)).toBe(true);
   });
 
-  test("pack, for each compaction served by name, a ledger the writer keeps door files for and the registry files raw and compact", () => {
+  test("pack, for each compaction served by name, a ledger the writer declares and the registry files raw and compact", () => {
     const ledgers: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
     const served = Object.keys(SERVED.named).flatMap(name => {
       const policy = declarations.tasks.get(name);
@@ -90,6 +85,6 @@ describe("the tasks this build serves", () => {
     });
 
     expect(served).not.toEqual([]);
-    expect(served.filter(({ ledger }) => ledgers[ledger]?.storage !== "door" || catalog.require(ledger).grain !== "raw-and-compact")).toEqual([]);
+    expect(served.filter(({ ledger }) => ledgers[ledger] === undefined || catalog.require(ledger).grain !== "raw-and-compact")).toEqual([]);
   });
 });

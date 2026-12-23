@@ -21,6 +21,8 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger import parquet
 
 ENGINE_CELLS: Final = ("written_at_ms", "file_id", "writer", "writer_version")
+#: A feed-health-state footer also says when the file was written, which each side's own clock decides.
+PLANNER_ENGINE_CELLS: Final = (*ENGINE_CELLS, "updated_at")
 #: The TypeScript run-shards contract declares its two settlement columns itself, so there
 #: they come before the identity cells; Python writes them after. The TypeScript
 #: harvest-corpus-runs contract declares its cells in the order its producer writes raw
@@ -79,7 +81,7 @@ def _drop_engine_cells(data: bytes) -> dict[str, Any]:
 
 def _compare_compact(which: LedgerName, path: str, python: Path, typescript: Path) -> list[str]:
     faults = []
-    envelopes = [_read_envelope_cells(side) for side in (typescript, python)]
+    envelopes = [_read_envelope_cells(which, side) for side in (typescript, python)]
     cells = _name_differing_cells(envelopes[0], envelopes[1])
     if cells:
         faults.append(f"{path}: footer cells differ: {cells}")
@@ -99,6 +101,9 @@ def _compare_compact(which: LedgerName, path: str, python: Path, typescript: Pat
                 faults.append(f"{path}: row {number} differs in {cells}")
                 break
 
+    # The ledger door reads no planner ledger; their rows are compared as columns above.
+    if ledger.paths.is_planner_ledger(which):
+        return faults
     model = ledger.door_contract(which)
     read = [
         ledger.load_registered_stored([side], ledger=which, model=model)
@@ -109,7 +114,15 @@ def _compare_compact(which: LedgerName, path: str, python: Path, typescript: Pat
     return faults
 
 
-def _read_envelope_cells(path: Path) -> dict[str, Any]:
+def _read_envelope_cells(which: LedgerName, path: Path) -> dict[str, Any]:
+    if ledger.paths.is_planner_ledger(which):
+        # The ledger door refuses planner files, so their footer cells are compared as written.
+        metadata, _ = parquet.read_footer(path)
+        return {
+            key.decode(): value.decode()
+            for key, value in metadata.items()
+            if key.decode() not in PLANNER_ENGINE_CELLS
+        }
     held = ledger.read_envelope(path).model_dump(mode="json")
     for cell in ENGINE_CELLS:
         del held[cell]

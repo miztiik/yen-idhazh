@@ -7,6 +7,7 @@ import { stopAtCeiling, type Stop } from "./declare-compaction-stop";
 import type { PeriodEntries } from "./declare-period-entries";
 import { OverBudgetError } from "./declare-task-errors";
 import { ESTIMATED_MILLISECONDS_PER_PACK } from "./estimate-pack-cost";
+import { nameDaysBeforeFirst } from "./name-days-before-first";
 import { dayFilePathsOf, namePeriodPaths } from "./name-period-paths";
 import { dailyMonthFolderOf } from "./name-ledger-folders";
 import { rawDayFolderOf } from "./name-raw-day-folder";
@@ -21,19 +22,6 @@ import { takeDay, type DayTaking } from "./take-day";
 import type { PeriodMarks } from "./work-out-marks";
 
 export type DayStep = DayTaking & Readonly<{ chosen: PeriodsChosen }>;
-
-/** Every day from the oldest late day up to the ledger's first named day, newest first, so a stop leaves no hole. */
-function daysBeforeFirst(late: readonly string[], entries: PeriodEntries): string[] {
-  const named = [
-    ...entries.daily.keys(),
-    ...[...entries.monthly.keys()].map(month => `${month}-01`),
-    ...[...entries.yearly.keys()].map(year => `${year}-01-01`),
-  ].sort();
-  const oldest = late[0];
-  const first = named[0];
-  if (oldest === undefined || first === undefined || oldest >= first) return [];
-  return daysFromTo(oldest, addUtcDays(first, -1)).reverse();
-}
 
 /** Days after the monthly mark and up to the daily mark that no entry names, oldest first, none outside a named range. */
 function skippedDays(entries: PeriodEntries, marks: PeriodMarks, months: readonly [string, string] | null): string[] {
@@ -70,7 +58,7 @@ export async function runDayStep(step: DayStep): Promise<readonly Stop[]> {
     rawDays: record.rawDays, marks: record.marks,
     monthlyEntries: new Set(entries.monthly.keys()), yearlyEntries: new Set(entries.yearly.keys()),
   });
-  const backfill = daysBeforeFirst(again, entries);
+  const backfill = nameDaysBeforeFirst(again, entries);
   const late = again.filter(day => !backfill.includes(day));
   // A skipped day with raw files is already taken again, and one before the first named day is backfill.
   const holes = skipped.filter(day => !again.includes(day) && !backfill.includes(day));

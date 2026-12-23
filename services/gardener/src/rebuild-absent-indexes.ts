@@ -1,6 +1,5 @@
 /** Which absent indexes does a compaction pass rebuild from the files of their periods, and which files go into each? */
-import type { DoorLedgerDeclaration } from "@idhazh/ledger-file-writer";
-import { adoptPackedFile } from "./adopt-packed-file";
+import type { AdoptedFile } from "./adopt-packed-file";
 import type { ChangeSet } from "./declare-change-set";
 import type { LedgerRecord } from "./declare-ledger-record";
 import type { ServedCompactionPolicy } from "./declare-served-compaction-policy";
@@ -12,13 +11,23 @@ import { pickDays, pickMonths, pickYears } from "./plan-index-rebuild";
 import type { LedgerDoor } from "./read-ledger-door";
 import { compactFile } from "./read-named-trees";
 
+/** Judges the file sitting at one period's path: its entry, null when there is none, or a refusal. */
+export type AdoptPeriodFile = (input: Readonly<{
+  repoRoot: string;
+  listing: FileListing;
+  folders: LedgerFolders;
+  door: LedgerDoor;
+  period: LedgerPeriod;
+  covers: string;
+}>) => Promise<AdoptedFile | null>;
+
 export type IndexRebuild = Readonly<{
   context: Pick<TaskContext, "repo_root" | "today" | "operator_range" | "first_ledger_year" | "owned_folders">;
   policy: ServedCompactionPolicy;
   listing: FileListing;
   folders: LedgerFolders;
   door: LedgerDoor;
-  declaration: DoorLedgerDeclaration<object>;
+  adoptFile: AdoptPeriodFile;
   record: LedgerRecord;
   changes: ChangeSet;
 }>;
@@ -28,7 +37,7 @@ export type IndexRebuild = Readonly<{
 async function adoptPeriods(
   rebuild: IndexRebuild, listing: FileListing, period: LedgerPeriod, covers: readonly string[],
 ): Promise<FileListing> {
-  const { context, folders, door, declaration, record, changes } = rebuild;
+  const { context, folders, door, adoptFile, record, changes } = rebuild;
   const named = await listing.name(covers.map(each => `${compactRootOf(folders, period)}/${each.slice(0, 4)}`));
   const found = covers.flatMap(each => {
     const file = compactFile(named, folders, period, each);
@@ -36,9 +45,7 @@ async function adoptPeriods(
   });
   await named.fetchWithinBudget([], { beside: found.map(each => each.file) });
   for (const each of found) {
-    const adopted = await adoptPackedFile({
-      repoRoot: context.repo_root, listing: named, folders, door, declaration, period, covers: each.covers,
-    });
+    const adopted = await adoptFile({ repoRoot: context.repo_root, listing: named, folders, door, period, covers: each.covers });
     if (adopted === null) continue;
     record.put(period, adopted.entry);
     changes.note({ note: "index-rebuilt", subject: each.covers });

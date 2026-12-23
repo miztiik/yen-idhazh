@@ -79,7 +79,7 @@ Counts and bytes remain null unless verified; known counts balance as
 bodies, not extraction failures. Month progress belongs to the unchanged or
 landed snapshot's own month, never a relabelled current month.
 
-The four planner ledgers are declared, read, written and file-validated by
+The five planner ledgers are declared, read, written and file-validated by
 TypeScript. Python has no planner row or stage model. The Python gardener keeps
 its scheduler and generic compact-index records, then delegates planner row
 validation and compaction to the TypeScript writer for each named period.
@@ -100,10 +100,10 @@ no fault. Exception details are not persisted. The
 [council's recording rule](../publishing/llm-council.md#the-venue-keeps-its-own-record-of-every-unit-it-ran)
 owns collection, recording failures and isolated trials.
 
-The four planner formats have no snapshot head, revision chain or separate
+The five planner formats have no snapshot head, revision chain or separate
 score ledger. [The field reference](../../reference/feed-planner-ledgers.md)
 defines their identities, captured values, counters and independent windows.
-One selected-text artifact supplies summarizer input but is not a fifth
+One selected-text artifact supplies summarizer input but is not a sixth
 committed ledger. The global Python health family and its public JSON remain
 unchanged.
 

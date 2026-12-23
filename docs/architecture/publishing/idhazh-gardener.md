@@ -1209,7 +1209,7 @@ order, stops at the first root that needs another wake, and writes one record
 row for the task. Production compactions keep their existing single-root path
 and remain the authority for production retention and prune refusals.
 
-The four planner compaction tasks keep this Python scheduler and its shared
+The five planner compaction tasks keep this Python scheduler and its shared
 compact-index marks. A shard that runs one of them also checks out
 `packages/common-contracts` and `packages/ledger-file-writer`, installs Bun
 1.3.13 and installs those two locked packages. The scheduler passes one named
@@ -1230,9 +1230,9 @@ holds them to the Python over one generated table, and
 [ledger-compaction.md](ledger-compaction.md) names the three places they differ on
 purpose.
 
-**The compaction steps.** `runCompaction` (`run-compaction.ts`) runs one door
-ledger's compaction, from its indexes to the files it writes and deletes: it
-rebuilds any absent index, expires the years past the keep line, then packs
+**The compaction steps.** `runCompaction` (`run-compaction.ts`) runs one door or
+planner ledger's compaction, from its indexes to the files it writes and deletes:
+it rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
 landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
 compaction it names, but no job calls the native shard route yet, so the
