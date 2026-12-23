@@ -22,6 +22,7 @@
 	export interface PanelReserved {
 		readonly width: number;
 		readonly height: number;
+		readonly phoneHeight?: number;
 		readonly name?: string;
 		readonly label?: string;
 		readonly kind?: string;
@@ -215,6 +216,7 @@
 					panelState="loading"
 					width={reserved.width}
 					height={reserved.height}
+					phoneHeight={reserved.phoneHeight}
 					name={reservedName}
 					label={reservedLabel}
 					record={reserved.record ?? true}
@@ -255,6 +257,7 @@
 				<Reserved
 					panelState={normalizedState}
 					height={reserved.height}
+					phoneHeight={reserved.phoneHeight}
 					width={reserved.width}
 					name={reservedName}
 					label={reservedLabel}

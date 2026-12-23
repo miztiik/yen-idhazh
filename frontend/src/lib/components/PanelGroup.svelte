@@ -7,6 +7,7 @@
 		id,
 		title,
 		panels,
+		heading = true,
 		defer = false,
 		rootMargin = '300px 0px',
 		onVisible,
@@ -18,6 +19,8 @@
 		 * a check can hold the DOM to what the config declared rather than to
 		 * whatever happened to render. */
 		panels: number;
+		/** Off where the route's tabs already name the group. */
+		heading?: boolean;
 		/** Defer below-the-fold work until this group nears the viewport or is targeted by hash navigation. */
 		defer?: boolean;
 		rootMargin?: string;
@@ -96,7 +99,7 @@
 	data-console-group-panels={panels}
 	data-console-group-deferred={defer && !visible ? 'true' : undefined}
 >
-	{#if title !== ''}
+	{#if heading && title !== ''}
 		<h2 class="group-title">{title}</h2>
 		<a class="group-top" href="#console-top" aria-label="Back to top" title="Back to top" data-console-group-top>
 			<Icon id="go-top" size={14} />

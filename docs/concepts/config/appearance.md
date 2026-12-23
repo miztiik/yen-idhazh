@@ -371,7 +371,10 @@ default if they omit this role. Reader colours remain untouched.
 `memory_room_guide_gib` in `config/console/machine.json` sets a display guide
 relative to each recorded capacity, not a limit. `memory_tightest_shards`
 caps the selectable shard details and `serving_processor_limit` caps the
-processor/cache pairs in the serving comparison.
+processor/cache pairs in the serving comparison. `panels_per_row` (1) sets how
+many Hardware panels share a row on screens `1400px` and wider.
+`line_plot_height_px` (240) and `line_plot_height_phone_px` (180, below `640px`)
+set the height of Hardware line plots; bar charts keep `chart_height`.
 
 The CSS producer uses D3 colour/interpolation and build-time Culori contrast
 comparison to select readable shades of the stock colours for the existing

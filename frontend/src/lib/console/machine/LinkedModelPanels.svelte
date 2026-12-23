@@ -12,6 +12,7 @@
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
 	import type { Range } from '$lib/console/queries/window';
 	import CacheDistributionChart from './CacheDistributionChart.svelte';
+	import { linePlotReserve } from './HardwarePlot.svelte';
 	import PairedTokenPanel from './PairedTokenPanel.svelte';
 	import { cacheDistribution } from './prompt-distributions';
 	import { PROMPT_CALLS } from './prompt-reuse';
@@ -45,7 +46,7 @@
 	})));
 	const selection = useHardwareSelection(() => slots, (index) =>
 		(readWrite[index]?.measured ?? 0) > 0 || calls.some((call) => call.points[index] != null));
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(linePlotReserve(chart));
 	const REUSE_HELP = [
 		'Each box groups the recorded prompts in one run or UTC day. The whiskers show the lowest and highest cached shares, and the box shows the middle half with the median marked inside.',
 		'The meter divides all cached tokens by all prompt tokens in that group.'

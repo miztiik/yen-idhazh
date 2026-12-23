@@ -31,7 +31,7 @@
 	const knobs = consoleKnobs();
 	const route = routeConsole('machine');
 	const hardware = routeKnobs('machine', ['serving_processor_limit', 'memory_tightest_shards', 'memory_room_guide_gib',
-		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']);
+		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier', 'panels_per_row']);
 	const deviations = tokenDeviationRules(hardware);
 	const polarity = routePolarity('machine', ['platform-mix', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
 		'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse', 'tokens-read', 'tokens-written']);
@@ -110,11 +110,12 @@
 	sourceStatus={reads.stale ? 'Some Hardware readings could not be refreshed; showing the last verified record.' : undefined}
 	{tabs} {activeTab} tabsLabel="Hardware sections" onTabSelect={openTab}
 	answers={reads.answers} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry} retryWhileLoading>
-	<div role="tabpanel" aria-labelledby="route-tab-{activeTab}" data-machine-tabpanel={activeTab}>
+	<div role="tabpanel" aria-labelledby="route-tab-{activeTab}" data-machine-tabpanel={activeTab}
+		style:--console-columns-wide={hardware.panels_per_row}>
 		{#each route.panel_groups as group (group.id)}
 			{@const visible = panelsForMachineTab(group.panels, activeTab)}
 			{#if visible.length > 0}
-				<PanelGroup id={group.id} title={group.title} panels={visible.length}>
+				<PanelGroup id={group.id} title={group.title} panels={visible.length} heading={false}>
 					{#if activeTab === 'model-performance'}
 						<PromptSlotPanels answer={reads.answer(queries.promptSlotsQuery)} {calendar} {chart}
 							panels={visible.filter((id) => id === 'context-headroom' || id === 'prompt-length-extremes')}

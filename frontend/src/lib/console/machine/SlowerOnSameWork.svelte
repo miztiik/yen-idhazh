@@ -34,4 +34,4 @@
 	`Reference: ${work.reference.cpuModel}; typical article: ${work.reference.freshInput} fresh prompt tokens and ${work.reference.output} written tokens.`}</p>
 <p>{work.reference.unqualified} rows lack comparable work; {work.reference.unnamedMachine} qualifying rows name no machine.</p>
 </div>
-<style>.lede { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }</style>
+<style>.lede { font-size: var(--text-2xl); line-height: 1.2; font-variant-numeric: tabular-nums; }</style>

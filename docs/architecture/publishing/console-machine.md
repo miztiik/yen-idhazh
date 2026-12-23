@@ -120,6 +120,15 @@ info button beside its title, so no paragraph or list runs under its chart. A
 chart with no settings change in view draws no dated line and prints no
 sentence about it; it still says when changes could not be marked.
 
+### Layout
+
+Each panel takes a full row, and no section heading repeats what the tab names.
+A panel title names its unit, so axis ticks are plain numbers. Line plots are
+taller than bar charts, so small differences stay readable; the unit cost lines
+fit their readings with a little air, while bars and processor use start at
+zero. Row count and line heights are
+[Hardware knobs](../../concepts/config/appearance.md).
+
 ## Design rationale
 
 Use a single calendar so switching panels changes the question, not the time
