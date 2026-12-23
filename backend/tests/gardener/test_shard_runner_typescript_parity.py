@@ -335,11 +335,11 @@ def refusal_of(said: str) -> tuple[str, str | None, str | None]:
 
 
 # The exception a task raised is named by its own language's class and by a place in its own code, so only whether it was
-# named at all is held equal.
+# named at all is held equal. Only the library names a failed ledger write, so its empty field is not compared.
 def comparable(event: dict[str, Any]) -> dict[str, Any]:
     return {
         key: ("<named>" if value is not None else None) if key in ("error", "where") else value
-        for key, value in event.items() if key != "duration_ms"
+        for key, value in event.items() if key != "duration_ms" and (key, value) != ("writer_failure", None)
     }
 
 

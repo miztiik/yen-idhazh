@@ -196,19 +196,20 @@ describe("a month and a year, from the files below them", () => {
     return { run, next, one: written(one).target_path, two: written(two).target_path };
   }
 
-  test("joins day files as they are, one row group per day, and says a coarser file means nothing to do", async () => {
+  test("joins day files as they are into one row group, and says a coarser file means nothing to do", async () => {
     const s = await repository();
     const { run, next, one, two } = await twoDays(s);
 
     const month = written(await maintain(s, "monthly", "2026-12", { compact: [two, one] }));
 
-    expect(month).toMatchObject({ row_count: 2, row_groups: 2, built_from: 2, expected_target_sha256: null });
+    // A row group per day would make a month file about a third bigger.
+    expect(month).toMatchObject({ row_count: 2, row_groups: 1, built_from: 2, expected_target_sha256: null });
     expect(sorted(month.delete_paths)).toEqual(sorted([one, two]));
     const file = await readStaged(s, month);
     expect(runsOf(file)).toEqual([run, next]);
     // Each row keeps the identity its raw file gave it: a compact file never says the compaction filed it.
     expect(file.rows.map(({ identity }) => [identity.covers, identity.run_id])).toEqual([[DAY, run], [NEXT_DAY, next]]);
-    expect(file.rowGroups).toBe(2);
+    expect(file.rowGroups).toBe(1);
 
     await installMaintained(s.root, month);
     expect(await maintain(s, "daily", DAY, { compact: [month.target_path] }))
@@ -228,7 +229,7 @@ describe("a month and a year, from the files below them", () => {
 
     const result = written(await maintain(s, "monthly", "2026-12", { compact: [month.target_path], raw: late }));
 
-    expect(result).toMatchObject({ row_count: 2, row_groups: 2, built_from: 2, delete_paths: late });
+    expect(result).toMatchObject({ row_count: 2, row_groups: 1, built_from: 2, delete_paths: late });
     expect(result.expected_target_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(result.input_files.map(file => file.path)).toEqual(sorted([month.target_path, ...late]));
     const file = await readStaged(s, result);

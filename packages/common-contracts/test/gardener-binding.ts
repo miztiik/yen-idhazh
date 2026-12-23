@@ -46,7 +46,7 @@ const eventNames = Object.keys(GARDENER_EVENT_TYPES) as GardenerEventName[];
 // A field a TypeScript event carries that its Python line never had. The binding test accepts exactly these: the kept
 // value is compared without them and the field list around them, so a new field is a decision and never an accident.
 const TYPESCRIPT_ONLY_EVENT_FIELDS: Partial<Record<GardenerEventName, readonly string[]>> = {
-  PeriodRefused: ["reason"], ShardPublished: ["stale_count"],
+  PeriodRefused: ["reason"], ShardPublished: ["stale_count"], TaskFinished: ["writer_failure"],
 };
 // An event Python said as printed text rather than as a model, so the binding test compares no fields for it.
 const TYPESCRIPT_ONLY_EVENTS: readonly GardenerEventName[] = ["ShardOverDownloadBudget"];

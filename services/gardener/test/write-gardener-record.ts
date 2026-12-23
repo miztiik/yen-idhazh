@@ -42,14 +42,18 @@ function writerOf(row: CollectionPruneRow) {
 }
 
 /**
- * File one row as the runner files a shard's record: one raw file, under `<root>/state/raw/gardener/`. `run` is the
- * number after the day in the run's id, and `writtenAtMs` pins the instant the file says it was written at. Returns
- * its repository-relative path.
+ * File one row as the runner files a shard's record: one raw file, under `<root>/state/raw/gardener/`, or under
+ * `<root>/state/raw/<trial>/gardener/` for a trial root's `trial` segments. `run` is the number after the day in the
+ * run's id, and `writtenAtMs` pins the instant the file says it was written at. Returns its repository-relative path.
  */
-export async function fileRecord(root: string, on: string, cells: RecordCells = {}, options: { run?: number; writtenAtMs?: number } = {}): Promise<string> {
+export async function fileRecord(
+  root: string, on: string, cells: RecordCells = {}, options: { run?: number; writtenAtMs?: number; trial?: string } = {},
+): Promise<string> {
   const row = buildRecordRow(on, cells, options.run ?? 1);
+  const registryEntry = options.trial === undefined ? REGISTRATION
+    : { ...REGISTRATION, prefix: [...options.trial.split("/"), ...REGISTRATION.prefix] };
   const result = await persistLedger({
-    ledger: "gardener", rowContract: CollectionPruneRowContract, outputRoot: join(root, "state"), registryEntry: REGISTRATION,
+    ledger: "gardener", rowContract: CollectionPruneRowContract, outputRoot: join(root, "state"), registryEntry,
     ledgerSettings: SETTINGS, writerContext: writerOf(row), period: { tier: "raw", covers: on }, rows: [row],
     ...(options.writtenAtMs === undefined ? {} : { writtenAtMs: options.writtenAtMs }),
   });

@@ -78,6 +78,7 @@ export * from "./schemas/gardener-compaction-events.schema";
 export * from "./declare-gardener-event-types";
 export * from "./schemas/corpus-squash-checkpoint.schema";
 export * from "./schemas/publication-receipt.schema";
+export * from "./schemas/live-index.schema";
 export * from "./escape-workflow-command";
 
 // Python-owned ledger rows: the Pydantic model is the authority, and test_ledger_column_parity.py holds each
@@ -103,3 +104,4 @@ export * from "./schemas/harvest-corpus-run-row.schema";
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";
 export * from "./corpus-layout";
+export * from "./declare-trial-state-dirname";
