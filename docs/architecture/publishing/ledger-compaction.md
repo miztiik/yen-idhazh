@@ -268,8 +268,8 @@ TypeScript never drops a month: every committed declaration sets
 today. A month or year shift that leaves the years 0001 to 9999 is refused where
 this pass printed a stamp such as `0000-12` or `10000-01`. And the fit takes a
 time budget and a size budget beside the bytes, which this pass has no twin of;
-the per-cell and per-pack figures that turn a period into a time are estimates,
-named as such in `estimate-pack-cost.ts`.
+the per-cell and per-pack figures that turn a period into a time are rounded up
+from a reading of the runner, in `estimate-pack-cost.ts`.
 
 **The day step also exists in TypeScript, and no job runs it yet.**
 `runCompaction` in `services/gardener/src/run-compaction.ts` runs this pass's day
