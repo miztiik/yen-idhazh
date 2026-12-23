@@ -121,6 +121,8 @@ export interface Readout {
 	series: ReadoutSeries[];
 	/** One list a column, each printed after that column's series. */
 	events: ReadoutLine[][];
+	/** Leave a series without a reading out of its column instead of naming it. */
+	omitMissing?: boolean;
 	/** Printed on a column with no event line; empty where it says nothing. */
 	eventsNone: string;
 	/** Printed once, in place of the series, on a column nothing measured - and

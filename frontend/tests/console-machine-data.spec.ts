@@ -83,7 +83,7 @@ test('Runner run slots count unnumbered jobs and retries, but not jobs without a
 	expect(run.rows.map((row) => row.attempt)).toEqual([1, 2]);
 });
 
-test('Serving uses observed medians rather than sample counts and falls back when only one processor has decode', () => {
+test('Serving ranks processors by Digest medians, not sample counts, and falls back to prefill', () => {
 	const date = '2026-12-21';
 	const hosts: Row[] = [];
 	const tasks: Row[] = [];
@@ -102,9 +102,12 @@ test('Serving uses observed medians rather than sample counts and falls back whe
 		? { ...one, samples: Array.from({ length: 10 }, () => one.samples[0]) } : one);
 	const chosen = servingExtremes(heavier, 2);
 	expect(chosen.phase).toBe('prefill');
-	expect(chosen.processors).toEqual([cohorts[0].processor, cohorts[3].processor]);
-	expect(servingExtremes(cohorts, 4).processors).toHaveLength(4);
+	expect(chosen.shown).toEqual([cohorts[3].processor, cohorts[0].processor]);
+	expect(servingExtremes(cohorts, 4).shown).toHaveLength(4);
 	expect(servingExtremes(cohorts.slice(0, 1), 4).phase).toBeNull();
+	const judge = { ...cohorts[3], key: 'judge', work: 'judge', pipeline: 'council', task: 'serve-content-similarity-judge',
+		samples: [{ date, rates: { prefill: 0.1, decode: null }, cores: null }] };
+	expect(servingExtremes([...cohorts, judge], 2).shown).toEqual(chosen.shown);
 });
 
 test('Run prompt percentiles and pooled cache are derived independently of the day', () => {
