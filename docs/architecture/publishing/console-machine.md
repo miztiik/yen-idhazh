@@ -41,19 +41,25 @@ older gap in serving evidence is reported when a wider selection includes it;
 missing evidence is not a quiet day.
 The join requires a matching host unit, run and attempt; Council's service must
 also name the same tenant as the recorded judge task.
-The throughput chart chooses up to the configured number of processor and
-exact-cache pairs at the slow and fast ends of recorded workload/model median
-decode speeds. The selected observations are not processor scores. Prefill
-supplies the selection when decode has fewer than two pairs. If neither
-qualifies, the available pairs are unranked. Digest and Council, and their
-distinct recorded workloads and models, remain separate traces.
-The lanes use phase paint and show the measured daily spread. The overlay
-keeps both phases, uses one colour per processor/cache pair and shows medians.
-Model server cores are a separate selected-day readout for each visible
-processor/cache and workload/model. Divide the measured model-server
-process CPU milliseconds by elapsed milliseconds in the same ready-work
-row, matched to the dated host, run, attempt, task and shard. Missing process
-CPU or elapsed evidence stays unmeasured; whole-task CPU is not a fallback.
+The throughput chart draws Digest and both Council judges. Each processor with
+its exact L3 capacity is one pill. A processor is ranked by its median Digest
+decode rate over the window, or by its most recently measured judge when it
+served no Digest. Prefill ranks when decode ranks fewer than two processors.
+The configured number of processors from the slow and fast ends start turned
+on; a reader turns any on or off, but not the last. The ranking is not a
+processor score. Each processor, kind of work and model is its own trace, and
+line style tells the kind of work.
+Prefill and decode sit side by side, stacked on a phone, each headed by the
+shown processor ranked fastest. `L3 tier lanes` gives each processor its own
+plot on one Y axis per phase. `Combined raw` puts every trace on one plot per
+phase, coloured by processor. Lines are daily medians; lanes add a thin line
+for Digest's slowest 1%, and hover text gives it elsewhere.
+Each lane heading gives the selected day's rate and model server cores;
+`Combined raw` gives the cores under the headline, and hover text gives them
+for every line. Divide the measured model-server process CPU milliseconds by
+elapsed milliseconds in the same ready-work row, matched to the dated host,
+run, attempt, task and shard. Missing process CPU or elapsed evidence stays
+unmeasured; whole-task CPU is not a fallback.
 
 ### Resource use
 
