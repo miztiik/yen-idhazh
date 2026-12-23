@@ -31,6 +31,7 @@ jobs:
           set -euo pipefail
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --cwd services/model-guardrails
           bun install --frozen-lockfile --cwd services/content-similarity-judge
 

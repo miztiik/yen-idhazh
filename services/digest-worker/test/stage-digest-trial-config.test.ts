@@ -6,6 +6,7 @@ import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { stageCandidateConfig } from "../../llama-serving/src/stage-candidate-config";
 import { stageDigestTrialConfig } from "../scripts/stage-digest-trial-config";
 import { spellDigestSampling } from "../src/build-digest-pipeline-inputs";
+import { createDigestModelExchange } from "../src/digest-model-exchange";
 import { recordedDigestServing } from "./recorded-digest-serving";
 
 test("a trial changes only its admitted preset controls without moving the model recipient", async () => {
@@ -14,7 +15,9 @@ test("a trial changes only its admitted preset controls without moving the model
   const root = join(import.meta.dir, "..", `.digest-trial-${randomUUID()}`);
   const config = join(root, "config");
   try {
-    for (const name of ["idhazh.json", "llama-serving.json", app.models_file]) {
+    for (const name of ["idhazh.json", "llama-serving.json", "taxonomy.json", app.models_file,
+      app.prompt_files.write_digest_summary, app.prompt_files.classify_digest_editorial,
+      app.prompt_files.plan_visual, app.prompt_files.request_summary_length]) {
       const path = join(config, name);
       await mkdir(dirname(path), { recursive: true });
       await copyFile(join(source, name), path);
@@ -34,6 +37,11 @@ test("a trial changes only its admitted preset controls without moving the model
     expect(await Bun.file(join(result.configRoot, "idhazh.json")).json())
       .toMatchObject({ visuals: { enabled_kinds: [] }, model_server: app.model_server });
     expect(await Bun.file(join(result.configRoot, "taxonomy.json")).exists()).toBe(false);
+    const observed = await recordedDigestServing(root, undefined, {
+      configRoot: result.configRoot, observation: result.observation,
+    });
+    const exchange = await createDigestModelExchange(root, observed, result.configRoot);
+    expect(exchange.summaryLengthTemplate).toBe(await Bun.file(join(config, app.prompt_files.request_summary_length)).text());
 
     const candidatePath = join(root, "backend", "var", "candidate-config", "idhazh.json");
     const candidate = await Bun.file(candidatePath).json();

@@ -235,6 +235,7 @@ jobs:
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --cwd services/model-guardrails
 
       # Skip model load when today's canary-runs folder already holds a row for every configured case id.
@@ -294,6 +295,7 @@ jobs:
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd services/feed-ingest-plan
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --cwd services/model-guardrails
 
       # Later steps read each count as a number: the output of a step that did not run is
