@@ -56,7 +56,8 @@ The model's private socket comes from `model_server.base_url` in committed
 `config/idhazh.json`. The API listener comes from `listeners.llama-serving`
 in committed `config/hono-server.json`. Neither a caller environment nor a
 scratch preset can move either address. A scratch trial can change the
-selected preset and its explicitly staged settings.
+selected preset and its explicitly staged settings; unchanged prompts and
+other inputs are read from committed config, not copied into scratch.
 
 The shared owner verifies the child and its listener, confirms the loaded
 alias and canonical weight path, reads the slot context and runs the
@@ -77,12 +78,24 @@ to that command and returns only after shutdown. In-process tasks use
 There is no background start command, PID file, process control route or
 alternate inference client.
 
+Install the shared serving package before any command that imports it,
+including canary preflight and judge-case preparation. Installing it does
+not download weights or start inference; an empty selection can still skip both.
+
 The `/services/llama-serving` CloudEvents report asset, lifecycle and HTTP
 request outcomes with operation context and elapsed time. They never carry
 lease values, process IDs, native bodies, prompts or replies. Startup time
 includes proof and is not weight-load time. Digest and Council keep their
 existing [task performance records](task-performance-api.md), including the
 final counters when available, after confirming the child has exited.
+
+## Design rationale
+
+The shared TypeScript task replaced separate launchers and direct native
+clients. One owner can check the child that answers, record its final
+counters, and confirm it exited. Keeping per-workflow launchers would
+duplicate those checks; a shared hosted server would give up job isolation.
+The native inference engine did not change.
 
 ## See also
 

@@ -224,6 +224,13 @@ syntax are refused before download or launch. The same contract governs the
 live preset and the observation; a companion's relative path stays intact
 through download and launch.
 
+**Keep the production Digest preset single-file for now.** A companion is
+an optional extra file, such as a draft model. The serving task can verify
+and load it, but Digest Publisher still expects the old revision and digest
+fields on each companion and refuses the unpinned preset. None of the current
+presets declares companions. Before using one for Digest, publication must
+read each companion's identity from the verified run evidence.
+
 **Six spellings were retired on 2026-09-13, and a file still carrying one is
 refused by name.** Plan 11 row #6 deleted `models.visual_planner`,
 `run.two_calls_per_item`, `run.visual_planner_budget_minutes` and

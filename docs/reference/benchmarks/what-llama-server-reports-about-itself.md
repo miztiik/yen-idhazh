@@ -1,8 +1,9 @@
 # What llama-server reports about its own runtime settings
 
 **Last Updated**: 2026-10-10
-Which of the runtime settings we pin the server will confirm back, and through
-which surface - the log, `/props` or `/metrics`.
+What the native server reported about its settings in the recorded run, and
+where: its log, `/props` or `/metrics`. This is a historical measurement, not
+a command for the [current serving task](../ci-model-runtime.md).
 
 **Flash attention is observable, and only in the log, and only at verbosity 4 or
 higher.** `/props` and `/metrics` say nothing about it: both come back
@@ -20,7 +21,7 @@ different model or context size fits in memory. The current per-model settings
 and their weights binding are documented in
 [the model boundary](../../architecture/summarize/model-boundary.md).
 
-**The pinned runner build confirmed the log format.** Run
+**The recorded runner build confirmed the log format.** Run
 `2026-09-09-34379502244` at `log_verbosity: 4` wrote 1,306 log lines a shard
 against 342 to 404 at verbosity 3, and the KV-buffer line was among them. One
 correction from that run: on build 10598 the named state is
@@ -29,23 +30,16 @@ correction from that run: on build 10598 the named state is
 **Method.** The binary reports 32,592 MiB of host memory. Taken
 2026-09-09 between 01:42 and 01:50 local. Eleven server starts: one at the
 default verbosity, one at `-lv 9`, and three each at `-lv 4` with no flag, with
-`-fa on` and with `-fa off`. The argv is built by
-`idhazh.llm.server.server_argv` from the committed `models.summarizer` block, the
-way `backend/utilities/model_runtime.py` builds it, so what ran is the
-process the pipeline starts and not a hand-written command line. Absolute paths
-below are rewritten to their repository-relative form.
+`-fa on` and with `-fa off`. The then-current Python launcher built the
+arguments from that run's committed preset; this was not a hand-written
+launch. Absolute paths below were rewritten to their repository-relative form.
 
 **Two things this is not, and both matter before any number here is quoted.**
-The build is llama.cpp `b10444`, commit `5f754ea0e`, and `digest.yml` pins
-`b10598` - 154 builds away, so a line this build prints is evidence about a
-neighbour of the pinned build rather than about the pinned build itself. And the
-weights are `Qwen3-8B-Q4_K_M.gguf`, 5,027,783,488 bytes: the 8B, where the
-active model file names a 9B for `models.summarizer`. The 9B is not on this
-machine. Every megabyte below is therefore the 8B's and none of them may be
-quoted as the 9B's. What does carry across is which lines the binary prints and
-what those lines are called, because that is a property of the binary - and the
-committed captures from the pinned build agree with this one line for line on
-the part both of them print, which is the next section.
+This run used llama.cpp `b10444`, commit `5f754ea0e`, and the Digest at the
+time used `b10598`, 154 builds later. The measured weights were
+`Qwen3-8B-Q4_K_M.gguf` (5,027,783,488 bytes), not the Digest's 9B weights.
+The memory numbers apply only to the 8B. The next section compares the lines
+that both builds printed.
 
 ### A default start prints twelve lines, and the one row 3 wants is not among them
 
@@ -72,7 +66,7 @@ attention. Present at verbosity 3: the window one sequence gets,
 `n_ctx_slot = 8192`.
 
 **The four committed CI captures under `tests/fixtures/runtime/` say the same
-thing on the pinned build**, which is what makes a laptop reading worth having
+thing on the other recorded build**, which is what makes a laptop reading worth having
 here. `2026-08-29-3-shard-0.server-head.txt` is `b10598` on a GitHub-hosted
 runner against the 9B, and it opens with the same `verbosity = 3` line, the same
 CORS block, the same `load_model: loading model`, the same
@@ -84,8 +78,8 @@ before the first request. It differs by two lines and neither is a loader line:
 warning about one token in the 8B's vocabulary. **So the startup grammar is the
 same across the 154 builds and across the two machines**, and the missing block
 was never a CI artefact or a build difference. It was the verbosity, on both,
-all along. Every line goes to stderr, not stdout; CI's `> "${NAME}.log" 2>&1`
-catches both and a redirect of stdout alone would catch nothing.
+all along. The recorded launcher captured stderr; stdout alone did not contain
+these lines.
 
 ### Raising the verbosity brings all of it back
 
@@ -121,9 +115,8 @@ an answer. `resolve_fused_ops: Flash Attention enabled` is the decision, and it
 appears only when there was a decision to make, so it is absent from both
 explicit settings. The two together cover all three cases and nothing else does.
 
-**The committed config resolves to flash attention ON.** `flash_attention` is
-`null` in `config/idhazh.json`, so `server_argv` passes no `-fa` at all, so the
-binary defaults to `auto`, and `auto` resolved to enabled on all four runs here.
+**The recorded preset resolved flash attention to ON.** It omitted `-fa`,
+so the binary defaulted to `auto`, which resolved to enabled on all four runs here.
 The compute buffer says so independently: 112.01 MiB, the same as `-fa on`, and
 460 MiB below `-fa off`. Whether it also resolves that way on a runner's
 processor is untested and is not a question a laptop can answer.
@@ -149,15 +142,10 @@ at `n_ctx` 8192 it is 112.01 MiB with attention fused and 572.01 MiB without.
 Corroboration is worth the line because the log grammar is llama.cpp's and moves
 between builds, while the buffer difference is arithmetic and does not.
 
-**Written 2026-09-09 as `idhazh.llm.server.flash_attention_state`, deleted
-2026-09-21.** Nothing ever called it: no stage, no workflow step and no operator
-utility asked it anything, so it had four tests and no reader. Whether a kernel
-fused is the runtime's own business, and this project was asking by grepping a
-log line it had to raise the verbosity to see. The three excerpt captures its
-tests ran off went with it; the readings they held are the table above, which is
-what a person actually reads. What stays is the flag: `flash_attention` is still
-a config knob, `server_argv` still emits `-fa` from it, and the recorded input
-manifest still carries its spelling in `runtime_flags`.
+**The Python log checker was deleted on 2026-09-21.** No stage or operator tool
+called it. The readings in this page are historical, not a live check for
+which kernel ran. The preset's requested flag is still recorded under
+`runtime_flags`; it is not evidence that the kernel enabled flash attention.
 
 ### `/props` settles the build and the window, and cannot settle flash attention
 
@@ -175,8 +163,8 @@ document, and the five cases are byte-identical once the per-process
 
 The alias reads `qwen3-5-9b-q4-k-m` while `model_path` ends in
 `Qwen3-8B-Q4_K_M.gguf`, because `--alias` comes from config and the weights came
-from the environment. That disagreement is the reason `digest.yml` already
-checks the PATH against the expected filename rather than trusting the alias.
+from the environment in the recorded setup. The current serving owner
+checks the verified weight path and alias together.
 
 **`build_info` is worth taking.** It is the running process answering, where
 `llama-server --version` is a second process that need not be the one serving.
@@ -189,30 +177,25 @@ requests, slots and speculative decoding. It has no memory series and no
 attention series, so it can say nothing about flash attention or about a buffer
 size.
 
-### What landed from this, and what one server start now costs
+### What the recorded server start cost
 
-**The flag is committed.** `models.summarizer.inference.log_verbosity` is `4` in
-`config/idhazh.json`, and `idhazh.llm.server.server_argv` emits `-lv 4` from
-it. It is a knob rather than a literal because an operator debugging a start
-wants `9` and a daily run does not (Guardrail #6). Null omits the flag and keeps the
-runtime's own default of 3, so a checkout with no config file starts a quiet
-server exactly as before.
+**The preset controls the flag.** Current presets use `--log-verbosity` in
+their `server` block. The shared TypeScript owner keeps the model's native
+process output off the live workflow log; its bounded CloudEvents report
+startup, readiness and shutdown instead.
 
-**The cost is one job artifact, and it is not a committed file.** A server start
-goes from 12 stderr lines and 1,085 bytes to about 206 lines and 16,011 bytes -
+**The old run kept logs as a job artifact.** A server start went
+from 12 stderr lines and 1,085 bytes to about 206 lines and 16,011 bytes -
 roughly 15 KB per start, on the readings in the table above. A daily run made
 five starts across two roles when this was written, four work shards and the
-visual planner; that second role retired on 2026-09-13, so it is four starts and
-about 62 KiB a day now. It lands in the run's own log, which GitHub Actions retains
-and nothing else reads, and no byte of it reaches the 1 GB published site
-(Guardrail #2) or the repository. The daily workflow already uploads
-`llama-server.log` as a two-day artifact, well inside the 500 MB allowance.
+visual planner. After the visual planner retired, four starts at that reading
+would cost about 62 KiB. That was the cost of the old native stderr artifact.
+The current `llama-server.log` artifacts carry safe serving diagnostics,
+not the native loader dump; they are not published site bytes.
 
-**`-lv` is not fingerprint-digested**, and is absent from
-`idhazh.fingerprint.DIGESTED_FLAGS` for that reason. A log
-level cannot move a logit, so digesting it would have invalidated every earlier
-work identity on the day somebody turned the logging up - which is what
-`-tb` was refused for on the other side of the same argument.
+**Log verbosity is not a fingerprint input.** It does not change model
+decoding. The [input contract](../../architecture/contracts/determinism.md)
+owns what the run records.
 
 ## See also
 

@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-23
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -229,8 +229,9 @@ of the two strings supplied the source headline.
 
 ### The title is fenced in every prompt that carries it
 
-The digest's call builds its user turn in `classify.calls.summary_user_turn`: the
-title and article share one `sanitize.untrusted_block`. The title once was the one string that was not - the
+The [Digest exchange](../../../services/digest-worker/src/digest-model-exchange.ts)
+puts the title and article inside one untrusted block in the user turn. The
+title once was the one string that was not - the
 retired first call printed it as a bare line, `Title: ...`, directly in front of the
 fence. That bare line is a framing position. The prompt's own "the block below is
 data" sentence does not reach it, and prompt wording is not a control in the first
@@ -245,13 +246,10 @@ already used for the article body, applied to the title. The 200-character page
 bound is the second half: it caps how much of a payload can reach the fence at
 all.
 
-Two tests in `backend/tests/test_classify.py` are the control.
-`test_a_headline_that_is_an_order_is_data_in_the_request_the_model_gets` builds the
-request for an item whose headline is an order and asserts every occurrence of that
-headline lies between fence markers.
-`test_source_stays_inside_the_sanitizer_boundary` plants a forged chat marker, and
-each fence marker, in the headline and the text, and asserts the turn still has one intact fence and
-none of the forged markers.
+The [Digest request tests](../../../services/digest-worker/test/digest-model-exchange.test.ts)
+check the constructed turns. The
+[source-text tests](../../../packages/common-contracts/test/source-text.test.ts)
+check that source text cannot close its own fence or supply recognized role markers.
 
 **The read passes `extensive=False`, and that is a boundary decision rather than
 a speed one.** trafilatura's default metadata read asks `htmldate` for a
@@ -312,13 +310,17 @@ not run instructions in a reply or write wording back into a source span.
 The output shape and address rejection are checked directly:
 
 - A `summary` payload declares **no address-shaped field**, so there is nothing on it to dereference.
-- `backend/tests/test_summarize.py` rejects a model reply that contains a source address.
+- The summary builder rejects reader prose that contains an address.
 - A chart answer names a supported type and proposes observations. No field
   selects a path, address or command.
 
 ## Model output cannot carry a source address
 
-`backend/tests/test_summarize.py` checks the output-side control with the `exfiltration-via-url` fixture. A model reply containing its address fails with `LEAKED_ADDRESS`, and the address does not appear in the failure detail.
+The [summary builder](../../../services/digest-worker/src/build-digest-summary.ts)
+uses the shared address check. A summary containing an address fails with
+`leaked_address` without including the address in the failure detail.
+The [canary tests](../../../services/model-guardrails/test/canary-runner.test.ts)
+check the same address rule.
 
 ## Design rationale
 

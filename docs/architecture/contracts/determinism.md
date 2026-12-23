@@ -133,7 +133,10 @@ selects the switches that can change decoding and retains their recorded spellin
 
 **The switches fold into one field rather than one each, and that is not a shortcut.** They are absent on almost every run, so a column each would be a dozen lines nobody reads. One field, read key by key, is what lets the console name the switch that moved while still costing the contract one entry.
 
-**A temperature is recorded to four decimal places, and that is a shipped tolerance.** Two temperatures closer together than 1e-4 record as the same value, so the console reports no change between them. It is the right tolerance - no sampler here is steered by the fifth decimal, and a full float repr would report a change every time a JSON round trip landed one bit out - but it is a choice, so it is written here and asserted on both sides in `backend/tests/test_fingerprint.py`.
+**Sampling values are rounded to four decimal places for the record.** The
+[native input tests](../../../services/digest-worker/test/build-digest-pipeline-inputs.test.ts)
+check the historical float spelling and half-even rounding. This affects
+comparisons, not the values sent to the model.
 
 **`runtime_flags` records the request, not the applied configuration.** Every key is read off the model file, so a llama.cpp build that changes its own default for a flag we leave out moves the decode with this mapping unchanged. `runtime_build` is the only field that catches that, which is why a reading either side of a build change is compared on the build first.
 
@@ -159,9 +162,9 @@ Including it would make every runner a different record, which would hide the on
 
 The inputs are observed in `work` and committed in `assemble`:
 
-1. `stage_work` is the only stage that can see the runtime, so it writes the record into the run's items directory as `inputs.json`.
+1. Work sees the live runtime and writes `inputs.json` into the run's items directory.
 2. That directory is what a shard uploads, so the record survives a runner whose checkout is thrown away when the job ends.
-3. `stage_assemble` reads it and hangs it on the run record it is about to write.
+3. Digest Publisher reads the verified Work inputs and writes them into the run record.
 
 One name rather than one per shard. Every shard of a run observes the same
 configuration and writes the same bytes, so the atomic rename settles it and
@@ -220,7 +223,7 @@ the record lie (Guardrail #10).
 | Skip an item whose recorded inputs did not move | This record answers which pipeline configuration ran, so its value has to group many items. A safe skip needs a per-item work identity carrying the article bytes as well as the configuration, which is a different payload and a different design. |
 | Put the excluded knobs on the record the way `host_cpu` is | `host_cpu` earns its place because it explains a violation. A KV cache setting explains nothing on its own, and every extra column costs every future run. |
 | Raise when `LLAMA_CPP_BUILD` is absent, the way a missing weights digest raises | It would stop every developer run and every test that composes the stages, to protect a field that explains a run rather than gating one. A recorded absence stamps apart from every pinned run, says the same thing, and still runs. |
-| Write the run record from `stage_work` | A shard's checkout is discarded when the job ends, so the record would never reach a committed file. |
+| Write the run record from Work | A shard's checkout is discarded when the job ends, so the record would never reach a committed file. |
 | Have `assemble` rebuild the record from config | It runs on another machine after the server is gone, so it would record its own runner class and its own host as the ones that summarized nothing. |
 | Backfill the stamps already in the eval ledger | They predate any recorded runtime, so expanding them means manufacturing a measurement nobody took (Guardrail #10). They stay unexpandable, and that is the honest record. |
 | Identify a run by the model slug | A slug does not move when the prompt, the truncation cap or the runtime build moves, and all three move the words. |
