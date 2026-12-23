@@ -88,6 +88,8 @@ export interface DateSeriesOptions {
 	allowEmptyColumns?: boolean;
 	/** Keep whole-number count bounds and ticks on the value axis. */
 	integerTicks?: boolean;
+	/** Off for a line whose values sit far from zero, so the axis fits them with air. */
+	zero?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
 	density: number;
 	/** How many ticks the value axis aims for. */
@@ -120,8 +122,8 @@ export interface DateSeriesOptions {
 }
 
 /** Old callers keep their drawing; new chart options require a declared rule. */
-export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks'> & {
-	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never;
+export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks' | 'zero'> & {
+	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never; zero?: never;
 };
 
 export interface PlacedPoint {
@@ -276,6 +278,16 @@ function withUnit(numberFormat: NumberFormatConfig, unit: string | undefined): (
 	return (value) => `${formatNumber(value, numberFormat)}${unit ?? ''}`;
 }
 
+/** Half a tick of air either side, so a fitted line does not ride the frame. */
+function withAir(values: readonly number[], ticks: number): number[] {
+	const finite = values.filter(Number.isFinite);
+	if (finite.length === 0) return [];
+	const low = Math.min(...finite);
+	const high = Math.max(...finite);
+	const air = (high - low || Math.abs(high) || 1) / (2 * ticks);
+	return [low >= 0 ? Math.max(0, low - air) : low - air, high + air];
+}
+
 /** The unit every series on one axis names, or undefined where they differ or
  * none names one: a suffix on the axis would be wrong for a series that
  * measures something else. */
@@ -422,12 +434,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				fit: logCeiling === undefined ? undefined : { ceiling: logCeiling, tickCount: opts.valueTicks }
 			});
 		}
-		const axis = valueAxis([
+		const bounds = [
 			...readings, ...spreads, ...rules.map((named) => named.at),
 			...(opts.minimumCeiling === undefined ? [] : [opts.minimumCeiling])
-		], box, {
+		];
+		const axis = valueAxis(opts.zero === false ? withAir(bounds, opts.valueTicks) : bounds, box, {
 			along: 'y',
 			ticks: opts.valueTicks,
+			zero: opts.zero,
 			format: tickFormat,
 			integer: opts.integerTicks,
 			number_format: opts.number_format

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Return to the real page top without covering readings or footer controls. */
+	/** Return to the real page top: a toolbar button on the console, a floating one in the reader. */
 	import { onMount } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { prefersReducedMotion } from '$lib/charts/d3/motion';
@@ -10,7 +10,6 @@
 	}: { heading?: HTMLHeadingElement | null; reading?: boolean } = $props();
 	let brandVisible = $state(true);
 	let footerVisible = $state(false);
-	let footerHeight = $state(0);
 	let slotVisible = $state(false);
 	let slot: HTMLSpanElement;
 	const shown = $derived(!brandVisible);
@@ -27,7 +26,7 @@
 	}
 	onMount(() => {
 		const target = document.querySelector(reading ? '[data-site-header]' : '[data-console-scroll-sentinel]');
-		const footer = document.querySelector('[data-site-footer]');
+		const footer = reading ? document.querySelector('[data-site-footer]') : null;
 		const observer = new IntersectionObserver((entries) => {
 			for (const entry of entries) {
 				if (entry.target === target) brandVisible = entry.isIntersecting;
@@ -36,23 +35,16 @@
 			}
 		});
 		if (target !== null) observer.observe(target);
+		if (footer !== null) observer.observe(footer);
 		if (reading) observer.observe(slot);
-		const size = reading || footer === null ? null : new ResizeObserver(() => {
-			footerHeight = footer.getBoundingClientRect().height;
-		});
-		if (footer !== null) {
-			observer.observe(footer);
-			size?.observe(footer);
-		}
-		return () => { observer.disconnect(); size?.disconnect(); };
+		return () => observer.disconnect();
 	});
 </script>
 
-<span class="top-slot" class:reader={reading} class:docked class:shown bind:this={slot}>
+<span class="top-slot" class:toolbar={!reading} class:reader={reading} class:docked class:shown bind:this={slot}>
 	{#if shown}
 		<button type="button" class="back-to-top" aria-label="Back to top" title="Back to top" onclick={goTop}
-			data-console-top={reading ? undefined : ''} data-reader-top={reading ? '' : undefined}
-			style:--console-footer-room="{footerVisible ? footerHeight : 0}px">
+			data-console-top={reading ? undefined : ''} data-reader-top={reading ? '' : undefined}>
 			<Icon id="go-top" size={reading ? 24 : 18} />
 		</button>
 	{/if}
@@ -60,25 +52,27 @@
 
 <style>
 	.top-slot { display: block; inline-size: 0; }
+	.toolbar { display: contents; }
 	.back-to-top {
-		position: fixed;
-		z-index: 25;
-		inset-block-end: calc(var(--console-panel-gap) + var(--console-footer-room) + env(safe-area-inset-bottom));
-		inset-inline-end: calc(var(--gutter) + env(safe-area-inset-right));
+		position: relative;
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		justify-content: center;
-		min-inline-size: var(--console-control-min-height);
-		min-block-size: var(--console-control-min-height);
 		padding: 0;
-		border: 1px solid var(--color-rule-strong);
+		border: 1px solid var(--color-rule);
 		border-radius: var(--radius-full);
-		background: var(--color-surface-raised);
-		box-shadow: var(--shadow-md);
+		background: var(--color-surface);
 		color: var(--color-text-secondary);
 		cursor: pointer;
 		transition: border-color var(--dur-fast) var(--ease-standard),
 			color var(--dur-fast) var(--ease-standard);
+	}
+	.toolbar .back-to-top { inline-size: 2rem; block-size: 2rem; }
+	.toolbar .back-to-top::after {
+		content: '';
+		position: absolute;
+		inset: -6px -4px;
 	}
 	.back-to-top:hover {
 		border-color: var(--color-text-tertiary);
@@ -100,6 +94,7 @@
 		min-inline-size: var(--space-7);
 		min-block-size: var(--space-7);
 		padding: 0;
+		border-color: var(--color-rule-strong);
 		border-radius: var(--radius-full);
 		background: var(--color-surface);
 		box-shadow: none;

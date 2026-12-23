@@ -11,7 +11,7 @@
 	import { dayMonth, shortDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
-	import HardwarePlot from './HardwarePlot.svelte';
+	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { COUNCIL_PIPELINE } from './serving-speed';
 	import { cohortCoreDays, cohortDays, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
@@ -56,6 +56,7 @@
 		})).filter((trace) => trace.days.size > 0);
 		const series = (showBands: boolean, selected = traces): SeriesInput[] => selected.map(({ host, work, token, days, council }) => ({
 			label: showBands ? work : `${host} / ${work}`, token: showBands ? paints[phase] : token, lineStyle: council ? 'dotted' : undefined,
+			unit: ' tokens/s',
 			spreadLabels: showBands ? { low: 'P10', high: 'P90' } : undefined,
 			points: slots.map(({ date }) => {
 				const reading = days.get(date);
@@ -74,7 +75,7 @@
 		return { phase, plots, ceiling };
 	}));
 	const primary = $derived(stateOf(hosts) === 'ready' ? stateOf(serving) : stateOf(hosts));
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(linePlotReserve(chart));
 	const HELP = [
 		'Phase lanes show each day from P10 to P90, and Overlay shows the medians.',
 		'Both describe the work the pipeline recorded, not a CPU benchmark.'
@@ -99,12 +100,12 @@
 		<div class="lanes">
 			{#each lanes as lane (lane.phase)}
 				<div>
-					<h4 style:--phase={`var(${paints[lane.phase]})`}>{labels[lane.phase]}</h4>
+					<h4 style:--phase={`var(${paints[lane.phase]})`}>{labels[lane.phase]} (tokens/s)</h4>
 					{#if lane.plots.length === 0}<p>No paired token and second readings for this phase.</p>{/if}
 					{#each lane.plots as plot, index (plot.key)}
 						{#if plot.label}<p class="processor">{plot.label}</p>{/if}
 						<HardwarePlot name="serving-{lane.phase}-{index}" label="{labels[lane.phase]} tokens per second by processor, workload and model"
-							{chart} {slots} {selection} series={plot.points} valueFormat={rate} floor={lane.ceiling}
+							{chart} {slots} {selection} series={plot.points} valueFormat={format} floor={lane.ceiling}
 							empty="No paired token and second readings for this phase." />
 						{#if plot.traces.length > 0}
 							<CompactChartKey subject={labels[lane.phase]} groups={[plot.traces.map((trace) => {
