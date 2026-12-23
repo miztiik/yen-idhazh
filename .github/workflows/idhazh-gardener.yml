@@ -205,9 +205,9 @@ jobs:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.shard_count) }}
     steps:
-      # The shard reads config, its packages and the named local periods of the
-      # planner ledger. Planner tasks read only those periods; other families
-      # read their names from the commit and fetch only the bytes they need.
+      # The shard checks out config, its packages and the planner ledger's
+      # folders. Every task reads its file names from the commit and fetches only
+      # the folders it reads that are not already here.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
