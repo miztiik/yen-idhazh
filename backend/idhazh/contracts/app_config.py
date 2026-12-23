@@ -150,11 +150,18 @@ class AppConfig(Contract):
                 "the retired run.safety_ceiling_per_day is discarded from "
                 "configurations dated before 2026-12-19; "
                 "the retired run.safety_ceiling_per_run is discarded from explicitly "
-                "dated configurations through 2026-12-19, including the earlier same-day format"
+                "dated configurations through 2026-12-19, including the earlier same-day format; "
+                "the retired summarize.max_paragraphs and summarize.target_max_words are "
+                "discarded from configurations dated before 2026-12-23"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-23",
+            change="Replace max_paragraphs and target_max_words with summary_share_of_source.",
+            why="The source article decides how long its summary is.",
+        ),
         ChangelogEntry(
             version="2026-12-22",
             change="Add optional summarizer_reasoning and console.show_panel_query.",
@@ -172,11 +179,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-13",
-            change="Retire Python plan collect and assemble story-clustering settings.",
-            why="Feed planning and story clustering own those rules in their own configs.",
-        ),
-        ChangelogEntry(
-            version="2026-12-11",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -361,6 +363,20 @@ class AppConfig(Contract):
             return {
                 **data,
                 "prompt_files": without_retired_keys(prompt_files, "verify_story_event"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_summary_length_guides(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-23"
+            and isinstance(summarize := data.get("summarize"), dict)
+        ):
+            return {
+                **data,
+                "summarize": without_retired_keys(summarize, "max_paragraphs", "target_max_words"),
             }
         return data
 

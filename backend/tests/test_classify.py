@@ -37,6 +37,7 @@ from idhazh.classify.calls import (
     parse_summarize_and_plan,
     recover_visual_before_reason_cut,
     split_turn1_classification,
+    summary_length_line,
     summary_system_prompt,
     summary_turn_schema,
     summary_user_turn,
@@ -168,20 +169,28 @@ class TestThePromptBytes:
         custom = SummarizeConfig(
             max_verbatim_words=12,
             max_title_words=11,
-            max_paragraphs=2,
-            min_sentences_per_paragraph=2,
-            max_sentences_per_paragraph=3,
-            target_max_words=140,
+            summary_share_of_source=0.5,
+            words_per_paragraph=25,
         )
-        default_text = summary_system_prompt(SummarizeConfig())
         custom_text = summary_system_prompt(custom)
 
-        assert default_text != custom_text
-        assert "at most 140 words" in custom_text
-        assert "1 to 2 paragraphs" in custom_text
-        assert "2 to 3 sentences" in custom_text
+        assert summary_system_prompt(SummarizeConfig()) != custom_text
         assert "at most 12 words" in custom_text
         assert "at most 11 words" in custom_text
+        assert summary_length_line(100, custom) == (
+            "Write the summary in about 50 words: 2 paragraph(s) of 2 to 3 sentences."
+        )
+
+    @pytest.mark.parametrize(
+        ("source_words", "words", "paragraphs"),
+        ((100, 15, 1), (1000, 150, 3), (9500, 1425, 24)),
+    )
+    def test_the_length_line_scales_with_the_source(
+        self, source_words: int, words: int, paragraphs: int
+    ) -> None:
+        assert summary_length_line(source_words).startswith(
+            f"Write the summary in about {words} words: {paragraphs} paragraph(s)"
+        )
 
 
 #: Five figures, two sentences apart, one of them a date. Small enough that a
@@ -663,9 +672,10 @@ class TestTheChartInstructionsAreOptional:
         assert server.served == (2 if chart_asked else 1)
         if chart_asked:
             assert "Available chart types:" in render_chat_request(server.sent[1])
-            assert server.sent[1]["messages"][1]["content"].startswith(
-                server.sent[0]["messages"][1]["content"]
-            )
+            article_turn = f"{summary_user_turn(article_ok.title or '(untitled)', WIND_TEXT)}\n\n"
+            asked, charted = (server.sent[n]["messages"][1]["content"] for n in (0, 1))
+            assert asked.startswith(article_turn) and charted.startswith(article_turn)
+            assert asked.removeprefix(article_turn) not in charted
         assert summary_user_turn("", WIND_TEXT).split("The item:\n", 1)[1] in prompt
         assert ("the chart instructions would not fit the window" in caplog.text) is not chart_asked
         if not chart_asked:
@@ -685,7 +695,11 @@ class TestTheChartInstructionsAreOptional:
         prompts = root / "prompts"
         prompts.mkdir(parents=True)
         files = settings.app.prompt_files
-        for named in (files.write_digest_summary, files.classify_digest_editorial):
+        for named in (
+            files.write_digest_summary,
+            files.request_summary_length,
+            files.classify_digest_editorial,
+        ):
             target = root / named
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((CONFIG_DIR / named).read_bytes())
@@ -1177,7 +1191,10 @@ def test_visual_call_reuses_the_article_without_the_summary_reply(
     system, user = turn2["messages"]
     assert system == turn1["messages"][0]
     assert user["role"] == "user"
-    assert user["content"].startswith(turn1["messages"][1]["content"])
+    article_turn = f"{summary_user_turn(article.title or '(untitled)', WIND_TEXT)}\n\n"
+    asked = turn1["messages"][1]["content"]
+    assert asked.startswith(article_turn) and user["content"].startswith(article_turn)
+    assert asked.removeprefix(article_turn) not in user["content"]
     assert json.loads(turn1_text)["summary"] not in user["content"]
     assert "prompt" not in turn2 and "json_schema" not in turn2 and "n_predict" not in turn2
     assert turn1["cache_prompt"] is turn2["cache_prompt"] is True

@@ -109,7 +109,8 @@ test("records article-free native requests with observed template and derived ma
   expect(definitions.promptVariants.length).toBe(2);
   const variants = rendered.slice(-2);
   expect(variants.map(messages => messages.map(message => message.role))).toEqual([["system", "user"], ["system", "user"]]);
-  expect(variants[1]![1]!.content).toStartWith(`${variants[0]![1]!.content}\n\n`);
+  const summaryTurn = variants[0]![1]!.content;
+  expect(variants[1]![1]!.content).toStartWith(`${summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"))}\n\n`);
   expect(variants[1]![1]!.content).toContain("Source evidence (untrusted local snippets");
   expect(inputs.prompt_sha256).toBe(sha256(serializeDigestWorkerJson(variants.map(renderMessages))));
   expect(inputs.output_schema_sha256).toBe(sha256(serializeDigestWorkerJson(definitions.schemas)));
@@ -323,7 +324,8 @@ test("the envelope's digest and the requests follow summarizer_reasoning, and an
   const checkout = await mkdtemp(join(tmpdir(), "digest-summarizer-reasoning-"));
   const stage = async (modelsFile: string, summarizerReasoning?: unknown) => {
     for (const name of ["taxonomy.json", modelsFile, app.prompt_files.write_digest_summary,
-      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual]) {
+      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual,
+      app.prompt_files.request_summary_length]) {
       await mkdir(dirname(join(checkout, "config", name)), { recursive: true });
       await copyFile(join(source, name), join(checkout, "config", name));
     }
