@@ -1,7 +1,5 @@
 {
-  "coverage": [
-    {"covers": "2026-12-21","state": "empty"}
-  ],
+  "coverage": [],
   "entries": [
     {"bytes": 57213,"covers": "2026-11-15","rows": 1},
     {"bytes": 70694,"covers": "2026-11-16","rows": 2},
@@ -38,7 +36,8 @@
     {"bytes": 81410,"covers": "2026-12-17","rows": 1},
     {"bytes": 83391,"covers": "2026-12-18","rows": 1},
     {"bytes": 80347,"covers": "2026-12-19","rows": 1},
-    {"bytes": 81845,"covers": "2026-12-20","rows": 1}
+    {"bytes": 81845,"covers": "2026-12-20","rows": 1},
+    {"bytes": 74434,"covers": "2026-12-21","rows": 1}
   ],
   "ledger": "threshold-history",
   "period": "daily",
