@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -537,9 +537,9 @@ The copies that already existed gained the same contract object beside their sch
 | `packages/common-contracts/test/ledger-row-fixtures.test.ts` | The named examples the Python tests record under `tests/fixtures/contracts/`, some under an older stamp, parse through the copies with every cell and their own stamp kept |
 | `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-written files list the same columns, in the same order, as the copies |
 
-Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written: the Python binding test compares it with `file_columns`, and deriving it from the copies would make that test fail on the difference below until the writer can spell it.
+Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written, and the Python binding test compares it with `file_columns`.
 
-**One column pair differs today.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists. Python's list is Arrow's default, whose items may be null; the list the writer derives from `z.array(z.string())` has non-null items. The writer would file a differently typed column than Python does, and its strict reader refuses Python's. The parity test and the projection pin both name this difference.
+**A flat string list keeps Python's nullable items.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists, which Python files with items that may be null. The copy marks both fields with `STORED_ITEMS_NULLABLE_KEY`, so the writer files the same column type as Python and its strict reader reads Python's files; the row itself still refuses a null item.
 
 **The copies are stricter than Pydantic's default mode, and the shared case table holds no case that depends on it.** Pydantic accepts `"5"` for an `int` and `1` for a `bool`; Zod refuses both. Pydantic accepts `NaN` and infinity in a `float` its bounds allow, as `counterfactual-scores` has; `z.number()` refuses them. A Pydantic pattern's `\d` matches any Unicode decimal digit; a copy's matches ASCII digits only. Python 3.14's `datetime.fromisoformat` accepts hour 24 in `recorded_at_utc`, which Python 3.12 and the copy refuse. Rows read back from typed Parquet that an ASCII-spelling producer wrote never reach any of these.
 
