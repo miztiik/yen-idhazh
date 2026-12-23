@@ -13,7 +13,8 @@
     {"bytes": 164903,"covers": "2026-12-17","rows": 8},
     {"bytes": 159416,"covers": "2026-12-18","rows": 6},
     {"bytes": 167856,"covers": "2026-12-19","rows": 9},
-    {"bytes": 122990,"covers": "2026-12-20","rows": 5}
+    {"bytes": 122990,"covers": "2026-12-20","rows": 5},
+    {"bytes": 137423,"covers": "2026-12-21","rows": 6}
   ],
   "ledger": "story-clusters",
   "period": "daily",
