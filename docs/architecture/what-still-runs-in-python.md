@@ -1,6 +1,6 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
@@ -8,6 +8,9 @@ The [Digest jobs](../concepts/pipeline-loop.md#one-digest-run-job-by-job) use Ty
 
 The [shared TypeScript serving task](../reference/ci-model-runtime.md) prepares,
 starts and calls llama.cpp. Inference still runs in the native executable.
+Python still reads settings and saved replies for reporting and analysis.
+The separate `llama-bench` tool measures the executable without serving
+requests; none of those paths starts or calls a live llama server.
 
 The Python Pages, trial, Live telemetry and Gardener producers still validate
 their own completed work. [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
