@@ -6,6 +6,7 @@ import type { OperationMetadata, PlannerFailureOperation } from "@idhazh/common-
 import type { PlanInputs } from "../src/load-plan-inputs";
 import type { PlanRequest } from "../src/api/plan-request";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
+import { PlannerHealthReplySchema } from "../src/api/planner-health-reply.schema";
 import { createExecutionOutputs } from "./feed-ingest-plan-outputs";
 import { verifyArticleTextArtifactPaths, verifyPlanningCompletion } from "./feed-ingest-plan-verification";
 import { describePlanError } from "../src/api/plan-request";
@@ -24,9 +25,13 @@ export async function requestPlannerHttp(
   measure?: (execute: () => Promise<PlannerReply>) => Promise<PlannerReply>,
 ) {
   const healthResponse = await fetch(`${base}${PLANNER_API_PATHS.health}`, { signal: signal ?? null });
-  const listener: unknown = await healthResponse.json();
-  if (healthResponse.status !== 200 || typeof listener !== "object" || listener === null
-    || !("planner_enabled" in listener) || listener.planner_enabled !== true) throw new Error("Planner listener is not enabled and responsive");
+  const unavailable = "Planner listener is not enabled and responsive";
+  if (healthResponse.status !== 200) throw new Error(unavailable);
+  let listenerBody: unknown;
+  try { listenerBody = await healthResponse.json(); }
+  catch { throw new Error(unavailable); }
+  const listener = PlannerHealthReplySchema.safeParse(listenerBody);
+  if (!listener.success || !listener.data.planner_enabled) throw new Error(unavailable);
   const post = async (): Promise<PlannerReply> => {
     const response = await fetch(`${base}${PLANNER_API_PATHS.plan}`, {
       method: "POST", headers: { "content-type": "application/json", ...writeTraceContext(caller) },

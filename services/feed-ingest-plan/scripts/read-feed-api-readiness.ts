@@ -4,6 +4,7 @@ import { DELIVERY_API_PATHS, PLANNER_API_PATHS, PLANNER_API_PREFIX, writeTraceCo
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import type { ApiReadiness } from "@idhazh/serve-pipeline-apis/startup";
 import { PlanError } from "../src/api/plan-request";
+import { PlannerHealthReplySchema } from "../src/api/planner-health-reply.schema";
 import { PlannerReadySchema } from "../src/config/planner-startup";
 import { SafePersistHttpReadySchema } from "./feed-ingest-plan-delivery-result";
 import { FeedApiStartupFailureSchema, readFeedApiIdentity } from "./read-feed-api-startup";
@@ -26,12 +27,13 @@ export async function readFeedApiReadiness(input: {
     signal, headers: writeTraceContext(startup.run.context), redirect: "error",
   });
   if (startup.group === "planning") {
-    const health = z.object({ identity: PlannerReadySchema, planner_enabled: z.boolean() }).parse(await response.json());
+    const health = PlannerHealthReplySchema.parse(await response.json());
     const expected = PlannerReadySchema.parse({
       event: "planner_ready", nonce: startup.planner.nonce, pid, port: startup.server.port,
       runtime: startup.planner.runtime,
     });
     if (response.status !== 200 || !health.planner_enabled
+      || health.identity === undefined
       || JSON.stringify(health.identity) !== JSON.stringify(expected)) throw mismatch();
   } else {
     const health = z.strictObject({ identity: SafePersistHttpReadySchema }).parse(await response.json());
