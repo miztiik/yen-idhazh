@@ -150,12 +150,15 @@ describe("a shard's download budget", () => {
   test("is passed when the tasks download strictly more: the shard still ran its tasks and filed its record, and says what it downloaded", async () => {
     const root = await plantGarden();
 
-    const { run } = await runGarden(root, oneMegabyte(declare({ "old-days": BIG_DECLARATION })), ["old-days"], {
+    const { run, events } = await runGarden(root, oneMegabyte(declare({ "old-days": BIG_DECLARATION })), ["old-days"], {
       listing: downloading(root, BIG), committed: new Set(["state/big"]), tables: { named: { "old-days": reading }, shared: {} },
     });
 
     if (run.check !== null) throw new Error("refused");
     expect([run.downloaded_bytes, run.over_budget]).toEqual([BIG, true]);
+    expect(events.filter(event => event.type === "gardener_shard_over_download_budget").map(event => event.data)).toEqual([
+      { severity: "error", shard: 0, downloaded_bytes: BIG, max_downloaded_mb: 1, heaviest_folders: [{ folder: "state/big", bytes: BIG }] },
+    ]);
     expect(onDisk(root, run.record)).toBe(true);
     expect((await rowsByTask(root, run.record))["old-days"]?.downloaded_bytes).toBe(BIG);
   });

@@ -5,6 +5,7 @@ import { bindShardTasks } from "./bind-shard-tasks";
 import type { BoundTask } from "./bind-shard-tasks";
 import { checkRecordFiled, checkTaskWrites } from "./check-shard-ownership";
 import { pathsForTask, scheduledRange } from "./choose-period-inputs";
+import { createShardOverDownloadBudgetData } from "./create-shard-over-download-budget-data";
 import { createShardTimeLeft } from "./create-shard-time-left";
 import { createTaskFinishedData } from "./create-task-finished-data";
 import { createTaskPlannedData } from "./create-task-planned-data";
@@ -159,7 +160,13 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
     listing = listing.settled({ written: [...landed.written, ...landed.appended], deleted: landed.deleted });
   }
 
-  const budget = readDownloadBudget(listing.downloaded(), declarations.config.max_downloaded_mb);
+  const downloaded = listing.downloaded();
+  const budget = readDownloadBudget(downloaded, declarations.config.max_downloaded_mb);
+  if (budget.over_budget && downloaded !== null && budget.downloaded_bytes !== null) {
+    createGardenerEventEmitter(events)("ShardOverDownloadBudget", createShardOverDownloadBudgetData(
+      { shard: identity.shard, downloadedBytes: budget.downloaded_bytes, maxDownloadedMb: declarations.config.max_downloaded_mb }, downloaded,
+    ));
+  }
   // Read once, after the last check: every row of the record says the same instant its work ended.
   const workEndedAt = instantOf(clock.now());
   // `cone_bytes` stays empty. The shard that ran in production never weighed the folders its tasks own, although the

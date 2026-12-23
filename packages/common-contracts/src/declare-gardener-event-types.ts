@@ -9,6 +9,7 @@ import {
   ListEndMissingDataSchema, MemberOutOfOrderDataSchema, PageCountChangedDataSchema, PageOutOfOrderDataSchema,
   WindowChosenDataSchema,
 } from "./schemas/gardener-collection-events.schema";
+import { ShardOverDownloadBudgetDataSchema } from "./schemas/gardener-shard-budget-events.schema";
 import { ShardPublishedDataSchema } from "./schemas/gardener-shard-events.schema";
 import { TaskFinishedDataSchema, TaskPlannedDataSchema } from "./schemas/gardener-task-events.schema";
 
@@ -19,6 +20,7 @@ export const GARDENER_EVENT_TYPES = {
   PeriodsChosen: "gardener_periods_chosen",
   TaskFinished: "gardener_task_finished",
   ShardPublished: "gardener_shard_published",
+  ShardOverDownloadBudget: "gardener_shard_over_download_budget",
   WindowChosen: "gardener_window_chosen",
   MemberOutOfOrder: "gardener_member_out_of_order",
   PageOutOfOrder: "gardener_page_out_of_order",
@@ -39,6 +41,7 @@ export const GARDENER_EVENT_DATA_SCHEMAS = {
   PeriodsChosen: PeriodsChosenDataSchema,
   TaskFinished: TaskFinishedDataSchema,
   ShardPublished: ShardPublishedDataSchema,
+  ShardOverDownloadBudget: ShardOverDownloadBudgetDataSchema,
   WindowChosen: WindowChosenDataSchema,
   MemberOutOfOrder: MemberOutOfOrderDataSchema,
   PageOutOfOrder: PageOutOfOrderDataSchema,
