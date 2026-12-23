@@ -5,10 +5,11 @@ import { createProbeCompletionEvent } from "@idhazh/host-probes/diagnostic";
 import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import type { ApiGroup } from "@idhazh/serve-pipeline-apis/evidence";
 import { createGardenerEvent } from "../src/create-gardener-event";
-import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
+import { loadGardenerDiagnosticDecoder } from "../src/decode-gardener-diagnostic";
 import type { GardenerEventInput } from "../src/declare-gardener-event-sink";
 import { readGardenerEvent } from "../src/read-gardener-event";
 
+const decodeGardenerDiagnostic = await loadGardenerDiagnosticDecoder();
 const context = createRootContext();
 const TASK_FINISHED: GardenerEventInput<"TaskFinished"> = {
   severity: "info", task: "traces", outcome: "done", dry_run: false, seen: 3, selected: 2, taken: [], written: [],
@@ -91,6 +92,15 @@ describe("a line from the child's machine listener", () => {
     ["a probe event from another producer", () => ({ ...probed(), source: "/services/digest-publisher" })],
   ])("%s is invalid", (_name, build) => {
     expect(decodeGardenerDiagnostic(build(), context)).toEqual({ kind: "invalid" });
+  });
+});
+
+describe("a runner without the machine packages", () => {
+  test("still forwards the child's events, and admits no machine listener line", async () => {
+    const decode = await loadGardenerDiagnosticDecoder(() => Promise.reject(new Error("not installed")));
+
+    expect(decode(finished(), context).kind).toBe("native_event");
+    expect(decode(lifecycle("machine"), context)).toEqual({ kind: "invalid" });
   });
 });
 

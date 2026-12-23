@@ -77,7 +77,9 @@ decides from the date in a path downloads nothing, and its deletions land from
 the names alone. A task that reads a file's content - a compaction packing a
 day, the census summary reading a month - first widens the checkout by exactly
 the day or month folders that step reads, in one `git sparse-checkout add
---stdin`, which a partial clone serves with one download. A file the commit
+--stdin`, which a partial clone serves with one download. The same call names
+`backend/var`, the ignored folder a run keeps its evidence and staged files in:
+a sparse checkout deletes ignored files outside it. A file the commit
 holds is on disk after that or the task fails: it is never taken for a member
 that is not there. After each task the listing takes in what that task deleted
 and wrote, so a later task of the shard that reads the same folder sees the
@@ -1207,7 +1209,7 @@ order, stops at the first root that needs another wake, and writes one record
 row for the task. Production compactions keep their existing single-root path
 and remain the authority for production retention and prune refusals.
 
-The four planner compaction tasks keep this Python scheduler and its shared
+The five planner compaction tasks keep this Python scheduler and its shared
 compact-index marks. A shard that runs one of them also checks out
 `packages/common-contracts` and `packages/ledger-file-writer`, installs Bun
 1.3.13 and installs those two locked packages. The scheduler passes one named
@@ -1228,9 +1230,9 @@ holds them to the Python over one generated table, and
 [ledger-compaction.md](ledger-compaction.md) names the three places they differ on
 purpose.
 
-**The compaction steps.** `runCompaction` (`run-compaction.ts`) runs one door
-ledger's compaction, from its indexes to the files it writes and deletes: it
-rebuilds any absent index, expires the years past the keep line, then packs
+**The compaction steps.** `runCompaction` (`run-compaction.ts`) runs one door or
+planner ledger's compaction, from its indexes to the files it writes and deletes:
+it rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
 landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
 compaction it names, but no job calls the native shard route yet, so the

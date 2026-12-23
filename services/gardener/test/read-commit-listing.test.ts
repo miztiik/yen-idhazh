@@ -14,6 +14,7 @@ import { makeCheckout, plantFiles, removeCheckouts } from "./make-checkout";
 // Every file holds different bytes, and the sizes below are what git and GitHub must report.
 const FILES = {
   "config/idhazh.json": "{}\n",
+  "backend/app/task.py": "pass\n",
   "state/days/2026/09/01.csv": "aaaa\n",
   "state/days/2026/09/02.csv": "bbbbbb\n",
   "state/days/2026/10/01.csv": "cc\n",
@@ -254,6 +255,16 @@ describe("the git commands a shard runs", () => {
 
     await expect(shard.checkout.widen(["state/days\nstate/other"])).rejects.toBeInstanceOf(TaskInputError);
     expect(shard.ran.some(args => args[0] === "sparse-checkout")).toBe(false);
+  });
+
+  test("keep the ignored scratch folder when the cone changes, which git would otherwise delete", async () => {
+    const shard = aPartialShard("keeps-scratch");
+    await plantFiles(shard.repo, { ".git/info/exclude": "backend/var/\n", "backend/var/gardener/record.json": "{}\n" });
+
+    await shard.checkout.widen(["state/days"]);
+
+    expect(existsSync(join(shard.repo, "state/days/2026/09/01.csv"))).toBe(true);
+    expect(existsSync(join(shard.repo, "backend/var/gardener/record.json"))).toBe(true);
   });
 
   test("run with lazy fetching off, except the one call that fetches", () => {

@@ -166,22 +166,34 @@ def a_config(root: Path, *declarations: Path) -> Path:
     return config_dir
 
 
-def planner_raw_fixture(root: Path, which: LedgerName) -> Path:
-    """Write one recorded planner row through its real native contract and Parquet writer."""
+def planner_raw_fixture(
+    root: Path, which: LedgerName, *, day: str | None = None, execution: int = 1
+) -> Path:
+    """Write one recorded planner row through its real native contract and Parquet writer.
+
+    The row is the entry-point fixture's, or, with `day` named, the writer's planner
+    recording of that UTC day, `execution` telling two runs of the day apart.
+    """
     bun = shutil.which("bun")
     if bun is None:
         raise RuntimeError("planner fixtures require the installed Bun runtime")
     writer = (REPO_ROOT / "packages/ledger-file-writer/src/index.ts").as_uri()
     recordings = (REPO_ROOT / "packages/ledger-file-writer/test/planner-recordings.ts").as_uri()
     fixture = (FIXTURES_DIR / "feed-ingest-plan/entry-points" / f"{which.value}.rows.json")
+    recorded = "" if day is None else f"{json.dumps(day)}, 1, {execution}"
+    row = (
+        f"(await Bun.file({json.dumps(str(fixture))}).json())[0]"
+        if day is None
+        else "recording.row"
+    )
     script = (
         f"import {{ persistLedger }} from {json.dumps(writer)};\n"
         f"import {{ plannerRecordings }} from {json.dumps(recordings)};\n"
         "if (Bun.which('git') !== null) throw new Error('Fixture generation requires Git unavailable');\n"
         f"const ledger = {json.dumps(which.value)};\n"
-        "const recording = plannerRecordings().find(record => record.name === ledger);\n"
+        f"const recording = plannerRecordings({recorded}).find(record => record.name === ledger);\n"
         "if (!recording) throw new Error('The fixture needs a current planner contract');\n"
-        f"const row = (await Bun.file({json.dumps(str(fixture))}).json())[0];\n"
+        f"const row = {row};\n"
         "const result = await persistLedger({ ledger, rowContract: recording.contract, rows: [row],\n"
         f"outputRoot: {json.dumps(str(root / 'state'))},\n"
         "registryEntry: { name: ledger, family: 'feed-ingest-plan', grain: 'raw-and-compact',\n"
