@@ -15,7 +15,7 @@ afterAll(removeCheckouts);
 // Every file holds its own name, so sizes differ.
 const plant = (names: string[]) => makeCheckout(Object.fromEntries(names.map(name => [name, name])));
 const listingOf = async (root: string, folder: string) => FileListing.fromDisk(root, [folder], { paths: [folder] });
-const itemHealth: LedgerFolders = foldersOf({ name: "item-health", grain: "raw-and-compact", prefix: "item-health", publish_to_data_explorer: false });
+const itemHealth: LedgerFolders = foldersOf({ name: "item-health", grain: "raw-and-compact", prefix: "item-health" });
 
 describe("the periods a task named", () => {
   test("a walk covers only the days a wake named, and the root as a whole is refused", async () => {

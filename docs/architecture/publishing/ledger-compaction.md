@@ -327,6 +327,8 @@ trees, and the TypeScript reader [applies this pass's read rules to their
 files](../contracts/persistence.md#the-door). One count differs: this pass checks
 every month file of a host year before it reads a row, so a refused host year
 counts no file as looked at, where the TypeScript counts the ones it read.
+`test_compaction_trial_typescript_parity.py` wakes both over trial roots, where
+the second root needs another wake and neither reaches the third.
 
 **The planner ledgers run there too.** `runCompaction` also serves the five
 `feed-ingest-plan` ledgers. The table in `declare-period-taker.ts` picks a
