@@ -85,31 +85,12 @@ class ParityEntry:
     differences: ColumnDifferences = field(default_factory=ColumnDifferences)
 
 
-def _list_of_strings(name: str, *, item_nullable: bool) -> Shape:
-    """A non-null column holding a list of strings, whose items are or are not nullable."""
-    item = {"kind": "scalar", "nullable": item_nullable, "scalar": "string"}
-    return {
-        "name": name, "nullable": False,
-        "type": {"kind": "list", "nullable": False, "itemNullable": item_nullable, "itemType": item},
-    }
-
-
 #: The ledgers held today. Adding a ledger is one entry here; its TypeScript contract object must be
 #: exported by `@idhazh/common-contracts`, and a ledger with a new copy also names its case table in
 #: `packages/common-contracts/test/ledger-row-cases.ts` and sets `shared_cases`.
 ENTRIES: Final[tuple[ParityEntry, ...]] = (
     ParityEntry(LedgerName("seen"), "SeenRowContract", shared_cases=True),
-    ParityEntry(
-        LedgerName("feed-retirements"), "FeedRetirementRowContract", shared_cases=True,
-        differences=ColumnDifferences(shape={
-            name: ShapeDifference(
-                "Python's flat string list is Arrow's default, whose items may be null; the "
-                "TypeScript list built from z.array(z.string()) has non-null items",
-                _list_of_strings(name, item_nullable=False),
-            )
-            for name in ("evidence_run_ids", "evidence_dates")
-        }),
-    ),
+    ParityEntry(LedgerName("feed-retirements"), "FeedRetirementRowContract", shared_cases=True),
     ParityEntry(LedgerName("item-health-summary"), "ItemHealthSummaryRowContract", shared_cases=True),
     ParityEntry(LedgerName("visual-prunes"), "VisualPruneRowContract", shared_cases=True),
     ParityEntry(LedgerName("counterfactual-scores"), "CounterfactualScoreRowContract", shared_cases=True),

@@ -1,7 +1,7 @@
 /** Why was a feed address retired, and on what evidence? */
 import { z } from "zod";
 import {
-  DateStampSchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, SlugSchema, reject,
+  DateStampSchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, SlugSchema, STORED_ITEMS_NULLABLE_KEY, reject,
 } from "./primitives";
 
 // backend/idhazh/contracts/feed_retirement.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
@@ -15,8 +15,8 @@ export const FeedRetirementRowSchema = z.strictObject({
   retired_on: DateStampSchema,
   decided_by_run: RunIdSchema,
   cause: RetirementCauseSchema,
-  evidence_run_ids: z.array(RunIdSchema).default([]),
-  evidence_dates: z.array(DateStampSchema).default([]),
+  evidence_run_ids: z.array(RunIdSchema).default([]).meta({ [STORED_ITEMS_NULLABLE_KEY]: true }),
+  evidence_dates: z.array(DateStampSchema).default([]).meta({ [STORED_ITEMS_NULLABLE_KEY]: true }),
 }).superRefine((row, ctx) => {
   const runs = row.evidence_run_ids.length;
   const dates = row.evidence_dates.length;

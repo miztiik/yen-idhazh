@@ -23,6 +23,8 @@ export const ServerJobSchema = z.enum(["plan", "work", "assemble", "visuals", "r
 export const FiniteSchema = z.number().finite();
 export const NonNegativeSchema = FiniteSchema.nonnegative();
 export const PositiveSchema = FiniteSchema.positive();
+/** Meta key on a list whose stored items may be null, as Python files a flat list of strings; rows still refuse a null. */
+export const STORED_ITEMS_NULLABLE_KEY = "storedItemsNullable";
 export const CountSchema = z.int().nonnegative();
 export const PositiveCountSchema = z.int().positive();
 export const NonEmptySchema = z.string().min(1);
