@@ -9,9 +9,8 @@ import {
 } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { TOKENS_PER_WORD_AT_THE_CUT, wordsAtTokenCap } from "@idhazh/common-contracts/words-at-token-cap";
-import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import { buildDigestSummary } from "../src/build-digest-summary";
-import { createDigestModelExchange } from "../src/digest-model-exchange";
+import { recordedDigestExchange, type RecordedDigestTransport } from "./recorded-digest-serving";
 import { fitDigestSummaryArticle } from "../src/fit-digest-summary-article";
 import { prepareDigestShardArticles } from "../src/prepare-digest-shard-articles";
 
@@ -154,7 +153,7 @@ describe("fitDigestSummaryArticle", () => {
     requestMs?: number;
     shardMs?: number;
   }) {
-    const transport: ModelTransport = async (url, payload, _timeout, signal) => {
+    const transport: RecordedDigestTransport = async (url, payload, _timeout, signal) => {
       if (url.endsWith("/apply-template")) return { prompt: JSON.stringify(payload.messages) };
       if (url.endsWith("/tokenize")) {
         return { tokens: Array(await input.count(String(payload.content), signal)).fill(1) };
@@ -162,7 +161,7 @@ describe("fitDigestSummaryArticle", () => {
       if (input.finish === undefined) throw new Error("An unadmitted source must not reach generation");
       return input.finish(payload);
     };
-    const runtime = await createDigestModelExchange(resolve(import.meta.dir, "../../.."), transport);
+    const runtime = await recordedDigestExchange(resolve(import.meta.dir, "../../.."), transport);
     const exchange = {
       ...runtime, contextWindowTokens, reportPromptCount: () => {},
       runtime: {

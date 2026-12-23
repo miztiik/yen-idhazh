@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HostHardwareRowSchema } from "@idhazh/common-contracts";
+import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { TaskSamplePhaseSchema } from "@idhazh/common-contracts/schemas/task-sample-phase";
 import { z } from "zod";
 import {
@@ -25,6 +26,7 @@ import {
 } from "./workflow-settings.schema";
 
 export const SUMMARY_EVAL_VERSION = "2026-12-17" as const;
+export const OBSERVED_PREPARATION_VERSION = "2026-12-22" as const;
 
 const summaryEvalMeta = {
   version: SUMMARY_EVAL_VERSION,
@@ -188,10 +190,8 @@ export const ModelSelectionSchema = z.strictObject({
 }).meta(summaryEvalMeta);
 export type ModelSelection = z.infer<typeof ModelSelectionSchema>;
 
-export const PreparedRunSchema = z.strictObject({
-  version: z.literal(SUMMARY_EVAL_VERSION),
+const PreparedRunFields = z.strictObject({
   run: RunIdentitySchema,
-  selected: ModelSelectionSchema,
   source_sha256: Sha256Schema,
   reference_summary_sha256: Sha256Schema.nullable(),
   evaluate_relevance: z.boolean(),
@@ -204,7 +204,49 @@ export const PreparedRunSchema = z.strictObject({
   if (value.errors.some(error => error.phase !== "preparation")) {
     ctx.addIssue({ code: "custom", message: "Preparation errors must identify their own phase" });
   }
-}).meta(summaryEvalMeta);
+});
+const LegacyPreparedRunSchema = PreparedRunFields.safeExtend({
+  version: z.literal(SUMMARY_EVAL_VERSION),
+  selected: ModelSelectionSchema,
+});
+export const ObservedPreparedRunSchema = PreparedRunFields.safeExtend({
+  version: z.literal(OBSERVED_PREPARATION_VERSION),
+  selected: ModelSelectionSchema.nullable(),
+  model_observation: ModelObservationSchema.nullable(),
+  llama_cpp_release: LlamaRuntimeReleaseSchema.nullable(),
+}).superRefine(({ selected, model_observation: observed, llama_cpp_release: release, status }, ctx) => {
+  if (status === "complete" && (selected === null || observed === null || release === null)) {
+    ctx.addIssue({ code: "custom", path: ["model_observation"], message: "Completed preparation requires its model and release observation" });
+  }
+  if ((selected === null) !== (observed === null)) {
+    ctx.addIssue({ code: "custom", path: ["selected"], message: "Model selection and observation must be established together" });
+  }
+  if (selected !== null && observed !== null) {
+    const [weights] = observed.files;
+    if (selected.models_file !== observed.models_file || selected.model_id !== observed.model_id
+      || selected.declaration_sha256 !== observed.preset_sha256 || selected.sha256 !== weights.content_id.digest
+      || selected.revision !== weights.revision || selected.filename !== weights.file || selected.repo !== weights.repo) {
+      ctx.addIssue({ code: "custom", path: ["selected"], message: "Prepared model selection differs from the observed weights" });
+    }
+  }
+});
+export const CompleteObservedPreparationSchema = ObservedPreparedRunSchema.safeExtend({
+  status: z.literal("complete"),
+  selected: ModelSelectionSchema,
+  model_observation: ModelObservationSchema,
+  llama_cpp_release: LlamaRuntimeReleaseSchema,
+});
+export type CompleteObservedPreparation = z.infer<typeof CompleteObservedPreparationSchema>;
+export const PreparedRunSchema = z.discriminatedUnion(
+  "version", [LegacyPreparedRunSchema, ObservedPreparedRunSchema],
+).meta({
+  version: OBSERVED_PREPARATION_VERSION,
+  readCompatibility: "Read original and observed same-run preparation; only current serving can use observed model evidence.",
+  changelog: [
+    { version: OBSERVED_PREPARATION_VERSION, change: "Bind observed model and runtime release before generation." },
+    ...summaryEvalMeta.changelog,
+  ],
+});
 export type PreparedRun = z.infer<typeof PreparedRunSchema>;
 
 export const LoadedModelSchema = z.strictObject({

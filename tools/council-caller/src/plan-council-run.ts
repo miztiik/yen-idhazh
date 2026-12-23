@@ -11,6 +11,7 @@ import { prepareCouncilWork } from "./prepare-council-work";
 import { readCouncilRoster } from "./read-council-roster";
 import { recordSelectionFailures } from "./record-council-preparation";
 import { selectCouncilWork } from "./select-council-work";
+import { publishCouncilSelection } from "./verify-council-selection";
 import { verifyCouncilWork, verifyEventFile } from "./verify-council-work";
 import { councilEvents, councilExit, errorName } from "./write-council-events";
 import type { CouncilLocalExit } from "./write-council-events";
@@ -21,6 +22,7 @@ type Output = Record<string, string | undefined>;
 export async function runCouncilPlanning(input: {
   root: string; env: NodeJS.ProcessEnv; program: z.infer<typeof Program>;
   signal: AbortSignal; tonight?: string; date?: string;
+  observe?: NonNullable<Parameters<typeof selectCouncilWork>[0]["observe"]>;
 }) {
   const { root, env, program, signal } = input;
   const configRoot = join(root, "config");
@@ -50,7 +52,9 @@ export async function runCouncilPlanning(input: {
           ...(env.DISPATCH_DATE === undefined ? {} : { requestedDate: env.DISPATCH_DATE }),
           ...(env.DISPATCH_JUDGES === undefined ? {} : { requestedJudges: env.DISPATCH_JUDGES }),
           ...(input.tonight === undefined ? {} : { tonight: input.tonight }),
+          ...(input.observe === undefined ? {} : { observe: input.observe }),
         });
+        await publishCouncilSelection(root, selection);
         await recordSelectionFailures({ root, emit, selection, failures, signal });
         const dates = selectedDates(selection);
         if (!dates.length) dates.push(selection.anchor_date);

@@ -1,10 +1,12 @@
 /** Which private evidence binds independent Digest stages to one selection and one Work attempt? */
 import { z } from "zod";
 import { WriterIdentitySchema } from "./envelope.schema";
+import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "./llama-serving.schema";
 import { OperationMetadataSchema } from "./operation-metadata.schema";
 import { Sha256Schema } from "./primitives";
 
 export const DIGEST_STAGE_EVIDENCE_VERSION = "2026-12-21" as const;
+export const DIGEST_MODEL_OBSERVATION_SELECTION_VERSION = "2026-12-22" as const;
 const PREVIOUS_STAGE_EVIDENCE_VERSION = "2026-12-20";
 export const SELECTION_EVIDENCE_FILE = "selection-evidence.json";
 export const WORK_EVIDENCE_FILE = "work-evidence.json";
@@ -22,11 +24,7 @@ export type DigestArtifactReference = z.infer<typeof DigestArtifactReferenceSche
 export const DigestWorkControlsSchema = z.strictObject({
   shard_timeout_minutes: z.int().positive(),
   faithfulness: z.boolean(),
-  llama_cpp_release: z.strictObject({
-    build: z.string().regex(/^b\d+$/u),
-    asset: z.string(),
-    sha256: Sha256Schema.nullable(),
-  }).refine(release => release.asset === `llama-${release.build}-bin-ubuntu-x64.tar.gz`),
+  llama_cpp_release: LlamaRuntimeReleaseSchema,
 });
 
 const version = z.literal(DIGEST_STAGE_EVIDENCE_VERSION);
@@ -39,7 +37,7 @@ const evidenceMetadata = (change: string, previous: string) => ({
   ],
 });
 
-export const DigestSelectionEvidenceSchema = z.strictObject({
+const LegacyDigestSelectionEvidenceSchema = z.strictObject({
   version,
   date: z.iso.date(),
   writer: WriterIdentitySchema.safeExtend({
@@ -57,6 +55,20 @@ export const DigestSelectionEvidenceSchema = z.strictObject({
   "Share the stage stamp with Work evidence; the shape is unchanged.",
   "Seal the planner's original selection and resolved Work controls.",
 ));
+export const ObservedDigestSelectionEvidenceSchema = LegacyDigestSelectionEvidenceSchema.extend({
+  version: z.literal(DIGEST_MODEL_OBSERVATION_SELECTION_VERSION),
+  controls: DigestWorkControlsSchema.extend({ model_observation: ModelObservationSchema }),
+});
+export const DigestSelectionEvidenceSchema = z.discriminatedUnion(
+  "version", [LegacyDigestSelectionEvidenceSchema, ObservedDigestSelectionEvidenceSchema],
+).meta({
+  version: DIGEST_MODEL_OBSERVATION_SELECTION_VERSION,
+  readCompatibility: "Verify legacy and observed selection evidence unchanged; new serving requires the observed version.",
+  changelog: [
+    { version: DIGEST_MODEL_OBSERVATION_SELECTION_VERSION, change: "Bind one runtime model observation to the independent Plan." },
+    { version: DIGEST_STAGE_EVIDENCE_VERSION, change: "Verify the original selection, scorer and timeout controls and runtime release." },
+  ],
+});
 export type DigestSelectionEvidence = z.infer<typeof DigestSelectionEvidenceSchema>;
 
 export const DigestShardOutcomeSchema = z.enum([

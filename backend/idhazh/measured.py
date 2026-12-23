@@ -1,17 +1,15 @@
-"""Store measured values and judgements with their sources and remeasurement steps.
-
-Token counts identify the model weights used to measure them. Helpers reject
-readings for different weights and list external constants that need remeasurement.
-"""
+"""Read measured values and judgements with their sources and remeasurement steps."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Final, Literal
+from importlib.resources import files
+from typing import Annotated, ClassVar, Final, Literal
 
-from idhazh.contracts.base import Sha256
+from pydantic import Field
+
+from idhazh.contracts.base import ChangelogEntry, Contract, Model, Sha256
 
 Kind = Literal["measurement", "judgement"]
 
@@ -45,121 +43,51 @@ class TokenizerMeasured(Measured):
 QWEN35_9B_Q4_K_M: Final[Sha256] = "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
 
 
-DEFINITION_SENTENCE_TOKENS: Final = TokenizerMeasured(
-    value=658,
-    measures="every taxonomy definition sentence together, in tokens",
-    taken_on=date(2026, 9, 14),
-    subject=QWEN35_9B_Q4_K_M,
-    method=(
-        "joined all 23 definitions in config/taxonomy.json and counted 658 tokens "
-        "through the model server's /tokenize endpoint."
-    ),
-    when_it_fires=(
-        "when weights or taxonomy definitions change, tokenize the joined definitions "
-        "again and recalculate DefinitionText's character bound."
-    ),
-    why_a_number=(
-        "provides evidence for the persisted definition-length bound."
-    ),
-)
-
-TOKENS_A_WORD_AT_THE_CUT: Final = TokenizerMeasured(
-    value=1.3628,
-    measures="tokens a word, used to spend a token cap as a word count at the cut",
-    taken_on=date(2026, 9, 14),
-    subject=QWEN35_9B_Q4_K_M,
-    method=(
-        "tokenized article bodies from the first 200 corpus rows through /tokenize "
-        "and divided total tokens by total words."
-    ),
-    when_it_fires=(
-        "when weights change or truncation cuts too much, rerun "
-        "backend/utilities/measure_budgets.py read on a bounded corpus sample."
-    ),
-    why_a_number=(
-        "converts a token budget to the word count used for truncation."
-    ),
-)
+_Nonempty = Annotated[str, Field(min_length=1)]
 
 
-@dataclass(frozen=True)
-class Unreached:
-    """An external constant and the reading used to size it."""
+class _TokenizerReading(Model):
+    value: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    subject: Sha256
+    taken_on: date
+    measures: _Nonempty
+    method: _Nonempty
+    when_it_fires: _Nonempty
+    why_a_number: _Nonempty
 
-    module: str
-    constant: str
-    reading: TokenizerMeasured
-    #: Record name used in printed replacement instructions.
-    reading_name: str
-    derivation: str
+    def as_measurement(self) -> TokenizerMeasured:
+        return TokenizerMeasured(
+            value=self.value,
+            subject=self.subject,
+            taken_on=self.taken_on,
+            measures=self.measures,
+            method=self.method,
+            when_it_fires=self.when_it_fires,
+            why_a_number=self.why_a_number,
+        )
 
 
-SIZED_BY_A_READING_HERE: Final = (
-    Unreached(
-        module="backend/idhazh/contracts/taxonomy.py",
-        constant="DefinitionText",
-        reading=DEFINITION_SENTENCE_TOKENS,
-        reading_name="DEFINITION_SENTENCE_TOKENS",
-        derivation=(
-            "240-character bound; recalculate using mean tokens per definition."
+class _TokenizerBudgetReadings(Contract):
+    __schema_stem__: ClassVar[str] = "tokenizer-budget-readings"
+    __require_explicit_version__: ClassVar[bool] = True
+    __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-23",
+            change="Store the two tokenizer readings with their original weight identities.",
+            why="The operator check and Python truncation use the same recorded evidence.",
         ),
-    ),
-    Unreached(
-        module="backend/idhazh/extract.py",
-        constant="TOKENS_PER_WORD",
-        reading=TOKENS_A_WORD_AT_THE_CUT,
-        reading_name="TOKENS_A_WORD_AT_THE_CUT",
-        derivation="reads TOKENS_A_WORD_AT_THE_CUT.value directly.",
-    ),
+    )
+    version: Literal["2026-12-23"]
+    definitions: _TokenizerReading
+    tokens_per_word: _TokenizerReading
+
+
+_TOKENIZER_READINGS = _TokenizerBudgetReadings.from_json(
+    files("idhazh").joinpath("tokenizer-budget-readings.json").read_text(encoding="utf-8")
 )
 
-
-def readings_awaiting_a_retake(*, configured_sha256: str) -> tuple[Unreached, ...]:
-    """Return external constants measured against different model weights."""
-    return tuple(
-        site for site in SIZED_BY_A_READING_HERE if site.reading.subject != configured_sha256
-    )
-
-
-def describe_a_retake(site: Unreached) -> str:
-    """One constant, its reading and what to do about it, as printable lines."""
-    return (
-        f"  - {site.module} {site.constant}\n"
-        f"    {site.derivation}\n"
-        f"    sized on {site.reading_name} = {site.reading.value:g} - {site.reading.measures}\n"
-        f"    taken {site.reading.taken_on.isoformat()} against {site.reading.subject}\n"
-        f"    to retake it: {site.reading.when_it_fires}"
-    )
-
-
-def refuse_a_reading_taken_against_other_weights(
-    *, configured_sha256: str, records: Iterable[Measured]
-) -> None:
-    """Reject mismatched tokenizer readings and report required remeasurements."""
-    stale = [
-        record
-        for record in records
-        if isinstance(record, TokenizerMeasured) and record.subject != configured_sha256
-    ]
-    if not stale:
-        return
-    readings = "\n".join(
-        f"  - {record.measures}\n"
-        f"    taken {record.taken_on.isoformat()} against {record.subject}\n"
-        f"    to retake it: {record.when_it_fires}"
-        for record in stale
-    )
-    elsewhere = readings_awaiting_a_retake(configured_sha256=configured_sha256)
-    unreached = "\n".join(describe_a_retake(site) for site in elsewhere)
-    raise ValueError(
-        f"{len(stale)} tokenizer reading(s) name weights the configuration does not.\n"
-        f"the configured weights are {configured_sha256}\n"
-        f"{readings}\n"
-        "Retake each reading against the configured weights and replace the record.\n"
-        f"{len(elsewhere)} of {len(SIZED_BY_A_READING_HERE)} constants sized by a reading "
-        "need review. Run `python backend/utilities/measure_budgets.py read`:\n"
-        f"{unreached}"
-    )
+DEFINITION_SENTENCE_TOKENS: Final = _TOKENIZER_READINGS.definitions.as_measurement()
+TOKENS_A_WORD_AT_THE_CUT: Final = _TOKENIZER_READINGS.tokens_per_word.as_measurement()
 
 
 SITE_GROWTH_KB_A_DAY: Final = Measured(

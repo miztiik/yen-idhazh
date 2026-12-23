@@ -19,7 +19,7 @@ const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG
 const tablesFor = (env: Readonly<Record<string, string | undefined>>) => createShardTaskTable({ catalog, env, githubTimeoutMs: 5_000, signal: new AbortController().signal });
 
 describe("the task table of a run", () => {
-  test("holds the retention tasks of the build and one collection task, which serves every collection declaration", () => {
+  test("holds the build's named tasks and one collection task, which serves every collection declaration", () => {
     const table = tablesFor({});
 
     expect(Object.keys(table.named).sort()).toEqual(Object.keys(GARDENER_TASKS.named).sort());

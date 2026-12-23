@@ -13,9 +13,6 @@ from pydantic import StrictBool, ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
 from idhazh import config
-from idhazh.classify import dag
-from idhazh.classify.calls import summary_system_prompt
-from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.contracts import app_config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig, ChartConfig
@@ -30,9 +27,9 @@ from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.extract import TOKENS_PER_WORD
-from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
 from idhazh.measured import WORST_TOKENS_A_WORD as _WORST_TOKENS
+from idhazh.model_budget import context_tokens, reply_tokens
 
 from ._fixtures import (
     CONFIG_FILES,
@@ -499,7 +496,7 @@ def _worst_sequence_tokens(committed: AppConfig) -> tuple[int, int]:
     """
     cut_words = int(committed.extract.truncation_cap_tokens / TOKENS_PER_WORD)
     worst_prompt = PROMPT_OVERHEAD_TOKENS + int(cut_words * WORST_TOKENS_A_WORD)
-    return worst_prompt, worst_prompt + response_limit(committed_models().summarizer.sampling)
+    return worst_prompt, worst_prompt + reply_tokens(committed_models().summarizer.sampling)
 
 
 def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
@@ -510,9 +507,9 @@ def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
     """
     committed = AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json"))
     models = committed_models()
-    n_ctx = window(models.summarizer.server)
+    n_ctx = context_tokens(models.summarizer.server)
     worst_prompt, worst_sequence = _worst_sequence_tokens(committed)
-    answer = response_limit(models.summarizer.sampling)
+    answer = reply_tokens(models.summarizer.sampling)
 
     assert worst_sequence <= n_ctx, (
         f"the longest article extract.truncation_cap_tokens "
@@ -521,75 +518,6 @@ def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
         f"puts the sequence at {worst_sequence} against a window of {n_ctx}. "
         "Raise --ctx-size in models.summarizer.server beside the cap, or lower the cap."
     )
-
-
-def test_the_call_fits_the_window_at_the_cap() -> None:
-    """Check nominal configuration offline, not the fit of any real article."""
-    loaded = config.load(CONFIG_DIR)
-    committed = loaded.app
-    model = committed_models().summarizer
-    cap = committed.extract.truncation_cap_tokens
-    reply_limit = response_limit(model.sampling)
-    n_ctx = window(model.server)
-    enabled_forms = chart_capabilities(committed.visuals)
-
-    from idhazh.classify.calls import visual_user_turn
-
-    summary_instructions = summary_system_prompt(
-        committed.summarize,
-        taxonomy=loaded.taxonomy,
-        prompt_files=committed.prompt_files,
-        config_dir=CONFIG_DIR,
-    )
-    variants = [("summary with classification", summary_instructions)]
-    if enabled_forms:
-        visual_instructions = visual_user_turn(
-            enabled_forms, (),
-            prompt_files=committed.prompt_files,
-            config_dir=CONFIG_DIR,
-        )
-        variants.append(("visual follow-up scaffold", summary_instructions + visual_instructions))
-
-    for variant, instructions in variants:
-        instruction_bytes = len(instructions.encode("utf-8"))
-        sequence_budget = cap + instruction_bytes + reply_limit
-        assert sequence_budget <= n_ctx, (
-            f"{variant}: the nominal {cap}-token article allowance, "
-            f"{instruction_bytes} UTF-8 bytes reserved at one token per byte for instructions, "
-            f"and {reply_limit} reply tokens exceed the {n_ctx}-token window "
-            f"by {sequence_budget - n_ctx} tokens in the offline budget."
-        )
-
-
-def test_the_gate_holds_room_for_the_whole_response_limit_the_model_file_names() -> None:
-    """The reply has no length bound, so its reserve is the limit itself."""
-
-    def held(sampling: dict[str, int]) -> int:
-        return dag.call_tokens(1000, addendum_bytes=10, sampling=sampling)
-
-    assert held({"max_tokens": 9000}) - held({"max_tokens": 8000}) == 1000
-    assert held({}) == held({"max_tokens": DEFAULT_MAX_TOKENS})
-
-
-def test_the_tables_are_held_at_a_token_a_byte_on_top_of_the_article() -> None:
-    """A token spans at least one byte, so the bytes shown are a ceiling."""
-    assert dag.prompt_tokens(1000, addendum_bytes=300) - dag.prompt_tokens(
-        1000
-    ) == 300
-
-
-def test_complete_request_accounting_uses_the_effective_response_limit() -> None:
-    request = {"max_tokens": 8192}
-    assert dag.response_tokens(request) == 8192
-    assert dag.request_tokens(request, prompt_tokens=100) == 8292
-
-
-def test_request_accounting_refuses_ambiguous_or_unbounded_response_limits() -> None:
-    for request in (
-        {}, {"n_predict": 4213}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1},
-    ):
-        with pytest.raises(ValueError, match="response-token limit"):
-            dag.response_tokens(request)
 
 
 def test_the_console_chart_size_is_a_knob_the_frontend_agrees_with() -> None:

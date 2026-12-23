@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
-  createLoopbackChatTransport, loadOfflineSimilarityRuntime,
+  createEvaluationChatTransport, openSimilarityEvaluationServing, pairSimilarityEvaluationConfig, readOfflineSimilarityConfig,
   type EvaluationChatTransport, type OfflineSimilarityRuntime,
 } from "./capture-similarity-evaluation";
 import {
@@ -105,17 +105,12 @@ export async function runMeasureJudgeReasonsCli(argv: string[]): Promise<number>
   const output = resolve(required(values, "output-root"));
   resolvePrivateEvaluationOutput(output, "readings.jsonl");
   await mkdir(output, { recursive: true });
-  const [off, on] = await Promise.all([
-    loadOfflineSimilarityRuntime(required(values, "off-config")),
-    loadOfflineSimilarityRuntime(required(values, "on-config")),
+  const repoRoot = resolve(".");
+  const [{ runtime: off, client, binding }, onConfig] = await Promise.all([
+    openSimilarityEvaluationServing({ configDir: required(values, "off-config"), repoRoot }),
+    readOfflineSimilarityConfig(required(values, "on-config"), repoRoot),
   ]);
-  if (off.judge.explanation.enabled || !on.judge.explanation.enabled
-    || off.origin !== on.origin || off.modelRef.sha256 !== on.modelRef.sha256) {
-    throw new Error("Comparison must use the same destination/weights and disabled/enabled requests");
-  }
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(off.origin).hostname)) {
-    throw new Error("Live reason measurement requires the committed loopback destination");
-  }
+  const on = pairSimilarityEvaluationConfig(off, onConfig, binding.model_observation);
   const schedule = scheduleReasonReadings(input.cases);
   const save = async (name: string, text: string) =>
     writeAtomically(join(output, name), Buffer.from(text, "utf8"));
@@ -131,7 +126,7 @@ export async function runMeasureJudgeReasonsCli(argv: string[]): Promise<number>
       cpu: cpus().map(cpu => cpu.model), ram_bytes: totalmem(), os_release: release(),
       runner_image: process.env.ImageOS ?? null, runner_image_version: process.env.ImageVersion ?? null,
       run_id: process.env.GITHUB_RUN_ID ?? null, attempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-      runtime_release: process.env.LLAMA_CPP_RELEASE ?? null, budget_ms: budgetMs,
+      runtime_release: binding.llama_cpp_release, model_observation: binding.model_observation, budget_ms: budgetMs,
       source: input.source,
       variants: [off, on].map(runtime => ({
         config_sha256: runtime.configSha256, model: runtime.modelRef, stamp: runtime.stamp,
@@ -141,7 +136,7 @@ export async function runMeasureJudgeReasonsCli(argv: string[]): Promise<number>
     "```", "",
   ].join("\n"));
   const signal = AbortSignal.timeout(budgetMs);
-  const transport = createLoopbackChatTransport(off.origin, off.timeoutMs);
+  const transport = createEvaluationChatTransport(client, off.timeoutMs);
   const readings: ReasonMeasurementReading[] = [];
   const checkpoint = async () => {
     await save("readings.jsonl", readings.map(row => JSON.stringify(row)).join("\n") + "\n");

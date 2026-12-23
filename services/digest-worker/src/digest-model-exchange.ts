@@ -5,22 +5,17 @@ import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
-import {
-  defaultModelTransport,
-  GuardrailsModelFileSchema,
-  loadActiveModelRuntime,
-  ModelHttpError,
-  ModelResponseError,
-} from "@idhazh/model-guardrails/model-runtime";
+import { GenerateModelCompletionRequestSchema, ServingApiError } from "@idhazh/llama-serving/contracts";
 import type {
-  ActiveModelRuntime,
-  ModelTransport,
-} from "@idhazh/model-guardrails/model-runtime";
+  GenerateModelCompletionRequest, GenerateModelCompletionResponse,
+} from "@idhazh/llama-serving/contracts";
 import { VisualsConfigSchema } from "@idhazh/visuals";
 import type { VisualType, VisualsConfig } from "@idhazh/visuals";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import { classifyDigestConnectionFailure } from "./classify-digest-connection-failure";
 import { countDigestPromptTokens } from "./count-digest-prompt-tokens";
+import { readDigestServingModel } from "./read-digest-serving-model";
+import type { DigestServing, DigestServingClient, DigestServingModel } from "./read-digest-serving-model";
 import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
@@ -86,33 +81,12 @@ const TaxonomySchema = z.object({
 });
 
 const DigestAppSettingsSchema = z.object({
-  model_server: z.object({ base_url: z.string().url() }),
-  models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/),
   summarizer_reasoning: SummarizerReasoningSchema.optional(),
   prompt_files: PromptFilesSchema,
   summarize: SummarizeSettingsSchema,
   elements: DigestVisualElementSettingsSchema,
   visuals: VisualsConfigSchema,
 });
-
-const ChatCompletionSchema = z.object({
-  choices: z.array(z.object({
-    finish_reason: z.string().nullish(),
-    message: z.object({
-      content: z.string().nullable(),
-      reasoning_content: z.string().nullish(),
-    }),
-  })).min(1),
-  usage: z.object({
-    prompt_tokens: z.int().nonnegative().optional(),
-    completion_tokens: z.int().nonnegative().optional(),
-  }).optional(),
-  timings: z.object({
-    prompt_ms: z.number().finite().nonnegative().optional(),
-    predicted_ms: z.number().finite().nonnegative().optional(),
-    cache_n: z.int().nonnegative().optional(),
-  }).optional(),
-}).passthrough();
 
 const DEFAULT_MODEL_RESPONSE_TOKENS = 8192;
 
@@ -128,7 +102,7 @@ export type DigestModelReply = {
 };
 
 export type DigestModelExchange = {
-  runtime: ActiveModelRuntime;
+  runtime: DigestServingModel;
   summarize: z.infer<typeof SummarizeSettingsSchema>;
   elements: z.infer<typeof DigestVisualElementSettingsSchema>;
   visuals: VisualsConfig;
@@ -136,7 +110,7 @@ export type DigestModelExchange = {
   summarySystem: string;
   summaryLengthTemplate: string;
   planVisualTemplate: string;
-  transport: ModelTransport;
+  client: DigestServingClient;
   contextWindowTokens?: number;
   reportPromptCount?: (entry: DigestPromptCount, warning: boolean) => void;
   onModelCall?: (input: {
@@ -210,23 +184,6 @@ function safePromptPath(value: string): string {
     part === "" || part === "." || part === ".."
   )) throw new Error("Digest prompt path must be a safe config-relative path");
   return value;
-}
-
-function validateModelAddress(value: string): void {
-  const address = new URL(value);
-  if (
-    address.protocol !== "http:"
-    || address.hostname !== "127.0.0.1"
-    || address.username !== ""
-    || address.password !== ""
-    || address.pathname !== "/"
-    || address.search !== ""
-    || address.hash !== ""
-  ) throw new Error("Digest model traffic must use the committed loopback model address");
-}
-
-export function digestCachePrompt(server: Record<string, unknown>): boolean {
-  return !Object.hasOwn(server, "--no-cache-prompt");
 }
 
 async function readJson(path: string): Promise<unknown> {
@@ -343,18 +300,20 @@ export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchang
   return { promptVariants, schemas };
 }
 
+type DigestCompletionRequest = GenerateModelCompletionRequest & { max_tokens: number };
+
 function payloadFor(
-  runtime: ActiveModelRuntime,
+  runtime: DigestServingModel,
   messages: DigestMessage[],
   schemaName: string,
   schema: Record<string, unknown>,
   maxTokens: number,
-) {
+): DigestCompletionRequest {
   const sampling = Object.fromEntries(Object.entries(runtime.sampling).filter(([key]) =>
     !["max_tokens", "n_predict", "json_schema", "grammar", "grammar_lazy", "grammar_triggers", "response_format"]
       .includes(key)
   ));
-  return {
+  const request: DigestCompletionRequest = {
     ...sampling,
     max_tokens: maxTokens,
     model: runtime.modelId,
@@ -367,26 +326,32 @@ function payloadFor(
       json_schema: { name: schemaName, strict: true, schema },
     },
   };
+  GenerateModelCompletionRequestSchema.parse(request);
+  return request;
 }
 
-function readModelReply(raw: unknown, modelId: string): { reply: DigestModelReply; readings: DigestModelReadings } {
-  let response: z.infer<typeof ChatCompletionSchema>;
-  try {
-    response = ChatCompletionSchema.parse(raw);
-  } catch (error) {
-    throw new DigestModelExchangeError(
-      "bad_shape",
-      "Digest model returned a malformed completion",
-      undefined,
-      error,
-    );
-  }
-  if ("model" in response && response.model !== modelId) {
-    throw new DigestModelExchangeError(
-      "bad_shape",
-      "Digest model response identity differs from configuration",
-    );
-  }
+export function buildDigestEntryProof(exchange: DigestModelExchange) {
+  const forms = digestConfiguredVisualForms(exchange.visuals.enabled_types);
+  const contracts = [
+    { name: "digest_summary", schema: schemaJson(summaryReplySchema(exchange.taxonomy)), addendum: "" },
+    ...(forms.length === 0 ? [] : [{
+      name: "digest_visual_plan",
+      schema: schemaJson(digestGeneralVisualReplySchema({ forms, visuals: exchange.visuals })),
+      addendum: visualAddendum(exchange, forms, []),
+    }]),
+  ];
+  return contracts.map(({ name, schema, addendum }) => ({
+    requiredFields: z.array(z.string()).parse(schema.required ?? []),
+    makeRequest(probe: { instruction: string; schema: Record<string, unknown>; outputTokens: number }) {
+      return payloadFor(
+        exchange.runtime, digestMessages(exchange, "A decoder probe", probe.instruction, addendum),
+        name, probe.schema, probe.outputTokens,
+      );
+    },
+  }));
+}
+
+function readModelReply(response: GenerateModelCompletionResponse): { reply: DigestModelReply; readings: DigestModelReadings } {
   const choice = response.choices[0]!;
   const timings = response.timings;
   const reply: DigestModelReply = {
@@ -402,14 +367,14 @@ function readModelReply(raw: unknown, modelId: string): { reply: DigestModelRepl
   return { reply, readings: {
     inputTokens: response.usage?.prompt_tokens ?? null,
     outputTokens: response.usage?.completion_tokens ?? null,
-    cachedTokens: response.usage?.prompt_tokens === undefined || timings?.cache_n === undefined ? null : reply.cached_tokens,
-    prefillMs: timings?.prompt_ms === undefined ? null : reply.prefill_ms,
-    decodeMs: timings?.predicted_ms === undefined ? null : reply.decode_ms,
+    cachedTokens: response.usage?.prompt_tokens == null || timings?.cache_n == null ? null : reply.cached_tokens,
+    prefillMs: timings?.prompt_ms == null ? null : reply.prefill_ms,
+    decodeMs: timings?.predicted_ms == null ? null : reply.decode_ms,
     finishReason: reply.finish_reason,
     replyChars: Array.from(reply.content).length,
     slotId: readOptionalCount(response.id_slot),
     kvTokensAtStart: readOptionalCount(response.tokens_cached),
-    prefixShared: timings?.cache_n === undefined ? null : timings.cache_n > 0,
+    prefixShared: timings?.cache_n == null ? null : timings.cache_n > 0,
   } };
 }
 
@@ -419,7 +384,7 @@ function readOptionalCount(value: unknown): number | null {
 
 async function sendCompletion(
   exchange: DigestModelExchange,
-  payload: Record<string, unknown>,
+  payload: DigestCompletionRequest,
   signal: AbortSignal,
   article: Article,
   call: DigestModelCall,
@@ -455,7 +420,9 @@ async function sendCompletion(
     exchange.observeModelCall?.(observation);
     let capture: DigestCaptureFacts | undefined;
     try {
-      capture = await exchange.onModelCall?.({ article, call, payload, reply: result?.reply }) ?? undefined;
+      capture = await exchange.onModelCall?.({
+        article, call, payload, ...(result === undefined ? {} : { reply: result.reply }),
+      }) ?? undefined;
     } catch {
       console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
     }
@@ -465,22 +432,15 @@ async function sendCompletion(
 
 async function sendCompletionRequest(
   exchange: DigestModelExchange,
-  payload: Record<string, unknown>,
+  payload: DigestCompletionRequest,
   signal: AbortSignal,
   count?: { tokens: number; elapsedMs: number; window: number },
 ): Promise<ReturnType<typeof readModelReply>> {
-  let raw: Record<string, unknown>;
   try {
-    raw = await exchange.transport(
-      `${exchange.runtime.baseUrl}/v1/chat/completions`,
-      payload,
-      exchange.runtime.timeoutMs,
-      signal,
-    );
+    return readModelReply(await exchange.client.complete(payload, signal));
   } catch (error) {
     throwDigestTransportFailure(error, signal, count);
   }
-  return readModelReply(raw, exchange.runtime.modelId);
 }
 
 function throwDigestTransportFailure(
@@ -489,10 +449,11 @@ function throwDigestTransportFailure(
   count?: { tokens?: number; window: number },
 ): never {
   signal.throwIfAborted();
-  if (error instanceof z.ZodError || error instanceof ModelResponseError) {
+  const code = error instanceof ServingApiError ? error.code : undefined;
+  if (error instanceof z.ZodError || code === "BAD_REPLY") {
     throw new DigestModelExchangeError("bad_shape", "Digest model returned malformed data", undefined, error);
   }
-  if (error instanceof DOMException && error.name === "TimeoutError") {
+  if (code === "MODEL_TIMED_OUT" || (error instanceof DOMException && error.name === "TimeoutError")) {
     throw new DigestModelExchangeError(
       "model_timed_out",
       "Digest model request timed out",
@@ -500,7 +461,8 @@ function throwDigestTransportFailure(
       error,
     );
   }
-  if (error instanceof TypeError || classifyDigestConnectionFailure(error) !== undefined) {
+  if (code === "MODEL_UNREACHABLE" || code === "NOT_READY"
+    || error instanceof TypeError || classifyDigestConnectionFailure(error) !== undefined) {
     throw new DigestModelExchangeError(
       "model_unreachable",
       "Digest model did not answer",
@@ -508,13 +470,13 @@ function throwDigestTransportFailure(
       error,
     );
   }
-  if (error instanceof Error && /^Model server returned HTTP \d{3}\b/u.test(error.message)) {
-    if (count !== undefined && error instanceof ModelHttpError && error.status === 400 && error.context !== undefined) {
+  if (error instanceof ServingApiError && error.code !== "NOT_OWNED") {
+    if (count !== undefined && error.code === "CONTEXT_EXCEEDED") {
       const available = (value: number | null | undefined) => value === null || value === undefined
         ? "unavailable" : String(value);
       throw new DigestModelExchangeError(
         "context_exceeded",
-        `refuser=server; counted_prompt_tokens=${available(count?.tokens)}; window_tokens=${available(count?.window)}; server_prompt_tokens=${available(error.context.promptTokens)}; server_window_tokens=${available(error.context.windowTokens)}`,
+        `refuser=server; counted_prompt_tokens=${available(count.tokens)}; window_tokens=${available(count.window)}; server_prompt_tokens=${available(error.prompt_tokens)}; server_window_tokens=${available(error.context_tokens)}`,
         undefined,
         error,
       );
@@ -531,45 +493,32 @@ function throwDigestTransportFailure(
 
 export async function createDigestModelExchange(
   root: string,
-  transport: ModelTransport = defaultModelTransport,
+  serving: DigestServing,
   configRoot = join(root, "config"),
 ): Promise<DigestModelExchange> {
   const rawApp = await readJson(join(configRoot, "idhazh.json"));
   const app = DigestAppSettingsSchema.parse(rawApp);
-  validateModelAddress(app.model_server.base_url);
-  if (configRoot !== join(root, "config")) {
-    const committed = DigestAppSettingsSchema.parse(await readJson(join(root, "config", "idhazh.json")));
-    if (app.model_server.base_url !== committed.model_server.base_url) {
-      throw new Error("Trial Digest model address differs from the committed destination");
-    }
-  }
-  const taxonomy = activeTaxonomy(await readJson(join(configRoot, "taxonomy.json")));
+  const committedConfig = join(root, "config");
+  const taxonomy = activeTaxonomy(await readJson(join(committedConfig, "taxonomy.json")));
   const summaryTemplate = await readFile(
-    join(configRoot, safePromptPath(app.prompt_files.write_digest_summary)),
+    join(committedConfig, safePromptPath(app.prompt_files.write_digest_summary)),
     "utf8",
   );
   const classificationTemplate = await readFile(
-    join(configRoot, safePromptPath(app.prompt_files.classify_digest_editorial)),
+    join(committedConfig, safePromptPath(app.prompt_files.classify_digest_editorial)),
     "utf8",
   );
   const planVisualTemplate = await readFile(
-    join(configRoot, safePromptPath(app.prompt_files.plan_visual)),
+    join(committedConfig, safePromptPath(app.prompt_files.plan_visual)),
     "utf8",
   );
   const summaryLengthTemplate = await readFile(
-    join(configRoot, safePromptPath(app.prompt_files.request_summary_length)),
+    join(committedConfig, safePromptPath(app.prompt_files.request_summary_length)),
     "utf8",
   );
-  const runtime = await loadActiveModelRuntime(
-    configRoot,
-    app.models_file,
-    app.model_server.base_url,
-    app.summarizer_reasoning,
-  );
-  const modelFile = GuardrailsModelFileSchema.parse(
-    await readJson(join(configRoot, app.models_file)),
-  );
-  runtime.cachePrompt = digestCachePrompt(modelFile.summarizer.server);
+  const runtime = await readDigestServingModel({
+    root, configRoot, binding: serving.binding, summarizerReasoning: app.summarizer_reasoning,
+  });
   const maximum = runtime.sampling.max_tokens;
   if (maximum !== undefined && (
     typeof maximum !== "number" || !Number.isSafeInteger(maximum) || maximum < 1
@@ -588,7 +537,7 @@ export async function createDigestModelExchange(
     summarySystem,
     summaryLengthTemplate,
     planVisualTemplate,
-    transport,
+    client: serving.client,
   };
 }
 
@@ -626,7 +575,7 @@ export async function countDigestSummaryRequest(input: {
   let tokens: number;
   try {
     tokens = await countDigestPromptTokens({
-      runtime: input.exchange.runtime, transport: input.exchange.transport, payload, signal: input.signal,
+      client: input.exchange.client, payload, signal: input.signal,
     });
   } catch (error) {
     throwDigestTransportFailure(error, input.signal, { window });

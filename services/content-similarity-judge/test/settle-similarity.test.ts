@@ -32,7 +32,7 @@ import { loadSimilaritySettlement } from "../src/settle-similarity";
 import type { SimilaritySettlementInput } from "../src/settle-similarity";
 import { shaText } from "../src/similarity-digests";
 import { capturedWrites, PinnedHistory, ROOT, withScratch } from "./similarity-settlement-fixtures";
-import { SimilarityPairRowSchema } from "../src/declare-similarity-pair-row";
+import { SimilarityPairRowContract, SimilarityPairRowSchema } from "../src/declare-similarity-pair-row";
 import { currentPairs, meaningOf } from "../src/select-threshold-evidence";
 import { buildSimilarityThresholdRow } from "../src/build-similarity-threshold-row";
 
@@ -338,7 +338,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
     ] }]);
     if (i === 0) {
       expect(pairRows[0]).toMatchObject({
-        version: "2026-11-18",
+        version: SimilarityPairRowContract.schemaVersion,
         tokens_in: null,
         tokens_out: null,
         decision_stratum: null,
@@ -392,7 +392,9 @@ test("a mismatched learned lower threshold does not roll back pair filing", asyn
   expect(failure).toBeInstanceOf(Error);
   expect(failure).not.toBeInstanceOf(PreparedWorkRefused);
   expect((failure as Error).message).toContain("prepared lower threshold differs");
-  expect(writes.map(write => write.ledger)).toEqual(["pair-verdicts"]);
+  expect(writes).toMatchObject([{
+    ledger: "pair-verdicts", rows: [{ version: SimilarityPairRowContract.schemaVersion }],
+  }]);
   const refused = prepare(cell, [[0.81, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85);
   const { cell: owner, files, outcome } = refused.shards[0]!;
   const { runner } = similaritySlots(cell, false);

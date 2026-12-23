@@ -1,8 +1,11 @@
-/** How are a model's chat-template turn markers derived from /apply-template and checked against the source-text cleaner? */
+/** Derive turn markers through the serving client and check them against the source-text cleaner. */
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
-import { z } from "zod";
-import { callLocalJsonApi } from "./call-local-http";
+import type { LlamaModelPreset } from "@idhazh/common-contracts/schemas/llama-serving";
+import { GenerateModelCompletionRequestSchema, RenderModelTemplateRequestSchema } from "@idhazh/llama-serving/contracts";
+import type { GenerateModelCompletionRequest } from "@idhazh/llama-serving/contracts";
+import { proveModelEntry } from "@idhazh/llama-serving/prove-model-entry";
+import type { ServingTaskClient } from "@idhazh/llama-serving/admitted-task";
 import {
   GeneratedAnswerSchema,
   GenerationReceiptSchema,
@@ -10,10 +13,9 @@ import {
   textSha256,
   WorkflowError,
 } from "./contracts/summary-eval-artifacts.schema";
-import type { GenerationReceipt, LoadedModel, PreparedRun } from "./contracts/summary-eval-artifacts.schema";
+import type { GenerationReceipt, LoadedModel, ModelSelection, PreparedRun } from "./contracts/summary-eval-artifacts.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
 import type { ManualInputs } from "./read-dispatch-inputs";
-import type { SelectedEvaluationModel, SummarizerEntry } from "./select-evaluation-model";
 
 export const PROBE_SYSTEM = "You are a probe." as const;
 export const PROBE_USER = "Answer with the one word this shape allows." as const;
@@ -47,28 +49,10 @@ const GENERATED_ANSWER_JSON_SCHEMA = {
   },
 } as const;
 
-const ApplyTemplateResponseSchema = z.object({
-  prompt: z.string(),
-});
-
-const NativeChoiceSchema = z.object({
-  index: z.int(),
-  finish_reason: z.string().nullable().default(null),
-  message: z.object({
-    content: z.string().nullable().default(null),
-    reasoning_content: z.string().nullable().optional(),
-  }),
-});
-
-const NativeCompletionEnvelopeSchema = z.union([
-  z.object({
-    model: z.string().min(1),
-    choices: z.array(NativeChoiceSchema),
-  }),
-  z.object({
-    error: z.unknown(),
-  }),
-]);
+type EvalServingClient = ServingTaskClient["client"];
+type SummaryRequestPreset = Pick<LlamaModelPreset["summarizer"],
+  "id" | "sampling" | "chat_template_kwargs" | "thinking_close" | "reasoning_delimiters">;
+export type EvaluationGenerationModel = { identity: ModelSelection; entry: SummaryRequestPreset };
 
 export interface DerivedTurnMarkers {
   readonly turnOpeningForRole: (role: "system" | "user") => string;
@@ -200,8 +184,9 @@ export function deriveTurnMarkersFromRenderings(input: {
 }
 
 export async function probeServerTurnMarkers(
-  selected: SelectedEvaluationModel,
+  selected: EvaluationGenerationModel,
   settings: WorkflowSettings,
+  client: EvalServingClient,
   signal?: AbortSignal,
 ): Promise<DerivedTurnMarkers> {
   const entry = selected.entry;
@@ -214,32 +199,17 @@ export async function probeServerTurnMarkers(
     messages: readonly { role: string; content: string }[],
     thinking: boolean,
   ): Promise<string> {
-    const body: Record<string, unknown> = {
+    const body = RenderModelTemplateRequestSchema.parse({
       messages,
       ...buildReasoningRequestFields({
         chatTemplateKwargs: entry.chat_template_kwargs,
         thinking,
       }),
-    };
-    const encoded = Buffer.from(JSON.stringify(body), "utf8");
-    if (encoded.byteLength > settings.max_generation_request_bytes) {
+    });
+    if (Buffer.byteLength(JSON.stringify(body)) > settings.max_generation_request_bytes) {
       throw new WorkflowError("INPUT_TOO_LARGE", "health", "llama");
     }
-    const { status, data } = await callLocalJsonApi({
-      method: "POST",
-      url: `${selected.native.base_url}/apply-template`,
-      schema: ApplyTemplateResponseSchema,
-      timeoutMs: settings.http_connect_timeout_ms,
-      maxResponseBytes: settings.native_max_metadata_bytes,
-      service: "llama",
-      phase: "health",
-      bodyBytes: encoded,
-      signal,
-    });
-    if (status !== 200) {
-      throw new WorkflowError("HEALTH_FAILED", "health", "llama", status);
-    }
-    return data.prompt;
+    return (await client.render(body, signal)).prompt;
   }
 
   const plain = await renderConversation(twoTurns, false);
@@ -267,11 +237,11 @@ export async function probeServerTurnMarkers(
 }
 
 export function buildConstrainedSummaryPayload(input: {
-  entry: SummarizerEntry;
+  entry: SummaryRequestPreset;
   systemPrompt: string;
   sourceText: string;
   markers: DerivedTurnMarkers;
-}): Record<string, unknown> {
+}): GenerateModelCompletionRequest {
   if ("max_tokens" in input.entry.sampling && "n_predict" in input.entry.sampling) {
     throw new Error("sampling may not set both max_tokens and n_predict");
   }
@@ -280,7 +250,7 @@ export function buildConstrainedSummaryPayload(input: {
       throw new Error(`sampling may not set ${key}`);
     }
   }
-  return {
+  return GenerateModelCompletionRequestSchema.parse({
     max_tokens: DEFAULT_MAX_TOKENS,
     ...input.entry.sampling,
     model: input.entry.id,
@@ -301,7 +271,7 @@ export function buildConstrainedSummaryPayload(input: {
       chatTemplateKwargs: input.markers.chatTemplateKwargs,
       thinking: input.markers.thinkingClose !== null,
     }),
-  };
+  });
 }
 
 export function extractCompletionAnswerContent(
@@ -329,18 +299,41 @@ export function extractCompletionAnswerContent(
   return stripped ? remaining : content;
 }
 
+export async function proveEvaluationDecoder(input: {
+  entry: SummaryRequestPreset; markers: DerivedTurnMarkers; client: EvalServingClient; outputTokens: number; signal: AbortSignal;
+}) {
+  await proveModelEntry({
+    requiredFields: GENERATED_ANSWER_JSON_SCHEMA.required,
+    outputTokens: input.outputTokens,
+    async complete(probe) {
+      const request = buildConstrainedSummaryPayload({
+        entry: input.entry, markers: { ...input.markers, thinkingClose: null },
+        systemPrompt: PROBE_SYSTEM, sourceText: probe.instruction,
+      });
+      const reply = await input.client.complete({
+        ...request, max_tokens: probe.outputTokens,
+        response_format: { type: "json_schema", json_schema: { name: "proof", strict: true, schema: probe.schema } },
+      }, input.signal);
+      const first = reply.choices[0];
+      return { content: first?.message.content ?? null, finishReason: first?.finish_reason ?? null };
+    },
+  });
+}
+
 export async function generateNativeSummary(input: {
   inputs: ManualInputs;
   prepared: PreparedRun;
-  selected: SelectedEvaluationModel;
+  selected: EvaluationGenerationModel;
   loaded: LoadedModel;
   markers: DerivedTurnMarkers;
   settings: WorkflowSettings;
+  client: EvalServingClient;
   signal?: AbortSignal | undefined;
 }): Promise<GenerationReceipt> {
   const { inputs, prepared, selected, loaded, markers, settings } = input;
   if (
     prepared.status !== "complete"
+    || prepared.selected === null
     || selected.identity.models_file !== prepared.selected.models_file
     || selected.identity.declaration_sha256 !== prepared.selected.declaration_sha256
     || selected.identity.model_id !== prepared.selected.model_id
@@ -355,46 +348,31 @@ export async function generateNativeSummary(input: {
     throw new WorkflowError("RECEIPT_INVALID", "generation");
   }
 
-  let bodyBytes: Buffer;
+  let payload: GenerateModelCompletionRequest;
   try {
-    const payload = buildConstrainedSummaryPayload({
+    payload = buildConstrainedSummaryPayload({
       entry: selected.entry,
       systemPrompt: settings.generation_instruction,
       sourceText: inputs.source_text,
       markers,
     });
-    bodyBytes = Buffer.from(JSON.stringify(payload), "utf8");
   } catch {
     throw new WorkflowError("MODEL_INVALID", "generation", "llama");
   }
-  if (bodyBytes.byteLength > settings.max_generation_request_bytes) {
+  if (Buffer.byteLength(JSON.stringify(payload)) > settings.max_generation_request_bytes) {
     throw new WorkflowError("INPUT_TOO_LARGE", "generation");
   }
 
-  const { status, data } = await callLocalJsonApi({
-    method: "POST",
-    url: `${selected.native.base_url}/v1/chat/completions`,
-    schema: NativeCompletionEnvelopeSchema,
-    timeoutMs: selected.native.request_timeout_ms + settings.http_connect_timeout_ms,
-    maxResponseBytes: settings.max_generation_response_bytes,
-    service: "llama",
-    phase: "generation",
-    bodyBytes,
-    signal: input.signal,
-  });
-
-  if (status !== 200 || !("choices" in data)) {
-    throw new WorkflowError("GENERATION_FAILED", "generation", "llama", status);
-  }
+  const data = await input.client.complete(payload, input.signal);
   const choice = data.choices[0];
   if (data.choices.length !== 1 || choice === undefined || choice.index !== 0) {
-    throw new WorkflowError("GENERATION_FAILED", "generation", "llama", status);
+    throw new WorkflowError("GENERATION_FAILED", "generation", "llama", 200);
   }
   if (choice.finish_reason !== "stop") {
-    throw new WorkflowError("GENERATION_INCOMPLETE", "generation", "llama", status);
+    throw new WorkflowError("GENERATION_INCOMPLETE", "generation", "llama", 200);
   }
   if (data.model !== loaded.model_id) {
-    throw new WorkflowError("STARTUP_IDENTITY_MISMATCH", "generation", "llama", status);
+    throw new WorkflowError("STARTUP_IDENTITY_MISMATCH", "generation", "llama", 200);
   }
 
   let answerSummary: string;
@@ -407,7 +385,7 @@ export async function generateNativeSummary(input: {
     const parsedAnswer = GeneratedAnswerSchema.parse(JSON.parse(cleaned));
     answerSummary = parsedAnswer.summary;
   } catch {
-    throw new WorkflowError("GENERATION_FAILED", "generation", "llama", status);
+    throw new WorkflowError("GENERATION_FAILED", "generation", "llama", 200);
   }
 
   return GenerationReceiptSchema.parse({

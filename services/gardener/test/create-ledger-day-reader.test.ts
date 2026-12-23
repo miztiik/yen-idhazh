@@ -72,15 +72,16 @@ describe("a day is read from the one place that serves it", () => {
     expect(await namesOn(reader, day)).toEqual(names);
   });
 
-  test("a packed file is decoded once however many of its days are asked, and let go of when the next one is read", async () => {
+  test("a packed file is read once however many of its days are asked, and let go of when the next one is read", async () => {
     const root = await everyKindOfSource();
     const reader = await readerOver(root);
     const yearFile = "state/compact/item-health/yearly/2025/2025.parquet";
 
     expect(await namesOn(reader, "2025-03-04")).toEqual(["from-year"]);
     await rm(join(root, ...yearFile.split("/")));
-    // The file is gone, and the reader still holds what it decoded, so a second day of the year needs no read.
+    // The file is gone, and the reader still holds what it read, so other months of the year need no second read, in any order.
     expect(await namesOn(reader, "2025-04-04")).toEqual(["from-year-too"]);
+    expect(await namesOn(reader, "2025-03-04")).toEqual(["from-year"]);
     expect(await namesOn(reader, "2026-01-04")).toEqual(["from-month"]);
     const lost = await refusalOf(reader.readDay("2025-04-04"));
     expect(lost).toBeInstanceOf(ManualActionError);

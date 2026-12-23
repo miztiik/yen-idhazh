@@ -14,6 +14,7 @@ import { loadDigestPublisherSettings, publisherCommandBudgetMs } from "../../dig
 import { createDigestHandoffReader } from "../../digest-publisher/src/resolve-digest-artifact-inputs";
 import { verifyActionsRepository } from "../../digest-publisher/src/verify-actions-repository";
 import { WorkActionsSchema } from "./read-workflow-digest-shard";
+import { requireObservedDigestPlan } from "../src/admit-digest-serving";
 import { writeDigestWorkIndex } from "../src/write-digest-work-index";
 
 const Phase = z.enum(["resolve-plan", "work", "seal-work"]);
@@ -60,7 +61,7 @@ async function run(phase: z.infer<typeof Phase>, stopping: AbortSignal) {
     console.log(JSON.stringify({ event: "digest_work_index_sealed", writer: index.writer, context: index.trace }));
     return;
   }
-  const { date, dispatch_count: count, controls } = plan.seal;
+  const { date, dispatch_count: count, controls } = requireObservedDigestPlan(plan.seal);
   const matrix = JSON.stringify({ include: Array.from({ length: count }, (_, worker_assignment) => ({ worker_assignment })) });
   if (phase === "work") {
     const slot = join(temp, "digest-selection");
@@ -69,9 +70,10 @@ async function run(phase: z.infer<typeof Phase>, stopping: AbortSignal) {
     await writeFile(join(slot, SELECTION_EVIDENCE_FILE), JSON.stringify(plan.seal), { flag: "wx", mode: 0o600, signal });
   }
   await appendFile(output, [
-    `date=${date}`, `dispatch_count=${count}`, `matrix=${matrix}`,
+    `date=${date}`, `dispatch_count=${count}`, `matrix=${matrix}`, `has_items=${plan.selection.articles.length > 0}`,
     `shard_timeout_minutes=${controls.shard_timeout_minutes}`, `faithfulness=${controls.faithfulness}`,
-    `llama_cpp_build=${controls.llama_cpp_release.build}`, `llama_cpp_release=${JSON.stringify(controls.llama_cpp_release)}`, "",
+    `llama_cpp_release=${JSON.stringify(controls.llama_cpp_release)}`,
+    `model_observation=${JSON.stringify(controls.model_observation)}`, "",
   ].join("\n"));
 }
 

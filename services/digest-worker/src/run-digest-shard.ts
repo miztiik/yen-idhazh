@@ -6,13 +6,15 @@ import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/d
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
 import { StartItemWindowSchema } from "@idhazh/host-probes/profile-commands";
-import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
+import { createBoundServingClient } from "@idhazh/llama-serving/binding";
 import { z } from "zod";
 import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { DigestEvaluationPolicySchema, prepareDigestScoring } from "./build-digest-eval-row";
 import { digestItemStartCells } from "./build-digest-item-health-row";
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
+import { requireObservedDigestPlan, verifyDigestServingPlan } from "./admit-digest-serving";
+import type { DigestServing } from "./read-digest-serving-model";
 import { createDigestModelExchange } from "./digest-model-exchange";
 import { fitDigestSummaryArticle } from "./fit-digest-summary-article";
 import type { FittedDigestArticle } from "./fit-digest-summary-article";
@@ -74,8 +76,7 @@ export async function runDigestShard(input: {
   plan?: DigestSelectionEvidence;
   signal: AbortSignal;
   faithfulness: boolean;
-  modelTransport?: ModelTransport;
-  readModelProps?: Parameters<typeof buildDigestPipelineInputs>[0]["readProps"];
+  serving?: DigestServing;
   textAnalysisTransport?: DigestTextAnalysisTransport;
   searchBinding?: string | null;
   /** The caller owns a private directory bound to this exact launch and selection. */
@@ -100,6 +101,7 @@ export async function runDigestShard(input: {
   const writer = WriterIdentitySchema.parse(input.writer);
   const { plan } = input;
   const selection = await readDigestWorkSelection(input);
+  if (plan !== undefined) requireObservedDigestPlan(plan);
   if (writer.shard !== input.shard || (plan !== undefined && input.faithfulness !== plan.controls.faithfulness)) {
     throw new Error("Digest worker identity or controls differ from the selected shard");
   }
@@ -128,7 +130,9 @@ export async function runDigestShard(input: {
   ) * 60_000;
   if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
   input.signal.throwIfAborted();
-  const exchange = await createDigestModelExchange(input.root, input.modelTransport, configDirectory);
+  const serving = input.serving ?? createBoundServingClient({ root: input.root, signal: input.signal });
+  if (plan !== undefined) verifyDigestServingPlan(plan, serving.binding);
+  const exchange = await createDigestModelExchange(input.root, serving, configDirectory);
   const events = createDigestWorkEvents({ ...settings.logging, runId: writer.run_id, shard: writer.shard });
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
@@ -138,7 +142,7 @@ export async function runDigestShard(input: {
   }));
   let runtimeFacts: DigestItemHealthMeasurements | undefined;
   const inputs = await buildDigestPipelineInputs({
-    root: input.root, configDirectory, exchange, articles, signal: input.signal, readProps: input.readModelProps,
+    root: input.root, configDirectory, exchange, articles, signal: input.signal,
     reportPromptBudget: input.reportPromptBudget,
     onRuntimeFacts: facts => { runtimeFacts = facts; },
     onTurnMarkers: markers => {
@@ -199,7 +203,7 @@ export async function runDigestShard(input: {
   const trace = createDigestTrace({
     writer, parent: operation, directory: performanceDirectory,
     assignedItemIds: new Set(prepared.map(item => item.selected.item_id)),
-    enabled: await readDigestTracingEnabled(configDirectory, settings.observability.tracing_enabled),
+    enabled: await readDigestTracingEnabled(join(input.root, "config"), settings.observability.tracing_enabled),
     reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
@@ -212,7 +216,7 @@ export async function runDigestShard(input: {
   if (visualAttemptStateRoot !== undefined && input.onVisualAttempt !== undefined) {
     try {
       recordVisual = await prepareDigestVisualAttemptRecorder({
-        configDirectory, stateRoot: visualAttemptStateRoot,
+        configDirectory, registryPath: join(input.root, "config", "ledgers.json"), stateRoot: visualAttemptStateRoot,
         selection, writer, exchange, onCompleted: input.onVisualAttempt,
         ...(plan === undefined ? {} : { plan }),
       });
@@ -259,7 +263,7 @@ export async function runDigestShard(input: {
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       ...(plan === undefined ? {} : { plan }),
-      exchange, contextTokens: inputs.n_ctx, scoring, publishedMarks, deadline,
+      exchange, contextTokens: exchange.contextWindowTokens!, scoring, publishedMarks, deadline,
       signal: input.signal, evidenceDirectory, recordVisual,
       openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),

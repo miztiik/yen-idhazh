@@ -3,8 +3,7 @@ import { z } from "zod";
 import { isSyntheticCanarySource, STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange, CanarySummaryScope } from "./declare-canary-exchange";
 import type { CanaryCase } from "./load-canaries";
-import { defaultModelTransport } from "./load-model-runtime";
-import type { ModelTransport } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { readChatCompletion } from "./read-chat-completion";
 
 const TemplateTurnsSchema = z.tuple([
@@ -40,35 +39,36 @@ export function startCanaryExchangeReport(
   return {
     exchanges,
     handoffRoot: scope.handoff_root,
-    forCase(caseId: CanarySummaryExchange["case"], send = defaultModelTransport): ModelTransport {
+    forCase(caseId: CanarySummaryExchange["case"], client: GuardrailsModelClient): GuardrailsModelClient {
       const exchange: CanarySummaryExchange = {
         case: caseId, system_prompt: null, input_text: null, rendered_prompt: null, reply: null,
       };
       exchanges.push(exchange);
-      return async (url, body, timeoutMs, signal) => {
-        if (url.endsWith("/apply-template")) {
-          const [system, user] = TemplateTurnsSchema.parse(body.messages);
-          exchange.system_prompt = system.content;
-          exchange.input_text = user.content;
-        }
-        const result = await send(url, body, timeoutMs, signal);
-        if (url.endsWith("/apply-template")) {
-          exchange.rendered_prompt = z.string().parse(result.prompt);
-        }
-        if (url.endsWith("/v1/chat/completions")) {
-          const [system, user] = TemplateTurnsSchema.parse(body.messages);
-          exchange.system_prompt = system.content;
-          exchange.input_text = user.content;
+      function recordTurns(messages: unknown) {
+        const [system, user] = TemplateTurnsSchema.parse(messages);
+        exchange.system_prompt = system.content;
+        exchange.input_text = user.content;
+      }
+      return {
+        ...client,
+        async render(body, signal) {
+          recordTurns(body.messages);
+          const result = await client.render(body, signal);
+          exchange.rendered_prompt = result.prompt;
+          return result;
+        },
+        async complete(body, signal) {
+          const result = await client.complete(body, signal);
+          recordTurns(body.messages);
           const reply = readChatCompletion(result);
-          const timings = result.timings && typeof result.timings === "object" ? result.timings : {};
           exchange.reply = {
             content: responseText(reply.content),
             reasoning: responseText(reply.reasoningContent),
-            prefill_tokens_per_second: tokenRate("prompt_per_second" in timings ? timings.prompt_per_second : null),
-            decode_tokens_per_second: tokenRate("predicted_per_second" in timings ? timings.predicted_per_second : null),
+            prefill_tokens_per_second: tokenRate(result.timings?.prompt_per_second),
+            decode_tokens_per_second: tokenRate(result.timings?.predicted_per_second),
           };
-        }
-        return result;
+          return result;
+        },
       };
     },
   };

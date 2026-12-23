@@ -352,13 +352,13 @@ Table L - Prepared Content Similarity operation
 | --- | --- | --- | --- |
 | L1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
 
-The caller starts one owned child with the selected model pin, exact
+The caller starts one owned child with the admitted model observation, exact
 preparation digest, cell identity, output slots, and deadline. The request
 echoes the cell and digest and can only shorten the remaining time. It cannot
 choose files, pass summaries, select another model, or grant publication
 rights. The scorer reads the prepared draw and its bounded published-day
-window. It sends role messages to `/v1/chat/completions`; the model server
-renders its template and tokenizes the result. One admitted request is
+window. It sends role messages through the leased serving API; the owned
+model renders its template and tokenizes the result. One admitted request is
 attempted once, including on an ambiguous reply. The collector still owns
 threshold review and publication.
 
@@ -533,14 +533,38 @@ The [Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes
 their statuses, and the owner programs that call the plan, shard, publish, history
 check and history rewrite routes.
 
+## Current llama serving family
+
+The job-local serving listener verifies one owned native model before it admits
+requests. A private lease binds the caller to that listener; no operation can
+select a model file, recipient, or process. The Zod routes and their OpenAPI
+description live in `services/llama-serving/src/declare-serving-api.ts`.
+
+Table S - Llama serving operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| S1 | GET | `/api/2026-12-23/get-model-readiness` | Proved model, runtime, slot and template facts. |
+| S2 | POST | `/api/2026-12-23/render-model-template` | Render the supplied turns without decoding. |
+| S3 | POST | `/api/2026-12-23/tokenize-model-text` | Count or inspect tokens using the loaded tokenizer. |
+| S4 | POST | `/api/2026-12-23/generate-model-completion` | One bounded, non-streaming generation request. |
+| S5 | GET | `/api/2026-12-23/read-model-slots` | Read the admitted slot projection, or report it unavailable. |
+| S6 | GET | `/api/2026-12-23/get-llama-serving-schema` | Describe the native contracts without a UI. |
+
+Completion replies preserve the native probability values and token bytes
+when reported. A sampled `prob` is not rewritten into a `logprob`, and a
+missing probability window does not become a measured zero.
+An explicit refusal, native error marker or unexpected call marker is not
+stripped from an otherwise valid completion. Call arguments and native
+error details do not cross the adapter.
+
 ## Upstream native-protocol exception
 
-Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
-measurements can use `/apply-template` and `/tokenize`; runtime probes use
-`/props`, `/health`, `/metrics` and `/v1/models`. These paths implement an
-external protocol, not a first-party route family. Callers use the native
-server directly at the committed `model_server.base_url`; they do not add
-evaluator aliases or translate these paths into repository-dated operations.
+Only the serving adapter calls llama-server's native protocol. Completion,
+template rendering, tokenization and slot inspection use its native routes
+internally. The owner uses native health, identity and metrics checks for
+startup and shutdown. Workload callers use Table S and never choose the
+address of the native server.
 See the [CI model runtime policy](ci-model-runtime.md) for runtime selection
 and launch.
 

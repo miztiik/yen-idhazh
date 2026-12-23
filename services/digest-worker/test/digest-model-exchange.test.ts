@@ -1,19 +1,14 @@
 import { expect, test } from "bun:test";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
-import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
-import { readModelHttpError } from "@idhazh/model-guardrails/model-runtime";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
 import { extractDigestVisualElements } from "@idhazh/visuals";
 import {
   buildDigestSummaryRequest,
   buildDigestVisualRequest,
   buildDigestStaticRequestDefinitions,
-  createDigestModelExchange,
-  digestCachePrompt,
   requestDigestSummary,
 } from "../src/digest-model-exchange";
 import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
@@ -22,6 +17,7 @@ import { addDigestVisualCall, buildDigestSummary } from "../src/build-digest-sum
 import { measureDigestModelCalls } from "../src/measure-digest-model-calls";
 import { createDigestWorkEvents } from "../src/record-digest-work-events";
 import { VisualsConfigSchema } from "@idhazh/visuals";
+import { recordedDigestExchange, recordedModelClient, type RecordedDigestTransport } from "./recorded-digest-serving";
 
 const root = resolve(import.meta.dir, "../../../");
 
@@ -73,7 +69,7 @@ function modelReply(content: unknown): Record<string, unknown> {
   };
 }
 
-function countingTransport(completion: ModelTransport): ModelTransport {
+function countingTransport(completion: RecordedDigestTransport): RecordedDigestTransport {
   return async (url, payload, timeout, signal) => {
     if (url.endsWith("/apply-template")) return { prompt: "recorded prompt" };
     if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
@@ -81,11 +77,13 @@ function countingTransport(completion: ModelTransport): ModelTransport {
   };
 }
 
+const countingClient = (completion: RecordedDigestTransport) => recordedModelClient(countingTransport(completion));
+
 test("counts the exact summary messages and sends the unchanged payload when it fits", async () => {
   const article = articleOf("The reported result remains in the source.");
   const calls: { url: string; payload: Record<string, unknown> }[] = [];
   const diagnostics: { reported: number | null; warning: boolean }[] = [];
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const draft = {
     title: "Reported result",
     summary: "The report describes a result supported by the source and explains the final caveat alongside the reported finding.",
@@ -99,12 +97,12 @@ test("counts the exact summary messages and sends the unchanged payload when it 
     reportPromptCount: (entry: { reported_prompt_tokens: number | null }, warning: boolean) => {
       diagnostics.push({ reported: entry.reported_prompt_tokens, warning });
     },
-    transport: async (url: string, payload: Record<string, unknown>) => {
+    client: recordedModelClient(async (url, payload) => {
     calls.push({ url, payload });
     if (url.endsWith("/apply-template")) return { prompt: "rendered" };
     if (url.endsWith("/tokenize")) return { tokens: [1, 2, 3] };
     return modelReply(draft);
-  } };
+  }) };
   const payload = buildDigestSummaryRequest({ exchange, article });
   await requestDigestSummary({ exchange, article, signal: new AbortController().signal });
   expect(calls.map(call => new URL(call.url).pathname)).toEqual([
@@ -119,7 +117,7 @@ test("counts the exact summary messages and sends the unchanged payload when it 
 });
 
 test("summary admission uses every positive token of live room without changing the article", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const article = articleOf("The complete prepared article and its final caveat remain together.");
   const draft = {
     title: "Reported result",
@@ -142,12 +140,12 @@ test("summary admission uses every positive token of live room without changing 
       runtime: { ...initial.runtime, thinkingEnabled: thinking, sampling: { ...initial.runtime.sampling, max_tokens: 8192 } },
       contextWindowTokens: window,
       reportPromptCount: () => {},
-      transport: async (url: string, payload: Record<string, unknown>) => {
+      client: recordedModelClient(async (url, payload) => {
         if (url.endsWith("/apply-template")) return { prompt: "rendered" };
         if (url.endsWith("/tokenize")) return { tokens: Array(tokens).fill(1) };
         sent.push(payload);
         return { ...modelReply(draft), usage: { prompt_tokens: tokens, completion_tokens: 42 } };
-      },
+      }),
     };
     const original = buildDigestSummaryRequest({ exchange, article });
     const result = await buildDigestSummary({
@@ -169,7 +167,7 @@ test("summary admission uses every positive token of live room without changing 
 });
 
 test("a clamped summary stopped at the limit is not published", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const article = articleOf("The source remains complete.");
   const sent: Record<string, unknown>[] = [];
   const exchange = {
@@ -177,7 +175,7 @@ test("a clamped summary stopped at the limit is not published", async () => {
     runtime: { ...initial.runtime, thinkingEnabled: false },
     contextWindowTokens: 91,
     reportPromptCount: () => {},
-    transport: countingTransport(async (_url, payload) => {
+    client: countingClient(async (_url, payload) => {
       sent.push(payload);
       return {
         ...modelReply({ title: "Complete title", summary: "This complete-looking reply must still be refused." }),
@@ -194,11 +192,10 @@ test("a clamped summary stopped at the limit is not published", async () => {
 });
 
 test("a native context refusal reaches the failed summary without server text", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const article = articleOf("A reported result.");
-  const fixture = await readFile(join(root, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
-  const refusal = await readModelHttpError(new Response(fixture, { status: 400 }), "http://127.0.0.1:8080/v1/chat/completions");
-  const exchange = { ...initial, contextWindowTokens: 8192, transport: countingTransport(async () => { throw refusal; }) };
+  const refusal = new ServingApiError("CONTEXT_EXCEEDED", 9310, 8192);
+  const exchange = { ...initial, contextWindowTokens: 8192, client: countingClient(async () => { throw refusal; }) };
   const result = await buildDigestSummary({
     exchange, article, attempt: 1, generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
   });
@@ -206,40 +203,39 @@ test("a native context refusal reaches the failed summary without server text", 
     status: "failed", failure_code: "context_exceeded",
     failure_detail: "refuser=server; counted_prompt_tokens=90; window_tokens=8192; server_prompt_tokens=9310; server_window_tokens=8192",
   });
-  for (const [body, status] of [[fixture, 503], ["{", 400]] as const) {
-    const other = await readModelHttpError(new Response(body, { status }), "http://127.0.0.1:8080/v1/chat/completions");
+  for (const [serving, digest] of [["NOT_READY", "model_unreachable"], ["MODEL_REFUSED", "model_refused"]] as const) {
     const rejected = await buildDigestSummary({
-      exchange: { ...exchange, transport: countingTransport(async () => { throw other; }) },
+      exchange: { ...exchange, client: countingClient(async () => { throw new ServingApiError(serving); }) },
       article, attempt: 1, generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
     });
-    expect(rejected.summary.failure_code).toBe("model_refused");
+    expect(rejected.summary.failure_code).toBe(digest);
   }
 });
 
 test("token count errors use model failure codes without sending a completion", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const article = articleOf("A reported result.");
   for (const [result, code] of [
     [{ prompt: "" }, "bad_shape"],
     [new DOMException("timeout", "TimeoutError"), "model_timed_out"],
     [new TypeError("disconnected"), "model_unreachable"],
-    [new Error("Model server returned HTTP 503"), "model_refused"],
+    [new ServingApiError("MODEL_REFUSED"), "model_refused"],
   ] as const) {
     let calls = 0;
-    const exchange = { ...initial, contextWindowTokens: 8192, transport: async () => {
+    const exchange = { ...initial, contextWindowTokens: 8192, client: recordedModelClient(async () => {
       calls += 1;
       if (result instanceof Error) throw result;
       return result;
-    } };
+    }) };
     await expect(requestDigestSummary({ exchange, article, signal: new AbortController().signal }))
       .rejects.toMatchObject({ code });
     expect(calls).toBe(1);
   }
   let calls = 0;
-  const invalidTokens = { ...initial, contextWindowTokens: 8192, transport: async () => {
+  const invalidTokens = { ...initial, contextWindowTokens: 8192, client: recordedModelClient(async () => {
     calls += 1;
     return calls === 1 ? { prompt: "rendered" } : { tokens: ["invalid"] };
-  } };
+  }) };
   await expect(requestDigestSummary({ exchange: invalidTokens, article, signal: new AbortController().signal }))
     .rejects.toMatchObject({ code: "bad_shape" });
   expect(calls).toBe(2);
@@ -252,7 +248,7 @@ test("token count errors use model failure codes without sending a completion", 
 });
 
 test("summary request keeps article text untrusted and constrains current classification", async () => {
-  const exchange = await createDigestModelExchange(root);
+  const exchange = await recordedDigestExchange(root);
   const article = articleOf("Wind output reached 1,000 MW in 2023 and 1,200 MW in 2024.");
   const payload = buildDigestSummaryRequest({ exchange, article });
   const messages = payload.messages as { role: string; content: string }[];
@@ -271,7 +267,7 @@ test("summary request keeps article text untrusted and constrains current classi
 });
 
 test("the length line asks for a share of the source, as the Python copy does", async () => {
-  const exchange = await createDigestModelExchange(root);
+  const exchange = await recordedDigestExchange(root);
   for (const [sourceWords, words, paragraphs] of [[100, 15, 1], [1000, 150, 3], [9500, 1425, 24]] as const) {
     const text = Array(sourceWords).fill("wind").join(" ");
     const payload = buildDigestSummaryRequest({ exchange, article: { title: "Wind output rises", text } });
@@ -282,7 +278,7 @@ test("the length line asks for a share of the source, as the Python copy does", 
 });
 
 test("static request definitions describe both configured turns without article evidence", async () => {
-  const exchange = await createDigestModelExchange(root);
+  const exchange = await recordedDigestExchange(root);
   const definitions = buildDigestStaticRequestDefinitions(exchange);
   expect(definitions.promptVariants[0]![0]!.content).toBe(exchange.summarySystem);
   expect(definitions.schemas[0]).toHaveProperty("properties.classification");
@@ -304,11 +300,7 @@ test("summary reply is parsed through the configured model boundary", async () =
   let stanceAxes: { id: string; decline_id: string }[] = [];
   let articleKind = "";
   let sentiment = "";
-  let observedUrl = "";
-  let observedTimeout = 0;
-  const transport: ModelTransport = async (url, _payload, timeoutMs) => {
-    observedUrl = url;
-    observedTimeout = timeoutMs;
+  const transport: RecordedDigestTransport = async () => {
     return modelReply({
       title: "Wind output rises",
       summary: "Wind output reached 1,000 MW in 2023 and 1,200 MW in 2024.",
@@ -323,7 +315,7 @@ test("summary reply is parsed through the configured model boundary", async () =
     });
 
   };
-  const exchange = await createDigestModelExchange(root, countingTransport(transport));
+  const exchange = await recordedDigestExchange(root, countingTransport(transport));
   exchange.contextWindowTokens = 32768;
   const warnings: boolean[] = [];
   exchange.reportPromptCount = (_entry, warning) => warnings.push(warning);
@@ -337,8 +329,6 @@ test("summary reply is parsed through the configured model boundary", async () =
     signal: new AbortController().signal,
   });
 
-  expect(observedUrl).toBe(`${exchange.runtime.baseUrl}/v1/chat/completions`);
-  expect(observedTimeout).toBe(exchange.runtime.timeoutMs);
   expect(result.reply.prompt_tokens).toBe(90);
   expect(result.reply.cached_tokens).toBe(25);
   expect(warnings).toEqual([false]);
@@ -349,7 +339,7 @@ test("summary reply is parsed through the configured model boundary", async () =
 });
 
 test("a completed Digest summary needs prose and the sent prompt asks for a grounded opening", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const draft = {
     title: "Wind output rises",
     classification: {
@@ -362,7 +352,7 @@ test("a completed Digest summary needs prose and the sent prompt asks for a grou
   let sentMessages: unknown;
   const exchange = {
     ...initial, contextWindowTokens: 32768,
-    transport: countingTransport(async (_url, payload) => {
+    client: countingClient(async (_url, payload) => {
       sentMessages = payload.messages;
       return modelReply({ ...draft, summary: replySummary });
     }),
@@ -391,7 +381,7 @@ test("a completed Digest summary needs prose and the sent prompt asks for a grou
 });
 
 async function editorialSummaryReply() {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const kind = initial.taxonomy.article_kinds.find(entry => entry.opens_stance_gate)!;
   const axis = initial.taxonomy.stance_axes[0]!;
   const classification = {
@@ -415,7 +405,7 @@ async function editorialSummaryReply() {
       article: articleOf(prose),
       exchange: {
         ...initial, contextWindowTokens: 32768,
-        transport: countingTransport(async () => modelReply({ title, summary: prose, ...fields, classification })),
+        client: countingClient(async () => modelReply({ title, summary: prose, ...fields, classification })),
       },
       attempt: 1, generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
     }),
@@ -457,7 +447,7 @@ test("editorial assignments that cannot safely be removed fail without recording
 });
 
 test("missing completion usage warns without changing a valid reply", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const warnings: boolean[] = [];
   const draft = {
     title: "Reported result", summary: "The report describes a result supported by the source.",
@@ -470,7 +460,7 @@ test("missing completion usage warns without changing a valid reply", async () =
   const reply = modelReply(draft);
   delete reply.usage;
   const exchange = {
-    ...initial, contextWindowTokens: 32768, transport: countingTransport(async () => reply),
+    ...initial, contextWindowTokens: 32768, client: countingClient(async () => reply),
     reportPromptCount: (_entry: unknown, warning: boolean) => warnings.push(warning),
   };
   const result = await requestDigestSummary({
@@ -485,27 +475,27 @@ test("Work counts received completions, including refused content, without count
   const signal = new AbortController().signal;
   const article = articleOf("Measured wind output rose in both years.");
   const reply = modelReply({ title: "Wind rises", summary: "Text will not be admitted." });
-  const exchange = await createDigestModelExchange(root, countingTransport(async () => {
+  const exchange = await recordedDigestExchange(root, countingTransport(async () => {
     throw new DOMException("No result", "TimeoutError");
   }));
   exchange.contextWindowTokens = 32768;
   exchange.observeModelCall = measured.observe;
   await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "model_timed_out" });
-  exchange.transport = countingTransport(async () => ({ ...reply, model: "foreign-model" }));
-  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toThrow("identity differs");
+  exchange.client = countingClient(async () => ({ ...reply, model: "foreign-model" }));
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "bad_shape" });
   expect(measured.totals()).toEqual({});
 
-  exchange.transport = countingTransport(async () => ({
+  exchange.client = countingClient(async () => ({
     ...reply, choices: [{ finish_reason: "length", message: { content: "Incomplete JSON" } }],
   }));
   await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "output_truncated" });
   expect(measured.totals()).toEqual({ model_calls: 1, tokens_in: 90, tokens_out: 42, model_seconds: 0.05 });
-  exchange.transport = countingTransport(async () => ({
+  exchange.client = countingClient(async () => ({
     ...reply, usage: { prompt_tokens: 11 }, timings: { prompt_ms: 0, predicted_ms: 2 },
   }));
   await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "bad_shape" });
   expect(measured.totals()).toEqual({ model_calls: 2, tokens_in: 101, tokens_out: null, model_seconds: 0.052 });
-  exchange.transport = countingTransport(async () => ({ choices: reply.choices, usage: { prompt_tokens: 0, completion_tokens: 0 } }));
+  exchange.client = countingClient(async () => ({ choices: reply.choices, usage: { prompt_tokens: 0, completion_tokens: 0 } }));
   await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "bad_shape" });
   expect(measured.totals()).toEqual({ model_calls: 3, tokens_in: 101, tokens_out: null, model_seconds: null });
 });
@@ -524,7 +514,7 @@ test("a waiting record names the in-flight call and stops when it settles on can
   const cancellation = new AbortController();
   const signal = cancellation.signal;
   const costs = measureDigestModelCalls();
-  const exchange = await createDigestModelExchange(root, countingTransport(async () => {
+  const exchange = await recordedDigestExchange(root, countingTransport(async () => {
     await Promise.race([waiting, new Promise<never>((_, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     })]);
@@ -546,48 +536,14 @@ test("a waiting record names the in-flight call and stops when it settles on can
   const records = lines.map(line => JSON.parse(line));
   expect(records.map(record => record.name)).toEqual(["model.waiting", "stage.done"]);
   expect(records[0]).toMatchObject({ v: "1", src: "summarize", call: "summary", ...address });
-  expect(records[1]).toMatchObject({ call: "summary", summary_input_tokens: 90, ...address });
+  expect(records[1]).toMatchObject({ call: "summary", summary_input_tokens: null, ...address });
   expect(lines.join("")).not.toContain(article.text!);
   expect(lines.join("")).not.toContain("This reply also stays private.");
-  expect(costs.totals()).toMatchObject({ model_calls: 1, model_seconds: 0.05 });
-});
-
-test("moving the configured loopback model address moves the Worker request", async () => {
-  const checkout = await mkdtemp(join(tmpdir(), "digest-model-config-"));
-  try {
-    const config = join(checkout, "config");
-    const source = join(root, "config");
-    const app = await Bun.file(join(source, "idhazh.json")).json();
-    const names: string[] = ["taxonomy.json", app.models_file, app.prompt_files.write_digest_summary,
-      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual,
-      app.prompt_files.request_summary_length];
-    await Promise.all(names.map(async name => {
-      const path = join(config, name);
-      await mkdir(dirname(path), { recursive: true });
-      await copyFile(join(source, name), path);
-    }));
-    const observed: string[] = [];
-    for (const base of ["http://127.0.0.1:18880", "http://127.0.0.1:18881"]) {
-      await writeFile(join(config, "idhazh.json"), JSON.stringify({ ...app, model_server: { base_url: base } }));
-      const exchange = await createDigestModelExchange(checkout, countingTransport(async url => {
-        observed.push(url);
-        throw new Error("Model server returned HTTP 503");
-      }));
-      exchange.contextWindowTokens = 32768;
-      const result = await buildDigestSummary({
-        exchange, article: articleOf("Measured wind output rose in both years."), attempt: 1,
-        generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
-      });
-      expect(result.summary.failure_code).toBe("model_refused");
-    }
-    expect(observed).toEqual([
-      "http://127.0.0.1:18880/v1/chat/completions", "http://127.0.0.1:18881/v1/chat/completions",
-    ]);
-  } finally { await rm(checkout, { recursive: true, force: true }); }
+  expect(costs.totals()).toEqual({});
 });
 
 test("a recorded summary retains the completed call costs and output identity", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const response = {
     title: "Wind output rises",
     summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
@@ -597,7 +553,7 @@ test("a recorded summary retains the completed call costs and output identity", 
       stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
     },
   };
-  const exchange = { ...initial, contextWindowTokens: 32768, transport: countingTransport(async () => modelReply(response)) };
+  const exchange = { ...initial, contextWindowTokens: 32768, client: countingClient(async () => modelReply(response)) };
   const article = articleOf("Wind output reached 1,000 MW in 2023 and 1,200 MW in 2024.");
   const result = await buildDigestSummary({
     article, exchange, attempt: 1, generatedAt: "2026-12-18T12:10:00Z",
@@ -610,7 +566,7 @@ test("a recorded summary retains the completed call costs and output identity", 
   expect(addDigestVisualCall(result.summary, result.reply, 75)).toMatchObject({
     input_tokens: 180, output_tokens: 84, call_1: { kind: "visual_plan" }, duration_ms: 75,
   });
-  exchange.transport = countingTransport(async () => ({
+  exchange.client = countingClient(async () => ({
     ...modelReply(response),
     choices: [{ finish_reason: "length", message: { content: JSON.stringify(response) } }],
   }));
@@ -623,7 +579,7 @@ test("a recorded summary retains the completed call costs and output identity", 
 });
 
 test("chart requests reuse the fenced article and admit only the addendum bytes and their own reply", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const text = "Wind in Rh\u00f4ne reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
   const article = articleOf(text);
   const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
@@ -662,8 +618,7 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     [4000, 4000, 32768], [undefined, 2198, 32768], [4000, 4000, 91],
   ] as const) {
     const sent: Record<string, unknown>[] = [];
-    const recorded = { ...exchange, contextWindowTokens: summaryWindow, transport: countingTransport(async (url: string, payload: Record<string, unknown>) => {
-      expect(url).toBe(`${initial.runtime.baseUrl}/v1/chat/completions`);
+    const recorded = { ...exchange, contextWindowTokens: summaryWindow, client: countingClient(async (_url, payload) => {
       sent.push(payload);
       return sent.length === 1
         ? { ...modelReply(draft), usage: { prompt_tokens: reported, completion_tokens: 900 } }
@@ -695,23 +650,20 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     expect(addendum).not.toContain(text);
     expect(JSON.stringify(messages)).not.toContain(prose);
     expect(max_tokens).toBe(replyLimit);
-    expect(response_format.json_schema).toMatchObject({ name: "digest_visual_plan", strict: true });
+    expect(response_format?.type === "json_schema" && response_format.json_schema)
+      .toMatchObject({ name: "digest_visual_plan", strict: true });
   }
-  for (const [server, expected] of [
-    [{}, true],
-    [{ "--no-cache-prompt": null }, false],
-  ] as const) {
+  for (const expected of [true, false]) {
     const configured = {
       ...exchange,
-      runtime: { ...exchange.runtime, cachePrompt: digestCachePrompt(server) },
+      runtime: { ...exchange.runtime, cachePrompt: expected },
     };
     expect(buildDigestSummaryRequest({ exchange: configured, article }).cache_prompt).toBe(expected);
     expect(buildDigestVisualRequest({ exchange: configured, article, candidates })?.payload.cache_prompt).toBe(expected);
   }
-  const fixture = await readFile(join(root, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
-  const refusal = await readModelHttpError(new Response(fixture, { status: 400 }), "http://127.0.0.1:8080/v1/chat/completions");
+  const refusal = new ServingApiError("CONTEXT_EXCEEDED", 9310, 8192);
   const rejected = await buildDigestVisualDecision({
-    article, exchange: { ...exchange, transport: async () => { throw refusal; } },
+    article, exchange: { ...exchange, client: recordedModelClient(async () => { throw refusal; }) },
     summaryPromptTokens: 90, contextTokens: 32768, analysis, date: "2026-12-18", decidedAt: stamp, signal,
   });
   expect(rejected.decision).toMatchObject({
@@ -720,13 +672,13 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
 });
 
 test("chart length stops preserve complete visual values and refuse other broken replies", async () => {
-  const initial = await createDigestModelExchange(root);
+  const initial = await recordedDigestExchange(root);
   const text = "Wind reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
   const article = articleOf(text);
   const analysis = windAnalysis(text);
   const contextTokens = 32_768;
   const decide = async (content: string, finishReason = "length", promptTokens = 90) => {
-    const transport: ModelTransport = async () => {
+    const transport: RecordedDigestTransport = async () => {
       if (finishReason === "timeout") throw new DOMException("The recorded call timed out", "TimeoutError");
       return {
         ...modelReply(null),
@@ -735,7 +687,7 @@ test("chart length stops preserve complete visual values and refuse other broken
       };
     };
     return buildDigestVisualDecision({
-      article, exchange: { ...initial, transport }, analysis, contextTokens, summaryPromptTokens: 90,
+      article, exchange: { ...initial, client: recordedModelClient(transport) }, analysis, contextTokens, summaryPromptTokens: 90,
       date: "2026-12-18", decidedAt: "2026-12-18T12:10:00Z", signal: new AbortController().signal,
     });
   };

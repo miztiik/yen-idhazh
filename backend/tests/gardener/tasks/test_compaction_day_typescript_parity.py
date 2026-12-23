@@ -22,7 +22,6 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
-import pyarrow.parquet as pq
 import pytest
 from pydantic import TypeAdapter
 from support.ledger import writer_identity
@@ -35,11 +34,9 @@ from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.gardener_events import PeriodRefused, PeriodsChosen
 from idhazh.contracts.knobs.gardener import TaskPolicy
-from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import SeenRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import event_log, registry
 from idhazh.gardener.file_listing import FileListing, TreeEntry
 from idhazh.gardener.period_inputs import paths_for_task, scheduled_range
@@ -49,7 +46,9 @@ from .._events import events
 from .._garden import a_config, named_task_modules
 from . import _closed_period_trees as closed
 from . import _task
+from ._compare_compaction_outputs import compare_written, sort_pass_paths
 from ._oracle_tree import RUN_ID
+from ._whole_wake_tree import EVERY_STEP_TODAY, one_wake_of_every_step
 from .test_compaction import a_pass, a_record, filed, recorded
 from .test_compaction_years import PACKS as YEAR_KNOBS
 from .test_compaction_years import TODAY as YEAR_TODAY
@@ -59,16 +58,6 @@ pytestmark = pytest.mark.contract
 SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-compaction-run.ts"
 TODAY: Final = date(2026, 9, 20)
-ROWS: Final[dict[LedgerName, type[Contract]]] = {
-    LedgerName.FEED_HEALTH: FeedHealthRow,
-    LedgerName.GARDENER: CollectionPruneRow,
-    LedgerName.RUN_SHARDS: RunShards,
-    LedgerName.SEEN: SeenRow,
-    LedgerName.VISUAL_PRUNES: VisualPruneRow,
-}
-#: The TypeScript run-shards contract declares its two settlement columns itself, so there
-#: they come before the identity cells; Python writes them after.
-COLUMN_ORDER_DIFFERS: Final = frozenset({LedgerName.RUN_SHARDS})
 
 type Wake = Callable[[], None]
 type Plant = Callable[[Path, Wake], list[Path]]
@@ -87,6 +76,8 @@ class Case:
     today: date = TODAY
     #: The month and year files the compared wake writes.
     coarser: tuple[tuple[Period, str], ...] = ()
+    #: The years the compared wake expires.
+    expired: tuple[str, ...] = ()
 
 
 def _filed(
@@ -169,6 +160,14 @@ def _late_beside_packed(root: Path, wake: Wake) -> list[Path]:
         _filed(root, LedgerName.VISUAL_PRUNES, day, [a_pass(day, run=run, before=before)], run=f"{day}-{run}")
         for run, before in (("1", 2000), ("2", 3000))
     ]
+
+
+def _late_before_first(root: Path, wake: Wake) -> list[Path]:
+    """Days packed from 09-12 over four wakes, then a late row four days before the first."""
+    filed(root, a_pass("2026-09-12"))
+    for _ in range(4):
+        wake()
+    return [filed(root, a_pass("2026-09-08"))]
 
 
 def _first_run(root: Path, wake: Wake) -> list[Path]:
@@ -254,6 +253,10 @@ CASES: Final[dict[str, Case]] = {
     ),
     "a re-run into a packed day": Case(LedgerName.GARDENER, _re_run, EXHAUSTED, ("2026-09-17",)),
     "a late file beside a packed day": Case(LedgerName.VISUAL_PRUNES, _late_beside_packed, EXHAUSTED, ("2026-09-17",)),
+    "a late file before the first day": Case(
+        LedgerName.VISUAL_PRUNES, _late_before_first, (StopReason.CEILING, "2026-09-09"), (),
+        knobs={"max_periods_per_run": 2},
+    ),
     "a first run": Case(LedgerName.SEEN, _first_run, EXHAUSTED, ("2026-09-15", "2026-09-16")),
     "unreadable raw files": Case(LedgerName.GARDENER, _unreadable, EXHAUSTED, ("2026-09-17",)),
     "a dry run": Case(
@@ -314,6 +317,11 @@ CASES: Final[dict[str, Case]] = {
     ),
     "a year taking a month no entry names": _year_case(closed.a_year_with_a_month_no_entry_names),
     "a year file no entry names": _year_case(closed.a_year_file_no_entry_names, packed=False),
+    "one wake of every step": Case(
+        VISUALS, one_wake_of_every_step, EXHAUSTED, ("2029-12-30", "2029-12-31"),
+        {"yearly_keep_months": 36, "yearly_prune_enable": True}, today=EVERY_STEP_TODAY,
+        coarser=((Period.YEARLY, "2027"), (Period.MONTHLY, "2029-10")), expired=("2026",),
+    ),
 }
 
 
@@ -428,56 +436,6 @@ def python_wake(case: Case, planted: Planted) -> Pass:
     return held.run(replace(context, listing=listing))
 
 
-def _passed(payload: dict[str, Any]) -> dict[str, Any]:
-    """A pass with its paths sorted: the two engines may list one period's files in a different order."""
-    return payload | {"written": sorted(payload["written"]), "taken": sorted(payload["taken"])}
-
-
-def _listed(data: bytes) -> dict[str, Any]:
-    """An index with no cell the engine that wrote its files moves: their sizes and digests."""
-    held = CompactIndex.model_validate_json(data).model_dump(mode="json")
-    for entry in held["entries"]:
-        del entry["bytes"]
-        entry.pop("file_sha256", None)
-    return held
-
-
-def _envelope(path: Path) -> dict[str, Any]:
-    held = ledger.read_envelope(path).model_dump(mode="json")
-    for engine in ("written_at_ms", "file_id", "writer", "writer_version"):
-        del held[engine]
-    return held
-
-
-def _table(path: Path) -> tuple[list[tuple[str, str]], list[dict[str, Any]]]:
-    held = pq.ParquetFile(path).read()
-    # The two engines name a list's child differently; pyarrow reads the same values.
-    columns = [(column.name, str(column.type).replace("element:", "item:")) for column in held.schema]
-    return columns, held.to_pylist()
-
-
-def _compare_written(which: LedgerName, path: str, planted: Planted) -> None:
-    python, typescript = planted.python / path, planted.typescript / path
-    assert python.is_file() and typescript.is_file(), path
-    if path.endswith(".json"):
-        wrote = typescript.read_bytes()
-        assert CompactIndex.model_validate_json(wrote).to_json().encode("utf-8") == wrote, path
-        assert _listed(wrote) == _listed(python.read_bytes()), path
-    elif path.startswith(f"{ledger.STATE_DIRNAME}/compact/"):
-        assert _envelope(typescript) == _envelope(python), path
-        (ts_columns, ts_rows), (py_columns, py_rows) = _table(typescript), _table(python)
-        if which in COLUMN_ORDER_DIFFERS:
-            ts_columns, py_columns = sorted(ts_columns), sorted(py_columns)
-        assert (ts_columns, ts_rows) == (py_columns, py_rows), path
-        read = [
-            ledger.load_registered_stored([side], ledger=which, model=ROWS[which])
-            for side in (typescript, python)
-        ]
-        assert read[0] == read[1], path
-    else:
-        assert typescript.read_bytes() == python.read_bytes(), f"{path} is moved, not rewritten"
-
-
 @pytest.mark.parametrize("name", CASES)
 def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
     name: str, wakes: tuple[dict[str, Planted], dict[str, Any]], caplog: pytest.LogCaptureFixture
@@ -494,12 +452,13 @@ def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
     }
     compact = f"{ledger.STATE_DIRNAME}/compact/"
     assert (passed.stopped_because, passed.resume_from) == case.stops
+    assert tuple(passed.periods.years_expired if passed.periods else ()) == case.expired
     assert {path for path in passed.written if path.startswith(compact) and path.endswith(".parquet")} == packed
 
     assert answer["error"] is None
     assert answer["run"]["check"] is None
-    expected = _passed(TypeAdapter(Pass).dump_python(passed, mode="json"))
-    assert _passed(answer["pass"]) == expected
+    expected = sort_pass_paths(TypeAdapter(Pass).dump_python(passed, mode="json"))
+    assert sort_pass_paths(answer["pass"]) == expected
 
     def typescript(kind: str) -> list[dict[str, Any]]:
         return [held["data"] for held in answer["events"] if held["type"] == kind]
@@ -519,7 +478,7 @@ def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
             assert not any((side / path).exists() for path in expected["written"])
         return
     for path in expected["written"]:
-        _compare_written(case.ledger, path, planted)
+        assert compare_written(case.ledger, path, planted.python, planted.typescript) == []
     for side in (planted.python, planted.typescript):
         assert not any((side / path).exists() for path in expected["taken"])
     kept = set(planted.seeded) - set(expected["taken"])

@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { createRootContext, PreparedCellIdentitySchema, PreparedJudgeErrorSchema, writeTraceContext } from "@idhazh/common-contracts";
+import { PreparedCellIdentitySchema, PreparedJudgeErrorSchema, writeTraceContext } from "@idhazh/common-contracts";
+import type { ServingBinding } from "@idhazh/llama-serving/binding";
 import { SimilarityResultSchema } from "@idhazh/content-similarity-judge/contracts";
 import type { SimilarityResult, SimilarityStartup } from "@idhazh/content-similarity-judge/contracts";
 import { SCORE_PREPARED_SIMILARITY_SHARD_PATH } from "@idhazh/content-similarity-judge/paths";
@@ -22,11 +23,11 @@ const CONTROL_BYTES = 65_536;
 const Evidence = createServerEvidenceSchema(z.never());
 
 export async function requestSimilarityWorker<Result>(input: {
-  root: string; prepared: SimilarityStartup; signal: AbortSignal; remainingMs?: number;
+  root: string; prepared: SimilarityStartup; signal: AbortSignal; remainingMs?: number; servingBinding: ServingBinding;
   use: (worker: ReadyCouncilWorker<SimilarityResult>) => Promise<Result>;
 }): Promise<Result> {
   const { root, prepared, signal } = input;
-  const context = createRootContext();
+  const context = input.servingBinding.context;
   const nonce = randomUUID();
   const group = "similarity-judge";
   const settings = await loadHonoSettings(root, group);
@@ -34,7 +35,7 @@ export async function requestSimilarityWorker<Result>(input: {
   const directory = `${bundle}/${group}`;
   await ensureCouncilDirectory(root, directory);
   const startup = SimilarityHostStartupSchema.parse({
-    group, nonce, prepared, server: settings, directory,
+    group, nonce, prepared, server: settings, directory, serving: input.servingBinding,
     run: { run_id: prepared.identity.run_id, attempt: prepared.identity.attempt, started_at: new Date().toISOString(), context },
   });
   const failure = similarityChildFailures();

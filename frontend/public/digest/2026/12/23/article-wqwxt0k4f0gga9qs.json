@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Date within Mandala season (days)",
+    "y": "Pilgrims"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wqwxt0k4f0gga9qs",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2489-2491","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "28"},
+    {"derived": null,"element_id": "quantity-2603-2604","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "2"},
+    {"derived": null,"element_id": "date-932-936","mark_id": "m2","source_text": null,"text": "1993","time": "1993","unit": null,"value": null},
+    {"derived": null,"element_id": "date-4083-4087","mark_id": "m3","source_text": null,"text": "1999","time": "1999","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Sabarimala Pilgrim Footfall vs Last Year",
+  "type": "line",
+  "version": "2026-11-25"
+}

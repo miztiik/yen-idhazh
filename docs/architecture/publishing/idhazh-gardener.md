@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -190,9 +190,10 @@ the task is bound to own. A ledger family that takes no new rows files no
 report, as at the Python door.
 
 **The shard runner library.** `run-shard-tasks.ts` runs the tasks of one shard
-and files its record, and nothing calls it yet: the shard still runs `runner.py`
-under `gardener_publish.py`, and the library starts no process, serves no route
-and lands nothing. It takes the names to run, the checkout, the declarations, the
+and files its record. Only the native shard route below calls it, and no job
+calls that route yet: the shard still runs `runner.py` under
+`gardener_publish.py`. The library starts no process, serves no route and lands
+nothing. It takes the names to run, the checkout, the declarations, the
 run's identity (`run_id`, `attempt`, `shard`, the commit and the UTC day), where
 the events go, the folders the commit holds (or none, to take the checkout as it
 stands), a range a person named (which runs one task), the tasks that serve
@@ -245,6 +246,8 @@ the library has no `standalone` mode, no multi-root pass for a compaction and no
 planner-local folders yet, because the tasks that need them are not ported, and a
 compaction of trial roots is refused as `task-not-served` until that pass exists,
 because running it once would pack the production ledger in place of the trial ones.
+A compaction whose `monthly_window` is not `forever` is refused the same way,
+because dropping months is not built.
 Measurement is not the library's: the opening fingerprint and the per-task performance
 rows are the shard route's, which times each task through the library's `timeTask` hook
 ([measure a shard](../../reference/gardener-api.md#measure-a-shard)). One discrepancy is kept and named: every row carries
@@ -275,15 +278,16 @@ differences are on purpose: a dry run names its files in the door's own file-nam
 grammar; a series that keeps every month folds nothing where Python raised; a
 month in a year file is read, which Python never fetched; and a family that takes
 no new rows stops a live pass before it reads, where Python stopped after the
-fold. The
-stored-row reader decodes and admits a whole file, so a month costs its file's
-rows in memory at once: measured on the committed census, a month of 15,000 rows
-in one month file peaks at about 2.0 GiB, and the same rows as thirty day files at
-about 0.6 GiB. A month that falls due inside a year file therefore costs the whole
-year's rows, an estimate of 9 GiB for the 2026 file and more than a stock runner
-holds for any later one, so the stored-row reader needs a read of one row group
-before the first month falls due in a year file, on 2027-10-01 for the committed
-declaration.
+fold. A month or day file is decoded whole, so all its rows are in memory at
+once. A year file is not: the stored-row reader checks it once, one row group at
+a time, then decodes only the groups that hold the month asked. A pass writes
+one group a month, so a month costs about the same memory from a year file as
+from its month file. The check still decodes every group once, so a year file
+costs the time of one whole read, plus one month's read for each month folded.
+Measured on a laptop on the committed census: October 2026's 14,990 rows peak at
+about 1.1 GiB from their month file and from a year file of August to October
+(32,850 rows), and November's 15,827 rows peak at about 0.6 GiB as thirty day
+files.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
@@ -1191,7 +1195,8 @@ purpose.
 ledger's compaction, from its indexes to the files it writes and deletes: it
 rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
-landed in. It is not in the task table, so nothing serves it, and the
+landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
+compaction it names, but no job calls the native shard route yet, so the
 `run-tasks` job still runs `compaction.py`. What it does and where it differs
 from Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
 

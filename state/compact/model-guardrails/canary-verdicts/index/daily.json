@@ -1,7 +1,5 @@
 {
-  "coverage": [
-    {"covers": "2026-12-21","state": "empty"}
-  ],
+  "coverage": [],
   "entries": [
     {"bytes": 15035,"covers": "2026-12-06","rows": 40},
     {"bytes": 14724,"covers": "2026-12-07","rows": 16},
@@ -17,7 +15,8 @@
     {"bytes": 15343,"covers": "2026-12-17","rows": 29},
     {"bytes": 15287,"covers": "2026-12-18","rows": 25},
     {"bytes": 15569,"covers": "2026-12-19","rows": 49},
-    {"bytes": 15160,"covers": "2026-12-20","rows": 30}
+    {"bytes": 15160,"covers": "2026-12-20","rows": 30},
+    {"bytes": 15093,"covers": "2026-12-21","rows": 23}
   ],
   "ledger": "canary-verdicts",
   "period": "daily",

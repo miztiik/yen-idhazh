@@ -74,9 +74,9 @@ Knobs, by the surface they tune:
 
 These are the *surfaces*, not a field list. The pipeline's field-level truth is the `AppConfig` model. Standalone utilities read their own authored config by name and refuse missing keys. Read the owning reader rather than restating the fields here, because a list copied into prose is a list that goes stale.
 
-A probe validates only the configuration it measures. The definition probe in
-`backend/utilities/measure_budgets.py` reads `config/taxonomy.json` through its
-native model, without loading source references or collection floors. No active
+A probe validates only the configuration it measures. The
+[definition budget probe](../reference/pipeline-cost.md#token-budgets)
+reads the taxonomy without loading source references or collection floors. No active
 labels means no reading. Derived per-entry counts retain the full quotient;
 rounding belongs to the printed display, not the calculation.
 
