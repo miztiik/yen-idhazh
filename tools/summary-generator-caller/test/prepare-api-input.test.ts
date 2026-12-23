@@ -57,19 +57,20 @@ test("the same word ceiling applies to supplied fallback after a source failure"
 });
 
 test("raw HTML words do not consume the extracted article word allowance", async () => {
+  const narrow = { ...config, max_input_words: 64 };
   const text = "The city council published its complete decision after a public meeting. "
     + "Residents can read the report and its supporting documents before the next meeting.";
-  const markup = Array.from({ length: config.max_input_words + 1 }, () => "<!-- hidden word -->").join("\n");
+  const markup = Array.from({ length: narrow.max_input_words + 1 }, () => "<!-- hidden word -->").join("\n");
   const html = `<html><head><title>Council report</title></head><body>${markup}<article><p>${text}</p></article></body></html>`;
   const prepared = await prepareApiInput(
     { url: "https://source.example/article" }, createRootContext(), undefined,
-    async () => new Response(html), config,
+    async () => new Response(html), narrow,
   );
   assert.equal(prepared.source_audit.sourceType, "URL");
   assert.ok(prepared.input_text.includes(text));
   assert.equal(prepared.input_text, prepared.source_audit.extractedText);
   assert.equal(prepared.input_text.includes("Truncated"), false);
-  assert.ok(prepared.original_word_count < config.max_input_words);
+  assert.ok(prepared.original_word_count < narrow.max_input_words);
 });
 
 test("JSON overhead still exceeds both caller and native request limits below the word ceiling", async () => {
