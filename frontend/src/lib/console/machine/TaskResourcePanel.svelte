@@ -13,7 +13,6 @@
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import type { ReadyWork } from './ready-work';
@@ -104,13 +103,12 @@
 <Panel {id} title={definition.title} heading="h3" note={definition.note} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="{id}-grain" ariaLabel="{definition.title} grain" options={HARDWARE_GRAINS} value={grain}
-			onChange={(value) => { grain = value; selection.reset(); }} />
-		<HardwareSlotControl {selection} unit={grain} />
+			onChange={(value) => { grain = value; selection.clear(); }} />
 	{/snippet}
 	{#snippet filters()}
 		{#if jobChoice.length > 0}
 			<label class="job">Job
-				<select value={selectedJob} onchange={(event) => { job = event.currentTarget.value; selection.reset(); }}>
+				<select value={selectedJob} onchange={(event) => { job = event.currentTarget.value; selection.clear(); }}>
 					{#if id !== 'article-cost'}<option value="">All jobs</option>{/if}
 					{#each jobChoice as one (one)}<option value={one}>{one}</option>{/each}
 				</select>
@@ -119,6 +117,7 @@
 	{/snippet}
 	{#if measures.values.some((value) => value !== null)}
 		<HeadlineMetric series={movement} index={active} formatValue={printed}
+			pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 			polarity={id === 'processor-use' ? 'no-agreed-direction' : 'lower-is-better'} />
 		<HardwarePlot name={id} label="{definition.title}, {grain === 'run' ? 'by run' : 'by UTC day'}"
 			{chart} {slots} {selection} series={measures.series} events={measures.facts}

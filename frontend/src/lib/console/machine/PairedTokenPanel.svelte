@@ -75,6 +75,7 @@
 				<div>
 					<h4 style:--phase={`var(${lane.token})`}>{lane.label}</h4>
 					<HeadlineMetric series={lane.movement} index={active} emptyText="Not recorded"
+						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 						formatValue={tokens} />
 					<HardwarePlot name="paired-{lane.trace}" label="{lane.label}: total tokens per {grain}" {chart} {slots}
 						{selection} series={lane.series} events={lane.facts} {rule} valueFormat={tickTokens}>

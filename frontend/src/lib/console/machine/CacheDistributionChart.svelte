@@ -39,6 +39,7 @@
 <section>
 	<h4>{title}</h4>
 	<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
+		pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 		formatValue={(n) => `${pct(n)} cached`} emptyText="Not recorded" />
 	<HardwarePlot name="cache-{kind}" label="{title} cached-share distribution" {chart} {slots} {series} {selection}
 		domain={[0, 100]} valueFormat={pct} {rule} events={facts} empty="No paired prompt-cache counts.">

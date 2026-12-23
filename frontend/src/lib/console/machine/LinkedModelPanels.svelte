@@ -10,7 +10,6 @@
 	import type { TokenDeviationRules } from '$lib/data/token-deviation-query';
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
 	import type { Range } from '$lib/console/queries/window';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import CacheDistributionChart from './CacheDistributionChart.svelte';
 	import PairedTokenPanel from './PairedTokenPanel.svelte';
 	import { cacheDistribution } from './prompt-distributions';
@@ -49,8 +48,7 @@
 
 {#snippet controls(id: string)}
 	<SlidingGroove name="{id}-grain" ariaLabel="{id === 'prompt-reuse' ? 'Prompt cache' : 'Paired tokens'} grain"
-		options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.reset(); }} />
-	<HardwareSlotControl {selection} unit={grain} />
+		options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.clear(); }} />
 {/snippet}
 
 {#each panels as id (id)}

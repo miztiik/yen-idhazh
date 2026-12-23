@@ -1,5 +1,6 @@
 /** Group already bounded readings by UTC day or by the actual recorded run. */
 import { isDay } from '../../data/slice-shapes';
+import { dayMonth } from '../../format';
 
 export type HardwareGrain = 'day' | 'run';
 export const HARDWARE_GRAINS = [{ value: 'run', label: 'By run' }, { value: 'day', label: 'By day' }] as const;
@@ -16,6 +17,15 @@ export interface SlotRows<T> extends HardwareSlot {
 
 export function slotKey(date: string, runId: string): string {
 	return JSON.stringify([date, runId]);
+}
+
+/** Name a slot as a reader would: its day, and for a run which of that day's runs it is. */
+export function slotLabel(slots: readonly HardwareSlot[], index: number): string {
+	const slot = slots[index];
+	if (slot === undefined) return '';
+	if (slot.runId === null) return dayMonth(slot.date);
+	const order = slots.slice(0, index + 1).filter(({ date }) => date === slot.date).length;
+	return `${dayMonth(slot.date)} run ${order}`;
 }
 
 export function hardwareSlots<T>(

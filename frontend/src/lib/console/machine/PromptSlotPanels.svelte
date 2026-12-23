@@ -12,7 +12,6 @@
 	import { formatNumber } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import CandleMarks from './CandleMarks.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
@@ -78,8 +77,7 @@
 		state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 		{#snippet actions()}
 			<SlidingGroove name="{id}-grain" ariaLabel="Summary prompt grain on {extremes ? 'extremes' : 'usage'}"
-				options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.reset(); }} />
-			<HardwareSlotControl {selection} unit={grain} />
+				options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.clear(); }} />
 		{/snippet}
 		{#if extent.length > 0}
 			{#if current?.peak}
@@ -94,12 +92,14 @@
 							<div data-prompt-extreme="left">
 								<span>Tokens left</span>
 								<HeadlineMetric series={remaining} index={active} formatValue={remainingTokens}
+									pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 									polarity={comparableCapacity ? 'higher-is-better' : 'no-agreed-direction'} />
 							</div>
 						</div>
 						<span>Same tightest recorded slot / {tokens(current.peak.capacity)} per slot</span>
 					{:else}
 						<HeadlineMetric series={movement} index={active} formatValue={tokens}
+							pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 							polarity={comparableCapacity ? 'lower-is-better' : 'no-agreed-direction'} />
 						<span>Longest prompt in the tightest slot / {tokens(current.peak.capacity)} per slot</span>
 						<span>{room(current.peak.capacity - current.peak.used)} in the tightest recorded slot</span>

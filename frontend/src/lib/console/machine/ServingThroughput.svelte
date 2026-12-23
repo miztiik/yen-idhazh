@@ -7,10 +7,11 @@
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import { SERIES_TOKENS } from '$lib/console/series-tokens';
 	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
+	import PinChip from '$lib/components/PinChip.svelte';
+	import { dayMonth, shortDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { COUNCIL_PIPELINE } from './serving-speed';
 	import { cohortCoreDays, cohortDays, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
@@ -81,12 +82,17 @@
 	state={primary} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="serving-view" ariaLabel="Serving throughput view" options={choices} value={view} onChange={(value) => view = value} />
-		<HardwareSlotControl {selection} unit="day" />
 	{/snippet}
 	{#if chosen.length > 0}
 		<p data-lede>{ends.processors.length} of {ends.observed} measured processor/cache pairs.
 			{ends.phase ? `Selected from the slow and fast ends of observed ${ends.phase} medians, not a ranking of processors.` :
 				'Too few paired readings to select speed extremes; showing available pairs without ranking.'}</p>
+		{#if selectedDay}
+			<p class="serving-date">
+				{#if selection.held !== null}<PinChip label={dayMonth(selectedDay)} onClear={selection.clear} />{/if}
+				{shortDate(selectedDay)} UTC
+			</p>
+		{/if}
 		<div class="lanes">
 			{#each lanes as lane (lane.phase)}
 				<div>
@@ -125,5 +131,7 @@
 	.lanes { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	h4 { color: var(--phase); }
 	.processor { color: var(--color-text-secondary); }
+	.serving-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2);
+		color: var(--color-text-secondary); font-size: var(--console-small-size, var(--text-xs)); }
 	@media (max-width: 48rem) { .lanes { grid-template-columns: minmax(0, 1fr); } }
 </style>

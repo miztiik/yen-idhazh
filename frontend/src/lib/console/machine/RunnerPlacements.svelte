@@ -12,7 +12,7 @@
 	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
+	import PinChip from '$lib/components/PinChip.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { placementSeries, runnerSlots } from './runner-placements';
@@ -40,8 +40,7 @@
 	const daySeries = $derived(placementSeries(view, days));
 	const runSeries = $derived(placementSeries(view, runs));
 	const dailyCounts = $derived(days.map(({ date, rows }) => ({ day: date, value: rows.length || null })));
-	const selected = $derived(grain === 'run' ? runs[runSelection.held ?? runSelection.picked ?? -1] :
-		days[daySelection.held ?? daySelection.picked ?? -1]);
+	const selected = $derived(grain === 'run' ? runs[runSelection.picked ?? -1] : days[daySelection.picked ?? -1]);
 	const readout = $derived(grain === 'run' ? runs[runSelection.active ?? -1] : days[daySelection.active ?? -1]);
 	const legend = $derived(view.rows.flatMap((row) => {
 		const count = readout?.counts.get(row.key) ?? 0;
@@ -58,11 +57,11 @@
 	{#snippet actions()}
 		<SlidingGroove name="runner-grain" ariaLabel="Runner placement grain" options={HARDWARE_GRAINS}
 			value={grain} onChange={(value) => { grain = value; runSelection.clear(); }} />
-		<HardwareSlotControl selection={daySelection} unit="day" />
 	{/snippet}
 	{#snippet headline()}
 		{#if view.placements}
 			<HeadlineMetric series={dailyCounts} index={daySelection.active ?? -1}
+				pinnedDay={daySelection.heldDay} onClearPin={daySelection.clear}
 				formatValue={(value) => `${number(value)} jobs`} />
 		{/if}
 	{/snippet}
@@ -72,13 +71,15 @@
 		{#if grain === 'run'}
 			<div class="run-title">
 				<h4>{chosenDay ? `Runs on ${shortDate(chosenDay)} UTC` : 'Runs'}</h4>
-				<HardwareSlotControl selection={runSelection} unit="run" />
+				{#if runSelection.held !== null}
+					<PinChip label={`Run ${runSelection.held + 1}`} onClear={runSelection.clear} />
+				{/if}
 			</div>
 			<HardwarePlot name="runner-placements-by-run" label="Recorded jobs by reported L3 capacity, per run on the selected UTC day"
 				{chart} slots={runs} series={runSeries} selection={runSelection} stacked integerTicks
 				empty="No placements with a run ID on this day." />
 			{#if chosenDay}
-				{@const unassigned = days[daySelection.held ?? daySelection.picked ?? -1]?.rows.filter((job) => !job.runId).length ?? 0}
+				{@const unassigned = days[daySelection.picked ?? -1]?.rows.filter((job) => !job.runId).length ?? 0}
 				{#if unassigned > 0}<p>{number(unassigned)} jobs without a run ID are counted in the day above.</p>{/if}
 			{/if}
 		{/if}
