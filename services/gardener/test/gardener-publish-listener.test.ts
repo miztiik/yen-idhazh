@@ -11,7 +11,7 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import { captureGardenerFailure } from "../src/capture-gardener-failure";
-import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
+import { loadGardenerDiagnosticDecoder } from "../src/decode-gardener-diagnostic";
 import {
   GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROUTES, GARDENER_SCHEMA_VERSION, GardenerHealthSchema, GardenerRefusalSchema,
 } from "../src/declare-gardener-protocol";
@@ -37,6 +37,7 @@ afterAll(async () => {
   await removeCheckoutRoots();
 });
 
+const decodeGardenerDiagnostic = await loadGardenerDiagnosticDecoder();
 const PUBLISH_PATH = GARDENER_ROUTES["publish-gardener-fingerprints"].path;
 const HEALTH_PATH = GARDENER_ROUTES["get-gardener-health"].path;
 const SCHEMA_PATH = GARDENER_ROUTES["get-gardener-schema"].path;
