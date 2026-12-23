@@ -104,3 +104,4 @@ export * from "./schemas/harvest-corpus-run-row.schema";
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";
 export * from "./corpus-layout";
+export * from "./declare-trial-state-dirname";
