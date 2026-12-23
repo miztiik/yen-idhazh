@@ -98,6 +98,7 @@ test("records article-free native requests with observed template and derived ma
   });
   expect(PipelineInputsSchema.parse(inputs)).toEqual(inputs);
   expect(inputs.model_sha256).toBe(model.runtime.modelSha256);
+  expect(inputs.model_observation).toEqual(serving.binding.model_observation);
   expect(inputs.chat_template_sha256).toBe(sha256(chatTemplate));
   expect(definitions.promptVariants.length).toBe(2);
   const variants = rendered.slice(-2);

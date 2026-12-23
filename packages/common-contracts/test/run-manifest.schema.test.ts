@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { readRunManifest } from "../src/read-run-manifest";
 import { DigestDaySchema } from "../src/schemas/digest-day.schema";
-import { RunManifestSchema, RUN_MANIFEST_VERSION } from "../src/schemas/digest-run-manifest.schema";
+import { RunManifestSchema, RUN_VERTICAL_RECOUNT_VERSION } from "../src/schemas/digest-run-manifest.schema";
 import { serializeRunManifest } from "../src/serialize-run-manifest";
 
 function fixture(name: string): Record<string, unknown> {
@@ -60,12 +60,12 @@ describe("run manifest", () => {
 
     expect(RunManifestSchema.safeParse(value).success).toBe(false);
     const migrated = readRunManifest(value, day);
-    expect(migrated.version).toBe(RUN_MANIFEST_VERSION);
+    expect(migrated.version).toBe(RUN_VERTICAL_RECOUNT_VERSION);
     expect(migrated.runs.map(run => run.verticals.find(count => count.id === "ai")?.published)).toEqual([1, 1]);
     const output = serializeRunManifest(migrated, { retainedJson: legacy, retainedDay: day });
     expect(output).toContain('"temperature": 0.0');
     expect(RunManifestSchema.parse(JSON.parse(output))).toEqual(migrated);
-    expect(() => readRunManifest({ ...value, version: RUN_MANIFEST_VERSION }, day)).toThrow("cannot publish more");
+    expect(() => readRunManifest({ ...value, version: RUN_VERTICAL_RECOUNT_VERSION }, day)).toThrow("cannot publish more");
     expect(() => readRunManifest({ ...value, date: "2026-08-22" }, day)).toThrow();
   });
 
