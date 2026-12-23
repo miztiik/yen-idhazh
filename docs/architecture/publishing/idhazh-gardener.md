@@ -1235,8 +1235,8 @@ purpose.
 planner ledger's compaction, from its indexes to the files it writes and deletes:
 it rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
-landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
-compaction it names, but no job calls the native shard route yet, so the
+landed in. The task table (`declare-gardener-tasks.ts`) serves it for every
+compaction declaration, but no job calls the native shard route yet, so the
 `run-tasks` job still runs `compaction.py`. What it does and where it differs
 from Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
 

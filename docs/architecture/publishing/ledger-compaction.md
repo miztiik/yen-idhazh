@@ -279,8 +279,8 @@ the due days, and packs each through `maintainLedgerPeriod`, setting aside a raw
 file it cannot read where the ledger's declaration allows it. Nothing under
 `state/` changes until every step is done. Then it writes its files, the indexes
 last, and only after that deletes what it packed and set aside; a dry run does
-neither. The task table (`declare-gardener-tasks.ts`) serves it for each
-compaction it names, but no job calls the TypeScript shard route yet, so the
+neither. The task table (`declare-gardener-tasks.ts`) serves it for every
+compaction declaration, but no job calls the TypeScript shard route yet, so the
 `run-tasks` job still runs `compaction.py`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
@@ -347,9 +347,10 @@ TypeScript leaves what it has already written out of its plan; and when the writ
 fails unexpectedly the TypeScript files the error's class and code place, not the
 stage and code this pass logs.
 
-**A ledger is served by name only after both passes agree over private copies of
-its committed files**, dry and live, apart from the differences above, because no
-test reads `state/`.
+**No test reads `state/`, so a ledger's two passes are also compared over private
+copies of its committed files**, dry and live, and must agree apart from the
+differences above. The task table serves every compaction declaration, so run
+that comparison for a new one before the shard's flip.
 
 ### Host fingerprint packing
 
