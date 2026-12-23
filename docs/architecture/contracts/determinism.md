@@ -87,6 +87,11 @@ Degrading is not the same as inventing. A degraded run stamps a value nothing el
 
 ### What the record still cannot see
 
+The [model observation contract](schemas.md#model-selection-and-observation-are-separate-contracts)
+distinguishes model source settings from the bytes one invocation observed.
+Its new handoff readers do not change how the existing run manifest is
+written or how historical pipeline inputs are compared.
+
 **`model_sha256` is what config expected, not what the server opened.** The
 `work` job checks the file on disk against `models.summarizer.sha256` with
 `sha256sum` before `llama-server` starts, on a cache hit as well as a miss, and
