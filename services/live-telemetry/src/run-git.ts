@@ -21,9 +21,10 @@ export function createGitRunner(options: { root: string; timeoutMs: number; sign
       stdin: typeof input === "string" ? new TextEncoder().encode(input) : input, stdout: "pipe", stderr: "ignore",
       signal: options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal]),
     });
-    const [stdout, code] = await Promise.all([new Response(child.stdout).bytes(), child.exited]);
+    // `Response.bytes()` can answer an ArrayBuffer on Linux, which the Parquet reader takes as empty input.
+    const [stdout, code] = await Promise.all([new Response(child.stdout).arrayBuffer(), child.exited]);
     if (timeout.aborted) throw new Error("Git exceeded its live telemetry time limit");
-    return { code, stdout };
+    return { code, stdout: new Uint8Array(stdout) };
   };
 }
 
