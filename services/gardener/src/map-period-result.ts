@@ -16,6 +16,8 @@ export type DayOutcome = Readonly<{
   record: LedgerRecord;
   changes: ChangeSet;
   day: string;
+  /** Whether the history skips the day: no entry names it at or below the daily mark. */
+  hole: boolean;
   /** The day's entry as the pass held it before this pack. */
   entry: PeriodEntry | undefined;
   adopted: AdoptedFile | null;
@@ -26,25 +28,28 @@ export type DayOutcome = Readonly<{
 }>;
 
 export async function mapPeriodResult(outcome: DayOutcome): Promise<Stop | null> {
-  const { repoRoot, listing, folders, record, changes, day, entry, adopted, unreadable, result, carried } = outcome;
+  const { repoRoot, listing, folders, record, changes, day, hole, entry, adopted, unreadable, result, carried } = outcome;
   // Read before the mark moves: a day packed from raw files where the mark has passed is a hole filled again.
   const history = record.marks.daily !== null && day <= record.marks.daily;
   for (const path of unreadable) await setAsideMember({ repoRoot, folders, changes, path });
   const setAside = (entry?.set_aside ?? 0) + unreadable.length;
-  const emptyDay: PeriodEntry = { covers: day, rows: 0, bytes: 0, state: "empty", lost_days: [], set_aside: setAside };
+  // A skipped day with nothing to pack or adopt lost its record: it was not a quiet day.
+  const lost = hole && result === null && adopted === null;
+  const rowlessDay: PeriodEntry = { covers: day, rows: 0, bytes: 0, state: lost ? "lost" : "empty", lost_days: [], set_aside: setAside };
   if (result === null) {
     const kept = adopted?.entry ?? entry;
-    record.put("daily", kept === undefined ? emptyDay : { ...kept, set_aside: setAside });
+    record.put("daily", kept === undefined ? rowlessDay : { ...kept, set_aside: setAside });
   } else {
     changes.look(result.input_files.map(file => file.path));
     if (result.status === "written") changes.write(result.target_path, { staged: result.output_path });
     for (const path of result.delete_paths) changes.delete(path, listing.sizeOf(path));
-    record.put("daily", result.status === "empty" ? emptyDay : {
+    record.put("daily", result.status === "empty" ? rowlessDay : {
       covers: day, rows: result.row_count, bytes: result.target_bytes, file_sha256: result.target_file_sha256,
       state: "packed", lost_days: [], set_aside: setAside,
     });
   }
   if (unreadable.length > 0) changes.note({ note: "set-aside", subject: day });
+  if (lost) changes.note({ note: "recorded-lost", subject: day });
   if (adopted !== null) changes.note({ note: "index-rebuilt", subject: day });
   else if (history && entry === undefined && result?.input_files.some(file => file.tier === "raw")) {
     changes.note({ note: "repacked-from-raw", subject: day });

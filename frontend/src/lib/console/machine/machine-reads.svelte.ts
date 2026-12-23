@@ -210,9 +210,11 @@ export function useMachineReads(request: MachineReadOptions) {
 			const records = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => {
 				const range = byName.get(query.name)?.range ?? null;
 				const latest = settled[query.name]?.failedAttempt;
-				const notes = evidenceOf(answer(query), range);
+				// A lost day is permanent: the chart shows its gap, so no list of dates sits under it.
+				const notes = evidenceOf(answer(query), range, { listLost: false });
 				if (latest != null) {
-					notes.push(`Could not refresh ${query.ledger}; showing the last verified reading.`, ...evidenceOf(latest, range));
+					notes.push(`Could not refresh ${query.ledger}; showing the last verified reading.`,
+						...evidenceOf(latest, range, { listLost: false }));
 				}
 				return notes;
 			});

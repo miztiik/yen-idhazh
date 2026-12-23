@@ -36,9 +36,9 @@ export type DayTaking = Readonly<{
 
 /**
  * Null when the day is taken whole; a stop at the ceiling when its oldest raw files are packed and the rest wait; a
- * stop with a fault when it is refused, and then nothing is decided for it.
+ * stop with a fault when it is refused, and then nothing is decided for it. A `hole` is a day the history skips.
  */
-export async function takeDay(taking: DayTaking, day: string): Promise<Stop | null> {
+export async function takeDay(taking: DayTaking, day: string, hole: boolean): Promise<Stop | null> {
   const { context, policy, listing, folders, door, declaration, record, changes, writer, stagingRoot, emit } = taking;
   const repoRoot = context.repo_root;
   const refuse = (refused: Omit<PeriodRefused, "step" | "period">): Stop =>
@@ -75,7 +75,7 @@ export async function takeDay(taking: DayTaking, day: string): Promise<Stop | nu
     return refuse({ fault: pack.fault, reason: pack.reason });
   }
   return mapPeriodResult({
-    repoRoot, listing, folders, record, changes, day, entry, adopted,
+    repoRoot, listing, folders, record, changes, day, hole, entry, adopted,
     unreadable: [...members.strays, ...pack.unreadable], result: pack.result, carried: pack.carried,
   });
 }

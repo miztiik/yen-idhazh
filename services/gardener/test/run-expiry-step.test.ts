@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { PeriodEntry } from "../src/declare-period-entries";
 import { ManualActionError } from "../src/declare-task-errors";
+import { daysFromTo } from "../src/name-utc-periods";
 import { removeCheckouts, plantFiles } from "./make-checkout";
 import { dataOf } from "./record-gardener-events";
 import {
@@ -17,8 +18,8 @@ const present = (root: string, paths: readonly string[]): boolean[] => paths.map
 
 afterEach(removeCheckouts);
 
-// Indexed years, and day and month marks already past everything due in early 2030, so a wake has only the years to
-// look at. A year file holds text no reader could open: expiry deletes it by name.
+// Indexed years, and day and month marks already past everything due in early 2030, every day after the month mark
+// named, so a wake has only the years to look at. A year file holds text no reader could open: expiry deletes it by name.
 async function indexedYears(years: Readonly<Record<string, "packed" | "empty">>): Promise<string> {
   const root = await makeCompactionCheckout();
   const entries: PeriodEntry[] = [];
@@ -33,7 +34,7 @@ async function indexedYears(years: Readonly<Record<string, "packed" | "empty">>)
   }
   await writeCompactIndex(root, "yearly", entries);
   await writeCompactIndex(root, "monthly", [emptyPeriod("2029-10")]);
-  await writeCompactIndex(root, "daily", [emptyPeriod("2029-12-30")]);
+  await writeCompactIndex(root, "daily", daysFromTo("2029-11-01", "2029-12-30").map(emptyPeriod));
   return root;
 }
 
