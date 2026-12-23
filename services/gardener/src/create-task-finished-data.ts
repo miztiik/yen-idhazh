@@ -1,4 +1,5 @@
 /** What does the finished-task event say about one pass: how it ended, what it took and wrote, and what happens next? */
+import { PeriodMaintenanceFailure } from "@idhazh/ledger-file-writer";
 import { TaskFinishedDataSchema } from "@idhazh/common-contracts";
 import type { GardenerEventData, GardenerSeverity, PrunableCollection, TaskOutcome } from "@idhazh/common-contracts";
 import { classifyTaskOutcome } from "./classify-task-outcome";
@@ -33,6 +34,9 @@ export type FinishedTaskInput = Readonly<{
 export function createTaskFinishedData(pass: Pass, input: FinishedTaskInput): GardenerEventData<"TaskFinished"> {
   const outcome = classifyTaskOutcome(pass);
   const { error, where } = nameErrorCause(input.failure);
+  const writerFailure = input.failure instanceof PeriodMaintenanceFailure
+    ? { stage: input.failure.stage, code: input.failure.code }
+    : null;
   return TaskFinishedDataSchema.parse({
     severity: SEVERITY_OF[outcome],
     task: input.task,
@@ -50,6 +54,7 @@ export function createTaskFinishedData(pass: Pass, input: FinishedTaskInput): Ga
     fault: pass.fault,
     error,
     where,
+    writer_failure: writerFailure,
     recovered: [...pass.recovered],
     next: nextStepOf(outcome, pass.fault),
     pages_read: pass.pages_read,

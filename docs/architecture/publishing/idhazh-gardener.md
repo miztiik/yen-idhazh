@@ -660,6 +660,11 @@ hold text fetched from the open web (Guardrail #11), so no event field holds
 it. A line that another module logged with an exception keeps its message and
 names the exception the same way.
 
+A ledger file writer failure is also named by the writer's own closed words:
+`writer_failure` on a finished task holds the `stage` that failed and a `code`
+(`permission-denied`, `no-space`, `io-error` or `unexpected-error`), never the
+cause's text.
+
 The planner compaction adapter also logs a validated writer stage and failure
 code before raising its fixed Python error. These values come from the
 TypeScript CLI's content-free failure record, not from exception text.
