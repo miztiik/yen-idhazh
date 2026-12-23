@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of forecast or measurement",
+    "y": "Percentage change in shipments or shortage severity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-yffypy3rb58ypv8c",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-5063-5073"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-14","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "14 percent","text": null,"time": null,"unit": "%","value": "-14"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-5174-5184"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-11","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "11 percent","text": null,"time": null,"unit": "%","value": "-11"},
+    {"derived": null,"element_id": "quantity-5044-5054","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-5133-5143","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "14"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Smartphone shipments fall after this year's dip","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "PC shipments drop next year","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chip supply outlook and shipment declines",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
