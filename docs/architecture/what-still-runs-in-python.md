@@ -16,9 +16,8 @@ The [Pages publication](../reference/github-actions.md#pages-publication) and
 [Live telemetry](../reference/github-actions.md#live-telemetry) runs start no
 Python: TypeScript APIs decide, publish and record them. The
 [Gardener](publishing/idhazh-gardener.md) jobs start no Python either; its older
-Python code remains for parity tests, the `idhazh gardener` hand commands and the
-browser suite's canary day builder. Trial producers still validate their own
-completed work in Python.
+Python code remains for parity tests and the `idhazh gardener` hand commands.
+Trial producers still validate their own completed work in Python.
 [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
 owns the ordinary Git transaction, so trial jobs need both runtimes.
 

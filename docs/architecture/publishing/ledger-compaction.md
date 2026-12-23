@@ -274,7 +274,9 @@ files and whose month is not closed, then the due days, and packs each through
 `maintainLedgerPeriod`, setting aside a raw file it cannot read where the
 ledger's declaration allows it. Nothing under `state/` changes until every step
 is done. Then it writes its files, the indexes last, and only after that deletes
-what it packed and set aside; a dry run does neither.
+what it packed and set aside; a dry run does neither. The canary, the test
+site's build, packs its fixture ledgers with the same runner, through
+`services/gardener/src/pack-fixture-ledgers.ts`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 the Python and the TypeScript over the same trees and holds their passes, chosen
 periods, indexes and files equal. Where the two differ: a door entry also records
