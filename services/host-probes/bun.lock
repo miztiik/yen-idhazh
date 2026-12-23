@@ -30,35 +30,35 @@
 
     "@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "zod": "^4.1.12" } }],
 
-    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "https://packagefeedproxy.microsoft.io/npm/@opentelemetry/api/-/api-1.9.0.tgz", {}, ""],
+    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "https://registry.npmjs.org/@opentelemetry/api/-/api-1.9.0.tgz", {}, ""],
 
-    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "https://packagefeedproxy.microsoft.io/npm/@opentelemetry/core/-/core-2.12.0.tgz", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, ""],
+    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "https://registry.npmjs.org/@opentelemetry/core/-/core-2.12.0.tgz", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, ""],
 
-    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.43.0", "https://packagefeedproxy.microsoft.io/npm/@opentelemetry/semantic-conventions/-/semantic-conventions-1.43.0.tgz", {}, ""],
+    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.43.0", "https://registry.npmjs.org/@opentelemetry/semantic-conventions/-/semantic-conventions-1.43.0.tgz", {}, ""],
 
-    "@types/bun": ["@types/bun@1.4.3", "https://packagefeedproxy.microsoft.io/npm/@types/bun/-/bun-1.4.3.tgz", { "dependencies": { "bun-types": "1.4.3" } }, ""],
+    "@types/bun": ["@types/bun@1.4.3", "https://registry.npmjs.org/@types/bun/-/bun-1.4.3.tgz", { "dependencies": { "bun-types": "1.4.3" } }, ""],
 
-    "@types/node": ["@types/node@26.6.5", "https://packagefeedproxy.microsoft.io/npm/@types/node/-/node-26.6.5.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, ""],
+    "@types/node": ["@types/node@26.6.5", "https://registry.npmjs.org/@types/node/-/node-26.6.5.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, ""],
 
-    "apache-arrow": ["apache-arrow@21.2.0", "https://packagefeedproxy.microsoft.io/npm/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, ""],
+    "apache-arrow": ["apache-arrow@21.2.0", "https://registry.npmjs.org/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, ""],
 
-    "bun-types": ["bun-types@1.4.3", "https://packagefeedproxy.microsoft.io/npm/bun-types/-/bun-types-1.4.3.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, ""],
+    "bun-types": ["bun-types@1.4.3", "https://registry.npmjs.org/bun-types/-/bun-types-1.4.3.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, ""],
 
-    "flatbuffers": ["flatbuffers@25.9.23", "https://packagefeedproxy.microsoft.io/npm/flatbuffers/-/flatbuffers-25.9.23.tgz", {}, ""],
+    "flatbuffers": ["flatbuffers@25.9.23", "https://registry.npmjs.org/flatbuffers/-/flatbuffers-25.9.23.tgz", {}, ""],
 
-    "hono": ["hono@4.13.13", "https://packagefeedproxy.microsoft.io/npm/hono/-/hono-4.13.13.tgz", {}, ""],
+    "hono": ["hono@4.13.13", "https://registry.npmjs.org/hono/-/hono-4.13.13.tgz", {}, ""],
 
-    "json-with-bigint": ["json-with-bigint@3.5.12", "https://packagefeedproxy.microsoft.io/npm/json-with-bigint/-/json-with-bigint-3.5.12.tgz", {}, ""],
+    "json-with-bigint": ["json-with-bigint@3.5.12", "https://registry.npmjs.org/json-with-bigint/-/json-with-bigint-3.5.12.tgz", {}, ""],
 
-    "parquet-wasm": ["parquet-wasm@0.9.0", "https://packagefeedproxy.microsoft.io/npm/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, ""],
+    "parquet-wasm": ["parquet-wasm@0.9.0", "https://registry.npmjs.org/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, ""],
 
-    "tslib": ["tslib@2.8.1", "https://packagefeedproxy.microsoft.io/npm/tslib/-/tslib-2.8.1.tgz", {}, ""],
+    "tslib": ["tslib@2.8.1", "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz", {}, ""],
 
-    "typescript": ["typescript@5.9.3", "https://packagefeedproxy.microsoft.io/npm/typescript/-/typescript-5.9.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, ""],
+    "typescript": ["typescript@5.9.3", "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, ""],
 
-    "undici-types": ["undici-types@8.11.2", "https://packagefeedproxy.microsoft.io/npm/undici-types/-/undici-types-8.11.2.tgz", {}, ""],
+    "undici-types": ["undici-types@8.11.2", "https://registry.npmjs.org/undici-types/-/undici-types-8.11.2.tgz", {}, ""],
 
-    "zod": ["zod@4.6.7", "https://packagefeedproxy.microsoft.io/npm/zod/-/zod-4.6.7.tgz", {}, ""],
+    "zod": ["zod@4.6.7", "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz", {}, ""],
 
     "@idhazh/host-fingerprints/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
@@ -74,12 +74,12 @@
 
     "@idhazh/task-performance/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:..\\serve-pipeline-apis", {}],
 
-    "@types/node/undici-types": ["undici-types@8.9.0", "https://packagefeedproxy.microsoft.io/npm/undici-types/-/undici-types-8.9.0.tgz", {}, ""],
+    "@types/node/undici-types": ["undici-types@8.9.0", "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz", {}, ""],
 
-    "apache-arrow/@types/node": ["@types/node@25.9.9", "https://packagefeedproxy.microsoft.io/npm/@types/node/-/node-25.9.9.tgz", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, ""],
+    "apache-arrow/@types/node": ["@types/node@25.9.9", "https://registry.npmjs.org/@types/node/-/node-25.9.9.tgz", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, ""],
 
     "@idhazh/host-fingerprints/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
-    "apache-arrow/@types/node/undici-types": ["undici-types@7.24.6", "https://packagefeedproxy.microsoft.io/npm/undici-types/-/undici-types-7.24.6.tgz", {}, ""],
+    "apache-arrow/@types/node/undici-types": ["undici-types@7.24.6", "https://registry.npmjs.org/undici-types/-/undici-types-7.24.6.tgz", {}, ""],
   }
 }
