@@ -459,6 +459,14 @@ and writes nothing. A pass is a first pass only when no index names a day, a
 month or a year. A month the ledger began inside is counted from the ledger's
 first day ([A month](#a-month)), so no day before the first is called missing.
 
+**A late raw file older than the first named day moves the ledger's start
+back.** The day step then also takes every day from the oldest such file up to
+that first day, after the new days, newest first and against the same cap. A
+day with raw files is packed from them, a day with only its own file is
+adopted, and a day with neither is recorded `empty`. Newest first, so a stop at
+the cap, the budget or a refused day leaves the ledger starting later, never
+with a hole, and the next wake takes it further back.
+
 ## A month
 
 **The month step chooses which months may close.** It starts at the month
