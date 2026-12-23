@@ -47,53 +47,53 @@
 
     "@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "zod": "^4.1.12" } }],
 
-    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@opentelemetry/api/-/api-1.9.0.tgz", {}, "sha1-0D66aCc9wPdQnio9XLoh6uEDef4="],
+    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "https://registry.npmjs.org/@opentelemetry/api/-/api-1.9.0.tgz", {}, "sha1-0D66aCc9wPdQnio9XLoh6uEDef4="],
 
-    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@opentelemetry/core/-/core-2.12.0.tgz", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-1HsSAuvT4/my0QrXWsyXFdWjKaPeCHsismKZgEEIb8NK13LP6DrMRlsUbvD/0F9mDWK3xDom9AMv3IscxgOnOQ=="],
+    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "https://registry.npmjs.org/@opentelemetry/core/-/core-2.12.0.tgz", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-1HsSAuvT4/my0QrXWsyXFdWjKaPeCHsismKZgEEIb8NK13LP6DrMRlsUbvD/0F9mDWK3xDom9AMv3IscxgOnOQ=="],
 
-    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.45.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@opentelemetry/semantic-conventions/-/semantic-conventions-1.45.0.tgz", {}, "sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw=="],
+    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.45.0", "https://registry.npmjs.org/@opentelemetry/semantic-conventions/-/semantic-conventions-1.45.0.tgz", {}, "sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw=="],
 
-    "@types/bun": ["@types/bun@1.4.5", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+    "@types/bun": ["@types/bun@1.4.5", "https://registry.npmjs.org/@types/bun/-/bun-1.4.5.tgz", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 
-    "@types/node": ["@types/node@26.6.12", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+    "@types/node": ["@types/node@26.6.12", "https://registry.npmjs.org/@types/node/-/node-26.6.12.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
 
-    "@types/yauzl": ["@types/yauzl@2.10.3", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/yauzl/-/yauzl-2.10.3.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-6bKAi08QlQSgPNqVglmHb2EBeZk="],
+    "@types/yauzl": ["@types/yauzl@2.10.3", "https://registry.npmjs.org/@types/yauzl/-/yauzl-2.10.3.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-6bKAi08QlQSgPNqVglmHb2EBeZk="],
 
-    "@types/yazl": ["@types/yazl@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-AWVPPpjjW2equJ7ONJGZPlsA4RQ="],
+    "@types/yazl": ["@types/yazl@3.3.1", "https://registry.npmjs.org/@types/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-AWVPPpjjW2equJ7ONJGZPlsA4RQ="],
 
-    "@unicode/unicode-15.0.0": ["@unicode/unicode-15.0.0@2.1.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@unicode/unicode-15.0.0/-/unicode-15.0.0-2.1.1.tgz", {}, "sha512-5gJeC2npmdXeZDKMfPFI+L7LlhKrj1aXAJmbfZPqhtSvdw0/xQAmShOkk2a5s2JfPP40MrJdQGMKfb2EHSVy7A=="],
+    "@unicode/unicode-15.0.0": ["@unicode/unicode-15.0.0@2.1.1", "https://registry.npmjs.org/@unicode/unicode-15.0.0/-/unicode-15.0.0-2.1.1.tgz", {}, "sha512-5gJeC2npmdXeZDKMfPFI+L7LlhKrj1aXAJmbfZPqhtSvdw0/xQAmShOkk2a5s2JfPP40MrJdQGMKfb2EHSVy7A=="],
 
-    "apache-arrow": ["apache-arrow@21.2.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, "sha1-OtwW64FiAmh3ggZYNs2mCS/321E="],
+    "apache-arrow": ["apache-arrow@21.2.0", "https://registry.npmjs.org/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, "sha1-OtwW64FiAmh3ggZYNs2mCS/321E="],
 
-    "buffer-crc32": ["buffer-crc32@1.0.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/buffer-crc32/-/buffer-crc32-1.0.0.tgz", {}, "sha1-oQmTuQVQgdVTBL2f60oHLeF59AU="],
+    "buffer-crc32": ["buffer-crc32@1.0.0", "https://registry.npmjs.org/buffer-crc32/-/buffer-crc32-1.0.0.tgz", {}, "sha1-oQmTuQVQgdVTBL2f60oHLeF59AU="],
 
-    "bun-types": ["bun-types@1.4.5", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+    "bun-types": ["bun-types@1.4.5", "https://registry.npmjs.org/bun-types/-/bun-types-1.4.5.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
-    "crc-32": ["crc-32@1.2.2", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/crc-32/-/crc-32-1.2.2.tgz", { "bin": { "crc32": "bin/crc32.njs" } }, "sha1-PK01qTS4v3HyXKUkttpR+36s4v8="],
+    "crc-32": ["crc-32@1.2.2", "https://registry.npmjs.org/crc-32/-/crc-32-1.2.2.tgz", { "bin": { "crc32": "bin/crc32.njs" } }, "sha1-PK01qTS4v3HyXKUkttpR+36s4v8="],
 
-    "flatbuffers": ["flatbuffers@25.9.23", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/flatbuffers/-/flatbuffers-25.9.23.tgz", {}, "sha1-NGgRVX/pMSq1ZHU155PHYenIHrE="],
+    "flatbuffers": ["flatbuffers@25.9.23", "https://registry.npmjs.org/flatbuffers/-/flatbuffers-25.9.23.tgz", {}, "sha1-NGgRVX/pMSq1ZHU155PHYenIHrE="],
 
-    "hono": ["hono@4.13.26", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/hono/-/hono-4.13.26.tgz", {}, "sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ=="],
+    "hono": ["hono@4.13.26", "https://registry.npmjs.org/hono/-/hono-4.13.26.tgz", {}, "sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ=="],
 
-    "json-with-bigint": ["json-with-bigint@3.5.13", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/json-with-bigint/-/json-with-bigint-3.5.13.tgz", {}, "sha512-kNq8c0VHwiWTX8JjrEWtav+XbzVp4Du/Oiv5gYoz43fU9f42FNi8JXpNnqC+FHfu54VSxsfrJ+1ObKcQ2r5DGQ=="],
+    "json-with-bigint": ["json-with-bigint@3.5.13", "https://registry.npmjs.org/json-with-bigint/-/json-with-bigint-3.5.13.tgz", {}, "sha512-kNq8c0VHwiWTX8JjrEWtav+XbzVp4Du/Oiv5gYoz43fU9f42FNi8JXpNnqC+FHfu54VSxsfrJ+1ObKcQ2r5DGQ=="],
 
-    "jsonc-parser": ["jsonc-parser@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jsonc-parser/-/jsonc-parser-3.3.1.tgz", {}, "sha1-8qUktPf9EePXkeVZl3rWC5i3mLQ="],
+    "jsonc-parser": ["jsonc-parser@3.3.1", "https://registry.npmjs.org/jsonc-parser/-/jsonc-parser-3.3.1.tgz", {}, "sha1-8qUktPf9EePXkeVZl3rWC5i3mLQ="],
 
-    "parquet-wasm": ["parquet-wasm@0.9.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, "sha512-3txonYEwEymakuL1WBsljZDvlke103pHzsp/xZzyRuyYeE9pGVLqYMe4L8/a2H+n+d7XEnmcIFBUJ5BYbyEhtg=="],
+    "parquet-wasm": ["parquet-wasm@0.9.0", "https://registry.npmjs.org/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, "sha512-3txonYEwEymakuL1WBsljZDvlke103pHzsp/xZzyRuyYeE9pGVLqYMe4L8/a2H+n+d7XEnmcIFBUJ5BYbyEhtg=="],
 
-    "pend": ["pend@1.2.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/pend/-/pend-1.2.0.tgz", {}, "sha1-elfrVQpng/kRUzH89GY9XI4AelA="],
+    "pend": ["pend@1.2.0", "https://registry.npmjs.org/pend/-/pend-1.2.0.tgz", {}, "sha1-elfrVQpng/kRUzH89GY9XI4AelA="],
 
-    "tslib": ["tslib@2.9.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
+    "tslib": ["tslib@2.9.1", "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
-    "typescript": ["typescript@5.9.3", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/typescript/-/typescript-5.9.3.tgz", { "bin": { "tsc": "./bin/tsc", "tsserver": "./bin/tsserver" } }, "sha1-W09Z4VMQqxeiFvXWz1PuR27eZw8="],
+    "typescript": ["typescript@5.9.3", "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz", { "bin": { "tsc": "./bin/tsc", "tsserver": "./bin/tsserver" } }, "sha1-W09Z4VMQqxeiFvXWz1PuR27eZw8="],
 
-    "undici-types": ["undici-types@8.14.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/undici-types/-/undici-types-8.14.1.tgz", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
+    "undici-types": ["undici-types@8.14.1", "https://registry.npmjs.org/undici-types/-/undici-types-8.14.1.tgz", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
 
-    "yauzl": ["yauzl@3.4.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/yauzl/-/yauzl-3.4.0.tgz", { "dependencies": { "pend": "~1.2.0" } }, "sha1-iLKiFFXzfKfczy7rM7rLQ5IyJxk="],
+    "yauzl": ["yauzl@3.4.0", "https://registry.npmjs.org/yauzl/-/yauzl-3.4.0.tgz", { "dependencies": { "pend": "~1.2.0" } }, "sha1-iLKiFFXzfKfczy7rM7rLQ5IyJxk="],
 
-    "yazl": ["yazl@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "buffer-crc32": "^1.0.0" } }, "sha1-ppq60C2Ac507Gn/8yoQ0QiR3Qyw="],
+    "yazl": ["yazl@3.3.1", "https://registry.npmjs.org/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "buffer-crc32": "^1.0.0" } }, "sha1-ppq60C2Ac507Gn/8yoQ0QiR3Qyw="],
 
-    "zod": ["zod@4.6.7", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/zod/-/zod-4.6.7.tgz", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+    "zod": ["zod@4.6.7", "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "@idhazh/data-delivery-api/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
 
@@ -125,7 +125,7 @@
 
     "@idhazh/host-probes/@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", {}],
 
-    "@idhazh/host-probes/hono": ["hono@4.13.13", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/hono/-/hono-4.13.13.tgz", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
+    "@idhazh/host-probes/hono": ["hono@4.13.13", "https://registry.npmjs.org/hono/-/hono-4.13.13.tgz", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
 
     "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
@@ -137,9 +137,9 @@
 
     "@idhazh/task-performance/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", {}],
 
-    "@types/node/undici-types": ["undici-types@8.9.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/undici-types/-/undici-types-8.9.0.tgz", {}, "sha1-4kDZfItdheU0fOc9JYZceQbB7J8="],
+    "@types/node/undici-types": ["undici-types@8.9.0", "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz", {}, "sha1-4kDZfItdheU0fOc9JYZceQbB7J8="],
 
-    "apache-arrow/@types/node": ["@types/node@25.9.13", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/node/-/node-25.9.13.tgz", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, "sha512-vzPPlEs2Veumo9M6+khDmALe3ToEonwvctSNFye/nwEFS3KhUzyxCKfZkbZLnDi03qF4PfUiB81X7thgjAbntg=="],
+    "apache-arrow/@types/node": ["@types/node@25.9.13", "https://registry.npmjs.org/@types/node/-/node-25.9.13.tgz", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, "sha512-vzPPlEs2Veumo9M6+khDmALe3ToEonwvctSNFye/nwEFS3KhUzyxCKfZkbZLnDi03qF4PfUiB81X7thgjAbntg=="],
 
     "@idhazh/digest-publication/@idhazh/harvest-corpus/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
@@ -151,7 +151,7 @@
 
     "@idhazh/harvest-corpus/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
-    "apache-arrow/@types/node/undici-types": ["undici-types@7.24.6", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/undici-types/-/undici-types-7.24.6.tgz", {}, "sha1-YSdbSF1/1OnSacfPBOwoc8nMD5E="],
+    "apache-arrow/@types/node/undici-types": ["undici-types@7.24.6", "https://registry.npmjs.org/undici-types/-/undici-types-7.24.6.tgz", {}, "sha1-YSdbSF1/1OnSacfPBOwoc8nMD5E="],
 
     "@idhazh/digest-publication/@idhazh/harvest-corpus/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
   }
