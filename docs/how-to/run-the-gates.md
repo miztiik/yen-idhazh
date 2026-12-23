@@ -1774,6 +1774,13 @@ npm run preview -- --port 4174 --strictPort --host 127.0.0.1
 Any dependency change goes through `npm`. CI runs `npm ci` against
 `package-lock.json`.
 
+Committed JavaScript lockfiles use the public npm registry for package
+downloads. A machine may use a local mirror during installation, but its
+mirror-specific `resolved` URLs must not be committed. When a dependency
+change requires a new lockfile, run the package manager with
+`--registry=https://registry.npmjs.org/` and review that the lockfile changes
+only the intended dependency graph or registry origin.
+
 ```powershell
 # edit frontend/package.json, then:
 npm install
