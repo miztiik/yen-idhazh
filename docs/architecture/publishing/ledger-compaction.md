@@ -241,7 +241,7 @@ Which periods exist and in what order, the marks, the indexes, the lost and empt
 days, the file set aside when one cannot be read, expiry, the budget and the
 commit all stay in this pass.
 
-**What this pass decides also exists in TypeScript, and no job runs it yet.**
+**What this pass decides also exists in TypeScript, and no Gardener job runs it yet.**
 `services/gardener` holds, as functions over plain values, what the pass decides
 before it touches a file: the three marks (`workOutMarks`), the periods one wake
 takes and the idle word of a wake that takes none (`chooseCompactionPeriods`,
@@ -271,7 +271,7 @@ time budget and a size budget beside the bytes, which this pass has no twin of;
 the per-cell and per-pack figures that turn a period into a time are rounded up
 from a reading of the runner, in `estimate-pack-cost.ts`.
 
-**The day step also exists in TypeScript, and no job runs it yet.**
+**The day step also exists in TypeScript, and no Gardener job runs it yet.**
 `runCompaction` in `services/gardener/src/run-compaction.ts` runs this pass's day
 step for one ledger. It reads the indexes and marks, takes again each day at
 or below the daily mark that holds raw files and whose month is not closed, then
@@ -281,7 +281,9 @@ file it cannot read where the ledger's declaration allows it. Nothing under
 last, and only after that deletes what it packed and set aside; a dry run does
 neither. The task table (`declare-gardener-tasks.ts`) serves it for every
 compaction declaration, but no job calls the TypeScript shard route yet, so the
-`run-tasks` job still runs `compaction.py`.
+`run-tasks` job still runs `compaction.py`. The canary, the test site's build,
+packs its fixture ledgers with this runner, through
+`services/gardener/src/pack-fixture-ledgers.ts`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
 equal. Where the two differ: a door entry also records its file's `file_sha256`,

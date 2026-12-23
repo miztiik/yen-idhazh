@@ -1227,11 +1227,11 @@ record and commit. Other shards do not install Bun or those packages.
 **The compaction decisions.** What a compaction decides before it touches a file -
 the marks, the periods a wake takes, expiry, what a rebuild reads, the class of
 each raw day, how many periods the download budget holds and the compact index of
-a period - also exists as TypeScript functions in `services/gardener`, and no job
-runs them yet: the `run-tasks` job still runs `compaction.py`, and the Python is
-deleted when the job flips. They read no file, clock or environment, and they
-serve a declaration whose `monthly_window` is `forever`, which is every committed
-one. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+a period - also exists as TypeScript functions in `services/gardener`, and no
+Gardener job runs them yet: the `run-tasks` job still runs `compaction.py`, and the
+Python is deleted when the job flips. They read no file, clock or environment,
+and they serve a declaration whose `monthly_window` is `forever`, which is every
+committed one. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
 holds them to the Python over one generated table, and
 [ledger-compaction.md](ledger-compaction.md) names the three places they differ on
 purpose.
