@@ -2,10 +2,12 @@
 import { z } from "zod";
 import { CommitShaSchema, RelPathSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "./primitives";
 import { LedgerNameSchema } from "./envelope.schema";
+import { LlamaModelsFileSchema, ModelObservationSchema } from "./llama-serving.schema";
 
 export const COUNCIL_FILE_VERSION = "2026-11-05";
 export const COUNCIL_RUN_RECORD_VERSION = "2026-12-15";
 export const COUNCIL_SELECTION_VERSION = "2026-11-30";
+export const COUNCIL_OBSERVED_SELECTION_VERSION = "2026-12-22";
 export const CouncilDateSchema = z.iso.date().refine(day => !day.startsWith("0000-"));
 
 export const CouncilInvocationSchema = z.strictObject({
@@ -75,7 +77,7 @@ export const CouncilShardFilesSchema = CouncilCellSchema.extend({
 }).refine(document => document.shard < document.shards && distinctFiles(document.files));
 
 export const SelectedModelSchema = z.strictObject({
-  models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/),
+  models_file: LlamaModelsFileSchema,
   preset_sha256: Sha256Schema,
   model_id: SlugSchema,
   weights_sha256: Sha256Schema,
@@ -83,27 +85,51 @@ export const SelectedModelSchema = z.strictObject({
 });
 
 export const CouncilJudgeStatusSchema = z.enum(["active", "paused", "retired"]);
-export const CouncilSelectedJudgeSchema = z.strictObject({
+const CouncilJudgeSelection = z.strictObject({
   tenant: SlugSchema,
   status: CouncilJudgeStatusSchema.exclude(["retired"]),
   dates: z.array(CouncilDateSchema).refine(unique),
   shards: z.int().positive(),
+});
+export const CouncilSelectedJudgeSchema = CouncilJudgeSelection.extend({
   model: SelectedModelSchema.nullable().default(null),
 });
-export const CouncilSelectionSchema = CouncilInvocationSchema.extend({
-  version: z.literal(COUNCIL_SELECTION_VERSION),
+const ObservedSelectedModel = SelectedModelSchema.omit({ weights_sha256: true }).extend({
+  model_observation: ModelObservationSchema.nullable(),
+}).refine(({ model_observation: observation, ...model }) => observation === null
+  || observation.model_id === model.model_id && observation.models_file === model.models_file
+  && observation.preset_sha256 === model.preset_sha256, "The observation must describe the selected model preset");
+const ObservedCouncilSelectedJudge = CouncilJudgeSelection.extend({ model: ObservedSelectedModel.nullable() });
+const CouncilSelectionFields = CouncilInvocationSchema.extend({
   mode: z.enum(["manual", "scheduled"]),
   anchor_date: CouncilDateSchema,
   window: z.array(CouncilDateSchema).refine(unique),
+});
+const LegacyCouncilSelection = CouncilSelectionFields.extend({
+  version: z.literal(COUNCIL_SELECTION_VERSION),
   judges: z.array(CouncilSelectedJudgeSchema),
-}).refine(selection =>
-  selection.window.includes(selection.anchor_date) && unique(selection.judges.map(judge => judge.tenant))
-  && selection.judges.every(judge => judge.dates.every(day => selection.window.includes(day)))
-  && (selection.mode === "scheduled" ? selection.judges.every(judge => judge.status === "active")
-    : selection.judges.length > 0 && selection.judges.every(judge => judge.dates.length === 1 && judge.dates[0] === selection.anchor_date))
-);
+});
+const ObservedCouncilSelectionSchema = CouncilSelectionFields.extend({
+  version: z.literal(COUNCIL_OBSERVED_SELECTION_VERSION),
+  judges: z.array(ObservedCouncilSelectedJudge),
+});
+export const CouncilSelectionSchema = z.discriminatedUnion(
+  "version", [LegacyCouncilSelection, ObservedCouncilSelectionSchema],
+).refine(({ anchor_date, mode, judges, window }) =>
+  window.includes(anchor_date) && unique(judges.map(judge => judge.tenant))
+  && judges.every(judge => judge.dates.every(day => window.includes(day)))
+  && (mode === "scheduled" ? judges.every(judge => judge.status === "active")
+    : judges.length > 0 && judges.every(judge => judge.dates.length === 1 && judge.dates[0] === anchor_date))
+).meta({
+  version: COUNCIL_OBSERVED_SELECTION_VERSION,
+  readCompatibility: "Read original and observed selections; a model observation does not authorize work without a ready preparation.",
+  changelog: [
+    { version: COUNCIL_OBSERVED_SELECTION_VERSION, change: "Separate a model-free tenant from a model selected but not yet observed." },
+    { version: COUNCIL_SELECTION_VERSION, change: "Bind judge-local server overrides to the selected model." },
+  ],
+});
 export type CouncilSelection = z.infer<typeof CouncilSelectionSchema>;
-export type CouncilSelectedJudge = z.infer<typeof CouncilSelectedJudgeSchema>;
+export type CouncilSelectedJudge = CouncilSelection["judges"][number];
 
 export const PreparedCellStartupSchema = z.strictObject({
   identity: PreparedCellIdentitySchema,

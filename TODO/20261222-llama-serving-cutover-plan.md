@@ -33,7 +33,7 @@ Table C - Status Reckoner
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Extract the existing TypeScript serving primitives | - | A | DONE | verbose-adventure | - | llama-assets |
-| 2 | Expand readers for unpinned model observations | 1 | B | PENDING | - | - | - |
+| 2 | Expand readers for unpinned model observations | 1 | B | DONE | verbose-adventure | - | - |
 | 3 | Serve one TypeScript API and use it in standalone Summary Eval | 2 | C | PENDING | - | - | - |
 | 4 | Cut over every llama consumer and delete the old serving paths | 3 | D | PENDING | - | - | - |
 
@@ -68,9 +68,9 @@ Table E - Rejected alternatives
 
 - **Scope:** Declare the live serving inputs and run observations, and ship compatible readers before switching any config or producer.
 - **Files touched:**
-  - `packages/common-contracts/src/schemas/llama-serving.schema.ts`, `packages/common-contracts/test/llama-serving-contracts.test.ts` (new); `packages/common-contracts/package.json`, `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts`, `packages/common-contracts/src/read-sealed-digest-selection.ts`, `packages/common-contracts/src/schemas/council-worker.schema.ts`.
-  - `tools/summary-eval/src/contracts/summary-eval-artifacts.schema.ts`, `tools/summary-eval/src/prepare-evaluation-run.ts`, `tools/summary-eval/test/contracts-and-inputs.test.ts`, `tools/council-caller/src/council-invocation.ts`, `tools/council-caller/test/plan-council-run.test.ts`, `services/digest-publisher/test/independent-digest-stages.test.ts`, `services/digest-worker/scripts/prepare-digest-handoff.ts`, `services/digest-worker/scripts/read-workflow-digest-shard.ts`, `backend/idhazh/contracts/council_invocation.py`.
-  - `backend/idhazh/config.py`, `backend/idhazh/contracts/knobs/models.py`, `backend/tests/contracts/test_app_config.py`, `backend/tests/contracts/test_model_registry.py`, `docs/architecture/contracts/schemas.md`, `docs/architecture/contracts/determinism.md`.
+  - `packages/common-contracts/src/schemas/llama-serving.schema.ts`, `packages/common-contracts/test/llama-serving-contracts.test.ts` (new); `packages/common-contracts/package.json`, `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts`, `packages/common-contracts/src/schemas/council-worker.schema.ts`.
+  - `tools/summary-eval/src/contracts/summary-eval-artifacts.schema.ts`, `tools/summary-eval/src/prepare-evaluation-run.ts`, `tools/summary-eval/src/select-evaluation-model.ts`, `tools/summary-eval/src/run-workflow-phase.ts`, `tools/summary-eval/src/evaluate-summary-pair.ts`, `tools/summary-eval/src/derive-turn-markers.ts`, `tools/summary-eval/test/contracts-and-inputs.test.ts`.
+  - `services/digest-worker/scripts/prepare-digest-handoff.ts`, `tools/council-caller/src/bind-council-model.ts`, `docs/architecture/contracts/schemas.md`, `docs/architecture/contracts/determinism.md`.
 - **Acceptance gates:** Local: select the contract and retained-artifact cases for the common package, Digest handoff, Council and Summary Eval, plus the Python config/manifest bindings that remain. Test old and new exact versions through the real readers, an observation not matching the preset, and a missing observation at the current launch gate. CI: verify readers on the merge candidate while the unchanged writers still run.
 - **Oracle:** The same readers can authenticate the old and new handoff bytes for readback, but only a current handoff with the required model observation admits a launch on the new owner. These tests do not establish that a hub file seen in metadata can still be downloaded.
 

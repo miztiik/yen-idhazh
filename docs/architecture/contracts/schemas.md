@@ -637,9 +637,25 @@ Python stays the authority for the three shapes that outlive a run: `CollectionP
 
 `frontend/src/lib/payload/types.ts` mirrors `DigestDay`, `DigestView`, `SearchIndex` and `VisualData` by hand, and the published reading surface is typed from it. Several of its types narrow the contract on purpose (`DigestViewItem` is a `Pick`, and `markup` is a build-time field that is deliberately not in the shape), so it is a design change to the reading path rather than a rename. **No test binds it to its contracts**, which is the largest hand copy in the repository with nothing holding it in step. The chart view models under `frontend/src/lib/charts/` that share a name with a `machine-panels` definition are the same kind of case.
 
-## The model file has no declared shape
+## Model selection and observation are separate contracts
 
-`config/models/<name>.json` is validated by `ModelsConfig`, which is deliberately absent from `contracts.CONTRACTS`. **A configuration file this project authors needs no declared shape** (`CLAUDE.md` Guardrail #3, maintainer ruling 2026-09-21): nothing but this repository writes one and nothing but this repository reads one, so a schema of it restates a model that is already its only reader.
+The [native serving declaration](../../../packages/common-contracts/src/schemas/llama-serving.schema.ts)
+accepts a source repository, named weights and companions, and the settings
+for loading and calling them. A serving preset does not select a commit, hash,
+size, or `declared_for` value. One run records the upstream revision, content
+identity and byte count for each declared file in order. The observation
+binds the preset and alias but is not input to a later run's model selection.
+
+The Digest Plan seal, Council selection and standalone Summary Eval
+preparation accept their observed versions and still read verified records
+written by the original producers. The original producers still emit the
+previous versions. In particular, a Council model-free selection is different
+from a model selected but not observed, and neither implies an admitted task.
+The new contracts do not change Work receipts, published run manifests, item
+or performance rows, or the prepared-judge startup contract.
+
+The remaining launcher reads `config/models/<name>.json` through `ModelsConfig`,
+which is deliberately absent from `contracts.CONTRACTS`.
 
 What the entry still declares is what this project's own code names: the weights, the architecture, the one turn-envelope string no template can answer, how long one request may wait, and the digest the settings were derived against. **What it does not declare is the settings themselves.** The `server` block is llama-server's own flags, spelled as the binary spells them and emitted verbatim, and the `sampling` block is every value that decides which token is drawn, spelled as the request body spells it. A typed field for a value this project hands straight to another program is a second spelling somebody has to keep in step - and llama-server refuses a flag it does not accept at every server start, which names it and does not start.
 
