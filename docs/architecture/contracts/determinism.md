@@ -1,10 +1,13 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 What a run records about its own inputs, where each value is read from, and the one alarm built on that record. This page owns the enumeration and what the record cannot see.
 
-**It records and it gates nothing.** No run, no pool, no window and no published number turns on these values: a run whose inputs moved is counted, averaged and published exactly as one whose inputs held still. The record is `RunRecord.inputs` on each day's `run.json`, read by a person and by the console's model-change boundary.
+**A change is recorded, never a gate.** A run whose verified inputs moved is
+counted, averaged and published exactly as one whose inputs held still. The
+record is `RunRecord.inputs` on each day's `run.json`, read by a person and by
+the console's model-change boundary.
 
 The shapes themselves are contracts like any other; see [schemas.md](schemas.md) for how they are authored and generated.
 
@@ -42,13 +45,13 @@ opaque hex token affords exactly one operation - equality - which is a gate's
 operation and the only one. A set of named values affords reading, so a reader
 can see *which* input moved and the console's boundary can say so.
 
-The declared inputs are the weights digest, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. On the planner path those two are the stamps the planner wrote on the selected articles, and its sanitizer stamp carries a SHA-256 of the TypeScript cleaner's implementation files, so an edit to the cleaner moves the recorded input without a manual bump ([../sources/extraction-quality.md](../sources/extraction-quality.md#provenance-and-historical-reads)). `RunRecord.config_digests` sits beside it and says which config bytes the run read.
+The declared inputs are the weights digest and model observation, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. On the planner path those two are the stamps the planner wrote on the selected articles, and its sanitizer stamp carries a SHA-256 of the TypeScript cleaner's implementation files, so an edit to the cleaner moves the recorded input without a manual bump ([../sources/extraction-quality.md](../sources/extraction-quality.md#provenance-and-historical-reads)). `RunRecord.config_digests` sits beside it and says which config bytes the run read.
 
 **The turn envelope is digested twice, and the second one is not redundant.** The prompt digest covers the envelope already, because the call renders its own bytes through it. It stops short of two facts all the same: which of the two reply openings a call ends on, and the marker the thinking span stops at. An entry that changed only the string that closes its reasoning block would decode differently and move no rendered prompt, so `turn_markers_sha256` carries the envelope whole - every marker, the system placement and its joiner. **An absent key means a run written before 2026-09-14**, when a marker first became able to move at all; it never means a default value.
 
 **One knob is absent on purpose, and it is the one people look for.** There is no reasoning flag in the stamp. Whether a run thinks is carried by the marker: the derived markers hold `models.<role>.thinking_close` when the run thinks and none when it does not, whether the preset's own declaration or the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) decided it, so the decision arrives in the envelope digest and in the rendered prompt's choice of reply opening. A flag beside a marker would be two places to disagree.
 
-**The weights digest answers which file the model loaded, not which bytes config named.** Work records the verified primary file digest. Publication carries that digest into `ModelRef.sha256` and refuses a mismatch with any digest declared by a historical preset. It does not infer a digest when Work reports none.
+**The weights digest answers which file the model loaded, not which bytes config named.** Work records the verified primary file digest, and publication carries it into `ModelRef.sha256`. It refuses a mismatch with any digest declared by a historical preset and does not infer an observation when Work reports none.
 
 **Prompts and templates are digested, never stored.** A prompt in a committed payload would put text into a permanent record that nothing downstream needs, and the digest answers the only question anyone asks of it: did it move?
 
@@ -78,6 +81,7 @@ Every field is read from the thing it describes, not from a literal beside the c
 | Field | Read from | When that source is silent |
 | --- | --- | --- |
 | `model_sha256` | The primary file identity in the admitted model observation, checked on disk and matched to the owned child's loaded path | A new launch is refused; older recorded fields retain their original meaning. |
+| `model_observation` | The exact observation Work records in the shared `inputs.json` after the owner verifies the named assets | An older single-file archive can still supply its primary digest alone. New-style presets with companions require the observation; a historical pinned preset keeps its recorded references. |
 | `runtime_build` | The official CPU archive selected by the planning job and verified by the serving owner | Historical `build-not-recorded` values remain readable; a new launch needs an admitted release. |
 | `chat_template_sha256` | The live template reported by the serving readiness contract | A digest of `chat-template-not-recorded`. |
 | `runner_class` | `RUNNER_ENVIRONMENT` / `RUNNER_OS` / `RUNNER_ARCH` | `local/<system>/<machine>` from `platform`. A machine that publishes none of the three is a developer machine and says so. |
@@ -92,6 +96,20 @@ distinguishes model source settings from bytes one invocation verified. The
 owner verifies the file before launch and shows the owned child loaded that
 path. It does not hash the child's memory or make a claim about a different
 run's download. Historical manifests and fingerprints are not rewritten.
+
+Publisher reads the preset from the authenticated Work source revision, not
+from the current checkout. It checks the preset path, exact bytes, model and
+ordered file sources against the Work observation. If the Plan carried an
+observation, it must agree with the evidence Work recorded. The shards must
+agree on `inputs.json` byte for byte. Using that existing member lets retained
+and independent publication prove what actually ran without another artifact
+or a new request to the model host.
+
+Movement compares only the companions' ordered content identities. A source
+revision moving with identical file bytes is not a new decode. Removing the
+last companion records a known empty list, which replaces the preceding
+list for comparison. An old input record with no observation is unknown and
+does not replace it.
 
 **The recorded build belongs to the owned child.** Work uses readiness
 evidence from the child launched with the verified release. It does not

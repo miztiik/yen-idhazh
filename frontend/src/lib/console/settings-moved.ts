@@ -41,8 +41,8 @@ export interface RecordedRunDay {
  * Declaration order is `PipelineInputs`' own, so a readout naming several reads
  * in the order the contract writes them rather than in an order that changes
  * with the data. The keys must cover that contract exactly -
- * `frontend/tests/console-settings-moved.spec.ts` reads
- * `RunManifest` and fails on a field with no words or
+ * `backend/tests/contracts/test_frontend_console_lists.py` reads
+ * `PipelineInputs` and fails on a field with no words or
  * words with no field, so a field added next month cannot go unnamed.
  *
  * The words are not the field names. `n_ctx` is what the runtime calls it and
@@ -51,6 +51,7 @@ export interface RecordedRunDay {
  */
 export const SETTING_WORDS: Readonly<Record<string, string>> = {
 	model_sha256: 'the weights',
+	model_observation: 'the optional files used with the model',
 	quantisation: 'the weight precision',
 	runtime_build: 'the model runtime build',
 	chat_template_sha256: 'the chat template',
@@ -195,6 +196,19 @@ function pairsOf(name: string, recorded: unknown): Record<string, string> {
 	return pairs;
 }
 
+function companionIdentities(observation: unknown): [string, string][] | undefined {
+	if (typeof observation !== 'object' || observation === null || !('files' in observation) ||
+		!Array.isArray(observation.files) || observation.files.length === 0) return undefined;
+	const identities: [string, string][] = [];
+	for (const file of observation.files.slice(1)) {
+		const id = file?.content_id;
+		if ((id?.kind !== 'sha256' && id?.kind !== 'git-blob') || typeof id.digest !== 'string')
+			return undefined;
+		identities.push([id.kind, id.digest]);
+	}
+	return identities;
+}
+
 /** Every field of one record, flattened to the names the comparison asks about.
  *
  * A keyed block becomes one entry per setting, named `sampling.temperature`.
@@ -207,8 +221,9 @@ export function comparableInputs(inputs: unknown): Map<string, string> {
 	const record = inputs as Record<string, unknown>;
 	for (const name of Object.keys(SETTING_WORDS)) {
 		if (!KEYED_SETTINGS.includes(name)) {
-			if (record[name] !== null && record[name] !== undefined && record[name] !== '') {
-				flat.set(name, JSON.stringify(record[name]));
+			const value = name === 'model_observation' ? companionIdentities(record[name]) : record[name];
+			if (value !== null && value !== undefined && value !== '') {
+				flat.set(name, JSON.stringify(value));
 			}
 			continue;
 		}

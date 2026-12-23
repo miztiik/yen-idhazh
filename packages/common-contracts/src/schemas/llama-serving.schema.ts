@@ -11,6 +11,7 @@ const ModelFile = z.string().regex(new RegExp(`^${FileSegment}(?:/${FileSegment}
 const WeightsFile = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.gguf$/u);
 const NativeFlag = z.string().regex(/^--?[A-Za-z0-9][A-Za-z0-9-]*$/u);
 const Source = z.strictObject({ repo: ModelRepo, file: ModelFile });
+export const LlamaCompanionSourceSchema = Source.extend({ flag: NativeFlag.nullish() });
 
 function pathsDoNotCollide(files: readonly { file: string }[]) {
   const paths = new Set(files.map(({ file }) => file.toLowerCase()));
@@ -28,7 +29,7 @@ const PresetEntry = Source.extend({
   quantisation: z.string().regex(/^[A-Za-z0-9._-]+$/u),
   hf_base_repo: ModelRepo.optional(),
   status: z.enum(["active", "retired"]).default("active"),
-  companion_files: z.array(Source.extend({ flag: NativeFlag.nullish() })).default([]),
+  companion_files: z.array(LlamaCompanionSourceSchema).default([]),
   server: z.record(NativeFlag, z.union([z.string(), z.number(), z.boolean(), z.null()])),
   sampling: z.record(z.string(), z.unknown()),
   request_timeout_minutes: z.number().positive(),
@@ -53,19 +54,19 @@ export const LlamaModelPresetSchema = z.strictObject({
 
 const LargeFileIdentity = z.strictObject({ kind: z.literal("sha256"), digest: Sha256Schema });
 const BlobIdentity = z.strictObject({ kind: z.literal("git-blob"), digest: CommitShaSchema });
-const ObservedFile = Source.extend({
+export const ObservedModelFileSchema = Source.extend({
   revision: CommitShaSchema,
   byte_count: z.int().positive(),
   content_id: z.discriminatedUnion("kind", [LargeFileIdentity, BlobIdentity]),
 });
-const ObservedWeights = ObservedFile.extend({ file: WeightsFile, content_id: LargeFileIdentity });
+const ObservedWeights = ObservedModelFileSchema.extend({ file: WeightsFile, content_id: LargeFileIdentity });
 
 export const ModelObservationSchema = z.strictObject({
   version: z.literal(LLAMA_SERVING_CONTRACT_VERSION),
   models_file: LlamaModelsFileSchema,
   preset_sha256: Sha256Schema,
   model_id: SlugSchema,
-  files: z.tuple([ObservedWeights], ObservedFile),
+  files: z.tuple([ObservedWeights], ObservedModelFileSchema),
 }).superRefine(({ files }, context) => {
   const revisions = new Map<string, string>();
   for (const [index, file] of files.entries()) {
