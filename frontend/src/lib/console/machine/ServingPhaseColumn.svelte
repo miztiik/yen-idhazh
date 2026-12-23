@@ -10,7 +10,7 @@
 	import HardwarePlot from './HardwarePlot.svelte';
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { HardwareSlot } from './hardware-slots';
-	import { cohortDays, referenceCohort, type ServingCohort, type ServingPhase } from './serving-cohorts';
+	import { cohortCoreDays, cohortDays, referenceCohort, type ServingCohort, type ServingPhase } from './serving-cohorts';
 	import { DIGEST_PIPELINE } from './serving-speed';
 	import { SERVING_PHASE_WORDS, type ServingWork, type ShownProcessor } from './serving-traces';
 
@@ -31,20 +31,27 @@
 		processor,
 		traces: processor.cohorts.map((cohort) => {
 			const both = { prefill: cohortDays(cohort, 'prefill'), decode: cohortDays(cohort, 'decode') };
-			return { cohort, work: works.get(cohort.work)!, both, days: both[phase] };
+			return { cohort, work: works.get(cohort.work)!, both, days: both[phase], cores: cohortCoreDays(cohort) };
 		}).filter(({ days }) => days.size > 0).sort((a, b) => a.work.rank - b.work.rank)
 	})).filter(({ traces }) => traces.length > 0));
 	type Trace = { cohort: ServingCohort; work: ServingWork; days: ReturnType<typeof cohortDays>;
-		both: Record<ServingPhase, ReturnType<typeof cohortDays>> };
+		both: Record<ServingPhase, ReturnType<typeof cohortDays>>; cores: ReturnType<typeof cohortCoreDays> };
 
-	/** Hovering one phase shows that day's other phase too. */
-	function shown({ both, days }: Trace, date: string, slowest: boolean) {
+	function coresOn({ cores }: Trace, date: string | undefined) {
+		const day = date === undefined ? undefined : cores.get(date);
+		return day === undefined ? '' : `${format(day.value)} cores`;
+	}
+	const facts = (...parts: readonly string[]) => parts.filter(Boolean).join(' \u00b7 ');
+
+	/** Hovering one phase shows that day's other phase and cores too. */
+	function shown(trace: Trace, date: string, slowest: boolean) {
 		const phases = (['prefill', 'decode'] as const).flatMap((each) => {
-			const day = both[each].get(date);
+			const day = trace.both[each].get(date);
 			return day === undefined ? [] : [`${each} ${format(day.value)}`];
 		});
-		const day = days.get(date);
-		return `${phases.join(' / ')} tok/s${slowest && day ? `, slowest ${phase} ${format(day.slowest)}` : ''}`;
+		const day = trace.days.get(date);
+		return [`${phases.join(' / ')} tok/s`, coresOn(trace, date),
+			slowest && day ? `slowest ${phase} ${format(day.slowest)}` : ''].filter(Boolean).join(', ');
 	}
 	function middle(trace: Trace, label: string, token: ChartToken, slowest: boolean): SeriesInput {
 		return { label, token, dash: trace.work.dash || undefined, unit: ' tok/s', marker: phase === 'decode' ? 'open' : 'filled',
@@ -82,7 +89,8 @@
 
 	function reading(traces: readonly Trace[]) {
 		const trace = day === undefined ? undefined : traces.find(({ days }) => days.has(day));
-		return trace === undefined ? null : { rate: rate(trace.days.get(day!)!.value), work: trace.work.name };
+		return trace === undefined ? 'No reading on this day'
+			: facts(rate(trace.days.get(day!)!.value), coresOn(trace, day), trace.work.name);
 	}
 </script>
 
@@ -97,15 +105,16 @@
 		<p>No paired token and second readings for this phase.</p>
 	{:else}
 		<HeadlineMetric series={history} {index} {polarity} formatValue={rate} />
-		<p class="focus">{focus.processor.name} &middot; {focus.trace.work.name}</p>
+		<!-- Lanes give each processor's cores in its own heading. -->
+		<p class="focus">{facts(focus.processor.name, focus.trace.work.name,
+			view === 'raw' ? coresOn(focus.trace, history[index]?.day) : '')}</p>
 		{#each plots as plot, at (plot.key)}
 			<div class="lane">
 				{#if plot.row}
-					{@const now = reading(plot.row.traces)}
 					<p class="head">
 						<span class="swatch" aria-hidden="true" style:background={plot.row.processor.colour}></span>
 						<span>{plot.row.processor.name}</span>
-						<strong>{#if now === null}No reading on this day{:else}{now.rate} &middot; {now.work}{/if}</strong>
+						<strong data-serving-lane-reading>{reading(plot.row.traces)}</strong>
 					</p>
 				{/if}
 				<HardwarePlot name="serving-{phase}-{plot.row ? at : 'all'}"

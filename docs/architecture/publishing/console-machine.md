@@ -54,12 +54,12 @@ shown processor ranked fastest. `L3 tier lanes` gives each processor its own
 plot on one Y axis per phase. `Combined raw` puts every trace on one plot per
 phase, coloured by processor. Lines are daily medians; lanes add a thin line
 for Digest's slowest 1%, and hover text gives it elsewhere.
-The box under the plots lists both rates and the model server cores for each
-shown processor and kind of work on the selected day. Divide the measured
-model-server process CPU milliseconds by elapsed milliseconds in the same
-ready-work row, matched to the dated host, run, attempt, task and shard.
-Missing process CPU or elapsed evidence stays unmeasured; whole-task CPU is
-not a fallback.
+Each lane heading gives the selected day's rate and model server cores;
+`Combined raw` gives the cores under the headline, and hover text gives them
+for every line. Divide the measured model-server process CPU milliseconds by
+elapsed milliseconds in the same ready-work row, matched to the dated host,
+run, attempt, task and shard. Missing process CPU or elapsed evidence stays
+unmeasured; whole-task CPU is not a fallback.
 
 ### Resource use
 

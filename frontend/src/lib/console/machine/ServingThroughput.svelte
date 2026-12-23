@@ -12,10 +12,10 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import { linePlotReserve } from './HardwarePlot.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
-	import { cohortCoreDays, cohortDays, recordedProcessors, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
+	import { recordedProcessors, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
 	import ServingPhaseColumn from './ServingPhaseColumn.svelte';
 	import { DIGEST_PIPELINE } from './serving-speed';
-	import { SERVING_PHASE_WORDS, servingProcessors, servingWorks, type ShownProcessor } from './serving-traces';
+	import { servingProcessors, servingWorks, type ShownProcessor } from './serving-traces';
 
 	let { hosts, serving, readyWork, calendar, chart, limit, notes, rule, polarity }: {
 		hosts: Answer; serving: Answer; readyWork: Answer; calendar: readonly string[]; chart: ChartConfig;
@@ -63,26 +63,6 @@
 		processor.cohorts.flatMap((cohort) => cohort.samples.map((sample) => sample.date)))));
 	const selection = useHardwareSelection(() => slots, (index) => measuredDays.has(slots[index]?.date));
 	const selectedDay = $derived(slots[selection.active ?? -1]?.date);
-
-	const traces = $derived(shown.flatMap((processor) => [...processor.cohorts]
-		.sort((a, b) => works.get(a.work)!.rank - works.get(b.work)!.rank)
-		.map((cohort) => ({
-			key: cohort.key, processor, work: works.get(cohort.work)!, cores: cohortCoreDays(cohort),
-			rates: SERVING_PHASES.map((phase) => ({ phase, days: cohortDays(cohort, phase) }))
-		}))));
-	// One line per processor and kind of work that has a reading on the selected day.
-	const readout = $derived(traces.flatMap(({ key, processor, work, cores, rates }) => {
-		const values = rates.flatMap(({ phase, days }) => {
-			const day = selectedDay === undefined ? undefined : days.get(selectedDay);
-			return day === undefined ? [] : [`${SERVING_PHASE_WORDS[phase].name} ${format(day.value)}`];
-		});
-		if (values.length === 0) return [];
-		const figures = [`${values.join(' \u00b7 ')} tok/s`];
-		const sampled = cores.get(selectedDay!);
-		if (sampled !== undefined) figures.push(`${format(sampled.value)} cores`);
-		else if (readyWork === 'pending') figures.push('Reading process counters');
-		return [{ key, colour: processor.colour, values: figures.join(' \u00b7 '), label: `${processor.name} \u00b7 ${work.name}` }];
-	}));
 
 	const primary = $derived(stateOf(hosts) === 'ready' ? stateOf(serving) : stateOf(hosts));
 	const help = $derived([
@@ -135,16 +115,6 @@
 				<ServingPhaseColumn {phase} {view} processors={shown} {works} {slots} {selection} {chart} {rule} {polarity} />
 			{/each}
 		</div>
-		<div class="strip" data-serving-core-readout>
-			{#each readout as row (row.key)}
-				<p>
-					<span class="name"><span class="swatch" aria-hidden="true" style:background={row.colour}></span>{row.label}</span>
-					<strong>{row.values}</strong>
-				</p>
-			{:else}
-				<p>No serving readings for this selection.</p>
-			{/each}
-		</div>
 	{:else if primary === 'ready'}
 		<p>No serving rates are paired with a recorded processor and L3 capacity in this window.</p>
 	{/if}
@@ -162,14 +132,5 @@
 		font-size: var(--console-small-size, var(--text-xs)); color: var(--color-text-secondary);
 	}
 	.phases { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.strip {
-		display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--color-rule); border-radius: var(--console-panel-radius);
-		background: var(--color-surface-sunken); font-size: var(--console-small-size, var(--text-xs));
-	}
-	.strip p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; color: var(--color-text-secondary); }
-	.strip strong { margin-inline-start: auto; color: var(--color-text); font-variant-numeric: tabular-nums; }
-	.name { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
-	.swatch { flex: none; inline-size: 0.5rem; aspect-ratio: 1; border-radius: var(--radius-full); }
 	@media (max-width: 48rem) { .phases { grid-template-columns: minmax(0, 1fr); } }
 </style>

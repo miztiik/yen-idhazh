@@ -54,7 +54,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(placements.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	await expect(placements).not.toContainText('This panel could not refresh.');
 	const throughput = panel(page, 'serving-throughput');
-	await expect(throughput.locator('[data-serving-core-readout]')).toContainText('tok/s');
+	await expect(throughput.locator('[data-serving-lane-reading]').first()).toContainText(/tok\/s \u00b7 [\d.]+ cores/);
 	const on = throughput.locator('[data-serving-processor][data-selected="true"]');
 	for (let left = await on.count(); left > 0; left -= 1) await on.first().click();
 	await expect(on).toHaveCount(1);
