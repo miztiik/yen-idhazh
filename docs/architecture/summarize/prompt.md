@@ -415,12 +415,13 @@ Prompt changes affect new work, not frozen published days. Do not rebuild the ar
 
 ## Design rationale
 
-**Why the summary opens on a fact the title leaves out.** A sentence that
-repeats the headline and adds one detail still "adds to" the title, so asking for
-that did not stop repetition: 6 of 8 openings read on 2026-12-23 restated the
-headline. Naming what the opening holds gives the model something to write rather
-than something to avoid. Grounding and the placeholder ban have their own lines
-in the prompt, so this line does not repeat them.
+**The opening line does not stop openings restating the headline.** It asks for a
+fact the title leaves out, but the model writes its title first and then opens on
+the same event: 19 of 20 openings sampled on 2026-12-23 restated the headline, no
+better than under the earlier ask for a sentence that "adds to" the title. Test
+any further wording side by side on the same articles before shipping it.
+Grounding and the placeholder ban have their own lines in the prompt, so this line
+does not repeat them.
 
 Do not spend a model request on names alone. The first of the two calls the pipeline used to make only labelled what
 code could already find: on 66 captured articles it took 3.67 of 7.04 hours of model time
