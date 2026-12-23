@@ -611,8 +611,8 @@ CloudEvents `type` is `gardener_` and the event's name in snake case
 (`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
 `level`. `gardener_period_refused` also carries `reason`, the packing
 maintainer's closed word for why it would not pack the period, or null when the
-Gardener's own code refused it; a Python line has no such field. Nothing writes
-those events yet, so the Python lines described here are what a wake logs
+Gardener's own code refused it; a Python line has no such field. No job runs the
+TypeScript shard yet, so the Python lines described here are what a wake logs
 ([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
@@ -701,7 +701,9 @@ run or after, a download over the budget, which names the three heaviest
 folders, a listing that could not be read, `run-task`'s closing line, and a job
 summary that could not be written are command output on stdout, not events.
 None of them prints an exception's text: the listing's line names the
-exception's type and place, as an event does.
+exception's type and place, as an event does. The TypeScript shard says a
+download over the budget as an event instead,
+`gardener_shard_over_download_budget`.
 
 **On GitHub, each task's lines fold into one group.** `gardener_publish.py`
 reads whether it runs as a step on GitHub (`GITHUB_ACTIONS`) and tells the

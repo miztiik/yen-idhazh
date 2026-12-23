@@ -72,6 +72,7 @@ export * from "./schemas/gardener-event-vocabulary.schema";
 export * from "./schemas/collection-prune-row.schema";
 export * from "./schemas/gardener-task-events.schema";
 export * from "./schemas/gardener-shard-events.schema";
+export * from "./schemas/gardener-shard-budget-events.schema";
 export * from "./schemas/gardener-collection-events.schema";
 export * from "./schemas/gardener-compaction-events.schema";
 export * from "./declare-gardener-event-types";
