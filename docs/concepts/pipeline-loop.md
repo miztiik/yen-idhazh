@@ -162,6 +162,10 @@ To run them now, see [run the model-guardrails canaries](../how-to/run-the-model
 These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
+- **An item failure is not a worker failure.** A failed summary is sealed on that
+  item with its failure code and the shard continues. The worker fails only when
+  shard control or process ownership cannot finish safely, such as when its
+  model process cannot be reaped.
 - **The worker count follows the selected count.** The planner gives each worker
  up to `partition.shard_size` of the selected articles, within
  `partition.min_shards` and `partition.max_shards`
