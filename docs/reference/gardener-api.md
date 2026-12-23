@@ -584,7 +584,7 @@ Table J - What fails while measuring an append, and what the run does
 | Id | What fails | What the run does |
 | --- | --- | --- |
 | J1 | The runtime is not prepared | Appends the named evidence untimed. On an Actions runner the owner says so on stderr; no bundle. |
-| J2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_MEASURE_FAILED`; nothing of its own lands; no bundle. |
+| J2 | The machine listener cannot start | Appends the named evidence untimed, with `GARDENER_MEASURE_FAILED`; nothing of its own lands; no bundle. |
 | J3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
 | J4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_FINGERPRINT_FAILED`. |
 | J5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
@@ -595,7 +595,8 @@ Table J - What fails while measuring an append, and what the run does
 ### The append owner
 
 The owner for the append job is `services/gardener/src/run-gardener-publish.ts`. Install the
-package first (`bun install --frozen-lockfile --cwd services/gardener`), download the
+package first (`bun install --frozen-lockfile --cwd services/gardener`) and the packages the
+[machine APIs action](../../.github/actions/machine-apis/action.yml) installs, download the
 artifacts into `backend/var/gardener/publish/incoming/`, then run it from the checkout root:
 
 ```text
@@ -635,11 +636,11 @@ the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-own
 machine listener's `machine-state/`. None is committed.
 
 The publish job checks out `config` and the packages the service imports, and no
-`backend/`. It installs the publication runtime, installs the service from its lock as a
-required step, prepares the machine APIs as a step that may fail, downloads the artifacts of
-the jobs that uploaded evidence into `incoming/`, and runs the owner under `bash`, with
-`RUN_ID`, `PLAN_ATTEMPT` and `HISTORY_ATTEMPT` set from the outputs of the jobs before it. A
-step that fails to prepare the machine APIs leaves the append untimed, and the evidence the same.
+`backend/`. It installs the publication runtime, then the service from its lock and the
+machine APIs as required steps, because the checks read the evidence with the machine
+packages. It downloads the artifacts of the jobs that uploaded evidence into `incoming/`,
+and runs the owner under `bash`, with `RUN_ID`, `PLAN_ATTEMPT` and `HISTORY_ATTEMPT` set
+from the outputs of the jobs before it.
 
 ## Check whether the squash is due
 

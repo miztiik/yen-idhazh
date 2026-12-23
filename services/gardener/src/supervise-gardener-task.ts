@@ -10,7 +10,7 @@ import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import { captureGardenerFailure, GardenerStartupFailureSchema, GardenerTaskError } from "./capture-gardener-failure";
-import { decodeGardenerDiagnostic } from "./decode-gardener-diagnostic";
+import { loadGardenerDiagnosticDecoder } from "./decode-gardener-diagnostic";
 import { GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROUTES, GardenerHealthSchema } from "./declare-gardener-protocol";
 import type { GardenerCommandRoute, GardenerRefusal } from "./declare-gardener-protocol";
 import { readGardenerReply } from "./read-gardener-reply";
@@ -58,6 +58,7 @@ export async function superviseGardenerTask<Result>(input: {
   const encoded = route.method === "GET" ? undefined : JSON.stringify(input.body);
   if (encoded !== undefined && Buffer.byteLength(encoded) > settings.max_request_bytes) throw new GardenerTaskError("INPUT");
   const failure = captureGardenerFailure();
+  const decodeDiagnostic = await loadGardenerDiagnosticDecoder();
   const headers = {
     ...writeTraceContext(startup.run.context),
     [GARDENER_LEASE_HEADER]: lease,
@@ -68,7 +69,7 @@ export async function superviseGardenerTask<Result>(input: {
     serverEntry: fileURLToPath(new URL("./serve-gardener.ts", import.meta.url)),
     supervision: startup.server.supervision, maxControlBytes: settings.max_response_bytes,
     evidenceSchema: createServerEvidenceSchema(z.never()),
-    decodeDiagnostic: raw => decodeGardenerDiagnostic(raw, startup.run.context),
+    decodeDiagnostic: raw => decodeDiagnostic(raw, startup.run.context),
     ...(input.annotateEvent === undefined ? {} : { annotateEvent: input.annotateEvent }),
     async ready(message, pid, readySignal) {
       const refused = GardenerStartupFailureSchema.safeParse(message);

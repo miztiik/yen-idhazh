@@ -11,7 +11,7 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import { captureGardenerFailure, GardenerTaskError } from "../src/capture-gardener-failure";
-import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
+import { loadGardenerDiagnosticDecoder } from "../src/decode-gardener-diagnostic";
 import {
   GARDENER_LEASE_BYTES, GARDENER_LEASE_HEADER, GARDENER_ROLE_ROUTES, GARDENER_ROUTES, GARDENER_SCHEMA_VERSION,
   GardenerHealthSchema, GardenerRefusalSchema,
@@ -27,6 +27,7 @@ import { findFreePort, makeCheckoutRoot, removeCheckoutRoots, REVISION, writeSer
 
 afterAll(removeCheckoutRoots);
 
+const decodeGardenerDiagnostic = await loadGardenerDiagnosticDecoder();
 const DIRECTORY = "backend/var/gardener/plan";
 const PLAN_PATH = GARDENER_ROUTES["plan-gardener-shards"].path;
 const HEALTH_PATH = GARDENER_ROUTES["get-gardener-health"].path;

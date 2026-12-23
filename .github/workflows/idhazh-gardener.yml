@@ -468,10 +468,8 @@ jobs:
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
 
-      # Optional: when it fails the evidence is still appended, without timing
-      # the append, and the owner says so.
+      # Required: the verifier reads the evidence with the machine packages.
       - name: Prepare machine APIs
-        continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           pipeline: gardener
