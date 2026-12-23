@@ -6,9 +6,15 @@
   "description": "Prepare and own the native llama.cpp model for a pipeline task.",
   "exports": {
     "./build-native-model-command": "./src/build-native-model-command.ts",
+    "./contracts": "./src/declare-serving-api.ts",
+    "./client": "./src/create-serving-client.ts",
+    "./model-observation": "./src/resolve-model-observation.ts",
     "./own-native-model": "./src/own-native-model.ts",
     "./prepare-native-assets": "./src/prepare-native-assets.ts",
-    "./read-native-model": "./src/read-native-model.ts"
+    "./prove-model-entry": "./src/prove-model-entry.ts",
+    "./read-native-model": "./src/read-native-model.ts",
+    "./settings": "./src/load-serving-settings.ts",
+    "./serving-task": "./src/run-serving-task.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",
@@ -17,6 +23,8 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/host-probes": "file:../host-probes",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "hono": "^4.10.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {

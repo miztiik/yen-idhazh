@@ -304,6 +304,7 @@ jobs:
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun install --frozen-lockfile --cwd tools/summary-eval
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
