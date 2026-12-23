@@ -2,13 +2,14 @@
 import { z } from "zod";
 import { DateStampSchema, MonthStampSchema, YearStampSchema } from "./primitives";
 
-export const GARDENER_EVENT_VERSION = "2026-12-22" as const;
+export const GARDENER_EVENT_VERSION = "2026-12-23" as const;
 // The owner process and the route that write and read these events are one commit of one run.
 export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
   changelog: [
-    { version: GARDENER_EVENT_VERSION, change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
+    { version: GARDENER_EVENT_VERSION, change: "Add the event a shard over its download budget says, naming its heaviest folders." },
+    { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
     { version: "2026-12-21", change: "Declare the native Gardener task events." },
   ],
 } as const;

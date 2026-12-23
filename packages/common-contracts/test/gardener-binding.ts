@@ -48,6 +48,8 @@ const eventNames = Object.keys(GARDENER_EVENT_TYPES) as GardenerEventName[];
 const TYPESCRIPT_ONLY_EVENT_FIELDS: Partial<Record<GardenerEventName, readonly string[]>> = {
   PeriodRefused: ["reason"], ShardPublished: ["stale_count"],
 };
+// An event Python said as printed text rather than as a model, so the binding test compares no fields for it.
+const TYPESCRIPT_ONLY_EVENTS: readonly GardenerEventName[] = ["ShardOverDownloadBudget"];
 
 // An event's cases name the event and carry its Python fields; the severity that replaces the Python log level
 // is added here, and left out of the kept value, so the Python model's own dump is what is compared. The fields
@@ -92,6 +94,7 @@ process.stdout.write(`${JSON.stringify({
     types: GARDENER_EVENT_TYPES,
     fields: Object.fromEntries(eventNames.map(name => [name, Object.keys(GARDENER_EVENT_DATA_SCHEMAS[name].shape)])),
     typescriptOnly: TYPESCRIPT_ONLY_EVENT_FIELDS,
+    typescriptOnlyEvents: TYPESCRIPT_ONLY_EVENTS,
     nested: { PeriodsTaken: Object.keys(PeriodsTakenSchema.shape), StepChoice: Object.keys(StepChoiceSchema.shape) },
   },
 })}\n`);

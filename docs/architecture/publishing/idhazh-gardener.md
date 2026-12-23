@@ -703,7 +703,9 @@ run or after, a download over the budget, which names the three heaviest
 folders, a listing that could not be read, `run-task`'s closing line, and a job
 summary that could not be written are command output on stdout, not events.
 None of them prints an exception's text: the listing's line names the
-exception's type and place, as an event does.
+exception's type and place, as an event does. The TypeScript shard says a
+download over the budget as an event instead,
+`gardener_shard_over_download_budget`.
 
 **On GitHub, each task's lines fold into one group.** `gardener_publish.py`
 reads whether it runs as a step on GitHub (`GITHUB_ACTIONS`) and tells the

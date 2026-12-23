@@ -716,18 +716,21 @@ def test_each_python_event_has_one_gardener_type_and_the_fields_its_model_declar
 ) -> None:
     """The log level moves to `severity`; `PeriodsTaken` and `StepChoice` ride inside other events.
 
-    A TypeScript event may carry a field its Python line never had, but only one the binding script names,
-    and never one the Python model declares.
+    A TypeScript event may carry a field its Python line never had, and may say what Python printed as
+    plain text, but only one the binding script names; an added field is never one the Python model declares.
     """
     carried_inside_another_event = {"StepChoice", "PeriodsTaken"}
     dropped_with_the_text_logger = {"LoggedText"}
     models = _event_models()
     events = set(models) - carried_inside_another_event - dropped_with_the_text_logger
     typescript_only = typescript["events"]["typescriptOnly"]
-    assert set(typescript["events"]["types"]) == events
+    typescript_only_events = set(typescript["events"]["typescriptOnlyEvents"])
+    assert not typescript_only_events & set(models)
+    assert set(typescript["events"]["types"]) == events | typescript_only_events
     assert set(typescript_only) <= events
-    for name in events:
+    for name in typescript["events"]["types"]:
         assert typescript["events"]["types"][name] == f"gardener_{_snake(name)}", name
+    for name in events:
         extra = typescript_only.get(name, [])
         declared = typescript["events"]["fields"][name]
         assert not set(extra) & set(models[name].model_fields), name
