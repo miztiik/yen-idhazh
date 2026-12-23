@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Amount (trillion yen) unless noted"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xty5yz42y4sr2947",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Record budget for next year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Expenditure this fiscal year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "New borrowing next year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Tax revenue expected","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Recovery from unused funds","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Domestic investment spending","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-80-94","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "yen","value": "151700000000000"},
+    {"derived": null,"element_id": "quantity-804-818","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "yen","value": "122300000000000"},
+    {"derived": null,"element_id": "quantity-244-257","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "yen","value": "39500000000000"},
+    {"derived": null,"element_id": "quantity-290-302","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "yen","value": "100000000000000"},
+    {"derived": null,"element_id": "quantity-389-401","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "yen","value": "3500000000000"},
+    {"derived": null,"element_id": "quantity-2885-2896","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "yen","value": "13000000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Japan's fiscal figures for next year",
+  "type": "dot",
+  "version": "2026-11-25"
+}
