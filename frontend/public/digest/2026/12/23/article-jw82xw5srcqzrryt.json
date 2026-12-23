@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "MP or role",
+    "y": "Annual outside income (\u00a3)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jw82xw5srcqzrryt",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Tugendhat (shadow foreign secretary) - at least \u00a3170,000 a year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rayner - \u00a389,000 from speeches","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Sunak (former PM) - about \u00a32.9m","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Fuller - \u00a335,000 a year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Cleverly - \u00a352,000 a year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Carden (Green Rock Robotics) - about \u00a31,400 a month in share options","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Garnier (space company) - about \u00a314,000 this year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-915-923","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "170000"},
+    {"derived": null,"element_id": "quantity-6202-6209","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "89000"},
+    {"derived": null,"element_id": "quantity-4320-4330","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "2900000"},
+    {"derived": null,"element_id": "quantity-2053-2060","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "35000"},
+    {"derived": null,"element_id": "quantity-4967-4974","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "52000"},
+    {"derived": null,"element_id": "quantity-5913-5919","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "1400"},
+    {"derived": null,"element_id": "quantity-2222-2229","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "14000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Outside earnings of senior MPs",
+  "type": "bar",
+  "version": "2026-11-25"
+}
