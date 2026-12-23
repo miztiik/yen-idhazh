@@ -47,14 +47,18 @@ export async function packPeriod<Row extends object>(input: PackPeriodInput<Row>
     // Raw files are named, so a day is only ever written, empty or refused.
     if (result.status !== "refused") throw new Error(`${covers} of ${declaration.ledger} was answered ${result.status} though raw files were named`);
     const { reason, path } = result;
-    const refused = (kept: KeptUnreadable | null): PeriodPack => (
-      { status: "refused", fault: faultOfRefusal(reason, kept), reason, read: [...rowRefused, ...candidates.slice(0, places)] }
+    const refused = (kept: KeptUnreadable | null, read = [...rowRefused, ...candidates.slice(0, places)]): PeriodPack => (
+      { status: "refused", fault: faultOfRefusal(reason, kept), reason, read }
     );
     if (path === null || (path !== existing && !candidates.includes(path))) return refused(null);
     const { unreadable: isUnreadable, footer } = await judgeRefusedMember({ repoRoot, door, declaration, path, reason });
     if (!isUnreadable) return refused(null);
     if (path === existing) return refused("own-file");
-    if (declaration.unreadable === "refuse") return refused("kept-raw-file");
+    if (declaration.unreadable === "refuse") {
+      // Python refuses a bad footer before it loads any file, and bad rows at the first such file, oldest first. A
+      // file name begins with its write instant, so the candidates are already oldest first.
+      return refused("kept-raw-file", footer === null ? candidates.slice(0, candidates.indexOf(path) + 1) : []);
+    }
     // A file whose rows were refused held one of the day's places; a file refused on its footer never held one.
     if (footer === null) {
       places -= 1;

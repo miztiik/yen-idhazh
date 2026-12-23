@@ -12,8 +12,10 @@ Python still reads settings and saved replies for reporting and analysis.
 The separate `llama-bench` tool measures the executable without serving
 requests; none of those paths starts or calls a live llama server.
 
-The Python Pages, trial, Live telemetry and Gardener producers still validate
-their own completed work. [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
+The [Pages publication](../reference/github-actions.md#pages-publication) run
+starts no Python: a TypeScript API decides it and records how it ended. Trial,
+Live telemetry and Gardener producers still validate their own completed work.
+[Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
 owns the ordinary Git transaction, so those jobs need both runtimes. The
 Live telemetry orphan-branch writer and Gardener's scheduled history rewrite
 remain separate Python operations.

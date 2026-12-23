@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-23` adds job-local llama serving. The Gardener map from `2026-12-21` and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
+| A1 | `version` | `2026-12-23T13:00` adds the pages publication listener. The `2026-12-23` llama serving map, the `2026-12-21` Gardener map and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -40,6 +40,7 @@ Table A - Listener settings
 | A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
 | A18 | `listeners.gardener.port` | `8800`; the Gardener's own job-local listener. It has no supervision override, so the shared waits apply. |
 | A19 | `listeners.llama-serving` | Port `8801`, separate from the native model socket. Retains the shared model startup probe's ten-minute allowance and Summary Eval's fifteen-second graceful stop before forced exit. |
+| A20 | `listeners.pages-publication.port` | `8802`; the Pages publication API's own job-local listener, with the shared waits. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -68,7 +69,8 @@ package's `src/serve-top-stories-api.ts` receives Top stories startup;
 selects the routes it mounts;
 `services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
 startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
-startup. Each native entry validates its complete private packet and builds
+startup; `services/pages-publication/src/serve-pages-publication.ts` receives Pages
+publication startup. Each native entry validates its complete private packet and builds
 the application under the shared child lifetime. The caller selects the
 trusted entry and fixed group before startup, not through an API request.
 There is no shared native entry or request-selected import.
@@ -102,6 +104,7 @@ Table B - Route groups
 | B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
 | B12 | `gardener` | The job-local [Gardener](gardener-api.md): its owner starts one child per workflow job, and the role it starts with decides which routes that child serves ([routing reference](api-routing.md#current-gardener-family)). All five roles are served: plan, run-tasks, publish-fingerprints, history-check and history-rewrite. When a role is asked to measure its work ([plan](gardener-api.md#measure-the-plan), [shard](gardener-api.md#measure-a-shard), [append](gardener-api.md#publish-the-control-evidence), [check](gardener-api.md#check-whether-the-squash-is-due), [rewrite](gardener-api.md#rewrite-the-history)) its child also starts the `machine` listener as a child of its own. A route that can outlast the idle timeout opts out of it request by request, as B11's does, and the shard owner asks the writer for the workflow commands a runner reads beside each relayed task event ([the seam](#diagnostics-and-current-task-evidence)). |
 | B13 | `llama-serving` | One leased [model inference API](api-routing.md#current-llama-serving-family) around one verified native child. The task owns both lifetimes; a trusted command receives the lease and admitted identity but no address. |
+| B14 | `pages-publication` | The [Pages publication family](api-routing.md#current-pages-publication-family): decides from CI and deployment evidence read through `gh` and Git trees, and records each finished run; its workflow entry starts one child per job. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

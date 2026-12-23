@@ -26,6 +26,8 @@ export const HAND_WRITTEN_RULES = [
   "ledger-registry-breaks-contract",
   // The ledger registry does not hold the ledger a report is filed into as raw-and-compact: it names no such ledger, or gives it another grain.
   "ledger-not-raw-and-compact",
+  // The ledger registry names no ledger a declaration has to be checked against.
+  "ledger-not-registered",
   // The Gardener config's `max_shard_minutes` is not below `shard_timeout_ms`, the wait of the shard owner in
   // `config/gardener-service.json`, so the owner would stop a shard that still has time left. The one rule of the
   // config that reads another file, and the file it names is the config.
@@ -38,6 +40,45 @@ export const HAND_WRITTEN_RULES = [
   "last-run-missing",
   // The corpus checkpoint's `last_run` is neither a calendar day spelt YYYY-MM-DD nor null.
   "last-run-not-a-day",
+  // The rules below are about a declaration set as a whole, and name the declaration that breaks one.
+  // Two declarations own one folder, or one owns a folder inside the other's.
+  "folder-owned-twice",
+  // A declaration owns a file; a task owns folders.
+  "owns-a-file",
+  // The declaration that governs a ledger keeps fewer days than the knob that says how far back a reader opens it.
+  "window-under-reader-days",
+  // The declaration that governs a ledger, or a series, keeps fewer months than the widest console read selects.
+  "window-under-console-read",
+  // A task that keeps several series does not name exactly its own trees.
+  "series-not-the-tasks-trees",
+  // A task that does not keep several series declares one.
+  "series-on-another-task",
+  // A series keeper's `window` is not its full-grain series.
+  "window-not-full-grain",
+  // A series keeper names a deletion ceiling.
+  "ceiling-with-series",
+  // A summary series does not keep strictly longer than the rows it summarises.
+  "summary-not-longer",
+  // A picture cleanup keeps another window than `retention.image_months` states to a reader.
+  "picture-window-not-stated",
+  // A compaction is not named `compact-<ledger folder>` or `compact-trial-<ledger folder>`.
+  "compaction-misnamed",
+  // A production compaction's `state_roots` is not `["state"]`.
+  "state-roots-not-state",
+  // A trial compaction's `state_roots` names something other than a trial root.
+  "trial-roots-not-trial",
+  // A trial compaction does not own exactly the raw and compact folders of its roots.
+  "trial-owns-not-its-folders",
+  // A trial compaction keeps fewer days than the trials task's window.
+  "trial-reach-under-trials-window",
+  // A ledger published to the explorer keeps month files for ever without packing years.
+  "explorer-months-unbounded",
+  // A ledger published to the explorer reaches back fewer days than the widest console preset.
+  "explorer-reach-under-widest-preset",
+  // A compaction keeps less than a series that still summarises its ledger's months.
+  "reach-under-a-series",
+  // A collection task is not named for the collection it prunes.
+  "collection-misnamed",
 ] as const;
 const ISSUE_CODE = "[a-z]+(?:_[a-z]+)*";
 // A key a contract declares, spelt as an identifier, or `*` for a key of the file's own.

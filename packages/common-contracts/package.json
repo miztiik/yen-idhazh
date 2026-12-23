@@ -38,6 +38,7 @@
     "./schemas/similarity-judge-evaluation": "./src/schemas/similarity-judge-evaluation.schema.ts",
     "./schemas/task-sample-phase": "./src/schemas/task-sample-phase.schema.ts",
     "./ledger-catalog": "./src/ledger-catalog.ts",
+    "./corpus-layout": "./src/corpus-layout.ts",
     "./utc-publication-window": "./src/utc-publication-window.ts",
     "./create-cloud-event": "./src/create-cloud-event.ts",
     "./read-cloud-event": "./src/read-cloud-event.ts",

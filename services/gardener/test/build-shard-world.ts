@@ -52,6 +52,7 @@ export function buildGardenFiles(garden: Garden): Record<string, string | Uint8A
     ...Object.fromEntries(Object.entries(garden.tasks).map(([name, declaration]) => [`config/gardener/${name}.json`, JSON.stringify(declaration)])),
     "config/ledgers.json": committed("ledgers.json"),
     "config/idhazh.json": committed("idhazh.json"),
+    "config/appearance.json": committed("appearance.json"),
     "config/gardener-service.json": committed("gardener-service.json"),
     "config/data-delivery.json": SEEDED["config/data-delivery.json"],
     "config/push-retry.json": SEEDED["config/push-retry.json"],

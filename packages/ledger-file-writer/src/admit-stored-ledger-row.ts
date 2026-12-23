@@ -57,16 +57,23 @@ export function admitStoredLedgerRow<Row extends object>(
   if (!admission.keepRecordedVersion && Object.hasOwn(migrated, "version")) {
     migrated = { ...migrated, version: envelope.row_schema_version };
   }
+  if (admission.cellsComplete?.(migrated) === false) return refused("row-refused", "cells: incomplete");
+  const admitted = (row: Row, contractIndex: number): StoredRowAdmission<Row> =>
+    admission.rowBelongs?.(row, identity, envelope) === false
+      ? refused("identity-mismatch", "belongs")
+      : { ok: true, identity, row, contractIndex };
   if (admission.admitRow !== undefined) {
     const declared = listDeclaredColumns(admission.contracts[0].schema);
     const input = Object.fromEntries(
       Object.entries(migrated).filter(([name]) => !IDENTITY_SET.has(name) || declared.has(name)),
     );
+    let row: Row;
     try {
-      return { ok: true, identity, row: admission.admitRow(input, identity), contractIndex: 0 };
+      row = admission.admitRow(input, identity);
     } catch {
       return refused("row-refused", "admission: refused");
     }
+    return admitted(row, 0);
   }
   let firstFacts: string[] = [];
   for (const [index, contract] of admission.contracts.entries()) {
@@ -76,7 +83,7 @@ export function admitStoredLedgerRow<Row extends object>(
     );
     try {
       const parsed = contract.schema.safeParse(input);
-      if (parsed.success) return { ok: true, identity, row: parsed.data, contractIndex: index };
+      if (parsed.success) return admitted(parsed.data, index);
       if (index === 0) firstFacts = factsOf(parsed.error, declared);
     } catch {
       if (index === 0) firstFacts = ["contract: threw"];

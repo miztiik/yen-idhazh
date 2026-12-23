@@ -212,6 +212,7 @@ jobs:
             services/digest-publisher
             services/llama-serving
             services/model-guardrails
+            services/pages-publication
             services/summary-generator
             services/top-stories
             services/harvest-corpus

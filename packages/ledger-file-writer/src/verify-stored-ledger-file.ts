@@ -64,8 +64,8 @@ export const batchesOf = (table: Table): Table[] => table.batches.map(batch => n
 
 /**
  * Hands every admitted row to `onRow` with its row group, and refuses a file in the order a file decoded whole would be
- * refused: its container, an unknown column, its cells, its footer digest, then its first refused row. So a later check
- * waits until every row group is decoded, and no row handed over is good until this returns.
+ * refused: its container, an unknown column, its cells, its footer digest, its ledger's own file rule, then its first
+ * refused row. So a later check waits until every row group is decoded, and no row handed over is good until this returns.
  */
 export async function verifyStoredLedgerFile<Row extends object>(
   input: ReadStoredLedgerFileInput<Row>,
@@ -148,6 +148,7 @@ export async function verifyStoredLedgerFile<Row extends object>(
   if (columnRefusal !== undefined) throw refuse(columnRefusal);
   if (undigestable) throw refuse("container-malformed");
   if (digest?.digest() !== envelope.content_sha256) throw refuse("digest-mismatch");
+  if (admission.fileBelongs?.(envelope, rowCount) === false) throw refuse("envelope-mismatch");
   if (rowRefusal !== undefined) throw rowRefusal;
 
   const current = new Set([

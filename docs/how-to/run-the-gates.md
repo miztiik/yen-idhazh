@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -810,6 +810,16 @@ Ordinary CI runs both complete native suites; `Saved workflow handoff` remains
 in its existing workflow. Evaluator/workflow verification is explicit, as
 described above. These checks do not dispatch either live
 content workflow or prove new summary quality.
+
+The pages publication API decides and records runs against real Git
+repositories and recorded `gh` replies, so it needs no network. CI runs its
+check and test with the other packages:
+
+```bash
+bun install --frozen-lockfile --cwd services/pages-publication
+bun run --cwd services/pages-publication check
+bun run --cwd services/pages-publication test
+```
 
 ### Native text encoder
 
