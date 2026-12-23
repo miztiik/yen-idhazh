@@ -5,16 +5,15 @@
   "type": "module",
   "description": "Prepare and own the native llama.cpp model for a pipeline task.",
   "exports": {
+    "./binding": "./src/bind-serving-client.ts",
     "./build-native-model-command": "./src/build-native-model-command.ts",
     "./contracts": "./src/declare-serving-api.ts",
     "./client": "./src/create-serving-client.ts",
     "./model-observation": "./src/resolve-model-observation.ts",
-    "./own-native-model": "./src/own-native-model.ts",
     "./prepare-native-assets": "./src/prepare-native-assets.ts",
     "./prove-model-entry": "./src/prove-model-entry.ts",
-    "./read-native-model": "./src/read-native-model.ts",
-    "./settings": "./src/load-serving-settings.ts",
-    "./serving-task": "./src/run-serving-task.ts"
+    "./admitted-task": "./src/run-admitted-serving.ts",
+    "./settings": "./src/load-serving-settings.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

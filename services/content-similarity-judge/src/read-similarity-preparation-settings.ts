@@ -1,6 +1,6 @@
 /** Read the named settings that control the similarity draw and its nightly review. */
 import { DrawKnobs as StoryDrawKnobs, GRID_NOISE } from "@idhazh/common-contracts/story-draw/contract";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { z } from "zod";
 import { decodeUtf8, readSimilaritySystemPrompt, SimilarityAppSchema } from "./read-similarity-config";
@@ -62,10 +62,10 @@ export async function readSimilarityPreparationSettings(configRoot: string) {
     judge, canaries,
     async readJudgeStamp() {
       const { compare_articles } = z.object({ prompt_files: SimilarityAppSchema.shape.prompt_files }).parse(appRaw).prompt_files;
-      const [system, preset] = await Promise.all([
-        readSimilaritySystemPrompt(configRoot, compare_articles, judge.explanation), namedConfig(configRoot, judge.models_file),
+      const [system, { entry: model }] = await Promise.all([
+        readSimilaritySystemPrompt(configRoot, compare_articles, judge.explanation),
+        readServingPreset({ configRoot, modelsFile: judge.models_file }),
       ]);
-      const model = GuardrailsModelFileSchema.parse(preset).summarizer;
       const budget = boundedReasoningBudget(judge.reasoning);
       const grammar = budget === null ? undefined
         : similarityBoundedReading(model, budget, judge.explanation).grammar;

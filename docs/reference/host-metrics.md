@@ -99,8 +99,9 @@ inputs stay null. A missing frequency entry does not reduce the CPU count.
 Item CPU shares are unknown when the aggregate line lacks its four required
 counters, any counter resets, or the resulting shares are impossible.
 
-The work stage receives the server PID from the model-server maintainer and
-does not search for a model process. See
+The work stage receives the owned server's PID and kernel start ticks from
+the serving task, without looking up a process by name or reading a PID
+file. See
 [Digest item windows](#digest-item-windows-and-shard-memory) for the item and
 shard readings and how the collector handles an exited or reused PID.
 
@@ -516,8 +517,9 @@ now from the native Work process. CPU and load remain active when memory
 profiling is off.
 
 The private shard sampler starts after model readiness and runs independently
-of individual items, until the pinned server is gone or the workflow closes
-it. The sampler reads available, total and committed machine RAM and records
+of individual items. Work passes the model's verified process identity and
+stops its sampler in process before closing the serving task. An early model
+exit also closes the sampler. It reads available, total and committed RAM and records
 the visible Python process count and resident memory from the same census.
 `rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
 per-process census without executable paths or arguments. Job logs report
@@ -530,7 +532,7 @@ not read runner-group charge or its lifetime peak.
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
 census unknown rather than partial; the 16 MiB combined JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
-byte bound, safety expiry and shutdown deadline also apply. Missing inputs
+byte bound and safety expiry also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without
 rereading or scanning the artifact files. Memory off starts no shard sampler
 and writes no memory artifacts.

@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -271,7 +271,7 @@ time budget and a size budget beside the bytes, which this pass has no twin of;
 the per-cell and per-pack figures that turn a period into a time are estimates,
 named as such in `estimate-pack-cost.ts`.
 
-**The day step also exists in TypeScript, and nothing serves it yet.**
+**The day step also exists in TypeScript, and no job runs it yet.**
 `runCompaction` in `services/gardener/src/run-compaction.ts` runs this pass's day
 step for one door ledger. It reads the indexes and marks, takes again each day at
 or below the daily mark that holds raw files and whose month is not closed, then
@@ -279,18 +279,21 @@ the due days, and packs each through `maintainLedgerPeriod`, setting aside a raw
 file it cannot read where the ledger's declaration allows it. Nothing under
 `state/` changes until every step is done. Then it writes its files, the indexes
 last, and only after that deletes what it packed and set aside; a dry run does
-neither. It is not in the task table, so no declaration reaches it, and the
+neither. The task table (`declare-gardener-tasks.ts`) serves it for each
+compaction it names, but no job calls the TypeScript shard route yet, so the
 `run-tasks` job still runs `compaction.py`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
-equal. Where the two differ: a door entry also records its file's
-`file_sha256`;
-the run-shards day file puts its two settlement columns before the identity
-columns, and every reader matches columns by name; a raw file with a row that
-contradicts its own envelope counts as unreadable, where this pass packs it (no
-committed file has one); and a JSON ledger file, or a raw file written under a
-newer schema than the build reads, stops its day as a defect, where this pass
-reads the first and sets the second aside.
+equal. Where the two differ: a door entry also records its file's `file_sha256`,
+so a day rewritten to the same rows and size is still listed as taken again, where
+this pass does not list it; the run-shards day file puts its two settlement
+columns before the identity columns, and the harvest-corpus-runs files keep the
+column order their TypeScript producer writes raw files in (every reader matches
+columns by name); a raw file with a row that contradicts its own envelope, such
+as one naming another run than the file's writer, counts as unreadable, where
+this pass packs it (no committed file has one); and a JSON ledger file, or a raw
+file written under a newer schema than the build reads, stops its day as a
+defect, where this pass reads the first and sets the second aside.
 
 **Yearly expiry and the index rebuild also exist in TypeScript.** Before its day
 step, `runCompaction` rebuilds each absent index from the files of its periods,
@@ -315,6 +318,10 @@ entry names refused as `manual-action` rather than compared and kept; a month or
 year past the writer's cell cap is refused as `manual-action`; and a packed file
 written under a newer schema than the build reads stops its period as a defect,
 where this pass sets it aside.
+
+**A ledger is served by name only after both passes agree over private copies of
+its committed files**, dry and live, apart from the differences above, because no
+test reads `state/`.
 
 ### Host fingerprint packing
 

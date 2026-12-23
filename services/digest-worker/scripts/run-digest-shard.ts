@@ -3,9 +3,12 @@ import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
+import { createBoundServingClient, type ServingBinding } from "@idhazh/llama-serving/binding";
 import { z } from "zod";
 import { openDigestMachine } from "../src/open-digest-machine";
-import { readDigestWorkSelection } from "../src/read-digest-work-selection";
+import { digestWorkTraceContext, readDigestWorkSelection } from "../src/read-digest-work-selection";
+import { requireObservedDigestPlan, verifyDigestServingPlan } from "../src/admit-digest-serving";
+import type { DigestServing } from "../src/read-digest-serving-model";
 import { retainDigestPerformanceFile } from "../src/retain-digest-performance";
 import { runDigestShard } from "../src/run-digest-shard";
 import { resolveDigestPerformanceDirectory } from "../src/resolve-digest-performance-directory";
@@ -17,7 +20,9 @@ export async function runDigestShardCommand(path: string, signal: AbortSignal) {
   return runDigestShardLaunch(JSON.parse(await readFile(path, "utf8")) as unknown, signal);
 }
 
-export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) {
+export async function runDigestShardLaunch(value: unknown, signal: AbortSignal, admitted?: {
+  client: DigestServing["client"]; binding: ServingBinding;
+}) {
   const parsed = DigestShardLaunchSchema.parse(value);
   const performanceDirectory = await resolveDigestPerformanceDirectory(parsed.itemsDirectory, parsed.performanceDirectory);
   const warn = (stage: string) => console.error(JSON.stringify({ event: "digest_performance_unavailable", stage }));
@@ -32,19 +37,26 @@ export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) 
     }),
   };
   const selection = await readDigestWorkSelection({ ...launch, signal });
+  if (launch.plan !== undefined) requireObservedDigestPlan(launch.plan);
   if (!selection.articles.some(article => article.worker_assignment === launch.shard)) {
     return runDigestShard({ ...launch, signal });
   }
+  const serving = admitted ?? createBoundServingClient({
+    root: launch.root, signal, context: digestWorkTraceContext(launch.plan),
+  });
+  if (launch.plan !== undefined) verifyDigestServingPlan(launch.plan, serving.binding);
   if (process.env.IDHAZH_MACHINE_API_ORIGIN === undefined) {
     warn("machine_listener_not_supplied");
-    return runDigestShard({ ...launch, signal });
+    return runDigestShard({ ...launch, signal, serving });
   }
   let owned: Awaited<ReturnType<typeof openDigestMachine>>;
   try {
-    owned = await openDigestMachine({ ...launch, selection, env: process.env, signal, warn });
+    owned = await openDigestMachine({
+      ...launch, selection, env: process.env, signal, warn, modelPin: serving.binding.model_process,
+    });
   } catch {
     warn("machine_listener_binding_failed");
-    return runDigestShard({ ...launch, signal });
+    return runDigestShard({ ...launch, signal, serving });
   }
   const { machine, target, inventory, watch, stateRoot, outputRoot, completedFiles } = owned;
   let workObservation: z.infer<typeof DigestWorkObservationSchema> | undefined;
@@ -121,7 +133,7 @@ export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) 
     reportCompleted();
   };
   try {
-    const result = await runDigestShard({ ...launch, signal, recording: { machine, target, inventory, watch, report } });
+    const result = await runDigestShard({ ...launch, signal, serving, recording: { machine, target, inventory, watch, report } });
     return { ...result, performance_source_root: "performance", performance_completed_files: completedFiles,
       work_observation: workObservation ?? null };
   } catch (error) {

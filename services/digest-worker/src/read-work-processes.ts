@@ -6,7 +6,6 @@ import { verifyProcessPin } from "@idhazh/host-probes/process-identity";
 import { OwnedProcessInventorySchema } from "@idhazh/host-probes/profile-commands";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
-import { readModelServerPin } from "../../host-probes/src/diagnostics/shard-memory-cli";
 
 type Inventory = z.infer<typeof OwnedProcessInventorySchema>;
 const TextProcessSchema = TaskProcessSlotSchema.extend({
@@ -39,7 +38,8 @@ export type ObserveWorkTextProcesses = {
 };
 
 export async function readWorkProcesses(input: {
-  root: string; origin: string; env: NodeJS.ProcessEnv; maxProcBytes: number;
+  origin: string; env: NodeJS.ProcessEnv; maxProcBytes: number;
+  modelPin: Inventory["processes"][number]["pin"];
   required: Inventory["processes"]; warn: (stage: string) => void;
 }) {
   let incomplete = input.required.some(row => row.pin === null);
@@ -61,10 +61,7 @@ export async function readWorkProcesses(input: {
     if (pin === null) incomplete = true;
     entries.push({ ...entry, pin });
   }
-  try {
-    const { pid, start_ticks } = readModelServerPin(input.root, input.maxProcBytes);
-    include({ role: "model-server", slot: 0, pin: { pid, start_ticks } });
-  } catch { include({ role: "model-server", slot: 0, pin: null }); }
+  include({ role: "model-server", slot: 0, pin: input.modelPin });
 
   const dir = input.env.IDHAZH_TEXT_ANALYSIS_PROCESS_DIR;
   const temp = input.env.RUNNER_TEMP;

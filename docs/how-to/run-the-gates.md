@@ -444,20 +444,19 @@ handoffs and the offline report without downloading model assets. The
 [manually dispatched workflow](compare-digest-illustrations.md#run-on-hosted-workers)
 measures both pinned models on separate workers.
 
-For the runtime selection every model workflow runs, check its package and hold
-its output against the installer's Python reader. The package declares no
-runtime dependency; the install fetches only the compiler and Bun's types:
+Check the CPU archive selector and the TypeScript serving task that uses its
+release evidence. These tests use recorded metadata and local byte fixtures;
+they do not start a model:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\tools\select-runtime-release
 bun run --cwd .\tools\select-runtime-release check
 bun run --cwd .\tools\select-runtime-release test
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_runtime_release_binding.py
+bun test --cwd .\services\llama-serving .\test\prepare-native-assets.test.ts
 ```
 
-No check reaches the network: the lookup takes an injected transport, and the
-program's failure case stops at the missing token before any request. The
-[runner runtime](../reference/ci-model-runtime.md) owns the selection rules.
+The [runner runtime](../reference/ci-model-runtime.md) owns the selection
+and verification rules.
 
 For the scratch-only corpus harvester, inspect the shared changed-test
 selection from `frontend/`, then run its native intake, rolling-window and
@@ -772,15 +771,17 @@ Set `IDHAZH_PYTHON` to this checkout's installed Python environment.
 This subsection stays here because it selects the local commands; format and
 compatibility rules remain in the persistence contract.
 
-The independent summary generator still reads its selected model through the
-existing Python request-declaration exporter, unlike the feed planner above.
-Use the existing backend development environment; no model asset or evaluator
-environment is required. From the repository root, prepare only the changed
-manifests, then check the native API and both caller products:
+The independent summary generator and full-analysis caller consume the
+leased TypeScript serving API. Their local checks use recorded inputs, so no
+live model asset, Python launcher or evaluator environment is required.
+From the repository root, check the serving package, native API and callers:
 
 ```powershell
+bun install --frozen-lockfile --cwd services/llama-serving
 bun install --frozen-lockfile --cwd services/summary-generator
 bun install --frozen-lockfile --cwd tools/summary-generator-caller
+bun run --cwd services/llama-serving check
+bun run --cwd services/llama-serving test
 bun run --cwd services/summary-generator check
 bun run --cwd services/summary-generator test
 bun run --cwd tools/summary-generator-caller check

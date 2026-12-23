@@ -1,29 +1,8 @@
 import fs from "node:fs";
 import { execSync } from "node:child_process";
+import { readOwnedModelMemory } from "./read-owned-model-memory.js";
 import type { SwapActivityMetrics } from "./contracts/system-telemetry.schema.js";
-
-export function readServerPid(): number | null {
-  try {
-    const candidatePaths = [
-      process.env.LLAMA_PID_FILE,
-      ".llama_server.pid",
-      "../../.llama_server.pid",
-      "../.llama_server.pid",
-      "/tmp/.llama_server.pid",
-    ].filter(Boolean) as string[];
-
-    for (const filePath of candidatePaths) {
-      if (fs.existsSync(filePath)) {
-        const pidStr = fs.readFileSync(filePath, "utf8").trim();
-        if (pidStr) {
-          const parsed = parseInt(pidStr, 10);
-          if (!isNaN(parsed)) return parsed;
-        }
-      }
-    }
-  } catch {}
-  return null;
-}
+import type { ModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
 
 export function getVmstatSwap(): { pswpin: number; pswpout: number } {
   try {
@@ -40,7 +19,7 @@ export function getVmstatSwap(): { pswpin: number; pswpout: number } {
   }
 }
 
-export function getMemorySnapshot() {
+export function getMemorySnapshot(pin: ModelRuntime["model_process"]) {
   let swappiness = -1;
   try {
     swappiness = parseInt(fs.readFileSync("/proc/sys/vm/swappiness", "utf8").trim(), 10);
@@ -56,24 +35,9 @@ export function getMemorySnapshot() {
     }
   } catch {}
 
-  const pid = readServerPid();
-  let vmRss = 0;
-  let vmSwap = 0;
-  if (pid) {
-    try {
-      const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
-      for (const line of status.split("\n")) {
-        if (line.startsWith("VmRSS:")) vmRss = parseInt(line.split(/\s+/)[1], 10) / 1024;
-        if (line.startsWith("VmSwap:")) vmSwap = parseInt(line.split(/\s+/)[1], 10) / 1024;
-      }
-    } catch {}
-  }
-
   return {
     swappiness,
-    pid,
-    vmRssMb: Math.round(vmRss),
-    vmSwapMb: Math.round(vmSwap),
+    process: readOwnedModelMemory(pin),
     systemSwapUsedMb: Math.round(swapTotal - swapFree),
     systemSwapTotalMb: Math.round(swapTotal),
   };
@@ -107,11 +71,13 @@ export function detectL3Cache(): string {
 }
 
 export function finalizeSwapMetrics(
-  initialPeakSwap: number,
-  vmstatStart: { pswpin: number; pswpout: number }
+  pin: ModelRuntime["model_process"],
+  initialPeakSwap: number | null,
+  vmstatStart: { pswpin: number; pswpout: number },
 ): SwapActivityMetrics {
-  const finalSnap = getMemorySnapshot();
-  const peakServerSwap = Math.max(initialPeakSwap, finalSnap.vmSwapMb);
+  const finalSnap = getMemorySnapshot(pin);
+  const memory = finalSnap.process;
+  const peakServerSwap = memory === null ? 0 : Math.max(initialPeakSwap ?? memory.vmSwapMb, memory.vmSwapMb);
   const vmstatEnd = getVmstatSwap();
 
   const swapOutPages = Math.max(0, vmstatEnd.pswpout - vmstatStart.pswpout);
@@ -119,10 +85,10 @@ export function finalizeSwapMetrics(
 
   return {
     swappiness: finalSnap.swappiness,
-    server_pid: finalSnap.pid,
-    server_vm_rss_mb: finalSnap.vmRssMb,
+    server_pid: memory?.pid ?? null,
+    server_vm_rss_mb: memory?.vmRssMb ?? 0,
     peak_server_swap_mb: peakServerSwap,
-    final_server_swap_mb: finalSnap.vmSwapMb,
+    final_server_swap_mb: memory?.vmSwapMb ?? 0,
     system_swap_used_mb: finalSnap.systemSwapUsedMb,
     system_swap_total_mb: finalSnap.systemSwapTotalMb,
     swap_bytes_written_mb: Number(((swapOutPages * 4) / 1024).toFixed(2)),

@@ -67,11 +67,11 @@ The workflow never changes the committed explanation flag.
 The source identity, drawn-pair limit and measurement budget live in the
 schema-validated `config/judges/content-similarity-reason-measurement.json`.
 
-The scratch config selects the judge's own preset and overlays its server
-overrides before calling the shared model-server action. A Digest pointer alone
-would load the wrong model or server settings. The runtime release is selected
-once per experiment and recorded alongside weight, prompt, schema, policy,
-config and host identities. Article text goes only to the committed loopback
+The scratch config selects the judge's own preset and admitted server
+overrides. Both comparison conditions use the same owned serving task when
+their effective flags and observed files agree. The runtime release is
+selected once and recorded alongside weight, prompt, schema, policy, config
+and host identities. Article text goes only to the committed loopback
 destination.
 
 The runner captures old1, old2 and new consecutively for each order, alternating

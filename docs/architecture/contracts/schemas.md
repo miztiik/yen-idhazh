@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -537,9 +537,9 @@ The copies that already existed gained the same contract object beside their sch
 | `packages/common-contracts/test/ledger-row-fixtures.test.ts` | The named examples the Python tests record under `tests/fixtures/contracts/`, some under an older stamp, parse through the copies with every cell and their own stamp kept |
 | `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-written files list the same columns, in the same order, as the copies |
 
-Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written: the Python binding test compares it with `file_columns`, and deriving it from the copies would make that test fail on the difference below until the writer can spell it.
+Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written, and the Python binding test compares it with `file_columns`.
 
-**One column pair differs today.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists. Python's list is Arrow's default, whose items may be null; the list the writer derives from `z.array(z.string())` has non-null items. The writer would file a differently typed column than Python does, and its strict reader refuses Python's. The parity test and the projection pin both name this difference.
+**A flat string list keeps Python's nullable items.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists, which Python files with items that may be null. The copy marks both fields with `STORED_ITEMS_NULLABLE_KEY`, so the writer files the same column type as Python and its strict reader reads Python's files; the row itself still refuses a null item.
 
 **The copies are stricter than Pydantic's default mode, and the shared case table holds no case that depends on it.** Pydantic accepts `"5"` for an `int` and `1` for a `bool`; Zod refuses both. Pydantic accepts `NaN` and infinity in a `float` its bounds allow, as `counterfactual-scores` has; `z.number()` refuses them. A Pydantic pattern's `\d` matches any Unicode decimal digit; a copy's matches ASCII digits only. Python 3.14's `datetime.fromisoformat` accepts hour 24 in `recorded_at_utc`, which Python 3.12 and the copy refuse. Rows read back from typed Parquet that an ASCII-spelling producer wrote never reach any of these.
 
@@ -646,20 +646,19 @@ size, or `declared_for` value. One run records the upstream revision, content
 identity and byte count for each declared file in order. The observation
 binds the preset and alias but is not input to a later run's model selection.
 
-The Digest Plan seal, Council selection and standalone Summary Eval
-preparation accept their observed versions and still read verified records
-written by the original producers. The original producers still emit the
-previous versions. In particular, a Council model-free selection is different
-from a model selected but not observed, and neither implies an admitted task.
-The new contracts do not change Work receipts, published run manifests, item
-or performance rows, or the prepared-judge startup contract.
+Digest Plan, Council admission and standalone Summary Eval write their
+observed handoff versions. The readers still verify prior versions for
+completed work and recovery; a new model launch requires a current
+observation. A Council model-free selection remains different from a model
+selected but not observed. Neither admits a model launch. Existing Work
+receipts, run manifests, item and performance rows, and prepared-judge
+startup payloads retain their contracts.
 
-The remaining launcher reads `config/models/<name>.json` through `ModelsConfig`,
-which is deliberately absent from `contracts.CONTRACTS`.
-
-What the entry still declares is what this project's own code names: the weights, the architecture, the one turn-envelope string no template can answer, how long one request may wait, and the digest the settings were derived against. **What it does not declare is the settings themselves.** The `server` block is llama-server's own flags, spelled as the binary spells them and emitted verbatim, and the `sampling` block is every value that decides which token is drawn, spelled as the request body spells it. A typed field for a value this project hands straight to another program is a second spelling somebody has to keep in step - and llama-server refuses a flag it does not accept at every server start, which names it and does not start.
-
-Two values are required. `server["--ctx-size"]` is refused by name at configuration load, in `idhazh.config.refuse_a_model_nothing_could_run`, because this project does real arithmetic on the window and the published site reads it at build time. `request_timeout_minutes` is a typed field of the entry, so the contract refuses a missing or non-numeric one first and names the role doing it; it sits outside the sampling block because it is how long the client waits and never goes on the wire. Everything else is optional, and absent means the server's own default.
+The `server` block uses native flag spellings; launch controls belong to the
+serving owner, not to the preset. The `sampling` block uses request
+parameter names. `request_timeout_minutes` is the client's deadline and never
+goes on the inference wire. The live request, reply and refusal declarations
+are described in the [serving API](../../reference/api-routing.md#current-llama-serving-family).
 
 **The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 11).
 
@@ -943,7 +942,7 @@ The section above rules on *when* a name may move. This one rules on *which word
 
 Two more clauses, and each one has already cost a day:
 
-- **A model's size, vendor or revision never appears in an identifier.** `models.summarizer` names the role; which weights fill it is a value in `config/`, and a knob called `models.qwen9b` would have to be renamed the day the weights change. A **filename** under `config/models/` is not an identifier - it names one set of weights and is meant to, which is why `models_file` is the whole swap and no code may compare against what it says (`backend/tests/test_summarize.py::test_no_module_that_opens_a_model_branches_on_which_model_it_is`).
+- **A model's size, vendor or revision never appears in an identifier for a role or knob.** `summarizer` names the role. The `models_file` pointer chooses a [preset](../../concepts/config/model-file.md); serving code does not branch on its filename.
 - **A word that is wrong is renamed early, not when it is convenient.** `route` named a dispatch decision and the stage makes a planning decision. It reached a module, a contract, a schema stem, two config keys, a workflow job, an enum member, two TypeScript fields and about two hundred sentences before anybody paid it off. Every plan written against the wrong word writes more of it, so the bill grows with the calendar and never with the difficulty.
 
 Two names in this repository do not take the word a glossary would give them, recorded here so they are not argued twice. **`visual_planner.py`** is the module filename, decided ahead of any glossary because a glossary names steps and not files; the stage it was named for retired on 2026-09-13 and the file kept the name, because what it still holds is the gate and the ladder that decide a picture. **`density_floor`** was chosen over the more formal term outright, by the maintainer.
@@ -1027,7 +1026,7 @@ The shapes carry rules a JSON Schema cannot express, and each one is a defect cl
 
 - **Adding or removing a field - even an optional one with a default - breaks every fixture of that model.** The serializer emits exactly the model's keys, so the round-trip test fails on every committed fixture at once, and a removed field additionally fails validation because the models forbid unknown keys. Update them in the same commit, respecting sorted key order. A run of fixture failures right after a field change is the expected signal, not a regression to hunt.- **A same-day second revision stamps `version` to the minute**, `YYYY-MM-DDTHH:MM`. That string sorts *after* the bare `YYYY-MM-DD` of the same day, which is exactly what the newest-first `changelog` needs - the revision lands at the top rather than under the entry it supersedes. The base model enforces newest-first **and distinct** at class definition, so two branches that both stamp today's bare date on one contract produce a module that raises `TypeError` on import and takes the whole suite with it. When several branches will touch one contract, stamp to the minute from the first of them.
 - **pydantic-core's regex engine has no look-around.** It is the Rust engine, not Python's `re`. A `StringConstraints(pattern=...)` containing `(?!` or `(?<=` raises `SchemaError` when the class is built, so the failure arrives at import time rather than at validation. Spell an explicit segment grammar instead of a negative lookahead.
-- **A pattern on a shape the decoder sees must bound its own length.** `llama.cpp`'s schema-to-grammar converter honours a `pattern` **or** a length bound, never both, and the pattern wins. So `maxLength: 22` beside `^[a-z]+-...$` is dropped on the way to the grammar, and the decoder is handed a state with no exit it will ever choose - `[a-z]+` admits no space and no capital, so a model writing an English phrase cannot leave it. One reply on 2026-09-14 wrote 15,472 characters into that 22-character field and burned 15.8 minutes of a 4 vCPU runner, on an item that had already decided it wanted no picture. That makes a loose quantifier an availability surface reachable from any fetched page ([../sources/trust-boundary.md](../sources/trust-boundary.md)), so `backend/tests/contracts/test_decoder_grammar.py` builds every schema the pipeline sends a decoder, walks every string, and fails on any `pattern` holding `+`, `*` or `{n,}`. Write `{1,8}` rather than `+`, and derive the number from whatever really bounds it.
+- **A pattern on a shape the decoder sees must bound its own length.** The native schema-to-grammar converter can ignore `maxLength` when it uses a `pattern`. Put the limit in the pattern and check the emitted schema with the [native converter](../summarize/model-boundary.md#what-proves-the-two-sides-agree), not just the application validator. The decoder's startup proof checks a small constrained reply, not every field of the full schema.
 - **Generate the schema in validation mode, not serialization mode.** `model_json_schema(mode="serialization")` marks every field required, which would make "a config file may omit a knob" a lie in the published schema. The exporter uses validation mode and post-processes only `version`.
 - **`DateStamp` counts digits and nothing else.** `DATE_PATTERN` in `backend/idhazh/contracts/base.py` is `^\d{4}-\d{2}-\d{2}$`, so `2026-13-45` is a valid `DateStamp` everywhere in this repository, and the caller that reaches for `date.fromisoformat` is where it finally fails - with a bare `ValueError` naming neither the field nor the payload. The pattern cannot bound a month or a day without look-around, which pydantic-core's engine does not have, so the check belongs to whichever function turns the string into a date. **A field typed `DateStamp` is not a field that has been checked**; bound it where you use it, and say so on the line.
 

@@ -13,15 +13,16 @@ import { decideDigestThinking } from "../src/decide-digest-thinking";
 import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
-import { loadActiveModelRuntime, requestCanaryCompletion } from "../src/load-model-runtime";
 import type { ModelTransport } from "../src/load-model-runtime";
+import { recordedGuardrailsClient } from "./replay-canary-model";
+import { requestGuardrailsSummary } from "../src/request-guardrails-summary";
 import { executePersistCanaryResults } from "../src/persist-canary-results";
 import { executeModelCanaries } from "../src/run-canaries";
+import { readGuardrailsTestModel } from "./read-guardrails-test-model";
 
 const CONFIG = join(fileURLToPath(new URL("../../../", import.meta.url)), "config");
 const THINKING_PRESET = "models/qwen3.5-9b-q4km-thinking.json";
 const PLAIN_PRESET = "models/ornith-1.5-9b-q4km.json";
-const BASE_URL = "http://127.0.0.1:8080";
 // The Python copy runs this sentence under the same preset name in `backend/tests/contracts/test_summarizer_reasoning.py`.
 const refusal = (preset: string) => `The digest sets summarizer_reasoning.mode "on", but ${preset} declares no thinking_close, `
   + 'so its model cannot think. Remove summarizer_reasoning, set its mode "off", or name a preset that declares thinking_close.';
@@ -49,7 +50,7 @@ describe("the digest's thinking decision", () => {
 
 describe("the runtime the loader builds", () => {
   const load = (preset: string, setting?: SummarizerReasoning) =>
-    loadActiveModelRuntime(CONFIG, preset, BASE_URL, setting);
+    readGuardrailsTestModel(CONFIG, preset, setting);
 
   test("follows the preset when no setting is passed, as it did before the setting existed", async () => {
     expect(await load(THINKING_PRESET)).toMatchObject({ thinkingEnabled: true, chatTemplateKwargs: { enable_thinking: true } });
@@ -72,8 +73,9 @@ describe("the runtime the loader builds", () => {
         sent.push(body);
         return url.endsWith("/apply-template") ? { prompt: "rendered" } : reply({ content: '{"title":"t","summary":"s"}' });
       };
-      await requestCanaryCompletion({
-        runtime: await load(THINKING_PRESET, setting), systemPrompt: "system", userPrompt: "user", transport,
+      const runtime = await load(THINKING_PRESET, setting);
+      await requestGuardrailsSummary({
+        runtime, systemPrompt: "system", userPrompt: "user", client: recordedGuardrailsClient(runtime, transport),
       });
       expect(sent.map(body => body.chat_template_kwargs)).toEqual(Array(2).fill({ enable_thinking: setting === undefined }));
     }
@@ -127,16 +129,15 @@ describe("the planted-canary summarizer", () => {
         sent.push(body);
         return url.endsWith("/apply-template") ? { prompt: "rendered" } : reply({ content: '{"title":"Clean title","summary":"Clean summary of the news."}' });
       };
-      const result = await executeModelCanaries({ request, config, stateRoot: join(scratch, "state"), transport });
+      const runtime = await readGuardrailsTestModel(CONFIG, config.modelsFile, config.summarizerReasoning);
+      const result = await executeModelCanaries({
+        request, config, stateRoot: join(scratch, "state"), runtime, client: recordedGuardrailsClient(runtime, transport),
+      });
       expect(result).toMatchObject({ status: "written", failed_count: 0 });
       expect(sent.map(body => body.chat_template_kwargs)).toEqual(Array(2).fill({ enable_thinking: false }));
 
       sent.length = 0;
-      await expect(executeModelCanaries({
-        request: { ...request, run_id: `${DATE}-603` },
-        config: { ...config, modelsFile: PLAIN_PRESET, summarizerReasoning: { mode: "on" } },
-        stateRoot: join(scratch, "state"), transport,
-      })).rejects.toThrow(refusal(PLAIN_PRESET));
+      await expect(readGuardrailsTestModel(CONFIG, PLAIN_PRESET, { mode: "on" })).rejects.toThrow(refusal(PLAIN_PRESET));
       expect(sent).toHaveLength(0);
     } finally {
       await rm(scratch, { recursive: true, force: true });
@@ -161,13 +162,13 @@ describe("the planted-canary summarizer", () => {
         attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
         plannerRoot: join(scratch, "no-planner"), workerItemsRoot,
       };
-      // No runtime is handed in, so the persisted row rests on what the loader decides from the config's own setting.
       const persistedRows = async (summarizerReasoning: SummarizerReasoning | undefined) => {
         const config = { ...loaded, modelsFile: THINKING_PRESET, summarizerReasoning };
         const stateRoot = join(scratch, `state-${summarizerReasoning?.mode ?? "preset"}`);
         await executePersistCanaryResults({
           request: { run_id: `${DATE}-604`, canary_ids: [canary.canary_id] }, config, scope, stateRoot,
           now: () => new Date(`${DATE}T06:00:00Z`),
+          runtime: await readGuardrailsTestModel(CONFIG, THINKING_PRESET, summarizerReasoning),
         });
         const rows: CanaryRunRow[] = [];
         for await (const file of readPrivateRawDay<CanaryRunRow>(

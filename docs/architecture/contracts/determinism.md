@@ -48,7 +48,7 @@ The declared inputs are the weights digest, the quantisation, the runtime build,
 
 **One knob is absent on purpose, and it is the one people look for.** There is no reasoning flag in the stamp. Whether a run thinks is carried by the marker: the derived markers hold `models.<role>.thinking_close` when the run thinks and none when it does not, whether the preset's own declaration or the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) decided it, so the decision arrives in the envelope digest and in the rendered prompt's choice of reply opening. A flag beside a marker would be two places to disagree.
 
-**The weights digest answers which bytes decoded, not which bytes config named.** `ModelRef.sha256` is an expectation and the record wants an observation, because the two disagreeing is exactly the event this exists to expose. Production has not closed that gap yet; what stands in for it is below.
+**The weights digest answers which file the model loaded, not which bytes config named.** Work records the verified primary file digest. Publication carries that digest into `ModelRef.sha256` and refuses a mismatch with any digest declared by a historical preset. It does not infer a digest when Work reports none.
 
 **Prompts and templates are digested, never stored.** A prompt in a committed payload would put text into a permanent record that nothing downstream needs, and the digest answers the only question anyone asks of it: did it move?
 
@@ -77,43 +77,26 @@ Every field is read from the thing it describes, not from a literal beside the c
 
 | Field | Read from | When that source is silent |
 | --- | --- | --- |
-| `model_sha256` | `models.summarizer.sha256` in the active model file, which is not yet the observation the contract asks for - see the gap below | Raises. A run without a recorded weights digest stops rather than stamping one that validates and says nothing. |
-| `runtime_build` | `LLAMA_CPP_BUILD`, handed to the work step by the planning job that selected the official CPU archive - the same selection the install reads, so the build stamped and the build installed are one answer | `build-not-recorded`, and the same when `model_server.base_url` is not loopback, because the environment names a build on this machine and that is not where the weights decoded. It is not a llama.cpp release tag and cannot be read as one. |
-| `chat_template_sha256` | the Jinja source `llama-server` returns from `GET /props` - the template it will apply to every request | a digest of `chat-template-not-recorded`. |
+| `model_sha256` | The primary file identity in the admitted model observation, checked on disk and matched to the owned child's loaded path | A new launch is refused; older recorded fields retain their original meaning. |
+| `runtime_build` | The official CPU archive selected by the planning job and verified by the serving owner | Historical `build-not-recorded` values remain readable; a new launch needs an admitted release. |
+| `chat_template_sha256` | The live template reported by the serving readiness contract | A digest of `chat-template-not-recorded`. |
 | `runner_class` | `RUNNER_ENVIRONMENT` / `RUNNER_OS` / `RUNNER_ARCH` | `local/<system>/<machine>` from `platform`. A machine that publishes none of the three is a developer machine and says so. |
 | `host_cpu` (not digested) | the `model name` line of `/proc/cpuinfo` | `platform.processor`, then the architecture. |
 
 Degrading is not the same as inventing. A degraded run stamps a value nothing else can produce, so its rows sit apart from every run whose runtime was named, and a reader can see which is which without being told (Guardrail #10, section 1a).
 
-### What the record still cannot see
+### Where model evidence stops
 
 The [model observation contract](schemas.md#model-selection-and-observation-are-separate-contracts)
-distinguishes model source settings from the bytes one invocation observed.
-Its new handoff readers do not change how the existing run manifest is
-written or how historical pipeline inputs are compared.
+distinguishes model source settings from bytes one invocation verified. The
+owner verifies the file before launch and shows the owned child loaded that
+path. It does not hash the child's memory or make a claim about a different
+run's download. Historical manifests and fingerprints are not rewritten.
 
-**`model_sha256` is what config expected, not what the server opened.** The
-`work` job checks the file on disk against `models.summarizer.sha256` with
-`sha256sum` before `llama-server` starts, on a cache hit as well as a miss, and
-its health check asserts the server serves the configured alias and loaded the
-configured filename. That gate is what lets the config value stand in for the
-observed one. `/props` names the file the server opened; it does not digest it,
-and digesting five gigabytes in every shard is a cost nobody has measured against
-the check it would replace. When `model_server.base_url` is not loopback the run
-cannot see which build answered either, so `runtime_build` records
-`build-not-recorded` rather than this machine's; reconciling the record against
-the server's own `/props` is not done.
-
-**A build recorded for a server on another machine would be borrowed, so it is
-not recorded at all.** Every other field of the manifest is read from the process
-that ran the pipeline, and `LLAMA_CPP_BUILD` names the build installed there - so
-against a second machine the tag is well formed, validates, and is false. That
-costs one reading. Two runs against two different builds elsewhere record the
-same value, so a build change reads as no change, and `prose_changed_alone`
-compares the machine inputs first - it will call a prompt change a lone one on a
-day the build moved as well. This was already true of a developer machine that
-pins nothing. It is now true of a configuration this project supports, and what
-would settle it is reading the server's own `/props`.
+**The recorded build belongs to the owned child.** Work uses readiness
+evidence from the child launched with the verified release. It does not
+stamp a build from a different host or treat a historical
+`build-not-recorded` value as evidence that the build stayed the same.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
 decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
@@ -132,7 +115,10 @@ rather than a missing field.
 
 ## Which knobs the record carries
 
-The model file spells llama-server's own flags, so the record enumerates flags rather than field names. `idhazh.fingerprint.DIGESTED_FLAGS` is the list, and it is a choice about which switches can move a decode rather than a closed set over a declared shape - there is no declared shape to close over any more (`CLAUDE.md` Guardrail #3, maintainer ruling 2026-09-21).
+The model file spells llama-server's own flags, so the record enumerates flags
+rather than field names. The
+[native input builder](../../../services/digest-worker/src/build-digest-pipeline-inputs.ts)
+selects the switches that can change decoding and retains their recorded spellings.
 
 **A flag the file leaves out records as `runtime-default`.** What the server picks is a real and different choice from pinning a value, and writing our guess at its default into the record would file a guess as a measurement (Guardrail #10). A bare flag - one the file names with no argument - records as `set`.
 
@@ -147,7 +133,10 @@ The model file spells llama-server's own flags, so the record enumerates flags r
 
 **The switches fold into one field rather than one each, and that is not a shortcut.** They are absent on almost every run, so a column each would be a dozen lines nobody reads. One field, read key by key, is what lets the console name the switch that moved while still costing the contract one entry.
 
-**A temperature is recorded to four decimal places, and that is a shipped tolerance.** Two temperatures closer together than 1e-4 record as the same value, so the console reports no change between them. It is the right tolerance - no sampler here is steered by the fifth decimal, and a full float repr would report a change every time a JSON round trip landed one bit out - but it is a choice, so it is written here and asserted on both sides in `backend/tests/test_fingerprint.py`.
+**Sampling values are rounded to four decimal places for the record.** The
+[native input tests](../../../services/digest-worker/test/build-digest-pipeline-inputs.test.ts)
+check the historical float spelling and half-even rounding. This affects
+comparisons, not the values sent to the model.
 
 **`runtime_flags` records the request, not the applied configuration.** Every key is read off the model file, so a llama.cpp build that changes its own default for a flag we leave out moves the decode with this mapping unchanged. `runtime_build` is the only field that catches that, which is why a reading either side of a build change is compared on the build first.
 
@@ -173,9 +162,9 @@ Including it would make every runner a different record, which would hide the on
 
 The inputs are observed in `work` and committed in `assemble`:
 
-1. `stage_work` is the only stage that can see the runtime, so it writes the record into the run's items directory as `inputs.json`.
+1. Work sees the live runtime and writes `inputs.json` into the run's items directory.
 2. That directory is what a shard uploads, so the record survives a runner whose checkout is thrown away when the job ends.
-3. `stage_assemble` reads it and hangs it on the run record it is about to write.
+3. Digest Publisher reads the verified Work inputs and writes them into the run record.
 
 One name rather than one per shard. Every shard of a run observes the same
 configuration and writes the same bytes, so the atomic rename settles it and
@@ -234,7 +223,7 @@ the record lie (Guardrail #10).
 | Skip an item whose recorded inputs did not move | This record answers which pipeline configuration ran, so its value has to group many items. A safe skip needs a per-item work identity carrying the article bytes as well as the configuration, which is a different payload and a different design. |
 | Put the excluded knobs on the record the way `host_cpu` is | `host_cpu` earns its place because it explains a violation. A KV cache setting explains nothing on its own, and every extra column costs every future run. |
 | Raise when `LLAMA_CPP_BUILD` is absent, the way a missing weights digest raises | It would stop every developer run and every test that composes the stages, to protect a field that explains a run rather than gating one. A recorded absence stamps apart from every pinned run, says the same thing, and still runs. |
-| Write the run record from `stage_work` | A shard's checkout is discarded when the job ends, so the record would never reach a committed file. |
+| Write the run record from Work | A shard's checkout is discarded when the job ends, so the record would never reach a committed file. |
 | Have `assemble` rebuild the record from config | It runs on another machine after the server is gone, so it would record its own runner class and its own host as the ones that summarized nothing. |
 | Backfill the stamps already in the eval ledger | They predate any recorded runtime, so expanding them means manufacturing a measurement nobody took (Guardrail #10). They stay unexpandable, and that is the honest record. |
 | Identify a run by the model slug | A slug does not move when the prompt, the truncation cap or the runtime build moves, and all three move the words. |

@@ -9,7 +9,8 @@ import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
 import { readPreparation } from "../src/council-preparation-files";
 import { readCouncilEvents } from "../src/read-council-report-events";
 import { runCouncilShard } from "../src/run-council-shard";
-import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
+import { bindRecordedCouncilServing, withRecordedCouncilServing } from "./bind-recorded-council-serving";
+import { DAY, localCouncil, oracleArchive, output, planRecordedCouncil, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { withMachineOracle } from "./prepare-council-machine-oracle";
@@ -49,10 +50,10 @@ test("a refused encoder startup still finishes preparation and preserves a ready
     await mkdir(dirname(digest), { recursive: true });
     await writeFile(digest, JSON.stringify({ date: DAY, items: [] }));
     const env = { ...oracle.reportEnv(), COUNCIL_EVENT_FILE: undefined };
-    const planned = localCouncil(root, {
+    const planned = await planRecordedCouncil(root, {
       ...env, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY,
       DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID, GUARDRAILS_JUDGE_ID]),
-    }, "night-plan");
+    });
     const selected = { ...env, COUNCIL_SELECTION: output(planned.stdout, "selection"), IDHAZH_COUNCIL_ENCODER_READY: "true" };
     await rm(join(root, COUNCIL_DIRECTORY, "outgoing", "planner"), { recursive: true, force: true });
     const prepared = localCouncil(root, selected, "prepare", [], 1);
@@ -131,7 +132,8 @@ test("the mapped Similarity worker proves a changed local draw without entering 
     const corrupted = await readFile(file);
     corrupted[0] = corrupted[0]! ^ 1;
     await writeFile(file, corrupted);
-    expect(await runCouncilShard({ root, env: workerEnv, signal: new AbortController().signal })).toBe(2);
+    const signal = new AbortController().signal;
+    expect(await runCouncilShard({ root, env: workerEnv, signal, serving: await bindRecordedCouncilServing(workerEnv, signal) })).toBe(2);
     expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.manifest)).exists()).toBe(false);
     await cp(join(root, slots.bundle), join(root, "backend/var/council/incoming", `council-metrics-${cell.judge_id}-${cell.date}-0`),
       { recursive: true });
@@ -147,15 +149,18 @@ test("the mapped Similarity worker proves a changed local draw without entering 
 test("Similarity files a ready-work interval when chat fails after readiness", async () => {
   const directory = await ownedSimilarityArchive();
   let chats = 0;
-  // The test owns this listener until it ends: a released port could be taken before the worker's chat reaches it.
-  const model = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => { chats += 1; return new Response(null, { status: 503 }); } });
   try {
-    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: model.url.origin });
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: "http://127.0.0.1:9" });
     const { root, cell, slots, workerEnv } = oracle;
     oracle.verify();
-    const measured = await withMachineOracle({
-      root, cell, env: workerEnv, trial: false,
-      work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
+    const signal = new AbortController().signal;
+    const measured = await withRecordedCouncilServing({
+      root, env: workerEnv, signal,
+      async complete() { chats++; throw new Error("Recorded chat failure"); },
+      use: serving => withMachineOracle({
+        root, cell, env: workerEnv, trial: false,
+        work: env => runCouncilShard({ root, env, signal, serving }),
+      }),
     });
     expect(measured.result).toBe(1);
     expect(chats).toBeGreaterThan(0);
@@ -172,7 +177,6 @@ test("Similarity files a ready-work interval when chat fails after readiness", a
     const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();
     expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped" });
   } finally {
-    await model.stop(true);
     await rm(directory.scratch, { recursive: true });
   }
 }, 180_000);

@@ -38,18 +38,16 @@ first default-branch registration, exact-ref dispatch and body-free evidence.
 
 The two independent inference workflows' [native scoring phase](pipeline-summary-evaluation.md)
 evaluates saved text in the same job; it changes neither generation products nor evaluator APIs.
-`yen-ai-pipeline.yml` accepts `models_file` and follows `config/idhazh.json`
-when it is blank. `ai-pipeline-tests.yml` uses only its `model` dropdown, defaulting to
-`models/ornith-1.5-9b-q4km.json`. Its fixed filename list lives in the workflow,
-not a runtime directory scan. It has no separate model-path override or
-saved-handoff check job; the existing offline checks remain available locally.
+`yen-ai-pipeline.yml` accepts `models_file` and `ai-pipeline-tests.yml`
+accepts `model`. Blank follows `config/idhazh.json`; a named override selects
+a validated preset, not a workflow-maintained list.
 
-Selected declarations pass through the shared candidate-config action.
-Both workflows launch through the shared model-server action and obtain
-request settings and the committed destination through
-`model_runtime.py describe-request`. Each run selects one model; neither
-workflow exposes separate repository, quantization or sampling overrides. See
-[ci-model-runtime.md](ci-model-runtime.md) for the shared runtime contract.
+The candidate-config action stages the named preset and its scratch pointer.
+Both workflows prepare one observed model through the shared serving action
+and run generation inside that model's owned task. Scoring begins after
+the task confirms shutdown. Neither workflow offers a separate repository,
+quantization, sampling or destination override. See
+[CI model runtime](ci-model-runtime.md) for the shared contract.
 
 In `ai-pipeline-tests.yml`, `feed_url` replaces the existing feed list only
 when `input_source` is `feed`. Missing, empty or whitespace-only input keeps

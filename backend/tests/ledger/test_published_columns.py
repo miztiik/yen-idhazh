@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 from pytest import CaptureFixture, mark
 from support.ledger import SEED_COMMIT, writer_identity
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
+from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import Compression, FileEnvelope, Format, Period, WriterIdentity
@@ -146,6 +149,39 @@ def test_current_published_columns_pass(tmp_path: Path, capsys: CaptureFixture[s
 
     assert capsys.readouterr().out == (
         "published-columns host-fingerprint: checked 2 file(s), current 2, history none\n"
+    )
+
+
+def test_a_list_child_the_typescript_writer_names_item_is_the_same_column(
+    tmp_path: Path, capsys: CaptureFixture[str],
+) -> None:
+    """Python files a list's child as `element`; the TypeScript compaction files it as `item`."""
+    site_tree = tmp_path / "site"
+    state = site_tree / "state"
+    row = CollectionPruneRow.from_json(
+        read_text(CONTRACT_FIXTURES_DIR / "collection-prune-row" / "a-compaction-that-recovered-three-periods.json")
+    )
+    (raw,) = ledger.persist(
+        state, [row], ledger=LedgerName.GARDENER, covers=row.date,
+        identity=_identity(), fmt=Format.PARQUET,
+    )
+    packed = ledger.persist_period(
+        state, ledger.load_stored([raw], model=CollectionPruneRow), model=CollectionPruneRow,
+        ledger=LedgerName.GARDENER, period=Period.DAILY, covers=row.date,
+        identity=_identity(), built_from=1, fmt=Format.PARQUET,
+    )
+    table = pq.read_table(packed)
+    held = table.schema.field("recovered")
+    renamed = held.with_type(pa.list_(held.type.value_field.with_name("item")))
+    schema = table.schema.set(table.schema.get_field_index("recovered"), renamed)
+    pq.write_table(table.cast(schema), packed, use_compliant_nested_type=False)
+    assert pq.read_schema(raw).field("recovered").type.value_field.name == "element"
+    assert pq.read_schema(packed).field("recovered").type.value_field.name == "item"
+
+    assert published_columns.check(site_tree, [LedgerName.GARDENER]) == 0
+
+    assert capsys.readouterr().out == (
+        "published-columns gardener: checked 2 file(s), current 2, history none\n"
     )
 
 

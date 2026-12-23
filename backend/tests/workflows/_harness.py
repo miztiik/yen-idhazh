@@ -15,9 +15,6 @@ from fixture_git import command as fixture_git_command
 from origin_template import copy_origin, template
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-PROBE_URL_VALUE = "http://127.0.0.1:8080"
-START_SERVER_MODULE = REPO_ROOT / "backend" / "utilities" / "model_runtime.py"
-
 PRUNE_PUSH_MODULE = REPO_ROOT / "backend" / "utilities" / "corpus_history.py"
 SQUASH_DUE_MODULE = REPO_ROOT / "backend" / "utilities" / "corpus_squash_due.py"
 GARDENER_PLAN_MODULE = REPO_ROOT / "backend" / "utilities" / "gardener_shards.py"
