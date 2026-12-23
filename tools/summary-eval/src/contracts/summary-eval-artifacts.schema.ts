@@ -197,12 +197,20 @@ const PreparedRunFields = z.strictObject({
   evaluate_relevance: z.boolean(),
   status: z.enum(["pending", "complete", "failed"]),
   errors: z.array(PipelineErrorSchema),
+}).superRefine((value, ctx) => {
+  if ((value.status === "failed") !== (value.errors.length > 0)) {
+    ctx.addIssue({ code: "custom", message: "Failed preparation requires its original safe errors" });
+  }
+  if (value.errors.some(error => error.phase !== "preparation")) {
+    ctx.addIssue({ code: "custom", message: "Preparation errors must identify their own phase" });
+  }
 });
-const LegacyPreparedRunSchema = PreparedRunFields.extend({
+export const LegacyPreparedRunSchema = PreparedRunFields.safeExtend({
   version: z.literal(SUMMARY_EVAL_VERSION),
   selected: ModelSelectionSchema,
 });
-const ObservedPreparedRunSchema = PreparedRunFields.extend({
+export type LegacyPreparedRun = z.infer<typeof LegacyPreparedRunSchema>;
+const ObservedPreparedRunSchema = PreparedRunFields.safeExtend({
   version: z.literal(OBSERVED_PREPARATION_VERSION),
   selected: ModelSelectionSchema.nullable(),
   model_observation: ModelObservationSchema.nullable(),
@@ -225,14 +233,7 @@ const ObservedPreparedRunSchema = PreparedRunFields.extend({
 });
 export const PreparedRunSchema = z.discriminatedUnion(
   "version", [LegacyPreparedRunSchema, ObservedPreparedRunSchema],
-).superRefine((value, ctx) => {
-  if ((value.status === "failed") !== (value.errors.length > 0)) {
-    ctx.addIssue({ code: "custom", message: "Failed preparation requires its original safe errors" });
-  }
-  if (value.errors.some(error => error.phase !== "preparation")) {
-    ctx.addIssue({ code: "custom", message: "Preparation errors must identify their own phase" });
-  }
-}).meta({
+).meta({
   version: OBSERVED_PREPARATION_VERSION,
   readCompatibility: "Read original and observed same-run preparation; only current serving can use observed model evidence.",
   changelog: [

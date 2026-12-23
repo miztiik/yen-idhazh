@@ -5,12 +5,13 @@ import { appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  LegacyPreparedRunSchema,
   PreparedRunSchema,
   SUMMARY_EVAL_VERSION,
   textSha256,
   WorkflowError,
 } from "./contracts/summary-eval-artifacts.schema";
-import type { PreparedRun } from "./contracts/summary-eval-artifacts.schema";
+import type { LegacyPreparedRun, PreparedRun } from "./contracts/summary-eval-artifacts.schema";
 import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
 import { ensureDeclaredModelAssets, installLlamaRuntimeArchive, readSelectedRuntimeRelease } from "./prepare-llama-assets";
@@ -110,7 +111,7 @@ export async function defaultPrepareLlama(
 export function createInitialPreparedRun(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+): { prepared: LegacyPreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
   const settings = loadWorkflowSettings(root);
   const inputs = readManualInputs(settings, env);
   const selected = selectEvaluationModel(root, inputs.models_file);
@@ -118,7 +119,7 @@ export function createInitialPreparedRun(
   if (!/^[1-9]\d*$/.test(attemptRaw)) {
     throw new WorkflowError("INPUT_INVALID", "input");
   }
-  const prepared = PreparedRunSchema.parse({
+  const prepared = LegacyPreparedRunSchema.parse({
     version: SUMMARY_EVAL_VERSION,
     run: {
       run_id: createNumericRunId(env),
@@ -134,7 +135,7 @@ export function createInitialPreparedRun(
     errors: [],
   });
   const outputDir = join(root, settings.output_directory);
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, prepared);
+  writeJsonResult(join(outputDir, "run.json"), LegacyPreparedRunSchema, prepared);
   return { prepared, selected, settings };
 }
 
@@ -179,7 +180,7 @@ export async function prepareEvaluationAssets(options: {
   env?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
   hooks?: PrepareAssetHooks;
-}): Promise<PreparedRun> {
+}): Promise<LegacyPreparedRun> {
   const root = resolve(options.root);
   const env = options.env ?? process.env;
   const signal = options.signal ?? new AbortController().signal;
@@ -208,12 +209,12 @@ export async function prepareEvaluationAssets(options: {
     }
   }
 
-  const outcome = PreparedRunSchema.parse({
+  const outcome = LegacyPreparedRunSchema.parse({
     ...prepared,
     status: failure === null ? "complete" : "failed",
     errors: failure === null ? [] : [failure.error],
   });
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, outcome);
+  writeJsonResult(join(outputDir, "run.json"), LegacyPreparedRunSchema, outcome);
   if (failure !== null) {
     throw failure;
   }
