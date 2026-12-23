@@ -108,6 +108,16 @@ test("observation reads only the declared main routes and rejects incomplete or 
     { ...primary, revision, byte_count: 7, content_id: { kind: "sha256", digest: digest("weights") } },
     { ...companion, revision, byte_count: 4, content_id: { kind: "git-blob", digest: blobId } },
   ]);
+  const cachedBlobHead = {
+    status: 307,
+    headers: ["x-repo-commit", revision, "x-linked-size", "4", "x-linked-etag", `"${blobId}"`],
+  };
+  const cached = await resolveModelObservation({ preset, settings, signal }, async url =>
+    url.pathname.endsWith("/model.gguf") ? linkedHead : cachedBlobHead,
+  );
+  expect(cached.files).toEqual(observed.files);
+  await expect(resolveModelObservation({ preset, settings, signal }, async () => cachedBlobHead))
+    .rejects.toThrow("complete");
   const edited = { ...preset, models_file: "models/candidate.json", preset_sha256: digest("candidate") };
   expect(bindObservationToPreset(edited, observed)).toMatchObject({
     models_file: edited.models_file, preset_sha256: edited.preset_sha256, files: observed.files,

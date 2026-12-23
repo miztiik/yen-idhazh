@@ -36,6 +36,9 @@ revision, size and object identity. These fields are evidence for this
 invocation, not future selection settings. Byte transfers use credential-free
 HTTPS to the declared sources. A file that no longer matches the observation
 fails as `MODEL_SOURCE_MOVED`. A fresh invocation observes again.
+Linked download metadata can still carry a Git blob ID for a plain companion.
+The owner verifies that ID as a Git blob; the primary GGUF still needs a
+SHA-256 identity.
 
 `.github/actions/llama-serving` admits that observation before cache restore
 and verifies the named assets after restore, downloading missing ones. The
