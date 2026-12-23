@@ -50,6 +50,7 @@ from idhazh.prune_pass import Pass
 from .._events import events
 from .._garden import a_config, named_task_modules
 from . import _task
+from ._compare_compaction_outputs import sort_pass_paths
 from ._oracle_tree import RUN_ID
 from .test_compaction import (
     a_packed_file,
@@ -60,7 +61,7 @@ from .test_compaction import (
     index_of,
     quiet_days,
 )
-from .test_compaction_day_typescript_parity import HARNESS, SERVICE, _passed
+from .test_compaction_day_typescript_parity import HARNESS, SERVICE
 
 pytestmark = pytest.mark.contract
 
@@ -386,8 +387,8 @@ def test_the_typescript_compaction_expires_and_rebuilds_as_the_python_compaction
 
     assert answer["error"] is None
     assert answer["run"]["check"] is None
-    expected = _passed(TypeAdapter(Pass).dump_python(passed, mode="json"))
-    assert _passed(answer["pass"]) == expected
+    expected = sort_pass_paths(TypeAdapter(Pass).dump_python(passed, mode="json"))
+    assert sort_pass_paths(answer["pass"]) == expected
     said = {
         kind: [
             held.model_dump(mode="json", exclude={"severity"})

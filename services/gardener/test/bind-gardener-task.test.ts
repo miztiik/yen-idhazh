@@ -55,9 +55,13 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
 describe("the tasks this build serves", () => {
   const NAMES = Object.keys(GARDENER_TASKS.named).sort();
 
-  test("are the five retention tasks, each bound by its own name", () => {
-    expect(NAMES).toEqual(["digest-fragments", "telemetry-aggregate", "traces", "trials", "visual-prune"]);
-    for (const name of NAMES) expect(bindGardenerTask(name, "retention")).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
+  test("are the five retention tasks and the compaction declarations it serves by name, each bound by its own name", () => {
+    expect(NAMES.filter(name => !name.startsWith("compact-"))).toEqual(["digest-fragments", "telemetry-aggregate", "traces", "trials", "visual-prune"]);
+    for (const name of NAMES) {
+      const { kind } = committedPolicy(name);
+      expect(kind).toBe(name.startsWith("compact-") ? "compaction" : "retention");
+      expect(bindGardenerTask(name, kind)).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
+    }
   });
 
   test.each(NAMES)("%s serves a committed declaration of its own kind, and its folders pass the runner's ownership check", name => {

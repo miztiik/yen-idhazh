@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -190,9 +190,10 @@ the task is bound to own. A ledger family that takes no new rows files no
 report, as at the Python door.
 
 **The shard runner library.** `run-shard-tasks.ts` runs the tasks of one shard
-and files its record, and nothing calls it yet: the shard still runs `runner.py`
-under `gardener_publish.py`, and the library starts no process, serves no route
-and lands nothing. It takes the names to run, the checkout, the declarations, the
+and files its record. Only the native shard route below calls it, and no job
+calls that route yet: the shard still runs `runner.py` under
+`gardener_publish.py`. The library starts no process, serves no route and lands
+nothing. It takes the names to run, the checkout, the declarations, the
 run's identity (`run_id`, `attempt`, `shard`, the commit and the UTC day), where
 the events go, the folders the commit holds (or none, to take the checkout as it
 stands), a range a person named (which runs one task), the tasks that serve
@@ -245,6 +246,8 @@ the library has no `standalone` mode, no multi-root pass for a compaction and no
 planner-local folders yet, because the tasks that need them are not ported, and a
 compaction of trial roots is refused as `task-not-served` until that pass exists,
 because running it once would pack the production ledger in place of the trial ones.
+A compaction whose `monthly_window` is not `forever` is refused the same way,
+because dropping months is not built.
 Measurement is not the library's: the opening fingerprint and the per-task performance
 rows are the shard route's, which times each task through the library's `timeTask` hook
 ([measure a shard](../../reference/gardener-api.md#measure-a-shard)). One discrepancy is kept and named: every row carries
@@ -1192,7 +1195,8 @@ purpose.
 ledger's compaction, from its indexes to the files it writes and deletes: it
 rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
-landed in. It is not in the task table, so nothing serves it, and the
+landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
+compaction it names, but no job calls the native shard route yet, so the
 `run-tasks` job still runs `compaction.py`. What it does and where it differs
 from Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
 
