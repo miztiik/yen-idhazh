@@ -275,15 +275,16 @@ differences are on purpose: a dry run names its files in the door's own file-nam
 grammar; a series that keeps every month folds nothing where Python raised; a
 month in a year file is read, which Python never fetched; and a family that takes
 no new rows stops a live pass before it reads, where Python stopped after the
-fold. The
-stored-row reader decodes and admits a whole file, so a month costs its file's
-rows in memory at once: measured on the committed census, a month of 15,000 rows
-in one month file peaks at about 2.0 GiB, and the same rows as thirty day files at
-about 0.6 GiB. A month that falls due inside a year file therefore costs the whole
-year's rows, an estimate of 9 GiB for the 2026 file and more than a stock runner
-holds for any later one, so the stored-row reader needs a read of one row group
-before the first month falls due in a year file, on 2027-10-01 for the committed
-declaration.
+fold. A month or day file is decoded whole, so all its rows are in memory at
+once. A year file is not: the stored-row reader checks it once, one row group at
+a time, then decodes only the groups that hold the month asked. A pass writes
+one group a month, so a month costs about the same memory from a year file as
+from its month file. The check still decodes every group once, so a year file
+costs the time of one whole read, plus one month's read for each month folded.
+Measured on a laptop on the committed census: October 2026's 14,990 rows peak at
+about 1.1 GiB from their month file and from a year file of August to October
+(32,850 rows), and November's 15,827 rows peak at about 0.6 GiB as thirty day
+files.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
