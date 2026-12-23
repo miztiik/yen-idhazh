@@ -8,6 +8,7 @@ import { buildArrowTable } from "../src/parquet/arrow-builder";
 import type { ArrowColumn } from "../src/parquet/arrow-builder";
 import { buildEnvelopeMetadata } from "../src/parquet/envelope-footer";
 import { digestRows } from "../src/parquet/row-digest";
+import { serializeGroupedParquet } from "../src/parquet/serialize-grouped-parquet";
 import { serializeParquet } from "../src/parquet/wasm-serializer";
 import { createFileId } from "../src/uuid/file-id";
 import { createUnitId } from "../src/uuid/unit-id";
@@ -52,6 +53,8 @@ export type StoredFileInput = Readonly<{
   alterFooter?: (footer: Map<string, string>) => void;
   /** Changes the cells after the footer digest was taken, to write a file whose rows lie. */
   alterTable?: (table: Table) => Table;
+  /** How many rows each row group takes, in order; omitted writes one group. */
+  groupRows?: readonly number[];
 }>;
 
 export async function writeStoredFile(input: StoredFileInput) {
@@ -73,9 +76,16 @@ export async function writeStoredFile(input: StoredFileInput) {
     : period === "monthly" ? ["monthly", year!, `${month}.parquet`] : ["yearly", covers, `${covers}.parquet`];
   const path = [period === null ? "raw" : "compact", ...registration.prefix, ...location].join("/");
   const built = buildArrowTable(columns, rows);
+  const table = input.alterTable?.(built) ?? built;
+  let data: Uint8Array;
+  if (input.groupRows === undefined) {
+    data = (await serializeParquet(table, footer, "snappy")).data;
+  } else {
+    let start = 0;
+    const batches = input.groupRows.flatMap(count => table.slice(start, (start += count)).batches);
+    data = await serializeGroupedParquet(table.schema, batches, footer, "snappy");
+  }
   await mkdir(dirname(join(input.root, path)), { recursive: true });
-  await writeFile(
-    join(input.root, path), (await serializeParquet(input.alterTable?.(built) ?? built, footer, "snappy")).data,
-  );
+  await writeFile(join(input.root, path), data);
   return { path, fileId, unitId };
 }
