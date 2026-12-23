@@ -472,8 +472,9 @@ span that holds a day no index names, so such a gap does not wait for its month
 to close. The day step takes each day after the monthly mark and up to the
 daily mark that no entry names: it packs it from its raw files or adopts its
 own file, and with neither records it `lost` (`recorded-lost`), as a month
-does. These days come last, under the same cap. A raw file that lands later
-rebuilds a `lost` day. The planner ledgers are outside this rule.
+does. These days come last, under the same cap and the same operator range. A
+raw file that lands later rebuilds a `lost` day. The planner ledgers are
+outside this rule.
 
 ## A month
 

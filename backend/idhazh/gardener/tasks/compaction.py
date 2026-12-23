@@ -211,6 +211,7 @@ def run(context: TaskContext) -> Pass:
             policy,
             chosen.days,
             rerun_span=chosen.rerun_span,
+            date_range=date_range,
             first_kept=first_kept,
             identity=identity,
         ),

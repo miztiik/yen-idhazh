@@ -35,11 +35,14 @@ function daysBeforeFirst(late: readonly string[], entries: PeriodEntries): strin
   return daysFromTo(oldest, addUtcDays(first, -1)).reverse();
 }
 
-/** Days after the monthly mark and up to the daily mark that no entry names, oldest first. */
-function skippedDays(entries: PeriodEntries, marks: PeriodMarks): string[] {
+/** Days after the monthly mark and up to the daily mark that no entry names, oldest first, none outside a named range. */
+function skippedDays(entries: PeriodEntries, marks: PeriodMarks, months: readonly [string, string] | null): string[] {
   const first = marks.monthly === null ? oldestOf(entries.daily.keys()) : addUtcDays(dayBounds(marks.monthly, marks.monthly)[1], 1);
   if (first === null || marks.daily === null) return [];
-  return daysFromTo(first, marks.daily).filter(day => !entries.daily.has(day));
+  const skipped = daysFromTo(first, marks.daily).filter(day => !entries.daily.has(day));
+  if (months === null) return skipped;
+  const [lowest, highest] = dayBounds(...months);
+  return skipped.filter(day => day >= lowest && day <= highest);
 }
 
 /**
@@ -59,7 +62,7 @@ export async function runDayStep(step: DayStep): Promise<readonly Stop[]> {
 
   const newDays = choice.first === null || choice.last === null ? [] : daysFromTo(choice.first, choice.last);
   // Skipped days come after the new days, so new days cut at the cap leave no room for one.
-  const skipped = choice.stopped_because === "ceiling" ? [] : skippedDays(record.entriesNow(), record.marks);
+  const skipped = choice.stopped_because === "ceiling" ? [] : skippedDays(record.entriesNow(), record.marks, context.operator_range);
   const named = [...(chosen.rerun_span === null ? [] : daysFromTo(...chosen.rerun_span)), ...newDays, ...skipped];
   let listing = await namePeriodPaths({ listing: step.listing, folders, record, emit, days: named, paths: dayFilePathsOf(folders, named) });
   const entries = record.entriesNow();

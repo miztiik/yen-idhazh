@@ -181,8 +181,12 @@ def _before_first(tree: CompactTree, again: Sequence[str]) -> list[str]:
     return _days_from(again[0], min(named))[:-1][::-1]
 
 
-def _holes(tree: CompactTree) -> list[str]:
-    """Days after the monthly mark and up to the daily mark that no entry names, oldest first."""
+def _holes(tree: CompactTree, date_range: tuple[str, str] | None) -> list[str]:
+    """Days after the monthly mark and up to the daily mark that no entry names, oldest first.
+
+    `date_range` is the first and last day a person's range names; no day
+    outside it counts.
+    """
     if tree.monthly_through is None:
         first = min(tree.daily, default=None)
     else:
@@ -190,7 +194,10 @@ def _holes(tree: CompactTree) -> list[str]:
         first = (date.fromisoformat(packed) + timedelta(days=1)).isoformat()
     if first is None or tree.daily_through is None:
         return []
-    return [day for day in _days_from(first, tree.daily_through) if day not in tree.daily]
+    holes = [day for day in _days_from(first, tree.daily_through) if day not in tree.daily]
+    if date_range is None:
+        return holes
+    return [day for day in holes if date_range[0] <= day <= date_range[1]]
 
 
 def _take(
@@ -398,6 +405,7 @@ def compact(
     choice: StepChoice,
     *,
     rerun_span: tuple[str, str] | None,
+    date_range: tuple[str, str] | None,
     first_kept: str | None,
     identity: WriterIdentity,
 ) -> tuple[Stop, ...]:
@@ -420,7 +428,9 @@ def compact(
     )
     planner = ledger.paths.is_planner_ledger(tree.ledger)
     # Holes come after the new days, so new days cut at the cap leave no room for one.
-    holes = [] if planner or choice.stopped_because is StopReason.CEILING else _holes(tree)
+    holes = (
+        [] if planner or choice.stopped_because is StopReason.CEILING else _holes(tree, date_range)
+    )
     tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new, *holes])
     closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
     backfill = _before_first(tree, again)
