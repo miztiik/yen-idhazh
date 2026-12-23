@@ -134,6 +134,15 @@ test.describe('route-owned console configuration', () => {
 		});
 	}
 
+	test('keeps authored directions and refuses an unknown one', () => {
+		const files: Record<string, unknown> = routeFiles();
+		const machine = files.machine as Record<string, unknown>;
+		files.machine = { ...machine, polarity: { floor: 'lower-is-better' } };
+		expect(routeConsolesFrom(files).machine.polarity).toEqual({ floor: 'lower-is-better' });
+		files.machine = { ...machine, polarity: { floor: 'sideways' } };
+		expect(() => routeConsolesFrom(files)).toThrow('config/console/machine.json polarity.floor must be one of');
+	});
+
 	test('refuses an unknown route key', () => {
 		const files = routeFiles();
 		expect(() => routeConsolesFrom({ ...files, machine: { ...files.machine, surprise: 1 } }))
