@@ -37,9 +37,6 @@ export function bindShardTasks(
     if (policy === undefined) throw new TaskInputError(`no task is called ${name}: there is no config/gardener/${name}.json`);
     const refusal: ShardCheck = { id: "task-not-served", task: name, path: null };
     if (policy.kind === "history") return { refusal };
-    // A compaction of trial roots runs one pass for each root, each under that root's own ledger folders. That pass
-    // is not built yet, and running the task once would pack the production ledger in place of the trial ones.
-    if (policy.kind === "compaction" && (policy.state_roots.length !== 1 || policy.state_roots[0] !== "state")) return { refusal };
     if (policy.kind === "compaction" && !isServedCompactionPolicy(policy)) return { refusal };
     try {
       const task = bindGardenerTask(name, policy.kind, tables);

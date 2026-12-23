@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { LEDGER_DECLARATIONS, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
-import { GardenerTaskDiscoveryError, bindGardenerTask } from "../src/bind-gardener-task";
+import { bindGardenerTask } from "../src/bind-gardener-task";
+import { bindShardTasks } from "../src/bind-shard-tasks";
 import { createShardTaskTable } from "../src/create-shard-task-table";
 import type { GardenerTaskTables } from "../src/declare-gardener-tasks";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
@@ -12,21 +13,16 @@ import { COMMITTED_CONFIG } from "./build-committed-task-run";
 
 const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG, "ledgers.json"), "utf8")));
 
-// What a shard serves, as the shard route builds it for a run: the retention tasks, the compaction declarations served
-// by name, and the collection tasks built for the run's environment. Nothing in the table reads that environment until a
-// task runs, so no network is touched here.
+// What a shard serves, as the shard route builds it for a run: the retention tasks, the compaction task and the
+// collection tasks built for the run's environment. Nothing in the table reads that environment until a task runs, so
+// no network is touched here.
 const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, githubTimeoutMs: 1, signal: new AbortController().signal });
 
 // The declarations of the committed config that no task of this build serves yet. The shard flips only when this
 // list is empty, so it is data a row edits: the row that ports a task deletes the names the task serves, and the
 // first test below fails on the difference, naming each name, until it does. A name added to the config that no
 // task serves has to be listed here too, on purpose, and not found missing by a wake.
-const UNSERVED_NOW: readonly string[] = [
-  "compact-trial-host-fingerprint",
-  "compact-trial-item-health",
-  "compact-trial-summary-quality-evals",
-  "compact-trial-visual-design-attempts",
-];
+const UNSERVED_NOW: readonly string[] = [];
 
 const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
 
@@ -34,15 +30,7 @@ const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
 const matrix = [...declarations.tasks].filter(([, policy]) => policy.lifecycle_status !== "retired" && policy.kind !== "history");
 
 function unservedBy(tables: GardenerTaskTables): string[] {
-  return matrix.filter(([name, policy]) => {
-    try {
-      bindGardenerTask(name, policy.kind, tables);
-      return false;
-    } catch (error) {
-      if (error instanceof GardenerTaskDiscoveryError) return true;
-      throw error;
-    }
-  }).map(([name]) => name).sort();
+  return matrix.filter(([name]) => "refusal" in bindShardTasks([name], declarations, tables, catalog)).map(([name]) => name).sort();
 }
 
 describe("the declarations a wake may run", () => {
@@ -77,14 +65,11 @@ describe("the tasks this build serves", () => {
     for (const kind of Object.keys(SERVED.shared)) expect([...declarations.tasks.values()].some(policy => policy.kind === kind)).toBe(true);
   });
 
-  test("pack, for each compaction served by name, a ledger the writer declares and the registry files raw and compact", () => {
+  test("pack, for each compaction declaration, a ledger the writer declares and the registry files raw and compact", () => {
     const ledgers: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
-    const served = Object.keys(SERVED.named).flatMap(name => {
-      const policy = declarations.tasks.get(name);
-      return policy?.kind === "compaction" ? [{ name, ledger: policy.ledger }] : [];
-    });
+    const compactions = [...declarations.tasks].flatMap(([name, policy]) => policy.kind === "compaction" ? [{ name, ledger: policy.ledger }] : []);
 
-    expect(served).not.toEqual([]);
-    expect(served.filter(({ ledger }) => ledgers[ledger] === undefined || catalog.require(ledger).grain !== "raw-and-compact")).toEqual([]);
+    expect(compactions).not.toEqual([]);
+    expect(compactions.filter(({ ledger }) => ledgers[ledger] === undefined || catalog.require(ledger).grain !== "raw-and-compact")).toEqual([]);
   });
 });
