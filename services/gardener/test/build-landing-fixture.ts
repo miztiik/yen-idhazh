@@ -106,7 +106,7 @@ export class LandingWorld {
   private constructor(readonly sandbox: GitSandbox, private readonly template: string, private readonly release: () => void) {}
 
   /** One sandbox, and an origin holding these files that every shard of the world copies. */
-  static async create(files: Readonly<Record<string, string>> = SEEDED): Promise<LandingWorld> {
+  static async create(files: Readonly<Record<string, string | Uint8Array>> = SEEDED): Promise<LandingWorld> {
     const sandbox = await makeSandbox();
     const release = holdProcessGitToSandbox(sandbox);
     return new LandingWorld(sandbox, buildOrigin(sandbox, files), release);

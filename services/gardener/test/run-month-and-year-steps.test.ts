@@ -241,6 +241,88 @@ describe("a compaction's year step", () => {
   });
 });
 
+type PlantedWake = Readonly<{
+  root: string;
+  knobs: Record<string, unknown>;
+  context: Parameters<typeof wake>[2];
+  // Every file the wake may change or delete, the files it makes, and what its pass says it did.
+  files: readonly string[];
+  made: readonly string[];
+  did: Record<string, unknown>;
+}>;
+
+/** 2026 due to pack, a late file in closed January 2027 and a new day, woken over a range that reaches them all. */
+async function busyYearWake(): Promise<PlantedWake> {
+  const root = await finishedYear();
+  const raw = [await fileRecord(root, "2027-01-10", {}, { run: 2 }), await fileRecord(root, "2027-03-19")];
+  const months = [...MONTHS_OF_2026, "2027-01"].map(monthFile);
+  const indexes = ["daily", "monthly", "yearly"].map(indexPath);
+  return {
+    root, knobs: YEAR_POLICY, context: { today: "2027-03-21", operator_range: ["2026-01", "2027-03"] },
+    files: [...raw, ...months, ...indexes], made: [YEAR_FILE, dayFile("2027-03-19")],
+    did: { periods: expect.objectContaining({ years_packed: ["2026"], days_packed: expect.arrayContaining(["2027-03-19"]) }),
+      recovered: expect.arrayContaining([{ note: "reopened-month", subject: "2027-01" }]) },
+  };
+}
+
+/** A tree where one wake closes July, and every file it may touch. */
+async function closingMonthWake(): Promise<PlantedWake> {
+  const days = ["2026-07-05", "2026-07-20"];
+  const root = await packedDays(days);
+  return {
+    root, knobs: WIDE, context: { today: "2026-09-27" }, files: [...days.map(dayFile), indexPath("daily")], made: [MONTH_FILE],
+    did: { periods: expect.objectContaining({ months_closed: ["2026-07"] }) },
+  };
+}
+
+describe("the steps of a wake, years first, then months, then days", () => {
+  test("a year packs before any day is taken, so a late raw file of that year is refused and kept", async () => {
+    const root = await finishedYear();
+    const late = await fileRecord(root, "2026-05-20", {}, { run: 2 });
+
+    // Only a range a person named reaches a raw day older than a re-run can write into.
+    const { pass } = await wake(root, YEAR_POLICY, { ...YEAR_WAKE, operator_range: ["2026-01", "2026-12"] });
+
+    expect(pass.periods).toMatchObject({ years_packed: ["2026"] });
+    expect(pass).toMatchObject({ stopped_because: "deferred", resume_from: "2026-05-20", fault: "no-month-to-reopen" });
+    expect((await indexOf(root, "yearly")).entries).toMatchObject([{ covers: "2026", rows: 24 }]);
+    expect(present(root, [late])).toEqual([true]);
+  });
+
+  test.each([
+    ["that packs a year, re-opens a month and packs a new day", busyYearWake],
+    ["that closes a month", closingMonthWake],
+  ])("a dry run of a wake %s reports what the live wake then does, and changes no file", async (_what, plant) => {
+    const { root, knobs, context, files, made, did } = await plant();
+    const before = await Promise.all(files.map(path => readFile(at(root, path))));
+
+    const dry = await wake(root, { ...knobs, dry_run: true }, context);
+
+    expect(await Promise.all(files.map(path => readFile(at(root, path))))).toEqual(before);
+    expect(present(root, made)).toEqual(made.map(() => false));
+    const live = await wake(root, knobs, context);
+    expect(live.pass).toMatchObject(did);
+    expect(dry.pass).toEqual({ ...live.pass, dry_run: true });
+    expect(present(root, made)).toEqual(made.map(() => true));
+  });
+
+  test.each([
+    ["two budgets, so the earlier step names what is next", false, { stopped_because: "ceiling", resume_from: "2026-08", fault: null }],
+    ["a budget and then a refusal, so the refusal ends the pass", true, { stopped_because: "deferred", resume_from: "2026-09-20", fault: "packed-file-unreadable" }],
+  ])("a wake whose steps stop for %s", async (_what, refused, stop) => {
+    const root = await packedDays(["2026-07-05", "2026-08-05", "2026-09-20"]);
+    if (refused) {
+      await rm(at(root, dayFile("2026-09-20")));
+      await fileRecord(root, "2026-09-20", {}, { run: 2 });
+    }
+
+    const { pass } = await wake(root, { max_periods_per_run: 1 }, { today: "2026-10-20" });
+
+    expect(pass.periods).toMatchObject({ months_closed: ["2026-07"] });
+    expect(pass).toMatchObject(stop);
+  });
+});
+
 describe("a compaction over a ledger that keeps unreadable members for a person", () => {
   test.each([
     ["is gone", (path: string) => rm(path)],

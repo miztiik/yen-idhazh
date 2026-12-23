@@ -162,7 +162,8 @@ describe("a shard that runs the shipped retention task", () => {
 
 describe("the declarations the shard cannot serve", () => {
   const held = worldOf({
-    tasks: { "compact-gardener": buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false }) }, state: { "state/compact/gardener/.keep": "" },
+    tasks: { "compact-unserved": buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false, monthly_window: { unit: "forever" } }) },
+    state: { "state/compact/gardener/.keep": "" },
   });
 
   test("are refused as task-not-served, naming the task, before anything runs and with nothing landed", async () => {
@@ -173,7 +174,7 @@ describe("the declarations the shard cannot serve", () => {
     const asked = await world.ask(shard, { tables: null });
 
     expect(ranOf(asked)).toMatchObject({
-      landing: null, stopped_because: "check-refused", check: { id: "task-not-served", task: "compact-gardener", path: null }, finished: [], record: null,
+      landing: null, stopped_because: "check-refused", check: { id: "task-not-served", task: "compact-unserved", path: null }, finished: [], record: null,
     });
     expect([asked.lines, world.world.tip(shard)]).toEqual([[], before]);
   }, LANDING_TIMEOUT_MS);

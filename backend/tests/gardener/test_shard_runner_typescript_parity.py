@@ -129,7 +129,11 @@ def cases() -> list[Case]:
             ),
             ("digest-fragments", "traces", "trials", "visual-prune"), dict(real), "retention", "retention", day=REAL_TODAY.isoformat(),
         ))
-    runner_garden = (fixture("runner", "compact-gardener"), fixture("runner", "old-days"), fixture("runner", "rehearsal"))
+    # Dropping months is not ported, and the TypeScript library refuses a compaction whose window asks for it, so this
+    # one keeps every month and packs each finished year, as every committed declaration does.
+    packs_years = {"monthly_window": {"unit": "forever"}, "monthly_keep_days": 93}
+    compaction = (fixture("runner", "compact-gardener")[0], packs_years)
+    runner_garden = (compaction, fixture("runner", "old-days"), fixture("runner", "rehearsal"))
     found.append(Case(
         "a live task, a dry run and a compaction", runner_garden, ("compact-gardener", "old-days", "rehearsal"), dict(RUNNER_FILES),
         "garden_tasks_ok", "fixtures",

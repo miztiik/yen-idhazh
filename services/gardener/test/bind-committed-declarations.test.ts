@@ -3,60 +3,43 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { LEDGER_DECLARATIONS, type LedgerDeclaration } from "@idhazh/ledger-file-writer";
 import { GardenerTaskDiscoveryError, bindGardenerTask } from "../src/bind-gardener-task";
 import { createShardTaskTable } from "../src/create-shard-task-table";
 import type { GardenerTaskTables } from "../src/declare-gardener-tasks";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
 import { COMMITTED_CONFIG } from "./build-committed-task-run";
 
-// What a shard serves, as the shard route builds it for a run: the retention tasks, and the collection tasks built for
-// the run's environment. Nothing in the table reads that environment until a task runs, so no network is touched here.
-const SERVED: GardenerTaskTables = createShardTaskTable({
-  catalog: parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG, "ledgers.json"), "utf8"))),
-  env: {}, githubTimeoutMs: 1, signal: new AbortController().signal,
-});
+const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG, "ledgers.json"), "utf8")));
+
+// What a shard serves, as the shard route builds it for a run: the retention tasks, the compaction declarations served
+// by name, and the collection tasks built for the run's environment. Nothing in the table reads that environment until a
+// task runs, so no network is touched here.
+const SERVED: GardenerTaskTables = createShardTaskTable({ catalog, env: {}, githubTimeoutMs: 1, signal: new AbortController().signal });
 
 // The declarations of the committed config that no task of this build serves yet. The shard flips only when this
 // list is empty, so it is data a row edits: the row that ports a task deletes the names the task serves, and the
 // first test below fails on the difference, naming each name, until it does. A name added to the config that no
 // task serves has to be listed here too, on purpose, and not found missing by a wake.
 const UNSERVED_NOW: readonly string[] = [
-  "compact-content-similarity-judge-holdout-pairs",
   "compact-content-similarity-judge-pair-verdicts",
   "compact-content-similarity-judge-threshold-history",
   "compact-council-run-records",
-  "compact-counterfactual-scores",
-  "compact-feed-health",
   "compact-feed-ingest-plan-discovered-articles",
   "compact-feed-ingest-plan-feed-health-state",
   "compact-feed-ingest-plan-plan-runs",
   "compact-feed-ingest-plan-rejected-articles",
   "compact-feed-ingest-plan-selected-articles",
-  "compact-feed-retirements",
-  "compact-gardener",
-  "compact-harvest-corpus-runs",
   "compact-host-fingerprint",
   "compact-item-health",
-  "compact-item-health-summary",
-  "compact-live-telemetry-runs",
-  "compact-model-guardrails-canary-runs",
-  "compact-model-guardrails-canary-verdicts",
-  "compact-pages-publications",
-  "compact-published",
-  "compact-run-shards",
-  "compact-seen",
   "compact-story-clusters",
-  "compact-story-grouping",
   "compact-summary-quality-evals",
   "compact-task-performance",
-  "compact-top-stories-selected-top-stories",
-  "compact-top-stories-selection-runs",
   "compact-trial-host-fingerprint",
   "compact-trial-item-health",
   "compact-trial-summary-quality-evals",
   "compact-trial-visual-design-attempts",
   "compact-visual-design-attempts",
-  "compact-visual-prunes",
 ];
 
 const declarations = await readGardenerDeclarations(COMMITTED_CONFIG);
@@ -106,5 +89,16 @@ describe("the tasks this build serves", () => {
   test("none is one a list above still calls unserved, and each shared task serves a kind some declaration has", () => {
     expect(Object.keys(SERVED.named).filter(name => UNSERVED_NOW.includes(name))).toEqual([]);
     for (const kind of Object.keys(SERVED.shared)) expect([...declarations.tasks.values()].some(policy => policy.kind === kind)).toBe(true);
+  });
+
+  test("pack, for each compaction served by name, a ledger the writer keeps door files for and the registry files raw and compact", () => {
+    const ledgers: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
+    const served = Object.keys(SERVED.named).flatMap(name => {
+      const policy = declarations.tasks.get(name);
+      return policy?.kind === "compaction" ? [{ name, ledger: policy.ledger }] : [];
+    });
+
+    expect(served).not.toEqual([]);
+    expect(served.filter(({ ledger }) => ledgers[ledger]?.storage !== "door" || catalog.require(ledger).grain !== "raw-and-compact")).toEqual([]);
   });
 });

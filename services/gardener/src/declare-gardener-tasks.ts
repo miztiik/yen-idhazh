@@ -1,6 +1,7 @@
 /** Which function runs each configured Gardener task? */
 import type { TaskKind } from "@idhazh/common-contracts";
 import type { ServedTask } from "./declare-task-function";
+import { COMPACTION_TASK } from "./run-compaction";
 import { DIGEST_FRAGMENTS_TASK } from "./run-digest-fragments-retention";
 import { TELEMETRY_AGGREGATE_TASK } from "./run-telemetry-aggregate";
 import { TRACES_TASK } from "./run-traces-retention";
@@ -27,6 +28,26 @@ export const GARDENER_TASKS = {
     [TELEMETRY_AGGREGATE_TASK.name]: TELEMETRY_AGGREGATE_TASK,
     [TRIALS_TASK.name]: TRIALS_TASK,
     [VISUAL_PRUNE_TASK.name]: VISUAL_PRUNE_TASK,
+    // One compaction task, registered under each declaration it serves by name: registering it for the whole kind
+    // would also serve the ledgers that are not ready for it.
+    "compact-content-similarity-judge-holdout-pairs": COMPACTION_TASK,
+    "compact-counterfactual-scores": COMPACTION_TASK,
+    "compact-feed-health": COMPACTION_TASK,
+    "compact-feed-retirements": COMPACTION_TASK,
+    "compact-gardener": COMPACTION_TASK,
+    "compact-harvest-corpus-runs": COMPACTION_TASK,
+    "compact-item-health-summary": COMPACTION_TASK,
+    "compact-live-telemetry-runs": COMPACTION_TASK,
+    "compact-model-guardrails-canary-runs": COMPACTION_TASK,
+    "compact-model-guardrails-canary-verdicts": COMPACTION_TASK,
+    "compact-pages-publications": COMPACTION_TASK,
+    "compact-published": COMPACTION_TASK,
+    "compact-run-shards": COMPACTION_TASK,
+    "compact-seen": COMPACTION_TASK,
+    "compact-story-grouping": COMPACTION_TASK,
+    "compact-top-stories-selected-top-stories": COMPACTION_TASK,
+    "compact-top-stories-selection-runs": COMPACTION_TASK,
+    "compact-visual-prunes": COMPACTION_TASK,
   },
   shared: {},
 } as const satisfies GardenerTaskTables;

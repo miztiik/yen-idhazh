@@ -33,8 +33,8 @@ const committed = (name: string): string => readFileSync(join(COMMITTED_CONFIG, 
 export type Garden = Readonly<{
   // Each task's declaration, as its committed file would hold it.
   tasks: Readonly<Record<string, Declaration>>;
-  // The files the commit holds besides config, by path. Every file holds different bytes, so git keeps none of them as another.
-  state: Readonly<Record<string, string>>;
+  // The files the commit holds besides config, by path, as text or bytes. Every file differs, so git keeps none as another.
+  state: Readonly<Record<string, string | Uint8Array>>;
   shards?: number;
   attempts?: number;
   // The Gardener config's own keys, changed.
@@ -44,8 +44,8 @@ export type Garden = Readonly<{
 }>;
 
 /** Every file of the origin: the Gardener's config and declarations, the registry, the identity and retry policy, and the state. */
-export function buildGardenFiles(garden: Garden): Record<string, string> {
-  const files: Record<string, string | undefined> = {
+export function buildGardenFiles(garden: Garden): Record<string, string | Uint8Array> {
+  const files: Record<string, string | Uint8Array | undefined> = {
     "config/gardener/config/idhazh_gardener.json": JSON.stringify({
       ...buildConfigFile(garden.shards ?? 1, Object.keys(garden.tasks)), ...(garden.attempts === undefined ? {} : { attempts: garden.attempts }), ...garden.config,
     }),
@@ -59,7 +59,7 @@ export function buildGardenFiles(garden: Garden): Record<string, string> {
     ...garden.state,
     ...garden.files,
   };
-  return Object.fromEntries(Object.entries(files).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  return Object.fromEntries(Object.entries(files).filter((entry): entry is [string, string | Uint8Array] => entry[1] !== undefined));
 }
 
 export type Ask = Readonly<{
