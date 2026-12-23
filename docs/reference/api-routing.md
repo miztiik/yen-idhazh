@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -557,6 +557,26 @@ missing probability window does not become a measured zero.
 An explicit refusal, native error marker or unexpected call marker is not
 stripped from an otherwise valid completion. Call arguments and native
 error details do not cross the adapter.
+
+## Current pages publication family
+
+`services/pages-publication` answers whether a Pages run publishes. Its paths
+are declared in `services/pages-publication/src/declare-api-paths.ts`, its
+payloads in `declare-publication-contracts.ts`, and its committed bounds and
+data-only paths in `config/pages-publication.json`.
+
+Table T - Pages publication operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| T1 | POST | `/api/2026-12-23/decide-pages-publication` | Decide from the event, the default branch and, for automatic runs, bounded CI and deployment evidence. A refusal publishes nothing: `PAGES_INVALID_REQUEST`, `PAGES_BODY_TOO_LARGE`, `PAGES_GITHUB_UNAVAILABLE`, `PAGES_GITHUB_ANSWER_INVALID` or `PAGES_DECISION_FAILED`. |
+| T2 | GET | `/api/2026-12-23/get-pages-publication-health` | Configured request bounds, without GitHub or Git reads. |
+| T3 | GET | `/api/2026-12-23/get-pages-publication-schema` | The request, result and refusal JSON Schemas. |
+
+Each decision writes one `pages_publication_decided` or
+`pages_publication_failed` CloudEvent to stderr, plus
+`pages_publication_evidence_unusable` when an evidence commit or the corpus
+settings cannot be read. None holds a token, a reply body or an exception text.
 
 ## Upstream native-protocol exception
 
