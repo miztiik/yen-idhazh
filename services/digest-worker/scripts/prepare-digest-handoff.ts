@@ -2,7 +2,7 @@
 import { appendFile, mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE, WORK_EVIDENCE_FILE,
+  DIGEST_SELECTION_FILE, DIGEST_STAGE_EVIDENCE_VERSION, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE, WORK_EVIDENCE_FILE,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
@@ -59,6 +59,9 @@ async function run(phase: z.infer<typeof Phase>, stopping: AbortSignal) {
     await appendFile(output, `index_path=${path}\nartifact_name=${digestStageArtifactName("work", work)}\n`);
     console.log(JSON.stringify({ event: "digest_work_index_sealed", writer: index.writer, context: index.trace }));
     return;
+  }
+  if (plan.seal.version !== DIGEST_STAGE_EVIDENCE_VERSION) {
+    throw new Error("An observed Plan requires the TypeScript serving task");
   }
   const { date, dispatch_count: count, controls } = plan.seal;
   const matrix = JSON.stringify({ include: Array.from({ length: count }, (_, worker_assignment) => ({ worker_assignment })) });

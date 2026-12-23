@@ -106,6 +106,9 @@ export async function bindCouncilModel(root: string, configRoot: string, declare
 }
 
 export async function verifyCouncilModel(root: string, configRoot: string, roster: CouncilRoster, judge: CouncilSelectedJudge) {
+  if (judge.model !== null && "model_observation" in judge.model) {
+    throw new Error("An observed Council selection requires the TypeScript serving task");
+  }
   const bound = await describeBoundModel(root, configRoot, roster.declaration(judge.tenant));
   if (!isDeepStrictEqual(bound?.selected ?? null, judge.model)) {
     throw new Error("Selected model differs from its committed preset or server overrides");

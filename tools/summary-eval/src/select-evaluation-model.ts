@@ -135,15 +135,30 @@ function resolveUnderConfig(configRoot: string, wanted: string): string {
   return target;
 }
 
+function readEvaluationPresetSource(root: string, namedModelsFile: string) {
+  const configRoot = join(root, "config");
+  const app = AppConfigPointerSchema.parse(JSON.parse(readFileSync(join(configRoot, "idhazh.json"), "utf8")));
+  const wanted = ModelsFileNameSchema.parse(namedModelsFile.trim() || app.models_file);
+  const encoded = readFileSync(resolveUnderConfig(configRoot, wanted));
+  const declarationSha256 = createHash("sha256").update(encoded).digest("hex");
+  return { app, wanted, encoded, declarationSha256 };
+}
+
+export function verifyEvaluationPresetSource(
+  root: string, namedModelsFile: string, expected: Pick<SelectedEvaluationModel["identity"], "models_file" | "declaration_sha256">,
+): void {
+  try {
+    const { wanted, declarationSha256 } = readEvaluationPresetSource(root, namedModelsFile);
+    if (expected.models_file === wanted && expected.declaration_sha256 === declarationSha256) return;
+  } catch {
+    throw new WorkflowError("RECEIPT_INVALID", "input");
+  }
+  throw new WorkflowError("RECEIPT_INVALID", "input");
+}
+
 export function selectEvaluationModel(root: string, namedModelsFile: string): SelectedEvaluationModel {
   try {
-    const configRoot = join(root, "config");
-    const appRaw: unknown = JSON.parse(readFileSync(join(configRoot, "idhazh.json"), "utf8"));
-    const app = AppConfigPointerSchema.parse(appRaw);
-    const wanted = ModelsFileNameSchema.parse(namedModelsFile.trim() || app.models_file);
-    const modelFilePath = resolveUnderConfig(configRoot, wanted);
-    const encoded = readFileSync(modelFilePath);
-    const declarationSha256 = createHash("sha256").update(encoded).digest("hex");
+    const { app, wanted, encoded, declarationSha256 } = readEvaluationPresetSource(root, namedModelsFile);
     const modelsRaw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(encoded));
     const { summarizer: entry } = ModelsConfigSchema.parse(modelsRaw);
     if (entry.status === "retired") {

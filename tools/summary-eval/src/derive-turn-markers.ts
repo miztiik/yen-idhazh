@@ -341,6 +341,7 @@ export async function generateNativeSummary(input: {
   const { inputs, prepared, selected, loaded, markers, settings } = input;
   if (
     prepared.status !== "complete"
+    || prepared.selected === null
     || selected.identity.models_file !== prepared.selected.models_file
     || selected.identity.declaration_sha256 !== prepared.selected.declaration_sha256
     || selected.identity.model_id !== prepared.selected.model_id

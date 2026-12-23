@@ -4,8 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LLAMA_SERVING_CONTRACT_VERSION, type ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
 import { loadFaithfulnessCallerSettings } from "../src/contracts/faithfulness-wire.schema";
-import { describeSummaryEvalArtifactSchemas, SUMMARY_EVAL_VERSION } from "../src/contracts/summary-eval-artifacts.schema";
+import {
+  describeSummaryEvalArtifactSchemas, OBSERVED_PREPARATION_VERSION, PreparedRunSchema, SUMMARY_EVAL_VERSION, type PreparedRun,
+} from "../src/contracts/summary-eval-artifacts.schema";
 import { ApiDeploymentConfigurationSchema, loadUnievalCallerSettings } from "../src/contracts/unieval-wire.schema";
 import { loadWorkflowSettings } from "../src/contracts/workflow-settings.schema";
 import {
@@ -85,13 +88,46 @@ describe("committed configuration contracts", () => {
     ).toBe(false);
   });
 
-  test("exports strict 2026-12-17 JSON Schemas via z.toJSONSchema()", () => {
-    const schemas = describeSummaryEvalArtifactSchemas();
+  test("exports strict JSON Schemas for both preparation versions and existing downstream artifacts", () => {
+    const { PreparedRun, ...schemas } = describeSummaryEvalArtifactSchemas();
+    expect(PreparedRun.version).toBe(OBSERVED_PREPARATION_VERSION);
+    expect(PreparedRun.oneOf?.map(shape => typeof shape === "object" && shape.additionalProperties)).toEqual([false, false]);
     for (const schema of Object.values(schemas)) {
       const record = schema as Record<string, unknown>;
       expect(record.version).toBe(SUMMARY_EVAL_VERSION);
       expect(record.additionalProperties).toBe(false);
     }
+  });
+
+  test("completed preparation binds the selected identity to the observed model and release", () => {
+    const identity = {
+      models_file: "models/example.json", declaration_sha256: "a".repeat(64),
+      model_id: "example", repo: "fixtures/models", revision: "b".repeat(40), filename: "example.gguf",
+      sha256: "c".repeat(64), quantisation: "Q4",
+    };
+    const common = {
+      run: { run_id: "12", attempt: 1, git_sha: "d".repeat(40), started_at: "2026-12-01T10:00:00Z" },
+      source_sha256: "e".repeat(64), reference_summary_sha256: null, evaluate_relevance: false,
+      selected: identity, status: "complete" as const, errors: [],
+    };
+    expect(PreparedRunSchema.parse({ ...common, version: SUMMARY_EVAL_VERSION }).selected).toEqual(identity);
+    const current = {
+      ...common, version: OBSERVED_PREPARATION_VERSION,
+      model_observation: {
+        version: LLAMA_SERVING_CONTRACT_VERSION, models_file: identity.models_file,
+        preset_sha256: identity.declaration_sha256, model_id: identity.model_id,
+        files: [{
+          repo: identity.repo, revision: identity.revision, file: identity.filename, byte_count: 7,
+          content_id: { kind: "sha256", digest: identity.sha256 },
+        }],
+      } satisfies ModelObservation,
+      llama_cpp_release: { build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "f".repeat(64) },
+    } satisfies PreparedRun;
+    expect(PreparedRunSchema.parse(current)).toEqual(current);
+    expect(PreparedRunSchema.safeParse({ ...current, model_observation: null }).success).toBe(false);
+    expect(PreparedRunSchema.safeParse({
+      ...current, selected: { ...identity, sha256: "1".repeat(64) },
+    }).success).toBe(false);
   });
 });
 

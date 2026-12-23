@@ -5,17 +5,18 @@ import { appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
+  LegacyPreparedRunSchema,
   PreparedRunSchema,
   SUMMARY_EVAL_VERSION,
   textSha256,
   WorkflowError,
 } from "./contracts/summary-eval-artifacts.schema";
-import type { PreparedRun } from "./contracts/summary-eval-artifacts.schema";
+import type { LegacyPreparedRun, PreparedRun } from "./contracts/summary-eval-artifacts.schema";
 import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
 import { ensureDeclaredModelAssets, installLlamaRuntimeArchive, readSelectedRuntimeRelease } from "./prepare-llama-assets";
 import { readManualInputs } from "./read-dispatch-inputs";
-import { selectEvaluationModel, stageRunConfiguration } from "./select-evaluation-model";
+import { selectEvaluationModel, stageRunConfiguration, verifyEvaluationPresetSource } from "./select-evaluation-model";
 import type { SelectedEvaluationModel } from "./select-evaluation-model";
 import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 
@@ -110,7 +111,7 @@ export async function defaultPrepareLlama(
 export function createInitialPreparedRun(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+): { prepared: LegacyPreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
   const settings = loadWorkflowSettings(root);
   const inputs = readManualInputs(settings, env);
   const selected = selectEvaluationModel(root, inputs.models_file);
@@ -118,7 +119,7 @@ export function createInitialPreparedRun(
   if (!/^[1-9]\d*$/.test(attemptRaw)) {
     throw new WorkflowError("INPUT_INVALID", "input");
   }
-  const prepared = PreparedRunSchema.parse({
+  const prepared = LegacyPreparedRunSchema.parse({
     version: SUMMARY_EVAL_VERSION,
     run: {
       run_id: createNumericRunId(env),
@@ -134,14 +135,14 @@ export function createInitialPreparedRun(
     errors: [],
   });
   const outputDir = join(root, settings.output_directory);
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, prepared);
+  writeJsonResult(join(outputDir, "run.json"), LegacyPreparedRunSchema, prepared);
   return { prepared, selected, settings };
 }
 
 export function readPreparedRun(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+): { prepared: PreparedRun; selected: SelectedEvaluationModel | null; settings: WorkflowSettings } {
   const settings = loadWorkflowSettings(root);
   const { value: prepared } = readJsonArtifact(
     join(root, settings.output_directory, "run.json"),
@@ -150,7 +151,6 @@ export function readPreparedRun(
     "input",
   );
   const inputs = readManualInputs(settings, env);
-  const selected = selectEvaluationModel(root, inputs.models_file);
   const expectedRunId = env.GITHUB_RUN_ID ?? prepared.run.run_id;
   const expectedAttemptRaw = env.GITHUB_RUN_ATTEMPT ?? String(prepared.run.attempt);
   const expectedGitSha = env.GITHUB_SHA ?? prepared.run.git_sha;
@@ -159,13 +159,18 @@ export function readPreparedRun(
     || expectedRunId !== prepared.run.run_id
     || Number(expectedAttemptRaw) !== prepared.run.attempt
     || expectedGitSha !== prepared.run.git_sha
-    || !isDeepStrictEqual(selected.identity, prepared.selected)
     || textSha256(inputs.source_text) !== prepared.source_sha256
     || inputs.reference_summary_sha256 !== prepared.reference_summary_sha256
     || inputs.evaluate_relevance !== prepared.evaluate_relevance
   ) {
     throw new WorkflowError("RECEIPT_INVALID", "input");
   }
+  if (prepared.version !== SUMMARY_EVAL_VERSION) {
+    if (prepared.selected !== null) verifyEvaluationPresetSource(root, inputs.models_file, prepared.selected);
+    return { prepared, selected: null, settings };
+  }
+  const selected = selectEvaluationModel(root, inputs.models_file);
+  if (!isDeepStrictEqual(selected.identity, prepared.selected)) throw new WorkflowError("RECEIPT_INVALID", "input");
   return { prepared, selected, settings };
 }
 
@@ -175,7 +180,7 @@ export async function prepareEvaluationAssets(options: {
   env?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
   hooks?: PrepareAssetHooks;
-}): Promise<PreparedRun> {
+}): Promise<LegacyPreparedRun> {
   const root = resolve(options.root);
   const env = options.env ?? process.env;
   const signal = options.signal ?? new AbortController().signal;
@@ -204,12 +209,12 @@ export async function prepareEvaluationAssets(options: {
     }
   }
 
-  const outcome = PreparedRunSchema.parse({
+  const outcome = LegacyPreparedRunSchema.parse({
     ...prepared,
     status: failure === null ? "complete" : "failed",
     errors: failure === null ? [] : [failure.error],
   });
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, outcome);
+  writeJsonResult(join(outputDir, "run.json"), LegacyPreparedRunSchema, outcome);
   if (failure !== null) {
     throw failure;
   }

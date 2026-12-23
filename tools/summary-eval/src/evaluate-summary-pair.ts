@@ -50,6 +50,7 @@ export function bindEvaluationRequests(input: {
   const { prepared, inputs, receipt, generationPhase, generationSha256 } = input;
   if (
     prepared.status !== "complete"
+    || prepared.selected === null
     || receipt.status !== "complete"
     || receipt.summary_text === null
     || receipt.loaded === null
