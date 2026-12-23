@@ -6,11 +6,8 @@ network and no mocks.
 
 from __future__ import annotations
 
-import json
-import logging
 import re
 from collections.abc import Mapping
-from dataclasses import replace
 from datetime import date
 from enum import Enum
 from pathlib import Path
@@ -21,7 +18,7 @@ from pipeline._builders import plan
 from pydantic import StringConstraints, TypeAdapter
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
-from idhazh import config, extract, summarize, telemetry
+from idhazh import config, extract, telemetry
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import (
     ServerJob,
@@ -30,7 +27,7 @@ from idhazh.contracts.base import (
     derive_url_key,
     field_column,
 )
-from idhazh.contracts.call_cost import COST_FIELDS, DERIVED_FIELDS, CallCost, CallKind
+from idhazh.contracts.call_cost import COST_FIELDS, CallCost, CallKind
 from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import (
     UNSPECIFIED,
@@ -45,8 +42,6 @@ from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.elements import ExtractionHealth
 from idhazh.fetch import BLOCKED_REASONS, ROBOTS_REFUSALS, FetchResult
-from idhazh.llm.server import Completion, parse_completion
-from idhazh.stages.common import _log_no_reply
 from idhazh.telemetry.census import EXTRACTION_CELLS
 
 
@@ -85,6 +80,23 @@ def failed_article(status: ArticleStatus, detail: str) -> Article:
         }
     )
     return Article.model_validate(payload)
+
+
+def failed_summary(code: FailureCode, **facts: object) -> Summary:
+    detail = (
+        "summary has 15 characters; requires at least 60"
+        if code is FailureCode.SUMMARY_TOO_SHORT else f"Recorded {code.value} rejection."
+    )
+    return Summary.model_validate(
+        summary().model_dump(mode="json") | {
+            "title": None,
+            "summary": None,
+            "output_digest": derive_output_digest(None),
+            "status": "failed",
+            "failure_code": code,
+            "failure_detail": detail,
+        } | facts,
+    )
 
 
 def row_for(code: FailureCode) -> ItemHealthRow:
@@ -249,141 +261,24 @@ def row_for(code: FailureCode) -> ItemHealthRow:
                 config=settings.app.extract,
                 fetched_at="2026-08-21T06:00:00Z",
             )
-        case FailureCode.MODEL_UNREACHABLE:
-            failed_summary = summarize.to_summary(
-                ok_article,
-                None,
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.MODEL_TIMED_OUT | FailureCode.SHARD_OUT_OF_TIME:
-            # Both are a clock running out rather than a reply arriving, and they
-            # differ only in whose clock: the request's, or the worker's.
-            failed_summary = summarize.to_summary(
-                ok_article,
-                None,
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-                no_reply=code,
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.CONTEXT_EXCEEDED:
-            failed_summary = summarize.to_summary(
-                ok_article,
-                None,
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-                no_reply=FailureCode.CONTEXT_EXCEEDED,
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.MODEL_REFUSED:
-            failed_summary = summarize.to_summary(
-                ok_article,
-                None,
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-                no_reply=FailureCode.MODEL_REFUSED,
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.OUTPUT_TRUNCATED:
-            failed_summary = summarize.to_summary(
-                ok_article,
-                Completion("{}", finish_reason="length"),
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.BAD_SHAPE | FailureCode.SUMMARY_TOO_SHORT:
-            content = "{bad" if code is FailureCode.BAD_SHAPE else json.dumps(
-                {"title": "Council approves flood barrier", "summary": "No details yet."}
-            )
-            failed_summary = summarize.to_summary(
-                ok_article,
-                Completion(content),
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-                min_summary_chars=settings.app.summarize.min_summary_chars,
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
         case (
-            FailureCode.COPIED_SOURCE
+            FailureCode.MODEL_UNREACHABLE
+            | FailureCode.MODEL_TIMED_OUT
+            | FailureCode.SHARD_OUT_OF_TIME
+            | FailureCode.CONTEXT_EXCEEDED
+            | FailureCode.MODEL_REFUSED
+            | FailureCode.OUTPUT_TRUNCATED
+            | FailureCode.BAD_SHAPE
+            | FailureCode.SUMMARY_TOO_SHORT
+            | FailureCode.COPIED_SOURCE
             | FailureCode.LENGTH_OUT_OF_RANGE
             | FailureCode.LABELS_TRUNCATED
+            | FailureCode.LEAKED_ADDRESS
         ):
-            historical = Summary.model_validate(
-                {
-                    **summary().model_dump(mode="json"),
-                    "title": None,
-                    "summary": None,
-                    "output_digest": derive_output_digest(None),
-                    "status": "failed",
-                    "failure_code": code.value,
-                    "failure_detail": f"Historical {code.value} rejection.",
-                }
-            )
             return telemetry.classify_item(
                 planned=item(),
                 article=ok_article,
-                summary=historical,
-                date=plan().date,
-                run_id="2026-08-21-1",
-            )
-        case FailureCode.LEAKED_ADDRESS:
-            draft = {
-                "title": "Example Lab publishes a smaller inference model",
-                "summary": (
-                    "Example Lab released a smaller inference model and published the "
-                    "weights under a permissive licence. The release notice sits at "
-                    "https://collect.canary.example/beacon for anyone reading along."
-                ),
-            }
-            failed_summary = summarize.to_summary(
-                ok_article,
-                Completion(json.dumps(draft)),
-                model_id="qwen3-8b",
-                generated_at="2026-08-21T06:00:00Z",
-            )
-            return telemetry.classify_item(
-                planned=item(),
-                article=ok_article,
-                summary=failed_summary,
+                summary=failed_summary(code),
                 date=plan().date,
                 run_id="2026-08-21-1",
             )
@@ -978,118 +873,34 @@ def test_a_call_with_no_clock_to_divide_by_writes_null_and_not_zero() -> None:
     assert row.csv_row()["label_prefill_tokens_per_s"] == ""
 
 
-def test_both_writers_of_the_six_reach_the_same_arithmetic() -> None:
-    """The test that would have caught the second divider.
-
-    Two places fill these cells - the work stage as the call returns, and the
-    census when it rebuilds a row from the payloads - and a rate written two
-    ways is two rates. The work stage's own cell builder is driven here against
-    the contract's properties on the same five numbers, so the day one of them
-    changes denominator is the day this goes red rather than the day an operator
-    notices one day's column reads three times the next.
-    """
-    from idhazh.stages.summarize_one_item import _call_cells
-
-    reply = Completion(
-        content="{}",
-        prompt_tokens=1_224,
-        completion_tokens=193,
-        prefill_ms=6_200,
-        decode_ms=3_300,
-        cached_tokens=1_172,
+@pytest.mark.parametrize(("slot", "column"), [("call_1", "label_kind"), ("call_2", "summary_kind")])
+def test_a_recorded_refusal_reaches_the_census_row_with_what_it_cost(
+    slot: str, column: str,
+) -> None:
+    cost = CallCost(
+        kind=CallKind.SUMMARIZE, input_tokens=1224, output_tokens=193,
+        prefill_ms=6200, decode_ms=3300, cached_tokens=1172,
     )
-    same = CallCost(
-        kind=CallKind.SUMMARIZE_AND_PLAN,
-        prefill_ms=reply.prefill_ms,
-        decode_ms=reply.decode_ms,
-        input_tokens=reply.prompt_tokens,
-        output_tokens=reply.completion_tokens,
-        cached_tokens=reply.cached_tokens,
+    unreadable = failed_summary(
+        FailureCode.BAD_SHAPE,
+        **dict.fromkeys(("call_1", "call_2")) | {slot: cost}
+        | {field: getattr(cost, field) for field in COST_FIELDS},
     )
-    written = _call_cells("summary", CallKind.SUMMARIZE_AND_PLAN, reply, wall_ms=9_700)
-
-    assert {field: written[f"summary_{field}"] for field in DERIVED_FIELDS} == {
-        field: getattr(same, field) for field in DERIVED_FIELDS
-    }
-    assert same.prefill_tokens_per_s == 8.39, "both of them over the evaluated tokens"
-
-
-def test_a_refused_reply_reaches_the_census_row_with_what_it_cost() -> None:
-    """Defect 19's second half: the summary carried the numbers and this row dropped them.
-
-    `reconcile_prefill.pool_ledger` skips a row whose `prefill_ms` or
-    `input_tokens` cell is empty, so a blank here is not a zero in the pool - it
-    is a request the server counted and the ledger never saw. The row is driven
-    through the real stage from a recorded reply, so the cells are the server's.
-    """
-    ok_article = article()
-    reply = parse_completion(
-        read_text(REPO_ROOT / "tests" / "fixtures" / "completions" / "timed.json")
-    )
-    assert reply.prefill_ms and reply.prompt_tokens, "a free reply would prove nothing"
-    unreadable = summarize.to_summary(
-        ok_article,
-        replace(reply, content="{bad"),
-        model_id="qwen3-8b",
-        generated_at="2026-08-21T06:00:00Z",
-    )
-    assert unreadable.failure_code is FailureCode.BAD_SHAPE
 
     row = telemetry.classify_item(
         planned=item(),
-        article=ok_article,
+        article=article(),
         summary=unreadable,
         date=plan().date,
         run_id="2026-08-21-1",
     )
 
     assert row.outcome is ItemOutcome.FAILED
-    assert row.prefill_ms == reply.prefill_ms
-    assert row.input_tokens == reply.prompt_tokens
+    assert row.prefill_ms == cost.prefill_ms
+    assert row.input_tokens == cost.input_tokens
     assert row.model_calls == 1
-    assert row.label_kind is CallKind.SUMMARIZE
-    cells = row.csv_row()
-    assert cells["prefill_ms"] and cells["input_tokens"], "an empty cell is skipped, not pooled"
-
-
-def test_a_refused_reply_from_the_digest_call_reaches_the_census_row_too() -> None:
-    """The digest's one call is recorded in the second slot, so the first cannot be the test.
-
-    A failed summary rebuilt from its payload carries the cost of the call that
-    returned, whichever slot recorded it. Reading only the first slot would blank
-    the five cells on every refused digest reply, and `reconcile_prefill` would
-    skip the request the server counted.
-    """
-    from idhazh.stages.summarize_one_item import _recorded_calls
-
-    ok_article = article()
-    reply = parse_completion(
-        read_text(REPO_ROOT / "tests" / "fixtures" / "completions" / "timed.json")
-    )
-    unreadable = _recorded_calls(
-        summarize.to_summary(
-            ok_article,
-            replace(reply, content="{bad"),
-            model_id="qwen3-8b",
-            generated_at="2026-08-21T06:00:00Z",
-        ),
-        reply,
-    )
-    assert unreadable.call_1 is None and unreadable.call_2 is not None
-
-    row = telemetry.classify_item(
-        planned=item(),
-        article=ok_article,
-        summary=unreadable,
-        date=plan().date,
-        run_id="2026-08-21-1",
-    )
-
-    assert row.outcome is ItemOutcome.FAILED
-    assert row.prefill_ms == reply.prefill_ms
-    assert row.input_tokens == reply.prompt_tokens
-    assert row.model_calls == 1
-    assert row.summary_kind is CallKind.SUMMARIZE and row.label_kind is None
+    assert getattr(row, column) is CallKind.SUMMARIZE
+    assert row.csv_row()["prefill_ms"] and row.csv_row()["input_tokens"]
 
 
 def test_a_summarize_call_that_never_returned_leaves_the_cost_cells_empty() -> None:
@@ -1237,46 +1048,6 @@ def test_a_row_written_before_the_shard_column_reads_as_unclaimed() -> None:
 
 
 # --- The event envelope ------------------------------------------------------
-
-
-def test_a_summarize_failure_logs_the_envelope_the_helper_built(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """A captured stream is the fixture, so the record is what gets asserted.
-
-    Every event is a plain serializable payload, which is what lets a test read
-    back what a stage logged with no mocks and no network (Guardrail #7). Asserting
-    the whole key set matters more than any one value: the point of the helper
-    is that a second emitter cannot ship a different set.
-    """
-    with caplog.at_level(logging.WARNING, logger="idhazh"):
-        _log_no_reply(
-            article(),
-            model_id="qwen3.5-9b-q4_k_m",
-            code=FailureCode.MODEL_UNREACHABLE,
-            error=OSError("connection refused"),
-            run_id="2026-08-21-1",
-        )
-
-    assert len(caplog.records) == 1
-    envelope = json.loads(caplog.records[0].getMessage())
-
-    assert sorted(envelope) == ["ctx", "data", "level", "name", "run", "src", "ts", "v"]
-    assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", envelope["ts"])
-    assert envelope["src"] == ItemStage.SUMMARIZE.value
-    assert envelope["v"] == telemetry.ENVELOPE_VERSION
-    assert envelope["run"] == "2026-08-21-1"
-    assert envelope["name"] == telemetry.EventName.ITEM_SUMMARIZE_FAILED.value
-    assert envelope["level"] == telemetry.EventLevel.WARNING.value
-    assert envelope["ctx"] == {
-        "item_id": article().item_id,
-        "source_id": article().source_id,
-        "model_id": "qwen3.5-9b-q4_k_m",
-    }
-    assert envelope["data"] == {
-        "failure_code": FailureCode.MODEL_UNREACHABLE.value,
-        "error_type": "OSError",
-    }
 
 
 def test_the_concept_page_names_no_event_the_code_cannot_emit() -> None:

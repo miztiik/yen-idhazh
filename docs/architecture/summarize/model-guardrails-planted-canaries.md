@@ -247,7 +247,7 @@ Table G - The scripts
 | Id | Script | Reads | Leaves |
 | --- | --- | --- | --- |
 | G1 | `pick-planted-canaries.ts` | `config/`, and the committed `state/` for the lookback | The sources file the planner plans over, and the step outputs `sources_file`, `pick_count` and `canary_ids` (a JSON array) |
-| G2 | `persist-planted-canaries.ts` | `config/` and the env values `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`; `LLAMA_CPP_BUILD`, the build the planning job selected, is stamped on each row | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
+| G2 | `persist-planted-canaries.ts` | `config/`, `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`, and Plan's required `LLAMA_MODEL_OBSERVATION` and `LLAMA_CPP_RELEASE`. The observed model and selected build identify each row. | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
 
 Both steps derive the run id as `<UTC day>-<workflow run id>` from one day:
 `CANARY_DATE`, else `IDHAZH_MACHINE_ACCOUNTING_DAY`, else today. Set the day once
@@ -287,7 +287,7 @@ Table H - The job's steps, in order
 | H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
-| H4 | Native Work packages, work-APIs preparation without the scorer, and the existing `model-server` action with the planner's runtime outputs and the digest's reply checks | `selected_count` is above 0 | The prepared encoder binding if available and a healthy `llama-server` |
+| H4 | Native Work packages, work-APIs preparation without the scorer, and the planner's admitted observation and release | `selected_count` is above 0 | The prepared encoder binding if available and a serving task that passes the Digest reply checks |
 | H5 | Native Work uses the planner's selection and dispatch count, shard zero, and the same API composer as the scheduled Work job. It writes no production Work receipts ([the work-shard runtime](../../reference/github-actions.md#content-refresh)) | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 

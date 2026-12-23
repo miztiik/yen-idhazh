@@ -76,7 +76,7 @@ from idhazh import config, ledger
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.extract import TOKENS_PER_WORD
-from idhazh.llm.server import response_limit, window
+from idhazh.model_budget import context_tokens, reply_tokens
 
 #: The percentile the residual is reported at, beside the median and the two
 #: extremes. High enough to show the tail an average hides, low enough that a
@@ -347,8 +347,8 @@ def main() -> int:
         report(
             args.state,
             cap_tokens=settings.app.extract.truncation_cap_tokens,
-            context_tokens=window(settings.models.summarizer.server),
-            output_tokens=response_limit(settings.models.summarizer.sampling),
+            context_tokens=context_tokens(settings.models.summarizer.server),
+            output_tokens=reply_tokens(settings.models.summarizer.sampling),
         )
     )
     return 0

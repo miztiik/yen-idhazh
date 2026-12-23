@@ -2,18 +2,15 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
-import { join } from "node:path";
-import {
-  LLAMA_SERVING_CONTRACT_VERSION, LlamaModelPresetSchema, LlamaModelsFileSchema,
-} from "@idhazh/common-contracts/schemas/llama-serving";
-import { CommitShaSchema, Sha256Schema } from "@idhazh/common-contracts";
+import { join, resolve } from "node:path";
+import { LlamaModelPresetSchema, LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { z } from "zod";
 import { parseNativeModelOrigin } from "./read-native-model";
 
 // Config must be bounded before any of its settings can be read.
 const CONFIG_FILE_MAX_BYTES = 1_048_576;
 const MAX_TIMER_MS = 2_147_483_647;
-const SERVING_SETTINGS_VERSION = "2026-12-22";
+const SERVING_SETTINGS_VERSION = "2026-12-23";
 const PositiveInt = z.int().positive();
 const TimerMs = PositiveInt.max(MAX_TIMER_MS);
 const TransferSeconds = PositiveInt.max(Math.floor(MAX_TIMER_MS / 1_000));
@@ -28,6 +25,9 @@ export const ServingSettingsSchema = z.strictObject({
   body_read_timeout_ms: TimerMs,
   entry_proof_output_tokens: PositiveInt,
   max_native_metadata_bytes: PositiveInt,
+  native_probe_timeout_ms: TimerMs,
+  native_poll_interval_ms: TimerMs,
+  native_metrics_timeout_ms: TimerMs,
   assets: z.strictObject({
     model_hub_origin: HttpsOrigin,
     runtime_release_base_url: HttpsBase,
@@ -50,27 +50,26 @@ export const ServingSettingsSchema = z.strictObject({
 }).meta({
   version: SERVING_SETTINGS_VERSION,
   readCompatibility: "Live serving settings are read from the operator-owned config root.",
-  changelog: [{ version: SERVING_SETTINGS_VERSION, change: "Declare the HTTP, metadata, transfer and extraction limits." }],
+  changelog: [
+    { version: "2026-12-22", change: "Declare the HTTP, metadata, transfer and extraction limits." },
+    { version: SERVING_SETTINGS_VERSION, change: "Declare the job owner's native probe, polling and scrape timeouts." },
+  ],
 });
 
 export type ServingSettings = z.infer<typeof ServingSettingsSchema>;
+export const ServingLimitsSchema = ServingSettingsSchema.pick({
+  max_request_bytes: true, max_response_bytes: true, body_read_timeout_ms: true,
+});
 type AssetSource = { repo: string; file: string };
-const AppPointer = z.object({
+export const ServingAppPointerSchema = z.object({
   models_file: LlamaModelsFileSchema,
   model_server: z.object({ base_url: z.string() }),
+  // The consumer validates its application policy from this same committed snapshot.
+  summarizer_reasoning: z.unknown().optional(),
 });
 
-const Entry = LlamaModelPresetSchema.shape.summarizer;
-const LegacyPins = { revision: CommitShaSchema, sha256: Sha256Schema, byte_count: PositiveInt.nullish() };
-const LegacyCompanion = Entry.shape.companion_files.unwrap().element.safeExtend(LegacyPins);
-const LegacyPreset = z.strictObject({
-  version: z.literal("2026-12-21"),
-  summarizer: Entry.safeExtend({
-    ...LegacyPins, declared_for: Sha256Schema, companion_files: z.array(LegacyCompanion).default([]),
-  }),
-});
-
-async function readConfigFile(configRoot: string, name: string) {
+export async function readServingConfigFile(configRoot: string, name: string) {
+  if (name !== "idhazh.json" && name !== "llama-serving.json") LlamaModelsFileSchema.parse(name);
   const parts = name.split("/");
   const leaf = parts.pop()!;
   let directory = await realpath(configRoot);
@@ -109,35 +108,29 @@ async function readConfigFile(configRoot: string, name: string) {
 }
 
 export async function loadServingSettings(configRoot: string): Promise<ServingSettings> {
-  const { json } = await readConfigFile(configRoot, "llama-serving.json");
+  const { json } = await readServingConfigFile(configRoot, "llama-serving.json");
   return ServingSettingsSchema.parse(json);
 }
 
-function readModelPreset(raw: unknown) {
-  if (typeof raw !== "object" || raw === null || !("version" in raw) || raw.version !== LegacyPreset.shape.version.value) {
-    return LlamaModelPresetSchema.parse(raw).summarizer;
-  }
-  // The old readers still require these fields. None participates in live source selection.
-  const { revision, sha256, byte_count, declared_for, companion_files, ...entry } = LegacyPreset.parse(raw).summarizer;
-  return LlamaModelPresetSchema.parse({
-    version: LLAMA_SERVING_CONTRACT_VERSION,
-    summarizer: { ...entry, companion_files: companion_files.map(({ repo, file, flag }) => ({ repo, file, flag })) },
-  }).summarizer;
-}
-
-export async function readServingPreset({ configRoot, modelsFile }: { configRoot: string; modelsFile?: string }) {
-  const [settings, app] = await Promise.all([
-    loadServingSettings(configRoot), readConfigFile(configRoot, "idhazh.json"),
+export async function readServingPreset({ configRoot, modelsFile, authorityRoot = configRoot }: {
+  configRoot: string; modelsFile?: string | undefined; authorityRoot?: string | undefined;
+}) {
+  const [settings, app, authority] = await Promise.all([
+    loadServingSettings(authorityRoot), readServingConfigFile(configRoot, "idhazh.json"),
+    resolve(configRoot) === resolve(authorityRoot) ? null : readServingConfigFile(authorityRoot, "idhazh.json"),
   ]);
   if (typeof app.json === "object" && app.json !== null && Object.hasOwn(app.json, "models")) {
     throw new Error("idhazh.json must select a named preset through models_file, not models");
   }
-  const pointer = AppPointer.parse(app.json);
+  const pointer = ServingAppPointerSchema.parse(app.json);
   const models_file = LlamaModelsFileSchema.parse(modelsFile ?? pointer.models_file);
-  const { json, contents } = await readConfigFile(configRoot, models_file);
-  const entry = readModelPreset(json);
+  const { json, contents } = await readServingConfigFile(configRoot, models_file);
+  const entry = LlamaModelPresetSchema.parse(json).summarizer;
   if (entry.status === "retired") throw new Error("Selected model preset is retired");
-  const native = parseNativeModelOrigin(pointer.model_server.base_url);
+  const committed = authority === null ? pointer : ServingAppPointerSchema.parse(authority.json);
+  const committedAddress = committed.model_server.base_url;
+  if (pointer.model_server.base_url !== committedAddress) throw new Error("Scratch config cannot change the committed model server address");
+  const native = parseNativeModelOrigin(committedAddress);
   if (native === undefined) throw new Error("model_server.base_url must name an explicit loopback HTTP port");
   const request_timeout_ms = TimerMs.parse(Math.ceil(entry.request_timeout_minutes * 60_000));
   const files: readonly [AssetSource, ...AssetSource[]] = [
@@ -146,6 +139,7 @@ export async function readServingPreset({ configRoot, modelsFile }: { configRoot
   return {
     models_file, preset_sha256: createHash("sha256").update(contents).digest("hex"),
     entry, files, native, request_timeout_ms, settings,
+    ...(committed.summarizer_reasoning === undefined ? {} : { summarizer_reasoning: committed.summarizer_reasoning }),
   };
 }
 

@@ -26,6 +26,7 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/llama-serving": "file:../llama-serving",
     "@idhazh/model-guardrails": "file:../model-guardrails",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
     "csv-parse": "^6.1.0",

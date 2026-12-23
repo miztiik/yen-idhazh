@@ -36,11 +36,6 @@ permissions:
 
 # Writer identities and commit retries handle overlapping runs.
 
-# Model settings come from config; runtime selection is shared by every shard.
-env:
-  # Runner-local health probe; inference uses model_server.base_url from config.
-  MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
-
 jobs:
   plan-feed-ingestion:
     runs-on: ubuntu-latest
@@ -59,6 +54,7 @@ jobs:
       faithfulness: ${{ steps.controls.outputs.faithfulness }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
       llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+      model_observation: ${{ steps.model.outputs.model_observation }}
     steps:
       - name: Say which slot this is and how late it started
         if: github.event_name == 'schedule'
@@ -93,6 +89,7 @@ jobs:
             /services/feed-ingest-plan/
             /services/host-fingerprints/
             /services/host-probes/
+            /services/llama-serving/
             /services/serve-pipeline-apis/
             /services/task-performance/
             /state/raw/feed-ingest-plan/
@@ -173,7 +170,7 @@ jobs:
       # Select one archive for every shard, cache key and runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
-        if: ${{ !cancelled() && steps.controls.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.controls.outcome == 'success' && steps.collect.outputs.selected_count > 0 }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -181,10 +178,20 @@ jobs:
           bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
+      - name: Observe the Work model once
+        id: model
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd services/llama-serving
+          bun run --no-install services/llama-serving/src/run-serving-job.ts describe --config-root config
+
       # The artifact id is the signal that the day has something to work.
       - name: Upload completed planner article text
         id: article-artifact
-        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.model.outcome == 'success' && steps.model.outputs.model_observation != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
@@ -204,7 +211,7 @@ jobs:
     steps:
       - name: Say that the planner left the run nothing to work
         run: |
-          echo "::error title=No selected articles::The planner job produced no selected-articles file, so no work ran and nothing was published. Read the planner job."
+          echo "::error title=No admitted Plan::The planner did not deliver a selection with verified Work controls, so no work ran and nothing was published. Read the planner job."
           exit 1
 
   run-model-canaries:
@@ -238,33 +245,24 @@ jobs:
           FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
 
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/llama-serving
         if: steps.check.outputs.needed == 'true'
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install Python runtime for model-server startup
-        if: steps.check.outputs.needed == 'true'
-        run: pip install -e .
-
-      - uses: ./.github/actions/model-server
-        if: steps.check.outputs.needed == 'true'
-        with:
-          probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          model_observation: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
 
       - name: Run model-guardrails canaries and commit raw ledger
         if: steps.check.outputs.needed == 'true'
         env:
           CANARY_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
           FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
-          # Each row stamps this build; without it the row records build-not-recorded.
-          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           COMMIT_CANARIES: 'true'
-        run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
+        run: >-
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config --
+          bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts
 
   # Plants this run's picked hostile pages through the digest's own planner entry and
   # native Work, then files one canary-runs row per page. The planner's file stays on
@@ -318,18 +316,7 @@ jobs:
         run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
 
       # The planner refuses some pages before the model sees them, so a run that selected
-      # nothing skips the model start.
-      - uses: actions/setup-python@v7
-        if: steps.plan.outputs.selected_count > 0
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install Python model bootstrap
-        if: steps.plan.outputs.selected_count > 0
-        run: pip install -e .
-
+      # nothing prepares no assets and starts no model.
       - uses: ./.github/actions/digest-work-runtime
         if: steps.plan.outputs.selected_count > 0
 
@@ -342,13 +329,12 @@ jobs:
         with:
           faithfulness: 'false'
 
-      - uses: ./.github/actions/model-server
+      - uses: ./.github/actions/llama-serving
         if: steps.plan.outputs.selected_count > 0
         with:
-          probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
-          entry_proof: digest
+          model_observation: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
 
       # Native Work reads the same planner contract. The canary starts neither
       # the text analyzer nor the scorer; Work continues without their evidence.
@@ -359,7 +345,8 @@ jobs:
           PLANNER_DATE: ${{ steps.plan.outputs.date }}
           DISPATCH_COUNT: ${{ steps.plan.outputs.dispatch_count }}
           SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
-          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: >-
           exec bun run --no-install services/host-probes/src/api/run-work-apis.ts
@@ -376,7 +363,8 @@ jobs:
         env:
           CANARY_IDS: ${{ steps.pick.outputs.canary_ids }}
           WORKER_ITEMS_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/items
-          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           COMMIT_CANARIES: 'true'
         run: bun run services/model-guardrails/scripts/persist-planted-canaries.ts
 
@@ -406,15 +394,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install Python model bootstrap
-        run: python -m pip install -e .
-
       - name: Read the planner's selected articles
         uses: actions/download-artifact@v8
         with:
@@ -430,6 +409,9 @@ jobs:
 
       - name: Verify this shard's selection before model startup
         id: selected-input
+        env:
+          LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts prepare
 
       - name: Run the admitted Work shard
@@ -438,9 +420,9 @@ jobs:
         with:
           has_items: ${{ steps.selected-input.outputs.has_items }}
           faithfulness: ${{ steps.selected-input.outputs.faithfulness }}
-          llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
-          llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
-          model_probe: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ steps.selected-input.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.selected-input.outputs.llama_cpp_release }}
+          model_observation: ${{ steps.selected-input.outputs.model_observation }}
 
       - name: Runtime log on failure
         if: failure()
@@ -471,9 +453,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -s llama-metrics.prom ]; then
-            # Print all counters and name missing expected series after runtime changes.
-            grep -E '^llamacpp:' llama-metrics.prom || true
-            for series in llamacpp:n_busy_slots_per_decode llamacpp:n_tokens_max \
+            cat llama-metrics.prom
+            for series in llamacpp:n_tokens_max \
                           llamacpp:prompt_tokens_total llamacpp:prompt_seconds_total; do
               grep -m1 "^${series} " llama-metrics.prom \
                 || echo "${series}: this build does not publish it"
@@ -486,34 +467,6 @@ jobs:
         if: always()
         continue-on-error: true
         run: bun run --no-install services/host-probes/src/task-cgroup/own-task-cgroup.ts retire
-
-      - name: Prompt cache log summary
-        if: always()
-        run: |
-          if [ ! -f llama-server.log ]; then
-            echo "llama-server.log not found"
-            exit 0
-          fi
-          # Runtime lines start with a timestamp and level before the srv/slot tag.
-          # Match alternate context-field spellings across runtime builds.
-          pattern='^[0-9.]+ [A-Z] (srv|slot) |n_ctx_slot|n_ctx_seq|n_ctx_per_seq'
-          grep -E "$pattern" llama-server.log || true
-          # Report match coverage so a runtime log-format change stays visible.
-          matched=$(grep -cE "$pattern" llama-server.log || true)
-          total=$(wc -l < llama-server.log)
-          echo "matched ${matched:-0} of ${total} lines of llama-server.log"
-          # f_sim_best measures reuse against the new prompt; f_keep against the old slot.
-          for field in f_sim_best f_keep; do
-            grep -oE "${field} = [0-9.]+" llama-server.log | awk '{ print $3 }' | sort -n | awk -v field="$field" '
-              { v[NR] = $1 + 0 }
-              END {
-                if (NR == 0) { printf "%s: no samples\n", field; exit }
-                for (i = 1; i <= NR; i++) { b = int(v[i] * 10); if (b > 9) b = 9; bucket[b]++ }
-                line = ""
-                for (b = 0; b <= 9; b++) line = line sprintf(" %.1f:%d", b / 10, bucket[b] + 0)
-                printf "%s: n=%d min=%.3f median=%.3f max=%.3f buckets%s\n", field, NR, v[1], v[int((NR + 1) / 2)], v[NR], line
-              }'
-          done
 
       - name: Upload runtime log
         if: always()

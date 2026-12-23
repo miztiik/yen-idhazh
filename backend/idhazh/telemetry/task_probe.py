@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import signal
-import threading
 from collections.abc import Mapping
-from contextlib import AbstractContextManager, ExitStack, nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -15,40 +13,6 @@ from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.task_performance import TaskPerformanceKind
 from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, machine_evidence
-from idhazh.telemetry.digest_processes import DigestWorkProcesses
-
-
-class ReadyWorkWindow(ExitStack):
-    """Open only on admission; unwind on a failure before the caller can close."""
-
-    def __init__(
-        self, measure: AbstractContextManager[machine_api.TaskClose],
-        *, owned: DigestWorkProcesses | None = None,
-        expected: machine_evidence.ExpectedFile | None = None,
-    ) -> None:
-        super().__init__()
-        self._measure = measure
-        self._owned = owned
-        self._expected = expected
-
-    def expect_model(self) -> None:
-        if self._owned is not None:
-            self._owned.model_expected = True
-
-    def label_command(self, pid: int, deadline: float) -> AbstractContextManager[None]:
-        if self._owned is None or self._expected is None:
-            return nullcontext()
-        return self._owned.measure_label(profile_identity(self._expected), pid, deadline)
-
-    def start(self) -> machine_api.TaskClose:
-        if threading.current_thread() is threading.main_thread():
-            previous = signal.signal(signal.SIGTERM, _stop_work)
-            self.callback(signal.signal, signal.SIGTERM, previous)
-        return self.enter_context(self._measure)
-
-
-def _stop_work(signum: int, _frame: object) -> None:
-    raise SystemExit(128 + signum)
 
 
 def task_file(
@@ -88,11 +52,9 @@ class Recording:
 
     def profile(
         self, expected: machine_evidence.ExpectedFile, store: Path | None = None,
-        *, ready_work: bool = False, owned: DigestWorkProcesses | None = None,
     ) -> AbstractContextManager[machine_api.TaskClose]:
         return self.client.profile(
             profile_identity(expected), partial(self.record, expected, store),
-            ready_work=ready_work, owned=owned,
         )
 
     def record(
@@ -135,11 +97,10 @@ class Recording:
 def profile(
     recording: Recording | None, expected: machine_evidence.ExpectedFile,
     store: Path | None = None,
-    *, ready_work: bool = False, owned: DigestWorkProcesses | None = None,
 ) -> AbstractContextManager[machine_api.TaskClose]:
     if recording is None:
         return nullcontext(machine_api.TaskClose())
-    return recording.profile(expected, store, ready_work=ready_work, owned=owned)
+    return recording.profile(expected, store)
 
 
 def profile_identity(expected: machine_evidence.ExpectedFile) -> machine_api.ProfileIdentity:

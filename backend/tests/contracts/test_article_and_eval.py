@@ -10,6 +10,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, read_text
 from idhazh.contracts import derive_url_key
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import Contract
+from idhazh.contracts.base import derive_text_digest as text_digest
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.eval_row import RENAMED_CELLS as EVAL_RENAMED_CELLS
 from idhazh.contracts.eval_row import EvalRow
@@ -17,7 +18,6 @@ from idhazh.contracts.item_health import FailureCode, ItemHealthRow
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual_decision import VisualDecision
-from idhazh.fingerprint import text_digest
 
 from ._fixtures import (
     mutate,

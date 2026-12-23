@@ -1,7 +1,7 @@
 /** How does the caller prepare one URL or fallback source without hiding acquisition inside HTTP? */
 import { createChildContext } from "@idhazh/common-contracts/create-operation-context";
 import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
-import type { CompletionFetch } from "../../services/summary-generator/src/services/request-completion.service.js";
+import type { SendHttpRequest } from "../../services/summary-generator/src/api/read-http-body.js";
 import { SourceInputSchema, type SourceInput } from "./contracts/analysis-request.schema.js";
 import type { SourceAudit } from "./contracts/system-telemetry.schema.js";
 import type { PipelineEventData } from "./contracts/pipeline-event.schema.js";
@@ -17,7 +17,7 @@ export type PreparationProgress = ExtractionProgress | {
 export async function prepareApiInput(
   input: SourceInput, context: OperationMetadata,
   onProgress?: (progress: PreparationProgress) => void,
-  send?: CompletionFetch, config: AnalysisConfig = loadAnalysisConfig(process.env.CONFIG_ROOT),
+  send?: SendHttpRequest, config: AnalysisConfig = loadAnalysisConfig(),
   signal?: AbortSignal,
 ) {
   const source = SourceInputSchema.parse(input);

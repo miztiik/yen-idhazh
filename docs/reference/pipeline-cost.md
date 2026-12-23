@@ -75,10 +75,13 @@ A process's resident set is not the memory demand of the whole job. Mapped weigh
 
 A token count belongs to a tokenizer and its input bytes, not to a workstation. Record the model identity, tokenizer, prompt template, schema and input conditions. A model change invalidates readings derived from its vocabulary.
 
-Budget-bearing readings live in [measured.py](../../backend/idhazh/measured.py), with the subject and method that make them checkable. Validate them with:
+Tokenizer readings live in
+[tokenizer-budget-readings.json](../../backend/idhazh/tokenizer-budget-readings.json),
+with the subject and method that make them checkable. Run the checker as the
+trusted command under the [serving task](ci-model-runtime.md):
 
 ```text
-python backend/utilities/measure_budgets.py check
+bun run --no-install services/digest-worker/scripts/measure-digest-budgets.ts check
 ```
 
 Each record keeps its value, date, measured model digest, method and remeasurement
@@ -89,7 +92,7 @@ the record.
 
 Retake model-dependent readings in CI when the subject changes. Do not copy a value from this page into a gate or silently shorten content to make a context window fit.
 
-`measure_budgets.py read` dates a reading with the current UTC day, not the
+`measure-digest-budgets.ts read` dates a reading with the current UTC day, not the
 host's local day. `--taken-on YYYY-MM-DD` keeps the date the operator supplies.
 
 ## Visual-retention activation reading

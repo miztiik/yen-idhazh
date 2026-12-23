@@ -21,7 +21,8 @@ import { BODY_READ_TIMEOUT_MS, MAX_REQUEST_BYTES } from "./declare-request-limit
 import type { PreparedJudge } from "./judge-prepared-canary-shard";
 import { executeJudgeCanaries } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
-import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import type { ActiveModelRuntime } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { mountCanaryRoutes } from "./mount-canary-routes";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeDiagnosticSettings, JudgeObservation } from "./observe-judge-work";
@@ -35,7 +36,7 @@ type StandaloneGuardrailsInputs = {
   readStateRoots?: readonly string[];
   runtime?: ActiveModelRuntime;
   judgeRuntime?: ActiveModelRuntime;
-  transport?: ModelTransport;
+  client?: GuardrailsModelClient;
   now?: () => Date;
   judgeDiagnostics?: JudgeDiagnosticSettings;
   summaryScope?: CanarySummaryScope;
@@ -155,6 +156,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
 
     try {
       // Model canary batches can run for minutes; opt out of the shared 30-second idle timer.
+      if (input.runtime === undefined || input.client === undefined) throw new Error("Canary generation has no serving lease");
       c.env?.disableIdleTimeout?.();
       const report = startCanaryExchangeReport(input.summaryScope, parsed.data);
       const result = await executeModelCanaries({
@@ -162,8 +164,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         config: input.config,
         stateRoot: input.stateRoot,
         ...(input.readStateRoots === undefined ? {} : { readStateRoots: input.readStateRoots }),
-        ...(input.runtime === undefined ? {} : { runtime: input.runtime }),
-        ...(input.transport === undefined ? {} : { transport: input.transport }),
+        runtime: input.runtime, client: input.client,
         ...(input.now === undefined ? {} : { now: input.now }),
         ...(report === undefined ? {} : { report }),
         signal: c.req.raw.signal,
@@ -210,6 +211,8 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
 
     try {
       // Judge batches can run for minutes; opt out of the shared 30-second idle timer.
+      const { judgeRuntime, client } = input;
+      if (judgeRuntime === undefined || client === undefined) throw new Error("Canary judging has no serving lease");
       c.env?.disableIdleTimeout?.();
       const signal = c.req.raw.signal;
       const report = startCanaryExchangeReport(input.summaryScope, parsed.data);
@@ -225,8 +228,7 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
         configRoot: input.config.configRoot,
         stateRoot: input.stateRoot,
         ...(input.readStateRoots === undefined ? {} : { readStateRoots: input.readStateRoots }),
-        ...(input.judgeRuntime === undefined ? {} : { judgeRuntime: input.judgeRuntime }),
-        ...(input.transport === undefined ? {} : { transport: input.transport }),
+        judgeRuntime, client,
         ...(input.now === undefined ? {} : { now: input.now }),
         ...(observation === undefined ? {} : { observation }),
         ...(report === undefined ? {} : { report }),

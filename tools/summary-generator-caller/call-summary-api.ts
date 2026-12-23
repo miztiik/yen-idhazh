@@ -5,25 +5,24 @@ import {
   GENERATE_SUMMARY_PATH, summaryGeneratorUrl,
 } from "../../services/summary-generator/src/api/api-paths.js";
 import type { GeneratorConfig } from "../../services/summary-generator/src/config/load-generator-config.js";
-import type { ModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
 import { SummarizeRequestSchema, type SummarizeRequest } from "../../services/summary-generator/src/schemas/request-payload.schema.js";
 import { SummaryErrorSchema, SummaryResultSchema } from "../../services/summary-generator/src/schemas/summary-result.schema.js";
 import {
-  BodyLimitError, cancelResponseBody, readBoundedText, sendHttpRequest, type CompletionFetch,
-} from "../../services/summary-generator/src/services/request-completion.service.js";
+  BodyLimitError, cancelResponseBody, readBoundedText, sendHttpRequest, type SendHttpRequest,
+} from "../../services/summary-generator/src/api/read-http-body.js";
 import type { AnalysisConfig } from "./load-analysis-config.js";
 
 export async function callSummaryApi(
   input: SummarizeRequest, context: OperationMetadata, generator: GeneratorConfig,
-  config: AnalysisConfig, runtime: Pick<ModelRuntime, "timeout_seconds">,
-  send: CompletionFetch = sendHttpRequest, signal?: AbortSignal,
+  config: AnalysisConfig, modelTimeoutMs: number,
+  send: SendHttpRequest = sendHttpRequest, signal?: AbortSignal,
 ) {
   const request = SummarizeRequestSchema.parse(input);
   const body = JSON.stringify(request);
   if (Buffer.byteLength(body, "utf8") > config.max_native_request_bytes) {
     throw new BodyLimitError("request");
   }
-  const deadline = AbortSignal.timeout(runtime.timeout_seconds * 1000 + config.body_read_timeout_ms);
+  const deadline = AbortSignal.timeout(modelTimeoutMs + config.body_read_timeout_ms);
   const cancelled = signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
   cancelled.throwIfAborted();
   const response = await send(new Request(summaryGeneratorUrl(generator, GENERATE_SUMMARY_PATH), {

@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   deriveEvaluationDocumentSha256,
@@ -29,8 +30,13 @@ import {
   type SameStoryVerdict,
 } from "@idhazh/common-contracts";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import type { ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
-import { assertNoAmbientProxy, GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
+import { createBoundServingClient } from "@idhazh/llama-serving/binding";
+import { GenerateModelCompletionRequestSchema } from "@idhazh/llama-serving/contracts";
+import { bindObservationToPreset, requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
+import { readServingPreset, type ServingPreset } from "@idhazh/llama-serving/settings";
+import { applyJudgeServerOverrides } from "@idhazh/model-guardrails/judge-server-overrides";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
 import { explanationAnswerBytes, similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "./derive-similarity-reading";
@@ -58,11 +64,9 @@ import {
 } from "./read-similarity-preparation-settings";
 import { similarityChatRequest } from "./score-chat-pair";
 
-const CHAT_RESPONSE_BYTES = 1_048_576;
 const DEFAULT_MAX_TOKENS = 8192;
 
 const OfflineAppSchema = z.object({
-  model_server: SimilarityAppSchema.shape.model_server,
   prompt_files: SimilarityAppSchema.shape.prompt_files,
 });
 
@@ -73,52 +77,9 @@ const JudgeModelSourceSchema = z.object({
   server_overrides: SelectedModelSchema.shape.server_overrides,
 });
 
-const FullModelPresetSchema = z.object({
-  summarizer: EvaluationModelRefSchema.extend({
-    arch: z.string().min(1),
-    status: z.enum(["active", "retired"]).default("active"),
-    sha256: GuardrailsModelFileSchema.shape.summarizer.shape.sha256,
-    declared_for: GuardrailsModelFileSchema.shape.summarizer.shape.declared_for,
-    request_timeout_minutes: GuardrailsModelFileSchema.shape.summarizer.shape.request_timeout_minutes,
-    sampling: GuardrailsModelFileSchema.shape.summarizer.shape.sampling,
-    chat_template_kwargs: GuardrailsModelFileSchema.shape.summarizer.shape.chat_template_kwargs,
-    thinking_close: GuardrailsModelFileSchema.shape.summarizer.shape.thinking_close,
-    reasoning_delimiters: GuardrailsModelFileSchema.shape.summarizer.shape.reasoning_delimiters,
-  }),
-});
-
-const SERVER_OVERRIDE_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  "--ctx-size": ["--ctx-size", "-c"],
-  "-c": ["--ctx-size", "-c"],
-  "--cache-ram": ["--cache-ram", "-cram"],
-  "-cram": ["--cache-ram", "-cram"],
-};
-
-function overlayJudgeServerFlags(
-  server: Readonly<Record<string, unknown>>,
-  overrides: Readonly<Record<string, number>>,
-): Record<string, unknown> {
-  const replaced = new Set<string>();
-  for (const [flag, value] of Object.entries(overrides)) {
-    const aliases = SERVER_OVERRIDE_ALIASES[flag];
-    if (aliases === undefined) {
-      throw new Error(`${JSON.stringify(flag)} cannot be set in server_overrides`);
-    }
-    const min = aliases.includes("--ctx-size") ? 1 : -1;
-    if (!Number.isInteger(value) || value < min) {
-      throw new Error(`server_overrides ${flag} must be at least ${min}`);
-    }
-    for (const alias of aliases) replaced.add(alias);
-  }
-  const effective: Record<string, unknown> = {};
-  for (const [flag, value] of Object.entries(server)) {
-    if (!replaced.has(flag)) effective[flag] = value;
-  }
-  for (const [flag, value] of Object.entries(overrides)) {
-    effective[flag] = value;
-  }
-  return effective;
-}
+const LegacyModelMetadata = EvaluationModelRefSchema.pick({
+  inference: true, request: true, draft: true, revision: true, sha256: true, byte_count: true, companion_files: true,
+}).extend({ declared_for: EvaluationModelRefSchema.shape.sha256 });
 
 function serializeJudgeSettingsForDigest(judge: ReviewJudgeKnobs): Record<string, unknown> {
   const { draw, thresholds, diagnostics } = judge;
@@ -188,23 +149,25 @@ export function deriveChatEnvelopeSha256(thinkingClose: string | null): string {
   return deriveEvaluationTextDigest(["", "", "", "", "", "own_turn", "", thinkingClose ?? ""].join("\n"));
 }
 
-export type OfflineSimilarityRuntime = {
+type OfflineSimilarityConfig = {
   configDir: string;
-  origin: string;
   timeoutMs: number;
   system: string;
   judge: ReviewJudgeKnobs;
   serverOverrides: Record<string, number>;
-  model: z.infer<typeof FullModelPresetSchema>["summarizer"];
-  modelRef: EvaluationModelRef;
+  model: ServingPreset["entry"];
+  preset: ServingPreset;
+  effectiveServer: ServingPreset["entry"]["server"];
+  rawModel: unknown;
   thinks: boolean;
   configSha256: string;
   envelopeSha256: string;
   stamp: ReturnType<typeof similarityReadingStamp>;
   buildRequest: (leftSummary: string, rightSummary: string) => Record<string, unknown>;
 };
+export type OfflineSimilarityRuntime = OfflineSimilarityConfig & { modelRef: EvaluationModelRef };
 
-export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DIR): Promise<OfflineSimilarityRuntime> {
+export async function readOfflineSimilarityConfig(configDir = DEFAULT_CONFIG_DIR, repoRoot = REPO_ROOT): Promise<OfflineSimilarityConfig> {
   const root = resolve(configDir);
   const [reviewSettings, appBytes, judgeBytes, canaryBytes] = await Promise.all([
     readSimilarityReviewSettings(root),
@@ -215,19 +178,17 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
   await reviewSettings.readCanaries();
   const app = OfflineAppSchema.parse(JSON.parse(decodeUtf8(appBytes)));
   const modelSource = JudgeModelSourceSchema.parse(JSON.parse(decodeUtf8(judgeBytes)));
-  const [presetBytes, promptBytes] = await Promise.all([
+  const [presetBytes, promptBytes, preset] = await Promise.all([
     readCouncilFile(root, modelSource.models_file),
     readCouncilFile(root, app.prompt_files.compare_articles),
+    readServingPreset({ configRoot: root, modelsFile: modelSource.models_file, authorityRoot: join(repoRoot, "config") }),
   ]);
-  const parsedPreset = FullModelPresetSchema.parse(JSON.parse(decodeUtf8(presetBytes)));
-  const rawSummarizer = parsedPreset.summarizer;
-  if (rawSummarizer.declared_for !== rawSummarizer.sha256) {
-    throw new Error(`config/${modelSource.models_file} declared_for does not match sha256`);
+  if (createHash("sha256").update(presetBytes).digest("hex") !== preset.preset_sha256) {
+    throw new Error("Similarity model configuration changed while reading");
   }
-  const effectiveServer = overlayJudgeServerFlags(rawSummarizer.server, modelSource.server_overrides);
-  if (!("--ctx-size" in effectiveServer) && !("-c" in effectiveServer)) {
-    throw new Error(`config/${modelSource.models_file} declares no --ctx-size`);
-  }
+  const rawSummarizer = preset.entry;
+  const rawModel = z.object({ summarizer: z.unknown() }).parse(JSON.parse(decodeUtf8(presetBytes))).summarizer;
+  const effectiveServer = applyJudgeServerOverrides(rawSummarizer, modelSource.server_overrides);
   const judge = reviewSettings.judge;
   const system = await readSimilaritySystemPrompt(root, app.prompt_files.compare_articles, judge.explanation);
   const budget = boundedReasoningBudget(judge.reasoning);
@@ -264,23 +225,6 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
     }, true),
   );
 
-  const modelRef = EvaluationModelRefSchema.parse({
-    id: rawSummarizer.id,
-    repo: rawSummarizer.repo,
-    revision: rawSummarizer.revision,
-    file: rawSummarizer.file,
-    quantisation: rawSummarizer.quantisation,
-    sha256: rawSummarizer.sha256,
-    byte_count: rawSummarizer.byte_count,
-    hf_base_repo: rawSummarizer.hf_base_repo,
-    inference: rawSummarizer.inference,
-    server: effectiveServer,
-    request: rawSummarizer.request,
-    companion_files: rawSummarizer.companion_files,
-    draft: rawSummarizer.draft,
-  });
-
-  const origin = new URL(app.model_server.base_url).origin;
   const timeoutMinutes = judge.request_timeout_minutes ?? rawSummarizer.request_timeout_minutes;
   const timeoutMs = Math.max(1, Math.round(timeoutMinutes * 60_000));
   const envelopeSha256 = deriveChatEnvelopeSha256(rawSummarizer.thinking_close);
@@ -301,10 +245,9 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
           reasoning: { mode: "on", budget_tokens: budget },
           explanation: judge.explanation,
         },
-        model: rawSummarizer,
+        model: { ...rawSummarizer, server: effectiveServer },
         canaries: [],
         system,
-        origin,
         windowHours: 36,
       };
       return similarityChatRequest(configForChat, leftSummary, rightSummary);
@@ -343,19 +286,89 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
 
   return {
     configDir: root,
-    origin,
     timeoutMs,
     system,
     judge,
     serverOverrides: modelSource.server_overrides,
     model: rawSummarizer,
-    modelRef,
+    preset, rawModel, effectiveServer,
     thinks,
     configSha256,
     envelopeSha256,
     stamp,
     buildRequest,
   };
+}
+
+function observedModelRef(config: OfflineSimilarityConfig, value: ModelObservation): EvaluationModelRef {
+  const { model, preset, effectiveServer } = config;
+  const observation = requireMatchingModelObservation(preset, value);
+  const [primary, ...companions] = observation.files;
+  const companion_files = companions.map(({ repo, revision, file, byte_count, content_id }, i) => {
+    if (content_id.kind !== "sha256") throw new Error("The evaluation format requires SHA-256 companion identities");
+    return { repo, revision, file, byte_count, sha256: content_id.digest, flag: model.companion_files[i]?.flag ?? null };
+  });
+  return EvaluationModelRefSchema.parse({
+    id: model.id, repo: primary.repo, revision: primary.revision, file: primary.file, quantisation: model.quantisation,
+    sha256: primary.content_id.digest, byte_count: primary.byte_count, hf_base_repo: model.hf_base_repo,
+    server: effectiveServer, companion_files,
+  });
+}
+
+export async function loadOfflineSimilarityRuntime(
+  configDir = DEFAULT_CONFIG_DIR, provenance: { repoRoot?: string; recorded?: EvaluationModelRef } = {},
+): Promise<OfflineSimilarityRuntime> {
+  const config = await readOfflineSimilarityConfig(configDir, provenance.repoRoot);
+  const { model, effectiveServer } = config;
+  const legacy = LegacyModelMetadata.safeParse(config.rawModel);
+  const recorded = provenance.recorded;
+  if (recorded !== undefined && (recorded.id !== model.id || recorded.repo !== model.repo || recorded.file !== model.file
+    || recorded.quantisation !== model.quantisation || !isDeepStrictEqual(recorded.server, effectiveServer)
+    || recorded.companion_files.length !== model.companion_files.length
+    || recorded.companion_files.some((file, i) => file.repo !== model.companion_files[i]?.repo
+      || file.file !== model.companion_files[i]?.file || file.flag !== (model.companion_files[i]?.flag ?? null)))) {
+    throw new Error("Recorded model does not match the selected evaluation configuration");
+  }
+  const modelRef = recorded ?? EvaluationModelRefSchema.parse({
+    id: model.id, repo: model.repo, file: model.file, quantisation: model.quantisation,
+    hf_base_repo: model.hf_base_repo, server: effectiveServer,
+    ...(legacy.success && legacy.data.sha256 === legacy.data.declared_for ? {
+      revision: legacy.data.revision, sha256: legacy.data.sha256, byte_count: legacy.data.byte_count,
+      inference: legacy.data.inference, request: legacy.data.request, draft: legacy.data.draft,
+      companion_files: legacy.data.companion_files,
+    } : {}),
+  });
+  return { ...config, modelRef };
+}
+
+export async function openSimilarityEvaluationServing(input: {
+  configDir: string; repoRoot: string; signal?: AbortSignal;
+}) {
+  const config = await readOfflineSimilarityConfig(input.configDir, input.repoRoot);
+  const { client, binding } = createBoundServingClient({ root: input.repoRoot, signal: input.signal });
+  const modelRef = observedModelRef(config, binding.model_observation);
+  if (!isDeepStrictEqual(config.effectiveServer, config.preset.entry.server)) {
+    throw new Error("Stage the judge preset with its effective server flags before opening live evaluation");
+  }
+  const ready = await client.readiness();
+  if (ready.model_id !== modelRef.id || ready.preset_sha256 !== config.preset.preset_sha256
+    || ready.weights_sha256 !== modelRef.sha256 || ready.runtime_build !== binding.llama_cpp_release.build) {
+    throw new Error("Serving readiness differs from the observed evaluation model");
+  }
+  return { runtime: { ...config, modelRef }, client, binding };
+}
+
+export function pairSimilarityEvaluationConfig(
+  off: OfflineSimilarityRuntime, on: OfflineSimilarityConfig, observation: ModelObservation,
+): OfflineSimilarityRuntime {
+  if (off.judge.explanation.enabled || !on.judge.explanation.enabled
+    || off.preset.native.url !== on.preset.native.url || !isDeepStrictEqual(off.effectiveServer, on.effectiveServer)
+    || !isDeepStrictEqual(on.effectiveServer, on.preset.entry.server)) {
+    throw new Error("Paired measurement requires the same model destination and effective server flags");
+  }
+  const modelRef = observedModelRef(on, bindObservationToPreset(on.preset, observation));
+  if (!isDeepStrictEqual(off.modelRef, modelRef)) throw new Error("Paired measurement requires the same observed artifacts");
+  return { ...on, modelRef };
 }
 
 export type EvaluationEventSink = (line: string) => void;
@@ -523,38 +536,14 @@ export function classifyChatReply(rawText: string, explanation?: ExplanationKnob
 
 export type EvaluationChatTransport = (requestJson: string, signal?: AbortSignal) => Promise<string>;
 
-export function createLoopbackChatTransport(origin: string, timeoutMs: number): EvaluationChatTransport {
+export function createEvaluationChatTransport(
+  client: ReturnType<typeof createBoundServingClient>["client"], timeoutMs: number,
+): EvaluationChatTransport {
   return async (requestJson, signal) => {
-    assertNoAmbientProxy();
     const limit = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([signal, limit]) : limit;
-    const response = await fetch(`${origin}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: requestJson,
-      redirect: "error",
-      timeout: false,
-      signal: combined,
-    } satisfies RequestInit & { timeout: false; signal: AbortSignal });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Similarity chat capture failed with HTTP ${response.status}`);
-    }
-    const reader = response.body?.getReader();
-    if (!reader) return "";
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > CHAT_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new Error(`Similarity chat capture response exceeded ${CHAT_RESPONSE_BYTES} bytes`);
-      }
-      chunks.push(value);
-    }
-    return decodeUtf8(Buffer.concat(chunks));
+    const request = GenerateModelCompletionRequestSchema.parse(JSON.parse(requestJson));
+    return JSON.stringify(await client.complete(request, combined));
   };
 }
 
@@ -670,10 +659,15 @@ export async function captureSimilarityEvaluation(input: {
 }): Promise<{ run: EvaluationRun; path: string }> {
   const now = input.now ?? utcNowTimestamp;
   const repoRoot = input.repoRoot ?? REPO_ROOT;
+  const live = input.transport === undefined ? await openSimilarityEvaluationServing({
+    configDir: input.runtime.configDir, repoRoot, ...(input.signal === undefined ? {} : { signal: input.signal }),
+  }) : undefined;
+  const runtime = live?.runtime ?? input.runtime;
+  const transport = input.transport ?? createEvaluationChatTransport(live!.client, runtime.timeoutMs);
   let run = await startSimilarityEvaluationRun({
     evaluation: input.evaluation,
     split: input.split,
-    runtime: input.runtime,
+    runtime,
     host: input.host,
     gitSha: input.gitSha,
     startedAt: now(),
@@ -692,21 +686,20 @@ export async function captureSimilarityEvaluation(input: {
   run = EvaluationRunSchema.parse({ ...run, state: "incomplete" });
   await writeAtomically(outputPath, Buffer.from(formatEvaluationCanonicalJson(run), "utf8"));
 
-  const transport = input.transport ?? createLoopbackChatTransport(input.runtime.origin, input.runtime.timeoutMs);
   const casesById = new Map(input.evaluation.cases.map(entry => [entry.case_id, entry]));
 
   for (let index = 0; index < run.cases.length; index++) {
     let caseRun: EvaluationCaseRun = run.cases[index]!;
     const caseEntry = casesById.get(caseRun.case_id)!;
     for (const reverse of [false, true]) {
-      const reloaded = await loadOfflineSimilarityRuntime(input.runtime.configDir);
+      const reloaded = await readOfflineSimilarityConfig(runtime.configDir, repoRoot);
       if (reloaded.configSha256 !== run.config_sha256) {
         throw new Error("judge configuration changed during capture");
       }
       const reading = await captureSingleEvaluationReading({
         caseEntry,
         reverse,
-        runtime: input.runtime,
+        runtime,
         transport,
         ...(input.signal ? { signal: input.signal } : {}),
         ...(input.eventSink ? { eventSink: input.eventSink } : {}),
@@ -747,9 +740,12 @@ export async function captureSimilarityEvaluationFile(input: {
   const configDir = input.configDir ?? DEFAULT_CONFIG_DIR;
   const repoRoot = input.repoRoot ?? REPO_ROOT;
   const evaluation = EvaluationSetSchema.parse(JSON.parse(decodeUtf8(await readFile(resolve(input.setPath)))));
-  const [runtime, tuning] = await Promise.all([
-    loadOfflineSimilarityRuntime(configDir),
+  const [tuning, active] = await Promise.all([
     loadSimilarityEvaluationTuning(configDir),
+    input.transport === undefined
+      ? openSimilarityEvaluationServing({ configDir, repoRoot, ...(input.signal === undefined ? {} : { signal: input.signal }) })
+        .then(({ runtime, client }) => ({ runtime, transport: createEvaluationChatTransport(client, runtime.timeoutMs) }))
+      : loadOfflineSimilarityRuntime(configDir, { repoRoot }).then(runtime => ({ runtime, transport: input.transport! })),
   ]);
   validateEvaluationSetInputs(evaluation, { maxCases: tuning.max_cases });
   selectEvaluationSplitCases(evaluation, input.split);
@@ -758,12 +754,12 @@ export async function captureSimilarityEvaluationFile(input: {
   return captureSimilarityEvaluation({
     evaluation,
     split: input.split,
-    runtime,
+    runtime: active.runtime,
     host,
     gitSha: input.gitSha,
     outputRoot: input.outputRoot,
     repoRoot,
-    ...(input.transport ? { transport: input.transport } : {}),
+    transport: active.transport,
     ...(input.now ? { now: input.now } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.eventSink ? { eventSink: input.eventSink } : {}),
