@@ -35,20 +35,19 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(page.locator('#console-route-title')).toHaveText('Hardware');
 	const placements = panel(page, 'platform-mix');
 	await expect(placements.locator('[data-chart-name="runner-placements-by-run"]')).toBeVisible();
-	await expect(placements.locator('[data-runner-receipts]')).toBeVisible();
 	await expect(placements).toContainText('including retries');
 	await placements.getByRole('button', { name: 'DuckDB Query' }).click();
 	const drawer = placements.locator('[data-panel-query-popover]');
-	await expect(drawer.locator('code')).toHaveCount(2);
+	await expect(drawer.locator('code')).toHaveCount(1);
 	await expect(drawer).toContainText('host-fingerprint');
-	await expect(drawer).toContainText('task-performance');
 	await drawer.getByRole('button', { name: 'Close query' }).click();
-	const receipt = await placements.locator('[data-runner-receipts] summary').innerText();
+	const jobs = placements.locator('[data-kpi-value]');
+	const recorded = await jobs.innerText();
 	failingHostIndex = true;
 	await page.route(hostIndex, (route) => route.abort('failed'));
 	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(placements).toContainText('This panel could not refresh. Its prior reading is unchanged.');
-	await expect(placements.locator('[data-runner-receipts] summary')).toHaveText(receipt);
+	await expect(jobs).toHaveText(recorded);
 	await page.unroute(hostIndex);
 	failingHostIndex = false;
 	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -66,7 +65,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	expect(native.some((url) => url.includes('/item-health/') || url.includes('/run-shards/'))).toBe(false);
 	await page.locator('[data-window-preset="1"]').click();
 	await placements.getByRole('button', { name: 'DuckDB Query' }).click();
-	await expect(drawer.getByText(/^task-performance Filed:/)).toHaveText('task-performance Filed: 2026-08-20 to 2026-08-20 UTC');
+	await expect(drawer.getByText('Panel window: 2026-08-20 to 2026-08-20 UTC')).toBeVisible();
 	await drawer.getByRole('button', { name: 'Close query' }).click();
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
@@ -135,7 +134,6 @@ test('A missing Runners record leaves the selected view usable and legacy bookma
 	await page.goto('/console/machine/runners/');
 	await expect(page.locator('[data-console-panels="machine"]')).toHaveAttribute('data-route-state', 'missing');
 	await expect(panel(page, 'platform-mix')).toContainText('Not published yet.');
-	await expect(panel(page, 'platform-mix').locator('[data-runner-receipts]')).toHaveCount(0);
 	await expect(page.getByRole('tab', { name: 'Model performance' })).toBeVisible();
 
 	await page.goto('/console/machine/?tab=model-cost');

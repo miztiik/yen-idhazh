@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -255,12 +255,6 @@ column - four series or one - and the rules are not negotiable per chart:
 - **Every series at the hovered column, at once.** Comparing four series must
  not cost four hovers. The strip is the legend as well, so the four numbers a
  reader compares are printed once rather than twice.
- Machine placement is the explicit compact projection: its actual mark key
- selects only that qualified machine's count out of the selected UTC day's
- recorded jobs. Day space shows the day and total only. The short standing
- summary is supplemented by complete per-machine counts, known zeros, speed
- context and job details on keyboard/touch day selection. Other charts keep
- their full-column defaults.
 - **As wide as the plot, with its entries side by side.** `chart.readout_max_share`
  is 1: the strip may take the whole width of the plot above it, and its entries
  lie along one line and wrap only when the next one does not fit. Each value

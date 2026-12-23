@@ -1,4 +1,4 @@
-/** Put the original host receipts under daily and per-run L3 stacks. */
+/** Count runner jobs by L3 cache into daily and per-run stacks. */
 import type { FleetLine, FleetView } from '../../charts/fleet';
 import type { SeriesInput } from '../../charts/d3/dateSeries';
 import { hardwareSlots, type HardwareGrain, type SlotRows } from './hardware-slots';

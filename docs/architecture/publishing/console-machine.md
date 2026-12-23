@@ -30,17 +30,17 @@ request can replace the active tab or window.
 Daily stacks group by exact reported L3 capacity, including a neutral category
 when no capacity was recorded. The widest configured read keeps the colour and
 name universe independent of the selected preset. The run view retains the
-daily timeline and opens one stack per run on the selected UTC day. Retries
-and unnumbered jobs count; a job with no run ID counts only on the day. The
-detail keeps the original run, attempt, task, shard and host receipt.
+daily timeline and opens one stack per run on the selected UTC day, labelled
+`Run 1`, `Run 2` and so on in run ID order. Retries and unnumbered jobs count;
+a job with no run ID counts only on the day. Both stacks read only the host
+records.
 
 Serving rates come from paired token and second counters in `task-performance`.
 The serving-rate and process-core reads follow the selected UTC window. An
 older gap in serving evidence is reported when a wider selection includes it;
 missing evidence is not a quiet day.
 The join requires a matching host unit, run and attempt; Council's service must
-also name the same tenant as the recorded judge task. Older Digest receipts
-can show the original paired host counters if the serving row is absent.
+also name the same tenant as the recorded judge task.
 The throughput chart chooses up to the configured number of processor and
 exact-cache pairs at the slow and fast ends of recorded workload/model median
 decode speeds. The selected observations are not processor scores. Prefill
