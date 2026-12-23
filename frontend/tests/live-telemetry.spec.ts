@@ -13,6 +13,12 @@ import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSyn
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import {
+	LIVE_INDEX_VERSION,
+	LiveDayEntrySchema,
+	LiveIndexSchema,
+	LiveLedgerRecordSchema
+} from '../../packages/common-contracts/src/schemas/live-index.schema';
 import { createQueryWindow, type PanelQuery } from '../src/lib/console/queries/window';
 import { dropOwnedViews, readAsk, readAskCost } from '../src/lib/data/ask-reader';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
@@ -643,6 +649,26 @@ test.describe('readLiveIndex contract validation', () => {
 				}
 			}
 		});
+	});
+
+	test('reads every field of a produced live index without changing it', () => {
+		const produced = LiveIndexSchema.parse({
+			version: LIVE_INDEX_VERSION,
+			generated_at_utc: '2026-11-12T10:50:00Z',
+			max_tail_days: 7,
+			ledgers: {
+				published: {
+					compact_through: '2026-11-10',
+					days: [{ covers: '2026-11-11', rows: 4, bytes: 1024, file_sha256: SHA_A, set_aside: 1 }]
+				}
+			}
+		});
+		const record = produced.ledgers.published!;
+		expect(Object.keys(produced).sort()).toEqual(Object.keys(LiveIndexSchema.shape).sort());
+		expect(Object.keys(record).sort()).toEqual(Object.keys(LiveLedgerRecordSchema.shape).sort());
+		expect(Object.keys(record.days[0]!).sort()).toEqual(Object.keys(LiveDayEntrySchema.shape).sort());
+		expect(LIVE_INDEX_STAMP).toBe(LIVE_INDEX_VERSION);
+		expect(readLiveIndex(JSON.parse(JSON.stringify(produced)))).toEqual({ index: produced });
 	});
 
 	test('refuses newer and older stamps explicitly', () => {

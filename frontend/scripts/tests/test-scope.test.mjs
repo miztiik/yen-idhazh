@@ -17,6 +17,7 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'services/host-fingerprints/src/api/server.ts', 'services/host-probes/src/api/server.ts',
 		'services/top-stories/src/serve-top-stories-api.ts',
 		'services/pages-publication/src/serve-pages-publication.ts', 'config/pages-publication.json',
+		'services/live-telemetry/src/serve-live-telemetry.ts', 'config/live-telemetry.json',
 		'services/harvest-corpus/src/serve-corpus-api.ts',
 		'services/model-guardrails/scripts/serve-guardrails-api.ts',
 		'services/content-similarity-judge/src/score-prepared-pairs.ts',

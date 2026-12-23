@@ -4,7 +4,7 @@ import { z } from "zod";
 export const ApiGroupSchema = z.enum([
   "planning", "machine", "delivery", "top-stories", "digest-publisher", "guardrails", "corpus",
   "similarity-judge", "text-encoder", "faithfulness-scorer", "search-encoder", "gardener", "llama-serving",
-  "pages-publication",
+  "pages-publication", "live-telemetry",
 ]);
 export type ApiGroup = z.infer<typeof ApiGroupSchema>;
 export const ApiReadySchema = z.strictObject({
@@ -18,9 +18,10 @@ export const ApiReadySchema = z.strictObject({
 }).refine(value => value.modules[0] === value.group, {
   path: ["modules"], message: "Readiness must identify only the selected native module",
 }).meta({
-  version: "2026-12-23T13:00",
+  version: "2026-12-23T15:30",
   readCompatibility: "current_only; private readiness identifies one native server module",
   changelog: [
+    { version: "2026-12-23T15:30", change: "Admit the job-local live telemetry listener." },
     { version: "2026-12-23T13:00", change: "Admit the job-local pages publication listener." },
     { version: "2026-12-23", change: "Admit the job-local llama serving listener." },
     { version: "2026-12-21", change: "Admit the job-local gardener listener." },

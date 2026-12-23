@@ -821,6 +821,15 @@ bun run --cwd services/pages-publication check
 bun run --cwd services/pages-publication test
 ```
 
+The live telemetry API builds and pushes snapshots from real ledger files into
+real local Git repositories. CI runs it with the other packages:
+
+```bash
+bun install --frozen-lockfile --cwd services/live-telemetry
+bun run --cwd services/live-telemetry check
+bun run --cwd services/live-telemetry test
+```
+
 ### Native text encoder
 
 Run the shared [machine APIs setup](../../.github/actions/machine-apis/action.yml)

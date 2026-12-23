@@ -582,6 +582,32 @@ settings cannot be read. Each record writes one
 `pages_publication_record_finished` or `pages_publication_failed` event. None
 holds a token, a reply body or an exception text.
 
+## Current live telemetry family
+
+`services/live-telemetry` builds the intraday snapshot, pushes it to its orphan
+branch and records each run
+([live telemetry snapshots](../architecture/publishing/live-telemetry.md)). Its
+paths are declared in `services/live-telemetry/src/declare-api-paths.ts`, its
+payloads in `declare-live-contracts.ts`, and its committed bounds in
+`config/live-telemetry.json`.
+
+Table U - Live telemetry operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| U1 | POST | `/api/2026-12-23/name-live-delivery` | Name the cache key that would prove the live branch already covers this checkout, or none. |
+| U2 | POST | `/api/2026-12-23/publish-live-snapshot` | Build, compare and push the snapshot. The final pass, given the landed run record, also names the delivery key. |
+| U3 | POST | `/api/2026-12-23/record-live-run` | Write the run's `live-telemetry-runs` row and, unless the listener was started without delivery, land it on `main`. |
+| U4 | GET | `/api/2026-12-23/get-live-telemetry-health` | Configured request bounds, without Git reads. |
+| U5 | GET | `/api/2026-12-23/get-live-telemetry-schema` | The request, result and refusal JSON Schemas. |
+
+A refusal is `LIVE_INVALID_REQUEST`, `LIVE_BODY_TOO_LARGE`,
+`LIVE_BRANCH_REFUSED` (`HTTP 409`), `LIVE_NAME_FAILED`, `LIVE_PUBLISH_FAILED`
+or `LIVE_RECORD_FAILED`. Commands write `live_delivery_named`,
+`live_snapshot_published`, `live_snapshot_input_skipped`,
+`live_run_record_finished` or `live_telemetry_failed` CloudEvents to stderr.
+None holds a token, a reply body or an exception text.
+
 ## Upstream native-protocol exception
 
 Only the serving adapter calls llama-server's native protocol. Completion,
