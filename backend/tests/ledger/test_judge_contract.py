@@ -27,7 +27,7 @@ from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks import compaction
-from idhazh.ledger import json_lines, keys, live_snapshot, parquet, published_columns, stored_output
+from idhazh.ledger import json_lines, keys, parquet, published_columns, stored_output
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.persist import (
@@ -222,7 +222,7 @@ def test_named_historical_files_replay_through_production_native_route(
 
 
 @pytest.mark.parametrize(("which", "name"), CASES)
-def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
+def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
     tmp_path: Path, which: LedgerName, name: str,
 ) -> None:
     root = tmp_path / "checkout"
@@ -242,20 +242,6 @@ def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
         )
         [path] = seed_native_judge_raw(state, which, [payload], identity=writer)
         expected[day], writers[day], raw[day] = payload, writer, path
-    before = {day: path.read_bytes() for day, path in raw.items()}
-    snapshot = live_snapshot.build_live_snapshot(
-        state_dir=state, output_dir=tmp_path / "live", config_dir=CONFIG_DIR,
-        today="2027-02-01", max_tail_days=45,
-    )
-    assert snapshot.complete
-    live = [file for file in snapshot.files if file.ledger is which]
-    assert {file.covers for file in live} == set(expected)
-    for file in live:
-        [held] = load_registered_stored(
-            [tmp_path / "live" / file.relpath], ledger=which, model=declaration,
-        )
-        assert held.row == expected[file.covers]
-    assert {day: path.read_bytes() for day, path in raw.items()} == before
     assert stored_output.check_raw_day(state, which, "2026-12-21")
 
     task = f"compact-content-similarity-judge-{which.value}"

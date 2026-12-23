@@ -210,6 +210,7 @@ jobs:
             services/content-similarity-judge
             services/data-delivery
             services/digest-publisher
+            services/live-telemetry
             services/llama-serving
             services/model-guardrails
             services/pages-publication

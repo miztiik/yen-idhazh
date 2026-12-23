@@ -12,13 +12,12 @@ Python still reads settings and saved replies for reporting and analysis.
 The separate `llama-bench` tool measures the executable without serving
 requests; none of those paths starts or calls a live llama server.
 
-The [Pages publication](../reference/github-actions.md#pages-publication) run
-starts no Python: a TypeScript API decides it and records how it ended. Trial,
-Live telemetry and Gardener producers still validate their own completed work.
+The [Pages publication](../reference/github-actions.md#pages-publication) and
+[Live telemetry](../reference/github-actions.md#live-telemetry) runs start no
+Python: TypeScript APIs decide, publish and record them. Trial and Gardener
+producers still validate their own completed work in Python.
 [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
-owns the ordinary Git transaction, so those jobs need both runtimes. The
-Live telemetry orphan-branch writer and Gardener's scheduled history rewrite
-remain separate Python operations.
+owns the ordinary Git transaction, so those jobs need both runtimes.
 
 The judge's `pair-verdicts` and `threshold-history` row validation, column
 metadata and historical admission now belong to TypeScript. Their

@@ -64,7 +64,6 @@ from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_index import LiveDayEntry, LiveIndex, LiveLedgerRecord
 from idhazh.contracts.live_telemetry_run import (
     LiveTelemetryRunRow,
     LiveTelemetryRunStatus,
@@ -176,7 +175,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     ItemHealthRow,
     ItemHealthSummaryRow,
     LabelRow,
-    LiveIndex,
     LiveTelemetryRunRow,
     MachinePanels,
     CanaryRunRow,
@@ -260,9 +258,6 @@ __all__ = [
     "LensDef",
     "LifecycleStatus",
     "Lifecycled",
-    "LiveDayEntry",
-    "LiveIndex",
-    "LiveLedgerRecord",
     "LiveTelemetryRunRow",
     "LiveTelemetryRunStatus",
     "LiveTelemetryTrigger",

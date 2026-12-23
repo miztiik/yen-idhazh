@@ -29,14 +29,12 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactIndex, CoverageState, EntryState
-from idhazh.contracts.live_index import LiveIndex
 from idhazh.ledger.keys import DATE_CELL
 
 pytestmark = pytest.mark.contract
 
 DOOR: Final[Path] = REPO_ROOT / "frontend" / "src" / "lib" / "data"
 COPY: Final[Path] = DOOR / "compact-index.ts"
-LIVE_COPY: Final[Path] = DOOR / "live-index.ts"
 
 SCALARS: Final[dict[str, str]] = {
     "string": "string",
@@ -127,16 +125,6 @@ def schemas() -> dict[str, dict[str, Any]]:
     }
 
 
-def live_schemas() -> dict[str, dict[str, Any]]:
-    """The live telemetry index and its record shapes from its own definitions."""
-    index = LiveIndex.json_schema()
-    return {
-        "LiveIndex": index,
-        "LiveLedgerRecord": index["$defs"]["LiveLedgerRecord"],
-        "LiveDayEntry": index["$defs"]["LiveDayEntry"],
-    }
-
-
 @pytest.mark.parametrize("interface", ["CompactIndex", "CompactEntry", "CompactCoverage"])
 def test_the_copy_names_every_field_with_the_contract_s_type_in_its_order(interface: str) -> None:
     """No field more, none fewer, none retyped, none moved."""
@@ -148,34 +136,12 @@ def test_the_copy_names_every_field_with_the_contract_s_type_in_its_order(interf
     )
 
 
-@pytest.mark.parametrize("interface", ["LiveIndex", "LiveLedgerRecord", "LiveDayEntry"])
-def test_the_live_copy_names_every_field_with_the_contract_s_type_in_its_order(
-    interface: str,
-) -> None:
-    """No field more, none fewer, none retyped, none moved in live-index.ts."""
-    theirs = copied_cells(read_text(LIVE_COPY), interface, LIVE_COPY)
-    ours = contract_cells(live_schemas()[interface])
-    assert list(theirs.items()) == list(ours.items()), (
-        f"{LIVE_COPY.name} copies {interface} as {list(theirs.values())}, "
-        f"and the contract declares {list(ours.values())}"
-    )
-
-
 def test_the_stamp_the_door_reads_is_the_one_the_contract_declares() -> None:
     """A stamp one day behind would refuse every index the gardener writes as newer."""
     stamp = constant(read_text(COPY), "COMPACT_INDEX_STAMP", COPY)
     assert stamp == CompactIndex.schema_version(), (
         f"{COPY.name} reads compact indexes stamped {stamp} or older, and the contract is at "
         f"{CompactIndex.schema_version()}"
-    )
-
-
-def test_the_live_stamp_the_door_reads_is_the_one_the_contract_declares() -> None:
-    """A live stamp behind the contract would refuse every published live snapshot."""
-    stamp = constant(read_text(LIVE_COPY), "LIVE_INDEX_STAMP", LIVE_COPY)
-    assert stamp == LiveIndex.schema_version(), (
-        f"{LIVE_COPY.name} reads live indexes stamped {stamp}, and the contract is at "
-        f"{LiveIndex.schema_version()}"
     )
 
 

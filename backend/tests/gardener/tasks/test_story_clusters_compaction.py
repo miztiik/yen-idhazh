@@ -27,7 +27,6 @@ from idhazh.contracts.story_cluster_identity import (
 )
 from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION, StoryClustersRow
 from idhazh.gardener.period_inputs import accepted_story_cluster_days
-from idhazh.ledger import live_snapshot
 from idhazh.ledger.persist import read_envelope
 
 from ._task import run_task
@@ -237,7 +236,7 @@ def test_expired_cluster_and_all_revisions_survive_compaction_in_order(
     assert not observation.active.clusters
 
 
-def test_multi_revision_cold_and_warm_runs_survive_compaction_and_live_snapshot_in_numeric_order(
+def test_multi_revision_cold_and_warm_runs_survive_compaction_in_numeric_order(
     tmp_path: Path,
 ) -> None:
     state = tmp_path / "state"
@@ -253,18 +252,6 @@ def test_multi_revision_cold_and_warm_runs_survive_compaction_and_live_snapshot_
         )
         _record(state, row, run_suffix=str(rev))
         previous = row
-
-    live_out = tmp_path / "live-out"
-    snapshot = live_snapshot.build_live_snapshot(
-        state_dir=state, output_dir=live_out, today=_DAY
-    )
-    live_record = snapshot.index.ledgers[_LEDGER]
-    assert len(live_record.days) == 1 and live_record.days[0].rows == 11
-    live_file = live_out / "state/live/story-clusters/2026/12/07.parquet"
-    live_rows = ledger.load([live_file], model=StoryClustersRow)
-    assert [entry.observation_revision for entry in live_rows] == list(range(1, 12))
-    assert live_rows[4].encode_elapsed_ms == pytest.approx(45898.0)
-    assert live_rows[10].encode_elapsed_ms == pytest.approx(215.9)
 
     run_task(_TASK, tmp_path, today=date(2026, 12, 9))
     daily_index = CompactIndex.read(ledger.compact_index_path(state, _LEDGER, Period.DAILY))
