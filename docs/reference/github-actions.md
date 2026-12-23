@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -436,8 +436,10 @@ ordinary required CI remains independent. See the
 - Frame CSS generation reads `config/appearance.json` through the frontend's
   native config accessors. `npm run build` uses Node and Bun and starts no
   Python process; other workflow gates may still install Python independently.
-- [`publish_decision.py`](../../backend/utilities/publish_decision.py) holds the
-  rule, one case per trigger, and every publish builds the run's main commit:
+- [`services/pages-publication`](../../services/pages-publication/src/decide-publication.ts)
+  holds the rule behind the `decide-pages-publication`
+  [API](api-routing.md#current-pages-publication-family); the `decide` job starts
+  it, and every publish builds the run's main commit:
   - Automatic publication runs every 30 minutes and when `Content refresh` or
     `CI` completes successfully on `main`. The completed workflow starts a new
     decision; the 30-minute schedule remains the fallback if a completion
@@ -451,6 +453,8 @@ ordinary required CI remains independent. See the
     If it finds no proof and the code differs from the last deployment,
     dispatch CI on `main` or publish manually. Comparisons inspect only named
     tree levels, not the contents of generated data or source directories.
+    `config/pages-publication.json` names the CI workflow, its gate job and the
+    paths that may change without new proof; everything else counts as code.
   - A manual publish from `main` always publishes.
 - PR checks and merges still run independently of site publication. Successful
   `Content refresh` and `CI` completions on `main` now request publication directly,

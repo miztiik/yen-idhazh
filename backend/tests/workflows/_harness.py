@@ -20,7 +20,6 @@ SQUASH_DUE_MODULE = REPO_ROOT / "backend" / "utilities" / "corpus_squash_due.py"
 GARDENER_PLAN_MODULE = REPO_ROOT / "backend" / "utilities" / "gardener_shards.py"
 CRASH_TRACE_MODULE = REPO_ROOT / "backend" / "idhazh" / "crash_trace.py"
 PACKAGE_INIT_MODULE = REPO_ROOT / "backend" / "idhazh" / "__init__.py"
-PUBLISH_DECISION_MODULE = REPO_ROOT / "backend" / "utilities" / "publish_decision.py"
 
 #: What the publication check runs, from a checkout's frontend, to project a day whose items
 #: carry section labels for serving. The projector imports nothing else when it runs.

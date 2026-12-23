@@ -29,6 +29,7 @@ const configuration = {
     gardener: { hostname: "127.0.0.1", port: 8800 },
     "llama-serving": { hostname: "127.0.0.1", port: 8801,
       supervision: { readiness_timeout_ms: 600000, shutdown_timeout_ms: 15000, forced_exit_timeout_ms: 5000 } },
+    "pages-publication": { hostname: "127.0.0.1", port: 8802 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -72,7 +73,8 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("every older map still serves its own groups and cannot name a group added later", () => {
-  const { "llama-serving": llama, ...gardenerListeners } = configuration.listeners;
+  const { "pages-publication": pages, ...llamaListeners } = configuration.listeners;
+  const { "llama-serving": llama, ...gardenerListeners } = llamaListeners;
   const { gardener, ...publisherListeners } = gardenerListeners;
   const { "similarity-judge": similarity, "text-encoder": encoder,
     "faithfulness-scorer": scorer, "search-encoder": search,
@@ -95,6 +97,7 @@ test("every older map still serves its own groups and cannot name a group added 
     listeners: { ...faithfulnessMap.listeners, "search-encoder": search } };
   const publisherMap = { ...configuration, version: "2026-12-19", listeners: publisherListeners };
   const gardenerMap = { ...configuration, version: "2026-12-21", listeners: gardenerListeners };
+  const llamaMap = { ...configuration, version: "2026-12-23", listeners: llamaListeners };
   for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ["top-stories", "digest-publisher"] as const) {
@@ -111,7 +114,7 @@ test("every older map still serves its own groups and cannot name a group added 
       ...older, listeners: { ...older.listeners, "search-encoder": search },
     }).success, older.version).toBe(false);
   }
-  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap]) {
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap, llamaMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ApiGroupSchema.options) {
       const label = `${older.version} ${group}`;

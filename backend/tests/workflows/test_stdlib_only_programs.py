@@ -1,15 +1,14 @@
 """Can a program a job runs outside its install start when `pip install -e .` did not?
 
-These programs are held to the standard library at import. The Pages workflow
-decides whether to publish on a bare checkout, before any install. The
-gardener's jobs run TypeScript; its Python plan, due check and squash programs
-are the oracles that TypeScript is held to, and they stay runnable with nothing
-of this project installed, so a test can drive the squash's push and the refusal
-in front of it on its own. They import the package's crash printer as they
-start, to print a crash without its text, so the printer is held to the same, and
-so is the package's `__init__.py`, which Python runs first. The printer's one
-named dependency is the shared event writer. The Pages and history decisions
-share the corpus location reader. Both helpers are checked here.
+These programs are held to the standard library at import. The gardener's jobs
+run TypeScript; its Python plan, due check and squash programs are the oracles
+that TypeScript is held to, and they stay runnable with nothing of this project
+installed, so a test can drive the squash's push and the refusal in front of it
+on its own. They import the package's crash printer as they start, to print a
+crash without its text, so the printer is held to the same, and so is the
+package's `__init__.py`, which Python runs first. The printer's one named
+dependency is the shared event writer. The history decision reads the corpus
+location through a shared helper. Both helpers are checked here.
 
 Module scope only. A name imported inside a function is resolved when that
 function runs, and the squash program imports `idhazh` in the one function that
@@ -32,7 +31,6 @@ from ._harness import (
     GARDENER_PLAN_MODULE,
     PACKAGE_INIT_MODULE,
     PRUNE_PUSH_MODULE,
-    PUBLISH_DECISION_MODULE,
     SQUASH_DUE_MODULE,
 )
 
@@ -43,7 +41,6 @@ STANDALONE_PROGRAMS: Final = (
     SQUASH_DUE_MODULE,
     PRUNE_PUSH_MODULE,
     GARDENER_PLAN_MODULE,
-    PUBLISH_DECISION_MODULE,
     CRASH_TRACE_MODULE,
     CRASH_TRACE_MODULE.with_name("event_lines.py"),
     PACKAGE_INIT_MODULE,
@@ -51,7 +48,6 @@ STANDALONE_PROGRAMS: Final = (
 )
 CHECKED_LOCAL_IMPORT: Final = {
     CRASH_TRACE_MODULE: "idhazh.event_lines",
-    PUBLISH_DECISION_MODULE: "idhazh.corpus_location",
     SQUASH_DUE_MODULE: "idhazh.corpus_location",
 }
 
