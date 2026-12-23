@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Exchange (BSE / NSE)",
+    "y": "Price per share in Indian rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-v7cxf89v7kp2ph4a",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "BSE opening \u20b9112.10","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "IPO issue price \u20b9110","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "NSE opening \u20b9112","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "BSE closing \u20b9112.50","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "NSE closing \u20b9112.45","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "BSE opening \u20b970.90","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Sillverton IPO issue price \u20b972","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "NSE opening \u20b971","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-129-136","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "112.1"},
+    {"derived": null,"element_id": "quantity-199-203","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "110"},
+    {"derived": null,"element_id": "quantity-244-248","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "112"},
+    {"derived": null,"element_id": "quantity-471-478","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "112.5"},
+    {"derived": null,"element_id": "quantity-497-504","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "112.45"},
+    {"derived": null,"element_id": "quantity-879-885","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "70.9"},
+    {"derived": null,"element_id": "quantity-942-945","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "72"},
+    {"derived": null,"element_id": "quantity-980-983","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "71"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Svatantra and Sillverton listing prices versus IPO price",
+  "type": "dot",
+  "version": "2026-11-25"
+}
