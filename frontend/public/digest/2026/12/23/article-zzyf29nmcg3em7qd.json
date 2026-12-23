@@ -1,0 +1,64 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Annual family income ceiling (\u20b9 lakh)",
+    "y": "Year introduced or revised"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "quantity_x": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-zzyf29nmcg3em7qd",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3023-3030","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "800000"},
+    {"derived": null,"element_id": "quantity-1114-1121","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "600000"},
+    {"derived": null,"element_id": "quantity-4109-4118","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "250000"},
+    {"derived": null,"element_id": "quantity-4267-4274","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "200000"},
+    {"derived": null,"element_id": "quantity-4298-4307","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "450000"},
+    {"derived": null,"element_id": "quantity-468-475","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "800000"},
+    {"derived": null,"element_id": "quantity-1016-1023","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "800000"},
+    {"derived": null,"element_id": "quantity-3484-3491","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "200000"},
+    {"derived": null,"element_id": "quantity-3699-3708","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "450000"},
+    {"derived": null,"element_id": "quantity-3745-3752","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "600000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "SC ceiling \u20b98 lakh, same as OBC/EWS","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "SC ceiling \u20b98 lakh; ST limit \u20b96 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "Private-institution cap \u20b92 lakh (SC); \u20b92.5 lakh (ST)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Initial SC ceiling \u20b94.5 lakh; initial ST ceiling \u20b92 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "SC ceiling raised to \u20b96 lakh in 2017; ST ceiling to \u20b94.5 lakh in 2013","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Income ceilings for SC and ST scholarships over time",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

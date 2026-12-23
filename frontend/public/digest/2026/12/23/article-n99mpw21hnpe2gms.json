@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Stock decline percentage (Tuesday close)",
+    "y": "Share of revenue from China (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-n99mpw21hnpe2gms",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2495-2505","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "5"},
+    {"derived": null,"element_id": "quantity-3783-3794","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2194-2204"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-3","version": "2026-11-25"},"element_id": null,"mark_id": "m2","source_text": "3 per cent","text": null,"time": null,"unit": "%","value": "-3"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2878-2888"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-5","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "5 per cent","text": null,"time": null,"unit": "%","value": "-5"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "ASML fell more than 3% after China was ~25% of sales","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Nvidia/AMD fell around 5% despite near-zero China revenue","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chip Stocks Fall After New US Restrictions",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
