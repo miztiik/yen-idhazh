@@ -95,7 +95,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "queueWaitQuery": ("run_id", "item_id", "source_id", "machine_shard", "queue_wait_ms"),
     "runShardsQuery": ("date", "run_id", "shards"),
     "gardenerWakeQuery": (
-        "date", "run_id", "attempt", "job", "shard", "task", "work_ended_at", "dry_run",
+        "date", "run_id", "attempt", "job", "shard", "task", "work_ended_at", "duration_ms", "dry_run",
         "selected", "deleted", "bytes_freed", "stopped_because", "fault", "resume_from",
         "candidates_seen", "handled_through", "recovered",
     ),

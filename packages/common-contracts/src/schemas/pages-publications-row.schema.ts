@@ -54,7 +54,11 @@ export const PagesPublicationRowSchema = z.strictObject({
 }).meta({
   version: PAGES_PUBLICATION_ROW_VERSION,
   changelog: [
-    { version: PAGES_PUBLICATION_ROW_VERSION, change: "Initial shape: Pages outcomes, job conclusions, decision reason, and size." },
+    {
+      version: PAGES_PUBLICATION_ROW_VERSION,
+      change: "Initial shape: Pages outcomes, job conclusions, decision reason, and size.",
+      why: "Operations tracks publication cadence, skips, cancellations, and failures.",
+    },
   ],
 });
 export type PagesPublicationRow = z.infer<typeof PagesPublicationRowSchema>;

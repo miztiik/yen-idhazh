@@ -48,7 +48,7 @@ for (const [name, table] of Object.entries(LEDGER_ROW_CASES)) {
     expect(meta.changelog.map(({ version }) => version)).toEqual(
       meta.changelog.map(({ version }) => version).sort().reverse(),
     );
-    for (const entry of meta.changelog) expect(Object.keys(entry).sort()).toEqual(["change", "version"]);
+    for (const entry of meta.changelog) expect(Object.keys(entry).sort()).toEqual(["change", "version", "why"]);
     const firstAccepted = table.cases.find(({ accepted }) => accepted)!.row;
     const { version: _stamp, ...unstamped } = firstAccepted;
     expect(schema.parse(unstamped)).toMatchObject({ version: schemaVersion });

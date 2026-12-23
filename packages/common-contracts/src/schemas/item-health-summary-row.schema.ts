@@ -35,9 +35,21 @@ export const ItemHealthSummaryRowSchema = z.strictObject({
 }).meta({
   version: ITEM_HEALTH_SUMMARY_ROW_VERSION,
   changelog: [
-    { version: ITEM_HEALTH_SUMMARY_ROW_VERSION, change: "The stem was telemetry-aggregate-row, and the class is renamed with it." },
-    { version: "2026-09-14T01:30", change: "ItemStage gained visual." },
-    { version: "2026-08-30T20:00", change: "Initial shape: one row per (date, stage) folded from an item-health shard." },
+    {
+      version: ITEM_HEALTH_SUMMARY_ROW_VERSION,
+      change: "The stem was telemetry-aggregate-row, and the class is renamed with it.",
+      why: "No field moved. The name now says it is one row of state/item-health-summary/.",
+    },
+    {
+      version: "2026-09-14T01:30",
+      change: "ItemStage gained visual.",
+      why: "The enum is inlined here, so a name the event envelope gained moves this file.",
+    },
+    {
+      version: "2026-08-30T20:00",
+      change: "Initial shape: one row per (date, stage) folded from an item-health shard.",
+      why: "The item-health census grows with every published day and nothing folded it.",
+    },
   ],
 });
 export type ItemHealthSummaryRow = z.infer<typeof ItemHealthSummaryRowSchema>;
