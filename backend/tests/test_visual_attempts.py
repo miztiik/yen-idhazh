@@ -26,6 +26,7 @@ LEDGER = LedgerName.VISUAL_DESIGN_ATTEMPTS
 
 def refused_decision(at: str) -> VisualDecision:
     return VisualDecision(
+        version=VisualDecision.schema_version(),
         kind=VisualKind.NONE,
         item_id="energy-01",
         url_key="a" * 64,
