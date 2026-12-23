@@ -13,10 +13,14 @@ import type { LedgerAdmission } from "../declare-ledger-admission";
 const storedContext = ({ covers, run_id, attempt }: RowIdentity) =>
   ({ mode: "stored", date: covers, run_id, attempt }) as const;
 
+/** And it refuses a file whose row names another date than the identity cells beside it. */
+const datedByItsIdentity = (row: { date: string }, identity: RowIdentity) => row.date === identity.covers;
+
 export const pairVerdictsAdmission: LedgerAdmission<SimilarityPairRow> = {
   contracts: [SimilarityPairRowContract],
   keepRecordedVersion: true,
   admitRow: (cells, identity) => admitSimilarityJudgeRow("pair-verdicts", cells, storedContext(identity)),
+  rowBelongs: datedByItsIdentity,
 };
 
 /** The row's own admission drops the retired columns; naming them lets a file that still holds them be read. */
@@ -25,4 +29,5 @@ export const thresholdHistoryAdmission: LedgerAdmission<SimilarityThresholdRow> 
   migrate: { retired: RETIRED_THRESHOLD_COLUMNS },
   keepRecordedVersion: true,
   admitRow: (cells, identity) => admitSimilarityJudgeRow("threshold-history", cells, storedContext(identity)),
+  rowBelongs: datedByItsIdentity,
 };

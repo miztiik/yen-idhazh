@@ -319,6 +319,15 @@ year past the writer's cell cap is refused as `manual-action`; and a packed file
 written under a newer schema than the build reads stops its period as a defect,
 where this pass sets it aside.
 
+**The judge, council, story-cluster and host ledgers have parity tests of their
+own.** `test_compaction_judge_typescript_parity.py`,
+`test_compaction_hybrid_typescript_parity.py` (council run records and story
+clusters) and `test_compaction_host_typescript_parity.py` wake both over the same
+trees, and the TypeScript reader [applies this pass's read rules to their
+files](../contracts/persistence.md#the-door). One count differs: this pass checks
+every month file of a host year before it reads a row, so a refused host year
+counts no file as looked at, where the TypeScript counts the ones it read.
+
 **A ledger is served by name only after both passes agree over private copies of
 its committed files**, dry and live, apart from the differences above, because no
 test reads `state/`.

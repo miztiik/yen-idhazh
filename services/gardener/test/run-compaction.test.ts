@@ -139,8 +139,9 @@ describe("a compaction's day step", () => {
 
     const { pass, events } = await wake(root, { ledger: "host-fingerprint", owns: ["state/raw/host-fingerprint", "state/compact/host-fingerprint"] });
 
+    // The raw day is the one thing seen: Python refuses a bad footer before it loads any file of the day.
     expect(pass).toMatchObject({
-      collection: "host-fingerprint", taken: [], written: [], stopped_because: "failed", resume_from: DAY, fault: "manual-action",
+      collection: "host-fingerprint", taken: [], written: [], stopped_because: "failed", resume_from: DAY, fault: "manual-action", seen: 1,
     });
     expect(dataOf(events, "gardener_period_refused")).toMatchObject({
       severity: "error", ledger: "host-fingerprint", fault: "manual-action", reason: "unsupported-member",
