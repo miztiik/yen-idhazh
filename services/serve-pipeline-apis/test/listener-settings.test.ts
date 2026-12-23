@@ -27,6 +27,8 @@ const configuration = {
     "faithfulness-scorer": { hostname: "127.0.0.1", port: 8797 },
     "search-encoder": { hostname: "127.0.0.1", port: 8798 },
     gardener: { hostname: "127.0.0.1", port: 8800 },
+    "llama-serving": { hostname: "127.0.0.1", port: 8801,
+      supervision: { readiness_timeout_ms: 600000, shutdown_timeout_ms: 15000, forced_exit_timeout_ms: 5000 } },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -70,7 +72,8 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("every older map still serves its own groups and cannot name a group added later", () => {
-  const { gardener, ...publisherListeners } = configuration.listeners;
+  const { "llama-serving": llama, ...gardenerListeners } = configuration.listeners;
+  const { gardener, ...publisherListeners } = gardenerListeners;
   const { "similarity-judge": similarity, "text-encoder": encoder,
     "faithfulness-scorer": scorer, "search-encoder": search,
     "top-stories": topStories, "digest-publisher": publisher, ...unchanged } = publisherListeners;
@@ -91,6 +94,7 @@ test("every older map still serves its own groups and cannot name a group added 
   const searchMap = { ...configuration, version: "2026-12-17",
     listeners: { ...faithfulnessMap.listeners, "search-encoder": search } };
   const publisherMap = { ...configuration, version: "2026-12-19", listeners: publisherListeners };
+  const gardenerMap = { ...configuration, version: "2026-12-21", listeners: gardenerListeners };
   for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ["top-stories", "digest-publisher"] as const) {
@@ -107,7 +111,7 @@ test("every older map still serves its own groups and cannot name a group added 
       ...older, listeners: { ...older.listeners, "search-encoder": search },
     }).success, older.version).toBe(false);
   }
-  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap]) {
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ApiGroupSchema.options) {
       const label = `${older.version} ${group}`;
@@ -125,7 +129,7 @@ test("every older map still serves its own groups and cannot name a group added 
     ...publisherMap, listeners: { ...publisherMap.listeners, gardener },
   }).success).toBe(false);
   const { supervision, ...unsupervised } = encoder;
-  for (const map of [configuration, publisherMap, searchMap, faithfulnessMap, encoderMap]) {
+  for (const map of [configuration, gardenerMap, publisherMap, searchMap, faithfulnessMap, encoderMap]) {
     expect(HonoServerConfigSchema.safeParse({
       ...map, listeners: { ...map.listeners, "text-encoder": unsupervised },
     }).success, map.version).toBe(false);
@@ -144,6 +148,7 @@ test("every older map still serves its own groups and cannot name a group added 
   expect(() => selectHonoSettings(configuration, "assembly" as never)).toThrow();
   expect(selectHonoSettings(similarityMap, "similarity-judge").supervision).toEqual(configuration.supervision);
   expect(selectHonoSettings(configuration, "text-encoder").supervision).toEqual(encoder.supervision);
+  expect(selectHonoSettings(configuration, "llama-serving").supervision).toEqual(llama.supervision);
   expect(selectHonoSettings(configuration, "similarity-judge").port).toBe(similarity.port);
   expect(HonoServerConfigSchema.safeParse({ ...configuration, listeners }).success).toBe(false);
   expect(HonoServerConfigSchema.safeParse({
