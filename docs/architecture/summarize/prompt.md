@@ -126,8 +126,8 @@ runs up to two requests on the same model slot:
     JSON schema to the answer. When the run thinks it closes reasoning inside
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
-    as reader fields and asks for the main finding in the prose even if it is
-    in the title. `classify/digest-editorial.txt` puts editorial labels only in
+    as reader fields and asks the summary to add to the title, not repeat what
+    the reader has just read. `classify/digest-editorial.txt` puts editorial labels only in
     `classification`, explicitly excludes a label section from `summary`, and
     inserts `$stance_questions` from the active axes in `config/taxonomy.json`.
     The default does not repeat label definitions: the schema supplies the
