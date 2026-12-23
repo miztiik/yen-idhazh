@@ -210,7 +210,7 @@ test('THE ORACLE: committed publication copies real council records and the quer
 		'from utilities import build_canary_day as canary',
 		'root = Path(sys.argv[1])',
 		'canary.file_published_fixture_rows(root / "state")',
-		'canary.pack_fixture_ledgers(root / "state", root)',
+		'canary.pack_fixture_ledgers(root / "state")',
 	].join('\n'), source], {
 		cwd: repo, env: { ...process.env, PYTHONPATH: join(repo, 'backend') }, encoding: 'utf8'
 	});

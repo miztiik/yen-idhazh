@@ -1,11 +1,9 @@
 """Does the canary pack its fixture ledgers the way the gardener packs production?
 
 The canary's `state/` sits in a tree of its own rather than at the repository
-root, and the gardener's compaction learns what a ledger holds from a listing of
-its declared `state/...` folders. So the listing is read from the tree that
-holds that `state/`: read from the repository root, every path the compaction
-asked about would sit outside it, and the pack would be refused before it
-packed a day.
+root, and the gardener's compaction declarations name `state/...` folders. So
+the compaction packs the tree that holds that `state/`: run over the repository,
+it would pack the repository's own ledgers and leave the fixture days raw.
 """
 
 from __future__ import annotations
@@ -26,19 +24,21 @@ from utilities import build_canary_day
 def test_the_fixture_ledgers_pack_and_keep_a_later_raw_write(
     tmp_path: Path,
 ) -> None:
-    """`tmp_path` stands for the repository and `canary/` for the tree the canary builds.
+    """`canary/` stands for the tree the canary builds.
 
     Each ledger given a fixture row is packed. A new ledger with no row still
     initializes its indexes so a later pass can distinguish it from a lost index.
     The later raw write verifies backend storage independently of site staging.
+    The config lent to the tree for the pack is given back, so none is published.
     """
     state = tmp_path / "canary" / ledger.STATE_DIRNAME
     state.mkdir(parents=True)
 
     filed = build_canary_day.file_published_fixture_rows(state)
-    build_canary_day.pack_fixture_ledgers(state, tmp_path)
+    build_canary_day.pack_fixture_ledgers(state)
     build_canary_day.file_unpacked_fixture_day(state)
 
+    assert not (tmp_path / "canary" / "config").exists()
     assert filed, "the fixture files rows into some published ledgers"
     for which in build_canary_day.PACKED_LEDGERS:
         for period in Period:
@@ -67,7 +67,7 @@ def test_the_canary_feed_results_reach_the_packed_days_the_voices_page_reads(
     state = tmp_path / "canary" / ledger.STATE_DIRNAME
     filed = build_canary_day.health(state)
 
-    build_canary_day.pack_fixture_ledgers(state, tmp_path)
+    build_canary_day.pack_fixture_ledgers(state)
 
     days = (build_canary_day.YESTERDAY, build_canary_day.DATE)
     for day in days:
@@ -85,7 +85,7 @@ def test_published_council_records_keep_completed_and_failed_steps(tmp_path: Pat
     date = build_canary_day.DATE
     filed = ledger.load_days(state, which, [date], model=CouncilRunRecord)
 
-    build_canary_day.pack_fixture_ledgers(state, tmp_path)
+    build_canary_day.pack_fixture_ledgers(state)
 
     packed = ledger.load_days(state, which, [date], model=CouncilRunRecord)
     assert packed == filed
@@ -100,8 +100,8 @@ def test_canary_packing_does_not_initialize_over_a_lost_yearly_index(tmp_path: P
     """A genuinely established fixture tree keeps the production lost-expiry refusal."""
     state = tmp_path / "canary" / ledger.STATE_DIRNAME
     state.mkdir(parents=True)
-    build_canary_day.pack_fixture_ledgers(state, tmp_path)
+    build_canary_day.pack_fixture_ledgers(state)
     which = build_canary_day.PACKED_LEDGERS[0]
     ledger.compact_index_path(state, which, Period.YEARLY).unlink()
-    with pytest.raises(ValueError, match=r"index/yearly\.json is missing"):
-        build_canary_day.pack_fixture_ledgers(state, tmp_path)
+    with pytest.raises(RuntimeError, match=r"index/yearly\.json is missing"):
+        build_canary_day.pack_fixture_ledgers(state)

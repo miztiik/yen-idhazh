@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Data type / item",
+    "y": "Price per unit (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-75x4jmvjf05ng9yg",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Stolen credit card","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Stolen credit card (high)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "U.S. credit card","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Japanese credit card","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Complete medical record","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Bank PIN","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-6365-6367","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "4"},
+    {"derived": null,"element_id": "quantity-6372-6375","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "45"},
+    {"derived": null,"element_id": "quantity-6469-6472","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "10"},
+    {"derived": null,"element_id": "quantity-6532-6535","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "20"},
+    {"derived": null,"element_id": "quantity-6719-6723","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "$","value": "270"},
+    {"derived": null,"element_id": "quantity-6770-6774","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "$","value": "170"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Stolen data prices on dark web",
+  "type": "dot",
+  "version": "2026-11-25"
+}

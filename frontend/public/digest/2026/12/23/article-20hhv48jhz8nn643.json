@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Group",
+    "y": "Average share of sittings attended"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-20hhv48jhz8nn643",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Greens","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Liberal Democrats","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Labour","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Non-affiliated peers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Crossbench peers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Church of England bishops (24)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Conservatives","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1844-1849","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "92.6"},
+    {"derived": null,"element_id": "quantity-1614-1617","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "61"},
+    {"derived": null,"element_id": "quantity-1593-1596","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "65"},
+    {"derived": null,"element_id": "quantity-1347-1350","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "48"},
+    {"derived": null,"element_id": "quantity-1273-1276","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "45"},
+    {"derived": null,"element_id": "quantity-1528-1531","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "13"},
+    {"derived": null,"element_id": "quantity-1642-1645","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "73"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Lords attendance by group in 2026",
+  "type": "dot",
+  "version": "2026-11-25"
+}

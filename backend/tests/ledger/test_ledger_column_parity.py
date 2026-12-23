@@ -340,7 +340,8 @@ def test_new_copy_keeps_the_models_stamp_changelog_and_json_shape(
     assert copied["meta"]["version"] == model.schema_version()
     held = copied["meta"]["changelog"]
     assert held == [
-        {"version": line.version, "change": line.change} for line in model.__changelog__[: len(held)]
+        {"version": line.version, "change": line.change, "why": line.why}
+        for line in model.__changelog__[: len(held)]
     ]
     assert len(held) >= min(len(model.__changelog__), 4)
     assert list(copied["jsonSchema"]["properties"]) == list(native["properties"])

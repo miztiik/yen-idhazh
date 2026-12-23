@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-23
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -751,7 +751,7 @@ remove the retained HHEM evaluation or its provenance.
 
 **Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. Authority: nobody. This records what section 1a opened; each of the four is a maintainer decision that has not been asked for.
 
-**Every eval row is kept for ever, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, re-banding under new thresholds, an exact percentile and any slice its key did not name - and it existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one.
+**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, re-banding under new thresholds, an exact percentile and any slice its key did not name - and it existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one on its own; a row goes only with its year, 36 calendar months after that year ends ([ledger compaction](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 
 **No index decides which measurements may be filed.** Maintainer decision, 2026-10-04. A lookup under `state/summary-quality-evals-index/` used to refuse any measurement the ledger already held, from any day. It held a copy of the ledger's own keys and nothing else - 16,120 IDs against 16,120 distinct measurements on 2026-10-04 - and every job that filed rows rewrote its shared root and database files. That shared file is what made two jobs racing to push conflict in Git: the four digest runs from 2026-10-03 14:43 UTC to 2026-10-04 08:30 UTC all failed at the step that commits the day, three on conflicts in lookup files and one on a migration the lookup required, and 2026-10-03 needed a manual recovery. What the lookup alone stopped was the same words filed on two different days, and that barely happens: of the 163 repeats it refused in the batches waiting on 2026-10-04, none came from another day, and an article summarised again got different words in 19 of 19 cases. So each job files its own raw file and reads nothing first, as item health does; a read of named days keeps one row per measurement each day, and a whole-ledger read keeps the first one across every day. What this gives up is a rare second row under a later day.
 
@@ -884,14 +884,17 @@ proof that production skipped inference; nothing skips
 
 ### Every row is kept, and nothing summarises a month
 
-**Every row of the eval ledger is kept for ever, and nothing summarises a month
-of it.** The rows are the evidence behind every quality claim this project
-publishes, and a chart that wants a monthly figure computes it from the rows
-when it draws. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is
-`forever`, so the `compact-summary-quality-evals` compaction may pack a month's rows into fewer files
-and never drops one, and its `monthly_keep_days` packs a finished year's month
-files into one year file
+**Every row of the eval ledger is kept until yearly expiry, and nothing
+summarises a month of it.** The rows are the evidence behind every quality claim
+this project publishes, and a chart that wants a monthly figure computes it from
+the rows when it draws. The `monthly_window` of
+`config/gardener/compact-summary-quality-evals.json` is `forever`, so the
+`compact-summary-quality-evals` compaction may pack a month's rows into fewer
+files and never drops a month, and its `monthly_keep_days` packs a finished
+year's month files into one year file
 ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#design-rationale)).
+A year goes 36 calendar months after it ends
+([yearly expiry](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
@@ -900,12 +903,11 @@ the [design rationale](#design-rationale) above.
 `grader_length_bias.py` read the rows through the ledger door, so none of them
 has a month it cannot see.
 
-**It ships in dry run.** The `history` job of `.github/workflows/idhazh-gardener.yml` force-pushes `main` on a
-schedule, so a file deleted here stops being recoverable once that prune passes
-over it (`CLAUDE.md` section 8). A live compaction deletes a raw file once its
-rows are packed, so the `compact-summary-quality-evals` compaction prints what a live run would pack
-and packs nothing; turning it on is a one-line commit somebody takes after
-reading that list.
+**It packs live.** The console reads the packed files, so the declaration says
+`dry_run: false`, and a live compaction deletes a raw file once its rows are
+packed. The `history` job of `.github/workflows/idhazh-gardener.yml`
+force-pushes `main` on a schedule, so a deleted file stops being recoverable
+once that prune passes over it (`CLAUDE.md` section 7).
 
 ## See also
 

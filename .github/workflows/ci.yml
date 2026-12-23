@@ -170,9 +170,9 @@ jobs:
 
       # The Gardener planner's Python parity test runs the TypeScript planner and the owner that serves it, which
       # imports the listener host, and the landing parity test runs the TypeScript landing, which imports the delivery
-      # package. The package's own check and tests run in the `gardener` job, so this installs them and adds no package
-      # to the list below.
-      - name: Install the Gardener planner for its Python parity test
+      # package. The canary packing tests pack the fixture ledgers with the Gardener's compaction. The package's own
+      # check and tests run in the `gardener` job, so this installs them and adds no package to the list below.
+      - name: Install the Gardener for its Python parity and canary packing tests
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
@@ -466,6 +466,8 @@ jobs:
           bun install --frozen-lockfile --cwd ../services/text-encoder
           bun install --frozen-lockfile --cwd ../backend/visuals
           bun install --frozen-lockfile --cwd ../backend/digest-publication
+          # The canary's fixture ledgers are packed by the Gardener's compaction.
+          bun install --frozen-lockfile --cwd ../services/gardener
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'
