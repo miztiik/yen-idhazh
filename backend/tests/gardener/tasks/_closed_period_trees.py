@@ -48,7 +48,7 @@ def _days_packed(root: Path, wake: Wake, *days: str) -> list[Path]:
     return [_packed(root, Period.DAILY, day) for day in days]
 
 
-def _unnamed(root: Path, day: str) -> None:
+def unnamed(root: Path, day: str) -> None:
     """Drop one day's entry from the daily index, as an index restored from an older commit."""
     index = ledger.compact_index_path(_state(root), VISUALS, Period.DAILY)
     entries = CompactIndex.read(index).period_entries
@@ -64,7 +64,7 @@ def a_month_with_days_missing(root: Path, wake: Wake) -> list[Path]:
     first, hole, gone, broken = _days_packed(
         root, wake, "2026-07-05", "2026-07-10", "2026-07-15", "2026-07-20"
     )
-    _unnamed(root, "2026-07-10")
+    unnamed(root, "2026-07-10")
     hole.unlink()
     gone.unlink()
     broken.write_bytes(b"not a ledger file\n")
@@ -79,7 +79,7 @@ def a_month_a_late_file_holds(root: Path, wake: Wake) -> list[Path]:
 def a_held_month_with_an_unnamed_day(root: Path, wake: Wake) -> list[Path]:
     """A day file no entry names beside a late raw file: the month waits and takes the file in."""
     days = a_month_a_late_file_holds(root, wake)
-    _unnamed(root, "2026-07-05")
+    unnamed(root, "2026-07-05")
     return days
 
 

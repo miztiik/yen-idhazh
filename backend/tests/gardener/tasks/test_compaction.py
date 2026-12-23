@@ -617,6 +617,28 @@ def test_a_late_row_before_the_first_named_day_moves_the_start_back_without_a_ho
     assert compact_rows(root, Period.DAILY, "2026-09-08") == [a_pass("2026-09-08", run="2")]
 
 
+def test_days_the_history_skips_are_recorded_lost_unless_raw_files_arrived_for_them(
+    tmp_path: Path,
+) -> None:
+    """A gap between named days heals at the next wake, so no reader meets a hole."""
+    root = tmp_path / "checkout"
+    filed(root, a_pass("2026-09-12"))
+    compact(root, date(2026, 9, 20), max_periods_per_run=31)
+    index = CompactIndex.read(index_of(root, Period.DAILY))
+    skipped = {"2026-09-14", "2026-09-15"}
+    kept = [entry for entry in index.period_entries if entry.covers not in skipped]
+    an_index(root, Period.DAILY, kept)
+    filed(root, a_pass("2026-09-15", run="2"))
+
+    outcome = compact(root, date(2026, 9, 20), max_periods_per_run=31)
+
+    assert daily_covers(root) == days("2026-09-12", "2026-09-18")
+    healed = CompactIndex.read(index_of(root, Period.DAILY)).period_entries
+    assert [entry.covers for entry in healed if entry.state is EntryState.LOST] == ["2026-09-14"]
+    assert recovered(outcome, "2026-09-14") == [RecoveryNote.RECORDED_LOST]
+    assert compact_rows(root, Period.DAILY, "2026-09-15") == [a_pass("2026-09-15", run="2")]
+
+
 # --- the month: absorbed whole, dropped on time ------------------------------------
 
 

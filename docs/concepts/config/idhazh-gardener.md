@@ -235,34 +235,38 @@ is an edit to that list, never a side effect of the change that added the task.
 ## What the loader refuses
 
 The declarations are validated as one set, never one at a time. Each refusal
-names the file an operator edits and the rule it broke.
+names the file an operator edits and the rule it broke, by the id in the last
+column ([how a refusal names its rule](#how-a-refusal-names-its-rule)).
 
-| Refused | Why |
-| --- | --- |
-| A file whose name is not lower-case words joined by hyphens | The name is the task |
-| Two tasks that own one folder, or a folder inside the other's, whatever their status | Both would delete in it. A retired task keeps its claim |
-| An owned entry that is a file | A shard lists the files under each folder a task owns, so a file would list nothing |
-| The declaration that governs `seen`, `counterfactual-scores`, `published` or `holdout-pairs` keeping less than the days `collect.seen_window_days`, `lens_weights.window_days`, `collect.published_window_days` or `similarity.holdout_reach_days` reads back: its retention task while the ledger is on CSV, its compaction once it moves | A reader still opens those days. `collect.published_window_days` and `similarity.holdout_reach_days` are 730, or two years. A negative value reads every day and is refused under enabled finite pruning. A ledger no declaration governs is deleted by nothing, so it meets every floor |
-| `telemetry-aggregate` with no series, a series that is not one of its trees, or one of its trees with no series | A tree with no window is a tree nothing bounds |
-| A task's `window` that differs from its `full-grain` series, or a ceiling on a task that keeps series | One number is spelled once; a ceiling could stop a month's summary part way through |
-| An `aggregate` series that does not keep longer than the `full-grain` series beside it | A month would be deleted before it was ever summarised |
-| An unknown series, including the retired `public-copy` series | No task owns that series |
-| The compaction that governs `feed-health` or a `full-grain` series keeping fewer month files than the widest console read selects | A panel blanks for a month that ran |
-| `digest-fragments` or `visual-prune` keeping anything but 30 days times `retention.image_months`, or anything but forever when that is `-1` | The archive page states that window to a reader |
-| `series` on any other task | One task keeps several series |
-| A compaction not called `compact-<folder>`, or `compact-trial-<folder>` for trial roots, where `<folder>` is its ledger's door folder with each `/` written `-` | One compaction a ledger folder, found by name, and separate names keep trial retention from governing production |
-| A trial compaction whose roots are not trial roots, or whose ownership differs from the ledger's raw and compact folders under those roots | The declaration cannot pack or delete another ledger's paths |
-| Duplicate or unsafe `state_roots` | A root is explicit and relative, not a traversal or a second spelling of one input |
-| A compaction that leaves out any key in [the table above](#the-keys-of-a-compaction) | Nothing fills a setting in from code, so a missing one is named rather than guessed |
-| A key that a declaration's kind does not have, such as a misspelt or renamed key | Nothing would read it. The loader names it, so a person sees which line to change |
-| A collection task not called `<collection>.json`, or whose `window` is not whole days | One task a collection, found by name; a pass counts a member's age in days |
-| A compaction whose `window` is not `{unit: forever}`, or whose `max_deletes_per_run` is not `null` | Its two periods are how far back it keeps and `max_periods_per_run` is its budget. A second window would be a number nothing reads, and a ceiling could stop a month half absorbed |
-| `daily_keep_days` below 31 | GitHub lets a failed run be re-run for 30 days, into the day it first wrote, so a month absorbed sooner could still be reached by one |
-| `monthly_keep_days` set beside a `monthly_window` that is not forever | The window would delete a month file before its year is packed, and the year file would miss that month's rows |
-| `monthly_keep_days` below `daily_keep_days` plus 32 | A year is packed only once its next January is absorbed, one wake after that January's `daily_keep_days` have passed, so a smaller value changes nothing |
-| A ledger consented for the Data explorer in `config/ledgers.json` whose compaction keeps its months forever and packs no year | A reader's first request would grow with the archive. Packing years bounds it: the month files last only until their year is packed, and the yearly index grows by one entry a year |
-| A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds |
-| A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds |
+| Refused | Why | Id |
+| --- | --- | --- |
+| A file whose name is not lower-case words joined by hyphens | The name is the task | `invalid_format@task_names` |
+| Two tasks that own one folder, or a folder inside the other's, whatever their status | Both would delete in it. A retired task keeps its claim | `folder-owned-twice` |
+| An owned entry that is a file | A shard lists the files under each folder a task owns, so a file would list nothing | `owns-a-file` |
+| The declaration that governs `seen`, `counterfactual-scores`, `published` or `holdout-pairs` keeping less than the days `collect.seen_window_days`, `lens_weights.window_days`, `collect.published_window_days` or `similarity.holdout_reach_days` reads back: its retention task while the ledger is on CSV, its compaction once it moves | A reader still opens those days. `collect.published_window_days` and `similarity.holdout_reach_days` are 730, or two years. A negative value reads every day and is refused under enabled finite pruning. A ledger no declaration governs is deleted by nothing, so it meets every floor | `window-under-reader-days` |
+| A check that needs a ledger `config/ledgers.json` does not register | Its folder is unknown, so no rule about it can be held | `ledger-not-registered` |
+| `telemetry-aggregate` with no series, a series that is not one of its trees, or one of its trees with no series | A tree with no window is a tree nothing bounds | `series-not-the-tasks-trees` |
+| A task's `window` that differs from its `full-grain` series, or a ceiling on a task that keeps series | One number is spelled once; a ceiling could stop a month's summary part way through | `window-not-full-grain`, `ceiling-with-series` |
+| An `aggregate` series that does not keep longer than the `full-grain` series beside it | A month would be deleted before it was ever summarised | `summary-not-longer` |
+| An unknown series, including the retired `public-copy` series | No task owns that series | `series-not-the-tasks-trees` |
+| The compaction that governs `feed-health` or a `full-grain` series keeping fewer month files than the widest console read selects | A panel blanks for a month that ran | `window-under-console-read` |
+| `digest-fragments` or `visual-prune` keeping anything but 30 days times `retention.image_months`, or anything but forever when that is `-1` | The archive page states that window to a reader | `picture-window-not-stated` |
+| `series` on any other task | One task keeps several series | `series-on-another-task` |
+| A compaction not called `compact-<folder>`, or `compact-trial-<folder>` for trial roots, where `<folder>` is its ledger's door folder with each `/` written `-` | One compaction a ledger folder, found by name, and separate names keep trial retention from governing production | `compaction-misnamed` |
+| A production compaction whose `state_roots` is not `["state"]` | A compaction of trial roots is named for them | `state-roots-not-state` |
+| A trial compaction whose roots are not trial roots, or whose ownership differs from the ledger's raw and compact folders under those roots | The declaration cannot pack or delete another ledger's paths | `trial-roots-not-trial`, `trial-owns-not-its-folders` |
+| A trial compaction reaching back less far than the `trials` task's window, or a set with a trial compaction and no `trials` retention task | A trial's rows are kept as long as its files | `trial-reach-under-trials-window` |
+| Duplicate or unsafe `state_roots` | A root is explicit and relative, not a traversal or a second spelling of one input | `custom@state_roots`, `invalid_format@state_roots` |
+| A compaction that leaves out any key in [the table above](#the-keys-of-a-compaction) | Nothing fills a setting in from code, so a missing one is named rather than guessed | `invalid_type@<key>` |
+| A key that a declaration's kind does not have, such as a misspelt or renamed key | Nothing would read it. The loader names it, so a person sees which line to change | `unrecognized_keys@` |
+| A collection task not called `<collection>.json`, or whose `window` is not whole days | One task a collection, found by name; a pass counts a member's age in days | `collection-misnamed`, `invalid_value@window.unit` |
+| A compaction whose `window` is not `{unit: forever}`, or whose `max_deletes_per_run` is not `null` | Its two periods are how far back it keeps and `max_periods_per_run` is its budget. A second window would be a number nothing reads, and a ceiling could stop a month half absorbed | `invalid_value@window.unit`, `invalid_type@max_deletes_per_run` |
+| `daily_keep_days` below 31 | GitHub lets a failed run be re-run for 30 days, into the day it first wrote, so a month absorbed sooner could still be reached by one | `too_small@daily_keep_days` |
+| `monthly_keep_days` set beside a `monthly_window` that is not forever | The window would delete a month file before its year is packed, and the year file would miss that month's rows | `custom@monthly_window` |
+| `monthly_keep_days` below `daily_keep_days` plus 32 | A year is packed only once its next January is absorbed, one wake after that January's `daily_keep_days` have passed, so a smaller value changes nothing | `custom@monthly_keep_days` |
+| A ledger consented for the Data explorer in `config/ledgers.json` whose compaction keeps its months forever and packs no year | A reader's first request would grow with the archive. Packing years bounds it: the month files last only until their year is packed, and the yearly index grows by one entry a year | `explorer-months-unbounded` |
+| A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds | `explorer-reach-under-widest-preset` |
+| A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds | `reach-under-a-series` |
 
 **How a refusal names its rule.** A refused file is named by its committed path and
 one closed rule, and the rule is never the contract's own sentence, because a
@@ -289,10 +293,9 @@ ids a person sees for them:
 Every other contract rule is the validator's own code at the key it failed on:
 `unrecognized_keys@` for a key the file's kind does not have, `invalid_union@kind`
 for a kind nobody declared, `too_small@window.value` for a window below 1,
-`invalid_type@first_ledger_year` for a year written as a number. The rules in the
-table above that check the declarations as a set, such as two tasks owning one
-folder, are the typed loader's and have no id yet: each gets one word of the closed
-list below when the planner takes it over.
+`invalid_type@first_ledger_year` for a year written as a number. The rules that
+hold the declarations as a set, such as two tasks owning one folder, name one
+word of the closed list each, in the last column of the table above.
 
 **The history job reads three files by hand.** The due check reads three keys of
 `config/gardener/corpus-squash.json` without the history contract, because a stamp it

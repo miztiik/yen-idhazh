@@ -43,6 +43,12 @@ after the new days: a day with no row is recorded `empty`, or adopted. Newest
 first, so a stop at the cap, the budget or a refused day leaves the ledger
 starting later, never with a hole.
 
+**A day the history skips is recorded, never left out.** A day after the
+monthly mark and up to the daily mark that no entry names is named before the
+raw days are sorted, so its raw files are found: it is then taken again,
+adopted, or, with neither raw files nor a file, recorded `lost`, as the month
+step records it. These come last, under the same cap.
+
 **A day with no row is an entry `empty` with no file.** The entry keeps the
 newest day the daily index names equal to the mark, so a reader tells a quiet
 day from a hole without a file to open, and the next pass works the mark out
@@ -92,7 +98,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
 
-from idhazh import ledger
+from idhazh import ledger, month_partition
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.gardener_events import CompactionStep, StepChoice
@@ -175,6 +181,25 @@ def _before_first(tree: CompactTree, again: Sequence[str]) -> list[str]:
     return _days_from(again[0], min(named))[:-1][::-1]
 
 
+def _holes(tree: CompactTree, date_range: tuple[str, str] | None) -> list[str]:
+    """Days after the monthly mark and up to the daily mark that no entry names, oldest first.
+
+    `date_range` is the first and last day a person's range names; no day
+    outside it counts.
+    """
+    if tree.monthly_through is None:
+        first = min(tree.daily, default=None)
+    else:
+        packed = month_partition.day_bounds(tree.monthly_through, tree.monthly_through)[1]
+        first = (date.fromisoformat(packed) + timedelta(days=1)).isoformat()
+    if first is None or tree.daily_through is None:
+        return []
+    holes = [day for day in _days_from(first, tree.daily_through) if day not in tree.daily]
+    if date_range is None:
+        return holes
+    return [day for day in holes if date_range[0] <= day <= date_range[1]]
+
+
 def _take(
     tree: CompactTree,
     policy: CompactionPolicy,
@@ -183,6 +208,7 @@ def _take(
     model: DoorContract,
     key: tuple[str, ...],
     identity: WriterIdentity,
+    hole: bool = False,
 ) -> Stop | None:
     """Pack one day; None when it is packed whole.
 
@@ -193,6 +219,7 @@ def _take(
     `OverBudgetError`, with nothing decided either. A day at or below the mark
     that no entry names, packed from raw files with no file of its own to
     adopt, is a hole in the ledger's history filled again: `repacked-from-raw`.
+    A `hole` with nothing to pack or adopt is recorded `lost`.
     """
     history = tree.daily_through is not None and day <= tree.daily_through
     try:
@@ -236,6 +263,7 @@ def _take(
     for path in raw.unreadable:
         tree.set_aside(path)
     set_aside = (0 if entry is None else entry.set_aside) + len(raw.unreadable)
+    lost = hole and not raw.taken and adopted is None
     if raw.taken:
         try:
             _record(
@@ -257,11 +285,14 @@ def _take(
     elif entry is not None:
         tree.daily[day] = entry.model_copy(update={"set_aside": set_aside})
     else:
+        state = EntryState.LOST if lost else EntryState.EMPTY
         tree.daily[day] = CompactEntry(
-            covers=day, rows=0, bytes=0, state=EntryState.EMPTY, set_aside=set_aside
+            covers=day, rows=0, bytes=0, state=state, set_aside=set_aside
         )
     if raw.unreadable:
         tree.note_recovery(RecoveryNote.SET_ASIDE, day)
+    if lost:
+        tree.note_recovery(RecoveryNote.RECORDED_LOST, day)
     if adopted is not None:
         tree.note_recovery(RecoveryNote.INDEX_REBUILT, day)
     elif history and entry is None and raw.taken:
@@ -374,6 +405,7 @@ def compact(
     choice: StepChoice,
     *,
     rerun_span: tuple[str, str] | None,
+    date_range: tuple[str, str] | None,
     first_kept: str | None,
     identity: WriterIdentity,
 ) -> tuple[Stop, ...]:
@@ -394,11 +426,16 @@ def compact(
     new = (
         [] if choice.first is None or choice.last is None else _days_from(choice.first, choice.last)
     )
-    tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new])
+    planner = ledger.paths.is_planner_ledger(tree.ledger)
+    # Holes come after the new days, so new days cut at the cap leave no room for one.
+    holes = (
+        [] if planner or choice.stopped_because is StopReason.CEILING else _holes(tree, date_range)
+    )
+    tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new, *holes])
     closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
     backfill = _before_first(tree, again)
     tree.name_days(backfill)
-    if ledger.paths.is_planner_ledger(tree.ledger):
+    if planner:
         planned = _compact_planner(tree, policy, [*new, *backfill], first_kept=first_kept)
         if (
             not planned and choice.stopped_because is StopReason.CEILING
@@ -408,6 +445,8 @@ def compact(
         return planned
     model, key = ledger.door_contract(tree.ledger), ledger.door_key(tree.ledger)
     again = [day for day in again if day not in backfill]
+    # A hole with raw files is already taken again, and one before the first named day is backfill.
+    holes = [day for day in holes if day not in again and day not in backfill]
     stops: list[Stop] = [
         tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN) for day in refused
     ]
@@ -429,7 +468,7 @@ def compact(
         stops.extend(reopened)
         if not any(stop.fault is not None for stop in reopened):
             taken += 1
-    days = again + new + backfill
+    days = again + new + backfill + holes
     # Every day the cap and the budget can reach, fetched in one call before the
     # first is read: a day that fails costs nothing, so the ones waiting again may
     # all fail first.
@@ -445,7 +484,9 @@ def compact(
             break
         fresh = tree.daily_through is None or day > tree.daily_through
         try:
-            stop = _take(tree, policy, day, model=model, key=key, identity=identity)
+            stop = _take(
+                tree, policy, day, model=model, key=key, identity=identity, hole=day in holes
+            )
         except OverBudgetError as spent:
             stops.append(tree.stop_spent(day, spent))
             break

@@ -1,12 +1,12 @@
 /** Does the native composer match the current Python producer on bounded inputs? */
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
 import { FeedHealthRowSchema } from "../../../packages/common-contracts/src/schemas/feed-health.schema";
 import { PipelineInputsSchema } from "../../../packages/common-contracts/src/schemas/pipeline-inputs.schema";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
+import { LLAMA_SERVING_CONTRACT_VERSION } from "../../../packages/common-contracts/src/schemas/llama-serving.schema";
 import { composeConsoleBand, type ConsoleBandInputs } from "../src/console-band-compose";
 import { serializeConsoleBand } from "../src/serialize-console-band";
 
@@ -97,7 +97,31 @@ function manifest(date: string, failed: number, bytes: number, temperature: stri
   }] });
 }
 
-test("complete band matches Python for a failed run and absent evidence", () => {
+function observedManifest(date: string, revision: string, blobDigest: string | null) {
+  const saved = manifest(date, 0, 1000000, "0");
+  const run = saved.runs[0]!;
+  const primary = {
+    repo: "fixture/model", file: "model.gguf", revision, byte_count: 100,
+    content_id: { kind: "sha256", digest: run.inputs!.model_sha256 },
+  };
+  const companions = blobDigest === null ? [] : [{
+    repo: primary.repo, file: "chat_template.jinja", revision, byte_count: 10,
+    content_id: { kind: "git-blob", digest: blobDigest },
+  }];
+  return RunManifestSchema.parse({ ...saved, runs: [{
+    ...run,
+    inputs: { ...run.inputs, model_observation: {
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: "models/example.json",
+      model_id: "example", preset_sha256: "b".repeat(64), files: [primary, ...companions],
+    } },
+    models: [{ role: "summarize", model_ref: {
+      id: "example", repo: primary.repo, file: primary.file, revision, byte_count: primary.byte_count,
+      quantisation: "q4", sha256: primary.content_id.digest, companion_files: companions,
+    } }],
+  }] });
+}
+
+test("the band matches Python for failed runs, missing evidence and verified model companions", async () => {
   const metrics = DayMetricsSchema.parse({
     date: "2026-01-02", revision: 1, runs: 1, model_id: "model", items_published: 1,
     items_planned: 2, items_failed: 1, visuals_rendered: 0, items_truncated: 1,
@@ -119,17 +143,42 @@ test("complete band matches Python for a failed run and absent evidence", () => 
     }],
     checkerVersions: { "2026-01-01": ["judge;metrics-v1"], "2026-01-02": ["judge;metrics-v2"] },
   };
-  const samples = [empty, observed];
+  const firstRevision = "a".repeat(40);
+  const laterRevision = "b".repeat(40);
+  const firstBlob = "c".repeat(40);
+  const laterBlob = "d".repeat(40);
+  const withCompanions: ConsoleBandInputs = {
+    ...empty, generatedAt: "2026-01-08T12:00:00Z", anchor: "2026-01-08", windowDays: 8,
+    manifests: [
+      manifest("2026-01-01", 0, 1000000, "0"),
+      observedManifest("2026-01-02", firstRevision, null),
+      manifest("2026-01-03", 0, 1000000, "0"),
+      observedManifest("2026-01-04", firstRevision, firstBlob),
+      observedManifest("2026-01-05", laterRevision, firstBlob),
+      observedManifest("2026-01-06", laterRevision, laterBlob),
+      observedManifest("2026-01-07", laterRevision, null),
+      observedManifest("2026-01-08", laterRevision, laterBlob),
+    ],
+  };
+  const samples = [empty, observed, withCompanions];
   const root = resolve(import.meta.dir, "../../..");
-  const result = spawnSync(process.env.PYTHON ?? "python", ["-c", python], {
+  const child = Bun.spawn([process.env.PYTHON ?? "python", "-c", python], {
     cwd: root, env: { ...process.env, PYTHONPATH: resolve(root, "backend") },
-    input: JSON.stringify(samples), encoding: "utf8", timeout: 30000,
+    stdin: Buffer.from(JSON.stringify(samples)), stdout: "pipe", stderr: "pipe",
+    signal: AbortSignal.timeout(30_000),
   });
-  if (result.error) throw result.error;
-  expect(result.stderr).toBe("");
-  expect(result.status).toBe(0);
-  const expected = JSON.parse(result.stdout) as Array<{ data: unknown; json: string }>;
-  expect(samples.map(composeConsoleBand)).toEqual(expected.map(row => ConsoleBandSchema.parse(row.data)));
+  const [status, stdout, stderr] = await Promise.all([
+    child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+  ]);
+  expect(stderr).toBe("");
+  expect(status).toBe(0);
+  const expected = JSON.parse(stdout) as Array<{ data: unknown; json: string }>;
+  const bands = samples.map(composeConsoleBand);
+  expect(bands).toEqual(expected.map(row => ConsoleBandSchema.parse(row.data)));
+  expect(bands[2]?.settings_moved?.changes).toEqual(
+    ["2026-01-04", "2026-01-06", "2026-01-07", "2026-01-08"]
+      .map(date => ({ date, inputs: ["model_observation"] })),
+  );
   expect(samples.map(sample => serializeConsoleBand(composeConsoleBand(sample))))
     .toEqual(expected.map(row => row.json));
 }, 30000);

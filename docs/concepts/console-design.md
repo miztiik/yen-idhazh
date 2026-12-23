@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -237,10 +237,9 @@ which days, why - in the record notes' own words for each fault - and that the
 chart shows every change on the other days: `This chart cannot show whether the
 setup changed on 8 Sep to 12 Sep 2026, because the score record has not been
 packed yet. That is a step not yet run. This chart shows every change on the
-other days.` Where the chart drew no rule, the line replaces `Nothing changed
-about how the summaries are written inside these 30 days.`, which would claim
-days the page cannot see. Reader chose the words, and Jony the place, on
-2026-10-07.
+other days.` Hardware charts never print that nothing changed: a missing dashed
+line already says so, and the sentence would claim days the page cannot see.
+Reader chose the words, and Jony the place, on 2026-10-07.
 
 ## A record that had not begun, a quiet day, and a record that was destroyed
 

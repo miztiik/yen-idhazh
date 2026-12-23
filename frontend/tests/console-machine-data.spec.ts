@@ -43,6 +43,13 @@ test('A same-window refresh retains good evidence, records the failure and clear
 	expect(settleHardwareReading(stale, replacement, hardwareReadingFault)).toEqual({ displayed: replacement, failedAttempt: null });
 });
 
+test('A lost day is final, not a fault, while files set aside unread are a fault', () => {
+	const date = '2026-12-21';
+	const answer = { state: 'ok', rows: [{ date }], first: date, through: date, lostDays: ['2026-12-20'], setAside: {} } satisfies SliceResult;
+	expect(hardwareReadingFault(answer)).toBe(false);
+	expect(hardwareReadingFault({ ...answer, lostDays: [], setAside: { [date]: 1 } })).toBe(true);
+});
+
 test('Hardware tab read plans do not load another tab and keep the requested UTC anchor', () => {
 	const span: Range = { from: '2026-12-15', to: '2026-12-21', days: 7, asked: 7 };
 	const widest: Range = { from: '2026-09-23', to: span.to, days: 90, asked: 90 };

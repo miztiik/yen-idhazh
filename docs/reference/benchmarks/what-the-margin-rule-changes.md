@@ -5,6 +5,10 @@ Living, one question one answer. The readings below were taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
 
+This is a historical measurement. The
+[current similarity judge](../../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
+uses the TypeScript serving API and does not use this token margin.
+
 **At the window the judge asked for until today, the new rule can say nothing at
 all.** The three tokens that came back were `NO`, `No` and ` NO`. Two of those
 are the same verdict spelled twice and the third is not a legal opening, so one
@@ -29,9 +33,9 @@ weighed.
 
 | | |
 | --- | --- |
-| Instrument, live measurement | `idhazh.llm.server.grammar_completion_payload` off the committed entry, posted to a server started by `idhazh.llm.server.server_argv` - the judge's own body, not a body written for this page |
+| Instrument, live measurement | The judge's then-current native completion request and retired Python launcher, using that run's preset |
 | Instrument, census count | Every row the judge's earlier pair ledger held, read back through that ledger's own contract. The ledger and its rows are deleted, so this count cannot be repeated |
-| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file `models.summarizer` declares |
+| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file selected for this reading |
 | Build | `b10444-5f754ea0e`, read off `/props` on the running process |
 | Prompt | The judge's own system turn and the first two items of `tests/fixtures/contracts/digest-day`, rendered through the entry's turn markers |
 | Grammar | `root ::= " "? ("YES" \| "NO" \| "UNCLEAR")`, unchanged by this work - its digest is still `c1d1b9dc`, which is what every committed row and the record itself carry |

@@ -30,7 +30,7 @@ def recorded_inputs() -> PipelineInputs:
     )
 
 
-@pytest.mark.parametrize("field", sorted(PipelineInputs.model_fields))
+@pytest.mark.parametrize("field", sorted(PipelineInputs.model_fields.keys() - {"model_observation"}))
 def test_every_declared_input_is_named_when_it_moves(field: str) -> None:
     previous = recorded_inputs()
     value = getattr(previous, field)
@@ -45,6 +45,34 @@ def test_every_declared_input_is_named_when_it_moves(field: str) -> None:
         changed = "changed"
     moved = PipelineInputs.model_validate(previous.model_dump() | {field: changed})
     assert moved.changed_inputs(previous) == (field,)
+
+
+def test_observed_companions_compare_bytes_without_inventing_a_historical_baseline() -> None:
+    historical = recorded_inputs()
+    primary = {
+        "repo": "fixture/weights", "file": "model.gguf", "revision": "a" * 40,
+        "byte_count": 100, "content_id": {"kind": "sha256", "digest": historical.model_sha256},
+    }
+
+    def observed(revision: str, digest: str | None) -> PipelineInputs:
+        files = [primary] if digest is None else [primary, {
+            "repo": "fixture/adapter", "file": "chat_template.jinja", "revision": revision,
+            "byte_count": 10, "content_id": {"kind": "git-blob", "digest": digest},
+        }]
+        return PipelineInputs.model_validate(historical.model_dump() | {"model_observation": {
+            "version": "2026-12-22", "models_file": "models/example.json", "model_id": "example",
+            "preset_sha256": "b" * 64, "files": files,
+        }})
+
+    before = observed("c" * 40, "d" * 40)
+    same = observed("e" * 40, "d" * 40)
+    changed = observed("e" * 40, "f" * 40)
+    single = observed("e" * 40, None)
+    assert before.changed_inputs(historical) == historical.changed_inputs(before) == ()
+    assert same.changed_inputs(before) == ()
+    assert changed.changed_inputs(same) == ("model_observation",)
+    assert single.changed_inputs(changed) == ("model_observation",)
+    assert changed.changed_inputs(single) == ("model_observation",)
 
 
 def test_a_day_written_under_the_joined_spelling_still_reads() -> None:

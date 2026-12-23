@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -444,20 +444,19 @@ handoffs and the offline report without downloading model assets. The
 [manually dispatched workflow](compare-digest-illustrations.md#run-on-hosted-workers)
 measures both pinned models on separate workers.
 
-For the runtime selection every model workflow runs, check its package and hold
-its output against the installer's Python reader. The package declares no
-runtime dependency; the install fetches only the compiler and Bun's types:
+Check the CPU archive selector and the TypeScript serving task that uses its
+release evidence. These tests use recorded metadata and local byte fixtures;
+they do not start a model:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\tools\select-runtime-release
 bun run --cwd .\tools\select-runtime-release check
 bun run --cwd .\tools\select-runtime-release test
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_runtime_release_binding.py
+bun test --cwd .\services\llama-serving .\test\prepare-native-assets.test.ts
 ```
 
-No check reaches the network: the lookup takes an injected transport, and the
-program's failure case stops at the missing token before any request. The
-[runner runtime](../reference/ci-model-runtime.md) owns the selection rules.
+The [runner runtime](../reference/ci-model-runtime.md) owns the selection
+and verification rules.
 
 For the scratch-only corpus harvester, inspect the shared changed-test
 selection from `frontend/`, then run its native intake, rolling-window and
@@ -811,6 +810,16 @@ Ordinary CI runs both complete native suites; `Saved workflow handoff` remains
 in its existing workflow. Evaluator/workflow verification is explicit, as
 described above. These checks do not dispatch either live
 content workflow or prove new summary quality.
+
+The pages publication API decides and records runs against real Git
+repositories and recorded `gh` replies, so it needs no network. CI runs its
+check and test with the other packages:
+
+```bash
+bun install --frozen-lockfile --cwd services/pages-publication
+bun run --cwd services/pages-publication check
+bun run --cwd services/pages-publication test
+```
 
 ### Native text encoder
 

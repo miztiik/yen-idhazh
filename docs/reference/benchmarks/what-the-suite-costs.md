@@ -5,6 +5,9 @@ Living, one question one answer. The reading below was taken on one day and the
 date is in the title; a re-run REPLACES this page and moves **Last Updated**, and
 git history holds what it said.
 
+Test names below identify that historical run. Use the
+[current gate guide](../../how-to/run-the-gates.md) to select tests today.
+
 Nothing recorded what the suite costs, so nothing pointed at the tests worth
 fixing. `backend/tests/test_marks.py` had grown to 95.6 s without anybody
 noticing, and the `slow` marker is declared as a measured property that nobody

@@ -120,9 +120,9 @@ grammar.
 
 ## One summary request, with a separate visual request when needed
 
-[classify/calls.py](../../../backend/idhazh/classify/calls.py) builds each item's
-requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
-runs up to two requests on the same model slot:
+[The Digest exchange](../../../services/digest-worker/src/digest-model-exchange.ts)
+builds the requests, and [Work](../../../services/digest-worker/src/process-digest-shard-work.ts)
+sends up to two through the same job-local model:
 
 - **Turn 1 (summary + editorial classification, every item):**
   - **One chat request:** the runtime renders the messages and applies the strict
@@ -150,8 +150,9 @@ runs up to two requests on the same model slot:
     classification metadata even when the object is missing. Only a trailing
     duplicate of a validated value can be removed; other assignments fail.
     No `ev`/`dt` snippets are in this turn.
-  - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
-    validates `config/taxonomy.json` vocabulary and gates stances solely on the
+  - **Code stance gate and logging:** The
+    [summary builder](../../../services/digest-worker/src/build-digest-summary.ts)
+    checks the active taxonomy and gates stances solely on the
     active article kind. Missing classification or missing, null, or unknown kind
     logs a warning by item ID, not reply text. Valid prose still produces a
     summary, with no kind or stances and with sentiment retained if validated.
@@ -159,7 +160,7 @@ runs up to two requests on the same model slot:
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Shared prefix:** sends the same system instructions and fenced article
-    to `/v1/chat/completions` without the length line or the summary and
+    through the same serving API without the length line or the summary and
     classification reply. The prompt still starts with the same source for
     prefix caching.
   - **User turn:** after the article, `plan-visual.txt` names the reachable

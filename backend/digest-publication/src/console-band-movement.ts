@@ -6,7 +6,7 @@ type CheckerMove = { date: string; score_moved: boolean };
 type Movement<T> = { compared_from: string | null; changes: T[] };
 
 const fields: (keyof PipelineInputs)[] = [
-  "model_sha256", "quantisation", "runtime_build", "chat_template_sha256",
+  "model_sha256", "model_observation", "quantisation", "runtime_build", "chat_template_sha256",
   "prompt_sha256", "turn_markers_sha256", "output_schema_sha256",
   "truncation_cap_tokens", "sampling", "runtime_flags", "n_ctx", "n_batch",
   "n_ubatch", "n_threads", "runner_class", "extractor_version", "sanitizer_version",
@@ -28,6 +28,12 @@ function flattened(input: PipelineInputs): Map<string, string> {
     if (field === "sampling" || field === "runtime_flags") {
       for (const [key, held] of Object.entries(value as Record<string, string>).sort(([a], [b]) => compare(a, b))) {
         if (held !== "") result.set(`${field}.${key}`, JSON.stringify(held));
+      }
+    } else if (field === "model_observation") {
+      if (input.model_observation !== undefined) {
+        result.set(field, JSON.stringify(input.model_observation.files.slice(1).map(
+          ({ content_id }) => [content_id.kind, content_id.digest],
+        )));
       }
     } else if (value !== null && value !== "") {
       result.set(field, JSON.stringify(value));

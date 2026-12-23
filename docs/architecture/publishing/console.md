@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-23
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -109,8 +109,8 @@ breakdowns and source doubt rankings have no panel, query or private aggregate.
 
 ### Each route owns its config, expectations and gate drivers
 
-`config/console/<route>.json` owns that route's panel groups, judged ids and
-route-only numeric knobs. Shared knobs remain in `config/appearance.json`.
+`config/console/<route>.json` owns that route's panel groups, judged ids,
+route-only numeric knobs and headline directions. Shared knobs remain in `config/appearance.json`.
 The [appearance config page](../../concepts/config/appearance.md#console-surface)
 defines the keys, validation and the single `__CONSOLE__` build-time value.
 Only route files and the server config loader import its reader; shared panels

@@ -16,11 +16,11 @@ import json
 import logging
 import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import pytest
 from pydantic import TypeAdapter
@@ -59,7 +59,12 @@ SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-compaction-run.ts"
 TODAY: Final = date(2026, 9, 20)
 
-type Wake = Callable[[], None]
+class Wake(Protocol):
+    """Run the Python compaction over the tree, on the case's day or on the day given."""
+
+    def __call__(self, on: date | None = None) -> None: ...
+
+
 type Plant = Callable[[Path, Wake], list[Path]]
 
 
@@ -76,8 +81,12 @@ class Case:
     today: date = TODAY
     #: The month and year files the compared wake writes.
     coarser: tuple[tuple[Period, str], ...] = ()
+    #: The months a person named for the compared wake; None for a scheduled one.
+    period_range: tuple[str, str] | None = None
     #: The years the compared wake expires.
     expired: tuple[str, ...] = ()
+    #: How many more files TypeScript counts as looked at than Python, where a refusal reads differently.
+    seen_ahead: int = 0
 
 
 def _filed(
@@ -170,6 +179,15 @@ def _late_before_first(root: Path, wake: Wake) -> list[Path]:
     return [filed(root, a_pass("2026-09-08"))]
 
 
+def _skipped_days(root: Path, wake: Wake) -> list[Path]:
+    """Days packed, two dropped from the index, one of those with a late raw file."""
+    filed(root, a_pass("2026-09-12"))
+    wake()
+    for day in ("2026-09-14", "2026-09-15"):
+        closed.unnamed(root, day)
+    return [filed(root, a_pass("2026-09-15", run="2"))]
+
+
 def _first_run(root: Path, wake: Wake) -> list[Path]:
     """No index yet: the looked-back months are packed, May is older, and a repeated sighting is kept once."""
 
@@ -257,6 +275,10 @@ CASES: Final[dict[str, Case]] = {
         LedgerName.VISUAL_PRUNES, _late_before_first, (StopReason.CEILING, "2026-09-09"), (),
         knobs={"max_periods_per_run": 2},
     ),
+    "days the history skips": Case(VISUALS, _skipped_days, EXHAUSTED, ("2026-09-15",)),
+    "a named range leaves skipped days outside it": Case(
+        VISUALS, _skipped_days, EXHAUSTED, (), period_range=("2026-08", "2026-08")
+    ),
     "a first run": Case(LedgerName.SEEN, _first_run, EXHAUSTED, ("2026-09-15", "2026-09-16")),
     "unreadable raw files": Case(LedgerName.GARDENER, _unreadable, EXHAUSTED, ("2026-09-17",)),
     "a dry run": Case(
@@ -327,7 +349,7 @@ CASES: Final[dict[str, Case]] = {
 
 def declared(case: Case) -> tuple[str, TaskPolicy]:
     """The committed declaration of the case's ledger, live, with no yearly knob and the case's own knobs."""
-    name = f"compact-{case.ledger.value}"
+    name = "compact-" + "-".join(ledger.door_folders(case.ledger))
     held = json.loads(read_text(CONFIG_DIR / "gardener" / f"{name}.json"))
     held.update({"dry_run": False, "yearly_keep_months": None, "yearly_prune_enable": False} | case.knobs)
     policy: TaskPolicy = TypeAdapter(TaskPolicy).validate_python(held)
@@ -352,8 +374,8 @@ def plant(name: str, case: Case, scratch: Path) -> Planted:
     task, policy = declared(case)
     tree = scratch / "tree"
 
-    def wake() -> None:
-        _task.run_declared(task, policy, tree, today=case.today, first_year=_task.first_ledger_year())
+    def wake(on: date | None = None) -> None:
+        _task.run_declared(task, policy, tree, today=on or case.today, first_year=_task.first_ledger_year())
 
     raw = [path.relative_to(tree).as_posix() for path in case.plant(tree, wake)]
     sizes = budget = None
@@ -381,21 +403,19 @@ def _asked(name: str, case: Case, planted: Planted) -> dict[str, Any]:
         commit = {"source": str(planted.source), "files": files, "budget_bytes": planted.budget}
     ended = datetime(case.today.year, case.today.month, case.today.day, 2, tzinfo=UTC)
     return {
-        "name": name, "root": str(planted.typescript), "task": task, "period_range": None,
+        "name": name, "root": str(planted.typescript), "task": task, "period_range": case.period_range,
         "today": case.today.isoformat(), "run_id": RUN_ID, "revision": _task.GIT_SHA,
         "ended_at_ms": int(ended.timestamp() * 1000), "commit": commit,
     }
 
 
-@pytest.fixture(scope="module")
-def wakes(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Planted], dict[str, Any]]:
-    """Every case planted, and what the TypeScript task made of each copy, in one process."""
+def wake_every_case(cases: Mapping[str, Case], scratch: Path) -> tuple[dict[str, Planted], dict[str, Any]]:
+    """Plant every case, and what the TypeScript task made of each copy, in one process."""
     bun = shutil.which("bun")
     assert bun is not None, "Bun runs the TypeScript Gardener"
     assert (SERVICE / "node_modules").is_dir(), "install it: bun install --cwd services/gardener"
-    scratch = tmp_path_factory.mktemp("compaction-day-parity")
-    planted = {name: plant(name, case, scratch / str(number)) for number, (name, case) in enumerate(CASES.items())}
-    asked = [_asked(name, CASES[name], held) for name, held in planted.items()]
+    planted = {name: plant(name, case, scratch / str(number)) for number, (name, case) in enumerate(cases.items())}
+    asked = [_asked(name, cases[name], held) for name, held in planted.items()]
     ran = subprocess.run(
         [bun, "--no-install", "run", str(HARNESS)], cwd=SERVICE, input=json.dumps(asked),
         capture_output=True, text=True, encoding="utf-8", check=False,
@@ -404,12 +424,25 @@ def wakes(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Planted],
     return planted, {answer["name"]: answer for answer in json.loads(ran.stdout)}
 
 
+@pytest.fixture(scope="module")
+def wakes(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Planted], dict[str, Any]]:
+    return wake_every_case(CASES, tmp_path_factory.mktemp("compaction-day-parity"))
+
+
 def python_wake(case: Case, planted: Planted) -> Pass:
     task, policy = declared(case)
-    first_year = _task.first_ledger_year()
+    root = planted.python
+    context = _task._context(
+        task, {task: policy}, root, today=case.today, period_range=None, wake=True,
+        first_year=_task.first_ledger_year(),
+    )
+    if case.period_range is not None:
+        # The runner lists a named range as it lists a wake; only the steps' bounds differ.
+        context = replace(context, operator_range=case.period_range, period_range=case.period_range)
+    held = registry.bind(task, policy.kind, named_task_modules())
     if planted.sizes is None:
-        return _task.run_declared(task, policy, planted.python, today=case.today, first_year=first_year)
-    root, sizes, source = planted.python, planted.sizes, planted.source
+        return held.run(context)
+    sizes, source = planted.sizes, planted.source
 
     def under(paths: Sequence[str]) -> dict[str, int]:
         return {held: size for held, size in sizes.items() if any(held == p or held.startswith(f"{p}/") for p in paths)}
@@ -425,14 +458,10 @@ def python_wake(case: Case, planted: Planted) -> Pass:
         path.relative_to(root).as_posix()
         for path in paths_for_task(root, task, policy, scheduled_range(task, policy, case.today), today=case.today)
     ]
-    context = _task._context(
-        task, {task: policy}, root, today=case.today, period_range=None, wake=True, first_year=first_year
-    )
     listing = FileListing.from_commit(
         root, policy.owns, [TreeEntry(path, "1" * 40, size) for path, size in under(named).items()], {},
         paths=named, widen=widen, lister=under, budget=planted.budget,
     )
-    held = registry.bind(task, policy.kind, named_task_modules())
     return held.run(replace(context, listing=listing))
 
 
@@ -440,7 +469,13 @@ def python_wake(case: Case, planted: Planted) -> Pass:
 def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
     name: str, wakes: tuple[dict[str, Planted], dict[str, Any]], caplog: pytest.LogCaptureFixture
 ) -> None:
-    case, planted, answer = CASES[name], wakes[0][name], wakes[1][name]
+    assert_same_wake(CASES[name], wakes[0][name], wakes[1][name], caplog)
+
+
+def assert_same_wake(
+    case: Case, planted: Planted, answer: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Wake the Python compaction over its copy and hold the TypeScript answer and tree to it."""
     _, policy = declared(case)
     with caplog.at_level(logging.INFO, logger=event_log.__name__):
         passed = python_wake(case, planted)
@@ -458,7 +493,7 @@ def test_the_typescript_steps_come_to_what_the_python_compaction_comes_to(
     assert answer["error"] is None
     assert answer["run"]["check"] is None
     expected = sort_pass_paths(TypeAdapter(Pass).dump_python(passed, mode="json"))
-    assert sort_pass_paths(answer["pass"]) == expected
+    assert sort_pass_paths(answer["pass"]) == {**expected, "seen": expected["seen"] + case.seen_ahead}
 
     def typescript(kind: str) -> list[dict[str, Any]]:
         return [held["data"] for held in answer["events"] if held["type"] == kind]

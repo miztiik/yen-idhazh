@@ -13,7 +13,7 @@ export type GardenerFailureReport = {
 
 // A JavaScript class can be named with a character the type grammar refuses, `$ZodError` for one. The letters
 // and digits are still its name, so they are kept and the grammar is not widened.
-function nameErrorType(error: unknown): string {
+export function nameErrorType(error: unknown): string {
   const letters = (error instanceof Error ? error.name : "").replace(/[^A-Za-z0-9_]/g, "");
   const parsed = ErrorTypeSchema.safeParse(/^[0-9]/.test(letters) ? `_${letters}` : letters);
   return parsed.success ? parsed.data : "Error";

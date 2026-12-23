@@ -1,9 +1,11 @@
 import { consoleDestinationIds, type ConsoleDestinationId } from './console-destinations';
 import type { ConsoleConfig } from '../server/config';
+import type { MovementPolarity } from '../charts/theme';
 import { checkedTokenDeviationRules, type TokenDeviationRules } from '../data/token-deviation-query';
 
 // Each configured bin adds a row per outcome heatmap, across the visible dates.
 const MAX_JUDGE_HEATMAP_BINS = 200;
+const DIRECTIONS: readonly string[] = ['lower-is-better', 'higher-is-better', 'no-agreed-direction'] satisfies MovementPolarity[];
 
 export interface ConsolePanelGroup {
 	readonly id: string;
@@ -15,6 +17,8 @@ export interface RouteConsole {
 	readonly panel_groups: readonly ConsolePanelGroup[];
 	readonly judged: readonly string[];
 	readonly knobs: Readonly<Record<string, number>>;
+	/** Which way is good for each measure a route compares day over day. */
+	readonly polarity?: Readonly<Record<string, MovementPolarity>>;
 }
 
 export type RouteConsoles = Readonly<Record<ConsoleDestinationId, RouteConsole>>;
@@ -70,13 +74,25 @@ function object(value: unknown, path: string): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 
-function keys(value: Record<string, unknown>, expected: readonly string[], path: string): void {
+function keys(value: Record<string, unknown>, expected: readonly string[], path: string,
+	optional: readonly string[] = []): void {
 	for (const key of expected) {
 		if (!Object.hasOwn(value, key)) throw new Error(`${path} names no ${key}`);
 	}
 	for (const key of Object.keys(value)) {
-		if (!expected.includes(key)) throw new Error(`${path} names unknown ${key}`);
+		if (!expected.includes(key) && !optional.includes(key)) throw new Error(`${path} names unknown ${key}`);
 	}
+}
+
+function directions(value: unknown, path: string): Record<string, MovementPolarity> {
+	const result: Record<string, MovementPolarity> = {};
+	for (const [key, direction] of Object.entries(object(value, path))) {
+		if (typeof direction !== 'string' || !DIRECTIONS.includes(direction)) {
+			throw new Error(`${path}.${key} must be one of ${DIRECTIONS.join(', ')}`);
+		}
+		Object.defineProperty(result, key, { value: direction, enumerable: true });
+	}
+	return result;
 }
 
 function strings(value: unknown, path: string): string[] {
@@ -95,7 +111,7 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 	for (const route of routes) {
 		const path = `config/console/${route}.json`;
 		const value = object(files[route], path);
-		keys(value, ['panel_groups', 'judged', 'knobs'], path);
+		keys(value, ['panel_groups', 'judged', 'knobs'], path, ['polarity']);
 		if (!Array.isArray(value.panel_groups)) throw new Error(`${path} panel_groups must be an array`);
 		const groupIds = new Set<string>();
 		const panels = new Set<string>();
@@ -169,7 +185,8 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 				finite.input_cut_example_limit > 5)) {
 			throw new Error(`${path} knobs.input_cut_example_limit must be a whole number from 1 to 5`);
 		}
-		result[route] = { panel_groups: groups, judged, knobs: finite };
+		result[route] = { panel_groups: groups, judged, knobs: finite,
+			...(value.polarity === undefined ? {} : { polarity: directions(value.polarity, `${path} polarity`) }) };
 	}
 	return result;
 }
@@ -186,12 +203,21 @@ export function consoleHoverReadout(): boolean {
 	return __CONSOLE__.hover_readout;
 }
 
-export function routeKnobs<K extends string>(route: ConsoleDestinationId, wanted: readonly K[]): Readonly<Record<K, number>> {
-	const knobs = routeConsole(route).knobs;
-	const result = {} as Record<K, number>;
+function named<K extends string, V>(route: ConsoleDestinationId, section: string,
+	table: Readonly<Record<string, V>>, wanted: readonly K[]): Readonly<Record<K, V>> {
+	const result = {} as Record<K, V>;
 	for (const key of wanted) {
-		if (!Object.hasOwn(knobs, key)) throw new Error(`config/console/${route}.json names no knobs.${key}`);
-		Object.defineProperty(result, key, { value: knobs[key], enumerable: true });
+		if (!Object.hasOwn(table, key)) throw new Error(`config/console/${route}.json names no ${section}.${key}`);
+		Object.defineProperty(result, key, { value: table[key], enumerable: true });
 	}
 	return result;
+}
+
+export function routeKnobs<K extends string>(route: ConsoleDestinationId, wanted: readonly K[]): Readonly<Record<K, number>> {
+	return named(route, 'knobs', routeConsole(route).knobs, wanted);
+}
+
+export function routePolarity<K extends string>(route: ConsoleDestinationId,
+	wanted: readonly K[]): Readonly<Record<K, MovementPolarity>> {
+	return named(route, 'polarity', routeConsole(route).polarity ?? {}, wanted);
 }

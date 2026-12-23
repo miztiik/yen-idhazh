@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -162,7 +162,7 @@ Reader/base token values are unchanged. Display-face, elevation and motion
 switches retain their existing fallbacks.
 
 Shared console knobs stay in `config/appearance.json`. Each route owns its panel
-order, judged ids and route-only numeric knobs in `config/console/<route>.json`.
+order, judged ids, route-only numeric knobs and headline directions in `config/console/<route>.json`.
 The route ids are declared by the browser Console destination inventory. The
 route id is a file name, not the label an operator sees. Operations mark colors (`operation_written`, `operation_partial`,
 `operation_deferred`, `operation_limit`, `operation_failed`, `operation_no_run`)
@@ -214,16 +214,17 @@ The source-doubt ranking and its `console.doubt_rows` limit are removed.
 Both native config families discard that one legacy key on read and never
 serialize it again. Other unknown console keys still fail validation.
 
-Each route file has exactly these three keys:
+Each route file has these keys. Only `polarity` is optional:
 
 | Key | What it declares |
 | --- | --- |
 | `panel_groups` | Groups in page order, each with `id`, `title` and `panels`. Group ids are unique within the route. A panel id occurs only once across all routes. Titles are either all empty or all nonempty on one route. |
 | `judged` | Unique ids of panels this route draws and the sufficiency gates judge. An empty list opts in no panels. |
 | `knobs` | Route-only finite numbers. A missing requested key fails by file and key name; code supplies no fallback. |
+| `polarity` | Which way is good for each headline measure: `lower-is-better`, `higher-is-better` or `no-agreed-direction`. Any other value, or a requested key that is missing, fails by file and key name. |
 
 The frontend config loader refuses unknown route names, missing route files,
-missing or extra top-level keys, repeated ids and judged ids the route does not
+missing or unknown top-level keys, repeated ids and judged ids the route does not
 draw. These are repository-authored config files, not persisted telemetry, so
 their parser owns the validation; no second Pydantic model restates it.
 `console.panel_groups` and `console.judged_panel_ids` are removed from the shared
@@ -242,8 +243,8 @@ value, `__CONSOLE__`, with `{ shared: consoleConfig(), routes: routeConsoles() }
 its relative imports also let Vite load the parser before the value exists.
 
 Console route files use `consoleKnobs()` for shared values, `routeConsole(route)`
-for panel order and judged ids, and `routeKnobs(route, keys)` for required
-route-only numbers. Only the server config loader and files under
+for panel order and judged ids, `routeKnobs(route, keys)` for required
+route-only numbers and `routePolarity(route, keys)` for headline directions. Only the server config loader and files under
 `frontend/src/routes/console/` import that module. Shared components receive
 values as props instead. Parser tests import the server config loader, not
 `route-console` directly. The shared layout uses the active route's groups for

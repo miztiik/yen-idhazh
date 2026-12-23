@@ -54,6 +54,10 @@ const events: Record<GardenerEventName, { valid: object; bad: [object, PropertyK
   PeriodsChosen: { valid: chosen, bad: [{ cap: 0 }, ["cap"]] },
   TaskFinished: { valid: finished, bad: [{ outcome: "finished" }, ["outcome"]] },
   ShardPublished: { valid: published, bad: [{ push_tries: 0 }, ["push_tries"]] },
+  ShardOverDownloadBudget: {
+    valid: { severity: "error", shard: 0, downloaded_bytes: 2_000_000, max_downloaded_mb: 1, heaviest_folders: [{ folder: "state/big", bytes: 2_000_000 }] },
+    bad: [{ heaviest_folders: [] }, ["heaviest_folders"]],
+  },
   WindowChosen: {
     valid: { severity, collection: "workflow-runs", since: null, until: "2026-08-28", ceiling: 50, dry_run: true, mark: "2026-08-24" },
     bad: [{ ceiling: -1 }, ["ceiling"]],
@@ -260,7 +264,7 @@ const snake = (name: string) => name.replace(/(?<!^)([A-Z])/g, "_$1").toLowerCas
 
 test("the type table is closed: one gardener_ type for each event, equal to its name in snake case, with a data schema each", () => {
   const names = Object.keys(GARDENER_EVENT_TYPES);
-  expect(names).toHaveLength(14);
+  expect(names).toHaveLength(15);
   expect(Object.keys(GARDENER_EVENT_DATA_SCHEMAS)).toEqual(names);
   expect(Object.keys(events)).toEqual(names);
   for (const [name, type] of Object.entries(GARDENER_EVENT_TYPES)) expect(type as string).toBe(`gardener_${snake(name)}`);
@@ -271,9 +275,10 @@ test("the type table is closed: one gardener_ type for each event, equal to its 
 test("every event schema declares the native events stamp and is read only at the commit that wrote it", () => {
   for (const [name, schema] of Object.entries(GARDENER_EVENT_DATA_SCHEMAS)) {
     const metadata = schema.meta() as { version: string; readCompatibility: string; changelog: { version: string; change: string }[] };
-    expect(metadata.version, name).toBe("2026-12-22");
+    expect(metadata.version, name).toBe("2026-12-23");
     expect(metadata.readCompatibility.startsWith("current_only"), name).toBe(true);
     expect(metadata.changelog, name).toEqual([
+      { version: "2026-12-23", change: "Add the event a shard over its download budget says, naming its heaviest folders." },
       { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
       { version: "2026-12-21", change: "Declare the native Gardener task events." },
     ]);

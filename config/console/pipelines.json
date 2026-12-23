@@ -37,5 +37,6 @@
     "at-a-glance", "run-health", "site-cost-per-item", "failure-mix", "item-time-split",
     "stage-timings", "write-cost", "tail-trend", "queue-wait", "run-timeline", "slowest-articles", "chart-drawing", "visual-refusals", "article-age"
   ],
-  "knobs": { "write_cost_min_samples": 10 }
+  "knobs": { "write_cost_min_samples": 10 },
+  "polarity": { "at-a-glance": "higher-is-better", "failure-mix": "lower-is-better" }
 }

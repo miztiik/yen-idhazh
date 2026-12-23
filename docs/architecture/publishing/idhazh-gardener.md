@@ -129,7 +129,10 @@ refusal on one side to a refusal on the other. One difference is on purpose:
 `read-gardener-declarations.ts` reads the config and the declarations it names
 through the TypeScript contracts, so it reads every key where the Python script
 reads two, and a declaration that breaks its contract is refused when the wake
-is planned and not later, in its shard. A refusal names the file and the rule
+is planned and not later, in its shard. It then holds the declarations together
+as one set, as the Python loader does
+([what the loader refuses](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)).
+A refusal names the file and the rule
 and never quotes the file. The libraries every task and the shard runner stand
 on - when a period is old enough, which folders a task owns, what a task is
 handed, what an error means, the event lines, the file listing with its sparse
@@ -514,9 +517,9 @@ tasks and lands its record, then exits 1, and the message calls it what it is,
 a code defect - a task downloaded without choosing by the budget. Stopping then
 would not save the downloads, which are paid for by the time the number is
 known, and would only stop the passes that make the tree lighter. The message
-names the three folders the shard downloaded most under. `idhazh gardener
-run-task` starts no git process, so a hand run records both weights as empty
-and is never over.
+names the three folders the shard downloaded most under. A
+[hand run](#local-runs) starts no git process, so it records both weights as
+empty and is never over.
 
 **128 MB is the committed ceiling, and it is an estimate.** A megabyte here is
 1024 x 1024 bytes. A shard downloads only what its tasks read: the days and
@@ -611,8 +614,10 @@ CloudEvents `type` is `gardener_` and the event's name in snake case
 (`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
 `level`. `gardener_period_refused` also carries `reason`, the packing
 maintainer's closed word for why it would not pack the period, or null when the
-Gardener's own code refused it; a Python line has no such field. Nothing writes
-those events yet, so the Python lines described here are what a wake logs
+Gardener's own code refused it; a Python line has no such field. No job runs the
+TypeScript that writes those events yet, so the Python lines described here are
+what a wake logs; a run started by hand with `run-gardener-task.ts`
+([local runs](#local-runs)) writes them
 ([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
@@ -701,7 +706,9 @@ run or after, a download over the budget, which names the three heaviest
 folders, a listing that could not be read, `run-task`'s closing line, and a job
 summary that could not be written are command output on stdout, not events.
 None of them prints an exception's text: the listing's line names the
-exception's type and place, as an event does.
+exception's type and place, as an event does. The TypeScript shard says a
+download over the budget as an event instead,
+`gardener_shard_over_download_budget`.
 
 **On GitHub, each task's lines fold into one group.** `gardener_publish.py`
 reads whether it runs as a step on GitHub (`GITHUB_ACTIONS`) and tells the
@@ -760,7 +767,7 @@ an exception's text or a row's value, and every sentence is escaped for
 Markdown. A page that will not take the summary costs the summary and never the
 exit code: the shard prints one line naming the error's type. A shard whose
 declarations cannot load writes no summary, because it stops before it knows
-its tasks, and its printed refusal says why. `idhazh gardener run-task` writes
+its tasks, and its printed refusal says why. A [hand run](#local-runs) writes
 none: it never runs as a step on GitHub. The TypeScript owner renders the same page
 (`render-shard-summary.ts`), from the shard's reply and its last event, and
 `test_run_summary_typescript_parity.py` holds the two pages equal; where Python
@@ -981,16 +988,46 @@ data, or invoke the rewrite.
 
 ### Local runs
 
-**`idhazh gardener run-task` never pushes.** It runs the same tasks and writes
-the same record into the checkout, and stops there, so running a task on a
-developer's machine cannot reset their branch or push to main. It takes the
-commit as `--git-sha`, because the package does not start git to read it. The
-utility takes the same line without that flag, and both are built from one
+Until the Python is deleted, each hand command exists twice: the `idhazh
+gardener` command in Python, and an entry file of the Gardener service in
+TypeScript.
+
+| # | What it does | Python | TypeScript, in `services/gardener/src/` |
+| --- | --- | --- | --- |
+| 1 | Lists every declared task | `idhazh gardener list-tasks` | `list-gardener-tasks.ts` |
+| 2 | Shows how a wake splits into shards | `idhazh gardener plan-shards [--json]` | `list-gardener-shards.ts [--json]` |
+| 3 | Runs one task, or one shard of the wake | `idhazh gardener run-task NAME` or `--shard N` | `run-gardener-task.ts NAME` or `--shard N` |
+
+Install the package first (`bun install --frozen-lockfile --cwd
+services/gardener`), then run an entry file from the checkout root:
+
+```text
+bun run services/gardener/src/run-gardener-task.ts NAME --run-id <YYYY-MM-DD-N> --attempt 1 --git-sha <sha>
+```
+
+A TypeScript command takes the Python command's options and exit codes, and
+refuses a bad line in the same words; `--help` lists them.
+`backend/tests/gardener/test_operator_command_typescript_parity.py` holds the
+listings equal over the committed config, and holds runs of the retention tasks
+to the same files and the same record. It goes with the Python.
+
+**Neither run command pushes.** Each runs the same tasks and writes the same
+record into the checkout, and stops there, so running a task on a developer's
+machine cannot reset their branch or push to main. Each takes the commit as
+`--git-sha`, because neither starts git to read it. `gardener_publish.py` takes
+the same line without that flag, and both Python programs are built from one
 parser in `idhazh.gardener.cli`.
+
+**Where the TypeScript differs.** It runs only the tasks the TypeScript runner
+serves, and refuses the rest before anything runs: run those with the Python
+command. Its task events are the
+CloudEvents declared for TypeScript, written to stderr whatever level
+`config/idhazh.json` names.
 
 Scheduled retention tasks inspect the period that just expired plus the
 configured earlier periods, using UTC dates. Their counts describe only those
-named periods. To drain an older backlog, run one task with an inclusive range:
+named periods. To drain an older backlog, run one task with an inclusive range,
+which either command takes:
 
 ```text
 idhazh gardener run-task NAME --from YYYY-MM-DD --to YYYY-MM-DD ...

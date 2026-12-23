@@ -18,7 +18,7 @@ from idhazh.contracts.fingerprint import PipelineInputs
 def comparable_inputs(inputs: PipelineInputs) -> dict[str, str]:
     """Flatten validated inputs in field order, then code-point key order."""
     flat: dict[str, str] = {}
-    for name, value in inputs.model_dump(mode="json").items():
+    for name, value in inputs.comparable_values().items():
         if name in {"sampling", "runtime_flags"}:
             for key, held in sorted(value.items()):
                 if held is not None and held != "":

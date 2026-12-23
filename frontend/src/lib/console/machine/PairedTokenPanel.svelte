@@ -6,6 +6,7 @@
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
+	import type { MovementPolarity } from '$lib/charts/theme';
 	import { SERIES_TOKENS } from '$lib/console/series-tokens';
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import { formatNumber } from '$lib/number-format';
@@ -19,12 +20,20 @@
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { HardwareGrain, HardwareSlot } from './hardware-slots';
 
-	let { answer, chart, slots, selection, values, grain, rule, notes, history, historyRange, deviations, controls }: {
+	let { answer, chart, slots, selection, values, grain, rule, notes, history, historyRange, deviations, controls, polarity }: {
 		answer: Answer; chart: ChartConfig; slots: readonly HardwareSlot[]; selection: HardwareSelection;
 		values: readonly (RunTokenWork | undefined)[]; grain: HardwareGrain; rule: ModelRule;
 		notes: readonly string[]; history: TokenHistory | null; historyRange: Range | null;
 		deviations: TokenDeviationRules; controls: Snippet<[string]>;
+		polarity: Readonly<Record<'tokens-read' | 'tokens-written', MovementPolarity>>;
 	} = $props();
+	const help = $derived([
+		'Totals count only articles with both readings. Read includes cached prompt tokens. The two scales are independent.',
+		grain === 'run'
+			? `A triangle marks a run total more than ${deviations.multiplier} sample standard deviations from up to ${deviations.historyRuns} earlier matching runs, with at least ${deviations.minimumRuns} required. Settings-change days are not assessed.`
+			: 'The triangle warning applies to single runs, not UTC-day totals.',
+		...(historyRange ? [`The query drawer covers the plotted tokens, not the warning history (${historyRange.from} to ${historyRange.to} UTC). Refresh all telemetry rereads both.`] : [])
+	]);
 	const active = $derived(selection.active ?? -1);
 	const numeric = (value: number) => formatNumber(value, chart.number_format, { si: false });
 	const tickTokens = (value: number) => formatNumber(value, chart.number_format);
@@ -54,29 +63,18 @@
 </script>
 
 <Panel id="read-against-written" title="What a run reads against what it writes" heading="h3"
-	note="The two scales are independent. Read includes cached prompts. Only articles with both token counts qualify."
-	state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+	{help} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		{@render controls('read-against-written')}
 	{/snippet}
 	{#if values.some((entry) => (entry?.measured ?? 0) > 0)}
-		<p data-token-deviation-rule>
-			{#if grain === 'run'}
-				Warnings use more than {deviations.multiplier} sample standard deviations from up to {deviations.historyRuns}
-				earlier matching runs; at least {deviations.minimumRuns} are required. Settings-change days are unassessed.
-			{:else}
-				The fixed-history warning applies to individual runs, not UTC-day totals.
-			{/if}
-			{#if historyRange}The query drawer describes the displayed token inputs, not the separate fixed warning history
-				({historyRange.from} through {historyRange.to} UTC). Refresh all telemetry rereads both.{/if}
-		</p>
 		<div class="halves">
 			{#each lanes as lane (lane.trace)}
 				<div>
 					<h4 style:--phase={`var(${lane.token})`}>{lane.label}</h4>
 					<HeadlineMetric series={lane.movement} index={active} emptyText="Not recorded"
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
-						formatValue={tokens} />
+						formatValue={tokens} polarity={polarity[`tokens-${lane.trace}`]} />
 					<HardwarePlot name="paired-{lane.trace}" label="{lane.label}: total tokens per {grain}" {chart} {slots}
 						{selection} series={lane.series} events={lane.facts} {rule} valueFormat={tickTokens}>
 						{#snippet marks(geometry)}

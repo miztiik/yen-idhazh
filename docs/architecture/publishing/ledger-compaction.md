@@ -268,8 +268,8 @@ TypeScript never drops a month: every committed declaration sets
 today. A month or year shift that leaves the years 0001 to 9999 is refused where
 this pass printed a stamp such as `0000-12` or `10000-01`. And the fit takes a
 time budget and a size budget beside the bytes, which this pass has no twin of;
-the per-cell and per-pack figures that turn a period into a time are estimates,
-named as such in `estimate-pack-cost.ts`.
+the per-cell and per-pack figures that turn a period into a time are rounded up
+from a reading of the runner, in `estimate-pack-cost.ts`.
 
 **The day step also exists in TypeScript, and no job runs it yet.**
 `runCompaction` in `services/gardener/src/run-compaction.ts` runs this pass's day
@@ -318,6 +318,15 @@ entry names refused as `manual-action` rather than compared and kept; a month or
 year past the writer's cell cap is refused as `manual-action`; and a packed file
 written under a newer schema than the build reads stops its period as a defect,
 where this pass sets it aside.
+
+**The judge, council, story-cluster and host ledgers have parity tests of their
+own.** `test_compaction_judge_typescript_parity.py`,
+`test_compaction_hybrid_typescript_parity.py` (council run records and story
+clusters) and `test_compaction_host_typescript_parity.py` wake both over the same
+trees, and the TypeScript reader [applies this pass's read rules to their
+files](../contracts/persistence.md#the-door). One count differs: this pass checks
+every month file of a host year before it reads a row, so a refused host year
+counts no file as looked at, where the TypeScript counts the ones it read.
 
 **A ledger is served by name only after both passes agree over private copies of
 its committed files**, dry and live, apart from the differences above, because no
@@ -473,6 +482,15 @@ day with raw files is packed from them, a day with only its own file is
 adopted, and a day with neither is recorded `empty`. Newest first, so a stop at
 the cap, the budget or a refused day leaves the ledger starting later, never
 with a hole, and the next wake takes it further back.
+
+**A day the history skips is recorded, never left out.** A reader refuses a
+span that holds a day no index names, so such a gap does not wait for its month
+to close. The day step takes each day after the monthly mark and up to the
+daily mark that no entry names: it packs it from its raw files or adopts its
+own file, and with neither records it `lost` (`recorded-lost`), as a month
+does. These days come last, under the same cap and the same operator range. A
+raw file that lands later rebuilds a `lost` day. The planner ledgers are
+outside this rule.
 
 ## A month
 
@@ -882,9 +900,9 @@ match the path this build named fails the same way. A malformed current index
 or an older payload that needs a missing read migration remains `raised`.
 
 **What a rebuild cannot see.** A quiet day, month or year has no file, so a
-rebuilt index cannot name it; a quiet day then reads as a hole, and its month
-records it lost when it closes, because nothing says any more that it held no
-row. A day file older than the days in the table stays out of the rebuilt
+rebuilt index cannot name it; a quiet day then reads as a hole, and the next
+day step records it lost, because nothing says any more that it held no row. A
+day file older than the days in the table stays out of the rebuilt
 index, as does a month file before the keep line of a window whose deletes are
 live. Looking further back would grow the read with time (CLAUDE.md Guardrail
 #12). A pass reads these folders only when it finds an index absent.
@@ -904,7 +922,7 @@ fault on both sides.
 | 1 | `not-packed` | `index/daily.json`: no day of the ledger is packed | Rebuilds it from the day files of its periods, before any step runs ([above](#the-three-indexes-and-a-file-that-is-missing)). A first pass, which finds none, writes the three indexes only when it packs a day, so a pass with no raw day writes nothing, not even empty indexes (`test_a_ledger_whose_writer_never_filed_a_row_gets_no_compact_folder_at_any_wake` in `backend/tests/gardener/tasks/test_compaction_lifecycle.py`) |
 | 2 | `index-missing` | `index/monthly.json` or `index/yearly.json`, while `index/daily.json` is there | Rebuilds it from the files of its periods before any step runs, and writes it with the others, empty when no file was there |
 | 3 | `file-missing` | A file an index names | When a month or year closes, lists the missing file's days lost and closes the period ([A file that cannot be read](#a-file-that-cannot-be-read)). Refuses the day it would take again, or the month a late file would re-open, and keeps every file it would have read: the pass ends `deferred` with the fault `packed-file-unreadable`, and a person restores the file from git history. An `empty` or `lost` entry names no file, so nothing is missing |
-| 4 | `day-missing` | A day between the first and the newest packed day that no index names | A month adopts the day's own file or lists the day lost ([A month](#a-month)). A year adopts a month's own file, or lists the month's days lost when nothing of it is left, and refuses the month while its days are still there ([A year](#a-year)) |
+| 4 | `day-missing` | A day between the first and the newest packed day that no index names | The day step records it on its next wake ([A day](#a-day)). A month adopts the day's own file or lists the day lost ([A month](#a-month)). A year adopts a month's own file, or lists the month's days lost when nothing of it is left, and refuses the month while its days are still there ([A year](#a-year)) |
 
 **Four gaps are expected, and none of them is a fault**: a day newer than the
 newest recorded day, a file with `rows: 0`, `empty` or `lost` coverage, and an

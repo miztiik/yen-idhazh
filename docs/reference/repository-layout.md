@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -48,6 +48,7 @@ question, and the four answers do not mix.
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
 | `services/text-encoder/` | Native job-local API for verified text vectors, with pinned presets under `config/text-encoder/`; [encoder architecture](../architecture/text-encoder.md) | a person | no |
 | `services/faithfulness-scorer/` | Job-local TypeScript ONNX faithfulness API serving both the digest scorer (`2026-12-16`) and standalone document evaluation (`2026-12-17`) on `127.0.0.1:8797`. Model checks use `config/summary-evals/faithfulness-scorer.json` and write only run-local evidence. [Scorer architecture](../architecture/evaluation/digest-faithfulness.md) | a person | no |
+| `services/pages-publication/` | Job-local TypeScript API that decides whether the `pages.yml` run publishes, from CI and deployment evidence and named Git tree levels, and records how each run ended; bounds in `config/pages-publication.json`; [route contract](api-routing.md#current-pages-publication-family) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
 | `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
 | `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`). So far the pure shard planner, the reader of the task declarations the config names and the job-local HTTP service with its plan route, held to the Python planner by `backend/tests/gardener/test_plan_typescript_parity.py`; the other routes, the task engines and the history rewrite arrive row by row, and no workflow calls it yet; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |

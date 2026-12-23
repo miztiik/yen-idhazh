@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-23
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -258,8 +258,9 @@ oldest plotted day draws no separator because no earlier setup is visible.
 Each chart declares `data-model-rule="yes"` with its displayed span and a
 `data-model-rule-line` per visible boundary, or `data-model-rule="no"` with a
 written `data-model-rule-none` reason. A supported chart with no boundary says so
-through `data-model-rule-empty`. The declaration distinguishes an intentional
-absence from a forgotten marker.
+through `data-model-rule-empty`, except on Hardware, where the missing line is
+the answer and only gaps in what could be marked are written. The declaration
+distinguishes an intentional absence from a forgotten marker.
 
 ## Verification
 

@@ -72,21 +72,22 @@ describe("an index absent from a packed ledger", () => {
 
     const { pass } = await wakeCompaction(root, {}, { today: "2026-10-20" });
 
-    expect(pass).toMatchObject({ recovered: rebuilt("2026-08", "2026-10-18"), written: [indexPathOf("monthly"), indexPathOf("daily")] });
+    expect(pass).toMatchObject({ written: [indexPathOf("monthly"), indexPathOf("daily")] });
+    expect(pass.recovered.filter(one => one.note === "index-rebuilt")).toEqual(rebuilt("2026-08", "2026-10-18"));
     expect(await coversOf(root, "daily")).toEqual(["2026-10-18"]);
   });
 
   test("a rebuild across New Year names the folder of each year its days fall in", async () => {
     const root = await makeCompactionCheckout();
-    await packOne(root, "daily", "2026-12-31", "2026-12-31");
-    await packOne(root, "daily", "2027-01-02", "2027-01-02");
-    await writeCompactIndex(root, "monthly", [emptyPeriod("2026-10")]);
+    const days = ["2026-12-31", "2027-01-01", "2027-01-02"];
+    for (const day of days) await packOne(root, "daily", day, day);
+    await writeCompactIndex(root, "monthly", []);
     await writeCompactIndex(root, "yearly", []);
     await rm(at(root, indexPathOf("daily")));
 
     const { pass, listing } = await wakeCompaction(root, {}, { today: "2027-01-04" });
 
-    expect(pass.recovered).toEqual(rebuilt("2026-12-31", "2027-01-02"));
+    expect(pass.recovered).toEqual(rebuilt(...days));
     expect(listing.settled({ written: [], deleted: [] }).named.filter(path => path.startsWith("state/compact/gardener/daily/")))
       .toEqual(["state/compact/gardener/daily/2026", "state/compact/gardener/daily/2027"]);
   });
@@ -96,7 +97,7 @@ describe("an index absent from a packed ledger", () => {
     await packOne(root, "monthly", "2026-12", "2026-12-15");
     await packOne(root, "monthly", "2027-01", "2027-01-15");
     await writeCompactIndex(root, "yearly", [], "2026");
-    await writeCompactIndex(root, "daily", [emptyPeriod("2027-03-30")]);
+    await writeCompactIndex(root, "daily", daysFromTo("2027-02-01", "2027-03-30").map(emptyPeriod));
     await rm(at(root, indexPathOf("monthly")));
 
     const { pass } = await wakeCompaction(root, {}, { today: "2027-04-01" });
@@ -116,7 +117,7 @@ describe("an index absent from a packed ledger", () => {
     // No month is old enough to close, so only the rebuild writes the daily index.
     const { pass } = await wakeCompaction(root, { daily_keep_days: 200 }, { today: "2026-09-23", operator_range: ["2026-05", "2026-05"] });
 
-    expect(pass.recovered).toEqual(rebuilt("2026-05-20", "2026-09-20"));
+    expect(pass.recovered.filter(one => one.note === "index-rebuilt")).toEqual(rebuilt("2026-05-20", "2026-09-20"));
     expect(await coversOf(root, "daily")).toEqual(["2026-05-20", "2026-09-20"]);
   });
 
@@ -124,7 +125,7 @@ describe("an index absent from a packed ledger", () => {
     const root = await makeCompactionCheckout();
     await packOne(root, "yearly", "2026", "2026-06-15");
     await writeCompactIndex(root, "monthly", [emptyPeriod("2027-02")]);
-    await writeCompactIndex(root, "daily", [emptyPeriod("2027-04-29")]);
+    await writeCompactIndex(root, "daily", daysFromTo("2027-03-01", "2027-04-29").map(emptyPeriod));
     await rm(at(root, indexPathOf("yearly")));
 
     const { pass } = await wakeCompaction(root, { monthly_keep_days: 93 }, { today: "2027-05-01" });

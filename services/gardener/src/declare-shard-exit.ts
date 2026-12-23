@@ -21,7 +21,10 @@ export const SHARD_EXIT_MEANS = {
   [SHARD_EXIT_PUSH_REFUSED]: "every push failed, and main refused the last one",
 } as const satisfies Record<ShardExitCode, string>;
 
-type Ending = Pick<RunGardenerShardResult, "landing" | "stopped_because" | "over_budget" | "finished">;
+// The parts of an ending the code is read from, so a run that lands nothing is coded by the same rule.
+type Ending = Pick<RunGardenerShardResult, "landing" | "stopped_because" | "over_budget"> & Readonly<{
+  finished: readonly Pick<RunGardenerShardResult["finished"][number], "outcome">[];
+}>;
 
 /**
  * The exit code of a shard that answered: a refusing check is 2; a push main refused is 3; a listing that failed, a

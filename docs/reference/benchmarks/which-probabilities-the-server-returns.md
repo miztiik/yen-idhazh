@@ -32,7 +32,7 @@ the model did not.
 **The build honours `n_probs: 25`.** Twenty-five came back, three runs, zero
 spread.
 
-**`post_sampling_probs: true` returns no window at all.** Not a reshaped
+**On the recorded build, `post_sampling_probs: true` returned no window.** Not a reshaped
 distribution - nothing. The reply parses, carries its word, and drops
 `completion_probabilities` outright, on all three runs. A caller that flips the
 flag loses the column with no error to read.
@@ -41,10 +41,10 @@ flag loses the column with no error to read.
 
 | | |
 | --- | --- |
-| Instrument | `backend/utilities/measure_probability_mode.py`, defaults - 3 runs a mode, `n_probs: 25` |
-| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file `models.summarizer` declares, and the tool refuses a file the config does not name |
+| Instrument | Retired Python native-completion probe: 3 runs per mode, requesting `n_probs: 25` |
+| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file selected for this reading |
 | Build | `b10444-5f754ea0e`, read off `/props` on the running process |
-| Flags | `idhazh.llm.server.server_argv` off the configured entry, so they are the run's own |
+| Flags | Taken from the preset used by the recorded run |
 | Grammar | `root ::= "YES" \| "NO" \| "UNCLEAR"` |
 | Prompt | Two headlines and one question, rendered through the entry's own turn markers |
 | Machine | 12th Gen Intel Core i7-1265U, 10 cores and 12 threads, 31.8 GiB. **Not the production runner** - what a build does with a request field is not a property of the host, so a developer box answers this question and could not answer a throughput one (Guardrail #2) |

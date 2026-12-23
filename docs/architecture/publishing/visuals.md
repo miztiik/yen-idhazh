@@ -1,6 +1,6 @@
 # Visual planning and rendering
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-23
 
 How an item gets a numeric chart or - most of the time - nothing at
 all: which pass decides, which gate refuses, and what every refusal is called.
@@ -32,12 +32,11 @@ There is no separate visual stage and no second model. Digest Work requests
 each eligible chart and saves the decision with the item. Digest Publisher
 uses the verified worker output to place the rendered chart in the day.
 
-The worker sends one `/v1/chat/completions` request for the summary, with
+The worker sends one chat request through the serving API for the summary, with
 sanitized article text but no chart instructions or reading IDs. After a
 successful summary, eligible items get a second request to the same endpoint
-and model. It keeps the original article
-and continues the conversation with the sanitized summary answer and a new
-user turn containing chart instructions and bounded source readings. Its
+and model. It reuses the fenced article and adds chart instructions and
+bounded source readings, without sending the summary reply. Its
 reply schema allows null or a proposal for an enabled numeric form.
 `work` resolves the proposal against the article and compiles the chart data.
 A visual request that fails does not discard the summary. The

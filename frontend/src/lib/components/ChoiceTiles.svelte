@@ -4,7 +4,8 @@
 	 *
 	 * Radio buttons rather than a menu, so a reader compares the choices without
 	 * opening anything. The whole tile is the target, not the dot inside it, and
-	 * it keeps the 2.75rem touch floor both ways.
+	 * it keeps the 2.75rem touch floor both ways. Pills are the compact form for
+	 * a panel's own filter row, the size of the panel's header buttons.
 	 *
 	 * A tile shows a short word and says a whole one: `14D` to the eye and
 	 * `14 days` to a screen reader. The shown word is hidden from the reader and
@@ -25,22 +26,24 @@
 		selected,
 		disabled = false,
 		tileAttribute,
+		pill = false,
 		onChange
 	}: {
 		/** The radio group's name, shared by every input in it. */
 		name: string;
-		items: readonly { value: T; shown: string; spoken: string; icon?: IconId }[];
+		items: readonly { value: T; shown: string; spoken: string; icon?: IconId; swatch?: string | null }[];
 		/** The picked value, or null for none. */
 		selected: T | null;
 		disabled?: boolean;
 		/** The data attribute each tile carries its value in, so a page and a test
 		 * find one tile by what it means rather than by where it stands. */
 		tileAttribute: `data-${string}`;
+		pill?: boolean;
 		onChange: (value: T) => void;
 	} = $props();
 </script>
 
-<div class="choice-tiles">
+<div class="choice-tiles" data-pill={pill || undefined}>
 	{#each items as item, index (item.value)}
 		<label
 			class="choice-tile"
@@ -64,6 +67,7 @@
 			{#if item.icon === 'shape-side-by-side'}<Icon id="shape-side-by-side" />{/if}
 			{#if item.icon === 'shape-days'}<Icon id="shape-days" />{/if}
 			{#if item.icon === 'shape-flow'}<Icon id="shape-flow" />{/if}
+			{#if item.swatch}<span class="choice-swatch" aria-hidden="true" style:background={item.swatch}></span>{/if}
 			<span class="choice-word" data-shown={item.shown}>
 				<span class="choice-shown" aria-hidden="true">{item.shown}</span>
 			</span>
@@ -98,11 +102,34 @@
 		cursor: pointer;
 	}
 
+	.choice-tiles[data-pill] .choice-tile {
+		gap: var(--space-1);
+		min-block-size: var(--console-panel-action, 1.875rem);
+		min-inline-size: 0;
+		padding: 0.2rem 0.54rem;
+		border-radius: var(--radius-full);
+		background: var(--color-surface-sunken);
+	}
+
+	@media (max-width: 639px) {
+		.choice-tiles[data-pill] .choice-tile {
+			min-block-size: var(--console-panel-action-phone, 2rem);
+		}
+	}
+
 	/* Border, tint and weight: the picked tile says so three ways, and none of
 	   them is the tint alone. */
-	.choice-tile[data-selected='true'] {
+	.choice-tile[data-selected='true'],
+	.choice-tiles[data-pill] .choice-tile[data-selected='true'] {
 		border-color: var(--color-accent);
 		background: var(--console-selected, var(--tint-accent));
+	}
+
+	.choice-swatch {
+		flex: none;
+		inline-size: 0.5rem;
+		aspect-ratio: 1;
+		border-radius: var(--radius-full);
 	}
 
 	.choice-tile:has(.choice-input:disabled) {

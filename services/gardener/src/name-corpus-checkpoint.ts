@@ -1,8 +1,8 @@
 /** Which file is the corpus checkpoint of a configured dataset root, and which paths name one? */
+import { CORPUS_CHECKPOINT_NAME, CORPUS_DATASET_ROOT_PATTERN } from "@idhazh/common-contracts/corpus-layout";
 
-export const CHECKPOINT_NAME = "corpus-squash.meta.json";
-// One lowercase folder directly under `corpus/`, as the harvester's contract holds `dataset_root`.
-export const DATASET_ROOT_PATTERN = /^corpus\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+export const CHECKPOINT_NAME = CORPUS_CHECKPOINT_NAME;
+export const DATASET_ROOT_PATTERN = CORPUS_DATASET_ROOT_PATTERN;
 
 export function nameCorpusCheckpointFile(datasetRoot: string): string {
   return `${datasetRoot}/${CHECKPOINT_NAME}`;

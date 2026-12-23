@@ -27,11 +27,11 @@ describe("what packing a period is estimated to cost", () => {
     expect(estimatePackCost(new Map([["2026-09-01", { rows: 4 }]]).values(), 5).cells).toBe(20);
   });
 
-  test("is not below what the slowest measured packing took: a 14,990-row, 151-column month took 151 s as a one-file year", () => {
-    const cost = estimatePackCost([{ rows: 14_990 }], 151);
+  test("is not below what the runner took: the 151-column ledger's year of 62,000 rows packed in a 63 s wake", () => {
+    const cost = estimatePackCost([{ rows: 62_000 }], 151);
 
-    expect(cost.cells).toBe(2_263_490);
-    expect(cost.milliseconds).toBeGreaterThanOrEqual(151_000);
+    expect(cost.cells).toBe(9_362_000);
+    expect(cost.milliseconds).toBeGreaterThanOrEqual(63_000);
   });
 
   test("refuses a column count that is not a whole number of at least one, and rows that are not whole and non-negative", () => {

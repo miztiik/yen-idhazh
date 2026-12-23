@@ -1,6 +1,9 @@
 /** What a work shard records about the inputs that can move its output. */
 import { z } from "zod";
+import { ModelObservationSchema } from "./llama-serving.schema";
 import { NonEmptySchema, PositiveCountSchema, Sha256Schema } from "./primitives";
+
+export const PIPELINE_INPUTS_VERSION = "2026-12-23";
 
 const SamplingSchema = z.record(z.string(), z.string()).refine(
   value => Object.keys(value).length > 0,
@@ -68,6 +71,7 @@ export const PipelineInputsSchema = z.preprocess(
   readPipelineInputs,
   z.strictObject({
     model_sha256: Sha256Schema,
+    model_observation: ModelObservationSchema.optional(),
     quantisation: NonEmptySchema,
     runtime_build: NonEmptySchema,
     chat_template_sha256: Sha256Schema,
@@ -84,7 +88,17 @@ export const PipelineInputsSchema = z.preprocess(
     runner_class: NonEmptySchema,
     extractor_version: NonEmptySchema,
     sanitizer_version: NonEmptySchema,
+  }).refine(inputs => inputs.model_observation === undefined
+    || inputs.model_observation.files[0].content_id.digest === inputs.model_sha256, {
+    path: ["model_sha256"],
+    message: "Primary SHA-256 differs from the model observation",
   }),
-);
+).meta({
+  version: PIPELINE_INPUTS_VERSION,
+  changelog: [
+    { version: PIPELINE_INPUTS_VERSION, change: "Carry the serving owner's verified model observation.", why: "Companion bytes can change independently of the primary weights." },
+  ],
+  readCompatibility: "Historical inputs with no observation retain their primary SHA-256; unrecorded file identities remain unknown.",
+});
 
 export type PipelineInputs = z.infer<typeof PipelineInputsSchema>;

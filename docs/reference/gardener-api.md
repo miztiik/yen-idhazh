@@ -1,6 +1,6 @@
 # Gardener API
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How does a workflow job ask the Gardener to do one piece of its work, and which of its routes exist today?
 
@@ -152,15 +152,11 @@ none can be sent.
   down to the fault, with the position of a list item left out and a key the file
   made up, one a record holds such as a name under `series`, shown as `*`. A fault at
   the top of the file has no keys, so it reads `unrecognized_keys@`.
-- One word of the closed list of hand-written rules: `not-an-object`,
-  `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
-  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact`,
-  `shard-budget-past-owner-timeout`, `dataset-root-not-a-corpus-folder`,
-  `through-a-link`, `last-run-missing` and `last-run-not-a-day`. A reader
-  that checks a rule by hand, where no contract names it, has one word for the rule,
-  and two keys that break the same rule share its word. The list is
-  `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
-  and to the table in the Gardener config page.
+- One word of the closed list of hand-written rules. A reader that checks a rule
+  by hand, where no contract names it, has one word for the rule, and two keys that
+  break the same rule share its word. The list is `HAND_WRITTEN_RULES` in
+  `declare-gardener-refusals.ts`, and a word is added there and to the Gardener
+  config page.
 
 For example `too_small@window.value`, `custom@monthly_keep_days`,
 `invalid_key@series.*` and `not-a-whole-day-count`. Only the first fault of a file is
@@ -465,7 +461,7 @@ Table H - What a shard run leaves
 | Id | Where | What |
 | --- | --- | --- |
 | H1 | stdout | Nothing. |
-| H2 | stderr | The child's task events as JSON lines, each task's lines folded into one `::group::` with an `::error` after it when the task failed; then the shard's last event, `gardener_shard_published`, with a `::warning` after it when the shard was stale or lost; then, for a shard that stopped short, the closing line of [Table G](#run-a-shard). The commands are written only on an Actions runner. |
+| H2 | stderr | The child's events as JSON lines, each task's lines folded into one `::group::` with an `::error` after it when the task failed; then the shard's last event, `gardener_shard_published`, with a `::warning` after it when the shard was stale or lost; then, for a shard that stopped short, the closing line of [Table G](#run-a-shard). The commands are written only on an Actions runner. |
 | H3 | `GITHUB_STEP_SUMMARY` | The job's summary page, appended: what the exit code means, where the record went or why nothing landed, what the tasks downloaded, one row for each task and what its words mean. It holds only closed words, counts, member ids, paths the Gardener named and sentences from tables in code, each escaped for Markdown. A write that fails prints one closed line and never changes the exit status. |
 | H4 | exit status | The worst code of [Table G](#run-a-shard). |
 | H5 | `backend/var/gardener/run-tasks/` | The owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log; for a measured shard also the machine listener's `machine-state/`. None is committed. |
@@ -825,7 +821,9 @@ bundle for the append job, and the diagnostics file, when git wrote one, for a p
 
 The plan, history check, history rewrite and publish routes write no Gardener task event. The shard route writes the task events
 of the shard it runs (`gardener_task_planned`, `gardener_window_chosen` and
-`gardener_task_finished`, and the compaction's own), which the owner relays as they
+`gardener_task_finished`, and the compaction's own) and, when the shard downloaded more
+than `max_downloaded_mb`, one `gardener_shard_over_download_budget` naming its three
+heaviest folders, all of which the owner relays as they
 arrive; the shard's last event, `gardener_shard_published`, is the owner's, built once
 from the reply. When a request is refused, the
 child writes one code-only line on stderr, `GARDENER_REFUSED_<code>`, and the

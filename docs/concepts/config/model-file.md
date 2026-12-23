@@ -224,6 +224,15 @@ syntax are refused before download or launch. The same contract governs the
 live preset and the observation; a companion's relative path stays intact
 through download and launch.
 
+Digest can use a compatible preset that declares companion files, such as a
+template or projector. Declare their sources and any native flags, not their
+revisions or hashes.
+[Work records the files verified for that launch](../../architecture/contracts/determinism.md#where-model-evidence-stops).
+Publisher refuses missing or mismatched companion evidence instead of
+looking up newer bytes. A companion declaration does not enable any model
+feature by itself; the selected runtime still has to support the file and
+its configured use.
+
 **Six spellings were retired on 2026-09-13, and a file still carrying one is
 refused by name.** Plan 11 row #6 deleted `models.visual_planner`,
 `run.two_calls_per_item`, `run.visual_planner_budget_minutes` and
