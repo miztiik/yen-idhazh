@@ -71,12 +71,10 @@ export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
 export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
 
 const SummarizeKnobsSchema = z.object({
-  max_paragraphs: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().positive(),
   min_sentences_per_paragraph: z.int().positive(),
-  target_max_words: z.int().positive(),
 });
 
 const AppSubsetSchema = z.object({
@@ -147,12 +145,10 @@ export function renderDigestSummaryPrompt(
   knobs: z.infer<typeof SummarizeKnobsSchema>,
 ): string {
   const values: Record<string, string> = {
-    max_paragraphs: String(knobs.max_paragraphs),
     max_sentences_per_paragraph: String(knobs.max_sentences_per_paragraph),
     max_title_words: String(knobs.max_title_words),
     max_verbatim_words: String(knobs.max_verbatim_words),
     min_sentences_per_paragraph: String(knobs.min_sentences_per_paragraph),
-    target_max_words: String(knobs.target_max_words),
   };
   return templateText.replace(/\$([a-z_]+)/g, (match, key: string) => {
     const replacement = values[key];

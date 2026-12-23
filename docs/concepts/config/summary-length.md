@@ -1,6 +1,6 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-23
 
 The knobs that decide how much of an article is read, whether it is summarized
 at all, what a digest summary needs to publish, and which length ratio a
@@ -66,16 +66,23 @@ Rejections are counted in [item health](../../architecture/sources/item-health.m
 
 ## What the prompt states
 
-The `summarize` block in `config/idhazh.json` holds the soft prompt numbers
-substituted into `config/prompts/write-digest-summary.txt` at render time:
-`max_verbatim_words` (longest quoted phrase), `max_title_words` (headline word
-guide), `max_paragraphs` (soft paragraph ceiling), `min_sentences_per_paragraph`
-and `max_sentences_per_paragraph` (sentence band per paragraph), and
-`target_max_words` (soft total word guide). All six are advisory prompt
-instructions, never post-decode cuts or rejection gates. Whether the call asks
-for a plan at all is `visuals.enabled_kinds`: a pipeline-test case that runs
-the summary-only path sets that list empty, and an empty list is what takes the
-plan fields off the call's grammar.
+The `summarize` block in `config/idhazh.json` holds the soft numbers the digest
+prompt states. All are advisory prompt instructions, never post-decode cuts or
+rejection gates.
+
+- `config/prompts/write-digest-summary.txt`, the system text every item shares,
+  takes `max_verbatim_words` (longest quoted phrase) and `max_title_words`
+  (headline word guide).
+- `config/prompts/request-summary-length.txt` is one line added after each
+  article. It asks for `summary_share_of_source` (default 0.15) of the article's
+  words, counted on the text sent after the input cap, in paragraphs of about
+  `words_per_paragraph` (default 60), each `min_sentences_per_paragraph` to
+  `max_sentences_per_paragraph` sentences. A 1,000-word article is asked for
+  about 150 words in 3 paragraphs. The total has no minimum or maximum.
+
+Whether the call asks for a plan at all is `visuals.enabled_kinds`: a
+pipeline-test case that runs the summary-only path sets that list empty, and an
+empty list is what takes the plan fields off the call's grammar.
 
 ## Design rationale
 
@@ -89,6 +96,13 @@ was missing. A band nobody asks the model for indicates nothing, so the per-size
 bands, the overshoot policy and the title word range were deleted rather than
 kept as hints. Rejected: keeping the bands as a line on the console, which would
 be a number with no producer behind it.
+
+**The asked length is a share of the source, not a fixed band.** One band such
+as "at most 180 words" asks a short note and a long study for the same length,
+so one is padded and the other squeezed. A share compresses both by the same
+ratio, with no floor or ceiling to pull a summary away from its source. The line
+follows the article, so the system text stays identical across items and the
+chart request still reuses the system text and article as its prefix.
 
 **One setting answers whether the call plans a picture.** `summarize.asks_for_a_visual_plan`
 was a second spelling of `visuals.enabled_kinds`: only the prompt stamp read it, and an

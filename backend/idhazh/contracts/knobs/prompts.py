@@ -32,6 +32,7 @@ PromptFile = Annotated[
 
 class PromptFilesConfig(Model):
     write_digest_summary: PromptFile = "prompts/write-digest-summary.txt"
+    request_summary_length: PromptFile = "prompts/request-summary-length.txt"
     plan_visual: PromptFile = "prompts/plan-visual.txt"
     summarize_article: PromptFile = "prompts/generate-summary.txt"
     compare_articles: PromptFile = "prompts/compare-articles.txt"
