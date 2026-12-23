@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from string import Template
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Final, NamedTuple
 
 from pydantic import Field, ValidationError, ValidatorFunctionWrapHandler, WrapValidator
 
@@ -57,6 +58,9 @@ _JSON_SPACE = " \t\r\n"
 _SUMMARY_FIRST = re.compile(r'\{[ \t\r\n]*"summary"[ \t\r\n]*:[ \t\r\n]*')
 _VISUAL_FIRST = re.compile(r'\{[ \t\r\n]*"visual"[ \t\r\n]*:[ \t\r\n]*')
 _VISUAL_NEXT = re.compile(r'[ \t\r\n]*,[ \t\r\n]*"visual"[ \t\r\n]*:[ \t\r\n]*')
+
+#: A source length no article reaches, so every length setting changes the stamped prompt.
+_STAMP_SOURCE_WORDS: Final = 1_000_000
 
 
 def _read_model_reason(value: object, check: ValidatorFunctionWrapHandler) -> str | None:
@@ -230,9 +234,29 @@ def summary_user_turn(title: str, text: str) -> str:
     return untrusted_block(f"Title:\n{title}\n\nThe item:\n{text}")
 
 
+def summary_length_line(
+    source_words: int,
+    prompt_config: SummarizeConfig | None = None,
+    *,
+    prompt_files: PromptFilesConfig | None = None,
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+) -> str:
+    """Ask for a share of the source's words, in paragraphs of a readable size."""
+    ask = prompt_config or SummarizeConfig()
+    files = prompt_files or PromptFilesConfig()
+    words = max(1, math.floor(ask.summary_share_of_source * source_words + 0.5))
+    paragraphs = max(1, math.floor(words / ask.words_per_paragraph + 0.5))
+    template = Template(load_prompt_text(config_dir, files.request_summary_length))
+    return template.substitute(
+        ask.model_dump(), summary_words=words, paragraphs=paragraphs
+    ).strip()
+
+
 class DigestSummaryRequest(NamedTuple):
     body: dict[str, Any]
     rendered_prompt: str
+    #: The system and article turns without the length line, for a follow-up request.
+    article_messages: list[ChatMessage]
 
 
 def build_digest_summary_request(
@@ -252,7 +276,14 @@ def build_digest_summary_request(
         config_dir=settings.config_dir,
         taxonomy=settings.taxonomy,
     )
-    user = summary_user_turn(title, text)
+    article_turn = summary_user_turn(title, text)
+    length = summary_length_line(
+        len(text.split()),
+        settings.app.summarize,
+        prompt_files=settings.app.prompt_files,
+        config_dir=settings.config_dir,
+    )
+    user = f"{article_turn}\n\n{length}"
     if output_schema is None:
         output_schema = summary_turn_schema(taxonomy=settings.taxonomy)
     body = request_payload(
@@ -265,7 +296,11 @@ def build_digest_summary_request(
         cache_prompt=caches_the_prompt(model.server),
         reasoning_budget_tokens=budget.reasoning_budget_tokens,
     )
-    return DigestSummaryRequest(body, render_prompt(system=system, user=user, markers=markers))
+    return DigestSummaryRequest(
+        body,
+        render_prompt(system=system, user=user, markers=markers),
+        [{"role": "system", "content": system}, {"role": "user", "content": article_turn}],
+    )
 
 
 def visual_user_turn(
@@ -334,7 +369,10 @@ def prompt_inputs(
         prompt_config, prompt_files=files, config_dir=config_dir, taxonomy=taxonomy,
     )
     user = summary_user_turn("", "")
-    variants = [render_prompt(system=system, user=user, markers=markers)]
+    length = summary_length_line(
+        _STAMP_SOURCE_WORDS, prompt_config, prompt_files=files, config_dir=config_dir,
+    )
+    variants = [render_prompt(system=system, user=f"{user}\n\n{length}", markers=markers)]
     if forms:
         variants.append(
             render_prompt(

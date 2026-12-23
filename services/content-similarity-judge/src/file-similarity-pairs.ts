@@ -46,7 +46,7 @@ function admittedPairs(input: SimilaritySettlementInput, draw: readonly Similari
     if (row.cosine !== original.cosine || row.headline !== original.headline || row.scorer_model !== original.scorer_model
       || row.cosine_weight !== original.cosine_weight) throw new DrawMismatch("filed_scoring_terms_mismatch");
   }
-  const batch = fillSamplingChance(rows);
+  const batch = fillSamplingChance(rows).map(row => ({ ...row, version: SimilarityPairRowContract.schemaVersion }));
   return { batch, readings, verdictFiles };
 }
 

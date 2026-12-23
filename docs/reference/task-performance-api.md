@@ -110,6 +110,12 @@ supervisor. Its draw and settlement listeners admit the opening UTC day and
 the selected work days; the commands record each tenant and day themselves.
 The native model owner records serving counters separately.
 
+The [llama serving task](api-routing.md#current-llama-serving-family) logs
+startup and readiness separately from the caller's work. It captures final
+serving counters only from its verified child before shutdown. The caller
+decides whether to file a Task Performance receipt. Startup and decoder proof
+time is not a measurement of weight loading, so it does not fill `model_load_ms`.
+
 Digest `work` and both Council judge callers file a `ready-work` interval.
 The window opens after input admission and model or worker readiness, and
 closes after local results or failure handling, before the receipt, serving
