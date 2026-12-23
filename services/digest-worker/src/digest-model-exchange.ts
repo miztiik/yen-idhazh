@@ -513,7 +513,7 @@ export async function createDigestModelExchange(
     "utf8",
   );
   const summaryLengthTemplate = await readFile(
-    join(configRoot, safePromptPath(app.prompt_files.request_summary_length)),
+    join(committedConfig, safePromptPath(app.prompt_files.request_summary_length)),
     "utf8",
   );
   const runtime = await readDigestServingModel({
