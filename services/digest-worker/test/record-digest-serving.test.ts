@@ -8,9 +8,8 @@ import { loadConfig } from "@idhazh/host-probes/config";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { createTaskPerformanceHandler } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
-import { recordDigestServingCommand, recordDigestServingLaunch } from "../scripts/record-digest-serving";
+import { recordDigestServingLaunch } from "../scripts/record-digest-serving";
 import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
-import { readDigestServingCapture } from "../src/read-digest-serving-capture";
 
 test("records and retains the owned serving capture without another observation", async () => {
   const root = await mkdtemp(join(tmpdir(), "digest-serving-"));
@@ -29,31 +28,24 @@ test("records and retains the owned serving capture without another observation"
     job: "work", shard: 0, git_sha: "a".repeat(40), producer: "stages.work",
   };
   const selectedArticlesPath = join(root, "selection.json");
-  const slot = join(root, "capture.json");
-  const launch = join(root, "launch.json");
-  const measurement = {
-    task_kind: "model-serving", outcome: "success", subject_id: "summarizer",
-    started_at: `${date}T10:00:00Z`, finished_at: `${date}T10:01:00Z`, model_load_ms: 10,
-    "llamacpp:prompt_tokens_total": 7, "llamacpp:prompt_seconds_total": 1.5,
-    "llamacpp:tokens_predicted_total": null, "llamacpp:tokens_predicted_seconds_total": null,
-    "llamacpp:n_tokens_max": null,
+  const launch = {
+    root, selectedArticlesPath, itemsDirectory, performanceDirectory,
+    dispatchCount: 1, shard: 0, writer, expectedModelId: "summarizer",
+  };
+  const capture = {
+    outcome: "success" as const, subjectId: "summarizer", modelLoadMs: null,
+    startedAt: `${date}T10:00:00Z`, finishedAt: `${date}T10:01:00Z`,
+    promptTokens: 7, promptSeconds: 1.5, generationTokens: null, generationSeconds: null, contextPeakTokens: null,
   };
   const execution = {
     run_id: writer.run_id, attempt: writer.attempt, pipeline_name: writer.pipeline_name,
     shard: writer.shard, git_sha: writer.git_sha, runner_job: writer.job, accounting_days: [date],
   };
-  await Promise.all([
-    writeFile(selectedArticlesPath, JSON.stringify({
-      schema_version: DIGEST_SELECTED_ARTICLES_VERSION, run_id: writer.run_id, attempt: writer.attempt,
-      date, evaluated_at: `${date}T12:00:00Z`, producer_sha: "b".repeat(40),
-      config_sha256: "c".repeat(64), rank_offset: 0, articles: [],
-    })),
-    writeFile(slot, JSON.stringify(measurement)),
-    writeFile(launch, JSON.stringify({
-      root, selectedArticlesPath, itemsDirectory, performanceDirectory, servingCapturePath: "capture.json",
-      dispatchCount: 1, shard: 0, writer, expectedModelId: "summarizer",
-    })),
-  ]);
+  await writeFile(selectedArticlesPath, JSON.stringify({
+    schema_version: DIGEST_SELECTED_ARTICLES_VERSION, run_id: writer.run_id, attempt: writer.attempt,
+    date, evaluated_at: `${date}T12:00:00Z`, producer_sha: "b".repeat(40),
+    config_sha256: "c".repeat(64), rank_offset: 0, articles: [],
+  }));
   const probes = await loadConfig(join(configRoot, "host-probes.json"));
   const server = await loadHonoSettings(root, "machine");
   const settings = await loadTaskPerformanceSettings(join(configRoot, "idhazh.json"));
@@ -71,8 +63,7 @@ test("records and retains the owned serving capture without another observation"
   };
   try {
     const options = { env, dispatch: (request: Request) => recorder.fetch(request) };
-    expect((await readDigestServingCapture(root, "capture.json"))?.modelLoadMs).toBe(10);
-    const result = await recordDigestServingCommand(launch, options);
+    const result = await recordDigestServingLaunch(launch, capture, options);
     expect(result.status).toBe("written");
     const file = result.completed_files[0];
     if (file === undefined) throw new Error("Serving record has no receipt");
@@ -88,20 +79,14 @@ test("records and retains the owned serving capture without another observation"
       scope: "serve-summarizer", targetPath: file.target_path, fileSha256: file.file_sha256,
     }]);
     await expect(recordDigestServingLaunch({
-      ...await Bun.file(launch).json(), expectedModelId: "a different model",
-    }, options)).rejects.toThrow("different model");
-    await writeFile(slot, JSON.stringify({ ...measurement, elapsed_ms: 10 }));
-    await expect(recordDigestServingCommand(launch, options)).rejects.toThrow();
-    await writeFile(slot, "null");
-    expect((await recordDigestServingCommand(launch, options)).status).toBe("unavailable");
-    await rm(slot);
-    await expect(recordDigestServingCommand(launch, options)).rejects.toThrow();
-    await writeFile(launch, JSON.stringify({
-      root, selectedArticlesPath, itemsDirectory,
-      performanceDirectory: join(itemsDirectory, "performance"), servingCapturePath: "capture.json",
-      dispatchCount: 1, shard: 0, writer,
-    }));
-    await expect(recordDigestServingCommand(launch, options)).rejects.toThrow("must not overlap");
+      ...launch, expectedModelId: "a different model",
+    }, capture, options)).rejects.toThrow("different model");
+    await expect(recordDigestServingLaunch(launch, { ...capture, promptSeconds: null }, options))
+      .rejects.toThrow("prompt counters must be observed together");
+    expect((await recordDigestServingLaunch(launch, null, options)).status).toBe("unavailable");
+    await expect(recordDigestServingLaunch({
+      ...launch, performanceDirectory: join(itemsDirectory, "performance"),
+    }, capture, options)).rejects.toThrow("must not overlap");
   } finally {
     await recorder.close();
     await rm(root, { recursive: true, force: true });

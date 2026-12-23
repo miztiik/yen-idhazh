@@ -128,19 +128,28 @@ export const GenerateModelCompletionRequestSchema = z.strictObject({
 });
 export type GenerateModelCompletionRequest = z.infer<typeof GenerateModelCompletionRequestSchema>;
 
-const ProbabilityToken = z.object({
+const ProbabilityTokenIdentity = z.object({
   id: Count.optional(),
   token: z.string(),
-  logprob: z.number(),
   bytes: Bytes.nullish(),
 });
+const ProbabilityToken = z.union([
+  ProbabilityTokenIdentity.extend({ logprob: z.number(), prob: Probability.optional() }),
+  ProbabilityTokenIdentity.extend({ logprob: z.number().optional(), prob: Probability }),
+]);
 const ProbabilityPosition = z.object({
-  ...ProbabilityToken.partial().shape,
+  ...ProbabilityTokenIdentity.partial().shape,
+  logprob: z.number().optional(),
+  prob: Probability.optional(),
   top_logprobs: z.array(ProbabilityToken).optional(),
+  top_probs: z.array(ProbabilityToken).optional(),
 });
 
+// Preserve the signal that a reply is not a plain answer, never a tool payload.
+const CompletionMarker = z.object({});
 export const GenerateModelCompletionResponseSchema = z.object({
   model: SlugSchema.optional(),
+  error: CompletionMarker.nullish(),
   choices: z.array(z.object({
     index: Count.optional(),
     finish_reason: z.string().nullish(),
@@ -148,6 +157,9 @@ export const GenerateModelCompletionResponseSchema = z.object({
       role: z.literal("assistant").optional(),
       content: z.string().nullish(),
       reasoning_content: z.string().nullish(),
+      refusal: z.string().nullish(),
+      tool_calls: z.array(CompletionMarker).nullish(),
+      function_call: CompletionMarker.nullish(),
     }),
     logprobs: z.object({ content: z.array(ProbabilityPosition).nullable() }).nullish(),
   })).min(1),

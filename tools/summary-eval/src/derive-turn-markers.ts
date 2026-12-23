@@ -1,11 +1,11 @@
-/** How are a model's chat-template turn markers derived from /apply-template and checked against the source-text cleaner? */
+/** Derive turn markers through the serving client and check them against the source-text cleaner. */
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import type { LlamaModelPreset } from "@idhazh/common-contracts/schemas/llama-serving";
 import { GenerateModelCompletionRequestSchema, RenderModelTemplateRequestSchema } from "@idhazh/llama-serving/contracts";
 import type { GenerateModelCompletionRequest } from "@idhazh/llama-serving/contracts";
 import { proveModelEntry } from "@idhazh/llama-serving/prove-model-entry";
-import type { ServingTaskClient } from "@idhazh/llama-serving/serving-task";
+import type { ServingTaskClient } from "@idhazh/llama-serving/admitted-task";
 import {
   GeneratedAnswerSchema,
   GenerationReceiptSchema,

@@ -30,7 +30,7 @@ function addCost(total: Meter, slice: Meter) {
   total.longest = Math.max(total.longest, slice.longest);
 }
 
-export async function prepareSimilarityJudge(root: string, input: SimilarityStartup, transport?: SimilarityChatTransport) {
+export async function prepareSimilarityJudge(root: string, input: SimilarityStartup, transport: SimilarityChatTransport) {
   const startup = SimilarityStartupSchema.parse(input);
   const { identity, trial } = startup;
   const admittedDeadline = performance.now() + Math.max(0, startup.deadline_uptime_ms - councilHostUptimeMs() - 1_000);

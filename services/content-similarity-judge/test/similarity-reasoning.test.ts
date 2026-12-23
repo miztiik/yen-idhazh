@@ -17,7 +17,7 @@ async function stageConfig(root: string) {
   const pointer = await readJson("config/cluster-stories/settings.json");
   const app = await readJson("config/idhazh.json");
   for (const path of ["config/cluster-stories/settings.json", pointer.recipe_file, "config/judges/content-similarity-canaries.json",
-    "config/idhazh.json", `config/${committed.models_file}`, `config/${PLAIN_PRESET}`,
+    "config/idhazh.json", "config/llama-serving.json", `config/${committed.models_file}`, `config/${PLAIN_PRESET}`,
     `config/${app.prompt_files.compare_articles}`]) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), await readFile(join(ROOT, path)));
@@ -38,7 +38,7 @@ describe("the production shard", () => {
           judge_id: "content-similarity-judge", shard: 0, shards: 1, preparation_sha256: "b".repeat(64) },
         trial: false, deadline_uptime_ms: councilHostUptimeMs() + 60_000,
         model: { model_id: model.id, models_file: committed.models_file, preset_sha256: measureBytes(preset).sha256,
-          weights_sha256: model.sha256, server_overrides: committed.server_overrides },
+          weights_sha256: "c".repeat(64), server_overrides: committed.server_overrides },
       });
       await writeJudge({});
       expect((await loadSimilarityConfig(root, startup)).judge.reasoning).toEqual({ mode: "on", budget_tokens: 128 });

@@ -18,12 +18,12 @@ import {
 } from "./collect-measurements.js";
 import {
   buildInferencePrompt,
-  queryLlamaServer,
+  generateFullAnalysis,
 } from "./query-analysis.js";
 import { deriveTokenMetrics } from "./derive-token-metrics.js";
 import { PipelineEventBus } from "./publish-events.js";
-import type { ModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
-import type { CompletionFetch } from "../../services/summary-generator/src/services/request-completion.service.js";
+import type { CompletionClient, ModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
+import type { SendHttpRequest } from "../../services/summary-generator/src/api/read-http-body.js";
 import { loadAnalysisSettings, type AnalysisSettings } from "./load-analysis-config.js";
 
 export async function orchestratePipeline(
@@ -31,15 +31,18 @@ export async function orchestratePipeline(
   eventBus: PipelineEventBus,
   runtime: ModelRuntime,
   context: OperationMetadata,
-  send?: CompletionFetch,
-  settings: AnalysisSettings = loadAnalysisSettings(process.env.CONFIG_ROOT),
+  transport: {
+    connectModel: (context: OperationMetadata, signal?: AbortSignal) => CompletionClient;
+    sendSource?: SendHttpRequest;
+  },
+  settings: AnalysisSettings = loadAnalysisSettings(),
   signal?: AbortSignal,
 ): Promise<SummaryStructuredOutput> {
   const validatedInput = SummarizeRequestSchema.parse(requestInput);
   const controls = settings.config;
 
   const systemPrompt = validatedInput.system_prompt;
-  const serverUrl = runtime.base_url;
+  const serverUrl = runtime.native_origin;
   const modelName = runtime.request.model;
   if (validatedInput.server_url && validatedInput.server_url.replace(/\/$/, "") !== serverUrl.replace(/\/$/, "")) {
     throw new Error("server_url must match the committed model_server.base_url.");
@@ -50,7 +53,7 @@ export async function orchestratePipeline(
 
   const prepared = await prepareApiInput(validatedInput, context,
     progress => eventBus.emitEvent(progress.type, progress.data, progress.context),
-    send, controls, signal);
+    transport.sendSource, controls, signal);
   const targetText = prepared.input_text;
   const sourceAudit = prepared.source_audit;
   const inputContext = prepared.input_context;
@@ -76,7 +79,8 @@ export async function orchestratePipeline(
 
   // 2. Telemetry Baseline
   const vmstatStart = getVmstatSwap();
-  let peakProcessSwapMb = getMemorySnapshot().vmSwapMb;
+  const pin = runtime.model_process;
+  let peakProcessSwapMb = getMemorySnapshot(pin).process?.vmSwapMb ?? null;
 
   const inferenceContext = createChildContext(context, {
     links: inputContext ? [{ traceId: inputContext.traceId, spanId: inputContext.spanId }] : [],
@@ -86,7 +90,8 @@ export async function orchestratePipeline(
   let timing: { startedAt: number; heartbeat: ReturnType<typeof setInterval> } | undefined;
   let inferenceResult;
   try {
-    inferenceResult = await queryLlamaServer(
+    inferenceResult = await generateFullAnalysis(
+      transport.connectModel(inferenceContext, signal),
       runtime,
       fullSystemPrompt,
       userPrompt,
@@ -101,20 +106,19 @@ export async function orchestratePipeline(
         }, operation);
         const startedAt = performance.now();
         const heartbeat = setInterval(() => {
-          const snap = getMemorySnapshot();
-          peakProcessSwapMb = Math.max(peakProcessSwapMb, snap.vmSwapMb);
+          const memory = getMemorySnapshot(pin).process;
+          if (memory) peakProcessSwapMb = Math.max(peakProcessSwapMb ?? memory.vmSwapMb, memory.vmSwapMb);
           eventBus.recordDiagnostic({
             code: "INFERENCE_WAITING",
             traceId: operation.traceId,
             spanId: operation.spanId,
             elapsedSeconds: Math.round((performance.now() - startedAt) / 1000),
-            rssMb: snap.vmRssMb,
-            swapMb: snap.vmSwapMb,
+            rssMb: memory?.vmRssMb ?? null,
+            swapMb: memory?.vmSwapMb ?? null,
           });
         }, controls.heartbeat_ms);
         timing = { startedAt, heartbeat };
       },
-      send,
       controls,
       signal,
     );
@@ -124,7 +128,7 @@ export async function orchestratePipeline(
 
   if (!timing) throw new Error("Inference completed without dispatch.");
   const totalDurationMs = Math.round(performance.now() - timing.startedAt);
-  const swapMetrics = finalizeSwapMetrics(peakProcessSwapMb, vmstatStart);
+  const swapMetrics = finalizeSwapMetrics(pin, peakProcessSwapMb, vmstatStart);
 
   const tokenMetrics = deriveTokenMetrics(inferenceResult, totalDurationMs);
 

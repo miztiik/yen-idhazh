@@ -314,8 +314,6 @@ def derive_text_digest(text: str) -> str:
     It lives here because a contract may not import the rest of `idhazh`
     (CLAUDE.md section 4), and a payload that rebuilds a text digest on read
     needs the same arithmetic the pipeline used to write it.
-    `idhazh.fingerprint.text_digest` is this function under the name the stages
-    already call, so the two can never drift into two conventions.
     """
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

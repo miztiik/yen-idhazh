@@ -39,15 +39,12 @@ test("asks the live template with the thinking switch off, on, then off again", 
   const answers = [renderings.plain, renderings.thinking, renderings.history];
   const switches: unknown[] = [];
   await deriveDigestTurnMarkers({
-    runtime: {
-      modelId: "probe", modelSha256: "a".repeat(64), baseUrl: "http://127.0.0.1:8080", timeoutMs: 1_000,
-      sampling: {}, cachePrompt: true, chatTemplateKwargs: {}, thinkingEnabled: false, reasoningDelimiters: null,
-    },
+    chatTemplateKwargs: {},
     thinkingClose: null,
-    transport: async (_url, payload) => {
+    client: { render: async payload => {
       switches.push(payload.chat_template_kwargs);
-      return { prompt: answers[switches.length - 1] };
-    },
+      return { prompt: answers[switches.length - 1]! };
+    } },
     signal: new AbortController().signal,
   });
   expect(switches).toEqual([{ enable_thinking: false }, { enable_thinking: true }, { enable_thinking: false }]);

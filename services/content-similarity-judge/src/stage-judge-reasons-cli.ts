@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CouncilReadyReceiptSchema, deriveUrlKey } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { applyJudgeServerOverrides } from "@idhazh/model-guardrails/judge-server-overrides";
 import { z } from "zod";
 import {
   ReasonMeasurementInputSchema, ReasonMeasurementSettingsSchema, REASON_MEASUREMENT_VERSION,
@@ -17,11 +18,12 @@ import { SimilarityJudgeSchema } from "./declare-similarity-settings";
 import { resolvePrivateEvaluationOutput } from "./freeze-similarity-evaluation";
 import { decodeUtf8, SimilarityAppSchema } from "./read-similarity-config";
 import { readPairCsv } from "./read-prepared-pairs";
-import { loadOfflineSimilarityRuntime } from "./capture-similarity-evaluation";
+import { readOfflineSimilarityConfig } from "./capture-similarity-evaluation";
 
 export const REASON_MEASUREMENT_SETTINGS = "config/judges/content-similarity-reason-measurement.json";
 const CANARIES = "judges/content-similarity-canaries.json";
 const JUDGE = "judges/content-similarity-judge.json";
+const EVALUATION_TUNING = "judges/content-similarity-evaluation.json";
 const ClusterPointer = z.object({
   recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/),
 });
@@ -57,8 +59,8 @@ function repositoryName(repoRoot: string): string {
 export async function stageReasonConfigs(repoRoot: string, outputRoot: string) {
   const configRoot = join(resolve(repoRoot), "config");
   const read = (path: string) => readFile(join(configRoot, path));
-  const [appBytes, judgeBytes, canaryBytes, clusterBytes] = await Promise.all([
-    read("idhazh.json"), read(JUDGE), read(CANARIES), read("cluster-stories/settings.json"),
+  const [appBytes, judgeBytes, canaryBytes, clusterBytes, evaluationBytes] = await Promise.all([
+    read("idhazh.json"), read(JUDGE), read(CANARIES), read("cluster-stories/settings.json"), read(EVALUATION_TUNING),
   ]);
   const appRaw = z.object({ models_file: z.string() }).passthrough().parse(json(appBytes));
   const app = SimilarityAppSchema.parse(appRaw);
@@ -66,36 +68,15 @@ export async function stageReasonConfigs(repoRoot: string, outputRoot: string) {
   SimilarityCanariesSchema.parse(json(canaryBytes));
   const cluster = ClusterPointer.parse(json(clusterBytes));
   const recipe = cluster.recipe_file.slice("config/".length);
-  // The shared Python launcher/proof uses config.load(), whose inventory is
-  // explicit. Copy those names, plus the Council's named judge declarations.
-  const supportNames = [
-    "ledgers.json", "sources.json", "taxonomy.json", "watchlist.json",
-    "llm_council.json", "appearance.json",
-  ];
-  const council = z.object({ judge_names: z.array(z.string().regex(/^[a-z0-9-]+$/)) })
-    .parse(json(await read("llm_council.json")));
-  supportNames.push(...council.judge_names.filter(name => `judges/${name}.json` !== JUDGE)
-    .map(name => `judges/${name}.json`));
-  const support = await Promise.all(supportNames.map(async name => [name, await read(name)] as const));
-  const [modelBytes, promptBytes, recipeBytes] = await Promise.all([
+  const [modelBytes, promptBytes, recipeBytes, preset] = await Promise.all([
     read(judge.models_file), read(app.prompt_files.compare_articles), read(recipe),
+    readServingPreset({ configRoot, modelsFile: judge.models_file }),
   ]);
-  GuardrailsModelFileSchema.parse(json(modelBytes));
+  if (hash(modelBytes) !== preset.preset_sha256) throw new Error("The measurement preset changed while staging");
   const model = z.object({
     summarizer: z.object({ server: z.record(z.string(), z.unknown()) }).passthrough(),
   }).passthrough().parse(json(modelBytes));
-  // Replace aliases as well as canonical flags, matching the offline runtime's overlay.
-  const aliases: Record<string, readonly string[]> = {
-    "--ctx-size": ["--ctx-size", "-c"], "-c": ["--ctx-size", "-c"],
-    "--cache-ram": ["--cache-ram", "-cram"], "-cram": ["--cache-ram", "-cram"],
-  };
-  for (const [flag, value] of Object.entries(judge.server_overrides)) {
-    const replaced = aliases[flag];
-    if (!replaced) throw new Error(`Unsupported judge server override: ${flag}`);
-    for (const alias of replaced) delete model.summarizer.server[alias];
-    model.summarizer.server[flag] = value;
-  }
-  GuardrailsModelFileSchema.parse(model);
+  model.summarizer.server = applyJudgeServerOverrides(preset.entry, judge.server_overrides);
   // This is the only destination: retain the committed, validated loopback origin unchanged.
   appRaw.models_file = judge.models_file;
   for (const enabled of [false, true]) {
@@ -105,11 +86,11 @@ export async function stageReasonConfigs(repoRoot: string, outputRoot: string) {
     SimilarityJudgeSchema.parse(stagedJudge);
     for (const [name, bytes] of [
       ["idhazh.json", formatted(appRaw)], [JUDGE, formatted(stagedJudge)], [CANARIES, canaryBytes],
+      [EVALUATION_TUNING, evaluationBytes],
       [judge.models_file, formatted(model)], [app.prompt_files.compare_articles, promptBytes],
       ["cluster-stories/settings.json", clusterBytes], [recipe, recipeBytes],
-      ...support,
     ] as const) await save(root, name, bytes);
-    await loadOfflineSimilarityRuntime(root);
+    await readOfflineSimilarityConfig(root, repoRoot);
   }
 }
 

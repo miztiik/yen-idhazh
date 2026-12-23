@@ -25,6 +25,7 @@ const LedgerSettingsSchema = z.object({
 
 export async function prepareDigestVisualAttemptRecorder(input: {
   configDirectory: string;
+  registryPath?: string;
   stateRoot: string;
   selection: ReturnType<typeof readDigestSelection>;
   writer: WriterIdentity;
@@ -33,7 +34,7 @@ export async function prepareDigestVisualAttemptRecorder(input: {
   onCompleted: (file: DigestRecordCompletedFile) => void | Promise<void>;
 }): Promise<(item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>> {
   const [rawCatalog, rawSettings] = await Promise.all([
-    readFile(join(input.configDirectory, "ledgers.json"), "utf8"),
+    readFile(input.registryPath ?? join(input.configDirectory, "ledgers.json"), "utf8"),
     readFile(join(input.configDirectory, "idhazh.json"), "utf8"),
   ]);
   const catalog = parseLedgerCatalog(JSON.parse(rawCatalog) as unknown);

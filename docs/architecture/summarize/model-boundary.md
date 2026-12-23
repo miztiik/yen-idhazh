@@ -82,9 +82,9 @@ design.
 | Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match, unless the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) says otherwise. The derived markers carry `thinking_close` only when the run thinks, so no flag sits beside it. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
 | Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs. A template that names its switch differently sets that variable here, and then runs only at the setting written; it cannot repeat `enable_thinking` |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
-| The window, the batch sizes, the budgets | Envelope, per model | Measured against those weights, and pinned to their digest |
-| **Which architecture the weights carry** | Envelope, per model | `arch` is the `general.architecture` key written inside the GGUF - `qwen35` for the configured weights, `gemma4` for a Gemma 4 entry. Required with no default: an entry that inherits the incumbent's architecture is claiming something nobody checked. Case 4 reads the key back out of the file the server was pointed at, a few kilobytes of header rather than a second download, and refuses when the two disagree - the one case where the digest, the alias and the filename all agree and only the words get worse |
-| **Which weights the settings were set for** | Envelope, per model | `declared_for` holds the entry's own `sha256`, and load refuses a mismatch. The failure it stops is five strings edited in place - repo, file, revision, digest and id - with the settings underneath them untouched. Not hypothetical: the summarizer moved from the 8B to the 9B on 2026-08-27 and the settings block did not move with it. The markers need no such pin since 2026-09-21, because the server derives them from the template the weights carry |
+| The window, the batch sizes, the budgets | Envelope, per model | The preset declares the settings; saved measurements identify the bytes that produced them |
+| Which architecture the preset describes | Envelope, per model | `arch` names the weights' GGUF architecture and has no default. Readiness separately verifies the loaded file's identity and reported context |
+| Which weights a run used | Recorded evidence | The observation binds the exact preset to the ordered bytes verified by this run, not to an expected revision in config |
 | **Which control tokens the sanitizer strips** | **Content, global** | A forged turn is written in whatever syntax the attacker picks, so a pattern that knew only the model in use is a pattern an attacker walks around. See below |
 | **The instructions** | **Content, global** | See below |
 | **The output schema** | **Content, global** | It is the one control that survives an injection, and a per-model control is a per-model hole |
@@ -162,8 +162,8 @@ written before 2026-09-14 carries no envelope, so a field required there would
 stop today's build reading yesterday's run. Since 2026-09-21 there is nothing to
 require either way: six of the seven markers are read off the model's own
 template at server start and written nowhere, and the one that cannot be -
-`thinking_close` - sits on the entry under the one
-`declared_for` pin, where somebody can act on the refusal.
+`thinking_close` - sits on the preset. The owner proves the template used
+by the selected weights before work begins.
 
 The envelope reached the entry on 2026-09-13. Before that it was one global
 file, `backend/idhazh/prompts/turn_markers.json`, with no model key - so a
@@ -278,46 +278,24 @@ before the first item:
 | 1 | Does our render match the server's own render of the same turns? | Compared as token ids, not bytes, so a leading sequence token is not counted twice |
 | 2 | Does the schema still constrain the decode? | A grammar converter that quietly dropped a feature |
 | 3 | Are the loaded weights the declared weights? | A repackaged model under a familiar name |
-| 4 | Is the window inside what the model was trained for? | A short native window under a larger configured one |
+| 4 | What live context does each slot offer? | Missing or invalid readiness evidence |
 
 None has a skip flag. The proof is what pays for declaring the envelope in
-config at all. An unread proof refuses too: a server that will not answer, a
-model list that names no trained length, or a weights file whose header cannot
-be read stops the run exactly as a disagreement does.
+config at all. An unread proof refuses too: a server that will not answer,
+invalid context evidence or a file that cannot be verified stops the run.
 
 Digest uses the [shared startup check](../../reference/ci-model-runtime.md)
 after server readiness and before the first item. The shared reply, visual
 and summary chat probes reuse one template derivation and its sanitizer
 check, while still checking their own reply formats.
 
-**Where each check reads its fact.** The running server answers with
-`/apply-template` and `/tokenize` for the render, a completion reply for
-grammar, and `/v1/models` for the trained length. The weights check reads
-the file itself, because llama-server does not publish an architecture.
-
-The digest launcher pins the model process it started. After shard work and
-before teardown it reads that process's local `/metrics` once, with a bounded
-response and deadline. It keeps the exact verified response for the existing
-diagnostics and legacy host writer, even if a prompt series is missing. A
-complete, valid pair of cumulative prompt token and time counters from that
-same response supplies `serve-summarizer`. An exited process, missing series
-or invalid pair leaves no serving row when there is no other measurement;
-it does not change the digest outcome. When asked for native recording, the
-same owner writes its measurement or `null` to a private workspace slot and
-does not also file a legacy row.
-The observed runtime logs tensor loading's start but not its finish as a
-distinct event. Its reported load timer after the first evaluation
-includes later work. Neither it nor the legacy startup markers or readiness
-time supplies an exact weights-load value. The serving row leaves
-`model_load_ms` null without emitting a warning, reserving
-`Model serving observation` warnings for runtime capture faults.
-`/props` carries the path, the alias, the file type, the build and the window;
-`/v1/models` adds the vocabulary, the embedding width, the parameter count and
-the trained length. Neither carries `general.architecture`, so the probe reads
-that key off the front of the file the server was pointed at - a few kilobytes,
-not a size that follows the model - beside the `/props` filename assertion
-`digest.yml` already makes. The filename says which file; the header says what
-that file is.
+The leased client renders and tokenizes the same turns the workload uses.
+The shared owner verifies the model evidence and the child that answers.
+Only that owner reads the native closing counters. Digest records the
+usable counter pairs without interpreting an absent reading as zero or
+startup time as weights-load time. The
+[Task Performance reference](../../reference/task-performance-api.md)
+owns those receipt and timing rules.
 
 **The decoder checks use one-field constant replies on the chat route.** Each
 derives its field from the current task's reply schema. Every one is capped at
@@ -377,7 +355,7 @@ a second renderer nobody tests.
 string onto a process argv and move flag spelling out of the single function
 allowed to spell one. Every knob is a named field with a type and a default.
 
-**No branch on a model's identity, anywhere under `backend/idhazh/llm/`.** A
+**Serving does not branch on a model's identity.** A
 branch on a value is configuration. A branch on an identity is a fork, and the
 second one arrives within a release of the first.
 
@@ -437,7 +415,8 @@ literal-word opening. The response budget is unchanged. See
 ### Independent summary products
 
 The [summary generator](../../reference/summary-generator-api.md) reads the
-same Python-exported selected request declaration and committed model-server origin.
+validated request settings for the admitted model and uses the leased serving
+client.
 Its request JSON stays open pass-through; application-owned messages and
 decoding controls cannot be replaced by sampling entries. The API and
 [full-analysis caller](../../reference/summary-generator-caller.md) share
@@ -451,20 +430,16 @@ suffix enters this HTTP product. The production digest's call remains a separate
 
 ## What the entry declares, and what refuses a declaration
 
-Every value the entry carries about a file it names passes a closed grammar
-before a program is handed it: the repository, the commit, the filename, the
-digest, the alias, the quantisation, the declared size and any server flag. The
-rules and the refusal's four parts are in
-[ci-model-runtime.md](../../reference/ci-model-runtime.md#every-download-names-a-commit).
+Every declared source, alias and flag passes its contract before use. The
+run observes and verifies the revision, object identity and size of each
+selected file separately. The rules are in
+[ci-model-runtime.md](../../reference/ci-model-runtime.md#observe-sources-once-verify-bytes-before-use).
 
 **An entry may declare more than one companion file, and the run fetches every
 one of them.** The cache key is a digest over the whole declared set, so an
 entry that gains a second companion gets a different entry rather than restoring
 a complete-looking one with a file missing - which llama-server reports at load
 rather than at fetch, on a different machine, hours later.
-
-**What is refused is an entry declaring two companions to a surface that can
-publish one.**
 
 **This page describes the boundary rather than tracking work**, so it changes
 when the shape changes. The model file and its settings are described in

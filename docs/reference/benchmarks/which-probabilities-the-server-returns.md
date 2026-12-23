@@ -6,8 +6,10 @@ date is in the title; a re-run of this measurement REPLACES this page and moves
 **Last Updated**, and git history holds what it said.
 
 The recorded reading below used the native completion route. The current
-`backend/utilities/measure_probability_mode.py` posts typed chat messages to
-`/v1/chat/completions` and requests `logprobs` and `top_logprobs`. Non-thinking
+`services/llama-serving/src/measure-probability-mode.ts` runs under the
+[shared serving task](../ci-model-runtime.md) and requests typed chat
+completions with `logprobs` and `top_logprobs`. It keeps both native
+probability window formats. Non-thinking
 models retain the literal-word grammar. Thinking models use a strict JSON
 string-enum schema: b12359 incorporates the reasoning prefix in its schema
 grammar, while caller-supplied raw grammar would bind reasoning itself.

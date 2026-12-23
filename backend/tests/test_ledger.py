@@ -34,7 +34,7 @@ from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import filenames, ledger_files
 from idhazh.ledger.persist import _rendered
-from idhazh.llm.serving_metrics import server_prompt_totals
+from idhazh.telemetry.host_prompt_totals import read_recorded_prompt_totals
 from utilities.reconcile_prefill import TOLERANCE, reconcile
 
 pytestmark = pytest.mark.contract
@@ -864,15 +864,15 @@ def test_the_ledgers_prefill_rate_agrees_with_the_servers_own_counters(tmp_path:
         FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-2.prom",
         FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-3.prom",
     ):
-        tokens, seconds = server_prompt_totals(path.read_text(encoding="utf-8"))
+        prompt = read_recorded_prompt_totals(path.read_text(encoding="utf-8"))
         machines.append(
             HostFingerprintRow(
                 version=HostFingerprintRow.schema_version(),
                 date=RECONCILED_DATE,
                 run_id=RECONCILED_RUN,
                 shard=int(path.stem[-1]),
-                server_prompt_tokens=tokens,
-                server_prompt_seconds=seconds,
+                server_prompt_tokens=prompt.tokens,
+                server_prompt_seconds=prompt.seconds,
             )
         )
     assert len(machines) == 4, "all four shards, or the run figure is not the run"

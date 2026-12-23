@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "../src/config";
 import { inspectPythonMemory } from "../src/diagnostics/inspect-python-memory";
-import { finishShardMemory, recordShardMemory } from "../src/diagnostics/shard-memory";
-import { runShardMemory } from "../src/diagnostics/shard-memory-cli";
+import { recordShardMemory } from "../src/diagnostics/shard-memory";
 import { PythonProcessSampleSchema, ShardSampleSchema } from "../src/diagnostics/shard-memory-schema";
 import { readProcessIdentity } from "../src/task-profile/process-stat";
 
@@ -33,15 +32,15 @@ test("the private shard receipt seals the named process and OS diagnostics", asy
       put("proc/9/comm", "python\n"),
       put("proc/9/status", "VmRSS: 32 kB\n"),
     ]);
-    const destination = { root, context };
-    const recording = recordShardMemory(config, destination, pin);
+    const stop = new AbortController();
+    const recording = recordShardMemory(config, { root, context, signal: stop.signal }, pin);
     try {
-      const sealed = await finishShardMemory(config, destination);
-      if (sealed === null) throw new Error("Expected the owned sampler's closing receipt");
+      stop.abort();
+      const sealed = await recording;
       expect(sealed).toMatchObject({
         status: "closed", samples: 1, llama_peak_hwm_kb: 8192, python_peak_hwm_kb: 128, combined_peak_rss_kb: 4192,
       });
-      expect(await recording).toEqual(sealed);
+      expect(await Bun.file(join(root, "backend", "var", "shard-memory", "receipt.json")).json()).toEqual(sealed);
       const aggregate = ShardSampleSchema.parse(await Bun.file(join(root, "rss-samples.jsonl")).json());
       expect(aggregate).toMatchObject({
         llama_vmrss_kb: 4096, llama_vmhwm_kb: 8192, python_procs: 2, python_vmrss_kb: 96, python_vmhwm_kb: 128,
@@ -59,20 +58,7 @@ test("the private shard receipt seals the named process and OS diagnostics", asy
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("the native command does not create shard artifacts when memory is off", async () => {
-  const root = await mkdtemp(join(tmpdir(), "idhazh-shard-memory-off-"));
-  const config = await loadConfig();
-  try {
-    const environment = { MEMORY_PROFILING: "off" };
-    await runShardMemory("sample", config, root, environment);
-    await runShardMemory("finish", config, root, environment);
-    for (const name of ["rss-samples.jsonl", "python-procs.jsonl"]) {
-      expect(await Bun.file(join(root, name)).exists()).toBe(false);
-    }
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
-
-test.skipIf(process.platform !== "linux")("live Linux shard records its pinned process and finishes named evidence", async () => {
+test.skipIf(process.platform !== "linux")("live Linux shard records its owned process and finishes named evidence", async () => {
   const root = await mkdtemp(join(tmpdir(), "idhazh-shard-memory-live-"));
   const config = await loadConfig();
   try {
@@ -82,9 +68,11 @@ test.skipIf(process.platform !== "linux")("live Linux shard records its pinned p
     const { pid, start_ticks } = observed.value;
     config.task_profile.poll_interval_ms = 10;
     config.task_profile.profile_handle_ttl_ms = 5_000;
-    const recording = recordShardMemory(config, { root }, { pid, start_ticks });
+    const stop = new AbortController();
+    const recording = recordShardMemory(config, { root, signal: stop.signal }, { pid, start_ticks });
     try {
-      expect(await finishShardMemory(config, { root })).toMatchObject({ status: "closed", samples: 1 });
+      stop.abort();
+      expect(await recording).toMatchObject({ status: "closed", samples: 1 });
       const sample = ShardSampleSchema.parse(await Bun.file(join(root, "rss-samples.jsonl")).json());
       expect(sample.llama_vmrss_kb).toBeGreaterThan(0);
       expect(sample.committed_as_kb).toBeGreaterThan(0);

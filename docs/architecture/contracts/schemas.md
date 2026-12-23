@@ -646,20 +646,19 @@ size, or `declared_for` value. One run records the upstream revision, content
 identity and byte count for each declared file in order. The observation
 binds the preset and alias but is not input to a later run's model selection.
 
-The Digest Plan seal, Council selection and standalone Summary Eval
-preparation accept their observed versions and still read verified records
-written by the original producers. The original producers still emit the
-previous versions. In particular, a Council model-free selection is different
-from a model selected but not observed, and neither implies an admitted task.
-The new contracts do not change Work receipts, published run manifests, item
-or performance rows, or the prepared-judge startup contract.
+Digest Plan, Council admission and standalone Summary Eval write their
+observed handoff versions. The readers still verify prior versions for
+completed work and recovery; a new model launch requires a current
+observation. A Council model-free selection remains different from a model
+selected but not observed. Neither admits a model launch. Existing Work
+receipts, run manifests, item and performance rows, and prepared-judge
+startup payloads retain their contracts.
 
-The remaining launcher reads `config/models/<name>.json` through `ModelsConfig`,
-which is deliberately absent from `contracts.CONTRACTS`.
-
-What the entry still declares is what this project's own code names: the weights, the architecture, the one turn-envelope string no template can answer, how long one request may wait, and the digest the settings were derived against. **What it does not declare is the settings themselves.** The `server` block is llama-server's own flags, spelled as the binary spells them and emitted verbatim, and the `sampling` block is every value that decides which token is drawn, spelled as the request body spells it. A typed field for a value this project hands straight to another program is a second spelling somebody has to keep in step - and llama-server refuses a flag it does not accept at every server start, which names it and does not start.
-
-Two values are required. `server["--ctx-size"]` is refused by name at configuration load, in `idhazh.config.refuse_a_model_nothing_could_run`, because this project does real arithmetic on the window and the published site reads it at build time. `request_timeout_minutes` is a typed field of the entry, so the contract refuses a missing or non-numeric one first and names the role doing it; it sits outside the sampling block because it is how long the client waits and never goes on the wire. Everything else is optional, and absent means the server's own default.
+The `server` block uses native flag spellings; launch controls belong to the
+serving owner, not to the preset. The `sampling` block uses request
+parameter names. `request_timeout_minutes` is the client's deadline and never
+goes on the inference wire. The live request, reply and refusal declarations
+are described in the [serving API](../../reference/api-routing.md#current-llama-serving-family).
 
 **The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 11).
 

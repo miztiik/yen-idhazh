@@ -3,25 +3,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import { readGeneratorConfig } from "../../../services/summary-generator/src/config/load-generator-config.js";
-import type { ModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
 import {
   BodyLimitError, readBoundedText,
-} from "../../../services/summary-generator/src/services/request-completion.service.js";
+} from "../../../services/summary-generator/src/api/read-http-body.js";
+import {
+  readRecordedBinding, readRecordedRuntime, replayServingReply,
+} from "../../../services/summary-generator/test/model-recordings.js";
 import { callSummaryApi } from "../call-summary-api.js";
 import { loadAnalysisConfig } from "../load-analysis-config.js";
 import { prepareApiInput } from "../prepare-api-input.js";
-import { queryLlamaServer } from "../query-analysis.js";
+import { generateFullAnalysis } from "../query-analysis.js";
 
 const config = loadAnalysisConfig();
 const generator = readGeneratorConfig();
-const runtime: ModelRuntime = {
-  base_url: "http://127.0.0.1:8080",
-  request: { model: "recorded-source-limit-model", stream: false },
-  reasoning_delimiters: null,
-  timeout_seconds: 1,
-  repo: "recorded-source-limit-model",
-  file: "recorded.gguf",
-};
 
 test("the committed caller allowance is 20000 source words", () => {
   assert.equal(config.max_input_words, 20000);
@@ -89,12 +83,15 @@ test("JSON overhead still exceeds both caller and native request limits below th
     requests += 1;
     throw new Error("An oversized request must not be sent.");
   };
+  const binding = await readRecordedBinding();
+  const runtime = await readRecordedRuntime();
+  const context = createRootContext();
   const isRequestLimit = (error: unknown) => error instanceof BodyLimitError && error.boundary === "request";
   await assert.rejects(() => callSummaryApi(
-    { input_text: prepared.input_text }, createRootContext(), generator, config, runtime, send,
+    { input_text: prepared.input_text }, context, generator, config, binding.timeout_ms, send,
   ), isRequestLimit);
-  await assert.rejects(() => queryLlamaServer(
-    runtime, "Summarize the source.", prepared.input_text, createRootContext(), undefined, send, config,
+  await assert.rejects(() => generateFullAnalysis(
+    replayServingReply(binding, send)(context), runtime, "Summarize the source.", prepared.input_text, context, undefined, config,
   ), isRequestLimit);
   assert.equal(requests, 0);
 });

@@ -1,9 +1,11 @@
 /** Record byte identity from one direct HEAD for each source at the Hub's mutable channel. */
 import { request } from "node:https";
+import type { OperationMetadata } from "@idhazh/common-contracts";
 import {
   LLAMA_SERVING_CONTRACT_VERSION, ModelObservationSchema, type ModelObservation,
 } from "@idhazh/common-contracts/schemas/llama-serving";
 import type { ServingPreset, ServingSettings } from "./load-serving-settings";
+import { recordServingAssets } from "./record-serving-assets";
 
 type HeadReply = { status: number; headers: readonly string[] };
 type HeadRequest = (url: URL, maxHeaderBytes: number, signal: AbortSignal) => Promise<HeadReply>;
@@ -56,32 +58,34 @@ function observeFile(source: Source, reply: HeadReply, maxHeaderBytes: number) {
 }
 
 export async function resolveModelObservation(
-  { preset, settings, signal }: { preset: ServingPreset; settings: ServingSettings; signal: AbortSignal },
+  { preset, settings, signal, context }: {
+    preset: ServingPreset; settings: ServingSettings; signal: AbortSignal; context?: OperationMetadata | undefined;
+  },
   readHead: HeadRequest = requestModelHead,
 ): Promise<ModelObservation> {
   const { metadata_timeout_ms: timeout, metadata_max_header_bytes: maxHeaderBytes } = settings.assets;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
-  const files = [];
-  for (const source of preset.files) {
-    let reply: HeadReply;
-    try {
-      deadline.throwIfAborted();
-      reply = await readHead(modelAssetUrl(source, settings), maxHeaderBytes, deadline);
-      deadline.throwIfAborted();
-    } catch {
-      signal.throwIfAborted();
-      throw new Error(`Could not read model source metadata for ${source.file}`);
+  return recordServingAssets({ step: "observe", signal, context, async execute() {
+    const files = [];
+    for (const source of preset.files) {
+      let reply: HeadReply;
+      try {
+        deadline.throwIfAborted();
+        reply = await readHead(modelAssetUrl(source, settings), maxHeaderBytes, deadline);
+        deadline.throwIfAborted();
+      } catch {
+        signal.throwIfAborted();
+        throw new Error(`Could not read model source metadata for ${source.file}`);
+      }
+      files.push(observeFile(source, reply, maxHeaderBytes));
     }
-    files.push(observeFile(source, reply, maxHeaderBytes));
-  }
-  const observation = ModelObservationSchema.safeParse({
-    version: LLAMA_SERVING_CONTRACT_VERSION, models_file: preset.models_file,
-    preset_sha256: preset.preset_sha256, model_id: preset.entry.id, files,
-  });
-  if (!observation.success) {
-    throw new Error("Model sources did not supply complete, consistent byte metadata");
-  }
-  return observation.data;
+    const observation = ModelObservationSchema.safeParse({
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: preset.models_file,
+      preset_sha256: preset.preset_sha256, model_id: preset.entry.id, files,
+    });
+    if (!observation.success) throw new Error("Model sources did not supply complete, consistent byte metadata");
+    return observation.data;
+  } });
 }
 
 export function requireMatchingModelObservation(preset: ServingPreset, value: ModelObservation): ModelObservation {
@@ -92,4 +96,11 @@ export function requireMatchingModelObservation(preset: ServingPreset, value: Mo
     throw new Error("Model observation does not match the ordered sources of the selected preset");
   }
   return observation;
+}
+
+export function bindObservationToPreset(preset: ServingPreset, value: ModelObservation): ModelObservation {
+  const observation = ModelObservationSchema.parse(value);
+  return requireMatchingModelObservation(preset, {
+    ...observation, model_id: preset.entry.id, models_file: preset.models_file, preset_sha256: preset.preset_sha256,
+  });
 }

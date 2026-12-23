@@ -13,9 +13,9 @@ inputs:
   llama_cpp_release:
     required: true
     description: The Plan's exact runtime release JSON.
-  model_probe:
+  model_observation:
     required: true
-    description: Runner-local model health probe.
+    description: The exact model observation admitted by Plan.
 runs:
   using: composite
   steps:
@@ -33,53 +33,27 @@ runs:
       with:
         mode: start
 
-    - uses: ./.github/actions/model-server
-      id: model_server
+    - uses: ./.github/actions/llama-serving
+      id: assets
       if: inputs.has_items == 'true'
       with:
-        probe_url: ${{ inputs.model_probe }}
         llama_cpp_build: ${{ inputs.llama_cpp_build }}
         llama_cpp_release: ${{ inputs.llama_cpp_release }}
-        observe_serving: 'true'
-        entry_proof: digest
-
-    - name: What this runner is
-      if: always()
-      shell: bash
-      env:
-        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
-        MODEL_PATH: ${{ steps.model_server.outputs.weights_path }}
-      run: |
-        echo "pinned llama.cpp build: ${LLAMA_CPP_BUILD}"
-        grep -m1 'model name' /proc/cpuinfo || true
-        nproc || true
-        grep -m1 'system_info' llama-server.log || true
-        LD_LIBRARY_PATH=backend/bin backend/bin/llama-server --version 2>&1 | head -3 || true
-        sha256sum backend/bin/llama-server || true
-        sha256sum "${MODEL_PATH}" || true
+        model_observation: ${{ inputs.model_observation }}
 
     # Work and the model's terminal receipt share one measured machine listener.
     - name: Work the shard
-      if: ${{ !cancelled() && inputs.has_items == 'true' }}
+      if: ${{ !cancelled() && steps.assets.outcome == 'success' }}
       shell: bash
       env:
-        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
-        MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
-        WORK_MODEL_ID: ${{ steps.model_server.outputs.model_id }}
         WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
+        LLAMA_CPP_RELEASE: ${{ inputs.llama_cpp_release }}
+        LLAMA_MODEL_OBSERVATION: ${{ inputs.model_observation }}
       run: |
         set -euo pipefail
         exec bun run --no-install services/host-probes/src/api/run-work-apis.ts \
           --prepared "$WORK_APIS_PREPARED" -- \
           bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts work
-
-    - name: Ensure the owned model was closed
-      if: ${{ always() && steps.model_server.outcome != '' && steps.model_server.outcome != 'skipped' }}
-      continue-on-error: true
-      shell: bash
-      env:
-        MODEL_SERVER_OUTCOME: ${{ job.status == 'cancelled' && 'cancelled' || steps.model_server.outcome }}
-      run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts close-model
 
     - name: Stop the text-analysis service
       if: always()

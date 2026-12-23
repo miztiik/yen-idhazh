@@ -77,32 +77,21 @@ Every field is read from the thing it describes, not from a literal beside the c
 
 | Field | Read from | When that source is silent |
 | --- | --- | --- |
-| `model_sha256` | `models.summarizer.sha256` in the active model file, which is not yet the observation the contract asks for - see the gap below | Raises. A run without a recorded weights digest stops rather than stamping one that validates and says nothing. |
-| `runtime_build` | `LLAMA_CPP_BUILD`, handed to the work step by the planning job that selected the official CPU archive - the same selection the install reads, so the build stamped and the build installed are one answer | `build-not-recorded`, and the same when `model_server.base_url` is not loopback, because the environment names a build on this machine and that is not where the weights decoded. It is not a llama.cpp release tag and cannot be read as one. |
-| `chat_template_sha256` | the Jinja source `llama-server` returns from `GET /props` - the template it will apply to every request | a digest of `chat-template-not-recorded`. |
+| `model_sha256` | The primary file identity in the admitted model observation, checked on disk and matched to the owned child's loaded path | A new launch is refused; older recorded fields retain their original meaning. |
+| `runtime_build` | The official CPU archive selected by the planning job and verified by the serving owner | Historical `build-not-recorded` values remain readable; a new launch needs an admitted release. |
+| `chat_template_sha256` | The live template reported by the serving readiness contract | A digest of `chat-template-not-recorded`. |
 | `runner_class` | `RUNNER_ENVIRONMENT` / `RUNNER_OS` / `RUNNER_ARCH` | `local/<system>/<machine>` from `platform`. A machine that publishes none of the three is a developer machine and says so. |
 | `host_cpu` (not digested) | the `model name` line of `/proc/cpuinfo` | `platform.processor`, then the architecture. |
 
 Degrading is not the same as inventing. A degraded run stamps a value nothing else can produce, so its rows sit apart from every run whose runtime was named, and a reader can see which is which without being told (Guardrail #10, section 1a).
 
-### What the record still cannot see
+### Where model evidence stops
 
 The [model observation contract](schemas.md#model-selection-and-observation-are-separate-contracts)
-distinguishes model source settings from the bytes one invocation observed.
-Its new handoff readers do not change how the existing run manifest is
-written or how historical pipeline inputs are compared.
-
-**`model_sha256` is what config expected, not what the server opened.** The
-`work` job checks the file on disk against `models.summarizer.sha256` with
-`sha256sum` before `llama-server` starts, on a cache hit as well as a miss, and
-its health check asserts the server serves the configured alias and loaded the
-configured filename. That gate is what lets the config value stand in for the
-observed one. `/props` names the file the server opened; it does not digest it,
-and digesting five gigabytes in every shard is a cost nobody has measured against
-the check it would replace. When `model_server.base_url` is not loopback the run
-cannot see which build answered either, so `runtime_build` records
-`build-not-recorded` rather than this machine's; reconciling the record against
-the server's own `/props` is not done.
+distinguishes model source settings from bytes one invocation verified. The
+owner verifies the file before launch and shows the owned child loaded that
+path. It does not hash the child's memory or make a claim about a different
+run's download. Historical manifests and fingerprints are not rewritten.
 
 **A build recorded for a server on another machine would be borrowed, so it is
 not recorded at all.** Every other field of the manifest is read from the process
@@ -132,7 +121,10 @@ rather than a missing field.
 
 ## Which knobs the record carries
 
-The model file spells llama-server's own flags, so the record enumerates flags rather than field names. `idhazh.fingerprint.DIGESTED_FLAGS` is the list, and it is a choice about which switches can move a decode rather than a closed set over a declared shape - there is no declared shape to close over any more (`CLAUDE.md` Guardrail #3, maintainer ruling 2026-09-21).
+The model file spells llama-server's own flags, so the record enumerates flags
+rather than field names. The
+[native input builder](../../../services/digest-worker/src/build-digest-pipeline-inputs.ts)
+selects the switches that can change decoding and retains their recorded spellings.
 
 **A flag the file leaves out records as `runtime-default`.** What the server picks is a real and different choice from pinning a value, and writing our guess at its default into the record would file a guess as a measurement (Guardrail #10). A bare flag - one the file names with no argument - records as `set`.
 

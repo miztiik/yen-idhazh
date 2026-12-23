@@ -3,6 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { SlugSchema, writeTraceContext } from "@idhazh/common-contracts";
+import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { PERSIST_CANARY_RESULTS_PATH } from "../src/api-paths";
@@ -62,6 +63,10 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
   const execution = readGuardrailsExecution(env, identity, { taskName: PLANTED_CANARIES_TASK, defaultPipeline: "digest" });
   const request = PersistCanaryResultsRequestSchema.parse({ run_id: runId, canary_ids: readPickedCanaryIds(env.CANARY_IDS) });
   const scope = readPlantedResultsScope(root, env, execution);
+  const plantedModel = env.LLAMA_MODEL_OBSERVATION === undefined && env.LLAMA_CPP_RELEASE === undefined ? undefined : {
+    observation: ModelObservationSchema.parse(JSON.parse(env.LLAMA_MODEL_OBSERVATION ?? "null")),
+    release: LlamaRuntimeReleaseSchema.parse(JSON.parse(env.LLAMA_CPP_RELEASE ?? "null")),
+  };
 
   const directory = join(root, PERSIST_DIRECTORY);
   const scratchState = join(directory, SCRATCH_STATE);
@@ -85,6 +90,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
         run,
         signal: taskSignal,
         canaryResults: scope,
+        ...(plantedModel === undefined ? {} : { plantedModel }),
         request: async (origin, requestSignal, failure) => {
           const reply = await fetch(new URL(PERSIST_CANARY_RESULTS_PATH, origin), {
             method: "POST",

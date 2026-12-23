@@ -1,10 +1,10 @@
 /** How are the shard's private memory samples bounded, finished and reported? */
-import { existsSync, mkdirSync, openSync, closeSync, writeFileSync } from "node:fs";
+import { mkdirSync, openSync, closeSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { ProbeConfig } from "../config";
 import { parseShardMemory } from "../probe/memory-probe";
-import { readLinuxFile, readProcFile } from "../probe/proc-reader";
+import { readProcFile } from "../probe/proc-reader";
 import type { ProbeContext } from "../probe/proc-reader";
 import { readProcessMemory } from "../task-profile/process-memory";
 import { readPinnedProcess, verifyProcessPin } from "../task-profile/process-stat";
@@ -16,12 +16,12 @@ import type { ShardMemoryReceipt } from "./shard-memory-schema";
 function shardFiles(root: string) {
   const control = join(root, "backend", "var", "shard-memory");
   return {
-    control, ready: join(control, "ready"), stop: join(control, "stop"), receipt: join(control, "receipt.json"),
+    control, receipt: join(control, "receipt.json"),
     samples: join(root, "rss-samples.jsonl"), processes: join(root, "python-procs.jsonl"),
   };
 }
 
-type Destination = { root: string; context?: ProbeContext; signal?: AbortSignal };
+type Destination = { root: string; context?: ProbeContext; signal: AbortSignal };
 const line = (value: unknown) => `${JSON.stringify(value)}\n`;
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -47,7 +47,7 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
     const processes = openSync(files.processes, "w", 0o600);
     try {
       while (performance.now() < end) {
-        if (destination.signal?.aborted || existsSync(files.stop)) { receipt.status = "closed"; break; }
+        if (destination.signal.aborted) { receipt.status = "closed"; break; }
         if (readPinnedProcess(server, limit, context, scratch).reason !== null) {
           receipt.status = "server_exited";
           break;
@@ -69,14 +69,14 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
         if (written > policy.max_artifact_bytes) { receipt.status = "artifact_limit"; break; }
         writeFileSync(samples, sampleLine);
         writeFileSync(processes, processLines);
-        if (receipt.samples++ === 0) writeFileSync(files.ready, "", { flag: "wx" });
+        receipt.samples++;
         receipt.llama_peak_hwm_kb = maxReading(receipt.llama_peak_hwm_kb, sample.llama_vmhwm_kb);
         receipt.python_peak_hwm_kb = maxReading(receipt.python_peak_hwm_kb, sample.python_vmhwm_kb);
         const combined = sample.llama_vmrss_kb === null || sample.python_vmrss_kb === null
           ? null : sample.llama_vmrss_kb + sample.python_vmrss_kb;
         receipt.combined_peak_rss_kb = maxReading(receipt.combined_peak_rss_kb, combined);
         const next = Math.min(end, performance.now() + policy.poll_interval_ms);
-        while (!destination.signal?.aborted && !existsSync(files.stop) && performance.now() < next) {
+        while (!destination.signal.aborted && performance.now() < next) {
           await Bun.sleep(Math.min(lifecycle.poll_interval_ms, Math.max(0, next - performance.now())));
         }
       }
@@ -84,19 +84,4 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
   } finally { closeSync(samples); }
   await writeAtomically(files.receipt, encode(line(ShardMemoryReceiptSchema.parse(receipt))));
   return receipt;
-}
-
-export async function finishShardMemory(config: ProbeConfig, destination: Destination): Promise<ShardMemoryReceipt | null> {
-  const files = shardFiles(destination.root);
-  const limit = config.max_proc_bytes;
-  if (!existsSync(files.control)) return null;
-  writeFileSync(files.stop, "");
-  const deadline = performance.now() + config.task_profile.lifecycle_timeout_ms;
-  do {
-    const receipt = readLinuxFile(files.receipt, limit);
-    if (receipt.value !== null) return ShardMemoryReceiptSchema.parse(JSON.parse(receipt.value));
-    if (receipt.reason !== "missing_file") throw new Error("Shard memory receipt is unreadable");
-    await Bun.sleep(Math.min(config.task_profile.poll_interval_ms, Math.max(0, deadline - performance.now())));
-  } while (performance.now() < deadline);
-  throw new Error("Shard memory sampler did not finish in time");
 }
