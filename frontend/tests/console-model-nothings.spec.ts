@@ -7,6 +7,7 @@ import { renderConfigured as render } from './support/server-render';
 import { serverCompiler, type Rewrite } from './support/server-render';
 import { judgeNothings, type Nothing, type PanelReading } from './support/panel-gates';
 import type { RecordRead } from '../src/lib/console/recording';
+import { routeConsoles } from '../src/lib/server/config';
 import type { ModelDay } from '../src/lib/server/model-work';
 import type { RuleChange } from '../src/lib/charts/d3/model-rule';
 
@@ -42,7 +43,8 @@ for (const [id, name] of PANELS) {
 		const read: RecordRead = { state: 'read', first: '2030-06-01', through: '2030-06-14',
 			lastRows: null, lostDays: [], setAside: {} };
 		const common = { start: '2030-06-01', end: '2030-06-14', instruments: [], windowDays: 14,
-			rule: { declined: 'No dated settings record is available in this fixture.' }, chart: appearance.chart };
+			rule: { declined: 'No dated settings record is available in this fixture.' }, chart: appearance.chart,
+			polarity: routeConsoles().model.polarity };
 		const markup = (days: null | []) => render(component, { props: { ...common, days, reads: { article: read, score: read } } }).body;
 		const quiet = markup([]);
 		const missing = markup(null);

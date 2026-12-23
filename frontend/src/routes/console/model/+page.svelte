@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { buildRecordNotes, datedSourceNotes } from '$lib/console/source-notes';
-	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs, routePolarity } from '$lib/console/route-console';
 	import { rangeFor, routeReach, retryAsks, tallyAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import type { CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { createCoalescedModelReader, modelSliceKey } from '$lib/console/model/slice';
@@ -23,6 +23,7 @@
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Cards from '$lib/console/model/Cards.svelte';
+	import { cardColumns } from '$lib/console/model/cards';
 	import Query from '$lib/console/model/Query.svelte';
 	import Panels from '$lib/console/model/Panels.svelte';
 	import StoryClusters from '$lib/console/model/StoryClusters.svelte';
@@ -36,6 +37,7 @@
 	const knobs = consoleKnobs();
 	const configured = routeConsole('model');
 	const inputKnobs = routeKnobs('model', ['input_cut_example_limit']);
+	const cardPolarity = routePolarity('model', cardColumns.map((column) => column.key));
 	const choice = useWindowChoice();
 	const telemetryGeneration = useTelemetryGeneration();
 	const windowDays = $derived(choice.days);
@@ -295,7 +297,7 @@
 					{#if id === 'model-cards'}
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
 						<Cards days={data.cardDays} reads={data.cardReads} start={cardSpan.start} end={cardSpan.end}
-							rule={cardRule} chart={data.chart} {windowDays} />
+							rule={cardRule} chart={data.chart} {windowDays} polarity={cardPolarity} />
 					{:else if id === 'summary-input'}
 						<Query queries={panelQueries[id]} {reach} common={nativeWindow}
 							requested={summaryInputRange} wholeWindow active={groupActive} readSlice={sliceReader}

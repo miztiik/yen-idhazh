@@ -1,6 +1,5 @@
 /** What values and record availability do the model cards show? */
 import type { ModelDay } from '../../server/model-work';
-import type { MovementPolarity } from '../../charts/theme';
 import type { TimeWindow } from '../../charts/viewport';
 import { checkedRule, completeModelRule, type ModelRule } from '../../charts/d3/model-rule';
 import { coveredDays } from '../../data/slice';
@@ -24,14 +23,14 @@ export function cardReadState(reads: CardReads, window: TimeWindow): 'quiet' | '
 	return complete ? 'quiet' : 'missing';
 }
 
-export const cardColumns: readonly { key: string; label: string; line: string; polarity: MovementPolarity }[] = [
-	{ key: 'summaries', label: 'Published summaries checked', line: '', polarity: 'no-agreed-direction' },
-	{ key: 'part', label: 'Article read only in part', line: 'The article was too long, so the machine read the start and stopped.', polarity: 'lower-is-better' },
-	{ key: 'part-pct', label: 'Read only in part, as a percent', line: "The same articles, against the day's own count, so a busy day and a quiet one compare.", polarity: 'lower-is-better' },
-	{ key: 'per-item', label: 'Time to write one', line: 'How long the machine takes on one article. The second figure is the articles it read only the start of.', polarity: 'lower-is-better' },
-	{ key: 'minutes', label: 'Model minutes', line: '', polarity: 'no-agreed-direction' },
-	{ key: 'too-long', label: 'Too long to send', line: 'The article and the instructions together did not fit, so the machine was never asked.', polarity: 'lower-is-better' },
-	{ key: 'failed', label: 'Failed', line: '', polarity: 'lower-is-better' }
+export const cardColumns: readonly { key: string; label: string; line: string }[] = [
+	{ key: 'summaries', label: 'Published summaries checked', line: '' },
+	{ key: 'part', label: 'Article read only in part', line: 'The article was too long, so the machine read the start and stopped.' },
+	{ key: 'part-pct', label: 'Read only in part, as a percent', line: "The same articles, against the day's own count, so a busy day and a quiet one compare." },
+	{ key: 'per-item', label: 'Time to write one', line: 'How long the machine takes on one article. The second figure is the articles it read only the start of.' },
+	{ key: 'minutes', label: 'Model minutes', line: '' },
+	{ key: 'too-long', label: 'Too long to send', line: 'The article and the instructions together did not fit, so the machine was never asked.' },
+	{ key: 'failed', label: 'Failed', line: '' }
 ];
 
 export function cardValue(day: ModelDay, key: string): number | null {

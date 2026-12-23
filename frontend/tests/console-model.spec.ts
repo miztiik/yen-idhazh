@@ -3,13 +3,15 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cardColumns } from '../src/lib/console/model/cards';
+import { routeConsoles } from '../src/lib/server/config';
 import { CONSOLE_MODEL_LABELS_PAGE } from '../scripts/doc-test-inputs';
 
-test('every column declares which way is the better way', () => {
+test('every column has a configured better direction', () => {
+    const polarity = routeConsoles().model.polarity ?? {};
     for (const column of cardColumns) {
-        expect(['lower-is-better', 'higher-is-better', 'no-agreed-direction'], `${column.label} declares ${JSON.stringify(column.polarity)}`).toContain(column.polarity);
+        expect(polarity[column.key], `${column.label} has no direction in config/console/model.json`).toBeDefined();
     }
-    expect(cardColumns.filter((column) => column.polarity !== 'no-agreed-direction').length,
+    expect(cardColumns.filter((column) => polarity[column.key] !== 'no-agreed-direction').length,
         'no column has a direction any more, so every card paints neutral').toBeGreaterThan(0);
 });
 

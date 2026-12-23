@@ -43,7 +43,7 @@
 	<div data-windowed="failure-mix" data-window-days={days}>
 		<p>{nameSpan(days)}</p>
 		<FailureMix rows={failures} ruleRows={failures} knobs={config} {chart} {rule} {calendar}
-			{nativeState} rulesState={nativeState} rulesWindow={window} />
+			{nativeState} rulesState={nativeState} rulesWindow={window} polarity="lower-is-better" />
 	</div>
 	<div data-windowed="item-time-split" data-window-days={days}>
 		<p>{nameSpan(days)}</p>

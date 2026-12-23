@@ -7,6 +7,7 @@
 	import { fleetJobs } from '$lib/charts/fleet';
 	import { fleetCacheView } from '$lib/charts/fleet-cache';
 	import { machineKeys, machineRamp, rateWords } from '$lib/charts/machine-colour';
+	import type { MovementPolarity } from '$lib/charts/theme';
 	import { shortDate } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
 	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
@@ -17,10 +18,14 @@
 	import { HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { placementSeries, runnerSlots } from './runner-placements';
 
-	let { hosts, serving, calendar, chart, knobs, recording, notes }: {
+	let { hosts, serving, calendar, chart, knobs, recording, notes, polarity }: {
 		hosts: Answer; serving: Answer; calendar: readonly string[]; chart: ChartConfig;
-		knobs: ConsoleConfig; recording: boolean; notes: readonly string[];
+		knobs: ConsoleConfig; recording: boolean; notes: readonly string[]; polarity: MovementPolarity;
 	} = $props();
+	const HELP = [
+		'Each stack counts recorded runner jobs by L3 cache, including retries. These are placements, not unique machines.',
+		'By run adds one stack per run on the chosen UTC day.'
+	];
 	let grain = $state<HardwareGrain>('run');
 	const jobs = $derived(fleetJobs(rowsOf(hosts), rowsOf(serving), true));
 	const keys = $derived(machineKeys(jobs));
@@ -52,8 +57,7 @@
 </script>
 
 <Panel id="platform-mix" title="Recorded runner placements" heading="h3"
-	note="Each recorded job is counted once, including retries. Counts do not identify unique machines."
-	state={recording ? stateOf(hosts) : 'quiet'} partialNotes={notes} reserved={reserve}>
+	help={HELP} state={recording ? stateOf(hosts) : 'quiet'} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="runner-grain" ariaLabel="Runner placement grain" options={HARDWARE_GRAINS}
 			value={grain} onChange={(value) => { grain = value; runSelection.clear(); }} />
@@ -62,7 +66,7 @@
 		{#if view.placements}
 			<HeadlineMetric series={dailyCounts} index={daySelection.active ?? -1}
 				pinnedDay={daySelection.heldDay} onClearPin={daySelection.clear}
-				formatValue={(value) => `${number(value)} jobs`} />
+				formatValue={(value) => `${number(value)} jobs`} {polarity} />
 		{/if}
 	{/snippet}
 	{#if view.placements}

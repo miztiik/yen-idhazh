@@ -6,11 +6,13 @@
 	import { buildCardTrends } from '../model-cards';
 	import { cardColumns, cardValue, cardText, cardTrendDays, cardReadState, cardModelRule, type CardReads } from './cards';
 	import type { ChartConfig } from '../../server/config';
+	import type { MovementPolarity } from '../../charts/theme';
 	import { nameSpan } from '../span-words';
-	let { days, reads, start, end, rule, chart, windowDays }: {
+	let { days, reads, start, end, rule, chart, windowDays, polarity }: {
 		days: readonly ModelDay[] | null;
 		reads?: CardReads;
 		start: string; end: string; rule: ModelRule; chart: ChartConfig; windowDays: number;
+		polarity: Readonly<Record<string, MovementPolarity>>;
 	} = $props();
 	const ordered = $derived((days ?? []).filter((day) => day.date >= start && day.date <= end).toSorted((a, b) => a.date.localeCompare(b.date)));
 	const newest = $derived(ordered.at(-1));
@@ -36,7 +38,7 @@
 				{@const cardTrend = trends.get(column.key)}
 				{@const activeRule = cardModelRule(rule, cardTrend?.marks.measuredDates ?? [])}
 				<KpiCard label={column.label} value={cardText(cardValue(newest, column.key), column.key)}
-					line={column.line} polarity={column.polarity} lede={index === 0} rule={activeRule}
+					line={column.line} polarity={polarity[column.key]} lede={index === 0} rule={activeRule}
 					movement={cardTrend?.marks.movement ?? null} ruleName={`card-${column.key}`}
 					ruleRange={{ from: cardTrend?.marks.dates[0] ?? newest.date, to: cardTrend?.marks.dates.at(-1) ?? newest.date }}
 					note={column.key === 'per-item' && newest.perItemCutMs !== null ? `${cardText(newest.perItemCutMs, column.key)} when cut short` : null}

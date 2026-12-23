@@ -6,6 +6,7 @@
 	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
 	import PanelActions from '$lib/components/PanelActions.svelte';
+	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import { providePanelControlSource, usePanelControls, type PanelControls } from '$lib/console/panel-controls';
 	import { panelHorizonActive } from '$lib/console/waiting';
 
@@ -57,6 +58,7 @@
 		controls,
 		chartHeading = false,
 		titleHelp = null,
+		help = [],
 		children
 	}: {
 		title: string;
@@ -102,6 +104,8 @@
 		/** The shared chart title and description typography. */
 		chartHeading?: boolean;
 		titleHelp?: Snippet | null;
+		/** How to read the panel, one paragraph each, behind the title's information button. */
+		help?: readonly string[];
 		children?: Snippet;
 	} = $props();
 
@@ -116,9 +120,10 @@
 	const showPanelControls = $derived(panelControls?.refresh !== undefined || !!panelControls?.queries?.length);
 	const panelLoading = $derived(loading || normalizedState === 'loading');
 	setContext(panelHorizonActive, () => panelLoading);
+	// A panel with help says its loading state inside the reserved box, so no line comes and goes.
 	const resolvedNote = $derived(
 		note ??
-			(reserved !== null && reserved.emptyStyle !== 'empty' && normalizedState !== 'ready'
+			(help.length === 0 && reserved !== null && reserved.emptyStyle !== 'empty' && normalizedState !== 'ready'
 				? normalizedState === 'loading'
 					? 'Loading the published record for this comparison.'
 					: 'The published record has no usable answer for this comparison.'
@@ -169,8 +174,16 @@
 	<HorizonBeam active={panelLoading} placement="top" thicknessPx={3} />
 	<header class="panel-head">
 		<div class="panel-head-title">
-			{#if titleHelp}
-				<div class="panel-title-row">{@render headingText()}{@render titleHelp()}</div>
+			{#if titleHelp || help.length}
+				<div class="panel-title-row">
+					{@render headingText()}
+					{@render titleHelp?.()}
+					{#if help.length}
+						<ChartMethod label={`About ${title}`}>
+							{#snippet children()}{#each help as line (line)}<p>{line}</p>{/each}{/snippet}
+						</ChartMethod>
+					{/if}
+				</div>
 			{:else}
 				{@render headingText()}
 			{/if}

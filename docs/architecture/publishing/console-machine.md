@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Hardware answers which runners handled the work, what it cost, and what the
 model read and wrote. Runners, Resource use and Model performance have static
@@ -110,6 +110,15 @@ The query disclosure names the plotted token inputs separately from the
 fixed-history assessment. This panel uses route Refresh all telemetry to
 reread both; other panels offer the shared scoped Refresh where the complete
 panel answer can be rerun.
+
+### Headlines, choices and notes
+
+A headline's percentage is green when the measure moved the good way, using the
+[direction configured for that measure](../../concepts/design-system.md#movement-colour-reads-the-measure-not-the-sign).
+Choices are toggle pills, never a dropdown. A panel's method sits behind the
+info button beside its title, so no paragraph or list runs under its chart. A
+chart with no settings change in view draws no dated line and prints no
+sentence about it; it still says when changes could not be marked.
 
 ## Design rationale
 
