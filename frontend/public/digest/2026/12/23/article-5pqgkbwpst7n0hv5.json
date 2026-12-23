@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share / count by country or period",
+    "y": "Requests or items"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5pqgkbwpst7n0hv5",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Meta's India share of Reddit removal requests","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Turkey's global share of Reddit removal requests","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "UAE's global share of Reddit removal requests","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Meta items restricted in India (Jan-June 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Google Indian requests, Jan-June vs July-Dec 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2775-2778","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "173"},
+    {"derived": null,"element_id": "quantity-2824-2826","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "45"},
+    {"derived": null,"element_id": "quantity-2841-2843","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "26"},
+    {"derived": null,"element_id": "quantity-999-1010","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "5400000"},
+    {"derived": null,"element_id": "quantity-3050-3055","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "2483"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Meta content removals in India",
+  "type": "dot",
+  "version": "2026-11-25"
+}

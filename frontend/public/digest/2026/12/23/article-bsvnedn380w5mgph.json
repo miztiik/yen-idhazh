@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Fiscal year ending March",
+    "y": "Amount (\u00a3)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bsvnedn380w5mgph",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "\u00a33.1bn balancing costs","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "\u00a3700m liquidity available","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "\u00a31.7bn liquidity available","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4111-4117","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "3100000000"},
+    {"derived": null,"element_id": "quantity-731-736","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "700000000"},
+    {"derived": null,"element_id": "quantity-740-746","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "1700000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Neso's balancing costs and funding",
+  "type": "bar",
+  "version": "2026-11-25"
+}
