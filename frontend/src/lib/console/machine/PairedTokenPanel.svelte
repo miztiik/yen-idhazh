@@ -15,7 +15,7 @@
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
 	import type { Range } from '$lib/console/queries/window';
 	import type { RunTokenWork } from '$lib/charts/machine';
-	import HardwarePlot from './HardwarePlot.svelte';
+	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
 	import { tokenAssessmentKey, tokenDeviationReading } from './token-deviations';
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { HardwareGrain, HardwareSlot } from './hardware-slots';
@@ -59,7 +59,7 @@
 		return { trace, label, token, series, points, verdicts, facts,
 			movement: points.map((pt) => ({ day: pt.date, value: pt.value })) };
 	}));
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(linePlotReserve(chart));
 </script>
 
 <Panel id="read-against-written" title="What a run reads against what it writes" heading="h3"

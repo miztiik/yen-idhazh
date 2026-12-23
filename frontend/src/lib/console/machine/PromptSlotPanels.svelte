@@ -12,7 +12,7 @@
 	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import { formatNumber } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
-	import HardwarePlot from './HardwarePlot.svelte';
+	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
 	import CandleMarks from './CandleMarks.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
@@ -83,7 +83,7 @@
 		value: `${count} prompts; P90 ${tokens(values.low)}; P95 ${tokens(values.mid)}; P99 ${tokens(values.high)}; ` +
 			`min ${tokens(values.min)}; max ${tokens(values.max)}; ${room(capacity - values.max)} after longest`
 	}))));
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(linePlotReserve(chart));
 </script>
 
 {#each panels as id (id)}
@@ -149,7 +149,7 @@
 	.prompt-readout > span { color: var(--color-text-secondary); }
 	.extreme-headlines { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 	.extreme-headlines > div { flex: 1 1 14ch; min-inline-size: 0; }
-	.extreme-headlines :global(.headline-primary) { flex-wrap: wrap; white-space: normal; row-gap: var(--space-1); }
+	.extreme-headlines :global(:is(.headline-primary, .headline-meta)) { flex-wrap: wrap; white-space: normal; row-gap: var(--space-1); }
 	.extreme-headlines :global(.headline-metric) { grid-template-rows: auto auto; }
 	.share { block-size: var(--space-2); border-radius: var(--radius-full); background: var(--color-surface-sunken); }
 	.share span { display: block; block-size: 100%; border-radius: inherit; clip-path: inset(0 var(--left) 0 0); }

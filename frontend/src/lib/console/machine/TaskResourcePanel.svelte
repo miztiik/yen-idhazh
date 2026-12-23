@@ -13,7 +13,7 @@
 	import { formatNumber } from '$lib/number-format';
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
-	import HardwarePlot from './HardwarePlot.svelte';
+	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import type { ReadyWork } from './ready-work';
@@ -114,10 +114,11 @@
 		const value = one.points[active]?.value;
 		return value == null ? [] : [fact(one.label, printed(value), one.token)];
 	}));
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(stacked ? { width: chart.width_px, height: chart.height_px, record: true }
+		: linePlotReserve(chart));
 </script>
 
-<Panel {id} title={definition.title} heading="h3" help={definition.help} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+<Panel {id} title="{definition.title} ({definition.unit})" heading="h3" help={definition.help} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="{id}-grain" ariaLabel="{definition.title} grain" options={HARDWARE_GRAINS} value={grain}
 			onChange={(value) => { grain = value; selection.clear(); }} />
@@ -136,7 +137,7 @@
 			pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} {polarity} />
 		<HardwarePlot name={id} label="{definition.title}, {grain === 'run' ? 'by run' : 'by UTC day'}"
 			{chart} {slots} {selection} series={measures.series} events={measures.facts}
-			{rule} valueFormat={printed} {stacked} />
+			{rule} valueFormat={numeric} {stacked} zero={id !== 'article-cost'} />
 		<CompactChartKey groups={[key, measures.facts[active] ?? []]} subject={definition.title} />
 	{:else}
 		<p>{id === 'article-cost' ? 'No successful work has both CPU and elapsed readings and a completed count in this window.'

@@ -1,6 +1,20 @@
+<script module lang="ts">
+	import type { ChartConfig } from '$lib/server/config';
+	import { routeKnobs } from '../route-console';
+
+	const lineHeights = () => routeKnobs('machine', ['line_plot_height_px', 'line_plot_height_phone_px']);
+
+	/** The room a line-plot panel holds while it loads; bars hold the shared chart height. */
+	export function linePlotReserve(chart: ChartConfig) {
+		const { line_plot_height_px: height, line_plot_height_phone_px: phoneHeight } = lineHeights();
+		return { width: chart.width_px, height, phoneHeight, record: true };
+	}
+</script>
+
 <script lang="ts">
 	/** Draw Hardware slots with the same responsive axis, keyboard and hover mechanics as the Console. */
 	import type { Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
 	import { dateSeries, type SeriesGeometry, type SeriesInput } from '$lib/charts/d3/dateSeries';
 	import { emptyState } from '$lib/charts/d3/empty';
@@ -9,14 +23,13 @@
 	import { useChartFrame } from '$lib/charts/label-context';
 	import type { ReadoutLine } from '$lib/charts/readout';
 	import { shortDate } from '$lib/format';
-	import type { ChartConfig } from '$lib/server/config';
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { HardwareSlot } from './hardware-slots';
 
 	const noSettingsRule = { declined: 'This reading does not use a model settings baseline.' };
 	let {
 		name, label, chart, slots, series, selection, events, marks, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
-		stacked = false, overlaid = false, integerTicks = false, log = false, empty = 'Nothing recorded for this comparison.'
+		stacked = false, overlaid = false, integerTicks = false, zero = true, log = false, empty = 'Nothing recorded for this comparison.'
 	}: {
 		name: string; label: string; chart: ChartConfig; slots: readonly HardwareSlot[];
 		series: readonly SeriesInput[]; selection: HardwareSelection;
@@ -24,15 +37,20 @@
 		marks?: Snippet<[SeriesGeometry]>;
 		valueFormat?: (value: number) => string; domain?: [number, number]; floor?: number; extent?: readonly number[];
 		guides?: readonly { at: number; label: string }[];
-		rule?: ModelRule; stacked?: boolean; overlaid?: boolean; integerTicks?: boolean; log?: boolean; empty?: string;
+		rule?: ModelRule; stacked?: boolean; overlaid?: boolean; integerTicks?: boolean; zero?: boolean; log?: boolean; empty?: string;
 	} = $props();
 	const frame = useChartFrame(() => chart);
+	const heights = lineHeights();
+	const phone = new MediaQuery('max-width: 639px');
 	let measured = $state<number | null>(null);
-	const box = $derived(frame(chartWidth(measured, chart.width_px), chart.height_px));
+	// Line plots get a taller box than bars so small differences stay readable.
+	const height = $derived(stacked || overlaid ? chart.height_px
+		: phone.current ? heights.line_plot_height_phone_px : heights.line_plot_height_px);
+	const box = $derived(frame(chartWidth(measured, chart.width_px), height));
 	const geometry = $derived(dateSeries(series, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
 		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
-		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, valueFormat,
+		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, zero, valueFormat,
 		logZeroLane: log, logExtent: log ? extent : undefined
 	}));
 	const readout = $derived(geometry === null ? null : {

@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -33,7 +33,8 @@ window changes give immediate `0px`-height feedback. Reading routes (`/`,
   with zero second row and zero horizontal overflow down to `360px`: compact
   `Yen Idhazh` wordmark (`0.97rem`, weight 300) + `/` + `[<Route> v]` pill on
   the left; `[<N>D v]` pill (when not on Data explorer, tabular numerals) +
-  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right.
+  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right,
+  with the back-to-top button between them once the page scrolls.
   The console footer keeps only `Back to digest` and `Source code`.
 
 The sticky bar's measured height sets `--console-toolbar-height` and supplies
@@ -89,11 +90,12 @@ URLs.
   under reduced motion); `Escape` or outside tap dismisses immediately and
   restores focus to the trigger.
 
-Group headings carry a neutral monochrome circular Back-to-Top link (`go-top`)
-pointing to `#console-top`. A matching floating Back-to-Top button appears once
-the top scroll sentinel leaves the viewport, lifts above the measured footer
-when it enters view, focuses `#console-route-title`, and scrolls to `y = 0`
-without smooth motion when motion is disabled or reduced motion is requested.
+Group headings, where a route shows them, carry a neutral monochrome circular
+Back-to-Top link (`go-top`) pointing to `#console-top`. A matching `32px`
+Back-to-Top button joins the sticky top bar once the top scroll sentinel leaves
+the viewport, so it covers no panel. It focuses `#console-route-title` and
+scrolls to `y = 0`, without smooth motion when motion is disabled or reduced
+motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 

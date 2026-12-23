@@ -273,6 +273,7 @@
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}
 		</div>
+		<BackToTop {heading} />
 		{#if !explorer}
 			<div class="topbar-window">
 				<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
@@ -363,7 +364,6 @@
 		</div>
 		<ChartTooltip enabled={hoverEnabled} />
 	</section>
-	<BackToTop {heading} />
 </div>
 
 <style>

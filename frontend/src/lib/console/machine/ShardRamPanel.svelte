@@ -38,9 +38,9 @@
 	const gib = (value: number) => `${numeric(value)} GiB`;
 	const readable = (kib: number) => kib >= KIB_PER_GIB ? gib(kib / KIB_PER_GIB) : `${numeric(kib / 1024)} MiB`;
 	const series = $derived.by((): SeriesInput[] => [
-		{ label: 'Paired runner capacity', token: '--chart-measure', outline: true,
+		{ label: 'Paired runner capacity', token: '--chart-measure', outline: true, unit: ' GiB',
 			points: slots.map(({ date, key }, i) => ({ date, key, value: (envelopes[i].highest?.capacity ?? 0) / KIB_PER_GIB || null })) },
-		{ label: 'Highest measured RAM used', token: '--chart-measure',
+		{ label: 'Highest measured RAM used', token: '--chart-measure', unit: ' GiB',
 			points: slots.map(({ date, key }, i) => ({ date, key, value: envelopes[i].highest ? envelopes[i].highest!.used / KIB_PER_GIB : null })) }
 	]);
 	const events = $derived(envelopes.map((entry, index) => entry.highest === null ? [] : [
@@ -51,7 +51,7 @@
 	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
 </script>
 
-<Panel id="shard-memory" title="Shard memory headroom" heading="h3"
+<Panel id="shard-memory" title="Shard memory headroom (GiB)" heading="h3"
 	help={HELP} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="memory-grain" ariaLabel="Shard memory grain" options={HARDWARE_GRAINS} value={grain}
@@ -66,7 +66,7 @@
 	{/snippet}
 	{#if hasReadings}
 		<HardwarePlot name="shard-memory" label="Highest measured RAM used and paired capacity"
-			{chart} {slots} {series} {selection} {rule} {events} overlaid valueFormat={gib}>
+			{chart} {slots} {series} {selection} {rule} {events} overlaid valueFormat={numeric}>
 			{#snippet marks(geometry)}
 				{#each envelopes as entry, index (slots[index].key)}
 					{#if entry.highest && entry.lowest !== null}

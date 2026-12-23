@@ -23,6 +23,7 @@
 	let {
 		panelState,
 		height,
+		phoneHeight = height,
 		width,
 		name,
 		label,
@@ -35,6 +36,9 @@
 		/** The drawn height of the panel's chart - `console.chart_height`. The
 		 * reserved box is exactly this, in every state it is in. */
 		height: number;
+		/** The drawn height below 640px, where a chart may draw shorter. CSS picks
+		 * it, so a prerendered phone page holds the right room. */
+		phoneHeight?: number;
 		/** The width the chart is authored at - `console.chart_width`. It sets the
 		 * SVG's viewBox, so the frame scales with the column rather than being
 		 * measured in a browser that has not run yet. */
@@ -83,7 +87,7 @@
 		data-panel-state={panelState}
 		data-tone={tone}
 		data-shimmer={localShimmer ? 'on' : undefined}
-		style="block-size: {height}px"
+		style="--reserved-height: {height}px; --reserved-height-phone: {phoneHeight}px"
 		role="img"
 		aria-label={panelState === 'loading'
 			? `${label}${waitVisible() ? ` - ${chartWaitText(phase)}` : ''}`
@@ -131,6 +135,7 @@
 
 	.reserved {
 		position: relative;
+		block-size: var(--reserved-height);
 		inline-size: 100%;
 		border-radius: var(--radius-md);
 		border: 1px solid color-mix(in srgb, var(--color-rule) 75%, transparent);
@@ -178,6 +183,10 @@
 	}
 
 	@media (max-width: 639px) {
+		.reserved {
+			block-size: var(--reserved-height-phone);
+		}
+
 		.reserved-frame {
 			inset: 0.9rem 0.65rem 1rem 1rem;
 			padding: 0.5rem 0.4rem 0;

@@ -168,4 +168,8 @@
 		line-height: 1.2;
 		color: var(--color-text-tertiary);
 	}
+	@media (max-width: 639px) {
+		.headline-metric { grid-template-rows: minmax(var(--headline-value-row), auto) minmax(var(--headline-meta-row), auto); }
+		.headline-primary, .headline-meta { flex-wrap: wrap; row-gap: var(--space-1); white-space: normal; }
+	}
 </style>
