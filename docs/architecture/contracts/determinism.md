@@ -48,7 +48,7 @@ The declared inputs are the weights digest, the quantisation, the runtime build,
 
 **One knob is absent on purpose, and it is the one people look for.** There is no reasoning flag in the stamp. Whether a run thinks is carried by the marker: the derived markers hold `models.<role>.thinking_close` when the run thinks and none when it does not, whether the preset's own declaration or the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) decided it, so the decision arrives in the envelope digest and in the rendered prompt's choice of reply opening. A flag beside a marker would be two places to disagree.
 
-**The weights digest answers which bytes decoded, not which bytes config named.** `ModelRef.sha256` is an expectation and the record wants an observation, because the two disagreeing is exactly the event this exists to expose. Production has not closed that gap yet; what stands in for it is below.
+**The weights digest answers which file the model loaded, not which bytes config named.** Work records the verified primary file digest. Publication carries that digest into `ModelRef.sha256` and refuses a mismatch with any digest declared by a historical preset. It does not infer a digest when Work reports none.
 
 **Prompts and templates are digested, never stored.** A prompt in a committed payload would put text into a permanent record that nothing downstream needs, and the digest answers the only question anyone asks of it: did it move?
 
@@ -93,16 +93,10 @@ owner verifies the file before launch and shows the owned child loaded that
 path. It does not hash the child's memory or make a claim about a different
 run's download. Historical manifests and fingerprints are not rewritten.
 
-**A build recorded for a server on another machine would be borrowed, so it is
-not recorded at all.** Every other field of the manifest is read from the process
-that ran the pipeline, and `LLAMA_CPP_BUILD` names the build installed there - so
-against a second machine the tag is well formed, validates, and is false. That
-costs one reading. Two runs against two different builds elsewhere record the
-same value, so a build change reads as no change, and `prose_changed_alone`
-compares the machine inputs first - it will call a prompt change a lone one on a
-day the build moved as well. This was already true of a developer machine that
-pins nothing. It is now true of a configuration this project supports, and what
-would settle it is reading the server's own `/props`.
+**The recorded build belongs to the owned child.** Work uses readiness
+evidence from the child launched with the verified release. It does not
+stamp a build from a different host or treat a historical
+`build-not-recorded` value as evidence that the build stayed the same.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
 decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
