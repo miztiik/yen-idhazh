@@ -4,7 +4,6 @@ import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { LlamaModelPresetSchema, LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
-import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import { z } from "zod";
 import { parseNativeModelOrigin } from "./read-native-model";
 
@@ -65,7 +64,8 @@ type AssetSource = { repo: string; file: string };
 export const ServingAppPointerSchema = z.object({
   models_file: LlamaModelsFileSchema,
   model_server: z.object({ base_url: z.string() }),
-  summarizer_reasoning: SummarizerReasoningSchema.optional(),
+  // The consumer validates its application policy from this same committed snapshot.
+  summarizer_reasoning: z.unknown().optional(),
 });
 
 export async function readServingConfigFile(configRoot: string, name: string) {

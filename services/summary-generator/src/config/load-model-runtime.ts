@@ -1,6 +1,7 @@
 /** Bind the selected request controls to the model that the serving owner actually loaded. */
 import { join } from "node:path";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import {
   createBoundServingClient, readServingBinding, type ServingBinding,
 } from "@idhazh/llama-serving/binding";
@@ -27,7 +28,7 @@ export async function loadModelRuntime(
   binding: ServingBinding, configRoot = committedConfig, authorityRoot = committedConfig,
 ): Promise<ModelRuntime> {
   const preset = await readServingPreset({ configRoot, authorityRoot, modelsFile: binding.model_observation.models_file });
-  const reasoning = preset.summarizer_reasoning;
+  const reasoning = SummarizerReasoningSchema.optional().parse(preset.summarizer_reasoning);
   const observation = requireMatchingModelObservation(preset, binding.model_observation);
   const { entry } = preset;
   rejectModelRequestControls(entry.sampling);
