@@ -1,4 +1,4 @@
-/** Which chunks, one per day or per month, does a period's file hold, built one at a time from the files named for it? */
+/** Which chunks does a period's file hold, one row group each, built one at a time from the files named for it? */
 import type { DoorLedgerDeclaration, PackedFileFacts } from "../ledger-declaration";
 import type { StoredLedgerRow } from "../ledger-types";
 import { MaintenanceRefusal } from "../maintenance-refusal";
@@ -23,7 +23,7 @@ export type PeriodSources = Readonly<{
 }>;
 
 export type PeriodChunks<Row extends object> = Readonly<{
-  /** Chunk labels in file order: a UTC day, or a UTC month for a year. */
+  /** Chunk labels in file order: the UTC day of a day file, else each UTC month. */
   keys: readonly string[];
   /** Builds each chunk when the writer asks for it and lets the previous one go, so memory is one chunk. */
   stream(): AsyncGenerator<CompactChunk<Row>>;
@@ -44,11 +44,12 @@ function appendAll<Item>(target: Item[], source: readonly Item[]): void {
 }
 
 /**
- * One chunk is one UTC day for a day or a month and one UTC month for a year, so a year file has a row group per month
- * and the explorer skips a month by its statistics. Rows of a chunk are ordered by the day they were filed under and then
- * by their place in their file. A day that has raw files taken is settled, from its compact rows first and then the raw
- * files oldest first, as Python settles a day it takes again; every other day is carried verbatim, because a record that
- * repeats on two days is two facts and a packed file already holds one row per record.
+ * One chunk becomes one row group: the day for a day file and each month otherwise. So a month file is one row group,
+ * which keeps it small, and a year file has one per month, which the explorer skips by their statistics. Rows of a
+ * chunk are ordered by the day they were filed under and then by their place in their file. A day that has raw files
+ * taken is settled, from its compact rows first and then the raw files oldest first, as Python settles a day it takes
+ * again; every other day is carried verbatim, because a record that repeats on two days is two facts and a packed file
+ * already holds one row per record.
  */
 export async function openPeriodChunks<Row extends object>(input: Readonly<{
   reader: NamedFileReader<Row>;
@@ -58,7 +59,7 @@ export async function openPeriodChunks<Row extends object>(input: Readonly<{
   onStep: (step: "read-sources" | "settle-rows" | "write-compact") => void;
 }>): Promise<PeriodChunks<Row>> {
   const { reader, declaration, sources, onStep } = input;
-  const keyOf = (day: string): string => sources.period === "yearly" ? day.slice(0, 7) : day;
+  const keyOf = (day: string): string => sources.period === "daily" ? day : day.slice(0, 7);
   const firstDayOf = (part: NamedCompactSource): string => part.period === "daily" ? part.covers : `${part.covers}-01`;
   const dropped: DroppedCellNotice[] = [];
   const unreadable: UnreadablePreferenceNotice[] = [];
