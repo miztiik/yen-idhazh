@@ -58,7 +58,7 @@ describe("the history job's measured check and rewrite", () => {
 
     expect(owner.stdout).toStartWith("history rewritten ");
     expect(owner.exitCode).toBe(0);
-    expect(owner.stderr).toContain('"code":"GARDENER_CONTROL_MEASURE_FAILED"');
+    expect(owner.stderr).toContain('"code":"GARDENER_MEASURE_FAILED"');
     const named = nameControlTask(nameControlOpening("history", { run_id: CONTROL_ID, attempt: 1, revision: REVISION }), "corpus-squash");
     expect(await Bun.file(join(root, HISTORY_CONTROL_BUNDLE, named.receipt)).exists()).toBe(false);
   }, CASE_TIMEOUT_MS);

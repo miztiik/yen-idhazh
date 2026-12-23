@@ -98,6 +98,11 @@ one inspected run or day. Read and Written show only totals, using the same
 paired articles and independent scales. A pin holds the shared value while hover can inspect
 another column.
 
+A click, a tap or Enter on a chart pins that run or day. The same gesture again,
+or the pin chip, releases it and the panel returns to its newest reading. A
+pinned run is named by its day and its place among that day's runs, because the
+recorded run ID is a long number.
+
 Run token warnings come from a separate fixed-span `item-health` query over
 earlier matching runs. A different cohort, unknown settings or incomplete
 history leaves a run unassessed. Daily totals do not inherit a run warning.
@@ -113,7 +118,8 @@ under inspection. Read on tab activation so opening Hardware does not compete
 for every ledger at once. Reserve the widest reads for the stable host
 identity universe and the token baseline, which must not change with the
 display preset. Keep a default selection distinct from a pin, and update the
-readout without rebuilding plots when the pointer moves.
+readout without rebuilding plots when the pointer moves. The chart is its own day
+and run picker, so no panel spends a row on step arrows.
 
 ## See also
 

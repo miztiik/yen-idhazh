@@ -107,6 +107,13 @@ describe("the measured plan", () => {
     expect(owner.stderr).toContain('"type":"host_fingerprint_completed"');
     expect(owner.stderr).toContain('"type":"host_probe_completed"');
     expect(owner.stderr).not.toContain("CHILD_DIAGNOSTIC_INVALID");
+    // The fingerprint was taken on the run's trace, so its events can be tied to the run.
+    const events = owner.stderr.split("\n").filter(line => line.startsWith("{"))
+      .map(line => JSON.parse(line) as { type?: string; traceparent?: string; data?: { group?: string } });
+    const traceOf = (found: (typeof events)[number] | undefined) => found?.traceparent?.split("-")[1];
+    const runTrace = traceOf(events.find(event => event.data?.group === "gardener"));
+    expect(runTrace).toMatch(/^[0-9a-f]{32}$/);
+    expect(traceOf(events.find(event => event.type === "host_fingerprint_completed"))).toBe(runTrace);
   }, 240_000);
 
   test("on a runner that did not prepare the machine runtime plans unmeasured: the same four lines, the fixed warning on stderr only, and no bundle", async () => {
@@ -128,7 +135,7 @@ describe("the measured plan", () => {
 
     expect(owner.stdout).toBe(await expectedOutputs(SCHEDULED));
     expect(owner.exitCode).toBe(0);
-    expect(owner.stderr).toContain("GARDENER_CONTROL_FINGERPRINT_FAILED");
+    expect(owner.stderr).toContain("GARDENER_FINGERPRINT_FAILED");
     // The recorder's own line carries a reason in free text. The owner may only log that such a line was not valid.
     expect(owner.stderr).not.toContain("machine_telemetry_host_fingerprint_failed");
     expect(owner.stderr).not.toContain("Fingerprint HTTP");

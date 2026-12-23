@@ -30,7 +30,14 @@ describe("a shard job's environment", () => {
     expect(await read()).toEqual({
       command: { shard: 3, dispatch: { event: "schedule", telemetry_proof: false, force: false } },
       revision: SHA, run_id: "2026-09-27-18012345678", workflow_run_id: "18012345678", attempt: 2, annotate: true, summary_path: "summary.md",
+      measure: false, unprepared: true,
     });
+  });
+
+  test("is measured only when the machine runtime is ready, and says it was not prepared only on Actions", async () => {
+    expect(await read({ IDHAZH_MACHINE_APIS_READY: "true" })).toMatchObject({ measure: true, unprepared: false });
+    expect(await read({ IDHAZH_MACHINE_APIS_READY: "false" })).toMatchObject({ measure: false, unprepared: true });
+    expect(await read({ GITHUB_ACTIONS: undefined })).toMatchObject({ measure: false, unprepared: false });
   });
 
   test("takes attempt 1, no workflow commands and no summary page when the runner names none", async () => {
