@@ -433,9 +433,9 @@ ordinary required CI remains independent. See the
 ## Pages publication
 
 - Build committed data only. Do not run the producer or a model during publication.
-- Frame CSS generation reads `config/appearance.json` through the frontend's
-  native config accessors. `npm run build` uses Node and Bun and starts no
-  Python process; other workflow gates may still install Python independently.
+- No `pages.yml` job installs or starts Python. Frame CSS generation reads
+  `config/appearance.json` through the frontend's native config accessors, and
+  `npm run build` uses Node and Bun.
 - [`services/pages-publication`](../../services/pages-publication/src/decide-publication.ts)
   holds the rule behind the `decide-pages-publication`
   [API](api-routing.md#current-pages-publication-family); the `decide` job starts
@@ -461,6 +461,11 @@ ordinary required CI remains independent. See the
   subject to the same CI and deployment evidence used by the schedule.
 - Cancel superseded builds, but let an active deployment finish. Deploy requires
   a successful build and its complete artifact. These are separate job groups.
+- The `record` job runs after every run, including skips and failures. It calls
+  the `record-pages-publication`
+  [API](api-routing.md#current-pages-publication-family), which writes one
+  `pages-publications` row and lands that one new file on `main`. The job fails
+  when the file does not land.
 
 ## Live telemetry
 
