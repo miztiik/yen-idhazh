@@ -54,7 +54,7 @@ async function availableOrigin() {
 }
 
 const fixture = `
-  const [port, weights, alias, counters] = Bun.argv.slice(1);
+  const [port, weights, alias, counters, shutdown] = Bun.argv.slice(1);
   const server = Bun.serve({ hostname: "127.0.0.1", port: Number(port), fetch(request) {
     switch (new URL(request.url).pathname) {
       case "/health": return Response.json({ status: "ok" });
@@ -64,11 +64,17 @@ const fixture = `
       default: return new Response(null, { status: 404 });
     }
   } });
-  process.on("SIGTERM", () => { server.stop(true); process.exit(0); });
+  process.on("SIGTERM", () => {
+    if (shutdown === "ignore") return;
+    server.stop(true);
+    process.exit(0);
+  });
 `;
 
-function launch(origin: ReturnType<typeof originAt>, reportedAlias = alias) {
-  const command: [string, ...string[]] = [process.execPath, "-e", fixture, String(origin.port), weights, reportedAlias, counters];
+function launch(origin: ReturnType<typeof originAt>, reportedAlias = alias, shutdown = "stop") {
+  const command: [string, ...string[]] = [
+    process.execPath, "-e", fixture, String(origin.port), weights, reportedAlias, counters, shutdown,
+  ];
   return { task: "Council", command, origin, weights, alias, preambleMs: 4_000, signal };
 }
 
@@ -105,6 +111,24 @@ onLinux("the owned native listener remains available through the closing scrape 
       return 0;
     },
   })).toBe(0);
+  expect(await readNativeModel(origin, "/health", 1_000, signal)).toBeNull();
+});
+
+onLinux("a forced native shutdown is recorded without losing completed work", async () => {
+  const origin = await availableOrigin();
+  const events: Array<{ event: string; code: string | undefined }> = [];
+  expect(await withOwnedNativeModel({
+    ...launch(origin, alias, "ignore"),
+    shutdownMs: 20,
+    forceMs: 1_000,
+    observe: (event, code) => events.push({ event, code }),
+    work: async () => 0,
+  })).toBe(0);
+  expect(events).toEqual([
+    { event: "started", code: undefined },
+    { event: "ready", code: undefined },
+    { event: "stopped", code: "CLEANUP_FAILED" },
+  ]);
   expect(await readNativeModel(origin, "/health", 1_000, signal)).toBeNull();
 });
 

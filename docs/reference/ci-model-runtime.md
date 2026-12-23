@@ -92,6 +92,13 @@ includes proof and is not weight-load time. Digest and Council keep their
 existing [task performance records](task-performance-api.md), including the
 final counters when available, after confirming the child has exited.
 
+A model request timeout is an item result: the worker seals the item with its
+failure code and continues. Shutdown is separate. If the native child ignores
+SIGTERM but the owner confirms that its SIGKILL was reaped, the lifecycle event
+is `stopped` with `CLEANUP_FAILED` and the completed workload is retained. If
+the child cannot be reaped, the owner fails the task so no unconfirmed process
+is reported as complete.
+
 ## Design rationale
 
 The shared TypeScript task replaced separate launchers and direct native
