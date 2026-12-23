@@ -80,7 +80,7 @@ hardware hash do not change. The independent copy/cache proof remains in CI and
 its temporary host files are removed rather than published as real-run
 observations. See the
 [commit policy](../architecture/publishing/committing.md#design-rationale)
-for validation, retries and the four planner-only day indexes.
+for validation and retries.
 
 Whole-instrument off and memory-only off are different controls. Their exact
 configuration, overrides and effects are in [Controls and precedence](#controls-and-precedence).
