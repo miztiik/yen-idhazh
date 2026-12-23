@@ -33,6 +33,8 @@ test("a command that cannot run is refused with one safe code and event", async 
     expect([response.status, LiveRefusalSchema.parse(await response.json()).code]).toEqual([status, code]);
   }
   expect(events.map(event => event.type)).toEqual(Array(3).fill("live_telemetry_failed"));
+  expect(events.map(event => event.type === "live_telemetry_failed" ? event.data.cause : []))
+    .toEqual([["SyntaxError"], ["ZodError"], ["RefusedBranchError"]]);
   expect((await app.fetch(new Request(`http://127.0.0.1:8803${GET_LIVE_SCHEMA_PATH}`))).status).toBe(200);
 }, 120_000);
 

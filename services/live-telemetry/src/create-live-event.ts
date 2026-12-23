@@ -62,6 +62,8 @@ export const LiveRecordFinishedDataSchema = z.strictObject({
 export const LiveFailedDataSchema = z.strictObject({
   code: LiveRefusalCodeSchema,
   status: z.int().min(400).max(599),
+  /** Error names and typed codes, outermost first; never a message, which can quote data. */
+  cause: z.array(z.string().max(80)).max(4),
   duration_ms: NonNegativeSchema,
 }).meta(meta);
 

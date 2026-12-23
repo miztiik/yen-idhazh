@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { PeriodMaintenanceFailure } from "@idhazh/ledger-file-writer";
 import type { ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { createLiveEvent } from "./create-live-event";
@@ -11,6 +12,7 @@ import { LIVE_CONTRACT_VERSION, LiveRefusalSchema } from "./declare-live-contrac
 import type { LiveRefusalCode } from "./declare-live-contracts";
 import type { LiveConfig } from "./load-live-config";
 import { RefusedBranchError } from "./push-live-snapshot";
+import { LiveGitError } from "./run-git";
 
 export const NO_STORE = { "Cache-Control": "no-store" } as const;
 
@@ -38,6 +40,16 @@ function describeRefusal(error: unknown, failure: LiveRefusalCode): Refusal {
   return { code: failure, status: 500 };
 }
 
+function describeCause(error: unknown): string[] {
+  const chain: string[] = [];
+  for (let next = error; next instanceof Error && chain.length < 4; next = next.cause) {
+    const codes = next instanceof LiveGitError ? ` ${next.command} ${next.exitCode}`
+      : next instanceof PeriodMaintenanceFailure ? ` ${next.stage} ${next.code}` : "";
+    chain.push(`${next.name}${codes}`.slice(0, 80));
+  }
+  return chain;
+}
+
 export function answerCommand<Command, Result extends object>(input: {
   config: LiveConfig;
   emit: (event: LiveDiagnosticEvent) => void;
@@ -51,8 +63,9 @@ export function answerCommand<Command, Result extends object>(input: {
     const operation = operationContext(c.req.raw);
     const headers = { ...NO_STORE, ...writeTraceContext(operation) };
     const elapsed_ms = () => Math.max(0, performance.now() - started);
-    const refuse = (refusal: Refusal) => {
-      input.emit(createLiveEvent("live_telemetry_failed", operation, { ...refusal, duration_ms: elapsed_ms() }));
+    const refuse = (refusal: Refusal, error: unknown) => {
+      input.emit(createLiveEvent("live_telemetry_failed", operation,
+        { ...refusal, cause: describeCause(error), duration_ms: elapsed_ms() }));
       return c.json(LiveRefusalSchema.parse({ version: LIVE_CONTRACT_VERSION, status: "refused", code: refusal.code }),
         refusal.status, headers);
     };
@@ -64,14 +77,14 @@ export function answerCommand<Command, Result extends object>(input: {
     } catch (error) {
       return refuse(error instanceof SyntaxError || error instanceof z.ZodError
         ? { code: "LIVE_INVALID_REQUEST", status: 400 }
-        : describeRefusal(error, input.failure));
+        : describeRefusal(error, input.failure), error);
     }
     try {
       // A build or a push can outlast the listener's idle timeout.
       c.env?.disableIdleTimeout?.();
       return c.json(await input.handle(request, { operation, emit: input.emit, elapsed_ms }), 200, headers);
     } catch (error) {
-      return refuse(describeRefusal(error, input.failure));
+      return refuse(describeRefusal(error, input.failure), error);
     }
   };
 }

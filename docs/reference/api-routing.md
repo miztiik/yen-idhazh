@@ -606,7 +606,8 @@ A refusal is `LIVE_INVALID_REQUEST`, `LIVE_BODY_TOO_LARGE`,
 or `LIVE_RECORD_FAILED`. Commands write `live_delivery_named`,
 `live_snapshot_published`, `live_snapshot_input_skipped`,
 `live_run_record_finished` or `live_telemetry_failed` CloudEvents to stderr.
-None holds a token, a reply body or an exception text.
+None holds a token, a reply body or an exception text; `live_telemetry_failed`
+names only the error classes and typed codes behind the refusal.
 
 ## Upstream native-protocol exception
 
