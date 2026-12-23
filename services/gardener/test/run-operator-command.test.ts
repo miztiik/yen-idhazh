@@ -16,7 +16,7 @@ async function run(file: string, ...words: string[]) {
 
 async function plant(): Promise<string> {
   const root = await makeConfigRoot();
-  await writeGarden(root, 2, { traces: buildDeclaration("retention"), "old-runs": buildDeclaration("collection", "paused") });
+  await writeGarden(root, 2, { traces: buildDeclaration("retention"), "workflow-artifacts": buildDeclaration("collection", "paused") });
   return root;
 }
 
@@ -26,8 +26,8 @@ describe("the list commands", () => {
 
     expect(listed).toEqual({
       exitCode: 0, stderr: "",
-      stdout: "old-runs: paused collection, keeps 30 days, reports only, owns no folder\n"
-        + "traces: active retention, keeps 7 days, deletes, owns state/traces\n",
+      stdout: "traces: active retention, keeps 7 days, deletes, owns state/traces\n"
+        + "workflow-artifacts: paused collection, keeps 30 days, reports only, owns no folder\n",
     });
   }, 60_000);
 

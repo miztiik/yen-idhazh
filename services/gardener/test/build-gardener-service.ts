@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
 import type { HistoryCheckStartup, HistoryRewriteStartup, PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
-import { writeCommittedFile } from "./build-gardener-config";
+import { COMMITTED_CONFIG, copyCheckedKnobs, writeCommittedFile } from "./build-gardener-config";
 
-export const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
+export { COMMITTED_CONFIG };
 export const REPOSITORY_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 export const SERVICE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const REVISION = "0123456789abcdef0123456789abcdef01234567";
@@ -54,8 +54,9 @@ export async function writeServiceConfig(root: string): Promise<{ port: number }
   return { port };
 }
 
-/** The committed config and every declaration it names under `root/config`: a named list, never a folder walk. */
+/** The committed config, the knobs it is checked against and every declaration it names under `root/config`: a named list, never a folder walk. */
 export async function copyCommittedGarden(root: string): Promise<void> {
+  await copyCheckedKnobs(join(root, "config"));
   const configFile = "gardener/config/idhazh_gardener.json";
   const config = GardenerConfigSchema.parse(JSON.parse(await readFile(join(COMMITTED_CONFIG, configFile), "utf8")));
   for (const relative of [configFile, ...config.task_names.map(name => `gardener/${name}.json`)]) {

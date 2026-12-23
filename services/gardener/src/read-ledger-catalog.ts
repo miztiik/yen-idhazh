@@ -1,6 +1,6 @@
 /** Which ledgers does the committed registry register, and where does each file its folders? */
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import type { LedgerCatalog, LedgerCatalogEntry } from "@idhazh/common-contracts/ledger-catalog";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { readConfigJson } from "./read-committed-json";
 
@@ -20,4 +20,11 @@ export async function readLedgerCatalog(configRoot: string): Promise<LedgerCatal
   } catch {
     throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "ledger-registry-breaks-contract");
   }
+}
+
+/** The registry entry of `ledger`; a registry that names no such ledger is refused. */
+export function registeredEntry(catalog: LedgerCatalog, ledger: string): LedgerCatalogEntry {
+  const entry = catalog.get(ledger);
+  if (entry === undefined) throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "ledger-not-registered");
+  return entry;
 }

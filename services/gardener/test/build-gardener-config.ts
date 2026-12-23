@@ -1,10 +1,15 @@
 /** Which declarations, configs and config roots do the Gardener planner tests build, and where do they put them? */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { GardenerConfigSchema, TaskPolicySchema } from "@idhazh/common-contracts";
 import type { GardenerConfig, TaskPolicy } from "@idhazh/common-contracts";
 import type { GardenerDeclarations } from "../src/read-gardener-declarations";
+
+export const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
+// The committed knobs and registry a declaration set is checked against, beside the declarations themselves.
+export const CHECKED_KNOB_FILES = ["idhazh.json", "appearance.json", "ledgers.json"] as const;
 
 export type Declaration = Record<string, unknown>;
 
@@ -74,10 +79,16 @@ export async function writeCommittedFile(root: string, relative: string, content
   await writeFile(path, contents);
 }
 
-/** Write the Gardener config and one declaration file for each task of the garden. */
+/** Write the Gardener config, one declaration file for each task of the garden, and the committed knobs they are held to. */
 export async function writeGarden(root: string, shards: number, tasks: Record<string, Declaration>): Promise<void> {
+  await copyCheckedKnobs(root);
   await writeCommittedFile(root, "gardener/config/idhazh_gardener.json", JSON.stringify(buildConfigFile(shards, Object.keys(tasks))));
   for (const [name, declaration] of Object.entries(tasks)) {
     await writeCommittedFile(root, `gardener/${name}.json`, JSON.stringify(declaration));
   }
+}
+
+/** The committed knob files under a config root, by name. */
+export async function copyCheckedKnobs(root: string): Promise<void> {
+  for (const name of CHECKED_KNOB_FILES) await writeCommittedFile(root, name, await readFile(join(COMMITTED_CONFIG, name)));
 }
