@@ -596,6 +596,27 @@ def test_the_record_row_a_pass_makes_is_one_the_gardener_ledger_accepts(tmp_path
     assert row.until == "2026-09-21"
 
 
+def test_a_late_row_before_the_first_named_day_moves_the_start_back_without_a_hole(
+    tmp_path: Path,
+) -> None:
+    """The start moves back newest first, so a stop at the cap leaves no hole."""
+    root = tmp_path / "checkout"
+    filed(root, a_pass("2026-09-12"))
+    compact(root, date(2026, 9, 20), max_periods_per_run=31)
+    filed(root, a_pass("2026-09-08", run="2"))
+
+    stopped = compact(root, date(2026, 9, 20), max_periods_per_run=2)
+
+    assert (stopped.stopped_because, stopped.resume_from) == (StopReason.CEILING, "2026-09-09")
+    assert daily_covers(root) == days("2026-09-10", "2026-09-18")
+
+    finished = compact(root, date(2026, 9, 20), max_periods_per_run=2)
+
+    assert finished.stopped_because is StopReason.EXHAUSTED
+    assert daily_covers(root) == days("2026-09-08", "2026-09-18")
+    assert compact_rows(root, Period.DAILY, "2026-09-08") == [a_pass("2026-09-08", run="2")]
+
+
 # --- the month: absorbed whole, dropped on time ------------------------------------
 
 

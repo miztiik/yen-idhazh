@@ -171,6 +171,14 @@ def _late_beside_packed(root: Path, wake: Wake) -> list[Path]:
     ]
 
 
+def _late_before_first(root: Path, wake: Wake) -> list[Path]:
+    """Days packed from 09-12 over four wakes, then a late row four days before the first."""
+    filed(root, a_pass("2026-09-12"))
+    for _ in range(4):
+        wake()
+    return [filed(root, a_pass("2026-09-08"))]
+
+
 def _first_run(root: Path, wake: Wake) -> list[Path]:
     """No index yet: the looked-back months are packed, May is older, and a repeated sighting is kept once."""
 
@@ -254,6 +262,10 @@ CASES: Final[dict[str, Case]] = {
     ),
     "a re-run into a packed day": Case(LedgerName.GARDENER, _re_run, EXHAUSTED, ("2026-09-17",)),
     "a late file beside a packed day": Case(LedgerName.VISUAL_PRUNES, _late_beside_packed, EXHAUSTED, ("2026-09-17",)),
+    "a late file before the first day": Case(
+        LedgerName.VISUAL_PRUNES, _late_before_first, (StopReason.CEILING, "2026-09-09"), (),
+        knobs={"max_periods_per_run": 2},
+    ),
     "a first run": Case(LedgerName.SEEN, _first_run, EXHAUSTED, ("2026-09-15", "2026-09-16")),
     "unreadable raw files": Case(LedgerName.GARDENER, _unreadable, EXHAUSTED, ("2026-09-17",)),
     "a dry run": Case(

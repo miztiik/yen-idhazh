@@ -37,6 +37,12 @@ name and kept, for a person: that month never closed, was dropped, or sits in a
 packed year, so there is no month to re-open. The pass ends `deferred` with the
 fault `no-month-to-reopen`.
 
+**Late rows before the ledger's first named day move its start back**, so the
+step takes every day from the oldest of them up to that first day, newest first,
+after the new days: a day with no row is recorded `empty`, or adopted. Newest
+first, so a stop at the cap, the budget or a refused day leaves the ledger
+starting later, never with a hole.
+
 **A day with no row is an entry `empty` with no file.** The entry keeps the
 newest day the daily index names equal to the mark, so a reader tells a quiet
 day from a hole without a file to open, and the next pass works the mark out
@@ -152,6 +158,21 @@ def _days_from(first: str, last: str) -> list[str]:
     """Every UTC day from `first` to `last`, both named."""
     start, end = date.fromisoformat(first), date.fromisoformat(last)
     return [(start + timedelta(days=step)).isoformat() for step in range((end - start).days + 1)]
+
+
+def _before_first(tree: CompactTree, again: Sequence[str]) -> list[str]:
+    """Every day from the oldest late day up to the ledger's first named day, newest first.
+
+    Newest first, so a stop leaves the ledger starting later rather than with a hole.
+    """
+    named = [
+        *tree.daily,
+        *(f"{month}-01" for month in tree.monthly),
+        *(f"{year}-01-01" for year in tree.yearly),
+    ]
+    if not again or not named or again[0] >= min(named):
+        return []
+    return _days_from(again[0], min(named))[:-1][::-1]
 
 
 def _take(
@@ -374,8 +395,11 @@ def compact(
         [] if choice.first is None or choice.last is None else _days_from(choice.first, choice.last)
     )
     tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new])
+    closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
+    backfill = _before_first(tree, again)
+    tree.name_days(backfill)
     if ledger.paths.is_planner_ledger(tree.ledger):
-        planned = _compact_planner(tree, policy, new, first_kept=first_kept)
+        planned = _compact_planner(tree, policy, [*new, *backfill], first_kept=first_kept)
         if (
             not planned and choice.stopped_because is StopReason.CEILING
             and choice.resume_from is not None
@@ -383,7 +407,7 @@ def compact(
             return (Stop(StopReason.CEILING, choice.resume_from),)
         return planned
     model, key = ledger.door_contract(tree.ledger), ledger.door_key(tree.ledger)
-    closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
+    again = [day for day in again if day not in backfill]
     stops: list[Stop] = [
         tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN) for day in refused
     ]
@@ -405,7 +429,7 @@ def compact(
         stops.extend(reopened)
         if not any(stop.fault is not None for stop in reopened):
             taken += 1
-    days = again + new
+    days = again + new + backfill
     # Every day the cap and the budget can reach, fetched in one call before the
     # first is read: a day that fails costs nothing, so the ones waiting again may
     # all fail first.
@@ -427,7 +451,7 @@ def compact(
             break
         if stop is not None and stop.fault is not None:
             stops.append(stop)
-            if fresh:
+            if fresh or day in backfill:
                 break
             continue
         if stop is not None:
@@ -482,7 +506,7 @@ def _compact_planner(
 
         elif month in tree.monthly:
             continue
-        else:
+        elif day not in days:
             again.append(day)
 
     for day in [*again, *days]:
