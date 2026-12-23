@@ -4,6 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { RelPathSchema } from "@idhazh/common-contracts";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
+import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
 import { loadDigestPublisherSettings } from "../../digest-publisher/src/read-digest-publisher-settings";
 import {
@@ -11,6 +12,9 @@ import {
   SUMMARY_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX,
 } from "../src/digest-item-members";
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
+import { admitDigestServing } from "../src/admit-digest-serving";
+import { proveDigestServing } from "../src/prove-digest-serving";
+import { digestTrialCaseLayout, readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 import { classifyDigestConnectionFailure } from "../src/classify-digest-connection-failure";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
@@ -56,6 +60,7 @@ async function runPrivateShard(
     args: [...args], strict: true, allowPositionals: true, options: {
       "selected-articles": { type: "string" }, date: { type: "string" }, shard: { type: "string" },
       "dispatch-count": { type: "string" }, faithfulness: { type: "string" }, "test-case": { type: "string" },
+      runner: { type: "string" },
     },
   });
   const [mode] = z.tuple([z.enum(["canary", "trial", "prepare-trial"])]).parse(positionals);
@@ -71,12 +76,21 @@ async function runPrivateShard(
     actions: process.env, signal,
   });
   const { date, writer, dispatchCount, shard, selectedArticlesPath } = trusted;
-  const configDirectory = trial === undefined ? join(root, "config") : join(root, "backend", "var", "test-cases", trial, "config");
+  const configDirectory = trial === undefined ? join(root, "config") : digestTrialCaseLayout(root, trial).configRoot;
   const faithfulness = trial !== undefined && trusted.faithfulness;
   if (mode === "prepare-trial") {
+    const policy = await readDigestTrialPolicy(root);
+    const testCase = policy.test_cases.find(entry => entry.enabled && entry.id === trial);
+    const runner = z.string().regex(/^(0|[1-9]\d*)$/u).transform(Number).pipe(z.int().nonnegative()).parse(values.runner);
+    const slots = testCase?.n_parallel ?? 1;
+    const first = slots * runner;
+    if (testCase === undefined || dispatchCount !== Math.ceil(policy.articles_a_dispatch / policy.articles_a_shard)
+      || first >= dispatchCount) throw new Error("The trial runner is outside the configured matrix");
+    const hasItems = trusted.selection.articles.some(({ worker_assignment }) =>
+      worker_assignment !== null && worker_assignment >= first && worker_assignment < first + slots);
     const { observability } = await readDigestWorkSettings(configDirectory);
     const effective = shouldScoreDigestRun(observability, writer.run_id, faithfulness);
-    await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\n`);
+    await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\nhas_items=${hasItems}\n`);
     return;
   }
   if (!trusted.hasItems) return { planned: 0, completed: 0, abandoned: 0 };
@@ -102,22 +116,31 @@ async function runPrivateShard(
   const common = { selectedArticlesPath, dispatchCount, itemsDirectory, shard, writer };
   let result;
   try {
-    result = await runDigestShardLaunch({
+    const launch = {
       ...common, root, configDirectory, performanceDirectory, visualHistoryPath, faithfulness,
       ...(trial === undefined ? {} : { visualAttemptStateRoot: stateRoot }),
-    }, signal);
+    };
+    if (trial === undefined) {
+      result = (await runAdmittedServing({
+        ...admitDigestServing(process.env), root, configRoot: configDirectory, signal,
+        prove: task => proveDigestServing(root, configDirectory, task),
+        use: task => runDigestShardLaunch(launch, task.signal, task),
+      })).value;
+    } else {
+      result = await runDigestShardLaunch(launch, signal);
+    }
   } finally {
     if (trial !== undefined) {
       let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
       try {
-        const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory });
+        const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory: join(root, "config") });
         recordFiles = record.completed_files;
       } catch {
         console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
       }
       try {
         const { receipts } = await readWorkDeliveryEvidence({
-          configDirectory, date, writer, performanceDirectory, recordFiles, stateRoot,
+          configDirectory: join(root, "config"), date, writer, performanceDirectory, recordFiles, stateRoot,
           assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
             .map(article => article.item_id)),
           warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),

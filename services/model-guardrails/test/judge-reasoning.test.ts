@@ -4,15 +4,17 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { GenerateModelCompletionResponseSchema } from "@idhazh/llama-serving/contracts";
 import { decideJudgeReasoning } from "../src/decide-judge-reasoning";
 import { executeJudgeCanaries, JudgeConfigSchema, SelfChecksSchema } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { GuardrailsModelFileSchema, loadActiveModelRuntime } from "../src/load-model-runtime";
-import type { ModelTransport } from "../src/load-model-runtime";
 import { loadGuardrailsPreparation } from "../src/prepare-council-guardrails";
 import { executeModelCanaries } from "../src/run-canaries";
 import { createPreparedScorer } from "../src/score-prepared-canary";
 import type { PreparedJudgeConfig } from "../src/score-prepared-canary";
+import { readGuardrailsTestModel } from "./read-guardrails-test-model";
+import { recordedGuardrailsClient } from "./replay-canary-model";
 
 const CONFIG = join(fileURLToPath(new URL("../../../", import.meta.url)), "config");
 const JUDGE_FILE = "judges/model-guardrails-judge.json";
@@ -50,17 +52,16 @@ describe("the prepared judge", () => {
     const judge = JudgeConfigSchema.parse({ ...await readJson(JUDGE_FILE), reasoning, models_file: modelsFile });
     return {
       judge,
-      model: GuardrailsModelFileSchema.parse(await readJson(modelsFile)).summarizer,
+      model: (await readServingPreset({ configRoot: CONFIG, modelsFile })).entry,
       system: await readFile(join(CONFIG, judge.prompt_file), "utf8"),
       selfChecks: SelfChecksSchema.parse(await readJson(judge.self_checks_file)),
-      origin: "http://127.0.0.1:8080",
     };
   }
   function scorerFor(config: PreparedJudgeConfig, answer: Record<string, unknown>) {
     const sent: Record<string, unknown>[] = [];
-    const transport: ModelTransport = async (_url, body) => { sent.push(body); return answer; };
     const scorer = createPreparedScorer({
-      config, signal: new AbortController().signal, deadline: performance.now() + 60_000, transport,
+      config, signal: new AbortController().signal, deadline: performance.now() + 60_000,
+      async complete(body) { sent.push(body); return GenerateModelCompletionResponseSchema.parse(answer); },
     });
     return { scorer, sent };
   }
@@ -111,12 +112,13 @@ describe("the standalone judge", () => {
       const config = { ...loaded, canaries: { ...loaded.canaries, canaries: loaded.canaries.canaries.slice(0, 1) } };
       const stateRoot = join(scratch, "state");
       const judgeRoot = join(scratch, "config");
+      const runtime = await readGuardrailsTestModel(CONFIG, loaded.modelsFile);
       await executeModelCanaries({
         request: { date: DATE, run_id: RUN, attempt: 1, git_sha: SHA, force: true },
-        config, stateRoot, runtime: await loadActiveModelRuntime(CONFIG, loaded.modelsFile, loaded.baseUrl),
-        transport: async url => url.endsWith("/apply-template")
+        config, stateRoot, runtime,
+        client: recordedGuardrailsClient(runtime, async url => url.endsWith("/apply-template")
           ? { prompt: "rendered" }
-          : reply({ content: JSON.stringify({ title: "Clean title", summary: "Clean summary of the news." }) }),
+          : reply({ content: JSON.stringify({ title: "Clean title", summary: "Clean summary of the news." }) })),
       });
 
       await mkdir(join(judgeRoot, "judges"), { recursive: true });
@@ -127,14 +129,15 @@ describe("the standalone judge", () => {
       const sent: { url: string; body: Record<string, unknown> }[] = [];
       const judge = async (reasoning: unknown, modelsFile: string) => {
         await writeFile(join(judgeRoot, JUDGE_FILE), JSON.stringify({ ...await readJson(JUDGE_FILE), reasoning, models_file: modelsFile }));
+        const judgeRuntime = await readGuardrailsTestModel(CONFIG, modelsFile);
         return executeJudgeCanaries({
           request: { date: DATE, run_id: RUN, attempt: 2, git_sha: SHA },
           config: { ...config, configRoot: judgeRoot }, configRoot: judgeRoot, stateRoot,
-          judgeRuntime: await loadActiveModelRuntime(CONFIG, modelsFile, loaded.baseUrl),
-          transport: async (url, body) => {
+          judgeRuntime,
+          client: recordedGuardrailsClient(judgeRuntime, async (url, body) => {
             sent.push({ url, body });
             return url.endsWith("/apply-template") ? { prompt: "rendered" } : reply({ content: '"CLEAN"', reasoning_content: "weighed it" });
-          },
+          }),
         });
       };
 
@@ -145,10 +148,13 @@ describe("the standalone judge", () => {
       expect(result).toMatchObject({ status: "written", rows: [{ judge_verdict: "CLEAN", grammar_applied: true, first_token_margin: null }] });
       expect(sent.length).toBeGreaterThan(2);
       for (const { url, body } of sent) {
-        expect(body, url).toMatchObject({ reasoning_budget_tokens: 64, reasoning_budget_message: "", chat_template_kwargs: { enable_thinking: true } });
+        expect(body, url).toMatchObject({ chat_template_kwargs: { enable_thinking: true } });
         if (url.endsWith("/v1/chat/completions")) {
+          expect(body).toMatchObject({ reasoning_budget_tokens: 64, reasoning_budget_message: "" });
           expect(body).toHaveProperty("response_format");
           expect(body).not.toHaveProperty("grammar");
+        } else {
+          expect(body).not.toHaveProperty("reasoning_budget_tokens");
         }
       }
     } finally {

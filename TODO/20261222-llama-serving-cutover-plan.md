@@ -35,7 +35,7 @@ Table C - Status Reckoner
 | 1 | Extract the existing TypeScript serving primitives | - | A | DONE | verbose-adventure | - | llama-assets |
 | 2 | Expand readers for unpinned model observations | 1 | B | DONE | verbose-adventure | - | - |
 | 3 | Serve one TypeScript API and use it in standalone Summary Eval | 2 | C | DONE | verbose-adventure | - | llama-http-api, llama-observed-assets |
-| 4 | Cut over every llama consumer and delete the old serving paths | 3 | D | PENDING | - | - | - |
+| 4 | Cut over every llama consumer and delete the old serving paths | 3 | D | DONE | verbose-adventure | - | digest-serving-cutover, council-guardrails-cutover, summary-inference-cutover, python-llama-retirement |
 
 ## 2. Shared TypeScript ownership
 

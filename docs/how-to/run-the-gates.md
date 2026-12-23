@@ -772,15 +772,17 @@ Set `IDHAZH_PYTHON` to this checkout's installed Python environment.
 This subsection stays here because it selects the local commands; format and
 compatibility rules remain in the persistence contract.
 
-The independent summary generator still reads its selected model through the
-existing Python request-declaration exporter, unlike the feed planner above.
-Use the existing backend development environment; no model asset or evaluator
-environment is required. From the repository root, prepare only the changed
-manifests, then check the native API and both caller products:
+The independent summary generator and full-analysis caller consume the
+leased TypeScript serving API. Their local checks use recorded inputs, so no
+live model asset, Python launcher or evaluator environment is required.
+From the repository root, check the serving package, native API and callers:
 
 ```powershell
+bun install --frozen-lockfile --cwd services/llama-serving
 bun install --frozen-lockfile --cwd services/summary-generator
 bun install --frozen-lockfile --cwd tools/summary-generator-caller
+bun run --cwd services/llama-serving check
+bun run --cwd services/llama-serving test
 bun run --cwd services/summary-generator check
 bun run --cwd services/summary-generator test
 bun run --cwd tools/summary-generator-caller check

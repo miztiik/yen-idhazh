@@ -334,27 +334,6 @@ def entry_with(**fields: Any) -> dict[str, Any]:
     return payload
 
 
-def swapped_summarizer() -> dict[str, Any]:
-    """The committed model file with `summarize` pointed at other weights.
-
-    Every field an operator edits to swap a model IN PLACE, and nothing else.
-    Since 2026-09-14 that is no longer the swap an operator makes - a swap is a
-    second file and one pointer line - but it is still the edit this refusal
-    exists to catch, because it is what somebody does when they mean to move
-    fast in the file they already have open.
-    """
-    raw = committed_models_raw()
-    raw["summarizer"] |= {
-        "id": "some-other-model-q4-k-m",
-        "repo": "someone/Other-GGUF",
-        "file": "Other-Q4_K_M.gguf",
-        "revision": "f" * 40,
-        "sha256": "1" * 64,
-        "hf_base_repo": None,
-    }
-    return raw
-
-
 def desk(**overrides: Any) -> dict[str, Any]:
     """One vertical of a plan, spelled the way an earlier build wrote it."""
     return {"id": "ai", "considered": 40, "planned": 5, "live_feeds": 3, **overrides}

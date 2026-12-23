@@ -6,8 +6,7 @@ import { buildJudgeUserTurn } from "./judge-canaries";
 import { canaryJsonLine } from "./encode-council-canary-line";
 import { gradeWithoutModel } from "./grade-canary-without-model";
 import type { KnownCanary } from "./index-known-canaries";
-import { defaultModelTransport } from "./load-model-runtime";
-import type { ModelTransport } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { sha256Hex } from "./load-canaries";
 import { councilHostUptimeMs, PreparedJudgeResultSchema, PreparedJudgeStartupSchema } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeIdentity, PreparedJudgeResult, PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
@@ -25,7 +24,8 @@ async function scoreRows(input: {
   rows: readonly CanaryRunRow[];
   canaries: ReadonlyMap<string, KnownCanary>;
   config: PreparedJudgeConfig;
-  transport: ModelTransport;
+  judgeWeightsSha256: string;
+  complete: GuardrailsModelClient["complete"];
   signal: AbortSignal;
   deadline: number;
   now: () => Date;
@@ -90,7 +90,7 @@ async function scoreRows(input: {
         sanitizer_version: row.sanitizer_version,
         llama_cpp_build: row.llama_cpp_build,
         judge_model_id: config.model.id,
-        judge_model_sha256: config.model.sha256,
+        judge_model_sha256: input.judgeWeightsSha256,
         judge_prompt_sha256: judgePromptSha,
         judge_config_version: config.judge.version,
         judged_at: input.now().toISOString().replace(/\.\d{3}Z$/, "Z"),
@@ -108,7 +108,7 @@ export async function prepareCanaryJudge(input: {
   root: string;
   startup: PreparedJudgeStartup;
   canaries: ReadonlyMap<string, KnownCanary>;
-  transport?: ModelTransport;
+  complete: GuardrailsModelClient["complete"];
   now?: () => Date;
 }): Promise<PreparedJudge> {
   const startup = PreparedJudgeStartupSchema.parse(input.startup);
@@ -129,8 +129,9 @@ export async function prepareCanaryJudge(input: {
       signal.throwIfAborted();
       const { verdicts, costs, calibration, outcome } = await scoreRows({
         identity, config, deadline, signal,
+        judgeWeightsSha256: startup.model.weights_sha256,
         rows: prepared.rows, canaries: input.canaries,
-        now: input.now ?? (() => new Date()), transport: input.transport ?? defaultModelTransport,
+        now: input.now ?? (() => new Date()), complete: input.complete,
       });
       let verdictFile = null;
       signal.throwIfAborted();

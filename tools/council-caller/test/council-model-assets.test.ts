@@ -1,11 +1,9 @@
-/** Check Council's admitted release and preset against the shared cache key and native launch arguments. */
+/** Check the Council preset and release handed to the native serving owner. */
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { buildNativeModelCommand } from "@idhazh/llama-serving/build-native-model-command";
-import { buildNativeModelCacheKey } from "@idhazh/llama-serving/prepare-native-assets";
 import { bindCouncilModel, verifyCouncilModel } from "../src/bind-council-model";
-import { councilModelFiles } from "../src/prepare-council-model-assets";
 import { readCouncilRuntimeRelease } from "../src/read-council-runtime-release";
 import { readCouncilRoster } from "../src/read-council-roster";
 
@@ -34,14 +32,16 @@ async function withRoot(run: (root: string) => Promise<void>) {
   finally { await rm(root, { recursive: true, force: true }); }
 }
 
-test("the selected preset has the same cache key and native overrides as the shared installer", async () => {
+test("the selected preset replaces native flag aliases before the verified owner launches it", async () => {
   const config = join(repo, "config");
   const roster = await readCouncilRoster(config);
   const declared = roster.declaration(tenant);
-  const model = await bindCouncilModel(repo, config, declared);
+  const bound = await bindCouncilModel(config, declared);
+  const model = bound === null ? null : { ...bound.selected, model_observation: null };
   const judge = { tenant, model, status: "active" as const, dates: ["2026-12-05"], shards: 8 };
-  const preset = await verifyCouncilModel(repo, config, roster, judge);
-  if (preset === null) throw new Error("Fixture must have a model");
+  const verified = await verifyCouncilModel(config, roster, judge);
+  if (verified === null) throw new Error("Fixture must have a model");
+  const preset = { ...verified.preset.entry, server: verified.server };
   const argv = buildNativeModelCommand("/verified/llama-server", ["/verified/weights.gguf"], preset, {
     url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080,
   });
@@ -56,26 +56,38 @@ test("the selected preset has the same cache key and native overrides as the sha
   expect(buildNativeModelCommand("/verified/llama-server", ["/verified/weights.gguf", "/verified/draft/head.gguf"],
     { ...preset, companion_files: [companion] }, { url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080 })
     .slice(-4)).toEqual(["--model-draft", "/verified/draft/head.gguf", "--host", "127.0.0.1"]);
-  expect(buildNativeModelCacheKey(councilModelFiles(preset), "b12359"))
-    .toBe("llm-8d7131420eb5fcbb0ace67e2f006cb5c9192ad7d1a2316324876c32b87d80173-b12359-v5");
-  expect(buildNativeModelCacheKey(councilModelFiles(preset), "b99999"))
-    .not.toBe(buildNativeModelCacheKey(councilModelFiles(preset), "b12359"));
 });
 
 test("retired presets and preset flags that move the owned listener are refused", async () => {
   const config = join(repo, "config");
   const declaration = (await readCouncilRoster(config)).declaration(tenant);
-  const selected = await bindCouncilModel(repo, config, declaration);
-  if (selected === null) throw new Error("Fixture must run a model");
+  const bound = await bindCouncilModel(config, declaration);
+  if (bound === null) throw new Error("Fixture must run a model");
+  const { selected } = bound;
   const raw = await Bun.file(join(config, selected.models_file)).json();
   await withRoot(async root => {
     await mkdir(join(root, "models"));
+    for (const name of ["idhazh.json", "llama-serving.json"]) await copyFile(join(config, name), join(root, name));
     const target = join(root, selected.models_file);
-    await writeFile(target, JSON.stringify({ summarizer: { ...raw.summarizer, status: "retired" } }));
-    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("preset is retired");
+    await writeFile(target, JSON.stringify({ ...raw, summarizer: { ...raw.summarizer, status: "retired" } }));
+    await expect(bindCouncilModel(root, declaration)).rejects.toThrow("preset is retired");
     await writeFile(target, JSON.stringify({
-      summarizer: { ...raw.summarizer, server: { ...raw.summarizer.server, "--host": "0.0.0.0" } },
+      ...raw, summarizer: { ...raw.summarizer, server: { ...raw.summarizer.server, "--host": "0.0.0.0" } },
     }));
-    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("owned native launch field");
+    await expect(bindCouncilModel(root, declaration)).rejects.toThrow("owned native launch field");
   });
+});
+
+test("historical model evidence does not depend on the rewritten preset bytes", async () => {
+  const config = join(repo, "config");
+  const roster = await readCouncilRoster(config);
+  const selected = (await bindCouncilModel(config, roster.declaration(tenant)))!.selected;
+  const judge = {
+    tenant, status: "active" as const, dates: ["2026-12-05"], shards: 8,
+    model: { ...selected, preset_sha256: "a".repeat(64), weights_sha256: "b".repeat(64) },
+  };
+  expect(await verifyCouncilModel(config, roster, judge)).toBeNull();
+  await expect(verifyCouncilModel(config, roster, {
+    ...judge, model: { ...judge.model, models_file: "models/other-preset.json" },
+  })).rejects.toThrow("Historical model selection differs");
 });

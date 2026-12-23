@@ -174,12 +174,18 @@ test("the actual report reads the saved event identity and both stored measureme
     const previous = process.env.GITHUB_STEP_SUMMARY;
     process.env.GITHUB_STEP_SUMMARY = path;
     try {
-      publishStepSummary("recorded-model", [event.data.result], [event], event.data.result.inference_params);
+      const result = {
+        ...event.data.result,
+        swap_metrics: { ...event.data.result.swap_metrics, server_pid: null },
+      };
+      publishStepSummary("recorded-model", [result], [event], result.inference_params);
       const report = await readFile(path, "utf8");
       expect(report).toContain(event.id);
       expect(report).toContain(event.time);
       expect(report).toContain(`+${event.data.durationMs} ms`);
       expect(report).toContain(`${event.data.cumulativeMs} ms`);
+      expect(report).toContain("**Server RAM (RSS)** | **Not reported**");
+      expect(report).toContain("**Peak Process Swap** | **Not reported**");
     } finally {
       if (previous === undefined) delete process.env.GITHUB_STEP_SUMMARY;
       else process.env.GITHUB_STEP_SUMMARY = previous;

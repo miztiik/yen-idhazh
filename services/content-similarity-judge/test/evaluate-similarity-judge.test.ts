@@ -126,7 +126,7 @@ function chatWireReply(contentText: string, promptTokens = 11, completionTokens?
   });
 }
 
-async function createLoopbackConfigDir(baseRoot: string, port: number, promptOverride?: string): Promise<string> {
+async function stageEvaluationConfig(baseRoot: string, promptOverride?: string): Promise<string> {
   const configDir = join(baseRoot, "config");
   const judgeRaw = JSON.parse(await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-judge.json"), "utf8")) as {
     models_file: string;
@@ -135,7 +135,6 @@ async function createLoopbackConfigDir(baseRoot: string, port: number, promptOve
     model_server: { base_url: string };
     prompt_files: { compare_articles: string };
   };
-  appRaw.model_server = { base_url: `http://127.0.0.1:${port}` };
 
   const filesToCopy = [
     ["cluster-stories/settings.json", await readFile(join(DEFAULT_CONFIG_DIR, "cluster-stories", "settings.json"))],
@@ -156,6 +155,7 @@ async function createLoopbackConfigDir(baseRoot: string, port: number, promptOve
         : await readFile(join(DEFAULT_CONFIG_DIR, appRaw.prompt_files.compare_articles)),
     ],
     ["idhazh.json", Buffer.from(JSON.stringify(appRaw, null, 2))],
+    ["llama-serving.json", await readFile(join(DEFAULT_CONFIG_DIR, "llama-serving.json"))],
   ] as const;
 
   for (const [rel, bytes] of filesToCopy) {
@@ -179,7 +179,7 @@ async function withVarScratch<T>(fn: (scratch: string) => Promise<T>): Promise<T
 
 test("explained offline captures use the production request identity and replay their recorded notes without network", async () => {
   await withVarScratch(async scratch => {
-    const configDir = await createLoopbackConfigDir(scratch, 8080);
+    const configDir = await stageEvaluationConfig(scratch);
     const judgePath = join(configDir, "judges/content-similarity-judge.json");
     const judge = JSON.parse(await readFile(judgePath, "utf8"));
     judge.explanation = { enabled: true, max_chars: 24 };
@@ -220,7 +220,7 @@ test("explained offline captures use the production request identity and replay 
   });
 });
 
-test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle preserves hashes, blinding, and refusal counts", async () => {
+test("two-day freeze, recorded capture and scoring preserve hashes, blinding, and refusal counts", async () => {
   await withVarScratch(async (scratch) => {
     const dayOne = buildDay("2026-11-04", 0, 2);
     const dayTwo = buildDay("2026-11-05", 2, 2);
@@ -260,7 +260,7 @@ test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle pres
     const selectionPath = join(scratch, "selection.json");
     await writeFile(selectionPath, JSON.stringify(selection, null, 2));
 
-    // Start recorded loopback llama.cpp server:
+    // Replay the recorded chat replies:
     // 3 cases * 2 orders = 6 requests:
     // Case 1: YES + YES (valid agreement)
     // Case 2: not-json + YES (refusal keeps cost and still runs reverse)
@@ -274,28 +274,14 @@ test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle pres
       chatWireReply("{\"verdict\":\"NO\"}", 15, 4),
     ];
     const seenBodies: Record<string, unknown>[] = [];
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      async fetch(request) {
-        const url = new URL(request.url);
-        if (request.method !== "POST" || url.pathname !== "/v1/chat/completions") {
-          return new Response("not found", { status: 404 });
-        }
-        seenBodies.push(await request.json() as Record<string, unknown>);
-        const next = scriptedReplies.shift();
-        if (next === undefined) {
-          return new Response("unexpected extra call", { status: 500 });
-        }
-        return new Response(next, {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      },
-    });
-
-    try {
-      const configDir = await createLoopbackConfigDir(scratch, server.port!, "Configured comparison instructions.\n");
+    const captureTransport = async (request: string) => {
+      seenBodies.push(JSON.parse(request));
+      const next = scriptedReplies.shift();
+      if (next === undefined) throw new Error("Unexpected extra call");
+      return next;
+    };
+    {
+      const configDir = await stageEvaluationConfig(scratch, "Configured comparison instructions.\n");
       const outDir = join(scratch, "out");
       const cliOut: string[] = [];
       const cliEvents: string[] = [];
@@ -357,7 +343,7 @@ test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle pres
         expect(blindText).not.toContain(forbidden);
       }
 
-      // 2. Capture via CLI against loopback server.
+      // 2. Capture via CLI from the recorded replies.
       const hostPath = join(scratch, "host.json");
       await writeFile(hostPath, formatEvaluationCanonicalJson(HostFingerprintRowSchema.parse({
         date: "2026-11-05",
@@ -378,6 +364,7 @@ test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle pres
         stdout: text => cliOut.push(text),
         eventSink: line => cliEvents.push(line),
         gitSha: "a".repeat(40),
+        captureTransport,
       });
       expect(captureExit).toBe(0);
       expect(seenBodies).toHaveLength(6);
@@ -439,8 +426,6 @@ test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle pres
       const totalRefused = report.streams.reduce((sum, s) => sum + s.refusal_count, 0);
       expect(totalAgreed).toBe(2);
       expect(totalRefused).toBe(1);
-    } finally {
-      await server.stop(true);
     }
   });
 });
@@ -468,23 +453,8 @@ test("mid-run disconnect leaves run file incomplete with completed forward readi
     );
 
     let callCount = 0;
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch() {
-        callCount += 1;
-        if (callCount === 2) {
-          return new Response("upstream reset", { status: 502 });
-        }
-        return new Response(chatWireReply("{\"verdict\":\"YES\"}", 9, 3), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      },
-    });
-
-    try {
-      const configDir = await createLoopbackConfigDir(scratch, server.port!);
+    {
+      const configDir = await stageEvaluationConfig(scratch);
       const runtime = await loadOfflineSimilarityRuntime(configDir);
       const host = HostFingerprintRowSchema.parse({
         date: "2026-11-05",
@@ -511,6 +481,10 @@ test("mid-run disconnect leaves run file incomplete with completed forward readi
         host,
         gitSha: "a".repeat(40),
         outputRoot: outDir,
+        async transport() {
+          if (++callCount === 2) throw new Error("Recorded HTTP 502");
+          return chatWireReply("{\"verdict\":\"YES\"}", 9, 3);
+        },
         now: () => NOW,
         eventSink: line => events.push(line),
       })).rejects.toThrow("HTTP 502");
@@ -577,8 +551,6 @@ test("mid-run disconnect leaves run file incomplete with completed forward readi
           case_id: frozen.cases[0]?.case_id,
         }),
       );
-    } finally {
-      await server.stop(true);
     }
   });
 });
@@ -661,7 +633,7 @@ test("guardrails: destination CLI overrides, escaping paths, sanitized-away muta
     );
     validateEvaluationSetInputs(fourSet, { maxCases: 4 });
 
-    const configDir = await createLoopbackConfigDir(scratch, 8080);
+    const configDir = await stageEvaluationConfig(scratch);
     const runtime = await loadOfflineSimilarityRuntime(configDir);
     const replies = [
       chatWireReply("{\"verdict\":\"YES\"}", 10, 2),
@@ -800,7 +772,7 @@ test("measure-judge-call-cli holds out cold call 1, handles untimed replies, and
   expect(DEFAULT_BUDGET_MINUTES * 60 > DERIVED_SECONDS_A_CALL * (9.85 / 8.25) * DEFAULT_CALLS).toBe(true);
 
   await withVarScratch(async (scratch) => {
-    const configDir = await createLoopbackConfigDir(scratch, 8080);
+    const configDir = await stageEvaluationConfig(scratch);
     const dayFile = join(scratch, "day.json");
     await writeFile(dayFile, formatEvaluationDigestDayJson(twoRuns));
     const readingsFile = join(scratch, "calls.jsonl");

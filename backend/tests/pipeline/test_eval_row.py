@@ -8,6 +8,7 @@ import pytest
 
 from idhazh import extract
 from idhazh.contracts.base import derive_output_digest
+from idhazh.contracts.base import derive_text_digest as text_digest
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
@@ -15,7 +16,6 @@ from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.evals import metrics
 from idhazh.evals.score import to_eval_row
 from idhazh.fetch import FetchResult
-from idhazh.fingerprint import text_digest
 
 from ._builders import (
     FULL_TEXT,

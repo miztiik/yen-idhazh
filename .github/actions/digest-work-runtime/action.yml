@@ -10,7 +10,7 @@ runs:
       run: |
         set -euo pipefail
         for package in packages/data-delivery backend/visuals services/faithfulness-scorer \
-                       services/text-encoder services/model-guardrails backend/digest-publication \
+                       services/text-encoder services/llama-serving services/harvest-corpus backend/digest-publication \
                        services/digest-publisher services/digest-worker; do
           bun install --frozen-lockfile --ignore-scripts --cwd "$package"
         done

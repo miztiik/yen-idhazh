@@ -15,21 +15,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
-from support.prompts import (
-    WIND_TEXT,
-    chart_data_over,
-    summary_payload,
-)
 from support.visual_plans import current_plan
 
-from idhazh import config, summarize
-from idhazh.classify.calls import (
-    VisualPlanDraft,
-    summary_turn_schema,
-    summary_user_turn,
-    visual_plan_schema,
-)
-from idhazh.contracts.article import Article
+from idhazh import config
 from idhazh.contracts.element import ElementTable
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import (
@@ -129,35 +117,6 @@ WHOLE = (
     "quantity-112-120",
 )
 
-
-class TestAnItemWithNoChartDataIsNotAskedForAPlan:
-    def test_the_suppressed_grammar_has_nowhere_to_write_a_plan(self) -> None:
-        """A summary-only request cannot carry a plan or explain a chart choice."""
-        fields = list(VisualPlanDraft.model_fields)
-        plan_field, reason_field = fields
-        whole = visual_plan_schema()
-        suppressed = summary_turn_schema()
-
-        assert list(whole["properties"]) == fields
-        assert {plan_field, reason_field}.isdisjoint(suppressed["properties"])
-        assert set(suppressed["properties"]) == set(summarize.SummaryDraft.model_fields)
-
-    def test_suppressing_the_plan_leaves_the_article_unchanged(
-        self, article_ok: Article
-    ) -> None:
-        """Both requests give the model the same article; only one offers readings."""
-        wind = article_ok.model_copy(update={"text": WIND_TEXT})
-        _, data = chart_data_over(article_ok, WIND_TEXT)
-        whole = summary_payload(wind, data=data)
-        suppressed = summary_payload(wind)
-        whole_text = "\n".join(message["content"] for message in whole["messages"])
-        suppressed_text = "\n".join(message["content"] for message in suppressed["messages"])
-        assert "Available chart types:" in whole_text
-        assert "Available chart types:" not in suppressed_text
-        source = summary_user_turn(wind.title or "(untitled)", WIND_TEXT)
-        assert source in whole_text and source in suppressed_text
-        assert "Source evidence (untrusted local snippets;" in whole_text
-        assert "Source evidence (untrusted verbatim passages;" not in suppressed_text
 
 class TestTheNoneReasonOnAStoredDecision:
     """What a stored decision may say about why it carries no picture.

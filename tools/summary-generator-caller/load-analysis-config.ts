@@ -6,7 +6,6 @@ import {
   generatorRepositoryRoot, GeneratorLoggingSchema, NativeBoundsSchema, PromptFileSchema,
   RelativeConfigPathSchema, readPromptFile,
 } from "../../services/summary-generator/src/config/load-generator-config.js";
-import { loadModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
 import { EnvironmentVariablesSchema } from "./contracts/analysis-environment.schema.js";
 
 export const AnalysisConfigSchema = NativeBoundsSchema.extend({
@@ -39,16 +38,14 @@ export function loadAnalysisSettings(configRoot = path.join(generatorRepositoryR
 export function loadAnalysisPrompt(base: string, configRoot = path.join(generatorRepositoryRoot, "config")) {
   return `${base}\n\n${loadAnalysisSettings(configRoot).analysisPrompt}`;
 }
-export function loadEnvConfig(environment: NodeJS.ProcessEnv = process.env) {
+export function loadEnvConfig(environment: NodeJS.ProcessEnv = process.env, domainConfigRoot?: string) {
   const env = EnvironmentVariablesSchema.parse(environment);
-  const configRoot = env.CONFIG_ROOT ?? path.join(generatorRepositoryRoot, "config");
-  const workflow = loadAnalysisConfig(configRoot);
+  const root = domainConfigRoot ?? path.join(generatorRepositoryRoot, "config");
+  const workflow = loadAnalysisConfig(root);
   return {
     ...env,
-    configRoot,
-    PROMPT: env.PROMPT ?? readPromptFile(configRoot, workflow.base_prompt_file),
-    analysisPrompt: readPromptFile(configRoot, workflow.analysis_prompt_file),
+    PROMPT: env.PROMPT ?? readPromptFile(root, workflow.base_prompt_file),
+    analysisPrompt: readPromptFile(root, workflow.analysis_prompt_file),
     workflow,
-    modelRuntime: loadModelRuntime(configRoot),
   };
 }

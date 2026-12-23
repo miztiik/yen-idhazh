@@ -1,8 +1,9 @@
 /** Verify the cold Council CLI and owned child entrypoints without opening a model or writer. */
 import { join, resolve } from "node:path";
-import { loadSelectedTenants } from "./prepare-council-work";
+import { bindCouncilModel } from "./bind-council-model";
+import { loadCouncilTenants } from "./load-council-tenants";
+import { readCouncilPlanningTimeout } from "./read-council-job-inputs";
 import { readCouncilRoster } from "./read-council-roster";
-import { selectCouncilWork } from "./select-council-work";
 
 export async function checkCouncilRuntime() {
   await import("./plan-council-run");
@@ -22,14 +23,15 @@ export async function checkCouncilRuntime() {
   const configRoot = join(root, "config");
   const roster = await readCouncilRoster(configRoot);
   const names = roster.judge_names.filter(name => roster.declaration(name).lifecycle_status !== "retired");
-  if (names.length > 0) {
-    const { selection, failures } = await selectCouncilWork({
-      root, configRoot, roster, mode: "manual", requestedDate: roster.first_night,
-      requestedJudges: JSON.stringify(names), signal: new AbortController().signal,
-      invocation: { run_id: `${roster.first_night}-1`, attempt: 1, git_sha: "0".repeat(40) },
-    });
-    if (failures.length > 0) throw new Error("A registered Council judge cannot select work");
-    await loadSelectedTenants(root, configRoot, selection);
+  const { hosts } = await loadCouncilTenants({ root, configRoot, roster, names });
+  const planningMinutes = hosts.some(host => host.checkPlanningFit !== undefined) ? await readCouncilPlanningTimeout(configRoot) : 0;
+  for (const host of hosts) {
+    try {
+      await bindCouncilModel(configRoot, roster.declaration(host.name));
+      host.checkPlanningFit?.(1, planningMinutes);
+    } catch (error) {
+      throw new Error("A registered Council judge cannot select work", { cause: error });
+    }
   }
 }
 

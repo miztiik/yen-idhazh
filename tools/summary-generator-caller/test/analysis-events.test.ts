@@ -16,7 +16,8 @@ import { renderGithubStepSummary } from "../render-report.js";
 import { runCli } from "../run.js";
 import { loadAnalysisSettings } from "../load-analysis-config.js";
 import {
-  repositoryRoot, readJson, withConfig, type RecordedNativeReply,
+  repositoryRoot, readJson, readRecordedBinding, readRecordedRuntime, replayServingReply,
+  servingEnvironment, withConfig, type RecordedNativeReply,
 } from "../../../services/summary-generator/test/model-recordings.js";
 import { recordOutput, withRecordedModel } from "./pipeline-recordings.js";
 
@@ -30,12 +31,12 @@ test("CLI configuration failure exits with no summary and content-free diagnosti
     mkdirSync(directory);
     const configRoot = path.join(root, "missing-config");
     const inputText = "Private input must not appear in startup diagnostics.";
-    const run = promisify(execFile)("node", [
-      path.join(repositoryRoot, "tools/summary-generator-caller/node_modules/tsx/dist/cli.mjs"),
+    const run = promisify(execFile)(process.execPath, [
+      "run", "--no-install",
       path.join(repositoryRoot, "tools/summary-generator-caller/run.ts"),
     ], {
       cwd: directory, env: {
-        ...process.env, CONFIG_ROOT: configRoot, URL: "", INPUT_TEXT: inputText,
+        ...process.env, ...servingEnvironment(await readRecordedBinding(root)), CONFIG_ROOT: configRoot, URL: "", INPUT_TEXT: inputText,
         PROMPT: "Return the structured summary.", GITHUB_STEP_SUMMARY: "",
       }, timeout: 120000,
     });
@@ -73,7 +74,7 @@ test("same-operation occurrences retain unchanged current-format historical sour
   }));
 
 test("a recorded source failure retains fallback output, classifications and operation context", { timeout: 120000 }, () =>
-  withConfig(root => withRecordedModel(root, async ({ runtime, send, calls }) => {
+  withConfig(root => withRecordedModel(root, async ({ runtime, connectModel, calls }) => {
     const context = createRootContext();
     const eventFile = path.join(root, "fallback-events.jsonl");
     const bus = new PipelineEventBus(SUMMARY_GENERATOR_TESTS_EVENT_SOURCE, eventFile);
@@ -82,12 +83,13 @@ test("a recorded source failure retains fallback output, classifications and ope
     let sourceHeaders: Headers | undefined;
     const result = await orchestratePipeline({
       url, input_text: inputText, system_prompt: "Return the structured summary.",
-    }, bus, runtime, context, async request => {
-      if (request.url === url) {
+    }, bus, runtime, context, {
+      connectModel,
+      async sendSource(request) {
+        assert.equal(request.url, url);
         sourceHeaders = request.headers;
         return new Response("", { status: 503 });
-      }
-      return send(request);
+      },
     }, loadAnalysisSettings(root));
     assert.equal(result.input_text, inputText);
     assert.equal(result.source_audit.sourceType, "FALLBACK_INPUT_TEXT");
@@ -108,14 +110,14 @@ test("a recorded source failure retains fallback output, classifications and ope
   })));
 
 test("the actual CLI saves its complete result and report while diagnostics remain content-free", { timeout: 120000 }, () =>
-  withConfig(root => withRecordedModel(root, async ({ runtime, send, calls }) => {
+  withConfig(root => withRecordedModel(root, async ({ runtime, connectModel, environment, calls }) => {
     const output = recordOutput(), diagnostic = recordOutput();
     const eventFile = path.join(root, "cli-events.jsonl"), reportFile = path.join(root, "cli-summary.md");
     const inputText = "Local inference keeps source text inside the operator-controlled run.";
-    await runCli(send, output.writer, {
-      eventFilePath: eventFile, diagnostic: diagnostic.writer,
+    await runCli(undefined, output.writer, {
+      eventFilePath: eventFile, diagnostic: diagnostic.writer, connectModel,
       environment: {
-        CONFIG_ROOT: root, URL: "", INPUT_TEXT: inputText, PROMPT: "Return the structured summary.",
+        ...environment, CONFIG_ROOT: root, URL: "", INPUT_TEXT: inputText, PROMPT: "Return the structured summary.",
         GITHUB_STEP_SUMMARY: reportFile,
       },
     });
@@ -132,10 +134,12 @@ test("the actual CLI saves its complete result and report while diagnostics rema
     assert.equal(result.token_metrics.completion_time_ms, reply.timings.predicted_ms);
     assert.equal(result.token_metrics.prompt_tokens_per_second, reply.timings.prompt_per_second);
     assert.equal(calls.length, 1);
-    for (const value of [inputText, result.headline, result.raw_output, result.system_prompt, runtime.base_url]) {
+    for (const value of [inputText, result.headline, result.raw_output, result.system_prompt, runtime.native_origin]) {
       assert.equal(diagnostic.read().includes(value), false);
     }
     const report = readFileSync(reportFile, "utf8");
+    assert.equal(result.swap_metrics.server_pid, null);
+    assert.match(report, /Server RAM \(RSS\)\*\* \| \*\*Not reported\*\*/);
     for (const value of [result.headline, result.executive_summary, result.sentiment, inputText, saved.id, saved.time]) {
       assert.ok(report.includes(value));
     }
@@ -155,7 +159,7 @@ test("the actual CLI saves its complete result and report while diagnostics rema
   })));
 
 test("concurrent caller operations retain separate histories and reports inside one incoming trace", { timeout: 120000 }, () =>
-  withConfig(root => withRecordedModel(root, async ({ runtime, send, calls }) => {
+  withConfig(root => withRecordedModel(root, async ({ runtime, connectModel, calls }) => {
     const incoming = createRootContext({ traceState: "test=recorded" });
     const contexts = [createChildContext(incoming), createChildContext(incoming)];
     const eventFile = path.join(root, "concurrent-events.jsonl");
@@ -165,7 +169,7 @@ test("concurrent caller operations retain separate histories and reports inside 
     const settings = loadAnalysisSettings(root);
     const results = await Promise.all(inputs.map((input_text, index) => orchestratePipeline({
       input_text, url: "", system_prompt: "Return the structured summary.",
-    }, buses[index], runtime, contexts[index], send, settings)));
+    }, buses[index], runtime, contexts[index], { connectModel }, settings)));
     const events = readPipelineEvents(eventFile);
     assert.ok(events.findIndex(event => event.type === "INFERENCE_COMPLETED")
       > events.map(event => event.type).lastIndexOf("INFERENCE_DISPATCHED"));
@@ -188,23 +192,24 @@ test("concurrent caller operations retain separate histories and reports inside 
     assert.deepEqual(new Set(histories.flat().map(event => event.id)), new Set(events.map(event => event.id)));
     assert.equal(new Set(histories.map(history =>
       history.find(event => event.type === "INFERENCE_DISPATCHED")?.traceparent)).size, 2);
-    assert.ok(calls.every(call => call.headers.traceparent === undefined && call.headers.tracestate === undefined));
+    const carriers = calls.map(call => readTraceContext(call.headers));
+    assert.ok(carriers.every(carrier => carrier?.traceId === incoming.traceId));
+    assert.equal(new Set(carriers.map(carrier => carrier?.spanId)).size, 2);
   }, { waitForCalls: 2 })));
 
 test("the real caller saves nullable measurements without losing independent timings, totals or zero rates", { timeout: 120000 }, () =>
   withConfig(async root => {
-    const { loadModelRuntime } = await import("../../../services/summary-generator/src/config/load-model-runtime.js");
-    const runtime = loadModelRuntime(root);
+    const runtime = await readRecordedRuntime(root);
     const reply = readJson<RecordedNativeReply>("tests/fixtures/typescript-metadata/summarizer-model-response.json");
     const eventFile = path.join(root, "nullable-events.jsonl"), reportFile = path.join(root, "nullable-report.md");
     const bus = new PipelineEventBus(SUMMARY_GENERATOR_TESTS_EVENT_SOURCE, eventFile);
-    const result = await orchestratePipeline({
-      input_text: "Article text.", url: "", system_prompt: "Return structured analysis.",
-    }, bus, runtime, createRootContext(),
-    async () => new Response(JSON.stringify({
+    const connectModel = replayServingReply(await readRecordedBinding(root), async () => new Response(JSON.stringify({
       choices: reply.choices, usage: { total_tokens: 17 },
       timings: { predicted_ms: 20, prompt_per_second: 0 },
-    }), { headers: { "Content-Type": "application/json" } }), loadAnalysisSettings(root));
+    }), { headers: { "Content-Type": "application/json" } }));
+    const result = await orchestratePipeline({
+      input_text: "Article text.", url: "", system_prompt: "Return structured analysis.",
+    }, bus, runtime, createRootContext(), { connectModel }, loadAnalysisSettings(root));
     assert.deepEqual(result.token_metrics, {
       version: "2026-11-07", prompt_tokens: null, completion_tokens: null, total_tokens: 17,
       prompt_time_ms: null, completion_time_ms: 20, total_duration_ms: result.token_metrics.total_duration_ms,
@@ -226,12 +231,12 @@ test("the real caller saves nullable measurements without losing independent tim
   }));
 
 test("an incompatible recorded native reply saves no successful CLI output or private report", { timeout: 120000 }, () =>
-  withConfig(root => withRecordedModel(root, async ({ send }) => {
+  withConfig(root => withRecordedModel(root, async ({ connectModel, environment }) => {
     const output = recordOutput(), diagnostic = recordOutput();
     const eventFile = path.join(root, "failed-cli-events.jsonl"), reportFile = path.join(root, "failed-report.md");
-    const succeeded = await runCli(send, output.writer, {
-      eventFilePath: eventFile, diagnostic: diagnostic.writer,
-      environment: { CONFIG_ROOT: root, INPUT_TEXT: "Private incompatible input.", URL: "",
+    const succeeded = await runCli(undefined, output.writer, {
+      eventFilePath: eventFile, diagnostic: diagnostic.writer, connectModel,
+      environment: { ...environment, CONFIG_ROOT: root, INPUT_TEXT: "Private incompatible input.", URL: "",
         PROMPT: "Return structured analysis.", GITHUB_STEP_SUMMARY: reportFile },
     });
     assert.equal(succeeded, false);

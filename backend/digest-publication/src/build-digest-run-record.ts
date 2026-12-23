@@ -30,6 +30,7 @@ export function buildDigestRunRecord(input: {
     || (settings.model.sha256 !== null && settings.model.sha256 !== inputs.model_sha256))) {
     throw new Error("Run record model differs from recorded Work inputs");
   }
+  const model = inputs === null ? settings.model : { ...settings.model, sha256: inputs.model_sha256 };
   const scorers = new Set(items.flatMap(({ evaluation }) =>
     evaluation === null ? [] : [evaluation.scorer_version]));
   return {
@@ -38,7 +39,7 @@ export function buildDigestRunRecord(input: {
     commit_sha: admission.source.revision,
     runner: input.runner,
     source_list_stale: false,
-    models: [{ role: "summarize", model_ref: settings.model }],
+    models: [{ role: "summarize", model_ref: model }],
     shards: dispatchCount,
     verticals: [],
     inputs,

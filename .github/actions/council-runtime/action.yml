@@ -1,5 +1,5 @@
 name: Council runtime
-description: Install the locked Council CLI, its owned services, and the shared publication runtime.
+description: Install the locked Council CLI, its judge services, and the shared serving and publication packages.
 inputs:
   publisher_runtime_ready:
     description: The caller has already installed the Digest Publisher runtime.

@@ -8,7 +8,7 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { RecipeIdentity } from "../../../services/content-similarity-judge/src/declare-cluster-draw";
 import { sealCouncilReport } from "../src/seal-council-report";
-import { command, DAY, git, localCouncil, oracleArchive, output, ROOT, RUN } from "./prepare-council-oracle";
+import { command, DAY, git, localCouncil, oracleArchive, output, planRecordedCouncil, ROOT, RUN, stageCurrentServingConfig } from "./prepare-council-oracle";
 import { reserveLoopbackPorts } from "./reserve-loopback-ports";
 
 const BASE = "backend/var/council";
@@ -81,6 +81,7 @@ export async function prepareSimilarityOracle(input: {
     if (/^(?:GIT_|GITHUB_|GH_|COUNCIL_|IDHAZH_MACHINE_)/.test(key)) delete env[key];
   }
   command(root, env, ["tar", "-xf", directory.archive]);
+  await stageCurrentServingConfig(root);
   await symlink(join(ROOT, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
   const encoder = await stageOracleEncoder(root);
   const configObject = z.record(z.string(), z.unknown());
@@ -139,10 +140,10 @@ export async function prepareSimilarityOracle(input: {
     IDHAZH_COUNCIL_ENCODER_READY: "true",
   });
   const plannerEvent = `${BASE}/outgoing/planner/events/planner.jsonl`;
-  const planned = localCouncil(root, {
+  const planned = await planRecordedCouncil(root, {
     ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch",
     DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID, ...(input.sibling ? [GUARDRAILS_JUDGE_ID] : [])]),
-  }, "night-plan");
+  });
   env.COUNCIL_SELECTION = output(planned.stdout, "selection");
   const planningEnv = { ...env, COUNCIL_EVENT_FILE: plannerEvent };
   const completion = localCouncil(root, planningEnv, "prepare", [], input.brokenShutdown ? 1 : 0);

@@ -170,9 +170,7 @@ _ELEMENT_KIND_MAX_LENGTH: Final = max(len(kind.value) for kind in ElementKind)
 #: - so a `maxLength` sitting beside an unbounded `[a-z]+` is dropped and the
 #: decoder is handed a state it can stay in forever. On 2026-09-14 one reply
 #: spent 15,472 characters inside this 22-character field, and 15.8 minutes of a
-#: 4 vCPU runner, before its token budget stopped it. A pattern in a decoder
-#: schema bounds its own length; `backend/tests/contracts/test_decoder_grammar.py`
-#: holds every schema to that.
+#: 4 vCPU runner, before its token budget stopped it.
 ELEMENT_ID_PATTERN: Final = (
     rf"^[a-z]{{1,{_ELEMENT_KIND_MAX_LENGTH}}}"
     rf"-[0-9]{{1,{ELEMENT_ID_OFFSET_DIGITS}}}"

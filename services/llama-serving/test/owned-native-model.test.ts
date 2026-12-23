@@ -16,12 +16,14 @@ const weights = join(tmpdir(), "selected-model.gguf");
 const onLinux = test.skipIf(process.platform !== "linux");
 
 test("wrapped native help does not block launch, and additional owned aliases stay refused", async () => {
-  const help = await readFile(join(repo, "backend", "idhazh", "llm", "b12359-llama-server-help.txt"), "utf8");
+  const help = await readFile(join(import.meta.dir, "llama-b12359-server-help.txt"), "utf8");
   const preset = { id: alias, server: { "--threads": 2 }, companion_files: [] };
   expect(() => verifyPresetFlagAliases(preset, help)).not.toThrow();
   const otherMode = `${help}\n --hf-repo, --fetch-weights SOURCE\n --fetch-weights, -fw SOURCE\n`;
   expect(() => verifyPresetFlagAliases({ ...preset, server: { "-fw": "another-source" } }, otherMode))
     .toThrow("Preset overrides a launch field");
+  expect(() => verifyPresetFlagAliases({ ...preset, server: { "-t": 2, "--threads": 2 } }, help))
+    .toThrow("conflicting names");
 });
 
 test("only complete native token/time pairs and a positive context peak become serving readings", () => {

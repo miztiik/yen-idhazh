@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { stringify } from "csv-stringify/sync";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
+import { GenerateModelCompletionResponseSchema } from "@idhazh/llama-serving/contracts";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { readChatVerdict, verdictJsonSchema, VERDICT_JSON_SCHEMA } from "../src/read-chat-verdict";
 import { readSimilaritySystemPrompt, SimilarityJudgeSchema, type SimilarityConfig } from "../src/read-similarity-config";
@@ -46,7 +47,11 @@ test("only one normally finished assistant verdict object is admitted, without n
     { choices: [{ ...choice, message: { role: "user", content } }] },
     { choices: [{ ...choice, message: { role: "assistant", content, tool_calls: [{}] } }] },
     { choices: [{ ...choice, message: { role: "assistant", content, function_call: {} } }] },
-  ]) expect(readChatVerdict(bad).verdict).toBeNull();
+  ]) {
+    expect(readChatVerdict(bad).verdict).toBeNull();
+    const forwarded = GenerateModelCompletionResponseSchema.safeParse(bad);
+    if (forwarded.success) expect(readChatVerdict(forwarded.data).verdict).toBeNull();
+  }
 });
 
 test("explained replies admit only bounded printable notes on non-YES answers, without repairing a reading", () => {
@@ -82,10 +87,8 @@ test("chat owns the template and closes configured thought with answer room in e
   const budget = boundedReasoningBudget(judgeFile.reasoning);
   if (budget === null) throw new Error("The shard fixture requires bounded reasoning");
   const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget } };
-  const model = GuardrailsModelFileSchema.parse(await Bun.file(new URL(
-    `../../../config/${judge.models_file}`, import.meta.url,
-  )).json()).summarizer;
-  const config: SimilarityConfig = { judge, model, system: "Compare events.", canaries: [], origin: "http://127.0.0.1",
+  const { entry: model } = await readServingPreset({ configRoot: join(ROOT, "config"), modelsFile: judge.models_file });
+  const config: SimilarityConfig = { judge, model, system: "Compare events.", canaries: [],
     windowHours: 24 };
   const forward = similarityChatRequest(config, "Left summary", "Right summary");
   const swapped = similarityChatRequest(config, "Right summary", "Left summary");
@@ -96,7 +99,7 @@ test("chat owns the template and closes configured thought with answer room in e
     reasoning_budget_tokens: budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
   });
-  expect(forward.max_tokens).toBeGreaterThanOrEqual(forward.reasoning_budget_tokens
+  expect(forward.max_tokens).toBeGreaterThanOrEqual(budget
     + Buffer.byteLength(model.thinking_close!) + Buffer.byteLength('{\n  "verdict": "UNCLEAR"\n}') + 1);
   expect(forward.messages[0]).toEqual({ role: "system", content: config.system });
   expect(forward.messages[1]!.content.indexOf("Left summary")).toBeLessThan(forward.messages[1]!.content.indexOf("Right summary"));
@@ -108,7 +111,7 @@ test("chat owns the template and closes configured thought with answer room in e
     ...config, judge: { ...judge, reasoning: { mode: "on", budget_tokens: budget + 1 } },
   }, "Left summary", "Right summary");
   expect(changed.max_tokens).toBe(forward.max_tokens + 1);
-  expect(changed.reasoning_budget_tokens).toBe(forward.reasoning_budget_tokens + 1);
+  expect(changed.reasoning_budget_tokens).toBe(budget + 1);
   expect(() => similarityChatRequest({ ...config, model: { ...model, sampling: { ...model.sampling, logprobs: true } } },
     "Left", "Right")).toThrow("overrides a chat judge control");
   expect(() => similarityChatRequest({ ...config, model: { ...model, sampling: { ...model.sampling, grammar: "root ::= \"YES\"" } } },
@@ -121,13 +124,11 @@ test("disabled output sections preserve the baseline wire bytes and digests, whi
   const judgeFile = runtime.judge;
   const budget = boundedReasoningBudget(judgeFile.reasoning);
   if (budget === null) throw new Error("Bounded reasoning required");
-  const model = GuardrailsModelFileSchema.parse(JSON.parse(
-    await readFile(join(ROOT, "config", judgeFile.models_file), "utf8"),
-  )).summarizer;
+  const { entry: model } = await readServingPreset({ configRoot: join(ROOT, "config"), modelsFile: judgeFile.models_file });
   const prompt = "config/prompts/compare-articles.txt";
   const system = await readSimilaritySystemPrompt(ROOT, prompt, judgeFile.explanation);
   const judge = { ...judgeFile, reasoning: { mode: "on" as const, budget_tokens: budget } };
-  const config: SimilarityConfig = { judge, model, system, canaries: [], origin: "http://127.0.0.1", windowHours: 24 };
+  const config: SimilarityConfig = { judge, model, system, canaries: [], windowHours: 24 };
   const baseline = similarityChatRequest(config, "Left", "Right");
   const { max_tokens: _max, ...sampling } = model.sampling;
   const answerBytes = Buffer.byteLength(JSON.stringify({ verdict: "UNCLEAR" }, null, 2));
@@ -185,7 +186,7 @@ for (const enabled of [false, true]) {
       const pointer = JSON.parse(await readFile(join(ROOT, "config/cluster-stories/settings.json"), "utf8"));
       const app = JSON.parse(await readFile(join(ROOT, "config/idhazh.json"), "utf8"));
       for (const path of ["config/cluster-stories/settings.json", pointer.recipe_file,
-        "config/judges/content-similarity-canaries.json", `config/${judge.models_file}`,
+        "config/judges/content-similarity-canaries.json", "config/llama-serving.json", `config/${judge.models_file}`,
         `config/${app.prompt_files.compare_articles}`]) {
         await write(path, await readFile(join(ROOT, path)));
       }
@@ -219,7 +220,7 @@ for (const enabled of [false, true]) {
         identity: { ...cell, preparation_sha256: measureBytes(receipt).sha256 }, trial: false,
         deadline_uptime_ms: councilHostUptimeMs() + 60_000,
         model: { model_id: model.id, models_file: judge.models_file,
-          preset_sha256: measureBytes(preset).sha256, weights_sha256: model.sha256,
+          preset_sha256: measureBytes(preset).sha256, weights_sha256: "b".repeat(64),
           server_overrides: judge.server_overrides },
       });
       const canaries = JSON.parse(await readFile(join(ROOT, "config/judges/content-similarity-canaries.json"), "utf8"))
@@ -233,7 +234,7 @@ for (const enabled of [false, true]) {
         expect(body.response_format.json_schema.schema).toEqual(verdictJsonSchema(judge.explanation));
         const response = recorded[calls++];
         if (response === undefined) throw new Error("Recorded response exhausted");
-        return response;
+        return GenerateModelCompletionResponseSchema.parse(response);
       });
       await worker.judge(undefined, new AbortController().signal);
       expect(calls).toBe(recorded.length);

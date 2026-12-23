@@ -4,23 +4,24 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { readSealedDigestSelection } from "@idhazh/common-contracts/read-sealed-digest-selection";
 import {
-  DIGEST_STAGE_EVIDENCE_VERSION, SELECTION_EVIDENCE_FILE,
-  type DigestSelectionEvidence,
+  DIGEST_MODEL_OBSERVATION_SELECTION_VERSION, ObservedDigestSelectionEvidenceSchema, SELECTION_EVIDENCE_FILE,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { z } from "zod";
 import { DEFAULT_PLANNER_PRODUCER } from "../src/resolve-run-context";
 import { RelativePathSchema } from "../src/config/service-settings";
 import { writeGitHubOutputs } from "./feed-ingest-plan-outputs";
 
-export function sealDigestPlan(input: Omit<DigestSelectionEvidence, "version" | "selection_sha256"> & {
+export function sealDigestPlan(input: Omit<z.infer<typeof ObservedDigestSelectionEvidenceSchema>, "version" | "selection_sha256"> & {
   bytes: Uint8Array;
 }) {
   const { bytes, ...evidence } = input;
-  return readSealedDigestSelection(bytes, {
+  const seal = ObservedDigestSelectionEvidenceSchema.parse({
     ...evidence,
-    version: DIGEST_STAGE_EVIDENCE_VERSION,
+    version: DIGEST_MODEL_OBSERVATION_SELECTION_VERSION,
     selection_sha256: createHash("sha256").update(bytes).digest("hex"),
-  }).seal;
+  });
+  readSealedDigestSelection(bytes, seal);
+  return seal;
 }
 
 if (import.meta.main) {
@@ -41,6 +42,7 @@ if (import.meta.main) {
       shard_timeout_minutes: Number(env.PLAN_SHARD_TIMEOUT),
       faithfulness: z.enum(["true", "false"]).parse(env.PLAN_FAITHFULNESS) === "true",
       llama_cpp_release: JSON.parse(z.string().parse(env.PLAN_LLAMA_CPP_RELEASE)),
+      model_observation: JSON.parse(z.string().parse(env.PLAN_MODEL_OBSERVATION)),
     },
   });
   const destination = join(dirname(path), SELECTION_EVIDENCE_FILE);

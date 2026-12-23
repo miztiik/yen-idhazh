@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from support.paths import FIXTURES_DIR
 
 from idhazh import capture, telemetry
 from idhazh.contracts.call_cost import CallCost, CallKind
@@ -100,36 +99,21 @@ def test_a_completion_record_carries_every_column_the_census_row_declares() -> N
 
 
 def test_a_call_slot_with_numbers_and_no_kind_is_half_a_call() -> None:
-    """The test that would have caught the absent cell the pair could not be built without.
-
-    `ItemHealthRow` holds a slot to filling whole or not at all, so five numbers
-    under `label_*` and no `label_kind` is a row nothing can build - and while
-    `close` handed back a mapping, that was a row nobody tried to build. Both
-    slots are driven through the work stage's own cell builder.
-    """
-    from idhazh.llm.server import Completion
-    from idhazh.stages.summarize_one_item import _call_cells
-
-    label = Completion(
-        content="{}", prompt_tokens=1497, completion_tokens=205,
-        prefill_ms=214122, decode_ms=88795, cached_tokens=0,
-    )
-    answer = Completion(
-        content="{}", prompt_tokens=2389, completion_tokens=567,
-        prefill_ms=186750, decode_ms=292626, cached_tokens=1493,
-    )
-    pair = _call_cells("label", CallKind.LABEL, label, wall_ms=303_004) | _call_cells(
-        "summary", CallKind.SUMMARIZE_AND_PLAN, answer, wall_ms=479_500
-    )
+    """A historical per-call measurement still requires its recorded kind."""
+    pair = {
+        "label_kind": CallKind.LABEL, "label_ms": 303_004,
+        "label_input_tokens": 1497, "label_output_tokens": 205, "label_cached_tokens": 0,
+        "label_prefill_ms": 214122, "label_decode_ms": 88795,
+        "summary_kind": CallKind.SUMMARIZE_AND_PLAN, "summary_ms": 479_500,
+        "summary_input_tokens": 2389, "summary_output_tokens": 567, "summary_cached_tokens": 1493,
+        "summary_prefill_ms": 186750, "summary_decode_ms": 292626, "summary_cache_pct": 62.49,
+    }
 
     row = settled(
         recorder(),
         model_calls=2,
-        prefill_ms=label.prefill_ms + answer.prefill_ms,
-        decode_ms=label.decode_ms + answer.decode_ms,
-        input_tokens=label.prompt_tokens + answer.prompt_tokens,
-        output_tokens=label.completion_tokens + answer.completion_tokens,
-        cached_tokens=label.cached_tokens + answer.cached_tokens,
+        prefill_ms=400872, decode_ms=381421,
+        input_tokens=3886, output_tokens=772, cached_tokens=1493,
         **pair,
     ).close()
 
@@ -140,31 +124,6 @@ def test_a_call_slot_with_numbers_and_no_kind_is_half_a_call() -> None:
     without_the_kind = {name: value for name, value in pair.items() if name != "label_kind"}
     with pytest.raises(ValidationError, match="recorded whole or not at all"):
         settled(recorder(), model_calls=2, **without_the_kind).close()
-
-
-def test_a_calls_clock_is_the_stopwatch_and_not_the_two_cells_beside_it() -> None:
-    """`label_ms` used to be `label_prefill_ms + label_decode_ms`.
-
-    That is a column which agrees with its two neighbours by construction, so
-    subtracting them gave zero on every row ever written and a server that made
-    an item queue read exactly like one that answered at once. Driven from a
-    reply a server really sent, so the five minutes it claims for itself are its
-    own number and not a figure this test chose (Guardrail #7).
-    """
-    from idhazh.llm.server import parse_completion
-    from idhazh.stages.summarize_one_item import _call_cells
-
-    reply = parse_completion(
-        (FIXTURES_DIR / "completions" / "rendered" / "label.json").read_text(encoding="utf-8")
-    )
-    claimed = reply.prefill_ms + reply.decode_ms
-
-    cells = _call_cells("label", CallKind.LABEL, reply, wall_ms=claimed + 1_234)
-
-    assert claimed == 299_178, "the recorded reply claims this much for itself"
-    assert cells["label_prefill_ms"] + cells["label_decode_ms"] == claimed
-    assert cells["label_ms"] == claimed + 1_234
-    assert cells["label_finish_reason"] == "length"
 
 
 def test_the_gap_is_the_item_minus_the_stages_that_named_themselves() -> None:

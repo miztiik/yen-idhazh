@@ -1,6 +1,4 @@
 /** How does inference retain its generated results and actual measurements? */
-import http from "node:http";
-import https from "node:https";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync } from "node:child_process";
@@ -12,8 +10,12 @@ import { parseHTML } from "linkedom";
 import { Defuddle } from "defuddle/node";
 import { parseFeed } from "feedsmith";
 import { TidyURL } from "tidy-url";
-import { loadModelRuntime, type ModelRuntime } from "../../services/summary-generator/src/config/load-model-runtime.js";
+import { generatorRepositoryRoot } from "../../services/summary-generator/src/config/load-generator-config.js";
+import {
+  createBoundServingClient, loadModelRuntime, type CompletionClient, type ModelRuntime,
+} from "../../services/summary-generator/src/config/load-model-runtime.js";
 import { buildModelRequest, readModelContent } from "../../services/summary-generator/src/services/model-request.service.js";
+import { readOwnedModelMemory } from "../../tools/summary-generator-caller/read-owned-model-memory.js";
 import {
   createCloudEvent,
   createRootContext,
@@ -963,17 +965,6 @@ export function getSystemPageSizeBytes(): number {
   return CACHED_PAGE_SIZE;
 }
 
-function readServerPid(): number | null {
-  try {
-    if (fs.existsSync("llama-server.pid")) {
-      const pidStr = fs.readFileSync("llama-server.pid", "utf8").trim();
-      const parsed = parseInt(pidStr, 10);
-      return !isNaN(parsed) && parsed > 0 ? parsed : null;
-    }
-  } catch {}
-  return null;
-}
-
 function getVmstatSwap(): { pswpin: number; pswpout: number } {
   try {
     const vmstat = fs.readFileSync("/proc/vmstat", "utf8");
@@ -1000,7 +991,7 @@ export interface MemorySnapshot {
   diagnosticsError?: string;
 }
 
-function getMemorySnapshot(): MemorySnapshot {
+function getMemorySnapshot(pin: ModelRuntime["model_process"]): MemorySnapshot {
   let swappiness = -1;
   try {
     swappiness = parseInt(fs.readFileSync("/proc/sys/vm/swappiness", "utf8").trim(), 10);
@@ -1036,77 +1027,17 @@ function getMemorySnapshot(): MemorySnapshot {
     } catch {}
   }
 
-  const pid = readServerPid();
-  let vmRssMb: number | null = null;
-  let vmSwapMb: number | null = null;
-  let diagnosticsError: string | undefined;
-
-  if (pid) {
-    try {
-      const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
-      for (const line of status.split("\n")) {
-        if (line.startsWith("VmRSS:")) vmRssMb = Math.round(parseInt(line.split(/\s+/)[1], 10) / 1024);
-        if (line.startsWith("VmSwap:")) vmSwapMb = Math.round(parseInt(line.split(/\s+/)[1], 10) / 1024);
-      }
-    } catch (err: any) {
-      diagnosticsError = `Failed reading /proc/${pid}/status: ${err.message}`;
-    }
-  }
-
+  const memory = readOwnedModelMemory(pin);
   return {
     swappiness,
-    pid,
-    vmRssMb,
-    vmSwapMb,
+    pid: memory?.pid ?? null,
+    vmRssMb: memory?.vmRssMb ?? null,
+    vmSwapMb: memory?.vmSwapMb ?? null,
     systemSwapUsedMb: swapUsedMb,
     systemSwapTotalMb: swapTotalMb,
     isCgroupConstrained,
-    diagnosticsError,
+    diagnosticsError: memory === null ? "Owned model process readings unavailable" : undefined,
   };
-}
-
-// -------------------------------------------------------------
-// 9. OPENAI HTTP CLIENT WITH HARD SOCKET TIMEOUT
-// -------------------------------------------------------------
-function postOpenAIChatCompletion(urlStr: string, payload: any, timeoutSeconds: number): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const url = new URL(urlStr);
-    const bodyData = JSON.stringify(payload);
-
-    const transport = url.protocol === "https:" ? https : http;
-    const req = transport.request(
-      url,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(bodyData),
-        },
-      },
-      (res) => {
-        let raw = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => (raw += chunk));
-        res.on("end", () => {
-          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-            try {
-              resolve(JSON.parse(raw));
-            } catch {
-              reject(new Error(`Invalid JSON returned from server: ${raw}`));
-            }
-          } else {
-            reject(new Error(`Server error HTTP ${res.statusCode}: ${raw}`));
-          }
-        });
-      }
-    );
-
-    const deadline = setTimeout(() => req.destroy(new Error("Model request timed out.")), timeoutSeconds * 1000);
-    req.on("close", () => clearTimeout(deadline));
-    req.on("error", reject);
-    req.write(bodyData);
-    req.end();
-  });
 }
 
 // -------------------------------------------------------------
@@ -1187,6 +1118,7 @@ export class AIEventPipeline extends EventEmitter {
     feedAudit?: FeedSelectionAudit;
     systemPrompt: string;
     modelRuntime: ModelRuntime;
+    connectModel: (context: OperationMetadata) => CompletionClient;
     maxWordLength: number;
   }): Promise<SummaryStructuredOutput> {
     const context = createChildContext(this.context);
@@ -1198,9 +1130,10 @@ export class AIEventPipeline extends EventEmitter {
       feedAudit,
       systemPrompt,
       modelRuntime,
+      connectModel,
       maxWordLength,
     } = options;
-    const serverUrl = modelRuntime.base_url;
+    const serverUrl = modelRuntime.native_origin;
     const modelName = modelRuntime.request.model;
     const { model, stream, chat_template_kwargs, ...inferenceParams } = modelRuntime.request;
 
@@ -1250,14 +1183,8 @@ export class AIEventPipeline extends EventEmitter {
 
     const pageSizeBytes = getSystemPageSizeBytes();
     const vmstatStart = getVmstatSwap();
-    let peakProcessSwapMb = 0;
-    const initialSnap = getMemorySnapshot();
-    if (initialSnap.vmSwapMb !== null) {
-      peakProcessSwapMb = Math.max(peakProcessSwapMb, initialSnap.vmSwapMb);
-    }
-
-    const cpuSampler = new SystemCpuSampler();
-    cpuSampler.start(1000);
+    const pin = modelRuntime.model_process;
+    let peakProcessSwapMb = readOwnedModelMemory(pin)?.vmSwapMb ?? null;
 
     const openAiPayload = buildModelRequest(
       modelRuntime,
@@ -1273,6 +1200,8 @@ export class AIEventPipeline extends EventEmitter {
       },
     );
 
+    const cpuSampler = new SystemCpuSampler();
+    cpuSampler.start(1000);
     const startTime = performance.now();
     this.logEvent(
       "INFERENCE_DISPATCHED",
@@ -1291,32 +1220,32 @@ export class AIEventPipeline extends EventEmitter {
     let tickCounter = 0;
     const progressTimer = setInterval(() => {
       tickCounter++;
-      const snap = getMemorySnapshot();
-      if (snap.vmSwapMb !== null) {
-        peakProcessSwapMb = Math.max(peakProcessSwapMb, snap.vmSwapMb);
+      const memory = readOwnedModelMemory(pin);
+      if (memory !== null) {
+        peakProcessSwapMb = Math.max(peakProcessSwapMb ?? memory.vmSwapMb, memory.vmSwapMb);
       }
 
       if (tickCounter % 20 === 0) {
         const elapsed = Math.round((performance.now() - startTime) / 1000);
         logStructured("INFO", "LLM Inference Heartbeat", {
           elapsedSeconds: elapsed,
-          ramRssMb: snap.vmRssMb ?? 0,
-          vmSwapMb: snap.vmSwapMb ?? 0,
-          peakProcessSwapMb,
+          ramRssMb: memory?.vmRssMb ?? null,
+          vmSwapMb: memory?.vmSwapMb ?? null,
+          peakProcessSwapMb: memory === null ? null : peakProcessSwapMb,
         });
       }
     }, 500);
 
     let rawContent = "";
     let answerContent = "";
-    let usage: any = null;
-    let timings: any = null;
+    type Completion = Awaited<ReturnType<CompletionClient["complete"]>>;
+    let usage: Completion["usage"] = null;
+    let timings: Completion["timings"] = null;
     let parsed: any = {};
     let targetLevelError: string | null = null;
 
     try {
-      const endpoint = new URL("/v1/chat/completions", serverUrl).href;
-      const response = await postOpenAIChatCompletion(endpoint, openAiPayload, modelRuntime.timeout_seconds);
+      const response = await connectModel(context).complete(openAiPayload);
       rawContent = response.choices?.[0]?.message?.content ?? "";
       answerContent = readModelContent(response, modelRuntime);
       usage = response.usage;
@@ -1349,9 +1278,9 @@ export class AIEventPipeline extends EventEmitter {
     const totalDurationMs = Math.round(performance.now() - startTime);
     const cpuMetrics = cpuSampler.stop();
 
-    const finalSnap = getMemorySnapshot();
+    const finalSnap = getMemorySnapshot(pin);
     if (finalSnap.vmSwapMb !== null) {
-      peakProcessSwapMb = Math.max(peakProcessSwapMb, finalSnap.vmSwapMb);
+      peakProcessSwapMb = Math.max(peakProcessSwapMb ?? finalSnap.vmSwapMb, finalSnap.vmSwapMb);
     }
 
     const vmstatEnd = getVmstatSwap();
@@ -1363,7 +1292,7 @@ export class AIEventPipeline extends EventEmitter {
       swappiness: finalSnap.swappiness,
       server_pid: finalSnap.pid,
       server_vm_rss_mb: finalSnap.vmRssMb ?? 0,
-      peak_server_swap_mb: peakProcessSwapMb,
+      peak_server_swap_mb: finalSnap.pid === null ? 0 : (peakProcessSwapMb ?? 0),
       final_server_swap_mb: finalSnap.vmSwapMb ?? 0,
       system_swap_used_mb: finalSnap.systemSwapUsedMb ?? 0,
       system_swap_total_mb: finalSnap.systemSwapTotalMb ?? 0,
@@ -1530,6 +1459,7 @@ export function publishStepSummary(
     prompt_tokens_per_second: 0,
     completion_tokens_per_second: 0,
   };
+  const processMemory = (value: number) => sm.server_pid === null ? "Not reported" : `${value} MB`;
 
   process.stdout.write(
     `::notice title=AI Pipeline Execution Report (${modelName})::🖥️ ${hf.rawFingerprint} | ⚡ Max CPU: ${cm.maxCpuPercent}% | 📥 Ingest: ${tm.prompt_tokens_per_second} t/s | ⚡ Gen: ${tm.completion_tokens_per_second} t/s\n`
@@ -1563,10 +1493,10 @@ export function publishStepSummary(
     `| **Average CPU Utilization** | **\`${cm.avgCpuPercent}%\`** | Mean CPU load over ${cm.samplesTaken} samples |`,
     `| **Inference Parallelism** | **${hf.coreCount} threads** | Configured execution threads |`,
     `| **Linux \`vm.swappiness\`** | **\`${sm.swappiness}\`** | ${sm.swappiness >= 0 ? (sm.swappiness <= 10 ? "✅ Low Paging (Optimized)" : "⚠️ High Paging") : "N/A"} |`,
-    `| **Server Process PID** | \`${sm.server_pid ?? "Unresolved"}\` | Background Daemon |`,
-    `| **Server RAM (RSS)** | **${sm.server_vm_rss_mb} MB** | Resident in Physical Memory |`,
-    `| **Peak Process Swap** | **${sm.peak_server_swap_mb} MB** | ${sm.peak_server_swap_mb > 0 ? "⚠️ Process Paged Out" : "✅ 0 MB (Zero Process Swap)"} |`,
-    `| **Final Process Swap** | **${sm.final_server_swap_mb} MB** | Current Process VmSwap |`,
+    `| **Server Process PID** | \`${sm.server_pid ?? "Not reported"}\` | Private process identity |`,
+    `| **Server RAM (RSS)** | **${processMemory(sm.server_vm_rss_mb)}** | Resident in Physical Memory |`,
+    `| **Peak Process Swap** | **${processMemory(sm.peak_server_swap_mb)}** | Peak observed allocation |`,
+    `| **Final Process Swap** | **${processMemory(sm.final_server_swap_mb)}** | Current Process VmSwap |`,
     `| **System Swap Space Out** | **${sm.swap_bytes_written_mb} MB** | Kernel Global Page-Out Activity |`,
     `| **System Swap Space In** | **${sm.swap_bytes_read_mb} MB** | Kernel Global Page-In Activity |`,
     `| **Total Swap Allocation** | \`${sm.system_swap_used_mb} MB / ${sm.system_swap_total_mb} MB\` | ${sm.is_cgroup_constrained ? "Cgroup v2 Container Boundary" : "Host Swapfile Space"} |`,
@@ -1720,7 +1650,10 @@ export function resolvePipelinePhase(args: readonly string[]): "infer" {
 
 async function main() {
   resolvePipelinePhase(process.argv);
-  const modelRuntime = loadModelRuntime(process.env.CONFIG_ROOT);
+  const root = generatorRepositoryRoot;
+  const { binding } = createBoundServingClient({ root });
+  const modelRuntime = await loadModelRuntime(binding, process.env.CONFIG_ROOT);
+  const [weights] = modelRuntime.observation.files;
   const { model, stream, chat_template_kwargs, ...inferenceParams } = modelRuntime.request;
   const runnerMetadata: RunnerMetadata = {
     runnerName: process.env.RUNNER_NAME ?? "Local-Runner",
@@ -1729,8 +1662,8 @@ async function main() {
     workflow: process.env.GITHUB_WORKFLOW ?? "CI",
     osArch: `${os.type()} ${os.arch()}`,
     shardId: process.env.SHARD_ID ?? "shard-1",
-    modelFamily: modelRuntime.repo,
-    requestedModelId: modelRuntime.file,
+    modelFamily: weights.repo,
+    requestedModelId: weights.file,
   };
 
   const modelName = modelRuntime.request.model;
@@ -1858,6 +1791,7 @@ You MUST analyze the text and output ONLY a valid JSON object matching this exac
       feedAudit,
       systemPrompt,
       modelRuntime,
+      connectModel: context => createBoundServingClient({ root, context }).client,
       maxWordLength,
     });
 

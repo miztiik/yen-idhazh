@@ -22,15 +22,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install model-server Python runtime
-        run: pip install -e .
-
       - uses: ./.github/actions/machine-apis
         with:
           pipeline: judge-reasons-measurement
@@ -104,8 +95,7 @@ jobs:
             console.log(output);
           '
 
-      - name: Retain release JSON and read the committed probe destination
-        id: serving
+      - name: Retain release JSON
         env:
           LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
         run: |
@@ -113,18 +103,14 @@ jobs:
           bun -e '
             const root = process.env.MEASUREMENT_ROOT;
             await Bun.write(`${root}/runtime-release.json`, `${process.env.LLAMA_CPP_RELEASE}\n`);
-            const app = await Bun.file(`${root}/off-config/idhazh.json`).json();
-            const { appendFile } = await import("node:fs/promises");
-            await appendFile(process.env.GITHUB_OUTPUT, `probe_url=${app.model_server.base_url}\n`);
           '
 
-      - name: Prepare and start the pinned judge model
+      - name: Prepare the observed judge model and runtime
+        id: serving
         timeout-minutes: 45
-        uses: ./.github/actions/model-server
+        uses: ./.github/actions/llama-serving
         with:
-          entry_proof: runtime
           config_root: backend/var/judge-reasons-measurement/off-config
-          probe_url: ${{ steps.serving.outputs.probe_url }}
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
 
@@ -133,10 +119,13 @@ jobs:
         env:
           LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
           LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
           BUDGET_MINUTES: ${{ steps.source.outputs.budget_minutes }}
         run: |
           set -euo pipefail
-          bun run services/content-similarity-judge/src/measure-judge-reasons-cli.ts \
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
+            --config-root "$MEASUREMENT_ROOT/off-config" -- \
+            bun run --no-install services/content-similarity-judge/src/measure-judge-reasons-cli.ts \
             --input "$MEASUREMENT_ROOT/input.json" \
             --off-config "$MEASUREMENT_ROOT/off-config" \
             --on-config "$MEASUREMENT_ROOT/on-config" \
@@ -152,14 +141,11 @@ jobs:
             printf '# Judge reasons measurement\n\nBlocked before a measurement summary was written. Inspect failed setup steps and the retained partial artifact. No enabling or history decision was made.\n' >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Retain completed readings, conditions, source snapshots and runtime logs
+      - name: Retain completed readings, conditions, and source snapshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: judge-reasons-measurement-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 3
           if-no-files-found: warn
-          path: |
-            backend/var/judge-reasons-measurement
-            llama-server.log
-            llama-server.pin.json
+          path: backend/var/judge-reasons-measurement

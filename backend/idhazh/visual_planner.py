@@ -10,9 +10,8 @@ contract test rather than a hope.
 "Nothing" is the common and correct answer. Two items in three carry no visual,
 so `none` is the default that everything else has to earn its way past.
 
-The call that reads the article is built in `idhazh.classify.calls`. This module
-holds what happens to its answer: the `none` that leaves a picture out and the
-reason it carries, and the ladder that steps a refused plan down.
+This module handles a validated plan or the absence of one. It describes why
+a picture was left out and can step a refused plan down without a model call.
 """
 
 from __future__ import annotations

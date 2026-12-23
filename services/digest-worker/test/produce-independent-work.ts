@@ -6,6 +6,8 @@ import { DigestRecordLaunchSchema, DigestShardLaunchSchema } from "../scripts/de
 import { createDigestModelExchange } from "../src/digest-model-exchange";
 import { recordDigestShard } from "../src/record-digest-shard";
 import { runDigestShard } from "../src/run-digest-shard";
+import { requireObservedDigestPlan } from "../src/admit-digest-serving";
+import { recordedDigestServing } from "./recorded-digest-serving";
 
 const Launch = z.strictObject({
   work: DigestShardLaunchSchema,
@@ -14,7 +16,9 @@ const Launch = z.strictObject({
 });
 
 const input = Launch.parse(JSON.parse(await readFile(z.string().parse(Bun.argv[2]), "utf8")));
-const { taxonomy } = await createDigestModelExchange(input.work.root);
+const plan = requireObservedDigestPlan(input.work.plan!);
+const options = { observation: plan.controls.model_observation };
+const { taxonomy } = await createDigestModelExchange(input.work.root, await recordedDigestServing(input.work.root, undefined, options));
 const classification = {
   article_kind: taxonomy.article_kinds[0]!.id,
   sentiment: taxonomy.sentiments[0]!.id,
@@ -26,14 +30,13 @@ let outcome = "success";
 try {
   await runDigestShard({
     ...input.work, signal: controller.signal, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
     textAnalysisTransport: async () => Response.json({
       features: [
         { feature: "entities", status: "complete", data: { mentions: [] } },
         { feature: "sentences", status: "complete", data: { sentences: [] } },
       ],
     }),
-    modelTransport: async (url, payload) => {
+    serving: await recordedDigestServing(input.work.root, async (url, payload) => {
       if (url.endsWith("/apply-template")) {
         const messages = z.array(z.object({ role: z.string(), content: z.string() })).parse(payload.messages);
         return { prompt: messages.map(message => `<|im_start|>${message.role}\n${message.content}<|im_sep|>`)
@@ -51,7 +54,7 @@ try {
         usage: { prompt_tokens: 90, completion_tokens: 42 },
         timings: { prompt_ms: 1, predicted_ms: 2, cache_n: 18 },
       };
-    },
+    }, options),
   });
 } catch (error) {
   if (!controller.signal.aborted || controller.signal.reason !== interrupted) throw error;

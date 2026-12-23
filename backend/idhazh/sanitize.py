@@ -18,11 +18,8 @@ no listener fails at the call rather than cleaning by a copy of the rules
 - `untrusted_block` is the only way source text is ever handed to a model, and
   the text can never close the fence it sits inside, because the fence markers
   do not survive cleaning.
-- `why_a_forged_turn_would_survive` answers, for one rendered turn marker,
-  whether the first guarantee reaches it. `idhazh.llm.server` asks it of every
-  marker it derives from a model's own template and refuses the run that fails,
-  so a model from a family the cleaner does not know stops the run before the
-  first article rather than opening a turn boundary on it.
+- `why_a_forged_turn_would_survive` checks a literal marker against those same
+  rules. Native serving admission verifies the selected model's template.
 
 The bounds are structural, not tunable. A knob that weakens the trust boundary is
 a knob that gets widened during an incident.
@@ -91,8 +88,7 @@ def why_a_forged_turn_would_survive(marker: str) -> str | None:
     extraction. Anything else is the sentence a refusal quotes.
 
     It answers about one string and knows nothing about where the string came
-    from. `idhazh.llm.server` is what asks it, over the markers a model's own
-    template really rendered.
+    from.
     """
     reason = _answered(
         ask_source_text(CHECK_TURN_MARKER_PATH, {"marker": marker}), "reason", "check-turn-marker"

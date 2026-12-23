@@ -100,16 +100,14 @@ Scheduling is a separate `schedule(request=...)` member with no execution verb.
 the plugin's answer. Every phase checks the run and checked-out revision
 against its selection and the current attempt.
 
-The TypeScript caller owns and reaps the native model in the judging task.
-It launches from a verified private extraction, not a cached executable.
-The caller checks the child and its sole loopback listener before trusting
-`GET /health` and the loaded path and alias returned by `GET /props`. The
-child stays owned through scoring and verified export. Before shutdown,
-`GET /metrics` supplies any complete token/time pairs and positive context
-peak for the serving task; its verified receipt links to the shard opening.
-Unavailable counters do not retry or replace work. The launch, readiness and
-shutdown events carry no response bodies or native process output. The
-prepared worker is a separate, supervised loopback
+The draw observes each selected model source once; a failed observation
+refuses that tenant's preparation, not the other tenants. A model-free cell
+needs no observation or runtime. The judging task uses the
+[shared serving owner](../../reference/ci-model-runtime.md) to verify the
+admitted weights, start the model, offer a leased client and confirm shutdown.
+The owner's closing counters supply the serving receipt tied to the shard
+opening. Unavailable counters do not retry or replace work. The prepared
+worker is a separate, supervised loopback
 process; its caller records the actual worker's PID and start ticks through
 the inherited Machine API. The caller checks the preparation again before
 exporting the same shard bundle for the existing collector. A verified
@@ -117,9 +115,9 @@ deadline stop may retain partial verdicts; cancellation or an ambiguous
 scoring error cannot produce a successful manifest or cause a retry.
 
 Content Similarity's worker scores only the named prepared draw. It
-reads both orders and the known-answer pairs with the startup-pinned model and
+reads both orders and the known-answer pairs with the admitted model and
 returns the existing verdict and instrument CSV files with measured receipts.
-It sends `/v1/chat/completions` messages with a configured reasoning budget and
+It sends typed completion requests with a configured reasoning budget and
 a strict JSON response schema containing only a YES, NO or UNCLEAR verdict.
 The server handles template rendering and thought closure; the caller checks
 normal finish and the exact answer object.

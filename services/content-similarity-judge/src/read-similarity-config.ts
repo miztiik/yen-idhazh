@@ -1,8 +1,9 @@
-/** Read the pinned model and Content Similarity's bounded chat request policy. */
+/** Match the selected preset and read Content Similarity's bounded chat policy. */
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
-import { measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import type { SimilarityStartup } from "./declare-similarity-shard";
 import { SimilarityJudgeSchema, boundedReasoningBudget } from "./declare-similarity-settings";
@@ -56,17 +57,14 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || !isDeepStrictEqual(judge.server_overrides, startup.model.server_overrides)) {
     throw new PreparedWorkRefused("Similarity configuration differs from the admitted cell");
   }
-  const preset = await readCouncilFile(root, `config/${judge.models_file}`);
-  const model = GuardrailsModelFileSchema.parse(JSON.parse(decodeUtf8(preset))).summarizer;
-  if (measureBytes(preset).sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id
-    || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
-    throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
+  const { entry: model, preset_sha256 } = await readServingPreset({ configRoot: join(root, "config"), modelsFile: judge.models_file });
+  if (preset_sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id) {
+    throw new PreparedWorkRefused("Similarity model preset differs from the admitted selection");
   }
   const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`, judge.explanation);
   return {
     judge, model, canaries: canaries.pairs,
     system,
-    origin: new URL(app.model_server.base_url).origin,
     windowHours: clusterRecipe.window_hours,
   };
 }

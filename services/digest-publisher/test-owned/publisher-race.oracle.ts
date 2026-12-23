@@ -245,7 +245,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
           .replaceAll(`${DATE}-17`, `${day}-${id}`).replaceAll(AT, when)
           .replaceAll(DATE, day).replaceAll(DATE.replaceAll("-", "/"), day.replaceAll("-", "/"))),
       })));
-      const inputs = { ...pipelineInputs(), model_sha256: model.sha256, quantisation: model.quantisation };
+      const inputs = { ...pipelineInputs(), quantisation: model.quantisation };
       members.push({ name: "inputs.json", bytes: Buffer.from(JSON.stringify(inputs)) });
       let admission: ReturnType<typeof admitDigestInput>;
       if (retained) {

@@ -1,5 +1,7 @@
 /** Start the prepared-only Similarity operation in its verified owned process. */
 import { z } from "zod";
+import { createBoundServingClient, SERVING_BINDING_ENV, ServingBindingSchema } from "@idhazh/llama-serving/binding";
+import { requirePreparedServing } from "@idhazh/model-guardrails/bound-model";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
@@ -13,6 +15,7 @@ export const SimilarityHostStartupSchema = z.strictObject({
   group: z.literal("similarity-judge"),
   nonce: z.uuid(),
   prepared: SimilarityStartupSchema,
+  serving: ServingBindingSchema,
 });
 export { similarityChildFailures };
 
@@ -23,7 +26,11 @@ if (import.meta.main) {
       return {
         shutdownTimeoutMs: startup.server.supervision.shutdown_timeout_ms,
         start: async signal => {
-          const worker = await prepareSimilarityJudge(process.cwd(), startup.prepared);
+          const root = process.cwd();
+          const client = await requirePreparedServing(root, startup.prepared.model, createBoundServingClient({
+            root, signal, context: startup.run.context, env: { [SERVING_BINDING_ENV]: JSON.stringify(startup.serving) },
+          }));
+          const worker = await prepareSimilarityJudge(root, startup.prepared, client.complete);
           const identity = ApiReadySchema.parse({
             event: "typescript_api_ready", nonce: startup.nonce, pid: process.pid, port: startup.server.port,
             group: startup.group, modules: enabledModules(startup.group), enabled: true,

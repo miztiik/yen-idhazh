@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeTraceContext } from "@idhazh/common-contracts";
+import type { ServingBinding } from "@idhazh/llama-serving/binding";
 import {
   PreparedJudgeErrorSchema, PreparedJudgeResultSchema,
 } from "@idhazh/model-guardrails/prepared-contracts";
@@ -44,18 +45,18 @@ export async function readJudgeReply(response: Response, identity: PreparedJudge
 }
 
 export async function requestGuardrailsWorker<Result>(input: {
-  root: string; prepared: PreparedJudgeStartup; signal: AbortSignal;
+  root: string; prepared: PreparedJudgeStartup; signal: AbortSignal; servingBinding: ServingBinding;
   use: (worker: ReadyCouncilWorker<PreparedJudgeResult>) => Promise<Result>;
 }): Promise<Result> {
   const { root, prepared, signal } = input;
-  const context = createRootContext();
+  const context = input.servingBinding.context;
   const nonce = randomUUID();
   const settings = await loadHonoSettings(root, "guardrails");
   const { bundle } = councilShardSlots(prepared.identity, prepared.trial);
   const directory = `${bundle}/guardrails-api`;
   await ensureCouncilDirectory(root, directory);
   const startup = GuardrailsStartupSchema.parse({
-    group: "guardrails", nonce, prepared, server: settings,
+    group: "guardrails", nonce, prepared, server: settings, serving: input.servingBinding,
     directory,
     run: {
       run_id: prepared.identity.run_id, attempt: prepared.identity.attempt,

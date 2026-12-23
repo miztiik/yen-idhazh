@@ -41,6 +41,7 @@ jobs:
             /services/feed-ingest-plan/
             /services/host-fingerprints/
             /services/host-probes/
+            /services/llama-serving/
             /services/serve-pipeline-apis/
             /services/task-performance/
             /state/raw/feed-ingest-plan/
@@ -73,11 +74,22 @@ jobs:
         run: bun run services/feed-ingest-plan/scripts/read-digest-run-controls.ts
       - name: Resolve the Work runtime release
         id: runtime
+        if: steps.collect.outputs.selected_count > 0
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - name: Observe the Work model once
+        id: model
+        if: steps.collect.outputs.selected_count > 0
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd services/llama-serving
+          bun run --no-install services/llama-serving/src/run-serving-job.ts describe --config-root config
       - name: Seal the Plan
         id: seal
+        if: steps.model.outcome == 'success'
         env:
           PLAN_SELECTION_PATH: ${{ steps.collect.outputs.selected_articles_artifact }}
           PLAN_TRACE: ${{ steps.collect.outputs.selection_trace }}
@@ -86,8 +98,10 @@ jobs:
           PLAN_SHARD_TIMEOUT: ${{ steps.controls.outputs.shard_timeout_minutes }}
           PLAN_FAITHFULNESS: ${{ steps.controls.outputs.faithfulness }}
           PLAN_LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          PLAN_MODEL_OBSERVATION: ${{ steps.model.outputs.model_observation }}
         run: bun run --no-install services/feed-ingest-plan/scripts/seal-digest-plan.ts
       - uses: ./.github/actions/upload-digest-stage
+        if: steps.seal.outcome == 'success'
         with:
           name: ${{ steps.seal.outputs.artifact_name }}
           paths: |

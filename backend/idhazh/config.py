@@ -45,7 +45,6 @@ from idhazh.contracts.base import SLUG_PATTERN
 from idhazh.contracts.knobs.council import (
     CouncilConfig,
     JudgeDeclaration,
-    JudgeModelSource,
     JudgeRefusalError,
 )
 from idhazh.contracts.knobs.gardener import (
@@ -59,7 +58,7 @@ from idhazh.contracts.knobs.gardener import (
     TaskPolicy,
     Window,
 )
-from idhazh.contracts.knobs.models import ModelEntry, ModelsConfig
+from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_name import LedgerName
@@ -68,8 +67,7 @@ from idhazh.contracts.run_manifest import ConfigDigest
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
-from idhazh.llm.server import SETTING_KEYS, refuse_a_sampling_key_a_route_sets
-from idhazh.llm.server_flags import interpret_server_flags, overlay_server_flags
+from idhazh.model_budget import context_tokens, reply_tokens
 from idhazh.repo_paths import DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR
 from idhazh.repo_paths import REPO_ROOT as REPO_ROOT
 from idhazh.source_classification import bind_source_classification
@@ -93,69 +91,6 @@ _FILES: Final[tuple[str, ...]] = (
 _APPEARANCE_FILE: Final = "appearance.json"
 
 
-def refuse_a_model_nothing_could_run(models_file: str, models: ModelsConfig) -> None:
-    """Four questions asked once, before anything is fetched and before any server.
-
-    The settings blocks are plain mappings, so llama-server refuses a flag it
-    does not accept and nothing here second-guesses it. These four are the ones
-    the binary cannot answer for.
-
-    **The window is required**, because this project computes on it and a
-    default of ours beside a default of the server's is two answers for one
-    value. It is real arithmetic in `idhazh.classify.dag`, and the published
-    site reads it at build time. The
-    per-request timeout is required too and the entry itself enforces that, so a
-    string there raises naming the key rather than inside a request mid-item.
-
-    **A sampling key that a route sets itself is refused here**, where an
-    operator is reading a message about the file they just edited. Left to the
-    builder it fires on the first item of every shard at once, after each has
-    already restored the cache and loaded the weights.
-
-    **`declared_for` catches one specific edit**: a weights string changed in
-    place with the settings left behind. Nothing else in the tree sees a
-    half-done model swap, and a stale weights reference is silent.
-
-    **The judge rule catches a second entry naming weights nobody serves.** No
-    server is started for it, so it decodes on the weights the summariser's
-    server holds while every verdict is recorded under a model that never saw
-    the pair.
-    """
-    for role, entry in models.entries():
-        key = SETTING_KEYS["n_ctx"]
-        recorded = interpret_server_flags(entry.server)
-        if key not in recorded:
-            raise ValueError(
-                f"config/{models_file} is refused: models.{role} declares no {key}. "
-                "This project computes on it, so there is no server-side default "
-                "to fall back to"
-            )
-        taken = refuse_a_sampling_key_a_route_sets(entry.sampling)
-        if taken is not None:
-            raise ValueError(
-                f"config/{models_file} is refused: models.{role}.sampling is not free "
-                f"to set every key, and {taken}. A request key that re-spells or "
-                "disables constrained decoding is the route's own"
-            )
-        if entry.declared_for != entry.sha256:
-            raise ValueError(
-                f"config/{models_file} is refused: models.{role} is declared for "
-                f"{entry.declared_for or 'no weights at all'} and names "
-                f"{entry.sha256 or 'no weights at all'}. Every setting and every marker "
-                "on that entry was derived against one model on one runner, so re-derive "
-                f"them for these weights and set models.{role}.declared_for to the digest "
-                "the entry carries - or put the entry back"
-            )
-        if role not in type(models).roles() and entry.sha256 != models.summarizer.sha256:
-            raise ValueError(
-                f"config/{models_file} is refused: models.{role} names weights "
-                f"{entry.sha256 or 'nothing at all'} and models.summarizer names "
-                f"{models.summarizer.sha256 or 'nothing at all'}. No server is started "
-                f"for models.{role}, so it decodes on the weights the summariser's "
-                "server holds - name those, or make it a role of its own"
-            )
-
-
 def refuse_a_reasoning_the_model_cannot_give(
     app: AppConfig, models_file: str, models: ModelsConfig
 ) -> None:
@@ -174,16 +109,6 @@ def refuse_a_reasoning_the_model_cannot_give(
     )
 
 
-def models_path(config_dir: Path, app: AppConfig) -> Path:
-    """Where the active model is, following the pointer and nothing else.
-
-    One function so that a test, an operator utility and the loader all resolve
-    it the same way. The grammar on `AppConfig.models_file` is what keeps this
-    inside `config/models/`, so this joins rather than checks.
-    """
-    return config_dir / app.models_file
-
-
 def load_app(config_dir: Path) -> AppConfig:
     """Read shared settings without opening the digest's model preset."""
     return AppConfig.from_json((config_dir / "idhazh.json").read_text(encoding="utf-8"))
@@ -193,9 +118,10 @@ def parse_models(models_file: str, text: str) -> ModelsConfig:
     """Validate the preset selected by a caller's model pointer."""
     try:
         models = ModelsConfig.from_json(text)
-    except ValidationError as error:
+        context_tokens(models.summarizer.server)
+        reply_tokens(models.summarizer.sampling)
+    except ValueError as error:
         raise ValueError(f"config/{models_file} is refused: {error}") from error
-    refuse_a_model_nothing_could_run(models_file, models)
     return models
 
 
@@ -203,15 +129,6 @@ def load_models(config_dir: Path, models_file: str) -> ModelsConfig:
     """Read a caller's named preset, never the app's pointer."""
     named = _MODEL_POINTER.validate_python(models_file)
     return parse_models(named, (config_dir / named).read_text(encoding="utf-8"))
-
-
-def model_with_server_overrides(
-    model: ModelEntry, overrides: Mapping[str, int] | None,
-) -> ModelEntry:
-    """Copy the served entry for one judge without mutating its shared preset."""
-    if not overrides:
-        return model
-    return model.model_copy(update={"server": overlay_server_flags(model.server, overrides)})
 
 
 def refuse_a_trial_case_named_for_a_claimed_root(app: AppConfig) -> None:
@@ -241,7 +158,6 @@ class Settings:
     watchlist: Watchlist
     digests: tuple[ConfigDigest, ...]
     config_dir: Path = DEFAULT_CONFIG_DIR
-    explicit_models_file: str | None = None
 
 
 def load_council(config_dir: Path = DEFAULT_CONFIG_DIR) -> CouncilConfig:
@@ -272,34 +188,7 @@ def load_judge_declarations(
     return declarations
 
 
-def judge_model_source(council: CouncilConfig, name: str) -> JudgeModelSource:
-    """Read model settings from this selected judge's declaration, not a peer's."""
-    declaration = council.declaration(name)
-    relative = f"judges/{name}.json"
-    if council.config_dir is None and not declaration.runs_model:
-        return JudgeModelSource()
-    try:
-        if council.config_dir is None:
-            raise ValueError("a model-running judge needs its own config directory")
-        raw = TypeAdapter(dict[str, object]).validate_json(
-            (council.config_dir / relative).read_bytes()
-        )
-        source = JudgeModelSource.model_validate(
-            {key: raw[key] for key in JudgeModelSource.model_fields if key in raw}
-        )
-        if declaration.runs_model and source.models_file is None:
-            raise ValueError("models_file is required for a model-running judge")
-        if not declaration.runs_model and source.model_fields_set:
-            supplied = ", ".join(sorted(source.model_fields_set))
-            raise ValueError(f"{supplied} not allowed for a model-free judge")
-        return source
-    except (OSError, ValueError) as error:
-        raise JudgeRefusalError(
-            name, f"config/{relative} model settings are refused: {error}",
-        ) from error
-
-
-def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = None) -> Settings:
+def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     """A fresh clone runs on the committed defaults; a missing file is a failure, not a default."""
     read = {name: (config_dir / name).read_text(encoding="utf-8") for name in _FILES}
     app = AppConfig.from_json(read["idhazh.json"])
@@ -310,12 +199,8 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
         judge_file = f"judges/{name}.json"
         read[judge_file] = (config_dir / judge_file).read_text(encoding="utf-8")
     refuse_a_trial_case_named_for_a_claimed_root(app)
-    chosen = app.models_file if models_file is None else _MODEL_POINTER.validate_python(models_file)
-    source = config_dir / chosen
-    read[chosen] = (
-        source.read_text(encoding="utf-8") if models_file is None
-        else source.read_bytes().decode("utf-8")
-    )
+    chosen = app.models_file
+    read[chosen] = (config_dir / chosen).read_text(encoding="utf-8")
     models = parse_models(chosen, read[chosen])
     refuse_a_reasoning_the_model_cannot_give(app, chosen, models)
     appearance = AppearanceConfig.from_json(
@@ -338,7 +223,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
             for name, text in sorted(read.items())
         ),
         config_dir=config_dir,
-        explicit_models_file=models_file,
     )
     bind_source_classification(
         taxonomy=settings.taxonomy,
@@ -348,14 +232,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
     from idhazh.telemetry.memory_control import memory_override
 
     return with_memory_profiling_override(settings, memory_override())
-
-
-def with_model_server_overrides(settings: Settings, overrides: Mapping[str, int]) -> Settings:
-    """Apply a judge's launch flags without changing the preset or its digest."""
-    entry = model_with_server_overrides(settings.models.summarizer, overrides)
-    if entry is settings.models.summarizer:
-        return settings
-    return replace(settings, models=settings.models.model_copy(update={"summarizer": entry}))
 
 
 def with_memory_profiling_override(settings: Settings, override: bool | None) -> Settings:

@@ -18,7 +18,7 @@ judge. Hostile pages that travel the real planner and worker are in
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
      services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
      - sanitize (cleaner identity `idhazh-sanitizer-4-<16 hex>`), render `write-digest-summary.txt`
-     - send strict JSON-schema `/v1/chat/completions` to live `llama-server`
+     - send a strict JSON-schema completion through the leased serving API
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
      - capture the pinned runner fingerprint and record linked wall-clock task timing via `machine:8788`
      - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
@@ -199,7 +199,7 @@ pending, the API returns `no_unjudged_runs` without model calls.
 The standalone `run-canaries` and `judge-canaries` job summaries lead with
 result tables, then group the column definitions and model exchanges in
 collapsed sections. The row IDs help readers match a result to its exchange.
-The API captures the actual system and user turns, their `/apply-template`
+The API captures the actual system and user turns, their rendered
 rendering, and the chat reply text and any separate reasoning returned by
 the model. The rendering is a diagnostic capture, not an outbound inference
 prompt. Each case includes its configured synthetic source and says
@@ -292,10 +292,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   native controls, and a verified local verdict file keep those rights with
   the existing collector.
 - **Chat inference with unchanged validation:** Canary generation and both
-  judge paths send role messages to `/v1/chat/completions`. Generation uses
+  judge paths send role messages through the shared serving API. Generation uses
   strict `response_format.json_schema`; non-thinking judges retain the verdict
   grammar. A judge with thinking enabled uses a strict JSON string-enum schema
-  and validates its decoded verdict instead: the pinned runtime incorporates
+  and validates its decoded verdict instead: the native runtime incorporates
   its reasoning prefix only in schema-derived grammar, not caller-supplied raw
   grammar. Both keep the explicit thinking setting, output budget and
   pre-sampling probability mode.
@@ -304,7 +304,7 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   `choices[0].logprobs.content[0].top_logprobs`. Missing alternatives leave the
   margin absent. Thinking replies also leave the margin absent because the
   first decoded position is not proven to be the verdict's first token.
-  Standalone `/apply-template` calls remain for exchange
+  Standalone template calls remain for exchange
   captures and safe prompt fingerprints; Council no longer probes templates
   or reconstructs their turn markers. Existing run and verdict ledgers keep
   their shapes and remain readable.

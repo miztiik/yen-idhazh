@@ -33,13 +33,11 @@ Both workflows install `@idhazh/summary-eval`, `services/faithfulness-scorer`
 (with `--ignore-scripts`) and UniEval's frozen Python `--extra model --no-dev`
 environment.
 
-`tools/summary-eval/src/run-score-saved.ts` dispatches `stop-generation` and
-`evaluate`. `stop-generation` reads only the PID files named by the workflow.
-The standard-library Python helper
-[`stop-linux-process.py`](../../tools/summary-eval/stop-linux-process.py) uses
-the same Linux process descriptor (`pidfd`) to signal the generator and confirm
-its exit, so PID reuse cannot redirect the forced stop.
-Invalid PID metadata or unconfirmed exit fails the step and prevents scoring.
+Generation runs inside the [shared serving task](ci-model-runtime.md). The
+task waits for its generation command and model to exit; the summary-only
+command also closes its own domain listener. Failure to confirm shutdown
+fails generation and prevents scoring. `tools/summary-eval/src/run-score-saved.ts`
+then evaluates the named saved handoff without starting a generator.
 
 `evaluate` independently prepares HHEM ONNX assets (`services/faithfulness-scorer/scripts/prepare-assets.ts`)
 and UniEval resources (`prepare-unieval-resources.py`) and supervises

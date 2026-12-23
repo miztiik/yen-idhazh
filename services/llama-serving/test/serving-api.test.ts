@@ -1,10 +1,13 @@
 /** Exercise the real dated API and native adapter with in-memory HTTP exchanges. */
 import { expect, test } from "bun:test";
 import { createRootContext } from "@idhazh/common-contracts";
+import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
+import { createBoundServingClient, readServingBinding, SERVING_BINDING_ENV, type ServingBinding } from "../src/bind-serving-client";
 import { createServingApp } from "../src/create-serving-app";
 import { createServingClient } from "../src/create-serving-client";
-import { SERVING_LEASE_HEADER, servingPath } from "../src/declare-serving-api";
+import { SERVING_API_VERSION, SERVING_LEASE_HEADER, servingPath } from "../src/declare-serving-api";
 import type { GenerateModelCompletionRequest } from "../src/declare-serving-api";
+import { readProbabilityWindow } from "../src/measure-probability-mode";
 import { createNativeServingTransport } from "../src/native-transport";
 import type { ServingHttpSend, ServingLimits } from "../src/native-transport";
 
@@ -58,6 +61,26 @@ function fixture(send: ServingHttpSend, options?: { limits?: ServingLimits; asse
   return { app, client, lifetime, post };
 }
 
+test("the private subprocess binding cannot choose a serving destination", () => {
+  const binding = {
+    version: SERVING_API_VERSION, lease, context: createRootContext(), limits, timeout_ms: 2000,
+    model_process: { pid: 123, start_ticks: "456" },
+    llama_cpp_release: { build: readiness.runtime_build, asset: `llama-${readiness.runtime_build}-bin-ubuntu-x64.tar.gz`, sha256: "d".repeat(64) },
+    model_observation: {
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: "models/example.json",
+      model_id: readiness.model_id, preset_sha256: readiness.preset_sha256,
+      files: [{
+        repo: "fixture/model", file: "example.gguf", revision: "a".repeat(40),
+        content_id: { kind: "sha256", digest: readiness.weights_sha256 }, byte_count: 7,
+      }],
+    },
+  } satisfies ServingBinding;
+  expect(readServingBinding({ [SERVING_BINDING_ENV]: JSON.stringify(binding) })).toEqual(binding);
+  expect(() => createBoundServingClient({
+    root: ".", env: { [SERVING_BINDING_ENV]: JSON.stringify({ ...binding, origin: "http://127.0.0.1:8081" }) },
+  })).toThrow(/^The private job-local serving binding is invalid$/u);
+});
+
 test("the leased client preserves native controls and validated evidence, including non-UTF-8 token pieces", async () => {
   const exchanges = [
     { path: "/apply-template", request: { messages, add_generation_prompt: false },
@@ -109,6 +132,50 @@ test("the leased client preserves native controls and validated evidence, includ
   });
   expect(await client.slots()).toEqual({ state: "processing", task_id: 7, prompt_tokens_processed: 12, tokens_decoded: 4 });
   expect(exchanges).toHaveLength(0);
+  await app.close();
+});
+
+test("the serving client preserves sampled probabilities without inventing logprobs", async () => {
+  const request = { ...chat, post_sampling_probs: true };
+  const selected = { token: "YES", prob: 0.75, bytes: [89, 69, 83] };
+  const alternative = { token: "NO", prob: 0.125 };
+  const probabilities = [
+    { ...selected, top_probs: [selected, alternative] },
+    { ...selected, top_logprobs: [selected, alternative] },
+    { ...selected, top_probs: [{ ...alternative, prob: 1.125 }] },
+    { ...selected, top_probs: [{ token: "NO" }] },
+  ];
+  const { app, client } = fixture(async (_target, init) => {
+    expect(JSON.parse(init.body!)).toMatchObject({ post_sampling_probs: true });
+    return Response.json({
+      choices: [{ ...nativeChoice, logprobs: { content: [probabilities.shift()] } }],
+    });
+  });
+  for (const window of ["top_probs", "top_logprobs"] as const) {
+    const reply = await client.complete(request);
+    expect(reply.choices[0]?.logprobs?.content?.[0]).toEqual({ ...selected, [window]: [selected, alternative] });
+    expect(readProbabilityWindow(reply)).toMatchObject({
+      returned: 2, mass: 0.875, selected: { ...selected, logprob: null },
+      entries: [{ ...selected, logprob: null }, { ...alternative, logprob: null }],
+    });
+  }
+  for (let i = 0; i < 2; i++) await expect(client.complete(request)).rejects.toMatchObject({ code: "BAD_REPLY" });
+  await app.close();
+});
+
+test("the serving boundary preserves refusal and unsupported-call evidence, not call details", async () => {
+  const { app, client } = fixture(async () => Response.json({
+    error: { message: "private runtime detail" },
+    choices: [{ ...nativeChoice, message: {
+      ...message, refusal: "declined",
+      tool_calls: [{ function: { name: "not-an-operation", arguments: "{}" } }],
+      function_call: { name: "another-name" },
+    } }],
+  }));
+  expect(await client.complete(chat)).toEqual({
+    error: {},
+    choices: [{ ...nativeChoice, message: { ...message, refusal: "declined", tool_calls: [{}], function_call: {} } }],
+  });
   await app.close();
 });
 

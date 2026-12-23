@@ -1,10 +1,4 @@
-"""What every stage needs: where things live, and the plumbing they share.
-
-A stage reads a root through this module rather than importing the value, so a
-test that redirects one root here redirects it for every reader. An imported
-copy would be a second binding the redirect never reaches, and the failure mode
-is a test quietly writing into the committed tree.
-"""
+"""Find local run paths and read retrospective run manifests."""
 
 from __future__ import annotations
 
@@ -12,186 +6,31 @@ import json
 import logging
 from collections import Counter
 from pathlib import Path
-from typing import Any, Final
-from urllib.error import HTTPError
+from typing import Final
 
 from pydantic import ValidationError
 
-from idhazh import (
-    config,
-    ledger,
-    telemetry,
-)
-from idhazh.contracts.article import Article
+from idhazh import config, ledger
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.contracts.item_health import FailureCode, ItemStage
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.day_partition import day_dir
-from idhazh.llm.server import (
-    Completion,
-    TurnMarkers,
-    is_context_exceeded,
-    post,
-)
-from idhazh.utc_clock import utc_now
 
 LOG: Final = logging.getLogger("idhazh")
-
-
-VAR_ROOT: Final = config.REPO_ROOT / "backend" / "var" / "run"
-
-
-#: Where one run's model-call captures go: beside its items rather than inside
-#: them. Inside would put every rendered prompt in the `items-<shard>` artifact
-#: that `assemble` downloads whole, which is a different retention window and a
-#: job that has no use for the text. Derived from the run directory rather than
-#: from the repository root, so redirecting `VAR_ROOT` redirects this too - a
-#: capture root a test could not move wrote prompts into the working tree on
-#: every suite run (2026-09-15).
-CAPTURES_DIRNAME: Final = "captures"
-
-
 PUBLIC_ROOT: Path = config.REPO_ROOT / "frontend" / "public" / "digest"
-
-
-
-
-#: Not `Final`: `cli` points it at `state/<run.trial_state_dirname>/` before any
-#: stage opens a ledger, and the suite has always redirected it the same way so
-#: a test cannot write a committed file.
 STATE_ROOT: Path = config.REPO_ROOT / ledger.STATE_DIRNAME
+
+# The private manifest filename is part of the retained recovery input.
+INPUTS_PAYLOAD: Final = "inputs.json"
 
 
 def state_root_of(settings: config.Settings, *, base: Path) -> Path:
-    """Where a run under these settings files its ledgers.
-
-    A pipeline test takes production's code path and must not be readable as a
-    production day, so its state root moves under `run.trial_state_dirname`,
-    with an optional case child.
-    """
+    """Keep trial evidence separate from production state, optionally by case."""
     dirname = settings.app.run.trial_state_dirname
     if dirname is None:
         return base
     root = base / dirname
     case_dirname = settings.app.run.trial_case_dirname
     return root / case_dirname if case_dirname is not None else root
-
-
-#: Where a shard leaves its recorded input manifest for the assemble stage.
-#: One name for every shard of a run: they all observe one configuration, so
-#: they all write the same bytes and the atomic rename settles it.
-INPUTS_PAYLOAD: Final = "inputs.json"
-
-
-def _run_dir(date: str) -> Path:
-    return VAR_ROOT / date
-
-
-def silent_tracer() -> telemetry.Tracer:
-    """A tracer that records nothing, so no call site has to branch on a toggle.
-
-    Built fresh rather than shared, because a tracer holds the open stack and a
-    shared one would let two callers pop each other's spans.
-    """
-    return telemetry.Tracer(sink=telemetry.NullSink(), now=utc_now)
-
-
-def _log_no_reply(
-    article: Article, *, model_id: str, code: FailureCode, error: OSError, run_id: str | None
-) -> None:
-    LOG.warning(
-        "%s",
-        telemetry.event(
-            ts=utc_now(),
-            src=ItemStage.SUMMARIZE,
-            run=run_id,
-            name=telemetry.EventName.ITEM_SUMMARIZE_FAILED,
-            level=telemetry.EventLevel.WARNING,
-            ctx={
-                "item_id": article.item_id,
-                "source_id": article.source_id,
-                "model_id": model_id,
-            },
-            data={
-                "failure_code": code.value,
-                "error_type": type(error).__name__,
-            },
-        ),
-    )
-
-
-def _ask_the_model(
-    payload: dict[str, Any],
-    article: Article,
-    *,
-    model_id: str,
-    endpoint: str,
-    timeout: float,
-    prompt_digest: str,
-    run_id: str | None,
-    trace: telemetry.Tracer,
-    markers: TurnMarkers | None = None,
-) -> tuple[Completion | None, FailureCode]:
-    """One request, its reply, and the code that says why there is none.
-
-    Shared by the standalone summarizer and the digest's call, because what a
-    caller does with a reply differs and how a reply is asked for does not. The
-    generation span is opened here, so each request draws a span of its own.
-
-    The runtime applies its own template and reasoning budget inside one chat
-    request. Markers only identify declared inline reasoning in the reply.
-    """
-    completion: Completion | None
-    no_reply = FailureCode.MODEL_UNREACHABLE
-    with trace.generation() as span:
-        span.set(telemetry.AttrKey.MODEL_ID, model_id)
-        span.set(telemetry.AttrKey.PROMPT_DIGEST, prompt_digest)
-        try:
-            completion = post(
-                payload,
-                endpoint=endpoint,
-                timeout=timeout,
-                reasoning_delimiters=(
-                    markers.reasoning_delimiters if markers is not None else None
-                ),
-            )
-        except HTTPError as error:
-            # Before OSError, which HTTPError subclasses. A server that answered is
-            # not an unreachable one, and the body is the only place it says why it
-            # refused. It is a stream, so read it once.
-            completion = None
-            with error:
-                body = error.read().decode("utf-8", errors="replace")
-            no_reply = (
-                FailureCode.CONTEXT_EXCEEDED
-                if is_context_exceeded(body)
-                else FailureCode.MODEL_REFUSED
-            )
-            _log_no_reply(article, model_id=model_id, code=no_reply, error=error, run_id=run_id)
-        except TimeoutError as error:
-            # Before OSError, which TimeoutError also subclasses. A server that ran
-            # out of clock was serving, and filing it as unreachable sends an
-            # operator to the process instead of to the output budget.
-            completion = None
-            no_reply = FailureCode.MODEL_TIMED_OUT
-            _log_no_reply(article, model_id=model_id, code=no_reply, error=error, run_id=run_id)
-        except OSError as error:
-            completion = None
-            _log_no_reply(article, model_id=model_id, code=no_reply, error=error, run_id=run_id)
-        if completion is None:
-            span.set(telemetry.AttrKey.FAILURE_CODE, no_reply.value)
-        else:
-            # Prefill and decode are totals the server reports after the call
-            # returned, so they are attributes and cannot be child spans. A
-            # span drawn around a duration nobody timed is a shape we invented.
-            span.set(telemetry.AttrKey.INPUT_TOKENS, completion.prompt_tokens)
-            span.set(telemetry.AttrKey.OUTPUT_TOKENS, completion.completion_tokens)
-            span.set(telemetry.AttrKey.CACHED_TOKENS, completion.cached_tokens)
-            span.set(telemetry.AttrKey.PREFILL_MS, completion.prefill_ms)
-            span.set(telemetry.AttrKey.DECODE_MS, completion.decode_ms)
-            span.set(telemetry.AttrKey.HIT_THE_BUDGET, completion.hit_the_budget)
-            span.set(telemetry.AttrKey.REASONED, completion.reasoned)
-    return completion, no_reply
 
 
 def _load_day(path: Path) -> DigestDay | None:

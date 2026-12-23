@@ -6,9 +6,11 @@ import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
+import { ServingBindingSchema, type ServingBinding } from "./bind-serving-client";
 import { buildNativeModelCommand, verifyNativeLaunchFlags } from "./build-native-model-command";
 import { createServingApp } from "./create-serving-app";
 import { createServingClient } from "./create-serving-client";
+import { SERVING_API_VERSION } from "./declare-serving-api";
 import { SERVING_EVENT_SOURCE } from "./declare-event-source";
 import { createNativeServingTransport } from "./native-transport";
 import { withOwnedNativeModel, type NativeModelLifetime } from "./own-native-model";
@@ -33,6 +35,7 @@ type ServingReading = {
 };
 export type ServingTaskClient = {
   client: ReturnType<typeof createServingClient>;
+  binding: ServingBinding;
   readiness: Awaited<ReturnType<typeof readServingReadiness>>;
   modelPin: NativeModelLifetime["pin"];
   signal: AbortSignal;
@@ -49,6 +52,7 @@ export async function runServingTask<T>(input: {
   program: Program;
   limits: Limits;
   requestTimeoutMs: number;
+  preambleMs?: number | undefined;
   probeMs: number;
   pollMs: number;
   metricsMs: number;
@@ -71,6 +75,8 @@ export async function runServingTask<T>(input: {
     throw new Error("Serving observation does not match the ordered preset files");
   }
   const host = await loadHonoSettings(root, "llama-serving");
+  const preambleMs = Math.min(input.preambleMs ?? host.supervision.readiness_timeout_ms, host.supervision.readiness_timeout_ms);
+  if (!Number.isSafeInteger(preambleMs) || preambleMs <= 0) throw new Error("Serving preamble must be a positive number of milliseconds");
   const endpoint = apiOrigin(host);
   if (endpoint === origin.url) throw new Error("The serving API and native model require separate loopback ports");
   const context = input.context ?? createRootContext();
@@ -84,7 +90,7 @@ export async function runServingTask<T>(input: {
   const preamble = new AbortController();
   const startupTimer = setTimeout(
     () => preamble.abort(new Error("Llama serving readiness exceeded its configured deadline")),
-    host.supervision.readiness_timeout_ms,
+    preambleMs,
   );
   const ownedSignal = AbortSignal.any([signal, preamble.signal]);
   let startupMs = 0;
@@ -104,7 +110,7 @@ export async function runServingTask<T>(input: {
   };
   const run = () => withOwnedNativeModel({
     task: "Llama serving", command: buildNativeModelCommand(binary, program.weights, preset, origin),
-    origin, weights, alias: preset.id, signal: ownedSignal, preambleMs: host.supervision.readiness_timeout_ms,
+    origin, weights, alias: preset.id, signal: ownedSignal, preambleMs,
     probeMs: input.probeMs, pollMs: input.pollMs, metricsMs: input.metricsMs,
     shutdownMs: host.supervision.shutdown_timeout_ms, forceMs: host.supervision.forced_exit_timeout_ms,
     observe(event, fault) { if (event !== "ready") emit(event, fault); },
@@ -132,7 +138,15 @@ export async function runServingTask<T>(input: {
           || checked.preset_sha256 !== readiness.preset_sha256 || checked.runtime_build !== readiness.runtime_build) {
           throw new Error("Serving listener did not confirm the admitted model");
         }
-        const task = { client, readiness, modelPin: model.pin, signal: model.signal };
+        const binding = ServingBindingSchema.parse({
+          version: SERVING_API_VERSION, lease, model_observation: observation, llama_cpp_release: release,
+          model_process: model.pin, context, timeout_ms: input.requestTimeoutMs,
+          limits: {
+            max_request_bytes: limits.max_request_bytes, max_response_bytes: limits.max_response_bytes,
+            body_read_timeout_ms: limits.body_read_timeout_ms,
+          },
+        });
+        const task = { client, binding, readiness, modelPin: model.pin, signal: model.signal };
         await input.prove?.(task);
         model.signal.throwIfAborted();
         clearTimeout(startupTimer);

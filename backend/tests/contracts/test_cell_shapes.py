@@ -23,7 +23,6 @@ from typing import Annotated, Any, Union, get_args, get_origin
 import pytest
 from pydantic import BeforeValidator, StringConstraints, TypeAdapter, ValidationError
 
-from idhazh.classify.calls import parse_summarize_and_plan
 from idhazh.contracts import CONTRACTS, base
 from idhazh.contracts.base import (
     CHARACTER_CLASS_PATTERNS,
@@ -320,21 +319,6 @@ def test_a_folded_value_is_accepted_by_the_column_it_was_folded_for(case: str) -
             refused.append(f"{model.__name__}.{name} refused {fitted[:60]!r}")
 
     assert not refused, refused
-
-
-@pytest.mark.parametrize("case", sorted(HOSTILE))
-def test_the_reason_writer_keeps_the_original_text_or_writes_null(case: str) -> None:
-    raw = HOSTILE[case]
-    reply = parse_summarize_and_plan(json.dumps({
-        "summary": {"title": "Wind awards", "summary": "Countries announced wind awards."},
-        "visual": None,
-        "model_reason": raw,
-    }))
-    expected = None if case in {"newline", "very_long", "folds_to_nothing"} else raw
-    model, name = _REASON_COLUMN
-    column = field_column(model.model_fields[name])
-
-    assert TypeAdapter(column).validate_python(reply.model_reason) == expected
 
 
 @pytest.mark.parametrize("case", sorted(HOSTILE))

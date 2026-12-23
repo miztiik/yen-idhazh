@@ -1,72 +1,22 @@
-/** Prepare and prove the exact model files and archive named by an admitted Council cell. */
-import { mkdir } from "node:fs/promises";
+/** Prepare only the observed model and archive named by verified Council work. */
 import { join } from "node:path";
-import {
-  buildNativeModelCacheKey, downloadNativeRuntimeArchive, installNativeRuntimeCache,
-  verifyNativeWeights, withVerifiedNativeRuntime,
-} from "@idhazh/llama-serving/prepare-native-assets";
-import { COUNCIL_DIRECTORY, ensureCouncilDirectory } from "@idhazh/serve-pipeline-apis/council-files";
-import type { CouncilModelAsset, CouncilModelPreset } from "./bind-council-model";
+import { describeServingCache, prepareObservedModelAssets, SERVING_JOB_SCRATCH } from "@idhazh/llama-serving/prepare-native-assets";
 import { loadCouncilCell } from "./load-council-cell";
 import { readCouncilRuntimeRelease } from "./read-council-runtime-release";
 import { verifyCouncilWork } from "./verify-council-work";
 
-const MODELS = "backend/models";
-const SCRATCH_NAME = "native-assets";
-const RUNTIME_SCRATCH = `${COUNCIL_DIRECTORY}/${SCRATCH_NAME}`;
-const ARCHIVE = "llama.tar.gz";
-const OPERATION = "Council model setup";
-const RELEASE_DOWNLOAD = "https://github.com/ggml-org/llama.cpp/releases/download";
-type RuntimeArchive = ReturnType<typeof readCouncilRuntimeRelease>;
-
-export function verifyCouncilWeights(
-  root: string, files: readonly CouncilModelAsset[], signal: AbortSignal, downloadMissing = false,
-) {
-  return verifyNativeWeights(files, {
-    operation: OPERATION, signal,
-    ensureDirectory: relative => ensureCouncilDirectory(root, relative ? `${MODELS}/${relative}` : MODELS),
-    ...(downloadMissing ? {
-      downloadUrl: ({ repo, revision, file }) => `https://huggingface.co/${repo}/resolve/${revision}/${file}?download=true`,
-    } : {}),
-  });
-}
-
-export function withVerifiedCouncilRuntime<Result>(input: {
-  archive: string; pin: RuntimeArchive; scratch: string; signal: AbortSignal; use: (binary: string) => Promise<Result>;
-}) {
-  return withVerifiedNativeRuntime({ ...input, operation: OPERATION });
-}
-
-export function councilModelFiles(preset: CouncilModelPreset) {
-  return [preset, ...preset.companion_files];
-}
-
-export async function councilRuntimeScratch(root: string) {
-  const scratch = await ensureCouncilDirectory(root, RUNTIME_SCRATCH);
-  return { scratch, archive: join(scratch, ARCHIVE) };
-}
-
 async function prepareCouncilModelAssets(verb: "describe" | "fetch", root: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
   const admitted = await loadCouncilCell(root, env);
-  if (admitted.preset === null) throw new Error("Only a model-running Council cell may prepare assets");
+  if (admitted.model === null) throw new Error("Only a model-running Council cell may prepare assets");
   await verifyCouncilWork({ root, admitted, signal });
-  const pin = readCouncilRuntimeRelease(env);
-  const files = councilModelFiles(admitted.preset);
+  const release = readCouncilRuntimeRelease(env);
+  const { preset, observation, preset: { settings } } = admitted.model;
   if (verb === "describe") {
-    process.stdout.write(`cache_key=${buildNativeModelCacheKey(files, pin.build)}\n`);
+    const { cache_key, cache_paths } = describeServingCache(observation, release);
+    process.stdout.write(`cache_key=${cache_key}\ncache_paths<<PATHS\n${cache_paths.join("\n")}\nPATHS\n`);
     return;
   }
-  const parent = await ensureCouncilDirectory(root, COUNCIL_DIRECTORY);
-  await mkdir(join(parent, SCRATCH_NAME), { mode: 0o700 });
-  const { scratch, archive } = await councilRuntimeScratch(root);
-  const setup = { scratch, archive, pin, signal, operation: OPERATION };
-  await downloadNativeRuntimeArchive(`${RELEASE_DOWNLOAD}/${pin.build}/${pin.asset}`, setup);
-  await verifyCouncilWeights(root, files, signal, true);
-  if (env.COUNCIL_MODEL_CACHE_HIT !== "true") {
-    await installNativeRuntimeCache({
-      ...setup, prepareDestination: async () => join(await ensureCouncilDirectory(root, "backend"), "bin"),
-    });
-  }
+  await prepareObservedModelAssets({ root, scratch: join(root, SERVING_JOB_SCRATCH), preset, observation, release, settings, signal });
 }
 
 if (import.meta.main) {

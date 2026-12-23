@@ -77,7 +77,7 @@ narrowing would refuse a definition the taxonomy already carries.
 rather than imported: this package is the bottom of the dependency graph and
 imports no other subpackage (`CLAUDE.md` section 4), so the bound stays a literal
 here and the record carries the provenance.
-`backend/utilities/measure_budgets.py check` is what says the reading is stale;
+`services/digest-worker/scripts/measure-digest-budgets.ts check` reports staleness;
 `read` is what retakes it.
 
 Empty is legal and means the entry is offered to no prompt. A proposed entry

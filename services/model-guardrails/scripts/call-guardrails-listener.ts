@@ -15,7 +15,7 @@ import { GET_MODEL_GUARDRAILS_HEALTH_PATH } from "../src/api-paths";
 import type { CanarySummaryScope } from "../src/declare-canary-exchange";
 import type { CanaryResultsScope } from "../src/declare-canary-results-scope";
 import { toCheckoutRelativePosix } from "../src/resolve-checkout-relative-path";
-import { guardrailsFailurePolicy, GuardrailsStartupSchema } from "./serve-guardrails-api";
+import { guardrailsFailurePolicy, GuardrailsStartupSchema, type GuardrailsStartup } from "./serve-guardrails-api";
 
 const EvidenceSchema = createServerEvidenceSchema(z.never());
 // The child's readiness packet is a few hundred bytes; the supervisor refuses a larger first line.
@@ -35,6 +35,8 @@ export async function callGuardrailsListener<Result, NativeData = never>(input: 
   readStateRoots?: readonly string[];
   summaryScope?: CanarySummaryScope;
   canaryResults?: CanaryResultsScope;
+  live?: Extract<GuardrailsStartup, { config_root: string }>["live"];
+  plantedModel?: Extract<GuardrailsStartup, { config_root: string }>["planted_model"];
   decodeDiagnostic?: (raw: unknown) => ApiDiagnostic<never, NativeData>;
   request: (origin: string, signal: AbortSignal, failure: Pick<HttpChildFailurePolicy, "create">) => Promise<Result>;
 }): Promise<Result> {
@@ -53,6 +55,8 @@ export async function callGuardrailsListener<Result, NativeData = never>(input: 
     ...(input.readStateRoots === undefined ? {} : { read_state_roots: input.readStateRoots }),
     ...(input.summaryScope === undefined ? {} : { summary_scope: input.summaryScope }),
     ...(input.canaryResults === undefined ? {} : { canary_results: input.canaryResults }),
+    ...(input.live === undefined ? {} : { live: input.live }),
+    ...(input.plantedModel === undefined ? {} : { planted_model: input.plantedModel }),
   });
   return superviseApiTask({
     root,

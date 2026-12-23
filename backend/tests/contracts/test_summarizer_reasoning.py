@@ -7,18 +7,13 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from support.models import a_markers
 from support.paths import read_text
-from support.server import RecordedEndpoint
 
 from idhazh import config
 from idhazh.contracts import canonical_json
 from idhazh.contracts.app_config import AppConfig
-from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.reasoning import ReasoningOff, ReasoningOn, ReasoningSetting
 from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
-from idhazh.llm.server import derive_turn_markers, turn_markers_digest
-from utilities import model_runtime
 
 from ._fixtures import copy_config, entry_with
 
@@ -152,62 +147,3 @@ def test_config_load_refuses_on_against_the_selected_preset_when_it_cannot_think
     assert config.load(tmp_path / "config").app.summarizer_reasoning == ReasoningOn(mode="on")
     _set_summarizer_reasoning(tmp_path, {"mode": "off"})
     assert config.load(tmp_path / "config").app.summarizer_reasoning == ReasoningOff(mode="off")
-
-
-@pytest.mark.parametrize(("setting", "declared", "closes_with"), DECISIONS)
-def test_describe_request_follows_summarizer_reasoning_or_else_the_preset(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    setting: object,
-    declared: str | None,
-    closes_with: str | None,
-) -> None:
-    copy_config(tmp_path, models=entry_with(thinking_close=declared))
-    if setting is not None:
-        _set_summarizer_reasoning(tmp_path, setting)
-    model_runtime.describe_request(tmp_path / "config")
-    described = json.loads(capsys.readouterr().out)
-    assert described["request"]["chat_template_kwargs"] == {
-        "enable_thinking": closes_with is not None
-    }
-
-
-@pytest.mark.parametrize(("setting", "declared", "closes_with"), DECISIONS)
-def test_the_turn_markers_carry_the_closing_marker_only_when_the_run_thinks(
-    setting: object, declared: str | None, closes_with: str | None
-) -> None:
-    entry = ModelsConfig.model_validate(entry_with(thinking_close=declared)).summarizer
-    template = a_markers()
-    with RecordedEndpoint(200, b"{}", markers=template) as endpoint:
-        derived = derive_turn_markers(
-            endpoint.base_url, entry=entry, timeout=5, reasoning=_setting(setting)
-        )
-    thinks = closes_with is not None
-    assert derived.thinking_close == closes_with and derived.thinks is thinks
-    assert derived.opening() == (template.reply_opening_thinking if thinks else template.reply_opening)
-    assert turn_markers_digest(derived) == turn_markers_digest(a_markers(thinking_close=closes_with))
-
-
-def test_one_server_and_entry_hold_a_thinking_run_and_a_plain_one_apart() -> None:
-    # A name of its own, so no earlier derivation held under a reused port can answer for this one.
-    entry = ModelsConfig.model_validate(
-        entry_with(id="held-apart-model", thinking_close=CLOSE)
-    ).summarizer
-    with RecordedEndpoint(200, b"{}", markers=a_markers()) as endpoint:
-        derived = [
-            derive_turn_markers(endpoint.base_url, entry=entry, timeout=5, reasoning=_setting(value))
-            for value in ({"mode": "off"}, {"mode": "on"}, None, {"mode": "off"})
-        ]
-    assert [markers.thinking_close for markers in derived] == [None, CLOSE, CLOSE, None]
-    assert endpoint.template_renders == 6, "the third and fourth asks are served from the first two"
-
-
-def test_derive_turn_markers_refuses_on_for_an_entry_that_declares_no_thinking_close() -> None:
-    entry = ModelsConfig.model_validate(entry_with(thinking_close=None)).summarizer
-    with RecordedEndpoint(200, b"{}", markers=a_markers()) as endpoint, pytest.raises(
-        ValueError, match="declares no thinking_close"
-    ):
-        derive_turn_markers(
-            endpoint.base_url, entry=entry, timeout=5, reasoning=_setting({"mode": "on"})
-        )
-    assert endpoint.template_renders == 0

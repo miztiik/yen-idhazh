@@ -8,7 +8,6 @@ import {
   validateVisualPlan,
 } from "@idhazh/visuals";
 import type {
-  VisualElement,
   VisualElementTable,
   VisualPlan,
   VisualType,
@@ -133,7 +132,7 @@ function rowsSchema<T extends z.ZodTypeAny>(row: T, maximum: number) {
   return z.array(row).min(2).max(maximum);
 }
 
-function seriesSchema<T extends z.ZodType<{ series?: string | null }>>(row: T, maximum: number) {
+function seriesSchema<T extends z.ZodType<{ series?: string | null | undefined }>>(row: T, maximum: number) {
   return rowsSchema(row, maximum).superRefine((rows, context) => {
     const present = rows.filter(value => value.series !== null && value.series !== undefined).length;
     if (present !== 0 && present !== rows.length) {

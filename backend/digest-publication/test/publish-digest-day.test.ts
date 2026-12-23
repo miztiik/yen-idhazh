@@ -51,6 +51,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       root, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
       operation, encoder: { model_id: modelId },
     };
+    const manifest = digestManifestInput();
     const input = {
       admission,
       base: {
@@ -64,7 +65,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
         },
       },
       search,
-      manifest: digestManifestInput(),
+      manifest: { ...manifest, settings: { ...manifest.settings, model: { ...manifest.settings.model, sha256: null } } },
       signal: new AbortController().signal,
     };
     const result = await publishDigestDay(input);
@@ -78,6 +79,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       site_bytes: Buffer.byteLength(result.assembly.dayJson!), site_files: 1,
     });
     expect(result.manifestJson).toContain('"--slot-prompt-similarity": 1.0');
+    expect(result.manifest?.runs[0]?.models[0]?.model_ref.sha256).toBe(pipelineInputs().model_sha256);
     await expect(publishDigestDay({
       ...input, manifest: { ...input.manifest, settings: {
         ...input.manifest.settings, model: { ...input.manifest.settings.model, sha256: "b".repeat(64) },

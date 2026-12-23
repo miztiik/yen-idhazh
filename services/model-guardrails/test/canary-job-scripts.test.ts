@@ -20,6 +20,7 @@ import { readLedgerRegistration } from "../src/read-ledger-registration";
 import { persistPlantedCanaries, readPickedCanaryIds, readPlantedResultsScope } from "../scripts/persist-planted-canaries";
 import { pickPlantedCanaries } from "../scripts/pick-planted-canaries";
 import { readGuardrailsExecution, readGuardrailsRun } from "../scripts/read-guardrails-run";
+import { readGuardrailsTestObservation } from "./read-guardrails-test-model";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const DATE = "2026-12-11";
@@ -79,7 +80,7 @@ async function prepareCheckout(root: string): Promise<void> {
   const real = join(repoRoot, "config");
   const settings = JSON.parse(await readFile(join(real, "idhazh.json"), "utf8"));
   const named = [
-    "ledgers.json", "host-probes.json", "canaries/model-guardrails/manifest.json",
+    "ledgers.json", "host-probes.json", "llama-serving.json", "canaries/model-guardrails/manifest.json",
     settings.models_file, settings.prompt_files.write_digest_summary,
   ];
   for (const file of named) {
@@ -112,6 +113,7 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
     const root = join(scratch, "checkout");
     await prepareCheckout(root);
     const config = await loadGuardrailsConfig(join(root, "config"));
+    const { observation } = await readGuardrailsTestObservation(config.configRoot, config.modelsFile);
     const outputs = join(scratch, "github-output");
     const env = {
       GITHUB_RUN_ID: "88", GITHUB_RUN_ATTEMPT: "1", GITHUB_SHA: GIT_SHA, GITHUB_JOB: PLANTED_CANARIES_TASK,
@@ -160,7 +162,11 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
     }
 
     const persisted = await persistPlantedCanaries({
-      root, signal, env: { ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot, CANARY_IDS: picked.canary_ids },
+      root, signal, env: {
+        ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot, CANARY_IDS: picked.canary_ids,
+        LLAMA_MODEL_OBSERVATION: JSON.stringify(observation),
+        LLAMA_CPP_RELEASE: JSON.stringify({ build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "c".repeat(64) }),
+      },
     });
     expect(persisted.status).toBe("written");
     expect(persisted.outcomes).toEqual({ blocked_by_python: 0, summarized: 1, failed: 0, rejected_at_intake: 1 });

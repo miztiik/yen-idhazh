@@ -29,11 +29,18 @@ export async function loadCouncilCell(root: string, env: NodeJS.ProcessEnv) {
     || (env.COUNCIL_RUNS_MODEL !== undefined && env.COUNCIL_RUNS_MODEL !== String(judge.model !== null))) {
     throw new Error("Council cell does not match selected work");
   }
+  if (judge.model !== null && (!("model_observation" in judge.model) || judge.model.model_observation === null)) {
+    throw new Error("A model-running Council cell requires its draw's observed model");
+  }
   const { hosts } = await loadCouncilTenants({ root, configRoot, roster, names: [judge.tenant] });
   requireSelectedWidth(judge, hosts[0]);
-  const preset = await verifyCouncilModel(root, configRoot, roster, judge);
+  const model = await verifyCouncilModel(configRoot, roster, judge);
+  const observation = model?.observation ?? null;
+  if (model !== null && observation === null) {
+    throw new Error("A model-running Council cell requires its draw's observed model");
+  }
   return {
-    cell, judge, selection, preset, worker: hosts[0]!.worker,
+    cell, judge, selection, model: model === null || observation === null ? null : { ...model, observation }, worker: hosts[0]!.worker,
     budgetMs: roster.shardSeconds * 1_000, preambleMs: roster.shard_preamble_minutes * 60_000,
   };
 }

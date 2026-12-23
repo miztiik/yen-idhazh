@@ -5,8 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
-import type { ModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
-import { withConfig } from "../../../services/summary-generator/test/model-recordings.js";
+import { readRecordedBinding, readRecordedRuntime, replayServingReply, withConfig } from "../../../services/summary-generator/test/model-recordings.js";
 import {
   SummaryStructuredOutputSchema, readSummaryStructuredOutput,
   type LegacySummaryStructuredOutput, type RawModelAnalysis,
@@ -19,7 +18,7 @@ import {
 } from "../contracts/system-telemetry.schema.js";
 import { deriveTokenMetrics } from "../derive-token-metrics.js";
 import {
-  queryLlamaServer, type LlamaInferenceResponse, type LlamaInferenceTimings,
+  generateFullAnalysis, type LlamaInferenceResponse, type LlamaInferenceTimings,
 } from "../query-analysis.js";
 import { renderGithubStepSummary } from "../render-report.js";
 import { readPipelineEvents } from "../publish-events.js";
@@ -34,10 +33,15 @@ const analysis: RawModelAnalysis = {
 const absentUsage: LlamaInferenceResponse["usage"] = {
   prompt_tokens: null, completion_tokens: null, total_tokens: null,
 };
-const runtime: ModelRuntime = {
-  base_url: "http://127.0.0.1:8080", request: { model: "recorded-analysis", stream: false },
-  reasoning_delimiters: null, timeout_seconds: 60, repo: "recorded/model", file: "recorded.gguf",
-};
+const binding = await readRecordedBinding();
+const runtime = await readRecordedRuntime();
+function replayMeasurements(measurements: object) {
+  const context = createRootContext();
+  const client = replayServingReply(binding, async () => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify(analysis) } }], ...measurements,
+  }), { headers: { "Content-Type": "application/json" } }))(context);
+  return generateFullAnalysis(client, runtime, "system", "input", context);
+}
 const legacyResult: LegacySummaryStructuredOutput = {
   ...analysis, compression_ratio: "50.0%", raw_output: JSON.stringify(analysis),
   source_audit: {
@@ -99,11 +103,7 @@ test("native counts preserve missing, zero, partial, independent-total and timin
     },
   ];
   for (const { name, expected, ...measurements } of cases) {
-    const result = await queryLlamaServer(runtime, "system", "input", createRootContext(), undefined,
-      async () => new Response(JSON.stringify({
-        choices: [{ message: { content: JSON.stringify(analysis) } }], ...measurements,
-      }), { headers: { "Content-Type": "application/json" } }),
-      { max_native_request_bytes: 1048576, max_native_response_bytes: 1048576 });
+    const result = await replayMeasurements(measurements);
     assert.deepEqual(result.usage, expected, name);
     assert.deepEqual(result.parsedAnalysis, analysis, name);
   }
@@ -173,15 +173,7 @@ test("invalid native counts fail at intake instead of becoming missing measureme
     { usage: { total_tokens: -1 } },
     { timings: { predicted_n: -1 } },
   ]) {
-    await assert.rejects(() => queryLlamaServer(runtime, "system", "input", createRootContext(), undefined,
-      async () => new Response(JSON.stringify({
-        choices: [{ message: { content: JSON.stringify(analysis) } }], ...measurements,
-      }), { headers: { "Content-Type": "application/json" } }),
-      { max_native_request_bytes: 1048576, max_native_response_bytes: 1048576 }), error => {
-      assert.ok(error instanceof Error);
-      assert.match(error.message, /"path": \[\s+"(?:usage|timings)"/);
-      return true;
-    });
+    await assert.rejects(() => replayMeasurements(measurements), /BAD_REPLY/);
   }
 });
 

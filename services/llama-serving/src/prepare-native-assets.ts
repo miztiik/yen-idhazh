@@ -1,22 +1,20 @@
 /** Verify and stage validated native model files and llama.cpp archives. */
 import { createHash } from "node:crypto";
 import { constants, createReadStream, createWriteStream } from "node:fs";
-import { chmod, cp, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, open, realpath, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import type { OperationMetadata } from "@idhazh/common-contracts";
 import {
   LlamaRuntimeReleaseSchema, ModelObservationSchema, type LlamaRuntimeRelease, type ModelObservation,
 } from "@idhazh/common-contracts/schemas/llama-serving";
 import type { ServingPreset, ServingSettings } from "./load-serving-settings";
+import { recordServingAssets } from "./record-serving-assets";
 import { modelAssetUrl, requireMatchingModelObservation } from "./resolve-model-observation";
 
-type Integrity = { byte_count?: number | null | undefined; sha256: string | null };
-type ModelFile = Integrity & { repo: string; revision: string; file: string; sha256: string };
 type AssetSetup = { operation: string; signal: AbortSignal };
-type ArchiveSetup = AssetSetup & { archive: string; pin: Integrity };
-type RuntimeSetup = ArchiveSetup & { scratch: string };
 type ObservedIntegrity = ({
   byte_count: number;
   max_bytes?: never;
@@ -30,23 +28,12 @@ type Verification = { mismatch?: (detail: string) => Error; toolMs?: number; sna
 
 const ARCHIVE_LABEL = "Selected llama.cpp archive";
 const SERVER = "llama-server";
-
-// Keep the established model download deadline, retry count and slow-transfer floor.
-const CONNECT_SECONDS = 60;
-const TRANSFER_SECONDS = 1_800;
-const DOWNLOAD_RETRIES = 2;
-const MIN_BYTES_PER_SECOND = 1_000_000;
-
-export function buildNativeModelCacheKey(files: readonly ModelFile[], build: string): string {
-  const digest = createHash("sha256").update(files.map(
-    ({ repo, revision, file, sha256 }) => [repo, revision, file, sha256].join("\t"),
-  ).join("\n")).digest("hex");
-  // This is the shared model-server action's cache format, not a trust claim about its contents.
-  return `llm-${digest}-${build}-v5`;
-}
+const MODEL_DIRECTORY = ["backend", "models"] as const;
+// This job-local directory contains the selected archive, never a restored executable.
+export const SERVING_JOB_SCRATCH = "backend/var/llama-serving";
 
 async function verifyAsset(
-  path: string, label: string, expected: Integrity | ObservedIntegrity, signal: AbortSignal, proof: Verification = {},
+  path: string, label: string, expected: ObservedIntegrity, signal: AbortSignal, proof: Verification,
 ) {
   signal.throwIfAborted();
   const mismatch = proof.mismatch ?? ((detail: string) => new Error(`${label} ${detail}`));
@@ -64,10 +51,9 @@ async function verifyAsset(
     if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino || info.size !== before.size) {
       throw new Error(`${label} changed while opening it`);
     }
-    const identity = "content_id" in expected ? expected.content_id
-      : expected.sha256 === null ? null : { kind: "sha256", digest: expected.sha256 };
+    const identity = expected.content_id;
     let digest: string;
-    if (identity?.kind === "git-blob") {
+    if (identity.kind === "git-blob") {
       if (proof.toolMs === undefined) throw new Error("Git blob verification requires a tool deadline");
       // Regular-file stdin lets Git hash the blob without pathname filters or buffering a pipe.
       const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null";
@@ -99,10 +85,9 @@ async function verifyAsset(
       || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) {
       throw mismatch("changed while verifying it");
     }
-    if (identity !== null && digest !== identity.digest) {
+    if (digest !== identity.digest) {
       throw mismatch(`differs from its declared ${identity.kind === "git-blob" ? "Git blob ID" : "SHA-256"}`);
     }
-    if (identity === null) console.warn(`::warning::${label}: upstream published no SHA-256; downloaded ${digest}`);
   } finally {
     await handle.close();
   }
@@ -144,83 +129,6 @@ async function stageAsset(target: string, obtain: (part: string) => Promise<void
   }
 }
 
-function downloadAsset(url: string, target: string, label: string, expected: Integrity, setup: AssetSetup) {
-  return stageAsset(target, part => runAssetCommand([
-    "curl", "--disable", "--silent", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
-    "--connect-timeout", String(CONNECT_SECONDS), "--max-time", String(TRANSFER_SECONDS),
-    "--retry", String(DOWNLOAD_RETRIES), "--speed-limit", String(MIN_BYTES_PER_SECOND),
-    "--speed-time", String(CONNECT_SECONDS), "--output", part,
-    ...(expected.byte_count == null ? [] : ["--max-filesize", String(expected.byte_count)]), "--", url,
-  ], setup, `Could not download ${label}`), part => verifyAsset(part, label, expected, setup.signal));
-}
-
-export function downloadNativeRuntimeArchive(url: string, setup: ArchiveSetup) {
-  return downloadAsset(url, setup.archive, ARCHIVE_LABEL, setup.pin, setup);
-}
-
-export async function verifyNativeWeights(files: readonly ModelFile[], setup: AssetSetup & {
-  // The caller secures its cache directory; an empty path means its model directory.
-  ensureDirectory: (relative: string) => Promise<string>;
-  downloadUrl?: (asset: ModelFile) => string;
-}) {
-  const { ensureDirectory, downloadUrl, signal } = setup;
-  const paths: string[] = [];
-  for (const asset of files) {
-    signal.throwIfAborted();
-    const parts = asset.file.split("/");
-    const name = parts.pop()!;
-    const directory = await ensureDirectory(parts.join("/"));
-    const path = join(directory, name);
-    if (downloadUrl !== undefined && (await lstat(path, { throwIfNoEntry: false })) === undefined) {
-      await downloadAsset(downloadUrl(asset), path, asset.file, asset, setup);
-    } else {
-      await verifyAsset(path, asset.file, asset, signal);
-    }
-    paths.push(await realpath(path));
-  }
-  return paths;
-}
-
-async function archiveServer(directory: string): Promise<string> {
-  // This walks only the verified archive unpacked for this use, not a growing tree in the checkout.
-  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
-  const binaries = entries.filter(entry => entry.name === SERVER && entry.isFile());
-  const [binary] = binaries;
-  if (binaries.length !== 1 || binary === undefined) throw new Error("Selected runtime must contain one regular llama-server");
-  return join(binary.parentPath, binary.name);
-}
-
-export async function withVerifiedNativeRuntime<Result>(input: RuntimeSetup & {
-  use: (binary: string) => Promise<Result>;
-}) {
-  const { archive, pin, scratch, signal, operation, use } = input;
-  await verifyAsset(archive, ARCHIVE_LABEL, pin, signal);
-  const work = await mkdtemp(join(scratch, "runtime-"));
-  try {
-    const unpacked = join(work, "unpacked");
-    const verified = join(work, "verified");
-    await mkdir(unpacked);
-    await runAssetCommand(["tar", "-xzf", archive, "-C", unpacked], input, "Could not unpack the selected llama.cpp runtime");
-    await rename(dirname(await archiveServer(unpacked)), verified);
-    const binary = join(verified, SERVER);
-    await chmod(binary, 0o755);
-    return await use(binary);
-  } finally {
-    try { await rm(work, { recursive: true, force: true }); }
-    catch { console.error(`::warning title=${operation}::Could not remove the private runtime extraction`); }
-  }
-}
-
-export function installNativeRuntimeCache(input: RuntimeSetup & { prepareDestination: () => Promise<string> }) {
-  return withVerifiedNativeRuntime({
-    ...input, use: async binary => {
-      const destination = await input.prepareDestination();
-      await rm(destination, { recursive: true, force: true });
-      await cp(dirname(binary), destination, { recursive: true, verbatimSymlinks: true });
-    },
-  });
-}
-
 const OBSERVED_SETUP = "Observed llama asset preparation";
 
 function requireReleaseDigest(input: LlamaRuntimeRelease) {
@@ -235,6 +143,17 @@ export function buildObservedModelCacheKey(observation: ModelObservation, releas
   const identity = [files.map(({ repo, file, byte_count, content_id }) =>
     [repo, file, byte_count, content_id.kind, content_id.digest]), [build, asset, sha256]];
   return `llama-observed-${createHash("sha256").update(JSON.stringify(identity)).digest("hex")}`;
+}
+
+export function describeServingCache(observation: ModelObservation, release: LlamaRuntimeRelease) {
+  const cache_key = buildObservedModelCacheKey(observation, release);
+  return {
+    cache_key,
+    cache_paths: [
+      ...observation.files.map(({ file }) => [...MODEL_DIRECTORY, file].join("/")),
+      `${SERVING_JOB_SCRATCH}/${release.asset}`,
+    ],
+  };
 }
 
 class ModelSourceMoved extends Error {
@@ -296,40 +215,42 @@ type ObservedAssetInput = {
   release: LlamaRuntimeRelease;
   settings: ServingSettings;
   signal: AbortSignal;
+  context?: OperationMetadata | undefined;
 };
 
 export async function prepareObservedModelAssets(input: ObservedAssetInput & {
   downloadMissing?: boolean;
 }): Promise<{ weights: readonly string[]; archive: string }> {
-  const { root, scratch, preset, settings, signal, downloadMissing = true } = input;
-  signal.throwIfAborted();
-  const observation = requireMatchingModelObservation(preset, input.observation);
-  const release = requireReleaseDigest(input.release);
-  const relativeScratch = relative(resolve(root), resolve(scratch));
-  if (!relativeScratch || relativeScratch === ".." || relativeScratch.startsWith(`..${sep}`) || isAbsolute(relativeScratch)) {
-    throw new Error("Native asset scratch must be inside the workspace");
-  }
-  const workspace = await realpath(root);
-  const archiveDirectory = await ensureAssetDirectory(workspace, relativeScratch.split(sep), downloadMissing);
-  const archive = join(archiveDirectory, release.asset);
-  const archiveUrl = new URL(settings.assets.runtime_release_base_url);
-  archiveUrl.pathname = `${archiveUrl.pathname.replace(/\/$/u, "")}/${release.build}/${release.asset}`;
-  const weights: string[] = [];
-  for (const [index, declared] of preset.files.entries()) {
-    const parts = declared.file.split("/");
-    const leaf = parts.pop()!;
-    const directory = await ensureAssetDirectory(workspace, ["backend", "models", ...parts], downloadMissing);
-    const path = join(directory, leaf);
-    await verifyOrDownload(
-      path, modelAssetUrl(declared, settings, true), declared.file, observation.files[index]!,
-      settings, signal, downloadMissing, true,
-    );
-    weights.push(path);
-  }
-  await verifyOrDownload(archive, archiveUrl, ARCHIVE_LABEL, {
-    content_id: { kind: "sha256", digest: release.sha256 }, max_bytes: settings.assets.archive_max_bytes,
-  }, settings, signal, downloadMissing);
-  return { weights, archive };
+  const { root, scratch, preset, settings, signal, context, downloadMissing = true } = input;
+  return recordServingAssets({ step: downloadMissing ? "prepare" : "verify", signal, context, async execute() {
+    const observation = requireMatchingModelObservation(preset, input.observation);
+    const release = requireReleaseDigest(input.release);
+    const relativeScratch = relative(resolve(root), resolve(scratch));
+    if (!relativeScratch || relativeScratch === ".." || relativeScratch.startsWith(`..${sep}`) || isAbsolute(relativeScratch)) {
+      throw new Error("Native asset scratch must be inside the workspace");
+    }
+    const workspace = await realpath(root);
+    const archiveDirectory = await ensureAssetDirectory(workspace, relativeScratch.split(sep), downloadMissing);
+    const archive = join(archiveDirectory, release.asset);
+    const archiveUrl = new URL(settings.assets.runtime_release_base_url);
+    archiveUrl.pathname = `${archiveUrl.pathname.replace(/\/$/u, "")}/${release.build}/${release.asset}`;
+    const weights: string[] = [];
+    for (const [index, declared] of preset.files.entries()) {
+      const parts = declared.file.split("/");
+      const leaf = parts.pop()!;
+      const directory = await ensureAssetDirectory(workspace, [...MODEL_DIRECTORY, ...parts], downloadMissing);
+      const path = join(directory, leaf);
+      await verifyOrDownload(
+        path, modelAssetUrl(declared, settings, true), declared.file, observation.files[index]!,
+        settings, signal, downloadMissing, true,
+      );
+      weights.push(path);
+    }
+    await verifyOrDownload(archive, archiveUrl, ARCHIVE_LABEL, {
+      content_id: { kind: "sha256", digest: release.sha256 }, max_bytes: settings.assets.archive_max_bytes,
+    }, settings, signal, downloadMissing);
+    return { weights, archive };
+  } });
 }
 
 export function verifyObservedModelAssets(input: ObservedAssetInput) {

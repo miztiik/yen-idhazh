@@ -43,6 +43,9 @@ export function verifyPresetFlagAliases(preset: LaunchPreset, help: string) {
     }
   }
   verifyFlags(preset, owned);
+  if (groups.some(group => new Set(group.filter(flag => Object.hasOwn(preset.server, flag))).size > 1)) {
+    throw new Error("Preset specifies conflicting names for the same native option");
+  }
 }
 
 export async function verifyNativeLaunchFlags(input: {

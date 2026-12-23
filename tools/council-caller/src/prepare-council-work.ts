@@ -21,7 +21,7 @@ export async function loadSelectedTenants(root: string, configRoot: string, sele
     contain ? await loadContainedTenants(request) : await loadCouncilTenants(request);
   await Promise.all(selection.judges.map(async (judge, index) => {
     requireSelectedWidth(judge, hosts[index]);
-    await verifyCouncilModel(root, configRoot, roster, judge);
+    await verifyCouncilModel(configRoot, roster, judge);
   }));
   return { roster, hosts, venuePaths, recordPath, findLedgerOwner };
 }
@@ -72,7 +72,10 @@ export async function prepareCouncilWork(input: {
         input.started();
         let unit: PreparedUnit = { ready: false, files: [] };
         let failure = host.failure;
-        if (host.failure === undefined) {
+        if (judge.model !== null && (!("model_observation" in judge.model) || judge.model.model_observation === null)) {
+          failure ??= "ModelObservationUnavailable";
+        }
+        if (failure === undefined && host.failure === undefined) {
           try {
             unit = await measureCouncilPreparation({ root, env, cell, trial, signal,
               execute: () => host.prepare({ cell, trial, signal, encoderReady }) });

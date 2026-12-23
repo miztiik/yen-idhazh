@@ -8,7 +8,7 @@ import { WorkflowError, type ModelSelection } from "./contracts/summary-eval-art
 
 const AppPointer = z.object({ models_file: LlamaModelsFileSchema });
 const STAGED_FILES = [
-  "idhazh.json", "hono-server.json", "llama-serving.json", "host-fingerprints.json", "host-probes.json", "ledgers.json",
+  "idhazh.json", "hono-server.json", "host-fingerprints.json", "host-probes.json", "ledgers.json",
 ] as const;
 
 function configPath(config: string, name: string) {

@@ -1,4 +1,4 @@
-"""Which weights run, and everything a run needs to talk to them."""
+"""Read current model settings separately from the weight facts recorded by past runs."""
 
 from __future__ import annotations
 
@@ -20,6 +20,9 @@ from idhazh.contracts.base import (
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+MODEL_REPOSITORY_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"
+WEIGHTS_FILE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*\.gguf$"
+NATIVE_FLAG_PATTERN: Final = r"^--?[A-Za-z0-9][A-Za-z0-9-]*$"
 
 #: The key llama-server itself reads to switch reasoning, so it cannot vary per
 #: model: the server parses `chat_template_kwargs.enable_thinking` as a boolean,
@@ -188,20 +191,26 @@ class ModelRef(Model):
     )
 
 
-class ModelEntry(ModelRef):
-    """Which weights, and everything a run needs to talk to them.
+class PresetCompanion(Model):
+    """A source in an active preset; file identities belong to run evidence."""
 
-    **This is the shape a person declares**, and `ModelsConfig` is made of it.
-    It is `ModelRef` plus the template inputs and reasoning syntax that the
-    model's own chat template cannot hand back, and the digest those facts and
-    the settings were derived against - so a config entry that gets one wrong
-    fails here, and a `run.json` written before any of them existed still reads.
+    repo: str = Field(pattern=MODEL_REPOSITORY_PATTERN)
+    file: str = Field(pattern=COMPANION_PATH_PATTERN)
+    flag: str | None = Field(default=None, pattern=NATIVE_FLAG_PATTERN)
 
-    The markers that open and close a turn are not here. They are read off the
-    template itself at server start (`idhazh.llm.server.derive_turn_markers`),
-    because a field restating somebody else's file is a copy a model swap can
-    leave behind.
-    """
+
+class ModelEntry(Model):
+    """The Python read projection of the native active preset, never a launch record."""
+
+    id: Slug
+    repo: str = Field(pattern=MODEL_REPOSITORY_PATTERN)
+    file: str = Field(pattern=WEIGHTS_FILE_PATTERN)
+    quantisation: str = Field(pattern=r"^[A-Za-z0-9._-]+$")
+    hf_base_repo: str | None = Field(default=None, pattern=MODEL_REPOSITORY_PATTERN)
+    server: dict[
+        Annotated[str, Field(pattern=NATIVE_FLAG_PATTERN)], str | bool | int | float | None,
+    ]
+    companion_files: tuple[PresetCompanion, ...] = ()
 
     arch: str = Field(
         min_length=1,
@@ -252,19 +261,7 @@ class ModelEntry(ModelRef):
             "spans need no delimiter pair."
         ),
     )
-    declared_for: Sha256 | None = Field(
-        default=None,
-        description=(
-            "The weights this entry's settings and markers were derived against - the "
-            "sha256 the entry itself carries. Every number and every marker below is a "
-            "measurement about one model on one runner, so the entry states which bytes "
-            "they were put in front of. Change the weights strings in place and this is "
-            "left behind holding the old digest, which is the one event the field "
-            "exists to make loud. Absent means an entry nobody has measured yet."
-        ),
-    )
     sampling: dict[str, Any] = Field(
-        default_factory=dict,
         description=(
             "What decides which token is drawn, spelled exactly as the request body "
             "spells it - `temperature`, `top_k`, `min_p`, `repeat_penalty`. Sent whole "
@@ -296,33 +293,25 @@ class ModelEntry(ModelRef):
             )
         return self
 
+    @model_validator(mode="after")
+    def _model_paths_do_not_collide(self) -> ModelEntry:
+        paths = {self.file.lower(), *(item.file.lower() for item in self.companion_files)}
+        if len(paths) != len(self.companion_files) + 1 or any(
+            parent in paths for path in paths for parent in _parent_paths(path)
+        ):
+            raise ValueError("model asset paths must be distinct and cannot contain one another")
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _a_removed_settings_knob_is_refused_by_name(cls, data: Any) -> Any:
-        """A config file is refused by name; a run record is migrated in silence.
+        """A config file is refused by name; recorded model references are unaffected."""
+        return refuse_a_removed_knob("models.<role>", data, SUPERSEDED_ENTRY_NAMES)
 
-        The split is this class against `ModelRef`. Here a person wrote the
-        block, and silent acceptance teaches the wrong spelling - so the removed
-        name is refused and the message says where the knob went. There the
-        block is a payload an earlier run wrote, and refusing it would stop
-        today's build reading yesterday's run.
 
-        An empty settings mapping is what this shape serialises to, because it
-        inherits the recorded blocks from `ModelRef`. Refusing those would make
-        a config file fail to reload the bytes it just wrote, so a superseded
-        name that this shape still has a field for is refused only when it
-        carries a value. A name with no field left serialises to nothing, so it
-        is refused whatever it holds - `null` included, which used to mean
-        "no switch".
-        """
-        if isinstance(data, dict):
-            typed = {
-                key: value
-                for key, value in data.items()
-                if key not in SUPERSEDED_ENTRY_NAMES or value or key not in cls.model_fields
-            }
-            refuse_a_removed_knob("models.<role>", typed, SUPERSEDED_ENTRY_NAMES)
-        return data
+def _parent_paths(path: str) -> tuple[str, ...]:
+    parts = path.split("/")
+    return tuple("/".join(parts[:index]) for index in range(1, len(parts)))
 
 
 #: The entry keys a person may no longer write, and where each one went. Each is
@@ -357,6 +346,10 @@ SUPERSEDED_ENTRY_NAMES: Final[Mapping[str, str]] = MappingProxyType(
         "draft": "models.<role>.companion_files and models.<role>.server",
         "turns": "",
         "thinking_kwarg": "",
+        "revision": "",
+        "sha256": "",
+        "byte_count": "",
+        "declared_for": "",
     }
 )
 
@@ -381,28 +374,16 @@ SUPERSEDED_MODELS_NAMES: Final[Mapping[str, str]] = MappingProxyType(
 
 
 class ModelsConfig(Contract):
-    """`config/models/<name>.json` - one whole model, in one file of its own.
-
-    One entry per role, and each entry carries the settings it runs on. There is
-    no block shared between the entries. A role is a model family served by its
-    own llama-server process, and one block over two roles is a measurement
-    about one of them quietly applied to the other.
-
-    One role is left. The small visual planner is retired: the call the
-    work stage now makes per item runs on these weights, so the picture is
-    decided by the same model that wrote the summary.
-
-    It is a file rather than a block of `config/idhazh.json` because everything
-    in it is a fact about one set of weights - the repository, the digest, the
-    window they were measured in. Held in the shared file, a swap is an edit
-    across every one of those lines and a revert is the same edit backwards,
-    with the previous model's numbers gone. Held here, the incumbent and the
-    candidate are two committed files and the swap is `models_file` in
-    `config/idhazh.json`.
-    """
+    """Read the selected model's settings without using its source to fetch weights."""
 
     __schema_stem__: ClassVar[str] = "models-config"
+    __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-22",
+            change="Active settings name sources without selecting immutable model bytes.",
+            why="The native serving owner observes and verifies the files for each run.",
+        ),
         ChangelogEntry(
             version="2026-12-21",
             change="`thinking_kwarg` is removed; the switch is llama-server's `enable_thinking`.",
@@ -430,42 +411,8 @@ class ModelsConfig(Contract):
         ),
     )
 
+    version: Literal["2026-12-22"]
     summarizer: ModelEntry
-    #: Read old presets that carried a same-weights decoding profile. Council
-    #: selects the served entry of its own preset, not this legacy block.
-    judge: ModelEntry | None = None
-
-    @classmethod
-    def roles(cls) -> tuple[str, ...]:
-        """The roles this document declares, in name order.
-
-        Not `model_fields`. A persisted document carries a `version` stamp of
-        its own, so the field list stopped being the role list on the day this
-        shape became a file - and a caller that read it as one would offer
-        `version` as a model an operator could name.
-
-        **A role here is a model a server is stood up for**, which is why the
-        optional judge entry is not one: it re-decodes on the weights the served
-        role already holds, so it is fetched by nobody and started by nobody.
-        `entries` below is what a caller wants when the question is every entry
-        that was declared.
-        """
-        return tuple(
-            sorted(
-                name for name, field in cls.model_fields.items() if field.annotation is ModelEntry
-            )
-        )
-
-    def entries(self) -> tuple[tuple[str, ModelEntry], ...]:
-        """Every entry this document actually declares, named, in name order.
-
-        `roles` is the list of models a server is stood up for; this is the list
-        of entries somebody wrote down. An optional entry left out is absent here
-        rather than present and null, so a caller loops over what exists instead
-        of testing each one.
-        """
-        declared = ((name, getattr(self, name)) for name in sorted(type(self).model_fields))
-        return tuple((name, entry) for name, entry in declared if isinstance(entry, ModelEntry))
 
     @model_validator(mode="before")
     @classmethod

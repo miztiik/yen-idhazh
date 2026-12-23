@@ -14,7 +14,6 @@ from support.paths import CONFIG_DIR, REPO_ROOT
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
-from idhazh.llm.serving_metrics import serving_measurement
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
 
 
@@ -42,9 +41,10 @@ def test_native_digest_work_and_serving_receipts_share_the_verified_opening(
     opening.place(private)
     host_unit = str(opening.envelope.unit_id)
 
-    raw_counters = "llamacpp:prompt_tokens_total 139\nllamacpp:prompt_seconds_total 2.25\n"
-    measurement = serving_measurement(raw_counters, subject_id="test-model", outcome="success")
-    assert measurement is not None
+    measurement = {
+        "task_kind": "model-serving", "outcome": "success", "subject_id": "test-model",
+        "llamacpp:prompt_tokens_total": 139, "llamacpp:prompt_seconds_total": 2.25,
+    }
 
     bun = shutil.which("bun")
     assert bun, "Install Bun to exercise the native record route"

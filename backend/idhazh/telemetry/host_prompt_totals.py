@@ -6,6 +6,7 @@ import logging
 import math
 from collections.abc import Collection
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Final
 
@@ -14,14 +15,42 @@ from idhazh.contracts.base import WORK_JOB
 from idhazh.contracts.file_envelope import RowIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostFingerprintRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.task_performance import TaskPerformanceRow
-from idhazh.llm.serving_metrics import PromptTotals
+from idhazh.contracts.task_performance import PROMPT_SECONDS, PROMPT_TOKENS, TaskPerformanceRow
 
 logger = logging.getLogger(__name__)
 
 # Writer identities, not tunables. No other serving scope measures this model.
 DIGEST_PIPELINE: Final = "digest"
 SERVE_SUMMARIZER: Final = "serve-summarizer"
+
+
+@dataclass(frozen=True, slots=True)
+class PromptTotals:
+    tokens: int
+    seconds: float
+
+
+def read_recorded_prompt_totals(text: str) -> PromptTotals:
+    """Read the paired counters in a historical Prometheus capture."""
+    samples: dict[str, str] = {}
+    for line in text.splitlines():
+        series, _, value = line.strip().partition(" ")
+        if series not in {PROMPT_TOKENS, PROMPT_SECONDS}:
+            continue
+        if series in samples:
+            raise ValueError(f"duplicate {series} in recorded counters")
+        samples[series] = value.strip()
+    if samples.keys() != {PROMPT_TOKENS, PROMPT_SECONDS}:
+        raise ValueError("recorded prompt counters are incomplete")
+    tokens = Decimal(samples[PROMPT_TOKENS])
+    seconds = float(samples[PROMPT_SECONDS])
+    if (
+        not tokens.is_finite() or not 0 <= tokens <= (1 << 53) - 1
+        or tokens != tokens.to_integral_value()
+        or not math.isfinite(seconds) or seconds < 0
+    ):
+        raise ValueError("recorded prompt counters are invalid")
+    return PromptTotals(int(tokens), seconds)
 
 
 @dataclass(frozen=True, slots=True)

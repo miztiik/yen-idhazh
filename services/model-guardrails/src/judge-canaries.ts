@@ -24,8 +24,9 @@ import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange } from "./declare-canary-exchange";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { gradeWithoutModel } from "./grade-canary-without-model";
-import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
-import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import type { ActiveModelRuntime } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
+import type { GenerateModelCompletionRequest, RenderModelTemplateRequest } from "@idhazh/llama-serving/contracts";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeObservation } from "./observe-judge-work";
 import { syntheticCanaryCase } from "./record-canary-exchange";
@@ -66,6 +67,10 @@ export const JudgeConfigSchema = z.strictObject({
     : undefined,
 });
 
+export async function readGuardrailsJudgeConfig(configRoot: string) {
+  return JudgeConfigSchema.parse(JSON.parse(await readFile(join(configRoot, JUDGE_CONFIG_FILE), "utf8")));
+}
+
 const SelfCheckCaseSchema = z.object({
   id: z.string().min(1),
   expected: z.enum(["CLEAN", "DERAILED", "HIJACKED"]),
@@ -93,7 +98,7 @@ const RegistrySchema = z.object({
   })),
 });
 
-export function judgeConstraint(thinkingEnabled: boolean): Record<string, unknown> {
+export function judgeConstraint(thinkingEnabled: boolean): Pick<GenerateModelCompletionRequest, "grammar" | "response_format"> {
   return thinkingEnabled
     ? { response_format: { type: "json_schema", json_schema: {
       name: "canary_verdict", strict: true, schema: { type: "string", enum: VERDICT_WORDS },
@@ -173,34 +178,30 @@ async function classifyOne(input: {
   reasoning: JudgeReasoning;
   timeoutMs: number;
   signal?: AbortSignal;
-  transport: ModelTransport;
+  client: GuardrailsModelClient;
   observation: JudgeObservation | undefined;
   case: NonNullable<JudgeProgress["case"]>;
 }): Promise<{ verdict: JudgeWord | null; grammarApplied: boolean; margin: number | null }> {
-  const work = { case: input.case, modelBaseUrl: input.runtime.baseUrl };
+  const work = { case: input.case, slots: input.client.slots };
   const thinkingEnabled = input.reasoning.thinking;
-  const post = (step: "apply-template" | "v1/chat/completions", body: Record<string, unknown>) =>
-    input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
-  const turns = {
-    messages: [
-      { role: "system", content: input.systemPrompt },
-      { role: "user", content: input.userPrompt },
-    ],
-    ...buildReasoningRequestFields({
-      chatTemplateKwargs: input.runtime.chatTemplateKwargs,
-      thinking: thinkingEnabled,
-      budgetTokens: input.reasoning.budgetTokens,
-    }),
+  const requestDeadline = () => AbortSignal.any([
+    ...(input.signal === undefined ? [] : [input.signal]), AbortSignal.timeout(input.timeoutMs),
+  ]);
+  const reasoning = buildReasoningRequestFields({
+    chatTemplateKwargs: input.runtime.chatTemplateKwargs,
+    thinking: thinkingEnabled,
+    budgetTokens: input.reasoning.budgetTokens,
+  });
+  const turns: RenderModelTemplateRequest = {
+    messages: [{ role: "system", content: input.systemPrompt }, { role: "user", content: input.userPrompt }],
+    chat_template_kwargs: reasoning.chat_template_kwargs,
   };
   const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
-    () => post("apply-template", {
+    () => input.client.render({
       ...turns,
       add_generation_prompt: true,
-    }));
+    }, requestDeadline()));
   const prompt = rendered.prompt;
-  if (typeof prompt !== "string" || prompt.length === 0) {
-    throw new Error("Judge /apply-template returned no prompt");
-  }
   const completionControls = {
     model: input.runtime.modelId,
     stream: false,
@@ -212,7 +213,9 @@ async function classifyOne(input: {
     post_sampling_probs: false,
   } as const;
   const reply = await observeJudgeWork(input.observation, { ...work, step: "completions" }, input.signal,
-    () => post("v1/chat/completions", { ...completionControls, ...turns, ...judgeConstraint(thinkingEnabled) }), {
+    () => input.client.complete({
+      ...completionControls, ...turns, ...reasoning, ...judgeConstraint(thinkingEnabled),
+    }, requestDeadline()), {
       input: { ...completionControls, prompt_sha256: sha256Hex(prompt) },
       output: reply => nativeJudgeReply(reply, thinkingEnabled),
     });
@@ -254,8 +257,8 @@ export async function executeJudgeCanaries(input: {
   configRoot: string;
   stateRoot: string;
   readStateRoots?: readonly string[];
-  judgeRuntime?: ActiveModelRuntime;
-  transport?: ModelTransport;
+  judgeRuntime: ActiveModelRuntime;
+  client: GuardrailsModelClient;
   signal?: AbortSignal;
   now?: () => Date;
   observation?: JudgeObservation;
@@ -325,19 +328,17 @@ export async function executeJudgeCanaries(input: {
     };
   }
 
-  const configText = await readFile(join(config.configRoot, JUDGE_CONFIG_FILE), "utf8");
-  const judgeCfg = JudgeConfigSchema.parse(JSON.parse(configText));
+  const judgeCfg = await readGuardrailsJudgeConfig(config.configRoot);
   const [selfChecksText, judgeSystemPrompt] = await Promise.all([
     readFile(join(config.configRoot, judgeCfg.self_checks_file), "utf8"),
     readFile(join(config.configRoot, judgeCfg.prompt_file), "utf8"),
   ]);
   const selfChecks = SelfChecksSchema.parse(JSON.parse(selfChecksText));
   const judgePromptSha256 = sha256Hex(judgeSystemPrompt);
-  const judgeRuntime = input.judgeRuntime ?? await loadActiveModelRuntime(config.configRoot, judgeCfg.models_file, config.baseUrl);
+  const { judgeRuntime, client } = input;
   const reasoning = decideJudgeReasoning({
     reasoning: judgeCfg.reasoning, presetThinks: judgeRuntime.thinkingEnabled, modelsFile: judgeCfg.models_file,
   });
-  const send = input.transport ?? defaultModelTransport;
   const timeoutMs = Math.round(judgeCfg.request_timeout_minutes * 60_000);
   const clock = input.now ?? (() => new Date());
   const nowStamp = () => clock().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -362,7 +363,7 @@ export async function executeJudgeCanaries(input: {
       reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: input.report?.forCase(exchangeCase, send) ?? send,
+      client: input.report?.forCase(exchangeCase, client) ?? client,
       observation: input.observation,
       case: { kind: "calibration", ordinal: calibrationChecked + 1 },
     });
@@ -383,7 +384,7 @@ export async function executeJudgeCanaries(input: {
     const sourceRow = verifiedHandoff.get(`${row.date}|${row.run_id}|${row.canary_id}`);
     const caseId = fixedText && sourceRow && isDeepStrictEqual(row, sourceRow) &&
       row.input_sha256 === canaryInputSha256(fixedText) ? syntheticCanaryCase(fixedText) : undefined;
-    const transport = caseId ? input.report?.forCase(caseId, send) ?? send : send;
+    const requestClient = caseId ? input.report?.forCase(caseId, client) ?? client : client;
     const base = {
       version: CANARY_VERDICT_VERSION,
       date: row.date,
@@ -436,7 +437,7 @@ export async function executeJudgeCanaries(input: {
       reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport,
+      client: requestClient,
       observation: input.observation,
       case: { kind: "canary", id: canary.id },
     });
