@@ -31,7 +31,11 @@ export const CloudEventSchema = z.strictObject({
 }).meta({
   version: CLOUD_EVENT_VERSION,
   changelog: [
-    { version: CLOUD_EVENT_VERSION, change: "Declare structured JSON events with native occurrence and W3C context." },
+    {
+      version: CLOUD_EVENT_VERSION,
+      change: "Declare structured JSON events with native occurrence and W3C context.",
+      why: "A log line and the event a stage emits are the same structured record.",
+    },
   ],
 });
 

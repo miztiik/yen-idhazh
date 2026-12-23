@@ -53,7 +53,11 @@ export const LiveTelemetryRunRowSchema = z.strictObject({
 }).meta({
   version: LIVE_TELEMETRY_RUN_ROW_VERSION,
   changelog: [
-    { version: LIVE_TELEMETRY_RUN_ROW_VERSION, change: "Initial shape: live telemetry run status, ledger counts, and partial faults." },
+    {
+      version: LIVE_TELEMETRY_RUN_ROW_VERSION,
+      change: "Initial shape: live telemetry run status, ledger counts, and partial faults.",
+      why: "Operations tracks live-snapshot cadence, ledgers packed, skips, and faults.",
+    },
   ],
 });
 export type LiveTelemetryRunRow = z.infer<typeof LiveTelemetryRunRowSchema>;

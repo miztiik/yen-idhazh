@@ -51,8 +51,16 @@ export const GardenerConfigSchema = z.strictObject({
   version: GARDENER_CONFIG_VERSION,
   readCompatibility: "current_only; the config is committed with the code that reads it and read within one run at one commit",
   changelog: [
-    { version: GARDENER_CONFIG_VERSION, change: "Add github_request_timeout_seconds, defaulting to 30, and max_shard_minutes, defaulting to 12." },
-    { version: "2026-12-21", change: "Declare the native Gardener config." },
+    {
+      version: GARDENER_CONFIG_VERSION,
+      change: "Add github_request_timeout_seconds, defaulting to 30, and max_shard_minutes, defaulting to 12.",
+      why: "A stuck GitHub call or a slow shard stops on its own before the job is killed.",
+    },
+    {
+      version: "2026-12-21",
+      change: "Declare the native Gardener config.",
+      why: "The TypeScript Gardener refuses a config it cannot read.",
+    },
   ],
 });
 export type GardenerConfig = z.infer<typeof GardenerConfigSchema>;

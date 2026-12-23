@@ -13,8 +13,16 @@ export const SeenRowSchema = z.strictObject({
 }).meta({
   version: SEEN_ROW_VERSION,
   changelog: [
-    { version: SEEN_ROW_VERSION, change: "Removed canonical_url." },
-    { version: "2026-08-22T11:00", change: "Initial shape: the address, when we first saw it, and the run that saw it." },
+    {
+      version: SEEN_ROW_VERSION,
+      change: "Removed canonical_url.",
+      why: "Nothing on the read path opened it, and it doubled the row for no reader.",
+    },
+    {
+      version: "2026-08-22T11:00",
+      change: "Initial shape: the address, when we first saw it, and the run that saw it.",
+      why: "An undated article has no age we can trust.",
+    },
   ],
 });
 export type SeenRow = z.infer<typeof SeenRowSchema>;

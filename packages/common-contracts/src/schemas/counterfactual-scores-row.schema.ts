@@ -33,7 +33,11 @@ export const CounterfactualScoreRowSchema = z.strictObject({
 }).meta({
   version: COUNTERFACTUAL_SCORE_ROW_VERSION,
   changelog: [
-    { version: COUNTERFACTUAL_SCORE_ROW_VERSION, change: "Initial shape: the desk, the address, whether the run took it, the lens." },
+    {
+      version: COUNTERFACTUAL_SCORE_ROW_VERSION,
+      change: "Initial shape: the desk, the address, whether the run took it, the lens.",
+      why: "A lens weight was a number somebody picked and no committed file priced it.",
+    },
   ],
 });
 export type CounterfactualScoreRow = z.infer<typeof CounterfactualScoreRowSchema>;

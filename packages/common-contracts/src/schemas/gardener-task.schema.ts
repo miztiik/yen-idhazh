@@ -8,8 +8,16 @@ const taskContract = {
   version: GARDENER_TASK_VERSION,
   readCompatibility: "current_only; a declaration is committed with the code that reads it and read within one run at one commit",
   changelog: [
-    { version: "2026-12-22", change: "Say what an omitted lookback means in the field descriptions." },
-    { version: "2026-12-21", change: "Declare the native Gardener task declarations." },
+    {
+      version: "2026-12-22",
+      change: "Say what an omitted lookback means in the field descriptions.",
+      why: "A reader of a declaration could not tell what leaving the lookback out does.",
+    },
+    {
+      version: "2026-12-21",
+      change: "Declare the native Gardener task declarations.",
+      why: "The TypeScript Gardener refuses a task declaration it cannot read.",
+    },
   ],
 } as const;
 
