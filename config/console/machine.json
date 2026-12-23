@@ -63,6 +63,7 @@
   },
   "polarity": {
     "platform-mix": "higher-is-better",
+    "serving-throughput": "higher-is-better",
     "task-cpu": "lower-is-better",
     "shard-elapsed": "lower-is-better",
     "processor-use": "lower-is-better",

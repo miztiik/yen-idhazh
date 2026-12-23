@@ -47,8 +47,10 @@ export function readoutView(
 	const counted = readout.columns.map((_, index) =>
 		readout.series.some((series) => series.values[index] !== null));
 	const measured = counted[column] ?? false;
+	const shown = readout.omitMissing
+		? readout.series.filter((series) => series.values[column] !== null) : readout.series;
 	const series: ReadoutEntry[] = measured
-		? readout.series.map((series) => {
+		? shown.map((series) => {
 			const resolvedMark = series.swatchMarks === undefined ? series.swatchMark : (series.swatchMarks[column] ?? undefined);
 			return {
 				label: series.note === undefined ? series.label : `${series.label} (${series.note})`,

@@ -13,7 +13,7 @@ export interface FleetIdentity {
 }
 
 export function fleetIdentities(
-	universe: readonly MachineIdentity[]
+	universe: readonly Pick<MachineIdentity, 'key' | 'name'>[]
 ): ReadonlyMap<string, FleetIdentity> {
 	const known = [...universe].filter((machine) => machine.key !== UNRECORDED_KEY)
 		.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
