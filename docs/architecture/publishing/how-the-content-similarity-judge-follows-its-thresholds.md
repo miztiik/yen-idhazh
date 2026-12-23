@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -330,6 +330,9 @@ One row for each drawn pair that returned both readings, filed under the judged 
 Grammar refusals still return readings; request timeouts do not file a row. Its columns are
 declared in
 [pair-row.ts](../../../packages/common-contracts/src/similarity-judge/pair-row.ts).
+Settlement stamps each new verdict row with the ledger schema version used in
+its Parquet footer. The draw CSV keeps its own version; it is not the version
+of the file written at settlement. Historical verdict files are unchanged.
 
 | Part | Columns |
 | --- | --- |
