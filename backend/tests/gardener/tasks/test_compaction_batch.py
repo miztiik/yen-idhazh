@@ -73,6 +73,7 @@ def decide(root: Path, today: date) -> CompactTree:
             policy,
             chosen.days,
             rerun_span=chosen.rerun_span,
+            date_range=None,
             first_kept=chosen.keep_line,
             identity=identity,
         )

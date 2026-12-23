@@ -20,7 +20,7 @@ export function datesOf(range: Range): string[] {
 	}
 	return found;
 }
-export function evidenceOf(answer: Answer, range: Range | null): string[] {
+export function evidenceOf(answer: Answer, range: Range | null, { listLost = true } = {}): string[] {
 	if (answer === 'pending' || !('rows' in answer) || range === null) return [];
 	const notes: string[] = [];
 	for (const issue of answer.coverage?.issues ?? []) {
@@ -30,7 +30,7 @@ export function evidenceOf(answer: Answer, range: Range | null): string[] {
 	if (tail) notes.push(`${PANEL_SOURCE[tail.source]} could not confirm newer dates: ${ISSUE_REASON[tail.reason]}.`);
 	if (answer.state !== 'ok' && answer.state !== 'quiet') return notes;
 	if (answer.through !== null && answer.through < range.to) notes.push(`The record stops on ${answer.through}; later days are not quiet days.`);
-	if (answer.lostDays.length > 0) notes.push(`${answer.lostDays.length} days lost their record: ${answer.lostDays.join(', ')}.`);
+	if (listLost && answer.lostDays.length > 0) notes.push(`${answer.lostDays.length} days lost their record: ${answer.lostDays.join(', ')}.`);
 	const missing = Object.values(answer.setAside).reduce((sum, count) => sum + count, 0);
 	if (missing > 0) notes.push(`${missing} files were set aside unread; the counts may be short.`);
 	return notes;

@@ -2,10 +2,11 @@
 import { partialCoverage } from '../../data/slice-shapes';
 import type { Answer } from '../voices/record';
 
+/** A day the index records as lost is not a fault: asking again cannot bring it back. */
 export function hardwareReadingFault(answer: Answer): boolean {
 	return answer !== 'pending' && (answer.state === 'missing' || answer.state === 'unreachable' ||
 		('coverage' in answer && partialCoverage(answer.coverage)) ||
-		('lostDays' in answer && (answer.lostDays.length > 0 || Object.keys(answer.setAside).length > 0)));
+		('setAside' in answer && Object.keys(answer.setAside).length > 0));
 }
 
 export interface RetainedReading<T> {
