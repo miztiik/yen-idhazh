@@ -525,13 +525,14 @@ def summarize_one_item(
                     article.token_count,
                 )
                 return failed(FailureCode.CONTEXT_EXCEEDED)
-            request, rendered = calls.build_digest_summary_request(
+            summary_request = calls.build_digest_summary_request(
                 article.title or "(untitled)",
                 article.text or "",
                 settings=settings,
                 markers=markers,
                 budget=budget,
             )
+            request, rendered = summary_request.body, summary_request.rendered_prompt
             digest = text_digest(rendered)
             span.set(telemetry.AttrKey.PROMPT_DIGEST, digest)
             span.set(telemetry.AttrKey.PROMPT_CHARS, len(rendered))
@@ -686,7 +687,7 @@ def summarize_one_item(
             decision = visual_planner.suppressed_by_the_gate(summary, **stamp)
         else:
             visual_request = calls.build_visual_plan_request(
-                request["messages"],
+                summary_request.article_messages,
                 forms,
                 model_id=model_id,
                 server=model.server,

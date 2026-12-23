@@ -331,13 +331,13 @@
     "holdout_reach_days": 365
   },
   "summarize": {
-    "max_paragraphs": 2,
     "max_sentences_per_paragraph": 5,
     "max_title_words": 12,
     "max_verbatim_words": 15,
     "min_sentences_per_paragraph": 3,
     "min_summary_chars": 42,
-    "target_max_words": 140
+    "summary_share_of_source": 0.2,
+    "words_per_paragraph": 80
   },
   "text_analysis": {
     "base_url": "http://localhost:3999",
