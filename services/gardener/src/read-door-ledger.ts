@@ -1,7 +1,7 @@
 /** Which registry entry, writer settings and folders does a door ledger have in the checkout a task works in? */
 import { join } from "node:path";
 import type { LedgerName } from "./declare-task-function";
-import type { LedgerFolders } from "./name-ledger-folders";
+import { foldersOf, type LedgerFolders } from "./name-ledger-folders";
 import { readLedgerDoor } from "./read-ledger-door";
 import type { LedgerDoor } from "./read-ledger-door";
 
@@ -13,10 +13,12 @@ export type DoorLedger = Readonly<{ door: LedgerDoor; folders: LedgerFolders }>;
 
 /**
  * The ledger as `config/ledgers.json` of the checkout at `repoRoot` registers it, with the writer settings of
- * `config/idhazh.json`. Refused, with the committed file and one closed rule, as `readLedgerDoor` refuses.
+ * `config/idhazh.json`, filed under the trial root `trialSegments` names, as `foldersOf` moves it. Refused, with the
+ * committed file and one closed rule, as `readLedgerDoor` refuses.
  */
-export async function readDoorLedger(repoRoot: string, ledger: LedgerName): Promise<DoorLedger> {
-  const door = await readLedgerDoor(join(repoRoot, CONFIG_FOLDER), ledger);
-  const { name, grain, prefix } = door.registryEntry;
-  return { door, folders: { name, grain, prefix } };
+export async function readDoorLedger(repoRoot: string, ledger: LedgerName, trialSegments: readonly string[] = []): Promise<DoorLedger> {
+  const registered = await readLedgerDoor(join(repoRoot, CONFIG_FOLDER), ledger);
+  const { name, grain, prefix } = registered.registryEntry;
+  const folders = foldersOf({ name, grain, prefix: prefix.join("/") }, trialSegments);
+  return { door: { ...registered, registryEntry: { ...registered.registryEntry, prefix: [...folders.prefix] } }, folders };
 }

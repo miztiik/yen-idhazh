@@ -247,12 +247,10 @@ written, is `path-malformed` at the check; the pre-flight is per shard, and `bin
 lists the declarations nothing serves yet in place of the runtime check of
 declarations against modules in both directions; a name no declaration carries is a
 caller's mistake and not a refusal; and
-the library has no `standalone` mode, no multi-root pass for a compaction and no
-planner-local folders yet, because the tasks that need them are not ported, and a
-compaction of trial roots is refused as `task-not-served` until that pass exists,
-because running it once would pack the production ledger in place of the trial ones.
-A compaction whose `monthly_window` is not `forever` is refused the same way,
-because dropping months is not built.
+the library has no `standalone` mode and no
+planner-local folders yet, because the tasks that need them are not ported.
+A compaction whose `monthly_window` is not `forever` is refused as
+`task-not-served`, because dropping months is not built.
 Measurement is not the library's: the opening fingerprint and the per-task performance
 rows are the shard route's, which times each task through the library's `timeTask` hook
 ([measure a shard](../../reference/gardener-api.md#measure-a-shard)). One discrepancy is kept and named: every row carries
@@ -1206,8 +1204,11 @@ compaction task a ledger, is [ledger-compaction.md](ledger-compaction.md).
 only the trial roots it owns, with exactly that ledger's raw and compact folders
 under each root. The runner calls the existing one-root pass in declaration
 order, stops at the first root that needs another wake, and writes one record
-row for the task. Production compactions keep their existing single-root path
-and remain the authority for production retention and prune refusals.
+row for the task. The TypeScript compaction does the same inside the one task:
+`run-compaction.ts` runs a pass for each root, each seeing only the task's
+folders under it, and `merge-root-passes.ts` adds them into one. Production
+compactions keep their existing single-root path and remain the authority for
+production retention and prune refusals.
 
 The five planner compaction tasks keep this Python scheduler and its shared
 compact-index marks. A shard that runs one of them also checks out
@@ -1234,8 +1235,8 @@ purpose.
 planner ledger's compaction, from its indexes to the files it writes and deletes:
 it rebuilds any absent index, expires the years past the keep line, then packs
 years, closes months and packs days, re-opening a closed month a late raw file
-landed in. The task table (`declare-gardener-tasks.ts`) serves it for each
-compaction it names, but no job calls the native shard route yet, so the
+landed in. The task table (`declare-gardener-tasks.ts`) serves it for every
+compaction declaration, but no job calls the native shard route yet, so the
 `run-tasks` job still runs `compaction.py`. What it does and where it differs
 from Python is in [ledger-compaction.md](ledger-compaction.md#a-day).
 

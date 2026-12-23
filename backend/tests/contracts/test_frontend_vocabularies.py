@@ -23,6 +23,7 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledgers import LEDGER_SEGMENT_PATTERN, Grain, LedgerLifecycleStatus
 from idhazh.contracts.machine_panels import WatchedFlag
+from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
 from idhazh.contracts.selection_run_row import TopStoriesSelectionMode
 
@@ -32,6 +33,7 @@ READER: Final[Path] = (
     REPO_ROOT / "frontend" / "src" / "lib" / "console" / "machine" / "host-types.ts"
 )
 CATALOG: Final[Path] = REPO_ROOT / "packages" / "common-contracts" / "src" / "ledger-catalog.ts"
+TRIAL_STATE: Final[Path] = CATALOG.with_name("declare-trial-state-dirname.ts")
 
 #: The two enums, by the name the frontend gives each one.
 VOCABULARIES: Final[dict[str, tuple[str, ...]]] = {
@@ -72,3 +74,9 @@ def test_top_stories_reader_names_the_producer_vocabularies() -> None:
     )
     assert members(source, "TOP_STORIES_SELECTION_MODES") == get_args(TopStoriesSelectionMode)
     assert members(source, "TOP_STORY_REASON_KINDS") == get_args(TopStoryReasonKind)
+
+
+def test_typescript_files_trial_runs_under_the_producer_s_folder() -> None:
+    found = re.search(r'export const TRIAL_STATE_DIRNAME = "([^"]*)";', read_text(TRIAL_STATE))
+    assert found is not None, f"{TRIAL_STATE.name} no longer declares the trial folder"
+    assert found[1] == TRIAL_STATE_PREFIX

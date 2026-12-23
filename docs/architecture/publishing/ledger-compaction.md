@@ -279,8 +279,8 @@ the due days, and packs each through `maintainLedgerPeriod`, setting aside a raw
 file it cannot read where the ledger's declaration allows it. Nothing under
 `state/` changes until every step is done. Then it writes its files, the indexes
 last, and only after that deletes what it packed and set aside; a dry run does
-neither. The task table (`declare-gardener-tasks.ts`) serves it for each
-compaction it names, but no job calls the TypeScript shard route yet, so the
+neither. The task table (`declare-gardener-tasks.ts`) serves it for every
+compaction declaration, but no job calls the TypeScript shard route yet, so the
 `run-tasks` job still runs `compaction.py`.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
@@ -327,6 +327,8 @@ trees, and the TypeScript reader [applies this pass's read rules to their
 files](../contracts/persistence.md#the-door). One count differs: this pass checks
 every month file of a host year before it reads a row, so a refused host year
 counts no file as looked at, where the TypeScript counts the ones it read.
+`test_compaction_trial_typescript_parity.py` wakes both over trial roots, where
+the second root needs another wake and neither reaches the third.
 
 **The planner ledgers run there too.** `runCompaction` also serves the five
 `feed-ingest-plan` ledgers. The table in `declare-period-taker.ts` picks a
@@ -345,9 +347,10 @@ TypeScript leaves what it has already written out of its plan; and when the writ
 fails unexpectedly the TypeScript files the error's class and code place, not the
 stage and code this pass logs.
 
-**A ledger is served by name only after both passes agree over private copies of
-its committed files**, dry and live, apart from the differences above, because no
-test reads `state/`.
+**No test reads `state/`, so a ledger's two passes are also compared over private
+copies of its committed files**, dry and live, and must agree apart from the
+differences above. The task table serves every compaction declaration, so run
+that comparison for a new one before the shard's flip.
 
 ### Host fingerprint packing
 

@@ -508,10 +508,6 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
     ["a task whose kind is not the declaration's", "old-days", COMPACT_GARDENER],
     ["a history task, which only its own job runs", "history", buildDeclaration("history", "active", {})],
     ["a declaration that owns a folder the task's own ledgers do not", "traces", retention({ dry_run: true, owns: ["state/not-traces"] })],
-    ["a compaction of trial roots, whose pass for each root is not built yet", "trial-compaction", buildDeclaration("compaction", "active", {
-      owns: ["state/raw/pipeline-tests/a/gardener", "state/compact/pipeline-tests/a/gardener"], state_roots: ["state/pipeline-tests/a"],
-      monthly_window: { unit: "forever" },
-    })],
     ["a compaction whose monthly window drops months, which no code does here", "compact-window", buildDeclaration("compaction", "active", {
       owns: ["state/compact/gardener"], monthly_window: { unit: "months", value: 14 },
     })],

@@ -1,5 +1,5 @@
 /** Do one compaction's name, trial roots and reach keep every day something still reads of its ledger? */
-import type { CompactionPolicy, TaskPolicy } from "@idhazh/common-contracts";
+import { TRIAL_STATE_DIRNAME, type CompactionPolicy, type TaskPolicy } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { compactionReachDays, compactionReaches } from "./compare-retention-reach";
 import type { SeriesWindows } from "./check-series-declarations";
@@ -11,7 +11,7 @@ import { registeredEntry } from "./read-ledger-catalog";
 import { refuseTask } from "./refuse-task-declaration";
 
 // The one root trial runs write under, and the retention task that says how long they are kept.
-const TRIAL_ROOT = `${STATE_DIRNAME}/pipeline-tests`;
+const TRIAL_ROOT = `${STATE_DIRNAME}/${TRIAL_STATE_DIRNAME}`;
 const TRIALS_TASK = "trials";
 
 export type CompactionContext = Readonly<{

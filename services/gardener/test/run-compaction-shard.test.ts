@@ -1,4 +1,4 @@
-/** Does a compaction served by name pack a ledger's raw days on a wake's partial clone, and land them on the real origin? */
+/** Does a committed compaction pack a ledger's raw days on a wake's partial clone, and land them on the real origin? */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

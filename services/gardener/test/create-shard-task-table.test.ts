@@ -19,11 +19,11 @@ const catalog = parseLedgerCatalog(JSON.parse(readFileSync(join(COMMITTED_CONFIG
 const tablesFor = (env: Readonly<Record<string, string | undefined>>) => createShardTaskTable({ catalog, env, githubTimeoutMs: 5_000, signal: new AbortController().signal });
 
 describe("the task table of a run", () => {
-  test("holds the build's named tasks and one collection task, which serves every collection declaration", () => {
+  test("holds the build's named tasks, its one compaction task and one collection task, which serves every collection declaration", () => {
     const table = tablesFor({});
 
     expect(Object.keys(table.named).sort()).toEqual(Object.keys(GARDENER_TASKS.named).sort());
-    expect(Object.keys(table.shared)).toEqual(["collection"]);
+    expect(Object.keys(table.shared)).toEqual(["compaction", "collection"]);
     expect(table.shared.collection).toMatchObject({ kind: "collection", ownedLedgers: [] });
   });
 
@@ -33,7 +33,7 @@ describe("the task table of a run", () => {
 
     expect(first.shared.collection).not.toBe(second.shared.collection);
     expect(first.named).toBe(GARDENER_TASKS.named);
-    expect(Object.keys(GARDENER_TASKS.shared)).toEqual([]);
+    expect(Object.keys(GARDENER_TASKS.shared)).toEqual(["compaction"]);
   });
 
   test("builds a collection task that fails as one task, naming the variable to set, when the run's environment names no repository", async () => {
