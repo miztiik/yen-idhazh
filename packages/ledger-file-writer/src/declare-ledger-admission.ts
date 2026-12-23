@@ -1,5 +1,5 @@
 /** Which contracts, migration and version rule let one ledger read every layout it has ever written? */
-import type { RowIdentity } from "@idhazh/common-contracts";
+import type { FileEnvelope, RowIdentity } from "@idhazh/common-contracts";
 import type { LedgerRowContract } from "./ledger-types";
 
 /** What a migration may know about the file a row came from. */
@@ -37,10 +37,22 @@ export type LedgerAdmission<Row extends object> = Readonly<{
    */
   keepRecordedVersion: boolean;
   /**
+   * A stored cell Python refuses rather than lets a contract's default supply. Receives the cells after migration;
+   * false refuses the row before any contract reads it.
+   */
+  cellsComplete?(cells: Readonly<Record<string, unknown>>): boolean;
+  /**
    * A rule only the row's own identity can decide, which replaces the contracts' parse: Python reads the native judge
    * ledgers in "stored" mode with the row's date, run and attempt as the writer context, so a stored cell that fails it
    * is nulled or refused there and must be here. Receives the row's cells beside the identity the file stored for it,
    * and returns the row the ledger holds or throws to refuse it.
    */
   admitRow?(cells: Readonly<Record<string, unknown>>, identity: RowIdentity): Row;
+  /**
+   * Python refuses a file holding an admitted row that names another day, or writer, than its own identity cells or
+   * envelope do. False refuses the file the same way.
+   */
+  rowBelongs?(row: Row, identity: RowIdentity, envelope: FileEnvelope): boolean;
+  /** Python's rule about a whole file, over its envelope and row count. False refuses the file. */
+  fileBelongs?(envelope: FileEnvelope, rowCount: number): boolean;
 }>;

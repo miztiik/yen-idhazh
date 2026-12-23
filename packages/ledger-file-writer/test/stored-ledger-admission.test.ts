@@ -47,6 +47,13 @@ const without = (cells: object, names: readonly string[]) =>
   Object.fromEntries(Object.entries(cells).filter(([name]) => !names.includes(name)));
 const nullableColumn = (name: string, scalar: "string" | "int64" | "float64"): ArrowColumn =>
   ({ name, nullable: true, type: { kind: "scalar", scalar, nullable: true } });
+const STORY_DAY = "2026-12-10";
+const storyRow = (assemblyGitSha = "c".repeat(40)) => StoryClustersRowSchema.parse({
+  version: "2026-12-07", date: STORY_DAY, observation_revision: 1, digest_revision: 1, digest_sha256: SHA,
+  assembly_git_sha: assemblyGitSha, accepted_base: "d".repeat(40), source_delivery: "2026-12-10-7", recipe_sha256: SHA,
+  items_published: 0, items_grouping_eligible: 0, items_folded: 0, groups_with_folds: 0, largest_group_size: 0,
+  active: { cutoff: "2026-12-10T12:00:00Z", clusters: [] }, lifecycle: [],
+});
 
 describe("council-run-records", () => {
   const registration = registrationOf("council-run-records");
@@ -211,6 +218,13 @@ describe("host-fingerprint", () => {
       .toBe("row-refused");
   });
 
+  test("refuses a row that names another day than the cells its file stored beside it", async () => {
+    const root = await scratch();
+    const { path } = await write(root, HOST_FINGERPRINT_VERSION, unionColumns(), [{ ...hardware, date: "2026-10-31" }]);
+    const refused = await refusal(() => readStoredLedgerFile({ root, path, registration, admission: hostFingerprintAdmission }));
+    expect([refused.reason, ...refused.facts]).toEqual(["identity-mismatch", "row 0", "belongs"]);
+  });
+
   test("reads the grouped year file and the empty period file the Python door wrote", async () => {
     const root = join(REPOSITORY_ROOT, "tests", "fixtures", "ledger-door", "year-state");
     const year = await readStoredLedgerFile({
@@ -288,20 +302,58 @@ describe("ledgers that read through their own schema's migration", () => {
   test("story-clusters reads the earlier layout that had no rollup columns", async () => {
     const root = await scratch();
     const registration = registrationOf("story-clusters");
-    const row = StoryClustersRowSchema.parse({
-      version: "2026-12-07", date: "2026-12-10", observation_revision: 1, digest_revision: 1, digest_sha256: SHA,
-      assembly_git_sha: "c".repeat(40), accepted_base: "d".repeat(40), source_delivery: "2026-12-10-7", recipe_sha256: SHA,
-      items_published: 0, items_grouping_eligible: 0, items_folded: 0, groups_with_folds: 0, largest_group_size: 0,
-      active: { cutoff: "2026-12-10T12:00:00Z", clusters: [] }, lifecycle: [],
-    });
+    const row = storyRow();
     const rollups: readonly string[] = STORY_CLUSTERS_ROLLUP_KEYS;
     const { path } = await writeStoredFile({
-      root, registration, covers: "2026-12-10", period: "daily", rowSchemaVersion: "2026-12-07",
+      root, registration, covers: STORY_DAY, period: "daily", rowSchemaVersion: "2026-12-07",
       columns: columnsOf(StoryClustersRowSchema, rollups),
-      rows: [{ ...identityCellsOf(registration, "2026-12-10"), ...without(row, rollups) }],
+      rows: [{ ...identityCellsOf(registration, STORY_DAY), ...without(row, rollups) }],
     });
     const file = await readStoredLedgerFile({ root, path, registration, admission: storyClustersAdmission });
     expect(file.rows[0]!.row).toEqual(row);
     expect(file.migrated).toBe(true);
+  });
+});
+
+describe("story-clusters files Python refuses", () => {
+  const registration = registrationOf("story-clusters");
+  const rollups: readonly string[] = STORY_CLUSTERS_ROLLUP_KEYS;
+  async function read(rows: readonly object[], {
+    covers = STORY_DAY, period = "daily" as "daily" | null, stamp = "2026-12-07",
+    columns = columnsOf(StoryClustersRowSchema, rollups),
+  } = {}) {
+    const root = await scratch();
+    const { path } = await writeStoredFile({
+      root, registration, covers, period, rowSchemaVersion: stamp, columns,
+      rows: rows.map(row => ({ ...identityCellsOf(registration, covers), ...without(row, rollups) })),
+    });
+    return readStoredLedgerFile({ root, path, registration, admission: storyClustersAdmission });
+  }
+
+  test("active evidence that declares no version, which the schema would otherwise supply", async () => {
+    const unversioned = columnsOf(StoryClustersRowSchema, rollups).map(column => column.name !== "active" ? column : {
+      ...column, type: { ...column.type, fields: column.type.fields!.filter(({ name }) => name !== "version") },
+    });
+    const { active, ...row } = storyRow();
+    const stored = { ...row, active: without(active, ["version"]) };
+    const refused = await refusal(() => read([stored], { columns: unversioned }));
+    expect([refused.reason, ...refused.facts]).toEqual(["row-refused", "row 0", "cells: incomplete"]);
+  });
+
+  test("a row of another day, or one a raw file's writer did not assemble", async () => {
+    expect((await read([storyRow(WRITER.git_sha)], { period: null })).rows).toHaveLength(1);
+    for (const run of [
+      () => read([storyRow()], { covers: "2026-12-11" }),
+      () => read([storyRow()], { period: null }),
+    ]) {
+      const refused = await refusal(run);
+      expect([refused.reason, ...refused.facts]).toEqual(["identity-mismatch", "row 0", "belongs"]);
+    }
+  });
+
+  test("a raw file of two rows, and a file stamped with a version it was never read under", async () => {
+    const own = storyRow(WRITER.git_sha);
+    expect((await refusal(() => read([own, own], { period: null }))).reason).toBe("envelope-mismatch");
+    expect((await refusal(() => read([own], { stamp: "2026-12-08" }))).reason).toBe("envelope-mismatch");
   });
 });

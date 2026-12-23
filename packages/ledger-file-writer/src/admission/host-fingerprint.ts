@@ -47,4 +47,6 @@ export const hostFingerprintAdmission: LedgerAdmission<StoredHostRow> = {
   ],
   migrate: { retired: [RETIRED_HOST_CLOCK], apply: dropRetiredClockAndPadding },
   keepRecordedVersion: true,
+  // Python refuses a host file whose row names another day than the identity cells beside it.
+  rowBelongs: (row, identity) => row.date === identity.covers,
 };

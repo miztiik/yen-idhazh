@@ -73,6 +73,23 @@ test("a threshold row whose stored feedback is invalid is read with the feedback
   expect(SimilarityThresholdRowContract.schema.safeParse(cells).success).toBe(false);
 });
 
+test("a row dated another day than the identity its file stored beside it is refused, as Python refuses it", async () => {
+  const root = await scratch();
+  const pairFile = await stored(root, "pair-verdicts", { ...pair(), date: "2026-12-20" });
+  const thresholdFile = await stored(root, "threshold-history", { ...threshold(), date: "2026-12-20" });
+
+  const refusals = await Promise.all([
+    readStoredLedgerFile({ root, ...pairFile, admission: LEDGER_DECLARATIONS["pair-verdicts"].admission })
+      .catch((error: StoredLedgerFileRefused) => error),
+    readStoredLedgerFile({ root, ...thresholdFile, admission: LEDGER_DECLARATIONS["threshold-history"].admission })
+      .catch((error: StoredLedgerFileRefused) => error),
+  ]);
+
+  for (const refusal of refusals) {
+    expect(refusal).toMatchObject({ reason: "identity-mismatch", facts: ["row 0", "belongs"] });
+  }
+});
+
 test("a chat verdict that carries first-token diagnostics is refused, though its row schema accepts it", async () => {
   const root = await scratch();
   const chat = { ...pair(), judge_policy_version: "2026-12-21" };

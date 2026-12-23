@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   CLUSTER_UUID_NAMESPACE,
@@ -230,7 +230,7 @@ describe("story-clusters-ledger", () => {
     );
   });
 
-  test("enforces N2 fail-closed checks on revisions, uncompleted folds, compact indexes, and historical 2026-12-07 files", async () => {
+  test("enforces N2 fail-closed checks on revisions, folds, compact indexes and files, late raw evidence, and historical 2026-12-07 files", async () => {
     const root = await makeScratch();
     const stateDir = join(root, "state");
     const cutoff = "2026-12-08T10:00:00Z";
@@ -381,6 +381,17 @@ describe("story-clusters-ledger", () => {
         completedItemIds: ["world-01"],
       }),
     ).rejects.toThrow(/full representation completed/);
+
+    // An unreadable late raw file, then a packed day whose file is gone, each stop the read.
+    const late = join(stateDir, "raw", "story-clusters", "2026", "12", "08", "00000000-0000-8000-8000-000000000000.parquet");
+    await mkdir(dirname(late), { recursive: true });
+    await writeFile(late, "unreadable late retry");
+    await expect(readAcceptedStoryClusters(stateDir, "2026-12-08", REPO_CONFIG_DIR)).rejects.toThrow(/cannot be read/);
+    await rm(late);
+    await rm(join(stateDir, ...compactResult.files[0]!.path.split("/")));
+    await expect(readAcceptedStoryClusters(stateDir, "2026-12-08", REPO_CONFIG_DIR)).rejects.toThrow(
+      /compact files disagree with the index/,
+    );
   });
 
   test("preserves multi-revision cold and warm rows in numeric order across compact and raw tiers while returning max revision for accepted state", async () => {
