@@ -1,5 +1,11 @@
 {
-  "coverage": [],
+  "coverage": [
+    {"covers": "2026-11-21","state": "lost"},
+    {"covers": "2026-11-22","state": "lost"},
+    {"covers": "2026-11-23","state": "lost"},
+    {"covers": "2026-11-24","state": "lost"},
+    {"covers": "2026-11-25","state": "lost"}
+  ],
   "entries": [
     {"bytes": 15942,"covers": "2026-11-16","file_sha256": "b16786162a5a661a538deab5b8b4244901b72291d72d0035a6e5128332fba863","rows": 18},
     {"bytes": 15946,"covers": "2026-11-17","file_sha256": "412b071cbe873e9704fa0c6fe841fe6c26c1ffc55810b76075f57e86d37b0a51","rows": 18},
