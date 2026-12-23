@@ -3,9 +3,10 @@ import { constants } from "node:buffer";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { PositiveCountSchema } from "@idhazh/common-contracts";
+import { CORPUS_DATASET_ROOT_PATTERN, CORPUS_SETTINGS_PATH } from "@idhazh/common-contracts/corpus-layout";
 
+export { CORPUS_SETTINGS_PATH };
 export const CORPUS_SETTINGS_VERSION = "2026-12-08" as const;
-export const CORPUS_SETTINGS_PATH = "config/corpus-harvester/harvest-corpus.json";
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
@@ -21,7 +22,7 @@ const CorpusSelectionSchema = z.strictObject({
 
 export const CorpusSettingsSchema = z.strictObject({
   version: z.literal(CORPUS_SETTINGS_VERSION),
-  dataset_root: z.string().regex(/^corpus\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
+  dataset_root: z.string().regex(CORPUS_DATASET_ROOT_PATTERN),
   capacity_rows: PositiveCountSchema,
   monthly_refresh_percent: z.int().min(0).max(100),
   max_items_per_run: PositiveCountSchema,
