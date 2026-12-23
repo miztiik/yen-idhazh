@@ -21,7 +21,7 @@ async function captureRefusal(root: string): Promise<GardenerDeclarationRefusal>
 describe("which files a wake reads", () => {
   test("reads the config and the declarations it names, in sorted order", async () => {
     const root = await makeConfigRoot();
-    await writeGarden(root, 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "paused") });
+    await writeGarden(root, 2, { traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "paused", { owns: ["state/other"] }) });
 
     const { config, tasks } = await readGardenerDeclarations(root);
 

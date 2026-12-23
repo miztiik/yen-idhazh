@@ -162,7 +162,7 @@ describe("a shard that runs the shipped retention task", () => {
 
 describe("the declarations the shard cannot serve", () => {
   const held = worldOf({
-    tasks: { "compact-unserved": buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false, monthly_window: { unit: "forever" } }) },
+    tasks: { "compact-gardener": buildDeclaration("compaction", "active", { owns: ["state/compact/gardener"], dry_run: false }) },
     state: { "state/compact/gardener/.keep": "" },
   });
 
@@ -171,10 +171,10 @@ describe("the declarations the shard cannot serve", () => {
     const shard = world.shard();
     const before = world.world.tip(shard);
 
-    const asked = await world.ask(shard, { tables: null });
+    const asked = await world.ask(shard, { tables: () => ({ named: {}, shared: {} }) });
 
     expect(ranOf(asked)).toMatchObject({
-      landing: null, stopped_because: "check-refused", check: { id: "task-not-served", task: "compact-unserved", path: null }, finished: [], record: null,
+      landing: null, stopped_because: "check-refused", check: { id: "task-not-served", task: "compact-gardener", path: null }, finished: [], record: null,
     });
     expect([asked.lines, world.world.tip(shard)]).toEqual([[], before]);
   }, LANDING_TIMEOUT_MS);
