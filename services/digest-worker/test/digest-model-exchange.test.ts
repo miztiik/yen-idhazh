@@ -372,7 +372,7 @@ test("a completed Digest summary needs prose and the sent prompt asks for a grou
   expect(sentMessages).toContainEqual({
     role: "system",
     content: expect.stringContaining(
-      "Open with a complete, source-supported sentence that states what happened or what was found",
+      "Do not repeat the title. Open with a complete, source-supported sentence that adds to it.",
     ),
   });
 });
