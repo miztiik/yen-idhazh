@@ -111,7 +111,7 @@ def report_digest_budgets(settings: config.Settings) -> None:
         addendum = calls.visual_user_turn(
             forms, (), prompt_files=app.prompt_files, config_dir=settings.config_dir,
         )
-        messages = summary.body["messages"]
+        messages = summary.article_messages
         system, user = messages[0]["content"], messages[1]["content"] + addendum
         request = request_payload(
             model_id=model.id,

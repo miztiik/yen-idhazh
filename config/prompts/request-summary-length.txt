@@ -1,0 +1,1 @@
+Write the summary in about $summary_words words: $paragraphs paragraph(s) of $min_sentences_per_paragraph to $max_sentences_per_paragraph sentences.

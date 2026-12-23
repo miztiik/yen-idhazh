@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -29,6 +29,7 @@ Table A - Production instruction files
 | A3 | `summarize_article` | `prompts/generate-summary.txt` |
 | A4 | `compare_articles` | `prompts/compare-articles.txt` |
 | A5 | `classify_digest_editorial` | `prompts/classify/digest-editorial.txt` |
+| A6 | `request_summary_length` | `prompts/request-summary-length.txt` |
 
 Production rendering reads with universal newlines. The inline classification
 template excludes its file's final newline; no other whitespace is trimmed.
@@ -44,8 +45,8 @@ fields, so the file's output example does not change them. Configured templates
 may still use the validated substitution values.
 Independent reference datasets retain their own
 [split and verification procedure](../../how-to/measure-a-classifier.md).
-The digest reads A1, adds A5 when the taxonomy offers all three classification
-vocabularies, and reads A2 only when asking for a chart.
+The digest reads A1 and A6, adds A5 when the taxonomy offers all three
+classification vocabularies, and reads A2 only when asking for a chart.
 The comparison judge and its stamp use A4's full rendered instructions.
 Offline judge capture and saved-evidence validation use that same selected file,
 so their recorded identity cannot describe instructions from another root.
@@ -62,10 +63,11 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 ## A reply is published as the model wrote it
 
 The `summarize` block in `config/idhazh.json` supplies soft guides substituted
-into `config/prompts/write-digest-summary.txt` at render time. The prompt asks
-for a complete opening sentence supported by the source and for prose, not
-placeholders. By default it asks for at most 180 words across 1 to 3 paragraphs
-of 2 to 4 direct sentences each, without padding short sources. A reply that
+into the digest's prompt files at render time. The prompt asks for a complete
+opening sentence supported by the source and for prose, not placeholders. The
+[length line](../../concepts/config/summary-length.md#what-the-prompt-states)
+asks each article for a share of its own words (15 percent by default) in
+paragraphs of 2 to 3 sentences, without padding short sources. A reply that
 passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose
 word for word. Its whitespace is tidied as
 [the next section](#paragraphs-follow-the-models-prose) says.
@@ -90,10 +92,10 @@ Preserve every nonempty prose paragraph.
 
 The digest prompt (`config/prompts/write-digest-summary.txt`) asks for concise
 continuous prose with explicit `\n\n` breaks between paragraphs inside the
-`"summary"` JSON string, substituting its paragraph, sentence, title, and soft
-word targets from `config/idhazh.json` (`summarize.*`, defaulting to 1 to 3
-paragraphs of 2 to 4 sentences and at most 180 words) so summaries avoid both
-single-block walls of text and verbose multi-paragraph sprawl. It forbids
+`"summary"` JSON string, and the per-article
+[length line](../../concepts/config/summary-length.md#what-the-prompt-states)
+states how many paragraphs, so summaries avoid both single-block walls of text
+and verbose multi-paragraph sprawl. It forbids
 straight double quotes (`"`) inside `title` and `summary` (paraphrase speech;
 use single quotes `'...'` when a short term must be quoted) so constrained JSON
 decoding does not close a string mid-sentence.
@@ -134,7 +136,9 @@ runs up to two requests on the same model slot:
     allowed choices. Alternate templates can still request `$article_kinds`,
     `$sentiments`, or `$stance_axes` definitions. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
-    article body, with zero `ev`/`dt` evidence lines.
+    article body, with zero `ev`/`dt` evidence lines, then the
+    `request-summary-length.txt` line with this article's word and paragraph
+    ask.
   - **Reply schema:** required `title`, `summary`, and `classification` when
     the taxonomy offers active classification vocabularies. Inside
     `classification`, `article_kind`, `sentiment`, and all active `stances` are
@@ -154,8 +158,9 @@ runs up to two requests on the same model slot:
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Shared prefix:** sends the same system instructions and fenced article
-    to `/v1/chat/completions` without the summary or classification reply. The
-    prompt still starts with the same source for prefix caching.
+    to `/v1/chat/completions` without the length line or the summary and
+    classification reply. The prompt still starts with the same source for
+    prefix caching.
   - **User turn:** after the article, `plan-visual.txt` names the reachable
     chart forms and precedes separate fenced snippets with `ev` quantity IDs
     and `dt` date IDs. No instruction follows the snippets. The runtime
@@ -381,7 +386,7 @@ Re-tokenize the complete rendered requests for a candidate model. Recorded incum
 | Certainty | Preserve the difference between proposal, forecast, claim and result |
 | Faithfulness | Preserve source facts, names and figures without invention |
 | Quoting | Paraphrase speech; forbid straight double quotes inside JSON fields and use single quotes for short quoted terms |
-| Voice | Plain, neutral third-person prose in cohesive 2 to 5 sentence paragraphs separated by `\n\n` |
+| Voice | Plain, neutral third-person prose in cohesive 2 to 3 sentence paragraphs separated by `\n\n` |
 
 ## The title is ours, and the source's is only a fallback
 
@@ -453,9 +458,8 @@ clean prose into choppy 1-to-2 sentence paragraphs. Reverting `SummaryDraft` to
 `summary: str` then removed the array-comma ambiguity while keeping the
 single-quote rule against premature JSON string closure
 (42 of 400 truncated on 2026-11-26 before the rule) and explicitly instructing
-literal `\n\n` paragraph breaks across three soft depth bands so constrained
-JSON decoding produces balanced 2-to-5 sentence paragraphs without walls of
-text. The current summary request has no `visual` field. Read-side compatibility
+literal `\n\n` paragraph breaks so constrained JSON decoding produces balanced
+paragraphs without walls of text. The current summary request has no `visual` field. Read-side compatibility
 for recorded `paragraphs: list[str]` payloads is
 kept without touching persisted `Summary.summary`, digests, or the frontend.
 

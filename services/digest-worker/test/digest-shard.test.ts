@@ -1162,7 +1162,9 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const visualCapture = await Bun.file(join(captureDirectory, `${article.item_id}.label.json`)).json();
     expect(visualMessages.map(message => message.role)).toEqual(["system", "user"]);
     expect(visualMessages[0]).toEqual(summaryMessages[0]);
-    expect(visualMessages[1]!.content).toStartWith(`${summaryMessages[1]!.content}\n\n`);
+    const summaryTurn = summaryMessages[1]!.content;
+    expect(visualMessages[1]!.content).toStartWith(`${summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"))}\n\n`);
+    expect(visualMessages[1]!.content).not.toContain("Write the summary in about");
     const rendered = recordedTemplate({ messages: visualMessages }).prompt;
     expect(visualCapture.prompt).toBe(rendered);
     expect(visualCapture.prompt_sha256).toBe(createHash("sha256").update(rendered, "utf8").digest("hex"));

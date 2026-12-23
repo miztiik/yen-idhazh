@@ -25,6 +25,7 @@ import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
 import type { DigestVisualCandidate } from "./prepare-digest-visual-candidates";
+import { splitDigestSourceWords } from "./prepare-digest-shard-articles";
 import { readDigestVisualCompletion } from "./read-digest-visual-completion";
 import type {
   DigestCaptureFacts, DigestModelCall, DigestModelCallObservation, DigestModelReadings,
@@ -38,13 +39,13 @@ import {
 } from "./prepare-digest-visual-plan";
 
 const SummarizeSettingsSchema = z.strictObject({
-  max_paragraphs: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().nonnegative(),
   min_sentences_per_paragraph: z.int().positive(),
   min_summary_chars: z.int().positive(),
-  target_max_words: z.int().positive(),
+  summary_share_of_source: z.number().positive().max(1),
+  words_per_paragraph: z.int().positive(),
 });
 
 const DigestVisualElementSettingsSchema = z.strictObject({
@@ -55,6 +56,7 @@ const DigestVisualElementSettingsSchema = z.strictObject({
 const PromptFilesSchema = z.object({
   classify_digest_editorial: z.string().min(1),
   plan_visual: z.string().min(1),
+  request_summary_length: z.string().min(1),
   write_digest_summary: z.string().min(1),
 });
 
@@ -132,6 +134,7 @@ export type DigestModelExchange = {
   visuals: VisualsConfig;
   taxonomy: ActiveTaxonomy;
   summarySystem: string;
+  summaryLengthTemplate: string;
   planVisualTemplate: string;
   transport: ModelTransport;
   contextWindowTokens?: number;
@@ -309,11 +312,26 @@ function visualAddendum(
   return `\n\n${instructions}${digestCandidateBlock(candidates)}`;
 }
 
+/** Ask for a share of the source's words, in paragraphs of a readable size. */
+function summaryLengthLine(exchange: DigestModelExchange, sourceWords: number): string {
+  const { summary_share_of_source, words_per_paragraph } = exchange.summarize;
+  const words = Math.max(1, Math.floor(summary_share_of_source * sourceWords + 0.5));
+  const paragraphs = Math.max(1, Math.floor(words / words_per_paragraph + 0.5));
+  return renderTemplate(exchange.summaryLengthTemplate, {
+    ...exchange.summarize, summary_words: words, paragraphs,
+  }).trim();
+}
+
+/** A source length no article reaches, so every length setting changes the stamped prompt. */
+const STAMP_SOURCE_WORDS = 1_000_000;
+
 export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchange): {
   promptVariants: DigestMessage[][];
   schemas: Record<string, unknown>[];
 } {
-  const promptVariants = [digestMessages(exchange, "", "")];
+  const promptVariants = [
+    digestMessages(exchange, "", "", `\n\n${summaryLengthLine(exchange, STAMP_SOURCE_WORDS)}`),
+  ];
   const schemas = [schemaJson(summaryReplySchema(exchange.taxonomy))];
   const forms = exchange.visuals.enabled_kinds.includes("chart")
     ? digestConfiguredVisualForms(exchange.visuals.enabled_types)
@@ -538,6 +556,10 @@ export async function createDigestModelExchange(
     join(configRoot, safePromptPath(app.prompt_files.plan_visual)),
     "utf8",
   );
+  const summaryLengthTemplate = await readFile(
+    join(configRoot, safePromptPath(app.prompt_files.request_summary_length)),
+    "utf8",
+  );
   const runtime = await loadActiveModelRuntime(
     configRoot,
     app.models_file,
@@ -564,6 +586,7 @@ export async function createDigestModelExchange(
     visuals: app.visuals,
     taxonomy,
     summarySystem,
+    summaryLengthTemplate,
     planVisualTemplate,
     transport,
   };
@@ -578,9 +601,11 @@ export function buildDigestSummaryRequest(input: {
   article: Pick<Article, "title" | "text">;
 }) {
   const schema = summaryReplySchema(input.exchange.taxonomy);
+  const text = input.article.text ?? "";
+  const length = summaryLengthLine(input.exchange, splitDigestSourceWords(text).length);
   return payloadFor(
     input.exchange.runtime,
-    digestMessages(input.exchange, input.article.title ?? "", input.article.text ?? ""),
+    digestMessages(input.exchange, input.article.title ?? "", text, `\n\n${length}`),
     "digest_summary",
     schemaJson(schema),
     digestModelReplyLimit(input.exchange),

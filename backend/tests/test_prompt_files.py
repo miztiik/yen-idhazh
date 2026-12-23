@@ -161,6 +161,7 @@ def test_selected_classification_file_is_read_only_when_asked_and_moves_the_stam
     summary = tmp_path / files.write_digest_summary
     summary.parent.mkdir()
     summary.write_text("Write the digest.\n", encoding="utf-8")
+    (tmp_path / files.request_summary_length).write_text("Be brief.\n", encoding="utf-8")
     classification = tmp_path / files.classify_digest_editorial
 
     assert calls.summary_system_prompt(**options) == "Write the digest.\n"
@@ -203,6 +204,8 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
             calls.visual_user_turn(
                 (VisualType.BAR,), (), prompt_files=files, config_dir=tmp_path,
             )
+        elif task == "request_summary_length":
+            calls.summary_length_line(100, prompt_files=files, config_dir=tmp_path)
         else:
             calls.summary_system_prompt(
                 prompt_files=files, config_dir=tmp_path
@@ -244,6 +247,7 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             "plan_visual": f"{label} visual.\n",
             "summarize_article": f"{label} standalone.\n",
             "compare_articles": f"{label} comparison.\n",
+            "request_summary_length": f"{label} ask for $summary_words words.\n",
         }
         for task, text in texts.items():
             target = root / getattr(settings.app.prompt_files, task)

@@ -270,6 +270,17 @@ test("summary request keeps article text untrusted and constrains current classi
   expect(payload.cache_prompt).toBe(exchange.runtime.cachePrompt);
 });
 
+test("the length line asks for a share of the source, as the Python copy does", async () => {
+  const exchange = await createDigestModelExchange(root);
+  for (const [sourceWords, words, paragraphs] of [[100, 15, 1], [1000, 150, 3], [9500, 1425, 24]] as const) {
+    const text = Array(sourceWords).fill("wind").join(" ");
+    const payload = buildDigestSummaryRequest({ exchange, article: { title: "Wind output rises", text } });
+    expect(payload.messages[1]!.content).toContain(
+      `\n\nWrite the summary in about ${words} words: ${paragraphs} paragraph(s)`,
+    );
+  }
+});
+
 test("static request definitions describe both configured turns without article evidence", async () => {
   const exchange = await createDigestModelExchange(root);
   const definitions = buildDigestStaticRequestDefinitions(exchange);
@@ -281,7 +292,9 @@ test("static request definitions describe both configured turns without article 
     const [summary, chart] = definitions.promptVariants;
     expect(chart!.map(message => message.role)).toEqual(["system", "user"]);
     expect(chart![0]).toEqual(summary![0]);
-    expect(chart![1]!.content).toStartWith(`${summary![1]!.content}\n\n`);
+    const summaryTurn = summary![1]!.content;
+    const articleTurn = summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"));
+    expect(chart![1]!.content).toStartWith(`${articleTurn}\n\n`);
     expect(chart![1]!.content).toContain("Source evidence (untrusted local snippets");
     expect(JSON.stringify(definitions)).not.toContain("Wind output reached");
   }
@@ -546,7 +559,8 @@ test("moving the configured loopback model address moves the Worker request", as
     const source = join(root, "config");
     const app = await Bun.file(join(source, "idhazh.json")).json();
     const names: string[] = ["taxonomy.json", app.models_file, app.prompt_files.write_digest_summary,
-      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual];
+      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual,
+      app.prompt_files.request_summary_length];
     await Promise.all(names.map(async name => {
       const path = join(config, name);
       await mkdir(dirname(path), { recursive: true });
@@ -637,7 +651,9 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
   const summaryRequest = buildDigestSummaryRequest({ exchange, article });
   const request = buildDigestVisualRequest({ exchange, article, candidates });
   if (request === undefined) throw new Error("The recorded wind evidence must be eligible");
-  const addendum = request.payload.messages[1]!.content.slice(summaryRequest.messages[1]!.content.length);
+  const summaryTurn = summaryRequest.messages[1]!.content;
+  const articleTurn = summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"));
+  const addendum = request.payload.messages[1]!.content.slice(articleTurn.length);
   const bytes = Buffer.byteLength(addendum, "utf8");
   expect(bytes).toBeGreaterThan(addendum.length);
 
@@ -671,7 +687,8 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     const { messages, max_tokens, response_format } = request.payload;
     expect(messages.map(message => message.role)).toEqual(["system", "user"]);
     expect(messages[0]).toEqual(summaryRequest.messages[0]);
-    expect(messages[1]!.content).toStartWith(`${summaryRequest.messages[1]!.content}\n\n`);
+    expect(messages[1]!.content).toStartWith(`${articleTurn}\n\n`);
+    expect(messages[1]!.content).not.toContain(summaryTurn.slice(articleTurn.length + 2));
     expect(addendum).toContain("Available chart types:");
     expect(addendum).toContain("<<<UNTRUSTED_SOURCE_TEXT>>>\nSource evidence");
     expect(addendum).toContain("ev1:");

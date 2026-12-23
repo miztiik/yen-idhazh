@@ -140,14 +140,29 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     })
     defaults = SummarizeConfig()
     assert legacy.summarize.max_verbatim_words == 15
-    assert legacy.summarize.max_paragraphs == defaults.max_paragraphs
-    assert legacy.summarize.target_max_words == defaults.target_max_words
+    assert legacy.summarize.summary_share_of_source == defaults.summary_share_of_source
+    assert legacy.summarize.words_per_paragraph == defaults.words_per_paragraph
     assert legacy.summarize.min_sentences_per_paragraph == defaults.min_sentences_per_paragraph
     assert legacy.summarize.max_sentences_per_paragraph == defaults.max_sentences_per_paragraph
     assert legacy.summarize.max_title_words == defaults.max_title_words
     assert legacy.summarize.min_summary_chars == defaults.min_summary_chars
     with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
+
+
+def test_old_config_discards_fixed_length_guides_and_current_refuses_them() -> None:
+    raw: dict[str, object] = {
+        "version": "2026-12-22",
+        "models_file": "models/test.json",
+        "summarize": {"max_paragraphs": 3, "target_max_words": 180},
+    }
+    assert AppConfig.model_validate(raw).summarize == SummarizeConfig()
+    raw["version"] = "2026-12-23"
+    with pytest.raises(
+        ValidationError,
+        match=re.escape("summarize.target_max_words is now summarize.summary_share_of_source"),
+    ):
+        AppConfig.model_validate(raw)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:
