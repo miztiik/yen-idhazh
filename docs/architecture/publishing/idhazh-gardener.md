@@ -129,7 +129,10 @@ refusal on one side to a refusal on the other. One difference is on purpose:
 `read-gardener-declarations.ts` reads the config and the declarations it names
 through the TypeScript contracts, so it reads every key where the Python script
 reads two, and a declaration that breaks its contract is refused when the wake
-is planned and not later, in its shard. A refusal names the file and the rule
+is planned and not later, in its shard. It then holds the declarations together
+as one set, as the Python loader does
+([what the loader refuses](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)).
+A refusal names the file and the rule
 and never quotes the file. The libraries every task and the shard runner stand
 on - when a period is old enough, which folders a task owns, what a task is
 handed, what an error means, the event lines, the file listing with its sparse
@@ -1017,9 +1020,7 @@ parser in `idhazh.gardener.cli`.
 
 **Where the TypeScript differs.** It runs only the tasks the TypeScript runner
 serves, and refuses the rest before anything runs: run those with the Python
-command. It checks each declaration against its schema, but not the declarations
-against each other or the rest of the config, so check a new or changed one with
-`idhazh gardener list-tasks`, which loads them all. Its task events are the
+command. Its task events are the
 CloudEvents declared for TypeScript, written to stderr whatever level
 `config/idhazh.json` names.
 

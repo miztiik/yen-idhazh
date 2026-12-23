@@ -38,7 +38,8 @@ test("a plan-role child serves its owner one command and nothing of another job,
   const { port } = await writeServiceConfig(root);
   const config = join(root, "config");
   await writeGarden(config, 2, {
-    traces: buildDeclaration("retention"), seen: buildDeclaration("retention"), "compact-gardener": buildDeclaration("compaction"),
+    traces: buildDeclaration("retention"), seen: buildDeclaration("retention", "active", { owns: ["state/other"] }),
+    "compact-gardener": buildDeclaration("compaction"),
   });
   const server = await loadHonoSettings(root, "gardener");
   const settings = await readGardenerServiceSettings(root);

@@ -11,9 +11,11 @@ of refusal and, for a refused config, that file and one closed rule. Delete this
 `services/gardener/test/print-gardener-plans.ts`, with `gardener_shards.py`.
 
 The script reads two keys of a declaration and the TypeScript planner reads every key through the
-contracts, so a declaration the contracts refuse is planned by one and refused by the other. Every
-declaration below is a real committed one, so both read it. Each refused case breaks exactly one file: with
-two broken files the Python planner names the first in config order and the TypeScript one the first sorted.
+contracts, so a declaration the contracts refuse is planned by one and refused by the other. It also holds
+the declarations together as one set, as the Python loader does, so a set the loader refuses is refused by
+the planner and named by the same file. Every declaration below starts from a real committed one and every
+planned garden keeps the set's rules. Each refused case breaks exactly one file: with two broken files the
+Python planner names the first in config order and the TypeScript one the first sorted.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from typing import Any, Final
 import pytest
 from support.paths import CONFIG_DIR, REPO_ROOT
 
+from idhazh.config import load_gardener
 from utilities import gardener_shards
 
 pytestmark = pytest.mark.contract
@@ -48,11 +51,12 @@ OWNER_RULE: Final = r"(?:missing|unreadable|not-json|[a-z]+(?:_[a-z]+)*@[A-Za-z0
 BASES: Final = {
     "retention": "traces",
     "collection": "workflow-artifacts",
-    "compaction": "compact-host-fingerprint",
     "history": "corpus-squash",
 }
 #: The committed file a refusal of the Gardener config itself names.
 GARDENER_CONFIG_FILE: Final = "config/gardener/config/idhazh_gardener.json"
+#: The committed config files the declarations are held to as one set.
+CHECKED_CONFIG: Final = ("idhazh.json", "appearance.json", "ledgers.json")
 
 
 @dataclass(frozen=True)
@@ -69,25 +73,35 @@ class Case:
 
 
 @cache
-def read_base_declaration(kind: str) -> dict[str, Any]:
+def read_committed(name: str) -> dict[str, Any]:
     base: dict[str, Any] = json.loads(
-        (CONFIG_DIR / "gardener" / f"{BASES[kind]}.json").read_text(encoding="utf-8")
+        (CONFIG_DIR / "gardener" / f"{name}.json").read_text(encoding="utf-8")
     )
     return base
 
 
 def read_declaration(kind: str, status: str = "active") -> dict[str, Any]:
-    return {**read_base_declaration(kind), "lifecycle_status": status}
+    return {**read_committed(BASES[kind]), "lifecycle_status": status}
+
+
+def read_retention(name: str, status: str = "active") -> dict[str, Any]:
+    """A committed retention declaration given a folder of its own, so two copies never claim one folder."""
+    return {**read_declaration("retention", status), "owns": [f"state/garden-{name}"]}
 
 
 def without(declaration: dict[str, Any], key: str) -> dict[str, Any]:
     return {name: value for name, value in declaration.items() if name != key}
 
 
+def copy_checked_config(config_root: Path) -> None:
+    for name in CHECKED_CONFIG:
+        shutil.copyfile(CONFIG_DIR / name, config_root / name)
+
+
 def write_config_root(
     root: Path, shards: int, tasks: dict[str, dict[str, Any]], names: list[str] | None = None,
 ) -> Path:
-    """A config folder with the Gardener config and the declarations, and nothing else in it."""
+    """A config folder with the Gardener config, the declarations and the config they are held to."""
     folder = root / "config" / "gardener"
     (folder / "config").mkdir(parents=True)
     knobs = {
@@ -101,6 +115,7 @@ def write_config_root(
         (folder / f"{name}.json").write_text(
             json.dumps(declaration), encoding="ascii", newline="\n"
         )
+    copy_checked_config(root / "config")
     return root / "config"
 
 
@@ -133,21 +148,21 @@ def write_case(
 def planning_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Case]:
     root = tmp_path_factory.mktemp("planner-parity")
     garden = {
-        "compact-feed-health": read_declaration("compaction"),
-        "compact-gardener": read_declaration("compaction"),
-        "day-validations": read_declaration("retention", "retired"),
+        "compact-feed-health": read_committed("compact-feed-health"),
+        "compact-gardener": read_committed("compact-gardener"),
+        "day-validations": read_retention("day-validations", "retired"),
         "history": read_declaration("history"),
-        "host-fingerprint": read_declaration("retention", "paused"),
-        "seen": read_declaration("retention"),
-        "telemetry-aggregate": read_declaration("retention"),
-        "traces": read_declaration("retention"),
-        "trials": read_declaration("retention"),
+        "host-fingerprint": read_retention("host-fingerprint", "paused"),
+        "seen": read_retention("seen"),
+        "telemetry-aggregate": read_committed("telemetry-aggregate"),
+        "traces": read_retention("traces"),
+        "trials": read_retention("trials"),
         "workflow-artifacts": read_declaration("collection"),
     }
     proof_garden = {
-        "compact-feed-health": read_declaration("compaction"),
-        "compact-host-fingerprint": read_declaration("compaction"),
-        "compact-task-performance": read_declaration("compaction", "paused"),
+        "compact-feed-health": read_committed("compact-feed-health"),
+        "compact-host-fingerprint": read_committed("compact-host-fingerprint"),
+        "compact-task-performance": {**read_committed("compact-task-performance"), "lifecycle_status": "paused"},
         "corpus-squash": read_declaration("history"),
         "traces": read_declaration("retention"),
     }
@@ -168,12 +183,10 @@ def planning_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Case]:
         ),
         "seven tasks in five shards": write_case(root, "g1", tasks=garden),
         "three tasks in five shards": write_case(
-            root, "g2",
-            tasks={name: read_declaration("retention") for name in ("old-days", "rehearsal", "seen")},
+            root, "g2", tasks={name: read_retention(name) for name in ("old-days", "rehearsal", "seen")},
         ),
         "names that sort by code point": write_case(
-            root, "g3", shards=2,
-            tasks={name: read_declaration("retention") for name in ("ab", "a1", "a-b")},
+            root, "g3", shards=2, tasks={name: read_retention(name) for name in ("ab", "a1", "a-b")},
         ),
         "no task the matrix runs": write_case(
             root, "g4",
@@ -256,8 +269,7 @@ def plan_with_python(case: Case) -> dict[str, Any]:
     }
 
 
-@pytest.fixture(scope="module")
-def typescript_plans(planning_cases: dict[str, Case]) -> dict[str, dict[str, Any]]:
+def plan_with_typescript(cases: dict[str, Case]) -> dict[str, dict[str, Any]]:
     """What the TypeScript planner says for every case, from one process."""
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the Gardener planner parity gate"
@@ -269,7 +281,7 @@ def typescript_plans(planning_cases: dict[str, Case]) -> dict[str, dict[str, Any
             "name": name, "config_root": str(case.config_root), "event_name": case.event_name,
             "event_path": None if case.event_path is None else str(case.event_path),
         }
-        for name, case in planning_cases.items()
+        for name, case in cases.items()
     ]
     completed = subprocess.run(
         [bun, "--no-install", "run", str(HARNESS)], cwd=SERVICE, input=json.dumps(request),
@@ -278,6 +290,11 @@ def typescript_plans(planning_cases: dict[str, Case]) -> dict[str, dict[str, Any
     assert completed.returncode == 0, completed.stderr
     rows = json.loads(completed.stdout)
     return {row.pop("name"): row for row in rows}
+
+
+@pytest.fixture(scope="module")
+def typescript_plans(planning_cases: dict[str, Case]) -> dict[str, dict[str, Any]]:
+    return plan_with_typescript(planning_cases)
 
 
 def test_both_planners_print_the_same_bytes_and_refuse_alike(
@@ -306,6 +323,95 @@ def test_the_agreed_plans_are_not_empty_where_they_should_run_tasks(
     )
 
 
+def write_broken_sets(root: Path) -> dict[str, Case]:
+    """Gardens whose every declaration keeps its contract, each breaking one rule of the set."""
+    aggregate = read_committed("telemetry-aggregate")
+    host = read_committed("compact-host-fingerprint")
+    trial_folders = [f"state/{tier}/pipeline-tests/host-fingerprint" for tier in ("raw", "compact")]
+
+    def broken(key: str, name: str, tasks: dict[str, dict[str, Any]]) -> Case:
+        return write_case(root, key, tasks=tasks, refusal="declaration", file=f"config/gardener/{name}.json")
+
+    cases = {
+        "one folder owned twice": broken(
+            "s1", "old-days", {"old-days": read_retention("shared"), "rehearsal": read_retention("shared")},
+        ),
+        "an owned file": broken("s2", "traces", {"traces": read_retention("file")}),
+        "a window under the days a reader opens": broken(
+            "s3", "traces", {"traces": {**read_declaration("retention"), "owns": ["state/seen"]}},
+        ),
+        "a series keeper with no series": broken(
+            "s4", "telemetry-aggregate", {"telemetry-aggregate": read_retention("telemetry-aggregate")},
+        ),
+        "a window that is not the full-grain series": broken(
+            "s5", "telemetry-aggregate",
+            {"telemetry-aggregate": {**aggregate, "window": {"unit": "months", "value": 15}}},
+        ),
+        "a ceiling beside series": broken(
+            "s6", "telemetry-aggregate", {"telemetry-aggregate": {**aggregate, "max_deletes_per_run": 5}},
+        ),
+        "a summary that does not outlive its rows": broken(
+            "s7", "telemetry-aggregate",
+            {"telemetry-aggregate": {
+                **aggregate, "series": {**aggregate["series"], "aggregate": aggregate["series"]["full-grain"]},
+            }},
+        ),
+        "a series a console read outlasts": broken(
+            "s8", "telemetry-aggregate",
+            {"telemetry-aggregate": {
+                **aggregate, "window": {"unit": "months", "value": 3},
+                "series": {**aggregate["series"], "full-grain": {"unit": "months", "value": 3}},
+            }},
+        ),
+        "a picture window the archive page does not state": broken(
+            "s9", "visual-prune",
+            {"visual-prune": {**read_retention("visual-prune"), "window": {"unit": "days", "value": 100}}},
+        ),
+        "series on another task": broken(
+            "s10", "traces", {"traces": {**read_retention("traces"), "series": aggregate["series"]}},
+        ),
+        "a compaction not named for its ledger": broken("s11", "compact-gardener", {"compact-gardener": host}),
+        "a production compaction of another root": broken(
+            "s12", "compact-host-fingerprint",
+            {"compact-host-fingerprint": {**host, "state_roots": ["state/pipeline-tests"]}},
+        ),
+        "a trial compaction with no trials task": broken(
+            "s13", "compact-trial-host-fingerprint",
+            {"compact-trial-host-fingerprint": {**host, "state_roots": ["state/pipeline-tests"], "owns": trial_folders}},
+        ),
+        "a collection task not named for its collection": broken(
+            "s14", "old-runs", {"old-runs": read_declaration("collection")},
+        ),
+        "a published ledger that keeps its months for ever": broken(
+            "s15", "compact-host-fingerprint",
+            {"compact-host-fingerprint": {
+                **host, "monthly_keep_days": None, "yearly_keep_months": None, "yearly_prune_enable": False,
+            }},
+        ),
+    }
+    (root / "s2" / "state").mkdir()
+    (root / "s2" / "state" / "garden-file").write_text("", encoding="ascii", newline="\n")
+    return cases
+
+
+def refuse_with_python_loader(case: Case) -> str:
+    """The file the Python loader refuses, for a set whose every declaration keeps its contract."""
+    with pytest.raises(ValueError) as refused:
+        load_gardener(case.config_root)
+    message = str(refused.value)
+    assert " is refused: " not in message, f"a contract refused it, so no rule of the set was tried: {message}"
+    return message.split(" ", 1)[0]
+
+
+def test_the_planner_refuses_a_set_the_python_loader_refuses(tmp_path: Path) -> None:
+    cases = write_broken_sets(tmp_path)
+    planned = plan_with_typescript(cases)
+    for name, case in cases.items():
+        assert refuse_with_python_loader(case) == case.file, f"the Python loader names another file: {name}"
+        said = planned[name]
+        assert (said["refusal"], said["file"]) == (case.refusal, case.file), f"the planner disagrees: {name}"
+
+
 def free_port() -> int:
     """A loopback port nothing listens on now, so no case depends on the committed address being free."""
     with socket.socket() as probe:
@@ -325,10 +431,11 @@ def write_owner_settings(root: Path) -> None:
 
 
 def copy_committed_declarations(root: Path) -> None:
-    """The committed Gardener config and every declaration it names: a named list, never a folder walk."""
+    """The committed Gardener config, every declaration it names and the config they are held to: named files only."""
     source = CONFIG_DIR / "gardener"
     target = root / "config" / "gardener"
     (target / "config").mkdir(parents=True)
+    copy_checked_config(root / "config")
     shutil.copyfile(source / "config" / "idhazh_gardener.json", target / "config" / "idhazh_gardener.json")
     knobs = json.loads((source / "config" / "idhazh_gardener.json").read_text(encoding="utf-8"))
     for name in knobs["task_names"]:

@@ -4,15 +4,13 @@ import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-wri
 import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import type { LedgerName } from "./declare-task-function";
-import { nameContractRule } from "./name-contract-rule";
-import { readConfigJson } from "./read-committed-json";
+import { APP_CONFIG_FILE, readConfigContract } from "./read-config-contract";
 import { LEDGER_REGISTRY_FILE, readLedgerCatalog } from "./read-ledger-catalog";
 
 // The ledger door is the one writer of a ledger's raw files. It is told which registry entry a ledger has and how
 // the ledger is written, and both are committed config under the checkout the task works in: the ledger registry,
 // and the `ledger` settings of the app config. The app config is read for those settings alone, by name, and the
 // rest of it is not this reader's to describe.
-const APP_CONFIG_FILE = "idhazh.json";
 
 // Only Parquet is written: the typed writer refuses any other container, and a refusal here names the setting.
 const WriterSettingsSchema = z.object({
@@ -36,14 +34,11 @@ export async function readLedgerDoor(configRoot: string, ledger: LedgerName): Pr
   if (family === undefined || entry === undefined || entry.grain !== "raw-and-compact") {
     throw new GardenerDeclarationRefusal(`config/${LEDGER_REGISTRY_FILE}`, "ledger-not-raw-and-compact");
   }
-  const settings = WriterSettingsSchema.safeParse(await readConfigJson(configRoot, APP_CONFIG_FILE));
-  if (!settings.success) {
-    throw new GardenerDeclarationRefusal(`config/${APP_CONFIG_FILE}`, nameContractRule(WriterSettingsSchema, settings.error));
-  }
+  const settings = await readConfigContract(configRoot, APP_CONFIG_FILE, WriterSettingsSchema);
   return {
     registryEntry: {
       name: entry.name, family: family.name, grain: "raw-and-compact", lifecycle_status: family.lifecycle_status, prefix: entry.prefix.split("/"),
     },
-    ledgerSettings: settings.data.ledger,
+    ledgerSettings: settings.ledger,
   };
 }

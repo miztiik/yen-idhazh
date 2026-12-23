@@ -9,7 +9,7 @@ import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health
 import { ManualActionError, TaskInputError } from "../src/declare-task-errors";
 import type { Pass } from "../src/declare-task-pass";
 import { readDoorLedger } from "../src/read-door-ledger";
-import { FULL_GRAIN_SERIES } from "../src/run-telemetry-aggregate";
+import { FULL_GRAIN_SERIES } from "../src/declare-retention-series";
 import { committedPolicy, plantCommittedConfig, runCommittedTask } from "./build-committed-task-run";
 import { censusRow, fileCensusDay, fileCensusHistory, monthsBack, packCensus, storedCensusRow, totalsOf, writeCensusIndex } from "./build-item-health-census";
 import { makeFolder, removeCheckouts } from "./make-checkout";

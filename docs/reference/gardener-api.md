@@ -152,15 +152,11 @@ none can be sent.
   down to the fault, with the position of a list item left out and a key the file
   made up, one a record holds such as a name under `series`, shown as `*`. A fault at
   the top of the file has no keys, so it reads `unrecognized_keys@`.
-- One word of the closed list of hand-written rules: `not-an-object`,
-  `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
-  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact`,
-  `shard-budget-past-owner-timeout`, `dataset-root-not-a-corpus-folder`,
-  `through-a-link`, `last-run-missing` and `last-run-not-a-day`. A reader
-  that checks a rule by hand, where no contract names it, has one word for the rule,
-  and two keys that break the same rule share its word. The list is
-  `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
-  and to the table in the Gardener config page.
+- One word of the closed list of hand-written rules. A reader that checks a rule
+  by hand, where no contract names it, has one word for the rule, and two keys that
+  break the same rule share its word. The list is `HAND_WRITTEN_RULES` in
+  `declare-gardener-refusals.ts`, and a word is added there and to the Gardener
+  config page.
 
 For example `too_small@window.value`, `custom@monthly_keep_days`,
 `invalid_key@series.*` and `not-a-whole-day-count`. Only the first fault of a file is

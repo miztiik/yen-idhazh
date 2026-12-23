@@ -7,6 +7,7 @@ import { LEDGER_DECLARATIONS } from "@idhazh/ledger-file-writer";
 import { createLedgerDayReader } from "./create-ledger-day-reader";
 import type { LedgerDayReader } from "./create-ledger-day-reader";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
+import { FULL_GRAIN_SERIES } from "./declare-retention-series";
 import type { TaskContext } from "./declare-task-context";
 import { ManualActionError, TaskInputError } from "./declare-task-errors";
 import type { NamedTask } from "./declare-task-function";
@@ -39,10 +40,6 @@ import { firstDayOf, firstKeptMonth, takeFiles } from "./take-retention-files";
 // A month already summarised is not folded again. The summary's raw folder need not be in the checkout yet: the first
 // summary a pass files is what creates it, so a due month never waits on it. A dry run folds every due month in memory
 // and files nothing, so its finished event names each summary file it would write.
-
-// The series name the declaration keys its full-grain window by: the declaration's own key, which the set-level rule
-// that holds the series to the window names as well. A declaration with no series keeps its census for its `window`.
-export const FULL_GRAIN_SERIES = "full-grain";
 
 const ITEM_HEALTH = LEDGER_DECLARATIONS["item-health"];
 
