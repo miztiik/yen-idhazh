@@ -179,6 +179,15 @@ def _late_before_first(root: Path, wake: Wake) -> list[Path]:
     return [filed(root, a_pass("2026-09-08"))]
 
 
+def _skipped_days(root: Path, wake: Wake) -> list[Path]:
+    """Days packed, two dropped from the index, one of those with a late raw file."""
+    filed(root, a_pass("2026-09-12"))
+    wake()
+    for day in ("2026-09-14", "2026-09-15"):
+        closed.unnamed(root, day)
+    return [filed(root, a_pass("2026-09-15", run="2"))]
+
+
 def _first_run(root: Path, wake: Wake) -> list[Path]:
     """No index yet: the looked-back months are packed, May is older, and a repeated sighting is kept once."""
 
@@ -266,6 +275,7 @@ CASES: Final[dict[str, Case]] = {
         LedgerName.VISUAL_PRUNES, _late_before_first, (StopReason.CEILING, "2026-09-09"), (),
         knobs={"max_periods_per_run": 2},
     ),
+    "days the history skips": Case(VISUALS, _skipped_days, EXHAUSTED, ("2026-09-15",)),
     "a first run": Case(LedgerName.SEEN, _first_run, EXHAUSTED, ("2026-09-15", "2026-09-16")),
     "unreadable raw files": Case(LedgerName.GARDENER, _unreadable, EXHAUSTED, ("2026-09-17",)),
     "a dry run": Case(
