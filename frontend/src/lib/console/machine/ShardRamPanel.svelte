@@ -10,7 +10,6 @@
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { KIB_PER_GIB, ramEnvelope, type ShardRam } from './shard-ram';
@@ -52,12 +51,12 @@
 	state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
 	{#snippet actions()}
 		<SlidingGroove name="memory-grain" ariaLabel="Shard memory grain" options={HARDWARE_GRAINS} value={grain}
-			onChange={(value) => { grain = value; selection.reset(); shardId = null; }} />
-		<HardwareSlotControl {selection} unit={grain} />
+			onChange={(value) => { grain = value; selection.clear(); shardId = null; }} />
 	{/snippet}
 	{#snippet headline()}
 		{#if hasReadings}
 			<HeadlineMetric series={movement} index={active} polarity="higher-is-better"
+				pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 				formatValue={(value) => `${readable(value)} least RAM left`} />
 		{/if}
 	{/snippet}

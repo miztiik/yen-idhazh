@@ -10,6 +10,7 @@
 		index,
 		polarity = 'no-agreed-direction',
 		pinnedDay = null,
+		pinnedLabel = null,
 		onClearPin,
 		formatValue = (value: number) => String(value),
 		formatDay = (iso: string) => dayMonth(iso),
@@ -19,6 +20,7 @@
 		index: number;
 		polarity?: MovementPolarity;
 		pinnedDay?: string | null;
+		pinnedLabel?: string | null;
 		onClearPin?: () => void;
 		formatValue?: (value: number) => string;
 		formatDay?: (iso: string) => string;
@@ -64,7 +66,7 @@
 	</div>
 	<div class="headline-meta" data-steady-slot>
 		{#if pinnedDay !== null && onClearPin !== undefined}
-			<PinChip label={formatDay(pinnedDay)} onClear={onClearPin} />
+			<PinChip label={pinnedLabel ?? formatDay(pinnedDay)} onClear={onClearPin} />
 			<span class="delta-context">
 				{#if currentDayLabel !== null && delta.currentDay !== pinnedDay}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
 			</span>
