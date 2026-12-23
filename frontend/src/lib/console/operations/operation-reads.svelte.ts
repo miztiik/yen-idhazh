@@ -194,11 +194,11 @@ export function useOperationReads(request: OperationReadOptions) {
 			publish: (next: OperationReading) => { liveTelemetry = next; } },
 		'council-runs': { slot: 'council', query: councilRunsQuery, read: () => council,
 			publish: (next: OperationReading) => { council = next; } },
+		'gardener-activity': { slot: 'gardener', query: gardenerWakeQuery, read: () => gardener,
+			publish: (next: OperationReading) => { gardener = next; } },
 		'corpus-harvester': { slot: 'corpus', query: harvestCorpusRunsQuery, read: () => corpus, publish: publishCorpus }
 	};
 	providePanelControls((id) => {
-		// Pack footers and the Gardener row slice are independent, so there is no single panel-wide refresh.
-		if (id === 'gardener-activity') return { queries: panelReadQueries([gardener.answer]) };
 		if (!mounted || !Object.hasOwn(reportControls, id)) return undefined;
 		const report = reportControls[id];
 		if (report === undefined) return undefined;
@@ -217,11 +217,12 @@ export function useOperationReads(request: OperationReadOptions) {
 				return refreshPanelQueries({
 					ledgers: [query.ledger],
 					async plan() {
-						if (range === null) {
+						if (range === null || slot === 'gardener') {
 							const reach = await routeReach([query.ledger]);
 							const planned = rangeFor(query, slotLoadedDays[slot] ?? days, reach, request.presets);
 							if ('from' in planned) range = planned;
 							else if (planned.state === 'quiet') return 'unchanged';
+							else return [];
 						}
 						return range === null ? [] : [{ id: slot, query, range, displayed: reading.answer }];
 					}

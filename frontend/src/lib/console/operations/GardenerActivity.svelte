@@ -6,6 +6,7 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 	import { rowsOf, unavailableDaysOf } from '$lib/console/voices/record';
 	import { chartWaitText, chartWaitVisible, STATE_WORDS } from '$lib/console/waiting';
 	import { dayMonth, longDate } from '$lib/format';
@@ -22,11 +23,13 @@
 		writeInstant
 	} from './gardener-activity';
 	import {
+		attemptTime,
 		GARDENER_HELP_COPY,
 		gardenerHoverFacts,
 		gardenerOutcomes,
 		gardenerReports,
-		type GardenerDaySummary
+		type GardenerDaySummary,
+		type GardenerInspection
 	} from './gardener-reports';
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 
@@ -53,13 +56,13 @@
 	} = $props();
 
 	const waitVisible = getContext<(() => boolean) | undefined>(chartWaitVisible) ?? (() => true);
-	let pinned = $state<string | null>(null);
-	let hovered = $state<string | null>(null);
+	const selection = createDaySelection<GardenerInspection>({
+		same: (a, b) => a.day === b.day && a.attempt === b.attempt
+	});
 	$effect(() => {
 		void viewport?.start;
 		void viewport?.end;
-		pinned = null;
-		hovered = null;
+		selection.clear();
 	});
 
 	const expectedShards = $derived(gardenerConfig.shards);
@@ -71,7 +74,8 @@
 		return `daily at ${hh}:${mm} UTC`;
 	});
 	const view = $derived(viewport === null ? null : compactActivity(tracks, viewport, days));
-	const validPinned = $derived(pinned !== null && view?.calendar.includes(pinned) ? pinned : null);
+	const validPinned = $derived(selection.pinned !== null && view?.calendar.includes(selection.pinned.day)
+		? selection.pinned : null);
 	const parsedReports = $derived(gardenerReports(rowsOf(reading.answer)));
 	const unavailableSet = $derived(
 		new Set(view === null ? [] : unavailableDaysOf(reading.answer, view.calendar))
@@ -101,11 +105,11 @@
 			.find((summary) => !summary.unavailable && !summary.outside && summary.runs > 0);
 		return newestReported?.day ?? view.calendar.at(-1) ?? '';
 	});
-	const chosen = $derived(
-		hovered !== null && view?.calendar.includes(hovered)
-			? hovered
-			: validPinned ?? restingDay
-	);
+	const inspection = $derived(selection.hovered !== null && view?.calendar.includes(selection.hovered.day)
+		? selection.hovered : validPinned);
+	const chosen = $derived(inspection?.day ?? restingDay);
+	const pinnedRun = $derived(outcomes?.summaries.find(({ day }) => day === validPinned?.day)
+		?.attempts.find(({ key }) => key === validPinned?.attempt));
 
 	const notPacked = $derived([
 		...new Set(COARSE_PERIODS.flatMap((period) => tracks[period]?.notPacked ?? []))
@@ -157,7 +161,7 @@
 	}
 </script>
 
-<Panel id="gardener-activity" title="Gardener" wide loading={panelLoading}>
+<Panel id="gardener-activity" title="Gardener" wide actionsOnTitle loading={panelLoading}>
 	{#snippet titleHelp()}
 		<ChartMethod label="How Gardener works">
 			{#snippet children()}
@@ -166,8 +170,8 @@
 					ledgers into daily, monthly, and yearly packs and prune expired records.
 				</p>
 				<p>
-					Completed (green) requires all {expectedShards} shards and 100% of active tasks to finish. Click any
-					day column to pin it while hovering other days to compare.
+					Completed (green) requires all configured shard reports and every active task to finish on every reported
+					attempt. Hover an attempt or a day count to inspect; click to pin it. These task reports are not workflow conclusions.
 				</p>
 			{/snippet}
 		</ChartMethod>
@@ -179,7 +183,9 @@
 				<p class="pending-inline" data-gardener-pending>{progressLine}</p>
 			{/if}
 			{#if validPinned !== null}
-				<PinChip label={longDate(validPinned)} onClear={() => { pinned = null; }} />
+				<PinChip label={pinnedRun
+					? `${dayMonth(validPinned.day)} ${attemptTime(pinnedRun.endedAt, validPinned.day)}`
+					: longDate(validPinned.day)} onClear={selection.clear} />
 			{/if}
 		</div>
 	{/snippet}
@@ -193,7 +199,7 @@
 		data-model-rule="no"
 		data-model-rule-none="The record shows dated maintenance runs and coarse pack milestones, not model settings."
 		onkeydown={(event) => {
-			if (event.key === 'Escape' && pinned !== null) pinned = null;
+			if (event.key === 'Escape') selection.clear();
 		}}
 	>
 		{#if taskState === 'missing' || taskState === 'unreachable'}
@@ -249,7 +255,6 @@
 	outcomes: ReturnType<typeof gardenerOutcomes>
 )}
 	{@const chosenIndex = Math.max(0, view.calendar.indexOf(chosen))}
-	{@const pinnedIndex = validPinned === null ? null : view.calendar.indexOf(validPinned)}
 	{@const sel = outcomes.summaries[chosenIndex] ?? outcomes.summaries[outcomes.summaries.length - 1]!}
 	{@const delta = dayDeltaText(outcomes.summaries, chosenIndex)}
 	{@const totals = outcomes.totals}
@@ -273,18 +278,6 @@
 		})
 	)}
 	{@const hoverFacts = gardenerHoverFacts(outcomes.summaries, coarseByDay)}
-	{@const eventDays = outcomes.summaries
-		.filter((s) => {
-			const coarse = coarseByDay.get(s.day);
-			return (
-				!s.outside &&
-				(s.state !== 'complete' ||
-					s.recovered > 0 ||
-					(coarse?.monthlyCount ?? 0) > 0 ||
-					(coarse?.yearlyCount ?? 0) > 0)
-			);
-		})
-		.map((s) => s.day)}
 
 	<div class="gardener-stack">
 		<div class="summary-strip" data-gardener-summary>
@@ -319,7 +312,7 @@
 					{#if sel.unavailable || sel.outside}
 						{sel.detail}
 					{:else}
-						{sel.shardsReported} / {sel.expectedShards} shards reported{#if delta}{' '}&middot; {delta}{/if}
+						{sel.shardsReported} / {sel.expectedReports} shard reports{#if sel.runs > 1}{' '}&middot; {sel.runs} attempts{/if}{#if delta}{' '}&middot; {delta}{/if}
 					{/if}
 				</p>
 			</div>
@@ -408,28 +401,24 @@
 			{hoverFacts}
 			{expectedShards}
 			chosen={chosenIndex}
-			pinned={pinnedIndex}
-			deltaText={delta}
+			{inspection}
+			pinned={validPinned}
 			name="gardener-writes"
-			label="Gardener shard completion, coarse pack writes, and task outcomes by day"
+			label="Gardener shard completion and task outcomes by day and attempt"
 			width={knobs.chart_width}
 			density={chart.tick_density}
-			onHoverDay={(next) => { hovered = next; }}
-			onPick={(at) => {
-				const target = view.calendar[at] ?? null;
-				pinned = target !== null && pinned === target ? null : target;
-			}}
+			onHover={selection.hover}
+			onPick={selection.pin}
+			onClear={selection.clear}
 		/>
 
 		<GardenerDayReceipt
 			summary={sel}
-			tasks={parsedReports.byDay.get(sel.day) ?? []}
+			previewAttempt={inspection?.attempt ?? null}
+			pinnedAttempt={validPinned?.day === sel.day ? validPinned.attempt : null}
+			onHoverAttempt={(key) => { selection.hover(key === null ? null : { day: sel.day, attempt: key }); }}
+			onPickAttempt={(key) => { selection.pin({ day: sel.day, attempt: key }); }}
 			dayWrites={view.byDay.get(sel.day) ?? []}
-			{eventDays}
-			onStepDay={(target) => {
-				pinned = target;
-				hovered = null;
-			}}
 		/>
 	</div>
 {/snippet}

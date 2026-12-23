@@ -54,6 +54,7 @@
 		intro = null,
 		scriptless = null,
 		actions = null,
+		actionsOnTitle = false,
 		filters = null,
 		headline = null,
 		controls,
@@ -97,6 +98,8 @@
 		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
+		/** Keep actions beside the title when there is no separate headline or filter. */
+		actionsOnTitle?: boolean;
 		/** Choices that narrow what the panel draws; they open its control line. */
 		filters?: Snippet | null;
 		/** The headline figure of a panel without filters; it shares the control line. */
@@ -134,7 +137,7 @@
 	const reservedName = $derived(reserved?.name ?? id ?? '');
 	const reservedLabel = $derived(reserved?.label ?? title);
 	const contentReady = $derived(normalizedState === 'ready' || reserved === null);
-	const hasControlLine = $derived(actions !== null || filters !== null || headline !== null);
+	const hasControlLine = $derived((actions !== null && !actionsOnTitle) || filters !== null || headline !== null);
 </script>
 
 {#snippet headingText()}

@@ -18,7 +18,7 @@ export const councilRunsQuery = {
 
 export const gardenerWakeQuery = {
 	name: 'gardenerWakeQuery', ledger: 'gardener',
-	columns: ['date', 'run_id', 'attempt', 'job', 'shard', 'task', 'work_ended_at', 'dry_run', 'selected', 'deleted',
+	columns: ['date', 'run_id', 'attempt', 'job', 'shard', 'task', 'work_ended_at', 'duration_ms', 'dry_run', 'selected', 'deleted',
 		'bytes_freed', 'stopped_because', 'fault', 'resume_from', 'candidates_seen', 'handled_through', 'recovered'],
 	span: 'window'
 } as const satisfies PanelQuery;

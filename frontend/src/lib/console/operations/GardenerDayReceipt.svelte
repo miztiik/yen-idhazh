@@ -1,12 +1,18 @@
 <script lang="ts">
-	/** What shard outcomes, rollup packs, and task explanations belong to the inspected Gardener day? */
+	/** What shard outcomes and task explanations belong to the inspected Gardener attempt? */
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import type { CompactWrite } from '$lib/data/compact-write-footer';
-	import { dayMonth, longDate } from '$lib/format';
+	import { isDay } from '$lib/data/slice-shapes';
+	import { longDate } from '$lib/format';
+	import { numberFormatter } from '$lib/number-format';
+	import { useNumberFormat } from '$lib/number-format-context';
+	import { formatStorageBytes } from './corpus-run-rows';
 	import { periodLabel } from './gardener-activity';
 	import GardenerMark from './GardenerMark.svelte';
 	import {
+		attemptTime,
 		describeGardenerTasks,
+		GARDENER_ATTEMPT_WORD,
 		GARDENER_HELP_COPY,
 		type GardenerDaySummary,
 		type TaskReport
@@ -14,51 +20,61 @@
 
 	let {
 		summary,
-		tasks,
-		dayWrites,
-		eventDays,
-		onStepDay
+		previewAttempt,
+		pinnedAttempt,
+		onHoverAttempt,
+		onPickAttempt,
+		dayWrites
 	}: {
 		summary: GardenerDaySummary;
-		tasks: readonly TaskReport[];
+		previewAttempt: string | null;
+		pinnedAttempt: string | null;
+		onHoverAttempt: (key: string | null) => void;
+		onPickAttempt: (key: string) => void;
 		dayWrites: readonly CompactWrite[];
-		eventDays: readonly string[];
-		onStepDay: (day: string) => void;
 	} = $props();
 
 	let selectedShard = $state<number | null>(null);
-	$effect(() => {
-		void summary.day;
-		selectedShard = null;
-	});
-
+	let attemptPane = $state<HTMLDivElement>();
+	let detailPane = $state<HTMLDivElement>();
+	const format = numberFormatter(useNumberFormat());
+	const exact = (value: number) => format(value, { exact: true });
 	const monthlyWrites = $derived(dayWrites.filter((write) => write.period === 'monthly'));
 	const yearlyWrites = $derived(dayWrites.filter((write) => write.period === 'yearly'));
-	const describedEvents = $derived(
-		describeGardenerTasks(tasks).filter((ev) => selectedShard === null || ev.shard === selectedShard)
+	const activeAttempt = $derived(
+		summary.attempts.find(({ key }) => key === previewAttempt) ?? summary.attempts[0]
 	);
-	const eventIndex = $derived(eventDays.indexOf(summary.day));
+	$effect(() => {
+		void activeAttempt?.key;
+		selectedShard = null;
+	});
+	$effect(() => {
+		void summary.day;
+		if (attemptPane) attemptPane.scrollTop = 0;
+	});
+	$effect(() => {
+		void summary.day;
+		void activeAttempt?.key;
+		void selectedShard;
+		if (detailPane) detailPane.scrollTop = 0;
+	});
+	const scopedTasks = $derived(
+		(activeAttempt?.reports ?? []).filter((task) => selectedShard === null ||
+			(task.job === 'run-tasks' && task.shard === selectedShard))
+	);
+	const taskReports = $derived(describeGardenerTasks(scopedTasks));
 
-	function helpForBadge(key: 'limit' | 'deferred' | 'failed' | 'recovered'): string {
-		return GARDENER_HELP_COPY[key];
-	}
-
-	function step(direction: -1 | 1) {
-		if (eventDays.length === 0) return;
-		let nextIdx = eventDays.indexOf(summary.day);
-		if (nextIdx < 0) {
-			if (direction < 0) {
-				const earlier = [...eventDays].reverse().find((day) => day < summary.day);
-				nextIdx = earlier ? eventDays.indexOf(earlier) : eventDays.length - 1;
-			} else {
-				const later = eventDays.find((day) => day > summary.day);
-				nextIdx = later ? eventDays.indexOf(later) : 0;
-			}
-		} else {
-			nextIdx = (nextIdx + direction + eventDays.length) % eventDays.length;
+	function taskFacts(task: TaskReport): string {
+		const facts: string[] = [];
+		if (task.durationMs !== null) facts.push(`${exact(task.durationMs)} ms`);
+		if (task.checked !== null) facts.push(`${exact(task.checked)} seen`);
+		if (task.selected !== null) facts.push(`${exact(task.selected)} selected`);
+		if (task.deleted !== null) facts.push(`${exact(task.deleted)} ${task.dryRun ? 'would be removed' : 'removed'}`);
+		if (task.bytes !== null && task.bytes > 0) {
+			facts.push(`${formatStorageBytes(task.bytes)} ${task.dryRun ? 'would be freed' : 'freed'}`);
 		}
-		const target = eventDays[nextIdx];
-		if (target) onStepDay(target);
+		if (task.through !== null) facts.push(`Through ${longDate(task.through)}`);
+		return facts.join(' \u00b7 ');
 	}
 </script>
 
@@ -74,68 +90,45 @@
 				{#if summary.unavailable || summary.outside}
 					{summary.detail}
 				{:else}
-					{summary.exhausted} / {summary.live} tasks finished
+					{summary.exhausted} / {summary.live} tasks finished{#if summary.runs > 0}{' '}&middot; {summary.runs} {summary.runs === 1 ? 'attempt' : 'attempts'} reported{/if}
 				{/if}
 			</span>
-		</div>
-
-		<div class="caret-nav" role="group" aria-label="Step between days with events">
-			<button
-				type="button"
-				class="caret-btn"
-				disabled={eventDays.length === 0}
-				onclick={() => step(-1)}
-				aria-label="Previous day with events"
-			>
-				&lsaquo;
-			</button>
-			<span class="caret-center">
-				{#if eventDays.length === 0}
-					0 event days
-				{:else if eventIndex >= 0}
-					<strong>{dayMonth(summary.day)}</strong> &middot; {eventIndex + 1} of {eventDays.length} with events
-				{:else}
-					<strong>{dayMonth(summary.day)}</strong> &middot; jump {eventDays.length} event {eventDays.length === 1 ? 'day' : 'days'}
-				{/if}
-			</span>
-			<button
-				type="button"
-				class="caret-btn"
-				disabled={eventDays.length === 0}
-				onclick={() => step(1)}
-				aria-label="Next day with events"
-			>
-				&rsaquo;
-			</button>
 		</div>
 	</header>
 
 	<div class="receipt-body">
-		<div class="shard-col-box">
-			<div class="sub-caption">
-				<span>Shards (S0..S{summary.expectedShards - 1})</span>
-				{#if selectedShard !== null}
-					<button type="button" class="show-all-btn" onclick={() => { selectedShard = null; }}>Show all</button>
-				{:else}
-					<span>Click to filter</span>
-				{/if}
+		<div class="attempt-col-box" bind:this={attemptPane} aria-label="Reported attempts, newest first">
+			<div class="sub-caption attempt-caption">
+				<strong>Attempts</strong><span>Last report &middot; UTC</span>
 			</div>
-			<div class="shard-pills">
-				{#each summary.shardStates as st, shardIdx (shardIdx)}
+			{#if summary.unavailable || summary.outside || summary.runs === 0}
+				<p class="event-desc">No attempt reports to inspect.</p>
+			{:else}
+				{#each summary.attempts as attempt (attempt.key)}
 					<button
 						type="button"
-						class="shard-pill"
-						class:selected={selectedShard === shardIdx}
-						onclick={() => { selectedShard = selectedShard === shardIdx ? null : shardIdx; }}
+						class="attempt-pick"
+						class:inspected={previewAttempt === attempt.key}
+						aria-pressed={pinnedAttempt === attempt.key}
+						data-attempt-key={attempt.key}
+						onpointerenter={(event) => {
+							if (event.pointerType !== 'touch') onHoverAttempt(attempt.key);
+						}}
+						onpointerleave={() => onHoverAttempt(null)}
+						onclick={() => onPickAttempt(attempt.key)}
 					>
-						<GardenerMark kind={st} size={10} />
-						<span>S{shardIdx}</span>
+						<time datetime={attempt.endedAt}>{attemptTime(attempt.endedAt, summary.day)}</time>
+						<span class="attempt-state">
+							<GardenerMark kind={attempt.state} size={9.5} />
+							{GARDENER_ATTEMPT_WORD[attempt.state]}
+						</span>
 					</button>
 				{/each}
-			</div>
+			{/if}
 		</div>
 
-		<div class="events-col-box">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Give the scrollable report pane a keyboard stop.) -->
+		<div class="events-col-box" bind:this={detailPane} role="region" aria-label="Task reports" tabindex="0">
 			{#if summary.unavailable}
 				<div class="event-item">
 					<div class="event-title-line">
@@ -181,7 +174,43 @@
 					</div>
 					<div class="event-desc">Action needed - expected daily wake produced zero shard records on {longDate(summary.day)}. Inspect workflow runs.</div>
 				</div>
-			{:else}
+			{:else if activeAttempt}
+				<div class="run-detail" data-inspected-attempt={activeAttempt.key}>
+					<div class="event-title-line">
+						<strong class="run-time">{attemptTime(activeAttempt.endedAt, summary.day)}</strong>
+						<span class="attempt-state">
+							<GardenerMark kind={activeAttempt.state} size={9.5} />
+							{GARDENER_ATTEMPT_WORD[activeAttempt.state]}
+						</span>
+					</div>
+					<p class="run-identity">
+						Run <code>{activeAttempt.runId}</code> &middot; Attempt {activeAttempt.attempt}
+						&middot; {activeAttempt.shardsReported} / {summary.expectedShards} shard slots reported
+					</p>
+					<div class="sub-caption">
+						<span>Shards (S0..S{summary.expectedShards - 1})</span>
+						{#if selectedShard !== null}
+							<button type="button" class="show-all-btn" onclick={() => { selectedShard = null; }}>Show all</button>
+						{:else}
+							<span>Select a shard to filter</span>
+						{/if}
+					</div>
+					<div class="shard-pills">
+						{#each activeAttempt.shardStates as st, shardIdx (shardIdx)}
+							<button
+								type="button"
+								class="shard-pill"
+								class:selected={selectedShard === shardIdx}
+								aria-pressed={selectedShard === shardIdx}
+								onclick={() => { selectedShard = selectedShard === shardIdx ? null : shardIdx; }}
+							>
+								<GardenerMark kind={st} size={10} />
+								<span>S{shardIdx}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+
 				{#if monthlyWrites.length > 0 && selectedShard === null}
 					<div class="event-item">
 						<div class="event-title-line">
@@ -222,40 +251,41 @@
 					</div>
 				{/if}
 
-				{#each describedEvents as ev, idx (`${ev.shard}-${ev.task}-${ev.badgeKey}-${idx}`)}
-					<div class="event-item">
+				{#each taskReports as entry (`${entry.report.job}/${entry.report.shard}/${entry.report.task}`)}
+					{@const task = entry.report}
+					{@const facts = taskFacts(task)}
+					<div class="event-item task-report" data-task-outcome={entry.mark} data-task-name={task.task}>
 						<div class="event-title-line">
-							<span class="event-mark"><GardenerMark kind={ev.mark} size={11} /></span>
-							<strong>Shard {ev.shard}</strong>
-							<span class="event-task-code">{ev.task}</span>
+							<span class="event-mark"><GardenerMark kind={entry.mark} size={11} /></span>
+							<strong>{task.job === 'history' ? 'History' : `Shard ${task.shard}`}</strong>
+							<span class="event-task-code">{task.task}</span>
 							<span>&middot;</span>
-							<ChartMethod label={`Explain ${ev.badgeWord} for ${ev.task}`} text={ev.badgeWord}>
-								{#snippet children()}
-									<strong><GardenerMark kind={ev.mark} size={11} />{ev.badgeWord}</strong>
-									<p>{helpForBadge(ev.badgeKey)}</p>
-								{/snippet}
-							</ChartMethod>
+							{#if entry.help !== null}
+								<ChartMethod label={`Explain ${entry.word} for ${task.task}`} text={entry.word}>
+									{#snippet children()}
+										<strong><GardenerMark kind={entry.mark} size={11} />{entry.word}</strong>
+										<p>{entry.help}</p>
+									{/snippet}
+								</ChartMethod>
+								{#if task.dryRun}<span class="task-facts">Dry run</span>{/if}
+							{:else}
+								<span>{entry.word}</span>
+							{/if}
 						</div>
-						<div class="event-desc">{ev.explain}</div>
+						{#if entry.explain}<div class="event-desc">{entry.explain}</div>{/if}
+						{#if facts}<div class="event-desc task-facts">{facts}</div>{/if}
+						{#each task.recovery as note}
+							<div class="event-desc recovery-note">
+								<GardenerMark kind="recovered" size={9.5} />
+								<span>Recovery: {note.label} ({isDay(note.subject) ? longDate(note.subject) : note.subject}).</span>
+							</div>
+						{/each}
 					</div>
 				{/each}
 
-				{#if describedEvents.length === 0 && (selectedShard !== null || (monthlyWrites.length === 0 && yearlyWrites.length === 0))}
+				{#if taskReports.length === 0}
 					<div class="event-item">
-						<div class="event-title-line">
-							<span class="event-mark"><GardenerMark kind="complete" size={11} /></span>
-							<strong>
-								<ChartMethod label="Explain Completed state" text="All active tasks exhausted">
-									{#snippet children()}
-										<strong><GardenerMark kind="complete" size={11} />Completed</strong>
-										<p>{GARDENER_HELP_COPY.complete}</p>
-									{/snippet}
-								</ChartMethod>
-							</strong>
-						</div>
-						<div class="event-desc">
-							{selectedShard !== null ? `Shard S${selectedShard}` : `All ${summary.shardsReported} shards`} completed {summary.exhausted} of {summary.live} scheduled tasks cleanly with zero errors, deferrals, or cap stops.
-						</div>
+						<div class="event-desc">No task reports for this shard on this attempt.</div>
 					</div>
 				{/if}
 			{/if}
@@ -267,18 +297,17 @@
 	.day-receipt {
 		border: 1px solid var(--color-rule);
 		border-radius: var(--console-panel-radius);
-		background: color-mix(in srgb, var(--color-surface-sunken) 48%, var(--color-surface));
 		padding: 10px 14px;
 		display: grid;
-		grid-template-rows: auto 1fr;
+		grid-template-rows: auto minmax(0, 1fr);
 		gap: 9px;
-		block-size: 9.25rem;
+		block-size: 21rem;
 		min-inline-size: 0;
 		max-inline-size: 100%;
 	}
 	@media (max-width: 720px) {
 		.day-receipt {
-			block-size: 13.75rem;
+			block-size: 34rem;
 			padding: 10px;
 		}
 	}
@@ -286,19 +315,10 @@
 	.receipt-head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2) var(--space-3);
 		padding-block-end: 7px;
 		border-block-end: 1px solid var(--color-rule);
 		min-block-size: 1.8125rem;
 		min-inline-size: 0;
-	}
-	@media (max-width: 720px) {
-		.receipt-head {
-			flex-direction: column;
-			align-items: stretch;
-			gap: 6px;
-		}
 	}
 
 	.receipt-day-info {
@@ -352,91 +372,67 @@
 		background: var(--color-surface-sunken);
 	}
 
-	.caret-nav {
-		display: inline-flex;
-		align-items: center;
-		background: var(--color-surface);
-		border: 1px solid var(--color-rule);
-		border-radius: 999px;
-		block-size: 1.5625rem;
-		padding: 1px;
-		flex: none;
-		min-inline-size: 0;
-		max-inline-size: 100%;
-	}
-	@media (max-width: 720px) {
-		.caret-nav {
-			display: flex;
-			inline-size: 100%;
-			justify-content: space-between;
-		}
-	}
-	.caret-btn {
-		appearance: none;
-		border: 0;
-		background: transparent;
-		color: var(--color-text-secondary);
-		inline-size: 1.5rem;
-		block-size: 1.3125rem;
-		border-radius: 999px;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-		font-size: 0.9rem;
-		line-height: 1;
-		padding: 0;
-	}
-	.caret-btn:hover:not(:disabled) {
-		background: var(--color-surface-sunken);
-		color: var(--color-text);
-	}
-	.caret-btn:disabled {
-		opacity: 0.4;
-		cursor: default;
-	}
-	.caret-center {
-		padding-inline: var(--space-2);
-		font-size: var(--console-small-size);
-		color: var(--color-text-secondary);
-		white-space: nowrap;
-		min-inline-size: 8.5rem;
-		text-align: center;
-		font-variant-numeric: tabular-nums;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	@media (max-width: 720px) {
-		.caret-center {
-			min-inline-size: 0;
-			flex: 1 1 auto;
-		}
-	}
-	.caret-center strong {
-		color: var(--color-text);
-		font-weight: 600;
-	}
-
 	.receipt-body {
 		display: grid;
 		grid-template-columns: minmax(195px, 0.78fr) minmax(0, 1.55fr);
 		gap: 14px;
 		min-block-size: 0;
-		overflow: hidden;
 	}
 	@media (max-width: 720px) {
 		.receipt-body {
 			grid-template-columns: 1fr;
-			grid-template-rows: auto 1fr;
+			grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
 			gap: 7px;
 		}
 	}
 
-	.shard-col-box {
+	.attempt-col-box,
+	.run-detail {
 		display: grid;
 		align-content: start;
 		gap: 5px;
+	}
+	.attempt-col-box,
+	.events-col-box {
+		min-block-size: 0;
 		overflow-y: auto;
+		scrollbar-gutter: stable;
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-rule-strong) transparent;
+	}
+	.attempt-pick {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
+		min-block-size: 1.875rem;
+		text-align: start;
+		padding: var(--space-1) var(--space-2);
+		background: transparent;
+		border: 0;
+		border-radius: var(--radius-sm);
+		color: var(--color-text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.attempt-pick time, .run-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+	.attempt-pick time { font-size: var(--console-body-size); }
+	.attempt-pick .attempt-state { font-size: var(--console-small-size); font-weight: 400; }
+	.attempt-pick.inspected {
+		outline: 1px solid var(--color-rule-strong);
+		outline-offset: -1px;
+	}
+	.attempt-pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+	.attempt-state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-text-secondary); }
+	.run-detail { padding-block-end: var(--space-2); border-block-end: 1px solid var(--color-rule); }
+	.run-identity { margin: 0; color: var(--color-text-secondary); font-size: var(--console-small-size); }
+	.run-identity code { color: var(--color-text); }
+	.attempt-caption { gap: var(--space-2); padding-inline: var(--space-2); }
+	.attempt-caption strong { color: var(--color-text); font-weight: 570; }
+	@media (max-width: 720px) {
+		.receipt-day-info { flex-wrap: wrap; }
+		.receipt-count { flex-basis: 100%; white-space: normal; }
 	}
 	.sub-caption {
 		font-size: var(--console-small-size);
@@ -487,11 +483,11 @@
 	.events-col-box {
 		border-inline-start: 1px solid var(--color-rule);
 		padding-inline-start: 14px;
-		overflow-y: auto;
 		display: grid;
 		align-content: start;
 		gap: 5px;
 	}
+	.events-col-box:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 	@media (max-width: 720px) {
 		.events-col-box {
 			border-inline-start: 0;
@@ -533,4 +529,7 @@
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 	}
+	.task-report { padding-block: var(--space-1); }
+	.task-facts { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+	.recovery-note { display: flex; align-items: baseline; gap: var(--space-1); }
 </style>

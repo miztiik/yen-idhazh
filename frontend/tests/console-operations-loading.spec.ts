@@ -26,7 +26,7 @@ function councilPrepare(date: string, executionDay = date) {
 function gardenerReport(date: string) {
 	return {
 		date, run_id: `${date}-1`, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
-		work_ended_at: `${date}T08:00:00Z`, dry_run: false, selected: 0, deleted: 0, bytes_freed: 0,
+		work_ended_at: `${date}T08:00:00Z`, duration_ms: 125, dry_run: false, selected: 0, deleted: 0, bytes_freed: 0,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: null, candidates_seen: 1,
 		handled_through: null, recovered: '[]'
 	};
@@ -83,7 +83,10 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 		prepare, { ...prepare, evaluation_step: 'evaluate_work_part', work_part_index: 0, outcome: 'failed' },
 		{ ...prepare, evaluation_step: 'combine_judge_results' }
 	]}]);
-	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [gardenerReport(DAY)] }]);
+	const stopped = gardenerReport(DAY);
+	const finished = { ...stopped, run_id: `${DAY}-2`, work_ended_at: `${DAY}T08:30:00Z`,
+		stopped_because: 'exhausted', fault: null, selected: 1, deleted: 1 };
+	await buildRows(root, 'gardener', [{ covers: DAY, footer: footer('gardener'), rows: [stopped, finished] }]);
 	const inputs = await Promise.all(reports.map(async (ledger) => ({
 		ledger,
 		index: await readFile(join(root, 'compact', ledger, 'index', 'daily.json'), 'utf8'),
@@ -198,6 +201,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	task.release();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(gardenerPanel).not.toHaveAttribute('data-panel-loading', 'true');
+	await expect(gardenerPanel.locator('.panel-head > .panel-actions [data-panel-refresh]')).toBeVisible();
 	expect(dailyRangeFooterReads).toBe(0);
 	const monthlyBeforeWiden = monthlyPackReads;
 	await page.locator('[data-window-preset="30"]').click();
@@ -209,6 +213,17 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	expect(receiptTopSettled, 'Gardener SteadySlot prevents vertical shift when status clears').toBe(receiptTopWhilePending);
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-shard-day]')).toHaveCount(14);
+	const dayAttempts = gardenerPanel.locator(`[data-shard-day="${DAY}"] [data-gardener-attempt]`);
+	const dayReceipt = gardenerPanel.locator('[data-gardener-receipt]');
+	await expect(dayAttempts).toHaveCount(2);
+	await dayAttempts.first().hover();
+	await expect(dayReceipt.locator('[data-inspected-attempt]')).toHaveAttribute('data-inspected-attempt', `${DAY}-1/1`);
+	const receiptHeight = await dayReceipt.evaluate((node) => node.getBoundingClientRect().height);
+	await dayAttempts.last().hover();
+	await expect(dayReceipt.locator('[data-inspected-attempt]')).toHaveAttribute('data-inspected-attempt', `${DAY}-2/1`);
+	await expect(dayReceipt.locator('[data-task-outcome="complete"]')).toContainText('125 ms');
+	await expect(dayReceipt.locator('[data-task-outcome="complete"]')).toContainText('1 removed');
+	expect(await dayReceipt.evaluate((node) => node.getBoundingClientRect().height)).toBe(receiptHeight);
 	const help = page.locator('button[aria-label="About Limit reached"]');
 	await expect(help).toBeVisible();
 	await help.press('Enter');
@@ -217,7 +232,7 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 		const openPop = root.querySelector('aside:popover-open') as HTMLElement | null;
 		const legend = root.querySelector('.legend-row')?.getBoundingClientRect();
 		const receiptBox = root.querySelector('[data-gardener-receipt]')?.getBoundingClientRect();
-		const line = root.querySelector('.event-title-line');
+		const line = root.querySelector('.task-report .event-title-line');
 		const mark = line?.querySelector('[data-gardener-mark]')?.getBoundingClientRect();
 		const strong = line?.querySelector('strong')?.getBoundingClientRect();
 		return {
@@ -242,12 +257,13 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(page.getByText('A prerequisite blocked the work. This is not a failure.')).toBeHidden();
 	await expect(page.getByText('The task recorded or handled an exception and continued. It may not have fixed the problem.')).toBeVisible();
 	await page.keyboard.press('Escape');
-	await page.locator(`[data-shard-day="${DAY}"]`).hover();
+	const dayCount = gardenerPanel.locator(`[data-gardener-count="${DAY}"]`);
+	await dayCount.hover();
 	const hoverTip = page.locator('[data-chart-tooltip="gardener-writes"]');
 	await expect(hoverTip).toBeVisible();
 	await page.mouse.move(8, 8);
 	await expect(hoverTip).toBeHidden();
-	await page.locator(`[data-shard-day="${DAY}"]`).click();
+	await dayCount.click();
 	await expect(gardenerPanel.locator('[data-pin-chip]')).toBeVisible();
 	await gardenerPanel.locator('[data-pin-chip]').click();
 	await expect(gardenerPanel.locator('[data-pin-chip]')).toHaveCount(0);
