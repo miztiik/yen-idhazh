@@ -99,7 +99,7 @@ def parse_optional_count(raw: str) -> int | None:
 def classify_decision_reason(
     raw: str, *, decide_conclusion: PagesJobConclusion
 ) -> PagesDecisionReason:
-    """Map `publish_decision.py` reason prose into the closed `PagesDecisionReason` enum."""
+    """Map the publication decision's reason code or wording into the closed enum."""
     cleaned = raw.strip().lower()
     if not cleaned:
         if decide_conclusion is not PagesJobConclusion.SUCCESS:

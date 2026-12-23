@@ -16,10 +16,11 @@ const PagesOutcomeSchema = z.enum([
   "deployed", "skipped_by_decide", "ignored_trigger", "cancelled",
   "decide_failed", "build_failed", "deploy_failed", "other",
 ]);
-const PagesDecisionReasonSchema = z.enum([
+export const PagesDecisionReasonSchema = z.enum([
   "manual_dispatch", "non_default_branch", "ci_blocked", "same_as_deployed", "ci_not_verified",
   "ci_verified_data_only", "code_differs_from_ci", "unsupported_event", "not_evaluated", "other",
 ]);
+export type PagesDecisionReason = z.infer<typeof PagesDecisionReasonSchema>;
 
 export const PagesPublicationRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(PAGES_PUBLICATION_ROW_VERSION),

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-12-23";
+export const HONO_SETTINGS_VERSION = "2026-12-23T13:00";
+const LLAMA_SETTINGS_VERSION = "2026-12-23";
 const GARDENER_SETTINGS_VERSION = "2026-12-21";
 const PUBLISHER_SETTINGS_VERSION = "2026-12-19";
 const SEARCH_SETTINGS_VERSION = "2026-12-17";
@@ -35,7 +36,8 @@ const SharedSettings = {
   idle_timeout_seconds: HonoServerSettingsSchema.shape.idle_timeout_seconds,
   supervision: SupervisionSettingsSchema,
 };
-const GardenerApiGroupSchema = ApiGroupSchema.exclude(["llama-serving"]);
+const LlamaApiGroupSchema = ApiGroupSchema.exclude(["pages-publication"]);
+const GardenerApiGroupSchema = LlamaApiGroupSchema.exclude(["llama-serving"]);
 const PublisherApiGroupSchema = GardenerApiGroupSchema.exclude(["gardener"]);
 const HistoricalApiGroupSchema = z.enum([
   ...PublisherApiGroupSchema.exclude(["top-stories", "digest-publisher"]).options, "assembly",
@@ -50,6 +52,11 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     ...SharedSettings,
     version: z.literal(HONO_SETTINGS_VERSION),
     listeners: z.record(ApiGroupSchema, ConfiguredAddressSchema),
+  }),
+  z.strictObject({
+    ...SharedSettings,
+    version: z.literal(LLAMA_SETTINGS_VERSION),
+    listeners: z.record(LlamaApiGroupSchema, ConfiguredAddressSchema),
   }),
   z.strictObject({
     ...SharedSettings,
@@ -96,7 +103,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     });
     addresses.add(address);
   }
-  if ((value.version === HONO_SETTINGS_VERSION || value.version === GARDENER_SETTINGS_VERSION || value.version === PUBLISHER_SETTINGS_VERSION
+  if ((value.version === HONO_SETTINGS_VERSION || value.version === LLAMA_SETTINGS_VERSION
+    || value.version === GARDENER_SETTINGS_VERSION || value.version === PUBLISHER_SETTINGS_VERSION
     || value.version === SEARCH_SETTINGS_VERSION || value.version === FAITHFULNESS_SETTINGS_VERSION
     || value.version === ENCODER_SETTINGS_VERSION)
     && value.listeners["text-encoder"].supervision === undefined) {
@@ -105,7 +113,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
       message: "The text encoder must declare its model-loading and cleanup deadlines",
     });
   }
-  if (value.version === HONO_SETTINGS_VERSION && value.listeners["llama-serving"].supervision === undefined) {
+  if ((value.version === HONO_SETTINGS_VERSION || value.version === LLAMA_SETTINGS_VERSION)
+    && value.listeners["llama-serving"].supervision === undefined) {
     context.addIssue({
       code: "custom", path: ["listeners", "llama-serving", "supervision"],
       message: "Llama serving must declare its model startup and cleanup deadlines",
@@ -115,7 +124,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "Read the previous maps for their declared groups only.",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add the job-local llama serving listener." },
+    { version: HONO_SETTINGS_VERSION, change: "Add the job-local pages publication listener." },
+    { version: LLAMA_SETTINGS_VERSION, change: "Add the job-local llama serving listener." },
     { version: GARDENER_SETTINGS_VERSION, change: "Add the job-local gardener." },
     { version: PUBLISHER_SETTINGS_VERSION, change: "Rename Top stories and add the job-local digest publisher." },
     { version: SEARCH_SETTINGS_VERSION, change: "Add the job-local search encoder." },
@@ -129,6 +139,7 @@ type ConfiguredAddress = z.infer<typeof ConfiguredAddressSchema>;
 // Each map version serves only the groups it declared; a version missing from this table fails to compile.
 const GROUPS_BY_MAP_VERSION = {
   [HONO_SETTINGS_VERSION]: ApiGroupSchema,
+  [LLAMA_SETTINGS_VERSION]: LlamaApiGroupSchema,
   [GARDENER_SETTINGS_VERSION]: GardenerApiGroupSchema,
   [PUBLISHER_SETTINGS_VERSION]: PublisherApiGroupSchema,
   [SEARCH_SETTINGS_VERSION]: HistoricalApiGroupSchema,
