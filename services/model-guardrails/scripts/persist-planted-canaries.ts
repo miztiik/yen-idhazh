@@ -54,7 +54,7 @@ export function readPickedCanaryIds(text: string | undefined): string[] {
 
 /**
  * Reads `CANARY_IDS` (the pick step's `canary_ids`), `RUNNER_TEMP` and `WORKER_ITEMS_ROOT` (a checkout-relative
- * directory); commits only when `COMMIT_CANARIES` is `true`. Every picked case gets a row, however little ran.
+ * directory), plus Plan's model observation and runtime release. Commits only when `COMMIT_CANARIES` is `true`.
  */
 export async function persistPlantedCanaries(input: { root: string; env: Environment; signal: AbortSignal }) {
   const { root, env } = input;
@@ -63,7 +63,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
   const execution = readGuardrailsExecution(env, identity, { taskName: PLANTED_CANARIES_TASK, defaultPipeline: "digest" });
   const request = PersistCanaryResultsRequestSchema.parse({ run_id: runId, canary_ids: readPickedCanaryIds(env.CANARY_IDS) });
   const scope = readPlantedResultsScope(root, env, execution);
-  const plantedModel = env.LLAMA_MODEL_OBSERVATION === undefined && env.LLAMA_CPP_RELEASE === undefined ? undefined : {
+  const plantedModel = {
     observation: ModelObservationSchema.parse(JSON.parse(env.LLAMA_MODEL_OBSERVATION ?? "null")),
     release: LlamaRuntimeReleaseSchema.parse(JSON.parse(env.LLAMA_CPP_RELEASE ?? "null")),
   };
@@ -90,7 +90,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
         run,
         signal: taskSignal,
         canaryResults: scope,
-        ...(plantedModel === undefined ? {} : { plantedModel }),
+        plantedModel,
         request: async (origin, requestSignal, failure) => {
           const reply = await fetch(new URL(PERSIST_CANARY_RESULTS_PATH, origin), {
             method: "POST",

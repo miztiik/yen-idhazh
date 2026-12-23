@@ -1,13 +1,12 @@
 /** Bind the selected request controls to the model that the serving owner actually loaded. */
 import { join } from "node:path";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
-import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import {
   createBoundServingClient, readServingBinding, type ServingBinding,
 } from "@idhazh/llama-serving/binding";
 import type { GenerateModelCompletionRequest } from "@idhazh/llama-serving/contracts";
 import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
-import { readServingConfigFile, readServingPreset, type ServingPreset } from "@idhazh/llama-serving/settings";
+import { readServingPreset, type ServingPreset } from "@idhazh/llama-serving/settings";
 import { generatorRepositoryRoot } from "./load-generator-config.js";
 import { rejectModelRequestControls } from "../services/model-request.service.js";
 
@@ -27,13 +26,8 @@ export type ModelRuntime = {
 export async function loadModelRuntime(
   binding: ServingBinding, configRoot = committedConfig, authorityRoot = committedConfig,
 ): Promise<ModelRuntime> {
-  const [preset, { json }] = await Promise.all([
-    readServingPreset({ configRoot, authorityRoot, modelsFile: binding.model_observation.models_file }),
-    readServingConfigFile(authorityRoot, "idhazh.json"),
-  ]);
-  const reasoning = SummarizerReasoningSchema.optional().parse(
-    typeof json === "object" && json !== null && "summarizer_reasoning" in json ? json.summarizer_reasoning : undefined,
-  );
+  const preset = await readServingPreset({ configRoot, authorityRoot, modelsFile: binding.model_observation.models_file });
+  const reasoning = preset.summarizer_reasoning;
   const observation = requireMatchingModelObservation(preset, binding.model_observation);
   const { entry } = preset;
   rejectModelRequestControls(entry.sampling);

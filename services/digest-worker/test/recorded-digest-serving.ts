@@ -28,7 +28,7 @@ export function recordedModelClient(
     origin, lease: "recorded", timeoutMs, context: createRootContext(), signal: new AbortController().signal,
     limits: { max_request_bytes: 1_048_576, max_response_bytes: 1_048_576, body_read_timeout_ms: timeoutMs },
   }, async (url, init) => {
-    const request = new Request(url, init);
+    const request = new Request(url, { ...init, body: init.body ?? null });
     const incoming = readTraceContext({ traceparent: request.headers.get("traceparent")! });
     const headers = writeTraceContext(createChildContext(incoming!));
     try {

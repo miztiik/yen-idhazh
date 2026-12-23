@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { LlamaModelPresetSchema, LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
 import { z } from "zod";
 import { parseNativeModelOrigin } from "./read-native-model";
 
@@ -64,6 +65,7 @@ type AssetSource = { repo: string; file: string };
 export const ServingAppPointerSchema = z.object({
   models_file: LlamaModelsFileSchema,
   model_server: z.object({ base_url: z.string() }),
+  summarizer_reasoning: SummarizerReasoningSchema.optional(),
 });
 
 export async function readServingConfigFile(configRoot: string, name: string) {
@@ -125,7 +127,8 @@ export async function readServingPreset({ configRoot, modelsFile, authorityRoot 
   const { json, contents } = await readServingConfigFile(configRoot, models_file);
   const entry = LlamaModelPresetSchema.parse(json).summarizer;
   if (entry.status === "retired") throw new Error("Selected model preset is retired");
-  const committedAddress = authority === null ? pointer.model_server.base_url : ServingAppPointerSchema.parse(authority.json).model_server.base_url;
+  const committed = authority === null ? pointer : ServingAppPointerSchema.parse(authority.json);
+  const committedAddress = committed.model_server.base_url;
   if (pointer.model_server.base_url !== committedAddress) throw new Error("Scratch config cannot change the committed model server address");
   const native = parseNativeModelOrigin(committedAddress);
   if (native === undefined) throw new Error("model_server.base_url must name an explicit loopback HTTP port");
@@ -136,6 +139,7 @@ export async function readServingPreset({ configRoot, modelsFile, authorityRoot 
   return {
     models_file, preset_sha256: createHash("sha256").update(contents).digest("hex"),
     entry, files, native, request_timeout_ms, settings,
+    ...(committed.summarizer_reasoning === undefined ? {} : { summarizer_reasoning: committed.summarizer_reasoning }),
   };
 }
 

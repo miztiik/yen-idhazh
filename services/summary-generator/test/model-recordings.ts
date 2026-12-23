@@ -111,7 +111,7 @@ export function replayServingReply(binding: ServingBinding, send: SendHttpReques
       origin: "http://127.0.0.1:8080", lease: binding.lease, timeoutMs: binding.timeout_ms,
       limits: binding.limits, context, signal,
     }, async (url, init) => {
-      const request = new Request(url.href, { ...init, redirect: "error" });
+      const request = new Request(url.href, { ...init, body: init.body ?? null, redirect: "error" });
       const response = await send(request);
       const incoming = readTraceContext(Object.fromEntries(request.headers));
       if (!incoming) throw new Error("Recorded serving request did not carry its operation context");

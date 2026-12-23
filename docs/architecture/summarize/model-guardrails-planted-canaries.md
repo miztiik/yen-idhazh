@@ -247,7 +247,7 @@ Table G - The scripts
 | Id | Script | Reads | Leaves |
 | --- | --- | --- | --- |
 | G1 | `pick-planted-canaries.ts` | `config/`, and the committed `state/` for the lookback | The sources file the planner plans over, and the step outputs `sources_file`, `pick_count` and `canary_ids` (a JSON array) |
-| G2 | `persist-planted-canaries.ts` | `config/` and the env values `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`; `LLAMA_CPP_BUILD`, the build the planning job selected, is stamped on each row | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
+| G2 | `persist-planted-canaries.ts` | `config/`, `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`, and Plan's required `LLAMA_MODEL_OBSERVATION` and `LLAMA_CPP_RELEASE`. The observed model and selected build identify each row. | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
 
 Both steps derive the run id as `<UTC day>-<workflow run id>` from one day:
 `CANARY_DATE`, else `IDHAZH_MACHINE_ACCOUNTING_DAY`, else today. Set the day once
