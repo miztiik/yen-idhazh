@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -25,7 +25,7 @@ flowchart LR
 
   subgraph shim_in["Inward shim - typed chat messages"]
     direction TB
-    S1["assign explicit roles<br/><i>instructions, source, answer history</i>"]
+    S1["assign explicit roles<br/><i>instructions and fenced source</i>"]
     S2["runtime renders the template<br/><i>model-owned turn and reasoning markers</i>"]
     S3["build the request<br/><i>schema, prompt cache, budgets</i>"]
     S1 --> S2 --> S3
@@ -38,11 +38,11 @@ flowchart LR
     M1 --> M2
   end
 
-  subgraph shim_out["Outward shim - parse_completion"]
+  subgraph shim_out["Outward shim - read the served reply"]
     direction TB
-    O1["read either reply envelope"]
-    O2["drop the reasoning block"]
-    O3["validate against the native reply model"]
+    O1["read the typed completion"]
+    O2["separate reasoning from the answer"]
+    O3["validate the answer"]
     O1 --> O2 --> O3
   end
 
@@ -177,8 +177,8 @@ guard against an event with no mechanism is nine lines nobody can trigger.
 Three steps, all reading the entry and never a model name.
 
 1. **Assign explicit roles.** Instructions occupy the system role and sanitized,
-   fenced source occupies the user role. A follow-up carries the original roles
-   and a sanitized assistant answer, never its reasoning.
+   fenced source occupies the user role. The optional chart request reuses
+   these roles without carrying the earlier answer or its reasoning.
 2. **Let the runtime render.** The server's own chat template places and wraps
    those roles and applies the entry's template variables. Derived markers
    reconstruct captures and input fingerprints, not outbound prompt strings.
@@ -189,17 +189,16 @@ Three steps, all reading the entry and never a model name.
 
 Digest sends both summary and optional chart requests as chat messages with
 strict `response_format.json_schema`, so the runtime applies its own template.
-The chart request retains the original system and user roles and follows them
-with the sanitized summary answer and evidence-bearing user turn. Derived turn
+The chart request keeps the system turn and the fenced article, adds chart
+instructions and source evidence, and does not send the summary reply. Derived turn
 markers reconstruct prompts for captures, measurements and input fingerprints;
 they are not outbound Digest prompts. The system turn takes no article, so it
 stays a reusable prefix across items.
 
-The existing decoder checks also post chat requests, including the optional
-visual reply check; they do not try native decoding as a fallback. Council and
-the measurement utilities also use `/v1/chat/completions`. There is no native
-request builder, native generation route or two-request reasoning executor.
-Historical native completion replies remain readable.
+Digest's decoder checks, Council and the measurement utilities use the same
+[leased serving API](../../reference/api-routing.md#current-llama-serving-family).
+Only its adapter calls llama-server's native routes. Reasoning and the answer
+still use one request. Historical native completion replies remain readable.
 
 ## The outward shim
 
@@ -209,14 +208,12 @@ identically on any model. So only two things on the way out are model-shaped:
 which envelope the runtime wrapped the reply in, and whether a reasoning block
 is present and has to be dropped before anything reads it.
 
-`parse_completion` separates reasoning once, before a summary or recovery
-parser reads the answer. It reads the runtime's `reasoning_content` channel and
-only parses an inline prefix when the selected entry declares its delimiters.
-The transient `reasoning` and `inline_reasoning` fields remain distinct, so
-existing runtime-channel flags and inline-word counts keep their meanings.
-Delimiter text inside a JSON answer stays content. An unclosed prefix supplies
-no answer and cannot become a published summary. The summary's answer and its
-capture exclude reasoning; the runtime's call totals still include its cost.
+The Digest exchange reads `reasoning_content` separately and uses only the
+answer content for its JSON reply. If thinking is off, a reply with reasoning
+in that channel is refused. Summary evaluation and saved-reply analysis can
+also separate a leading inline block when given its declared delimiters.
+Delimiter text inside the JSON answer stays content. The runtime's token
+totals still include the cost of reasoning.
 
 The artifact analyzer does not load today's model to explain an old response.
 For a historical inline reply, pass that response's pair with
@@ -253,7 +250,7 @@ operator what the slot reused from a previous item. The optional visual
 request continues the same item and has its own call counters; it does not
 overwrite this reading.
 
-`timings.cache_n` is read once, in `parse_completion`, and both
+The Digest exchange reads `timings.cache_n` once, and both
 `summary_cached_tokens` and `prefix_shared_with_previous` come off that one
 reading. A boolean derived anywhere else would be the same reading written
 twice, and two writings drift (Guardrail #10).

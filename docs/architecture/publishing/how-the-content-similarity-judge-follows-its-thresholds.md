@@ -390,7 +390,7 @@ is never read a third time, because a third reading with no rule for breaking th
 a coin toss wearing a number. The row is still filed with both verdicts, so a disagreement is
 a fact somebody can count: the night's `disagreement_rate` does.
 
-**Bounded reasoning uses one `/v1/chat/completions` request per order.**
+**Bounded reasoning uses one completion through the serving API per order.**
 [Bounded](../../concepts/config/content-similarity-judge.md) means the judge's
 `reasoning` setting is `on` with a `budget_tokens` cap, as committed. Every pair,
 known-answer or drawn, is read this way, and the production shard refuses any

@@ -1,6 +1,6 @@
 # Model throughput and why it drifts inside a run
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-23
 
 What the two model rates mean, why the slow half of a run is slow, which CPU
 runtime choices govern throughput, and what a change in either rate is allowed
@@ -83,9 +83,11 @@ is never slowed by previous articles' text.
 
 ## The window is checked before the call is sent
 
-`backend/idhazh/classify/dag.py` estimates whether the served context can hold
-the summary request, reserving its answer before reasoning. An oversized item
-records `context_exceeded` before paying for a prefill and truncated decode.
+Digest Work counts the rendered summary request with the served tokenizer
+and checks the live slot size. It caps the answer to the remaining room.
+When the prompt would fill the slot, the non-thinking path tries a shorter
+whole-paragraph prefix. If it cannot make room, it records `context_exceeded`
+without sending that completion.
 
 The visual request has a separate check. It includes the original article,
 the visual instructions and readings, and room for its answer, not the
@@ -93,13 +95,13 @@ summary reply. When the first request reports usage, the worker also checks
 its input tokens plus the visual addendum and answer allowance. If it does not
 fit, the worker records `not_reachable` without sending Turn 2 or losing the
 summary.
-After server readiness, the worker also tokenizes the empty instruction scaffold via
-`/tokenize` and logs remaining article headroom against the configured slot
+When reporting prompt budgets, the worker tokenizes the instruction scaffold
+through the serving API and reports the remaining room against the live slot
 context.
 
 ## The write rate still falls through a run, and the cause is the ordering
 
-`stage_work` processes each shard's items shortest source first so a
+Native Work processes each shard's items shortest source first so a
 clock-limited shard leaves its longest items unworked rather than its quickest.
 Because later items in a shard carry longer prompts and longer replies, average
 decode throughput trends downward over the second half of a shard:
