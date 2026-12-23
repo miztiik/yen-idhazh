@@ -1,11 +1,12 @@
 /** Prove the API word ceiling preserves the exact retained prefix and truthful measurements. */
 import { expect, test } from "bun:test";
+import { createRootContext } from "@idhazh/common-contracts";
 import { prepareArticleInput } from "../src/api/prepare-article-input";
 import { ArticleWordLimitEvidenceSchema } from "../src/api/document-response.schema";
 import { countWords } from "../src/count-article-words";
-import { BodyLimitError, requestCompletion } from "../../summary-generator/src/services/request-completion.service";
-import { buildModelRequest } from "../../summary-generator/src/services/model-request.service";
-import type { ModelRuntime } from "../../summary-generator/src/config/load-model-runtime";
+import { createServingClient } from "../../llama-serving/src/create-serving-client";
+import { BodyLimitError } from "../../summary-generator/src/api/read-http-body";
+import { buildModelRequest, completeBoundedModelRequest } from "../../summary-generator/src/services/model-request.service";
 
 for (const words of [19999, 20000, 20001]) {
   test(`${words} extracted words obey the 20000-word API ceiling`, () => {
@@ -85,18 +86,20 @@ test("the word ceiling does not bypass actual native serialized-request byte rej
   expect(prepared.article_text).toBe(text);
   expect(prepared.word_limit.truncated).toBe(false);
   expect(Buffer.byteLength(text, "utf8")).toBeLessThan(1048576);
-  const runtime: ModelRuntime = {
-    base_url: "http://127.0.0.1:8080", request: { model: "recorded-word-limit-model", stream: false },
-    reasoning_delimiters: null, timeout_seconds: 1, repo: "recorded-word-limit-model", file: "recorded.gguf",
-  };
+  const runtime = { request: { model: "recorded-word-limit-model", stream: false as const } };
   const payload = buildModelRequest(runtime, "Summarize the supplied text.", prepared.article_text, { type: "json_object" });
   expect(Buffer.byteLength(JSON.stringify(payload), "utf8")).toBeGreaterThan(1048576);
   let sent = 0;
-  await expect(requestCompletion(runtime, payload, {
-    max_native_request_bytes: 1048576, max_native_response_bytes: 1048576,
-  }, undefined, async () => {
+  const client = createServingClient({
+    origin: "http://127.0.0.1:8080", lease: "a".repeat(64), timeoutMs: 1000,
+    limits: { max_request_bytes: 2097152, max_response_bytes: 1048576, body_read_timeout_ms: 1000 },
+    context: createRootContext(), signal: new AbortController().signal,
+  }, async () => {
     sent++;
     throw new Error("An oversized native request must not be dispatched.");
+  });
+  await expect(completeBoundedModelRequest(client, payload, {
+    max_native_request_bytes: 1048576, max_native_response_bytes: 1048576,
   })).rejects.toBeInstanceOf(BodyLimitError);
   expect(sent).toBe(0);
 });

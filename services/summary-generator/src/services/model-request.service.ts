@@ -18,7 +18,7 @@ export function rejectModelRequestControls(request: Record<string, unknown>): vo
 }
 
 export function buildModelRequest(
-  runtime: ModelRuntime,
+  runtime: Pick<ModelRuntime, "request">,
   systemPrompt: string,
   userPrompt: string,
   responseFormat: NonNullable<GenerateModelCompletionRequest["response_format"]>,
