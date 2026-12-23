@@ -10,6 +10,8 @@ import type { TreeEntry, TreeReader } from "./size-listed-files";
 
 // Leave headroom below Windows' 32K process command-line limit. A protocol constant of the host's process model.
 const MAX_PATHSPEC_CHARACTERS = 16_000;
+// The ignored folder a run keeps its evidence and staged files in. A sparse checkout deletes ignored files outside it.
+const SCRATCH_FOLDER = "backend/var";
 
 /** Split named git pathspecs before the process command line can overflow. */
 export function pathspecBatches(paths: readonly string[]): string[][] {
@@ -77,12 +79,13 @@ export class CommitCheckout {
   /**
    * Add these folders, or the files beside these files, to the sparse checkout. One call, which a partial clone
    * serves with one download. The names go on standard input, so none of them can be read as an option, and
-   * `--skip-checks` lets an entry name a file, which brings the files beside it and no folder below it.
+   * `--skip-checks` lets an entry name a file, which brings the files beside it and no folder below it. The call
+   * also names the run's scratch folder, or git would delete it.
    */
   async widen(entries: readonly string[]): Promise<void> {
     if (entries.some(entry => /[\r\n]/.test(entry))) throw new TaskInputError("a widening entry cannot hold a line break");
     await runGitChecked(this.run, ["sparse-checkout", "add", "--skip-checks", "--stdin"], {
-      input: entries.map(entry => `${entry}\n`).join(""), fetches: true,
+      input: [SCRATCH_FOLDER, ...entries].map(entry => `${entry}\n`).join(""), fetches: true,
     });
   }
 }

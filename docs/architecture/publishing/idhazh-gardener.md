@@ -77,7 +77,9 @@ decides from the date in a path downloads nothing, and its deletions land from
 the names alone. A task that reads a file's content - a compaction packing a
 day, the census summary reading a month - first widens the checkout by exactly
 the day or month folders that step reads, in one `git sparse-checkout add
---stdin`, which a partial clone serves with one download. A file the commit
+--stdin`, which a partial clone serves with one download. The same call names
+`backend/var`, the ignored folder a run keeps its evidence and staged files in:
+a sparse checkout deletes ignored files outside it. A file the commit
 holds is on disk after that or the task fails: it is never taken for a member
 that is not there. After each task the listing takes in what that task deleted
 and wrote, so a later task of the shard that reads the same folder sees the
