@@ -78,7 +78,6 @@ from idhazh.contracts.item_health import FailureCode as ItemFailureCode
 from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
@@ -112,9 +111,6 @@ from idhazh.contracts.task_performance import (
     TaskPerformanceRow,
 )
 from idhazh.evals import metrics, score, writer
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.tasks import compaction
 from idhazh.pack_vectors import vector_bytes
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
 from idhazh.telemetry.publish import series, source_health
@@ -123,6 +119,7 @@ CANARY_DIR = Path("tests/fixtures/canaries")
 DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
+LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -146,11 +143,11 @@ FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, tuple[type[FixtureRow], tuple[str, .
     LedgerName.HOST_FINGERPRINT: (HostFingerprintRow, ledger.HOST_FINGERPRINT_KEY),
 }
 
-#: The ledgers the console reads from packed files, so the fixture packs them.
-#: Feed health is read at build time and never published, so it is added by name.
-PACKED_LEDGERS: Final = (
-    *config.load().ledgers.data_explorer_ledgers,
-    LedgerName.FEED_HEALTH,
+#: The ledgers the site reads from packed files, so the fixture packs them: every ledger
+#: the Data explorer offers, and feed health, which the site build reads from its packed
+#: days whether or not the explorer offers it.
+PACKED_LEDGERS: Final = tuple(
+    dict.fromkeys((*config.load().ledgers.data_explorer_ledgers, LedgerName.FEED_HEALTH))
 )
 
 #: The UTC day the fixture's packing pass runs on: two days after the attack
@@ -1229,22 +1226,22 @@ def _health_rows() -> list[FeedHealthRow]:
 
 
 def health(state: Path) -> int:
-    """File the canary's feed results through the ledger door, one raw file a date.
+    """File the canary's feed results through the ledger door, one raw file a run.
 
-    In the shape the saved Python feed-health rows have, under the identity of the
-    `plan` job that wrote them: no job files this ledger now, and the console still
-    reads what was saved. The console reads them once they are packed, which
-    `pack_fixture_ledgers` does.
+    In the shape the saved Python feed-health rows have, each under the identity of
+    the `plan` job of the run it names, because compaction sets aside a raw file
+    whose rows name another run than its writer. No job files this ledger now, and
+    the console still reads what was saved, once `pack_fixture_ledgers` packs it.
     """
     rows = _health_rows()
-    for date in (YESTERDAY, DATE):
+    for run_id, date in sorted({(row.run_id, row.date) for row in rows}):
         ledger.persist(
             state,
-            [row for row in rows if row.date == date],
+            [row for row in rows if row.run_id == run_id],
             ledger=LedgerName.FEED_HEALTH,
             covers=date,
             identity=WriterIdentity(
-                run_id=f"{date}-1",
+                run_id=run_id,
                 attempt=1,
                 job=ServerJob.PLAN,
                 shard=0,
@@ -2021,53 +2018,32 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
     return filed
 
 
-def pack_fixture_ledgers(state: Path, repo_root: Path) -> None:
+def pack_fixture_ledgers(state: Path) -> None:
     """Pack every fixture day of the console's ledgers, as a live compaction pass would.
 
     The console reads these ledgers from packed files only, so a fixture day
-    left raw is a day the browser suite cannot see. The pass is the gardener's
-    own compaction task, under the ledger's own declaration made live, so the
-    fixture is packed by the code that packs production.
+    left raw is a day the browser suite cannot see. `services/gardener` runs the
+    compaction a wake runs, each ledger under its own declaration made live, so
+    the fixture is packed by the code that packs production. The declarations
+    name `state/...` folders, so the tree packed is the one that holds `state`.
     """
-    settings = config.load_gardener()
-    declared = settings.tasks
-    for which in PACKED_LEDGERS:
-        task = config.compaction_task(which)
-        policy = declared.get(task)
-        if not isinstance(policy, CompactionPolicy):
-            raise SystemExit(f"config/gardener/{task}.json declares no compaction")
-        outcome = compaction.run(
-            TaskContext(
-                state_dir=state,
-                repo_root=repo_root,
-                today=PACKED_ON,
-                policy=policy.model_copy(
-                    update={"dry_run": False, "max_periods_per_run": PACK_EVERY_DAY}
-                ),
-                run_id=SCORE_RUN_ID,
-                attempt=SCORE_ATTEMPT,
-                job=ServerJob.RUN_TASKS,
-                shard=SCORE_SHARD,
-                git_sha=FIXTURE_SHA,
-                owned_folders=tuple(
-                    folder for folder in policy.owns if (state.parent / folder).is_dir()
-                ),
-                # The declaration names `state/...` folders, and the canary's
-                # `state/` sits in its own tree rather than at the repository
-                # root, so the listing is read from the folder that holds it.
-                listing=FileListing.from_disk(
-                    state.parent,
-                    policy.owns,
-                    paths=(state.parent / folder for folder in policy.owns),
-                ),
-                first_ledger_year=settings.config.first_ledger_year,
-            )
-        )
-        if outcome.resume_from is not None:
-            raise SystemExit(
-                f"packing {which.value} stopped {outcome.stopped_because.value} at "
-                f"{outcome.resume_from}"
-            )
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required to pack the canary's ledgers")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(LEDGER_PACKER),
+         "--repo-root", str(state.resolve().parent),
+         "--ledgers", ",".join(which.value for which in PACKED_LEDGERS),
+         "--today", PACKED_ON.isoformat(),
+         "--run-id", SCORE_RUN_ID,
+         "--git-sha", FIXTURE_SHA,
+         "--max-periods", str(PACK_EVERY_DAY)],
+        cwd=config.REPO_ROOT,
+        encoding="utf-8",
+        stderr=subprocess.PIPE,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"packing the canary's ledgers failed:\n{completed.stderr}")
 
 
 def file_unpacked_fixture_day(state: Path) -> int:
@@ -2190,8 +2166,7 @@ def main() -> int:
             through=DATE,
             identity=_fixture_writer(SCORE_RUN_ID),
         )
-        state = args.state.resolve()
-        pack_fixture_ledgers(state, state.parent)
+        pack_fixture_ledgers(args.state)
         if args.with_serving_fixture:
             filed[LedgerName.TASK_PERFORMANCE] += file_serving_fixture_rows(args.state, late=True)
         unpacked = file_unpacked_fixture_day(args.state)

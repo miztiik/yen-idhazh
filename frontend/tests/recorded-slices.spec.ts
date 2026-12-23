@@ -232,7 +232,7 @@ const FETCH_STATES = [
 	'    url = "https://canary.example/fetch-" + suffix',
 	'    rows.append(ItemHealthRow(version=ItemHealthRow.schema_version(), date=canary.DATE, run_id=canary.SCORE_RUN_ID, item_id="fetch-" + suffix + "-0001", url_key=derive_url_key(url), canonical_url=url, vertical="ai", source_id="canary-" + suffix, stage=ItemStage.FETCH, outcome=ItemOutcome.FAILED, code=code, http_status=status))',
 	'ledger.persist(root / "state", rows, ledger=LedgerName.ITEM_HEALTH, covers=canary.DATE, identity=canary._fixture_writer(canary.SCORE_RUN_ID))',
-	'canary.pack_fixture_ledgers(root / "state", Path.cwd())',
+	'canary.pack_fixture_ledgers(root / "state")',
 	'print(json.dumps({"day": canary.DATE, "rows": len(rows)}))'
 ].join('\n');
 

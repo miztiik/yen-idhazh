@@ -85,7 +85,9 @@ launcher names needs the backend installed and `services/serve-pipeline-apis`
 and `services/cluster-stories` need their locked Bun packages installed, as
 CI's site job installs them before `test:logic`. Specs that generate a canary
 day also need the frozen CPU search-encoder install below. The real site build
-does not start that service.
+does not start that service. Specs that file the canary's fixture rows also
+pack them with the Gardener, so `services/gardener` needs its locked Bun
+packages installed too.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
@@ -1155,8 +1157,11 @@ whole pytest run at collection:** add `--continue-on-collection-errors` so the
 cases that load still run, and name the module that did not load when you
 report the run (2026-10-08).
 
-**A canary build in the copy needs more of the tree.** Add `frontend` and the
-root `.gitignore` to the archive, run `git init` and commit the copy, and point
+**A canary build in the copy needs more of the tree.** Add `frontend`,
+`services`, `packages` and the root `.gitignore` to the archive, run `git init`
+and commit the copy, then run
+`bun install --frozen-lockfile --cwd services\gardener` in it, because its
+Gardener packs the fixture ledgers. Point
 `frontend\node_modules` at an installed one with a directory junction
 (`New-Item -ItemType Junction`); remove the junction with `cmd /c rmdir` before
 the copy, so the removal never reaches the folder it points at. The site build
@@ -1558,7 +1563,9 @@ npm run test:browser
 
 Install the locked `backend/digest-publication` package before generating a
 canary day. Its native code compiles the named charts and validates and writes
-the Digest JSON. `build:canary` starts the existing listeners when it has no
+the Digest JSON. `build:canary` also packs the fixture ledgers with the
+Gardener, so install the locked `services/gardener` package before it.
+`build:canary` starts the existing listeners when it has no
 prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
 provides item and title vectors. Metadata commands over a prepared fixture do
@@ -1641,9 +1648,11 @@ feed-health rows and the score rows are all written by `build_canary_day.py`.
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then
-packs the item-health, summary-quality-evals, host-fingerprint and feed-health
-ledgers with their own compaction tasks turned live, because the console reads
-only packed days. The
+packs every ledger the Data explorer offers, and feed health, with the
+Gardener's compaction (`services/gardener/src/pack-fixture-ledgers.ts`), each
+ledger under its own compaction task turned live, because the console reads
+only packed days. A pass that stops with work left or sets a file aside fails
+the build. The
 score rows are shaped rather than picked at random - eight items from 38 to 6100
 source words, cut and uncut, across all three confidence bands, and two of them
 record no length before the cut, so the console cannot say whether they were
