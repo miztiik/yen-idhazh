@@ -14,17 +14,19 @@ requests; none of those paths starts or calls a live llama server.
 
 The [Pages publication](../reference/github-actions.md#pages-publication) and
 [Live telemetry](../reference/github-actions.md#live-telemetry) runs start no
-Python: TypeScript APIs decide, publish and record them. Trial and Gardener
-producers still validate their own completed work in Python.
+Python: TypeScript APIs decide, publish and record them. The
+[Gardener](publishing/idhazh-gardener.md) jobs start no Python either; its older
+Python code remains for parity tests and the `idhazh gardener` hand commands.
+Trial producers still validate their own completed work in Python.
 [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
-owns the ordinary Git transaction, so those jobs need both runtimes.
+owns the ordinary Git transaction, so trial jobs need both runtimes.
 
 The judge's `pair-verdicts` and `threshold-history` row validation, column
 metadata and historical admission now belong to TypeScript. Their
-[bridge](contracts/persistence.md#the-door) supplies the Python gardener,
-live-snapshot builder and day-removal code with validated dictionaries and
-native column descriptions. Those lifecycle operations and the physical
-PyArrow renderer remain Python; this does not move `holdout-pairs`.
+[bridge](contracts/persistence.md#the-door) supplies the Python day-removal
+command and published-column check with validated dictionaries and native
+column descriptions. Those operations and the physical PyArrow renderer remain
+Python; this does not move `holdout-pairs`.
 The Python row mirrors, their unused diagnostic helper chain and the two
 hand-kept publication projections are removed. Native tests own row behavior
 and frontend bindings; Python tests still exercise the real lifecycle and
