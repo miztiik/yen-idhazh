@@ -171,7 +171,8 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			if (Object.hasOwn(finite, 'memory_room_guide_gib') && finite.memory_room_guide_gib <= 0) {
 				throw new Error(`${path} knobs.memory_room_guide_gib must be positive`);
 			}
-			for (const name of ['panels_per_row', 'line_plot_height_px', 'line_plot_height_phone_px']) {
+			for (const name of ['panels_per_row', 'line_plot_height_px', 'line_plot_height_phone_px', 'memory_small_process_mib',
+				'processor_limit_cores']) {
 				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1)) {
 					throw new Error(`${path} knobs.${name} must be a positive whole number`);
 				}

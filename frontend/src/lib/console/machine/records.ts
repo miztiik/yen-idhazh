@@ -18,7 +18,6 @@ export const PANEL_QUERIES: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'shard-elapsed': [tabs.readyTaskQuery],
 	'processor-use': [tabs.readyTaskQuery, tabs.shardHostQuery],
 	'shard-memory': [tabs.shardRamQuery, tabs.shardHostQuery],
-	'slower-on-same-work': [queries.slowerOnSameWorkQuery],
 	'closest-to-memory': [queries.closestToMemoryQuery],
 	'memory-held': [queries.memoryHeldQuery],
 	'context-headroom': [tabs.promptSlotsQuery],

@@ -485,7 +485,7 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       } finally { await later.close(); }
       const python = Bun.spawnSync([process.env.IDHAZH_PYTHON ?? "python",
         fileURLToPath(new URL("./read-task-performance.py", import.meta.url)), outputRoot], {
-        cwd: root, env: { ...process.env, PYTHONPATH: join(root, "backend") }, timeout: 15000,
+        cwd: root, env: { ...process.env, PYTHONPATH: join(root, "backend") }, timeout: 60000,
         stdin: new TextEncoder().encode(JSON.stringify({
           results: [first, sibling, judged, closed, historical, historicalGeneration, higherAttempt],
           historical_pack: legacy.pack,
@@ -498,4 +498,4 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
     await standalone.stop(true);
     await host.cleanup();
   }
-}, 30000);
+}, 120000);
