@@ -63,7 +63,9 @@ function digestBlock(event: StoryEvent, stories: Map<string, Story>): string {
     `<li><b>${escapeHtml(source(update.report))}</b> adds: ${escapeHtml(update.adds)}</li>`).join("");
   const conflicts = digest.conflicts.map(conflict =>
     `<li class="watch">Reports disagree (${escapeHtml(conflict.reports.map(source).join(" vs "))}): ${escapeHtml(conflict.point)}</li>`).join("");
-  return `<p class="headline">${escapeHtml(digest.headline)} ${badge}</p><p>${escapeHtml(digest.summary)}</p>`
+  const rejected = digest.rejected_summary === null ? ""
+    : `<details><summary class="muted">Refused draft</summary><p>${escapeHtml(digest.rejected_summary)}</p></details>`;
+  return `<p class="headline">${escapeHtml(digest.headline)} ${badge}</p><p>${escapeHtml(digest.summary)}</p>${rejected}`
     + (facts ? `<dl>${facts}</dl>` : "")
     + (updates || conflicts ? `<ul class="updates">${updates}${conflicts}</ul>` : "");
 }

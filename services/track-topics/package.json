@@ -15,6 +15,7 @@
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/llama-serving": "file:../llama-serving",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "compromise": "14.19.0",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },

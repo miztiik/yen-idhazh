@@ -1,5 +1,6 @@
 /** What one consolidated summary do several reports of an event support, and does it stay true to them? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
+import nlp from "compromise";
 import { z } from "zod";
 import { cleanLine } from "./clean-model-line";
 import type { EventDigest, EventReport } from "./declare-topic-contracts";
@@ -51,23 +52,23 @@ export function numbersIn(text: string): string[] {
   return (text.match(/\d+(?:[.,]\d+)*/gu) ?? []).map(number => number.replaceAll(",", ""));
 }
 
-const sentences = (text: string) => text.split(/(?<=[.!?])\s+/u).filter(sentence => sentence.trim() !== "");
+const sentences = (text: string): string[] =>
+  // compromise treats the "Rs." before an amount as the end of a sentence.
+  nlp(text.replace(/\bRs\.(?=\s*\d)/gu, "Rs")).sentences().out("array");
 
-/** A sentence is supported when some report supports it; the summary is as good as its weakest sentence. */
-async function scoreSummary(summary: string, sources: readonly string[], score: Score, signal: AbortSignal) {
+/** A summary is only as supported as its weakest sentence, read against every report it merged. */
+async function scoreSummary(summary: string, premise: string, score: Score, signal: AbortSignal) {
   let weakest: number | null = null;
   for (const sentence of sentences(summary)) {
-    let best: number | null = null;
-    for (const source of sources) {
-      const value = await score(source, sentence, signal);
-      if (value !== null && (best === null || value > best)) best = value;
-    }
-    if (best !== null && (weakest === null || best < weakest)) weakest = best;
+    const value = await score(premise, sentence, signal);
+    if (value !== null && (weakest === null || value < weakest)) weakest = value;
   }
   return weakest;
 }
 
-function fallbackDigest(reports: readonly EventReport[], chars: number, faithfulness: number | null, reasons: string[]): EventDigest {
+function fallbackDigest(
+  reports: readonly EventReport[], chars: number, faithfulness: number | null, reasons: string[], rejected: string | null,
+): EventDigest {
   return {
     headline: cleanLine(reports[0]!.title),
     summary: cleanLine(reports[0]!.summary).slice(0, chars),
@@ -76,6 +77,7 @@ function fallbackDigest(reports: readonly EventReport[], chars: number, faithful
     faithfulness,
     fallback: true,
     reasons,
+    rejected_summary: rejected,
   };
 }
 
@@ -100,7 +102,7 @@ export async function digestStoryEvent(input: {
     })));
   } catch (error) {
     if (!(error instanceof ReplyRefused || error instanceof SyntaxError || error instanceof z.ZodError)) throw error;
-    return fallbackDigest(reports, settings.report_chars, null, ["unusable_reply"]);
+    return fallbackDigest(reports, settings.report_chars, null, ["unusable_reply"], null);
   }
   const headline = cleanLine(reply.headline);
   const summary = cleanLine(reply.summary);
@@ -111,14 +113,14 @@ export async function digestStoryEvent(input: {
   const known = new Set(sources.flatMap(numbersIn));
   const invented = numbersIn([headline, summary, ...updates.map(update => update.adds)].join(" "))
     .filter(number => !known.has(number));
-  if (summary === "" || headline === "") return fallbackDigest(reports, settings.report_chars, null, ["empty_summary"]);
-  if (invented.length > 0) return fallbackDigest(reports, settings.report_chars, null, ["unsupported_number"]);
+  if (summary === "" || headline === "") return fallbackDigest(reports, settings.report_chars, null, ["empty_summary"], null);
+  if (invented.length > 0) return fallbackDigest(reports, settings.report_chars, null, ["unsupported_number"], summary);
   let faithfulness: number | null = null;
   const reasons: string[] = [];
   if (input.score !== null) {
-    faithfulness = await scoreSummary(summary, sources, input.score, signal);
+    faithfulness = await scoreSummary(summary, sources.join("\n"), input.score, signal);
     if (faithfulness !== null && faithfulness < settings.faithfulness_floor) {
-      return fallbackDigest(reports, settings.report_chars, faithfulness, ["unfaithful_summary"]);
+      return fallbackDigest(reports, settings.report_chars, faithfulness, ["unfaithful_summary"], summary);
     }
     const supported = [];
     for (const update of updates) {
@@ -143,5 +145,6 @@ export async function digestStoryEvent(input: {
     faithfulness,
     fallback: false,
     reasons,
+    rejected_summary: null,
   };
 }

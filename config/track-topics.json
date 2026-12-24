@@ -15,10 +15,10 @@
   },
   "topics": {
     "umap": {"n_neighbors": 25, "n_components": 5, "min_dist": 0.0, "metric": "cosine", "random_state": 42},
-    "hdbscan": {"min_cluster_size": 30, "min_samples": 4, "metric": "euclidean", "cluster_selection_method": "eom"},
+    "hdbscan": {"min_cluster_size": 15, "min_samples": 5, "metric": "euclidean", "cluster_selection_method": "eom"},
     "sweep": [
+      {"min_cluster_size": 30, "min_samples": 4},
       {"min_cluster_size": 20, "min_samples": 5},
-      {"min_cluster_size": 15, "min_samples": 5},
       {"min_cluster_size": 50, "min_samples": 4}
     ],
     "vectorizer": {"stop_words": "english", "ngram_min": 1, "ngram_max": 3, "min_df": 2, "token_pattern": "(?u)\\b\\w[\\w-]+\\b"},
@@ -36,7 +36,7 @@
   },
   "labels": {
     "prompt_file": "config/prompts/track-topics/label-topic.txt",
-    "max_topics": 60,
+    "max_topics": 120,
     "keywords": 8,
     "titles": 3,
     "excerpt_chars": 250,

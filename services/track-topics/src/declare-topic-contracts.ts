@@ -53,6 +53,8 @@ export const EventDigestSchema = z.strictObject({
   faithfulness: Ratio.nullable(),
   fallback: z.boolean(),
   reasons: z.array(z.string()),
+  /** The model's summary that a check refused, kept so the refusal can be judged. */
+  rejected_summary: z.string().nullable(),
 });
 export type EventDigest = z.infer<typeof EventDigestSchema>;
 

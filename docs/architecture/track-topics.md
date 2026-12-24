@@ -97,16 +97,22 @@ different-event pairs; a 0.80 floor joined 14 and 13. Average linkage scored the
 same and costs more code. Templated daily reports, such as city gold prices,
 still join into one series.
 
-**The configured cluster size merges neighbouring subjects.** On 20 labelled
-story pairs from the same window, `min_cluster_size` 30 with `min_samples` 4
-put 6 of 9 unrelated pairs in one topic (renewables with US politics). 15 with 5
-merged none, at the cost of 93 narrower topics instead of 53. The report's
-clustering variants table shows both on every run.
+**Clusters hold at least 15 story groups.** On 20 labelled story pairs from one
+window, `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in
+one topic (renewables with US politics); 15 with 5 put none, splitting only
+solar from grid and hydrogen. Seeded UMAP also differs between runner CPUs: on
+identical vectors, two runs gave 53 and 42 topics at 30/4, and 93 and 92 at
+15/5. The report's clustering variants table still shows 30/4.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
 supporting report. The controls are the anchor checks, the per-report
 additions and the source headlines shown beside every digest.
+
+**A digest is checked sentence by sentence against all its reports.** A merged
+sentence draws on several reports, so no single one need support it. The
+weakest sentence decides, and a refused draft stays in the map and the report.
+`compromise`, already used by feed planning, splits the sentences.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, numbers absent from the reports

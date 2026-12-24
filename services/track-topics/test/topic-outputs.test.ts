@@ -37,13 +37,28 @@ test("a supported reply is kept with its per-report additions", async () => {
   expect(result.updates).toEqual([{ report: 2, adds: "Residents were moved to safety." }]);
 });
 
-test("an invented number or an unsupported summary falls back to the central report", async () => {
-  const invented = await digest(replying({ ...recorded, summary: "A dam failed and 90 homes flooded." }));
+test("an invented number or an unsupported summary falls back to the central report and keeps the draft", async () => {
+  const draft = "A dam failed and 90 homes flooded.";
+  const invented = await digest(replying({ ...recorded, summary: draft }));
   expect(invented.fallback).toBe(true);
   expect(invented.reasons).toEqual(["unsupported_number"]);
+  expect(invented.rejected_summary).toBe(draft);
   const unfaithful = await digest(replying(recorded), async () => 0.1);
   expect(unfaithful.fallback).toBe(true);
   expect(unfaithful.summary).toBe(reports[0]!.summary);
+  expect(unfaithful.rejected_summary).toBe(recorded.summary);
+});
+
+test("each sentence is checked against every report it merged, and Rs. does not end one", async () => {
+  const claims: string[] = [];
+  const sources: string[] = [];
+  await digest(
+    replying({ ...recorded, summary: "The U.S. dam failed. Damage was Rs. 40 crore.", updates: [] }),
+    async (source, claim) => { sources.push(source); claims.push(claim); return 0.9; },
+  );
+  expect(claims).toEqual(["The U.S. dam failed.", "Damage was Rs 40 crore."]);
+  expect(sources[0]).toContain("Dam fails");
+  expect(sources[0]).toContain("Flood after dam break");
 });
 
 const hostile = "<script>alert(1)</script> [click](https://evil.test)";
