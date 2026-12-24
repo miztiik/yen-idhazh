@@ -1,8 +1,8 @@
 """Route the independent Python operator commands.
 
-Digest Work, Record and publication run through their own TypeScript entry
-points. Telemetry and Gardener still own their Python subcommand parsers, so
-this router hands each the rest of its command line unread.
+Digest Work, Record, publication and the Gardener run through their own
+TypeScript entry points. Telemetry still owns its Python subcommand parser, so
+this router hands it the rest of its command line unread.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from idhazh import (
 )
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
-from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
 from idhazh.stages import common, site_weight
 from idhazh.telemetry import (
@@ -78,9 +77,8 @@ STAGES: Final[tuple[str, ...]] = (
     "site-weight",
     "published-columns",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
-    # line to the telemetry or the gardener package before this parser is built.
+    # line to the telemetry package before this parser is built.
     telemetry_cli.VERB,
-    gardener_cli.VERB,
 )
 
 
@@ -100,10 +98,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return telemetry_cli.main(
             words[1:], state_root=common.STATE_ROOT, digest_root=common.PUBLIC_ROOT
         )
-    if words and words[0] == gardener_cli.VERB:
-        # The same hand-over, for the same reason. The gardener resolves its own
-        # checkout, because what it runs in is a checkout rather than a state tree.
-        return gardener_cli.main(words[1:])
 
     parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
     parser.add_argument("stage", choices=STAGES)

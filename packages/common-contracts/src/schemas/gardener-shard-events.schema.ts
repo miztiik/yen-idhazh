@@ -27,7 +27,7 @@ export const ShardPublishedDataSchema = z.strictObject({
   stale_paths: z.array(RelPathSchema).max(MAX_STALE_PATHS_NAMED).default(() => [])
     .describe("The first of the shard's paths main changed after the commit the shard ran on, sorted; listed exactly when `landing` is stale."),
   stale_count: z.int().min(0).default(0)
-    .describe("How many of the shard's paths main changed, which is more than `stale_paths` names when the list was cut. Zero when the event does not say, as the Python event never did: `stale_paths` then holds every one."),
+    .describe("How many of the shard's paths main changed, which is more than `stale_paths` names when the list was cut. Zero when the event does not say: `stale_paths` then holds every one."),
   downloaded_bytes: z.int().min(0).nullable().default(null).describe("What the shard's tasks downloaded to read. Null when nothing measured it."),
   over_budget: z.boolean().default(false).describe("Whether that passed `max_downloaded_mb`; a shard over it is a code defect."),
   max_downloaded_mb: z.int().min(1).describe("The shard's download budget, in MB of 1024 x 1024 bytes."),

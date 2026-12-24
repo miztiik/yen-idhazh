@@ -17,10 +17,10 @@ starts deleting on its first run is a clone nobody can try out.
 one that leaves a packing setting out, naming it. Older declarations without
 the yearly expiry fields retain all years and do not enable deletion.
 
-**A declaration names its module by what it is, and never by a path.** Which
-Python runs a task is decided by `idhazh.gardener.registry` from the task's
-name and its `kind`, both closed words. A config value that named a module to
-import would be text from a file choosing code to run (Guardrail #11).
+**A declaration names its task by what it is, and never by a path.** Which code
+runs a task is decided by the Gardener's table of tasks from the task's name and
+its `kind`, both closed words. A config value that named a module to import would
+be text from a file choosing code to run (Guardrail #11).
 
 **The collections GitHub holds are not in this repository.** Nothing under
 `state/` or `frontend/public/` is a workflow artifact or a workflow run, so no
@@ -79,8 +79,7 @@ DEFAULT_MAX_DOWNLOADED_MB: Final = 128
 DEFAULT_MAX_SHARD_MINUTES: Final = 12
 
 #: The seconds one request to GitHub may take before it is ended and read as GitHub
-#: not answering. The number `github_collections.REQUEST_TIMEOUT_SECONDS` has always
-#: used, and a binding test holds the two equal.
+#: not answering. A binding test holds the TypeScript default to this number.
 DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS: Final = 30
 
 
@@ -132,8 +131,7 @@ class GardenerConfig(Model):
             "The most minutes one shard may spend running its tasks, counted from when it "
             "starts them. A task that reads the time left stops at the next period that does "
             "not fit and lands what it did. A provisional estimate of the 20-minute job minus "
-            "an unmeasured reserve for checkout, install and landing. The Python Gardener "
-            "does not read it: the job's own timeout is its only limit."
+            "an unmeasured reserve for checkout, install and landing."
         ),
     )
     github_request_timeout_seconds: int = Field(
@@ -142,8 +140,7 @@ class GardenerConfig(Model):
         description=(
             "The seconds one request to GitHub may take before it is ended and read as "
             "GitHub not answering: for the collection tasks and the lookup of a tree's "
-            "file sizes. The Python collection driver does not read it. It ends a request "
-            "at a constant of the same value, and goes with the Python runner."
+            "file sizes."
         ),
     )
     first_ledger_year: YearStamp = Field(
@@ -243,10 +240,6 @@ Window = Annotated[DaysWindow | MonthsWindow | ForeverWindow, Field(discriminato
 #: because both answer "how long do I keep this" and one question has one spelling.
 SeriesWindow = Window
 
-#: Default number of earlier periods a scheduled day-grain pass also examines.
-DEFAULT_DAY_LOOKBACK_PERIODS: Final = 7
-#: Default number of earlier periods a scheduled month-grain pass also examines.
-DEFAULT_MONTH_LOOKBACK_PERIODS: Final = 2
 #: How many UTC days of its own record a collection task reads for its mark. A
 #: wake runs once a day, so a week finds the last pass after six missed wakes.
 DEFAULT_MARK_LOOKBACK_DAYS: Final = 7
@@ -317,11 +310,6 @@ class _Declared(Model):
         """The exact folders this declaration names."""
         return tuple(self.owns)
 
-    @property
-    def lookback_periods(self) -> int:
-        """A non-retention declaration has no period lookback."""
-        return 0
-
 
 class RetentionPolicy(_Declared):
     """A task that deletes what its window has aged out of the trees it owns."""
@@ -342,17 +330,6 @@ class RetentionPolicy(_Declared):
             "tree family at different ages. Absent on every other task."
         ),
     )
-
-    @property
-    def lookback_periods(self) -> int:
-        """The configured lookback, or the default for this window's grain."""
-        if self.lookback is not None:
-            return self.lookback
-        if isinstance(self.window, MonthsWindow):
-            return DEFAULT_MONTH_LOOKBACK_PERIODS
-        if isinstance(self.window, DaysWindow):
-            return DEFAULT_DAY_LOOKBACK_PERIODS
-        return 0
 
 
 class CollectionTaskPolicy(_Declared):
@@ -393,12 +370,6 @@ class CollectionTaskPolicy(_Declared):
 #: writes into the day its run first wrote, so a month must stay open to it for
 #: at least this long. GitHub's number, not a knob: nothing here can move it.
 GITHUB_RERUN_DAYS: Final = 30
-
-#: The size in bytes over which GitHub warns about a pushed file; it refuses a
-#: push holding a file over twice this. GitHub's number, not a knob. A year file
-#: over it is refused and its month files are kept, so a ledger that grows never
-#: makes every later push fail.
-GITHUB_LARGE_FILE_BYTES: Final = 50 * 1024 * 1024
 
 #: The days from the end of a UTC year to the end of its next January. A year is
 #: packed only once that January is absorbed, `daily_keep_days` after it ends,
@@ -545,11 +516,6 @@ class CompactionPolicy(_Declared):
             "many words."
         ),
     )
-
-    @property
-    def lookback_periods(self) -> int:
-        """How many months before the newest eligible day's month a first pass looks back over."""
-        return self.lookback or DEFAULT_MONTH_LOOKBACK_PERIODS
 
     @model_validator(mode="after")
     def _a_year_packs_every_month_it_holds(self) -> Self:

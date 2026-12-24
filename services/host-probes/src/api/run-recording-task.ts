@@ -108,25 +108,3 @@ export async function runRecordingTask(input: {
     run.release();
   }
 }
-
-if (import.meta.main) {
-  const [days, runId, attempt, pipeline, shard, gitSha, memory, ...args] = Bun.argv.slice(2);
-  const digestWork = args[0] === "--digest-work-cgroup";
-  const command = digestWork ? args.slice(1) : args;
-  const env = process.env;
-  process.exitCode = await runRecordingTask({
-    root: process.cwd(), env, command,
-    configure: () => {
-      if (memory !== "on" && memory !== "off") throw new Error("Invalid resolved memory selection");
-      return {
-        execution: TaskPerformanceExecutionSchema.parse({
-          run_id: runId, attempt: Number(attempt), pipeline_name: pipeline, shard: Number(shard),
-          git_sha: gitSha, accounting_days: days?.split(","),
-          ...(env.GITHUB_JOB === undefined ? {} : { runner_job: env.GITHUB_JOB }),
-        }),
-        memoryEnabled: memory === "on",
-        ...(digestWork ? { taskCgroup: "digest-work" as const } : {}),
-      };
-    },
-  });
-}

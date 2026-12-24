@@ -419,9 +419,8 @@ describe("what a member may say about itself", () => {
     expect(removed).toEqual(["2026-07-29-a"]);
   });
 
-  // An age window has no lower end, so an empty day, or one that sorts below every line, is "not after the line":
-  // Python took the member. This port stops the pass instead, a declared divergence that no comparison of what the
-  // two take may include.
+  // An age window has no lower end, so an empty day, or one that sorts below every line, is "not after the line"
+  // and would be taken. The pass stops instead.
   test.each([
     ["an empty day", ""],
     ["a day that sorts below every line", "0000-01-01"],

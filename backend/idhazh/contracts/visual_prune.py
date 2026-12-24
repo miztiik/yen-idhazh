@@ -30,10 +30,10 @@ arithmetic reads it: on a live run `deleted + skipped_by_fuse` is
 would have taken.
 
 **The two byte figures are the tree the cleanup walks, not the published site.**
-Those are two different trees - eighteen times apart when `idhazh.retention` last
-measured them - and pairing a number from one with a name from the other is the
-defect that module already paid for once. The site is measured by `idhazh
-site-weight` against the built bundle, and never here.
+Those are two different trees - eighteen times apart when last measured - and
+pairing a number from one with a name from the other is a defect this project
+already paid for once. The site is measured by `idhazh site-weight` against the
+built bundle, and never here.
 """
 
 from __future__ import annotations

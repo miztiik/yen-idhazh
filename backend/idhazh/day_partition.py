@@ -6,8 +6,7 @@ segments, so the questions here are what one segment may be, which empty date
 folders a deleted file leaves behind, and which days a window names.
 
 Every reader of a day folder asks this module what a segment is - the ledger
-door's raw day folders (`ledger/raw_files.py`), the gardener's names-only walk
-of them (`gardener/named_trees.py`) and the trial-ledger check
+door's raw day folders (`ledger/raw_files.py`) and the trial-ledger check
 (`utilities/pipeline_test_ledgers.py`) - so the rule is written once.
 
 **A segment is ASCII digits, and the clause is written out.** `\\d` in a `str`
@@ -16,12 +15,6 @@ takes a day stem in Arabic-Indic digits, and only `date.fromisoformat` then
 refuses it - through how CPython compiles its own digit class rather than
 through anything this module asked for. A detail of a parser is not a rule.
 `month_partition.is_month_stem` states the same clause for the same reason.
-
-`retention.dated_days` walks a different day tree and does not move here. Its
-days are DIRECTORIES under `frontend/public/digest/`, and at its root it skips
-a name it cannot read instead of refusing it, because that root is shared with
-things that are not the day tree. One walk per shape, for the same reason there
-is one predicate per grain.
 """
 
 from __future__ import annotations
@@ -67,11 +60,7 @@ def drop_empty_day_dirs(day: Path) -> None:
     climb stops there without being told where there is.
 
     Here rather than beside any one caller, because every task that deletes a
-    dated file owes the same thing to the same walk. It was spelled twice until
-    2026-09-16 - once in `retention` and once in `evals.writer`, whose copy said
-    in its own docstring that it existed because `retention` imports that module
-    rather than the other way round. A shape's rule belongs with the shape, and
-    both of those modules already import this one.
+    dated file owes the same thing to the same walk.
     """
     directory = day.parent
     for _ in range(3):

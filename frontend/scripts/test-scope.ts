@@ -236,7 +236,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;
-			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Gardener planner against its Python twin';
+			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Python tests that compact with the Gardener';
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);

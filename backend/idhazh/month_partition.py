@@ -4,8 +4,8 @@ Six directories used to be pruned by month - `state/seen/`, `state/feed-health/`
 `state/item-health/`, `state/item-health-summary/`, `state/scores/` and the
 scores ledger's month summaries, plus the browser's copy under
 `frontend/public/telemetry/` - and each one used to carry its own answer to "is
-this name a month?". The answers disagreed. Measured 2026-09-08: `retention`
-refused `2025-13`, `2025-00`, `0000-01` and a stem written in Arabic-Indic
+this name a month?". The answers disagreed. Measured 2026-09-08: the state
+prune refused `2025-13`, `2025-00`, `0000-01` and a stem written in Arabic-Indic
 digits, while `evals.writer` and the month summaries' reader accepted all four.
 So `2025-13.csv` was left alone in `state/feed-health/` and was summarised and
 then DELETED in `state/scores/` - one name, two dispositions, and the
@@ -31,16 +31,13 @@ asked for, and a detail is not a rule.
 **A name this does not recognise is left alone.** It is not deleted and it is
 not a fault. These directories are the top of their own ledger, and the stricter
 rule the published day tree uses - below a dated level an unreadable name raises
-(`retention.dated_days`) - stops at a root by design, because a root is allowed
-to hold things that are not the partitioned tree at all.
+- stops at a root by design, because a root is allowed to hold things that are
+not the partitioned tree at all.
 """
 
 from __future__ import annotations
 
-import calendar
-from collections.abc import Iterable
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Final
 
 #: `YYYY-MM` - four digits, a hyphen, two digits.
@@ -89,35 +86,6 @@ def months_between(first: str, last: str) -> list[str]:
     return months
 
 
-def day_bounds(first: str, last: str) -> tuple[str, str]:
-    """The first UTC day of `first` month and last UTC day of `last` month."""
-    months = months_between(first, last)
-    first_year, first_month = map(int, months[0].split("-"))
-    last_year, last_month = map(int, months[-1].split("-"))
-    return (
-        f"{first_year:04d}-{first_month:02d}-01",
-        f"{last_year:04d}-{last_month:02d}-{calendar.monthrange(last_year, last_month)[1]:02d}",
-    )
-
-
-def month_files(directory: Path, suffix: str, months: Iterable[str]) -> list[Path]:
-    """Existing files for these named months, oldest first.
-
-    A missing month is not an error: a fresh clone has no history, and no
-    history is not a fault. A caller that must drain an older backlog names its
-    inclusive range rather than asking this reader to discover it.
-    """
-    chosen = sorted(set(months))
-    for month in chosen:
-        if not is_month_stem(month):
-            raise ValueError(f"{month!r} is not a real YYYY-MM month")
-    return [
-        path
-        for month in chosen
-        if (path := directory / f"{month}{suffix}").is_file()
-    ]
-
-
 def expired_months(today: date, keep_months: int, lookback: int = 2) -> list[str]:
     """The last expired month and `lookback` earlier months, oldest first."""
     if lookback < 1:
@@ -129,20 +97,6 @@ def expired_months(today: date, keep_months: int, lookback: int = 2) -> list[str
     first_total = first.year * 12 + first.month - 1 - (lookback - 1)
     first_month = f"{first_total // 12:04d}-{first_total % 12 + 1:02d}"
     return months_between(first_month, first.isoformat()[:7])
-
-
-def months_before(first_kept: str, lookback: int) -> list[str]:
-    """The `lookback` months immediately before an exclusive month boundary."""
-    if not is_month_stem(first_kept):
-        raise ValueError(f"{first_kept!r} is not a real YYYY-MM month")
-    if lookback < 1:
-        raise ValueError("month lookback must be at least one")
-    year, month = map(int, first_kept.split("-"))
-    first_total = year * 12 + month - 1 - lookback
-    first = f"{first_total // 12:04d}-{first_total % 12 + 1:02d}"
-    last_total = year * 12 + month - 2
-    last = f"{last_total // 12:04d}-{last_total % 12 + 1:02d}"
-    return months_between(first, last)
 
 
 def oldest_month_kept(today: date, months: int) -> str:
