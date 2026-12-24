@@ -337,7 +337,8 @@ to tell a hardware-only file from a declared mixed pack.
 
 When a Python-owned ledger becomes queryable, add its column projection to
 the native publication gate. The binding test checks that projection against
-the Python writer's actual field types, nullability and schema version.
+the Python writer's actual field types, nullability and schema version. A
+TypeScript-owned ledger names its row contract there instead.
 
 `HostHardwareRow` requires the dated `2026-11-26` stamp and generic pipeline and
 task. An actual workflow job may differ from its task, or be null when unknown.

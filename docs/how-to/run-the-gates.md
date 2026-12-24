@@ -741,8 +741,8 @@ The unchanged file-baseline case retains nonempty recorded collection,
 native Parquet and selected-text readback.
 Keep full merge-candidate suites in CI.
 
-The published-column check also needs Bun and the native writer packages,
-even when Python starts it from `frontend/build`. CI and publishing jobs share
+The published-column check (`tools/check-publication`) also needs Bun and the
+native writer packages. CI and publishing jobs share
 `.github/actions/publication-runtime/action.yml`. For a local check, from the
 repository root:
 
@@ -754,9 +754,8 @@ bun run packages/ledger-file-writer/src/planner-file-validation-cli.ts --check-r
 ```
 
 The final command proves imports and native request validation only. It does
-not certify published files. The real Python-to-TypeScript cases in
-`planner-maintenance.test.ts` validate a generated built-site tree, refuse
-corrupt Parquet and reject an escaping input path. Run them with
+not certify published files. The cases in `planner-maintenance.test.ts` refuse
+corrupt Parquet and an escaping input path. Run them with
 `bun run --cwd packages/ledger-file-writer test test/planner-maintenance.test.ts`.
 Set `IDHAZH_PYTHON` to this checkout's installed Python environment.
 
