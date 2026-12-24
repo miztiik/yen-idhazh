@@ -29,7 +29,8 @@ import {
 const FRONTEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = join(FRONTEND, '..');
 const OUT = join(FRONTEND, 'src', 'styles', 'frame.generated.css');
-const SCOPE = ":root:has([data-surface='operator'])";
+/** A full child path: a descendant `:has()` re-searches the page after every DOM change. */
+export const CONSOLE_SCOPE = ":root:has(> body > div > .frame > .frame-content > [data-surface='operator'])";
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const FACES = { inter: `'InterVariable', ${SANS}`, 'system-sans': SANS, 'system-mono': MONO, 'system-serif': "Georgia, 'Times New Roman', serif" };
@@ -300,12 +301,12 @@ ${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': the
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */
-${SCOPE} {
+${CONSOLE_SCOPE} {
 ${declarations(tokens)}
 ${await consoleColors(style, 'dark', theme, raw.chart?.palette ?? 'categorical')}
 }
 
-${SCOPE}[data-theme='light'] {
+${CONSOLE_SCOPE}[data-theme='light'] {
 ${await consoleColors(style, 'light', theme, raw.chart?.palette ?? 'categorical')}
 }
 `;
