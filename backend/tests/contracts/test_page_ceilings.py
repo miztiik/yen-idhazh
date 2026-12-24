@@ -131,7 +131,7 @@ def test_no_page_number_names_a_route_that_grows_when_a_run_publishes() -> None:
     that cannot tell correct from far-too-loose is not an instrument.
 
     **The property those numbers were a proxy for is asserted directly**, by
-    `frontend/tests/payload-weight.spec.ts`: no document that does not render a
+    `frontend/scripts/bundle-gate.mjs`: no document that does not render a
     day may contain a day payload marker. That is the one regression this surface
     has ever had - a layout inlining a day, 313,300 gzipped bytes on 2026-08-26 -
     and the marker check returns the same verdict whatever the archive holds.

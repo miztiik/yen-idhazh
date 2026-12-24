@@ -1178,9 +1178,8 @@ reads files the clone never downloaded (Carmack).
 
 **2026-10-04: `workflow-runs` keeps its mark on its own record row.** A mark
 file of its own under `state/raw/gardener/` would sit in a folder
-`compact-gardener` owns, and the loader refuses two maintainers of one folder, and
-the mark was to stay under `state/raw/`, so a new folder outside it was not an
-option. The record
+`compact-gardener` owns, and the loader refuses two maintainers of one folder; a new
+folder outside `state/raw/` was not wanted either. The record
 lands at every wake anyway, so the mark costs one cell, `handled_through`. A
 date filter with no mark was rejected: in a dry run, or with a backlog, it reads
 the same runs again at every wake.
@@ -1201,8 +1200,7 @@ Read from the end, a delete moves only runs already read (Fowler).
 checked by UTC day.** Reading every page front to back took 17 requests on
 2026-10-05, and a live pass that deleted while it read would step over
 artifacts it never read. Reading from the last page back, with a mark on the
-record as `workflow-runs` keeps one, read 3 pages that day. The order was first
-to be checked by the instant each artifact was
+record as `workflow-runs` keeps one, read 3 pages that day. The order was first to be checked by the instant each artifact was
 created. GitHub orders by id, and across the 1,613 artifacts it listed on
 2026-10-05 an id and its instant disagreed by up to 76 minutes: that check
 failed at 9 of the 16 page boundaries, so the walk would have read every page
@@ -1239,7 +1237,7 @@ the raw days and the compact files, because a month may sit in either (Fowler).
 
 **2026-09-30: a later task of a shard sees what an earlier one changed.** Two
 tasks of one shard can share a folder now, one owning it and one reading it. A
-listing read once would hand the reader files the maintainer had already deleted, and
+listing read once would hand the reader files the owning task had already deleted, and
 the reader would fetch them and fail. So the listing takes in each task's writes
 and deletions, and a fetch widens the checkout only by the folders that bring a
 file it lacks.

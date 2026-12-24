@@ -3,7 +3,7 @@
 Every case here is driven from a ledger built in the test. What the committed
 ledger happens to hold is the producer's question - `idhazh check-publication` reads
 it back through this contract - and asking it here timed a red build to the day
-retention rolled a day file out (`CLAUDE.md` section 13).
+retention rolled a day file out (`CLAUDE.md` section 12).
 """
 
 from __future__ import annotations

@@ -59,7 +59,7 @@ question, and the four answers do not mix.
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
 | `services/text_analysis/gliner/` | Independent native schema-driven GLiNER2 analysis API (`python -m gliner_api`), its manifest/lock, dedicated loopback listener, local CPU model lifecycle, request-aware validation, functional/safety tests and preparation script. `gliner_api` imports no spaCy model, settings or feature code. Settings live in `config/text-analysis/gliner/`; output is only HTTP application data and validated stderr CloudEvents. [API architecture](../architecture/text-analysis/gliner-api.md) | a person | no |
 | `packages/feed-probe/` | The standalone TypeScript feed access and article readability probe, its CLI, machine-readable reports and package-local tests | a person | no |
-| `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 14) | a person | no |
+| `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 13) | a person | no |
 | `.claude/skills/` | Claude Code skill wrappers that point at `docs/`, so one procedure is not written twice | a person | no |
 | `state/` | The append-only ledgers one run leaves for the next. Ledger-door data files under `state/raw/<prefix>/` and `state/compact/<prefix>/`; a family ledger's prefix includes its family folder. Similarity-judge ledgers live under `content-similarity-judge/` ([persistence](../architecture/contracts/persistence.md)). A ledger with multiple writers gives each writer its own day file. `state/raw/council-run-records/` holds council step records later packed under `state/compact/council-run-records/` | a run, in CI | the Data explorer may read compact data from the configured repository; ordinary panels use compact files staged for ledgers with registry consent ([panel delivery](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)) |
 | `state/raw/<ledger>/set-aside/` | Each file a compaction could not read, moved under its old path below `state/` - a raw file, or a day or month file that could not be read when its period closed - and counted in its period's `set_aside`. No gardener step names the folder, so nothing reads a file there again or deletes it; a person reads it when the console shows a non-zero count ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#a-file-that-cannot-be-read)) | the gardener's compaction, in CI | **never**: the site copies only `state/compact/` |
@@ -147,9 +147,9 @@ none of it - which is the intended cost. See
 [../how-to/label-the-faithfulness-queue.md](../how-to/label-the-faithfulness-queue.md).
 
 **`corpus/` holds that same article text, committed, and it is the one place in
-this repository that does.** That is a maintainer decision taken 2026-08-28: what
-the rule protects is the published surface, and nothing renders the corpus,
-links to it, or serves it. Two
+this repository that does.** The rule against republishing article text protects
+the published surface, and nothing renders the corpus, links to it, or serves it.
+Two
 consequences follow and neither is hidden. This repository is public, so those
 bytes are readable by anyone. And because git history is append-only, bounding
 the repository means rewriting history - which is what
@@ -195,7 +195,7 @@ interface between the two halves.
  recorded in the living doc it impacts, as a `## Design rationale` or
  `## Rejected alternatives` section on that page (section 5).
 - **Anything empty.** A directory is created when real code is about to land in
- it. An empty module "for later" is a section 10 anti-pattern.
+ it. An empty module "for later" is a section 9 anti-pattern.
 
 ## Design rationale
 

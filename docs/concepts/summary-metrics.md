@@ -1,6 +1,6 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-24
 
 What a retained measurement says about a summary, an extraction or a run.
 
@@ -15,7 +15,7 @@ Table A
 
 | ID | Column | Meaning and limit |
 | --- | --- | --- |
-| A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. The corpus alone retains its existing ratio cutoff, defined in [summary length](config/summary-length.md#what-training-reads). |
+| A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. |
 | A2 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
 | A3 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |
 | A4 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
@@ -81,14 +81,13 @@ Historical confidence reasons and copied-source failure tokens remain decodable
 only where an old payload needs them. No archived payload is rewritten, and an
 unknown key or invalid retained value still fails validation.
 
-The summarizer no longer measures or rejects copied text. The corpus retains
-its extraction-suspect and compression checks without a replacement model-score
-gate. The offline prompt loop is removed because all of its promotion targets
-were retired; it has no replacement promotion rule.
+The summarizer no longer measures or rejects copied text, and no model-score
+gate replaces that. The offline prompt loop is removed because all of its
+promotion targets were retired; it has no replacement promotion rule.
 
 ## See also
 
 - [evaluation.md](evaluation.md) - faithfulness, confidence and human labels.
-- [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction and training length cutoffs.
+- [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction cutoffs.
 - [../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md](../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md) - retained console consumers.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - native contract and compatibility rules.

@@ -1,6 +1,6 @@
 # Feed and article failure diagnostics
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-24
 
 Which operation failed, what evidence survives it, and which durations were
 actually measured? This is the isolated TypeScript planner's diagnostic
@@ -245,8 +245,8 @@ or make the source responsible.
 
 ## Design rationale
 
-Maintainer direction (2026-10-22): improve failure detail and remove
-technical debt rather than preserve an inferior consumer interface.
+Better failure detail matters more than keeping an inferior consumer interface
+and its technical debt.
 One typed diagnostic object replaces loss-prone partial mappings. Separate
 extraction rejection reasons remove the false claim that a successful HTTP
 fetch failed. Native validation adapts existing cases and recordings only;

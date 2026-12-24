@@ -5,7 +5,7 @@ reading rather than a gap, so a card listing what a machine can do, without
 listing what it cannot, answers a different question from the one asked - and
 the shape is where that gets refused, because markup is where it gets forgotten.
 
-Every case is built (CLAUDE.md section 13). Nothing here reads a committed
+Every case is built (CLAUDE.md section 12). Nothing here reads a committed
 ledger: the archive has never produced a card at all.
 """
 

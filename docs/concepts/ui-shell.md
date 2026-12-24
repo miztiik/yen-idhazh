@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-24
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -23,7 +23,7 @@ The console's data and chart rules are owned by
 [Telemetry Intent](telemetry-intent.md) and
 [how a console chart gets its data](console-design/how-a-console-chart-gets-its-data.md).
 The current console still prerenders its route shells. Published-ledger panels
-fetch and draw native answers in the browser; approved private build-time inputs
+fetch and draw native answers in the browser; private build-time inputs
 remain on Pipelines, Summaries, Voices and Judgement. Hardware carries only
 configuration and words before its native reads. Operations has a static entry
 shell without evidence, and Data explorer uses the fallback document.
@@ -154,7 +154,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 
 ## Design rationale
 
-- Browser rendering follows the maintainer's no-prerender direction (2026-09-29) and [Telemetry Intent](telemetry-intent.md). A shipped implementation cannot override it.
+- Browser rendering follows the no-prerender direction and [Telemetry Intent](telemetry-intent.md). A shipped implementation cannot override it.
 - Shared loading and validation keep error handling consistent across surfaces.
 - The list ends with reading actions, the footer with destinations. Native
   links work even if the digest fails to arrive or JavaScript is unavailable.
@@ -176,4 +176,4 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - [../architecture/publishing/frontend.md](../architecture/publishing/frontend.md) - the shape of each surface, the read mark, and the console.
 - [../architecture/publishing/layout.md](../architecture/publishing/layout.md) - the routes these surfaces sit on.
 - [../how-to/ship-to-github-pages.md](../how-to/ship-to-github-pages.md) - the deployment runbook and base-path handling.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 12, the published-site verification gate.
+- [../../CLAUDE.md](../../CLAUDE.md) - section 11, the published-site verification gate.

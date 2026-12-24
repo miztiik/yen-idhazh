@@ -809,7 +809,7 @@ export function sourceHealthView(path: string = SOURCE_HEALTH_PATH): SourceHealt
  *
  * The read-side migration for `reliability`, `reliability_reads`,
  * `reliability_floor`, `reliability_window_days` and `headline_sentence`, which
- * arrived together on 2026-09-14 (`CLAUDE.md` section 11). Every run before that
+ * arrived together on 2026-09-14 (`CLAUDE.md` section 10). Every run before that
  * wrote a view with none of them, and one of those views is committed at
  * `frontend/public/source-health.json` right now - so a page that read
  * `row.reliability.toFixed(3)` without asking threw during prerender and took

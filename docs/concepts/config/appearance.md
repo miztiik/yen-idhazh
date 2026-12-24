@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -28,7 +28,7 @@ Its blocks:
 | `icons` | Icon size, whether an icon takes the hue of what it means, and whether a topic carries a mark. |
 | `motion` | The two durations, and one switch. `prefers-reduced-motion` sits above the switch and is deliberately not configurable. |
 
-The contract is `backend/idhazh/contracts/appearance_config.py`, and it imports `UiConfig`, `ConsoleConfig` and `AssistConfig` from `idhazh.contracts.knobs` rather than copying them: the file moved, the contract did not fork. `AppConfig` keeps the three moved blocks, and the frontend loader merges three layers - defaults, then the legacy block, then the new file - so a checkout that has not been migrated resolves to exactly what it resolved to before (`CLAUDE.md` section 11). The legacy block is a middle layer rather than a discarded one so a partly migrated file cannot snap a knob back to a default nobody chose.
+The contract is `backend/idhazh/contracts/appearance_config.py`, and it imports `UiConfig`, `ConsoleConfig` and `AssistConfig` from `idhazh.contracts.knobs` rather than copying them: the file moved, the contract did not fork. `AppConfig` keeps the three moved blocks, and the frontend loader merges three layers - defaults, then the legacy block, then the new file - so a checkout that has not been migrated resolves to exactly what it resolved to before (`CLAUDE.md` section 10). The legacy block is a middle layer rather than a discarded one so a partly migrated file cannot snap a knob back to a default nobody chose.
 
 **One definition, two exposure points, so one new knob is a four-file commit.** `UiConfig`, `ConsoleConfig` and `AssistConfig` are each reachable through `AppConfig` and through `AppearanceConfig`, and each of those two is a contract in its own right. Adding one field to any of the three therefore moves two models, `AppConfig` and `AppearanceConfig`, a `version` stamp and a `changelog` entry on each of those two, and the committed fixture for each under `tests/fixtures/contracts/`. Change the model and stop there and the fixture check fails on a file the commit never mentioned, which reads as an unrelated breakage - each of those two fixtures holds a value for every knob that differs from the committed config, so a knob it has never heard of is a knob it cannot differ from. Plan the second half before writing the first.
 
@@ -68,13 +68,13 @@ The rule the two shapes of mirror follow:
 | a fallback, with `config/` merged over it | the contract default | The default is the number that fallback resolves to on a clone with no `config/`, which is the only time it is read |
 | the only value that runtime has | the committed knob | Nothing merges over it, so it has to equal what the runner actually ran with |
 
-`ARCHIVE_RECENT_DAYS`, `payload_slow_ms` and `visual_side` are the first shape and pin to the default, correctly. `MAX_TOKENS` is the second shape and was pinned to the default by copying its neighbours. `test_the_oracle_the_cap_sits_at_or_above_the_p95_of_what_it_reads` had the same subject and now reads the committed knob too: the question it asks is whether the cap covers the ordinary item, and only the cap that ships can answer it.
+`ARCHIVE_RECENT_DAYS`, `payload_slow_ms` and `visual_side` are the first shape and pin to the default, correctly. `MAX_TOKENS` is the second shape and was pinned to the default by copying its neighbours. A check of whether the cap covers the ordinary item has to read the committed knob too, because only the cap that ships can answer it.
 
 **Nothing compares the two files.** A check of committed values across two config files fails on any tune of one of them, and what it guarded - an edit made to the losing copy, which does nothing - is settled by the merge order above, where the appearance file wins. `backend/idhazh/config.py` follows the same rule: it reads `console.max_window_days` out of the appearance file, and says in a comment that `AppConfig.console` is the layer underneath and can disagree.
 
 **A mirror test has to hold the pair that decides the picture.** `test_the_console_chart_size_is_a_knob_the_frontend_agrees_with` used to compare the contract default against `config/idhazh.json` and then against the frontend's own fallback constant. All three were 600 and the console drew at 760, so the gate was green over three copies of a number nothing drew with - which is worse than no gate, because it reads as coverage. It now starts from what `config/appearance.json` declares, because that is the last merge layer and therefore what the console uses, and requires the contract default and the frontend fallback to be that same number.
 
-### Why a frame width is a knob, when a 2026-08-28 ruling said it should not be
+### Why a frame width is a knob, despite the objection to one
 
 The objection was that a config able to set the frame to 300px would need a code change to still look right. That is true of an unvalidated number and false of a validated one. **`frame.reading_max_px` cannot be set below 960 or above 1600; `measure_ch` cannot leave 52 to 80; `breakpoints_px` must be exactly three ascending, distinct widths; and a numeric `console_max_px` may not be narrower than `reading_max_px`.** A validator refuses a document that breaks any of them, so no reachable value breaks the design. The contract is the answer to the objection rather than a refusal of the knob, and `backend/tests/test_appearance_config.py` asserts that each of the four is refused.
 

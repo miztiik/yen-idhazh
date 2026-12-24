@@ -17,7 +17,7 @@
     "state/raw/pages-publications",
     "state/compact/pages-publications"
   ],
-  "prune_refusal": "TypeScript owns this row and the hand prune cannot rebuild its packed files; only configured yearly expiry removes old runs.",
+  "prune_refusal": "manual pruning removes the record of what Pages runs decided and deployed; only configured yearly expiry may remove old runs",
   "window": {
     "unit": "forever"
   },

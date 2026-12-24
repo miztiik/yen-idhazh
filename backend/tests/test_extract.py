@@ -490,7 +490,7 @@ def test_the_four_shape_signals_each_have_a_switch_and_they_read_alike() -> None
 #: that every other extract signal declines and the length is the only question
 #: left. Built rather than captured, because a captured page cannot be asked to
 #: hold exactly one witness at a time and these tests are about which witness
-#: fired (`CLAUDE.md` section 13).
+#: fired (`CLAUDE.md` section 12).
 #:
 #: Every paragraph differs. trafilatura drops a repeated one as duplicate text,
 #: so a page built from one sentence repeated ten times extracts to a sentence
@@ -732,7 +732,7 @@ _PAGE_BODY = (
 #: A page headline that carries the two things a cleaner has to take out: a tag
 #: and a line break. Built rather than captured, because no committed capture
 #: carries either and a test that waits for a publisher to write one is a test
-#: that never runs (`CLAUDE.md` section 13). Length is the other thing a page
+#: that never runs (`CLAUDE.md` section 12). Length is the other thing a page
 #: headline can be wrong about, and it is now a refusal rather than a cut, so it
 #: has its own constant below and its own tests.
 _HOSTILE_HEADLINE = (

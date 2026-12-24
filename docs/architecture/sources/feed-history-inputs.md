@@ -1,75 +1,65 @@
 # Discovering native feed-health inputs
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 How does the TypeScript planner find existing health observations without
-scanning directories or copying rows into another state file?
+walking the ledger tree or copying rows into another state file?
 
 ## One history, named inputs
 
-Health observations stay in `state/raw/feed-health/` and
-`state/compact/feed-health/`. Readers retain original native rows, versions
-and writer identities. There is no separate current-history snapshot.
+The planner's health observations stay in
+`state/raw/feed-ingest-plan/feed-health-state/` and
+`state/compact/feed-ingest-plan/feed-health-state/`. Readers retain original
+native rows, versions and writer identities. There is no separate
+current-history snapshot.
 
-`resolveHealthInventory` reads the existing `PublicationInventory`
-document, `frontend/public/publication.json`, and native `CompactIndex`
-documents. The publication inventory holds exact health file paths, registered
-after the native ledger writer returned; no stage registers new ones now. Those
-entries name files, not copies of health records. The small TypeScript publication
-projections are checked against the Python declarations in the existing
-contract binding test.
+[`resolveHealthDays`](../../../services/feed-ingest-plan/src/read-ledger-history/resolve-health-days.ts)
+reads that ledger's three compact indexes and the `PublicationInventory`
+document, `frontend/public/publication.json`. Inventory entries name exact raw
+health files, not copies of health records. No stage registers new ones now, so
+discovery also lists the named raw folder for today and for each closed
+request-report day. The small TypeScript publication projections are checked
+against the Python declarations in the existing contract binding test.
 
-Inputs are the existing publication inventory and three health compact
-indexes. The result contains native file names and ordinary named-day reader
-inputs. No file glob, directory enumeration, new index,
-inventory write, receipt write or publisher change is part of discovery.
+The result contains the chosen days, their raw file names and notices. No file
+glob, tree walk, new index, inventory write, receipt write or publisher change
+is part of discovery.
 
 ## Native selection and precedence
 
-For each day, the yearly index wins over the monthly index, which wins over
-the daily index. Raw files are selected only when none of those indexes
-serves the day. An `empty` or `lost` coverage record also serves its period and must
-not fall through to leftover raw files. The publication inventory can retain
-raw names after compaction has removed their files. Those names are not
-fetched when a compact index already serves their dates.
-An old raw name behind an empty compact period is not proof that its raw
-directory still exists. It receives an unconfirmed-day notice rather than
-inventing another recorded health day. Same-listener current health receipts
-remain the existing caller's responsibility, not another discovery store.
+For each chosen day the reader takes the yearly compact file, else the monthly
+one, else the daily one, and adds the raw files still in that day's folder.
+Same-listener current health receipts remain the existing caller's
+responsibility, not another discovery store.
 
-Python's health-day selection is more specific than "days with a row".
-`ledger_files.held_days` includes raw-folder dates and nonempty daily entries.
-A nonempty monthly or yearly entry contributes every calendar day it covers,
-including dates with no health rows. `load_health_history` takes the newest requested
-number from that union, then reads the rows of those dates. TypeScript
-reproduces this selection; it does not replace it with a count of row-bearing
-dates. The lifecycle reader needs 31 selected dates, or the configured
-reliability window when that is wider. A gap in raw dates does not become a
-new empty day.
+Day selection is more specific than "days with a row", matching
+`ledger_files.held_days` on the Python side. Raw dates come from the inventory,
+the recent folder listing and hand-named days. A compact entry with rows
+contributes every calendar day it covers up to today, including dates with no
+health rows. The planner takes the newest dates of that union, one more than the
+wider of the lifecycle and reliability windows; it does not replace them with a
+count of row-bearing dates. A gap in raw dates does not become a new empty day.
 
 ## Completeness remains explicit
 
 A publication entry proves that a named file was recorded. It does not prove
-that every writer of that day registered its files. Missing inventory,
-missing compact indexes, lost days and expired years produce named notices. Discovery
-therefore retains `inventory_complete: false`; an empty result is not proof
-that a feed has no older observations. A future-dated observation is an
-input error, not a reason to invent or shorten recorded history.
+that every writer of that day registered its files. Missing inventory, refused
+indexes or periods, lost days and the period limit produce named notices, and
+any health notice marks the history as gapped. An empty result is not proof
+that a feed has no older observations. Days after the captured UTC clock are not
+read, and a hand-named future day is an input error.
 
 ## Design rationale
 
-Maintainer ruling (2026-10-23): permanent retirement
-authority for the TypeScript planner is the existing source registry,
-`config/sources.json`, through `status: retired` and `retired_on`. It is not
-the native retirement ledger. Retirement-file discovery, scanning, another
-index or row store, and a new publication-inventory purpose are withdrawn.
-This does not delete or rewrite historical Python ledger files.
+The TypeScript planner's permanent retirement authority is the existing source
+registry, `config/sources.json`, through `status: retired` and `retired_on`,
+not the native retirement ledger. It adds no retirement-file discovery or
+scanning, no other index or row store and no new publication-inventory purpose,
+and it deletes or rewrites no historical Python ledger file.
 
-Keep discovery and recorded facts separate. Compact indexes decide which
-tier serves a date, so a stale raw file already served by compaction is not
-read twice. Health discovery remains bounded by its existing named inputs.
-Changing the health-day counting policy requires a separate maintainer decision;
-input discovery must not silently change what the existing reader selects.
+Keep discovery and recorded facts separate. Compact indexes say which periods
+hold days, and health discovery stays bounded by its named inputs. Input
+discovery must not silently change which days the reader selects.
 
 ## See also
 

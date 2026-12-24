@@ -2,8 +2,8 @@
 
 Both facts used to be derived: walked out of the package's own source with
 `ast`/`inspect` so a hand-written list could not drift from the code. The walk
-cost grew with the package (MAINTAINER RULING 2026-10-03, "no read may grow with the
-repository") and two of its tests ran to several seconds each on CI. A writer
+cost grew with the package (CLAUDE.md Guardrail #12: no read may grow with the
+repository) and two of its tests ran to several seconds each on CI. A writer
 joins this package in the same change that gives a ledger its first row
 (CLAUDE.md Guardrail #3), so the fact is already known the day the code is
 written; this module writes it down instead of re-deriving it on every test
@@ -12,7 +12,7 @@ run.
 A row here is a fact about one `LedgerName`, so it is written once and covered
 by `backend/tests/workflows/test_ledger_staging.py`. Nothing here is a persisted
 payload: it ships inside this package and is replaced the day the code it
-describes changes, so CLAUDE.md section 11's versioning does not apply to it -
+describes changes, so CLAUDE.md section 10's versioning does not apply to it -
 that section is scoped to a file a later run reads back, and nothing writes
 this one at runtime.
 """

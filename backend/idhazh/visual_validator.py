@@ -27,7 +27,7 @@ one measured against this code first.
 item with no picture and records the check that refused it (`CLAUDE.md` section
 1a). The one invariant in this area that does break a build is the span
 invariant, and only on its write side - `docs/architecture/publishing/visuals.md`
-carries that ruling and why it is the exception.
+carries that rule and why it is the exception.
 
 ## What is in code here, and what is in `config/`
 
@@ -201,7 +201,7 @@ def _roles_valid_for_type(
     """Are the filled channels the ones this type declares?
 
     The schema requires every role to be a key so the decoder cannot skip one,
-    and it cannot say "at most four roles for a bar" - which is why this ruling
+    and it cannot say "at most four roles for a bar" - which is why this rule
     was left here. A `bar` carrying `bins` loads and is refused.
     """
     rules = TYPE_RULES.get(visual_type)

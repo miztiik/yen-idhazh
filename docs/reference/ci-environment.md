@@ -1,6 +1,6 @@
 # What CI depends on outside its own files
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-24
 
 The settings this repository has to carry and the platform behaviour nobody here
 controls. Both decide how a workflow behaves, and neither is visible in a
@@ -59,7 +59,7 @@ next step rather than taken quietly.
 commits.** `squash_merge_commit_message` was `COMMIT_MESSAGES` until 2026-08-25.
 That value concatenates every branch commit body into the landed message, so a
 `Co-authored-by` attribution trailer written on a branch commit reaches `main`
-by itself. `CLAUDE.md` section 8 forbids that trailer, and PR #71 stayed clean
+by itself. `CLAUDE.md` section 7 forbids that trailer, and PR #71 stayed clean
 only because the message was passed by hand at merge time. `PR_BODY` removes the
 path instead of relying on the person merging to notice.
 

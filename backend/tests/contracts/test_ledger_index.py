@@ -3,7 +3,7 @@
 One test per cell of the shapes' accept-and-refuse table. An accepted payload is
 a committed sample, read inside the test that accepts it; a refused one is built
 from a sample by the test that refuses it, so every refusal differs from a
-payload that loads in exactly the one way it is about (CLAUDE.md section 13).
+payload that loads in exactly the one way it is about (CLAUDE.md section 12).
 Nothing here reads a committed ledger.
 
 A refusal comes from one of two places, and each is checked for what it can
