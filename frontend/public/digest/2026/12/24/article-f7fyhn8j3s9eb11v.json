@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Bank or metric",
+    "y": "Total fall from peak (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-f7fyhn8j3s9eb11v",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "AMP","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Commonwealth Bank","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Westpac","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Current mortgage rate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1369-1372","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": "quantity-1452-1455","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "14"},
+    {"derived": null,"element_id": "quantity-1486-1489","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "13"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2481-2483"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-6","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "6%","text": null,"time": null,"unit": "%","value": "-6"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Australian property price forecasts",
+  "type": "dot",
+  "version": "2026-11-25"
+}
