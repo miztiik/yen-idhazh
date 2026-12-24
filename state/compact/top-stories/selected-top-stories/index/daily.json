@@ -17,7 +17,8 @@
     {"bytes": 15861,"covers": "2026-12-18","rows": 25},
     {"bytes": 17376,"covers": "2026-12-19","rows": 50},
     {"bytes": 15699,"covers": "2026-12-20","rows": 30},
-    {"bytes": 16576,"covers": "2026-12-21","rows": 35}
+    {"bytes": 16576,"covers": "2026-12-21","rows": 35},
+    {"bytes": 16589,"covers": "2026-12-22","file_sha256": "809ba3f963c8f6c52aadb2aa34507278aeaf4ec826936d5f6d646604c6c5914e","rows": 45}
   ],
   "ledger": "selected-top-stories",
   "period": "daily",
