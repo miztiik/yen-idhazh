@@ -262,17 +262,19 @@ not Python import paths.
 
 ### Feed planning evidence
 
-The `feed-ingest-plan` family has exactly four siblings:
-`discovered-articles`, `selected-articles`, `feed-health-state` and `plan-runs`.
+The `feed-ingest-plan` family has exactly five siblings:
+`discovered-articles`, `selected-articles`, `rejected-articles`,
+`feed-health-state` and `plan-runs`.
 The TypeScript planner writes their declared current schemas through the
 shared writer. Native persistence, stored-row reads and compaction support
 their minimal file envelope without generic work-unit identity.
 
-Settlement uses the keys in `ledger/keys.py`. Discovery keeps the global
-earliest URL sighting. Selected, health and run rows preserve their declared
-execution and attempt facts; duplicate storage representations count once,
-and genuinely dispatched earlier attempts remain visible. Other families'
-identity and settlement protocols are unchanged.
+Settlement uses `PLANNER_ROW_KEYS` in
+`packages/ledger-file-writer/src/row-identity.ts`. Discovery keeps the global
+earliest URL sighting. Selected, rejected, health and run rows preserve their
+declared execution and attempt facts; duplicate storage representations count
+once, and genuinely dispatched earlier attempts remain visible. Other
+families' identity and settlement protocols are unchanged.
 
 Selected metadata has no article text. Its text-bearing artifact is separate
 from committed ledgers and explorer consent. The exact fields and privacy
@@ -280,13 +282,13 @@ boundary are [the ledger reference](../../reference/feed-planner-ledgers.md).
 There is no obsolete planner ledger, snapshot head, compatibility reader or
 dual writer registered beside these formats.
 
-The four current index prefixes replace the six removed planner index
-budgets without increasing their limits. A consented ledger with no compact
-folder is reported as not weighed by the existing bundle gate; registration
-does not require fabricated empty indexes. Once compact files exist, missing
-indexes fail the gate, as does a stale or unregistered payload key. The native
+Each of the five ledgers has its own index cap in
+`page_weight.payload_ceilings_bytes`. A consented ledger with no compact folder
+is reported as not weighed by the existing bundle gate; registration does not
+require fabricated empty indexes. Once compact files exist, missing indexes
+fail the gate, as does a stale or unregistered payload key. The native
 retention-size check still requires and validates every consented ledger's
-index cap. Other payload limits are unchanged.
+index cap.
 
 The TypeScript file-envelope vocabulary must name the same ledgers as Python.
 
