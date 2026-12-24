@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Company",
+    "y": "Change in share price (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-da2ftpqzw20r69bn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Emami Paper Mills","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "West Coast Paper Mills","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "JK Paper / Andhra Paper","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Some stocks over three years","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-709-712","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": "quantity-777-780","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "10"},
+    {"derived": null,"element_id": "quantity-660-662","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "7"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-316-319"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-48","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "48%","text": null,"time": null,"unit": "%","value": "-48"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Indian paper stocks surge amid AI-driven demand fears",
+  "type": "dot",
+  "version": "2026-11-25"
+}
