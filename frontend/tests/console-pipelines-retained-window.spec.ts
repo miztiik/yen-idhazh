@@ -1,7 +1,7 @@
 import { expect, test } from './support/door-page';
 import { openRetained } from './support/retained-telemetry';
 import { telemetryRow } from './support/telemetry-row';
-import { presets, setWindow, windowed } from './support/console-window/controls';
+import { presets, revealPanelGroups, setWindow, windowed } from './support/console-window/controls';
 import { spanSaid, ONE_DAYS } from './support/pipelines-span';
 import { BY_ROUTE } from './support/console-expect/console-window';
 import { runHealthGrid } from '../src/lib/console/pipelines/run-health';
@@ -25,9 +25,7 @@ test('retained timing columns span the selected calendar, not the lone measured 
 test('every native Pipelines surface follows the common control and says one day correctly', async ({ page }) => {
 	await page.goto('/console/');
 	await expect(page.locator('[data-window-control] input').first()).toBeEnabled();
-	// Panel groups below the first draw their surfaces only once they near the viewport.
-	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
-	await expect(page.locator('[data-console-group-deferred]')).toHaveCount(0);
+	await revealPanelGroups(page);
 	const found = await windowed(page);
 	expect(found.map((surface) => surface.name).sort()).toEqual([...BY_ROUTE.pipelines!.windowed].sort());
 	for (const preset of presets()) {
