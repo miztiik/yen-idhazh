@@ -8,8 +8,8 @@ and in the page footer.
 `site_bytes` and `site_files` are the committed payload tree, recorded on every
 run from the first one. They are **not** the published site and they are not
 what the 1 GB Pages cap is measured against: the site is built after this stage
-runs, and `idhazh site-weight` measures it there. Measured 2026-08-27, the two
-trees differed by eighteen times.
+runs, and the built-site check (`tools/check-publication`) measures it there.
+Measured 2026-08-27, the two trees differed by eighteen times.
 """
 
 from __future__ import annotations
