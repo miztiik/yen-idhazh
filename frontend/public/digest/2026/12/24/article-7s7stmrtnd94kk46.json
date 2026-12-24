@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category / Period",
+    "y": "Percentage Change (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-7s7stmrtnd94kk46",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Q4 2027 private-sector real earnings change","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Q3 2027 average real wage drop","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Oct regular pay after inflation (ONS)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Bank base rate before end-2027 forecast","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1439-1443","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "0.6"},
+    {"derived": null,"element_id": "quantity-1743-1747","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "1.4"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3834-3836"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "0%","text": null,"time": null,"unit": "%","value": "-0"},
+    {"derived": null,"element_id": "quantity-4978-4980","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "UK Real Wage Declines and Inflation Forecasts",
+  "type": "dot",
+  "version": "2026-11-25"
+}

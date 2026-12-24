@@ -7,8 +7,8 @@ import {
 } from "../src/index";
 
 const answered = {
-  window: WindowSchema, row: CollectionPruneRowSchema,
-  checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema,
+  row: CollectionPruneRowSchema,
+  checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema, window: WindowSchema,
 } as const;
 type Family = keyof typeof answered;
 

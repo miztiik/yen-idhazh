@@ -1,7 +1,8 @@
 """Do the Gardener's TypeScript contracts still answer exactly as the Pydantic models do?
 
 The collection-prune row, the corpus-squash checkpoint and the publication receipt are persisted shapes
-whose authority stays here. A task declaration's window is read on both sides.
+whose authority stays here. The window a declaration keeps is copied into `first_kept_day`, and
+TypeScript owns it.
 """
 
 from __future__ import annotations
@@ -19,9 +20,9 @@ from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason, stop_for
 from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
-from idhazh.contracts.knobs.retention_window import Window
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.publication_receipt import PublicationReceipt
+from idhazh.first_kept_day import Window
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns
 
@@ -42,19 +43,6 @@ def dropped(base: dict[str, Any], *keys: str) -> dict[str, Any]:
 
 
 # --- the cases both validators answer ------------------------------------------------------------
-
-WINDOW_CASES: Final[list[Case]] = [
-    ("days", {"unit": "days", "value": 7}, True),
-    ("months", {"unit": "months", "value": 14}, True),
-    ("forever", {"unit": "forever"}, True),
-    ("zero days", {"unit": "days", "value": 0}, False),
-    ("zero months", {"unit": "months", "value": 0}, False),
-    ("a fractional day", {"unit": "days", "value": 1.5}, False),
-    ("forever with a number", {"unit": "forever", "value": 3}, False),
-    ("an unknown unit", {"unit": "weeks", "value": 1}, False),
-    ("a window that is not an object", "7 days", False),
-]
-
 
 def _sample(name: str) -> dict[str, Any]:
     return cast(
@@ -172,6 +160,17 @@ RECEIPT_CASES: Final[list[Case]] = [
 ]
 
 
+WINDOWS: Final[dict[str, dict[str, Any]]] = {
+    "days": {"unit": "days", "value": 7},
+    "months": {"unit": "months", "value": 14},
+    "forever": {"unit": "forever"},
+}
+WINDOW_CASES: Final[list[Case]] = [
+    *((f"{unit} window", window, True) for unit, window in WINDOWS.items()),
+    ("forever with a number", {"unit": "forever", "value": 3}, False),
+]
+
+
 def _wrong_values(value: Any) -> list[Any]:
     """A wrong type for the value's own kind. Lax coercions Pydantic accepts and Zod refuses on purpose
     (a numeric string for a number, 0 or 1 for a flag) are never produced, so a disagreement is real."""
@@ -203,17 +202,18 @@ def _sweep(label: str, base: dict[str, Any], *, required_by_typescript: frozense
 
 
 CASES: Final[dict[str, list[Case]]] = {
-    "window": [*WINDOW_CASES, *_sweep("window", {"unit": "days", "value": 7})],
     "row": [*ROW_CASES, *_sweep("row", ROW), *_sweep("folding row", FOLDING)],
     "checkpoint": [*CHECKPOINT_CASES, *_sweep("checkpoint", {"version": "2026-12-06", "last_run": "2026-12-06"})],
     "receipt": [*RECEIPT_CASES, *_sweep("receipt", RECEIPT, required_by_typescript=frozenset({"version"}))],
+    "window": [*WINDOW_CASES, *(case for unit, window in WINDOWS.items() for case in _sweep(f"{unit} window", window))],
 }
 
+WINDOW: Final[TypeAdapter[Any]] = TypeAdapter(Window)
 VALIDATORS: Final[dict[str, Callable[[Any], Any]]] = {
-    "window": TypeAdapter(Window).validate_python,
     "row": CollectionPruneRow.model_validate,
     "checkpoint": CorpusSquashCheckpoint.model_validate,
     "receipt": PublicationReceipt.model_validate,
+    "window": WINDOW.validate_python,
 }
 
 

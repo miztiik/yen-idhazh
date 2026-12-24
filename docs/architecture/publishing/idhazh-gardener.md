@@ -148,6 +148,9 @@ task.
 `run-visual-prune.ts`. Each walks the folders its declaration owns from the
 listing, never from the disk, so a file the commit does not list is never taken,
 and a dated file whose name the record cannot hold stops the pass at it.
+`visual-prune` also reads `publication.json` beside the tree it owns and takes
+no picture that file still names
+([why](retention.md#published-days-and-visuals)).
 `visual-prune` files its one report through the ledger door before the pass ends,
 and a failure filing it carries what the pass had already deleted. A trace or
 trial path is dated only by a real calendar day in ASCII digits, and a path that
@@ -445,7 +448,8 @@ them adds zero `downloaded_bytes`; this does not report or estimate checkout
 transfer. A mixed shard still counts each later download for the other families.
 The record repeats that shard total on every task row; it is not a separate
 per-task measurement. `cone_bytes`, the column for what the owned folders weigh,
-is always empty: no shard weighs them.
+is retired: new rows leave it empty, because no shard weighs them, and older
+rows keep their reading.
 
 **A compaction takes only what fits what is left of `max_downloaded_mb`.**
 Each step reads its periods' sizes off the listing before anything is
@@ -1119,8 +1123,8 @@ paid for by then. Until 2026-09-30 the alarm was on what a shard's owned folders
 weighed, `max_cone_mb` at 768, because a shard checked those folders out whole.
 A shard now checks out none of the folders its tasks own but the planner
 ledger's, so that weight is not what a shard downloads and cannot be the alarm.
-Its column, `cone_bytes`, stays on every row and is empty, and what the shard
-paid is `downloaded_bytes`. 128 is an estimate, to move to about twice the
+Its column, `cone_bytes`, stays on every row, empty on new ones, and what the
+shard paid is `downloaded_bytes`. 128 is an estimate, to move to about twice the
 largest reading of the first thirty wakes (Carmack on the figure; Fowler on the
 record's shape).
 

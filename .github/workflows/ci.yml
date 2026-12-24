@@ -171,13 +171,14 @@ jobs:
 
       # Some backend tests, the canary packing tests among them, compact with the real Gardener, so this installs it and
       # the packages it imports. The package's own check and tests run in the `gardener` job, so this adds no package
-      # to the list below.
-      - name: Install the Gardener for Python tests that compact with it
+      # to the list below. The canary files its Pages records through the publication API.
+      - name: Install the Gardener and publication API for Python tests that use them
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
+          bun install --frozen-lockfile --cwd services/pages-publication
 
       - name: Install native digest packages for Python tests
         env:
@@ -489,8 +490,10 @@ jobs:
           bun install --frozen-lockfile --cwd ../services/text-encoder
           bun install --frozen-lockfile --cwd ../backend/visuals
           bun install --frozen-lockfile --cwd ../backend/digest-publication
-          # The canary's fixture ledgers are packed by the Gardener's compaction.
+          # The canary's fixture ledgers are packed by the Gardener's compaction,
+          # and its Pages records are filed through the publication API.
           bun install --frozen-lockfile --cwd ../services/gardener
+          bun install --frozen-lockfile --cwd ../services/pages-publication
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'

@@ -11,10 +11,6 @@ active model's file is one of them: it is named by `models_file` rather than
 fixed, so a run that did not record it could not say which model's numbers it
 read.
 
-`load_trace_window` reads the one Gardener value a Python stage needs: how far
-back the Gardener keeps traces. The Gardener itself is TypeScript and reads its
-whole configuration with its own checks (`services/gardener`).
-
 The council reads `config/llm_council.json` through `load_council`. The shared
 loader carries the same model separately from `AppConfig` and records its digest.
 """
@@ -37,9 +33,7 @@ from idhazh.contracts.knobs.council import (
     JudgeRefusalError,
 )
 from idhazh.contracts.knobs.models import ModelsConfig
-from idhazh.contracts.knobs.retention_window import DeclaredWindow, Window
 from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_manifest import ConfigDigest
 from idhazh.contracts.sources import Sources
@@ -230,16 +224,4 @@ def with_memory_profiling_override(settings: Settings, override: bool | None) ->
     app = settings.app.model_copy(update={"observability": observability})
     return replace(settings, app=app)
 
-
-#: The Gardener's declaration for traces. The TypeScript Gardener checks the whole file.
-TRACES_DECLARATION: Final = f"gardener/{LedgerName.TRACES.value}.json"
-
-
-def load_trace_window(config_dir: Path) -> Window:
-    """How far back the Gardener keeps traces, read from their declaration."""
-    text = (config_dir / TRACES_DECLARATION).read_text(encoding="utf-8")
-    try:
-        return DeclaredWindow.model_validate_json(text).window
-    except ValidationError as error:
-        raise ValueError(f"config/{TRACES_DECLARATION} is refused: {error}") from error
 

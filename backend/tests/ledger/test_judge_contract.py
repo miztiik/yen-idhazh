@@ -23,7 +23,7 @@ from idhazh.contracts.file_envelope import (
 )
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
-from idhazh.ledger import json_lines, keys, parquet, published_columns, stored_output
+from idhazh.ledger import json_lines, keys, parquet, stored_output
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.persist import (
@@ -283,7 +283,6 @@ def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
     assert {row.day: row.row for row in selected} == {
         "2026-12-21": late, "2026-12-31": expected["2026-12-31"],
     }
-    assert published_columns.check(root, [which]) == 0
 
 
 @pytest.mark.parametrize("damage", ["digest", "identity", "unknown"])

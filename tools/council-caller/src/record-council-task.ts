@@ -4,11 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { JudgeCostsSchema, JudgeWorkRatesSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts } from "@idhazh/common-contracts";
 import type { PreparedCosts, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
-import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
-import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { closeTaskProfile, summarizeClosedTaskProfile } from "@idhazh/host-probes";
+import { START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
-import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
+import { StartTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
 import type { OwnedProcessInventory } from "@idhazh/host-probes/profile-commands";
 import type { OwnedProcess } from "@idhazh/host-probes/profile";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -160,13 +160,9 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
   async function closeProfile(outcome: NonNullable<CouncilTaskProgress["outcome"]>) {
     if (profile === undefined) return undefined;
     try {
-      const stopped = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH, { handle: profile.handle, outcome }));
-      if (stopped.status !== "stopped" || stopped.handle !== profile.handle || stopped.end_reason !== "explicit_stop"
-        || stopped.profile.end_reason !== "explicit_stop" || stopped.profile.outcome !== outcome
-        || !isDeepStrictEqual(stopped.profile.identity, identity)
-        || stopped.profile.traceId !== profile.traceId || stopped.profile.spanId !== profile.spanId
-        || stopped.profile.processes.worker.closing.pid !== pid
-        || stopped.profile.processes.worker.closing.start_ticks !== profile.target.start_ticks) {
+      const stopped = await closeTaskProfile(post, { handle: profile.handle, identity, target: profile.target }, outcome);
+      if (stopped === null || stopped.profile.end_reason !== "explicit_stop"
+        || stopped.profile.traceId !== profile.traceId || stopped.profile.spanId !== profile.spanId) {
         throw new Error("Closed profile differs from the owned worker or work outcome");
       }
       if (owned !== undefined) {

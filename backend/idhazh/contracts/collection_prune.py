@@ -48,11 +48,11 @@ say nothing about the run it is previewing, which is the only job a preview has.
 **The run that wrote the row is on the row.** The run, its attempt, the job and
 the shard say which of a wake's records this is; `duration_ms` is this task's
 own wall clock and `work_ended_at` is the instant its shard finished working and
-started to publish, so a slow push is never read as a slow task. `cone_bytes`
-is what the shard's owned folders weighed at the commit it checked out, and
-`downloaded_bytes` is the part of what its tasks read that it had to download.
-Both are the same on every row of one record, so where the weight sits is read
-off the record rather than measured again.
+started to publish, so a slow push is never read as a slow task.
+`downloaded_bytes` is what the shard downloaded for its tasks to read, the same
+on every row of one record. `cone_bytes` is retired: it held what the shard's
+owned folders weighed, and no shard weighs them now, because that listing grows
+with the repository. New rows leave it empty, and older rows keep their reading.
 
 **Four cells record a fold that no longer runs.** `dry_run`, `deleted` and
 `bytes_freed` describe the task's window. A retention task that owned a CSV day
@@ -315,12 +315,10 @@ class CollectionPruneRow(Contract):
         default=None,
         ge=0,
         description=(
-            "What the folders the shard's tasks own weighed at the commit it checked "
-            "out, in bytes, read once a shard and written on every row of its record. "
-            "A file's size is git's where the clone holds the file and GitHub's trees "
-            "API's where it does not, so a file the shard never downloaded still "
-            "counts. The code every shard checks out is not counted. Empty when nobody "
-            "read the commit: a task run by hand in a checkout reads none."
+            "Retired: what the folders the shard's tasks own weighed at the commit it "
+            "checked out, in bytes. No shard weighs them now, because that listing grows "
+            "with the repository, so new rows leave it empty. An older row keeps its "
+            "reading."
         ),
     )
     downloaded_bytes: int | None = Field(

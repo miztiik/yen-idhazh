@@ -1,5 +1,5 @@
 /** Summarize the measured work inside one UTC-day or one run without inventing missing counters. */
-import { max, median } from 'd3-array';
+import { max, median, quantile } from 'd3-array';
 import type { ReadyWork } from './ready-work';
 
 export function taskSpend(rows: readonly ReadyWork[], field: 'cpuSeconds' | 'elapsedSeconds') {
@@ -18,32 +18,27 @@ export function processorUse(rows: readonly ReadyWork[]) {
 	const paired = rows.filter((row) => row.taskCores !== null && row.runnerCores !== null);
 	const med = (key: 'taskCores' | 'runnerCores' | 'runnerShare' | 'throttled', source = rows) =>
 		median(source.flatMap((row) => row[key] ?? [])) ?? null;
-	const quotas = [...new Set(rows.flatMap((row) => row.quota ?? []))];
-	const quota = quotas.length === 1 ? quotas[0] : null;
 	return {
 		task: med('taskCores'), runner: med('runnerCores', paired),
 		outside: median(paired.map((row) => row.runnerCores! - row.taskCores!)) ?? null,
 		runnerShare: med('runnerShare'), allowed: [...new Set(rows.flatMap((row) => row.allowed ?? []))].sort((a, b) => a - b),
-		quota, quotaShare: quota === null ? null : median(rows.flatMap((row) =>
-			row.quota === quota && row.taskCores !== null ? [100 * row.taskCores / quota] : [])) ?? null,
-		finite: rows.filter((row) => row.quotaState === 'finite').length,
-		unlimited: rows.filter((row) => row.quotaState === 'unlimited').length,
 		throttled: med('throttled', rows.filter((row) => row.quotaState === 'finite')),
-		steal: max(rows.flatMap((row) => row.steal ?? [])) ?? null,
-		measured: rows.filter((row) => row.taskCores !== null).length,
-		paired: paired.length
+		steal: max(rows.flatMap((row) => row.steal ?? [])) ?? null
 	};
 }
 
-/** Call with one named workload. Both costs use the same completed shards and denominator. */
-export function unitCost(rows: readonly ReadyWork[]) {
-	let cpu = 0, elapsed = 0, completed = 0, measured = 0;
-	for (const row of rows) {
-		if (row.completed === null || row.completed === 0 || row.cpuSeconds === null || row.elapsedSeconds === null) continue;
-		cpu += row.cpuSeconds;
-		elapsed += row.elapsedSeconds;
-		completed += row.completed;
-		measured++;
-	}
-	return { cpu: completed === 0 ? null : cpu / completed, elapsed: completed === 0 ? null : elapsed / completed, completed, measured };
+/** Call with one kind of work. Each shard's time is divided by what it finished; the middle shard stands for the slot. */
+export function timePerUnit(rows: readonly ReadyWork[]) {
+	const each = (field: 'cpuSeconds' | 'elapsedSeconds' | 'modelSeconds') => rows.flatMap((row) => {
+		const seconds = row[field];
+		return seconds === null || !row.completed ? [] : [seconds / row.completed];
+	});
+	const cpu = each('cpuSeconds');
+	return {
+		cpu: median(cpu) ?? null,
+		low: quantile(cpu, 0.1) ?? null,
+		high: quantile(cpu, 0.9) ?? null,
+		elapsed: median(each('elapsedSeconds')) ?? null,
+		model: median(each('modelSeconds')) ?? null
+	};
 }

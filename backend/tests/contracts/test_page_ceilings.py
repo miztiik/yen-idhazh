@@ -15,11 +15,11 @@ from support.paths import CONFIG_DIR, read_text
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
-from idhazh.contracts.knobs.retention_window import DaysWindow, MonthsWindow, Window
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.first_kept_day import DaysWindow, MonthsWindow, Window
 from idhazh.ledger import door_folders
 from idhazh.ledger.paths import is_planner_ledger
 

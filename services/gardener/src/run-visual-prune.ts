@@ -1,7 +1,7 @@
-/** Which rendered pictures are past the archive's window, and what did the cleanup find? */
+/** Which rendered pictures are past the archive's window and no longer published, and what did the cleanup find? */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { lookbackPeriodsOf, VisualPruneRowSchema } from "@idhazh/common-contracts";
+import { DAYS_PER_PICTURE_MONTH, lookbackPeriodsOf, VisualPruneRowSchema } from "@idhazh/common-contracts";
 import type { TaskWindow } from "@idhazh/common-contracts";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { TaskContext } from "./declare-task-context";
@@ -13,13 +13,15 @@ import { fileVisualPruneReport, readVisualPruneDoor } from "./file-visual-prune-
 import { interruptPassAfter } from "./interrupt-pass-after-failure";
 import { addUtcDays } from "./name-utc-periods";
 import { measureDays, oldestVisual, visualsOlderThan } from "./read-named-trees";
+import { readPublishedPaths } from "./read-published-paths";
 import { retentionPolicyOf } from "./read-retention-policy";
 import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 
 // A picture is a file named for an item under a published day of the one digest tree this declaration owns, and the
 // day's own payloads are never candidates - they are the record that the day happened. A day before the first one
-// the window keeps may lose its pictures, oldest day first, up to the declaration's ceiling: the fuse, because a
-// date read wrong must never eat the archive. The window is whole days back from the wake.
+// the window keeps may lose its pictures once the publication inventory no longer names them, so a named file is never
+// absent; the publisher drops them as it records later days. Oldest day goes first, up to the declaration's ceiling:
+// the fuse, because a date read wrong must never eat the archive. The window is whole days back from the wake.
 //
 // Every pass that walks the tree files one report row, whatever it found, through the ledger door into
 // `visual-prunes` - the ledger this declaration `appends_to`. A series written only on the interesting runs could
@@ -27,15 +29,13 @@ import { firstKeptDay, ownedTree, takeFiles } from "./take-retention-files";
 // fuse held back, which the take cannot count past its ceiling, so this counts it. A tree the commit does not hold
 // is not walked, so it is not reported either: the runner has already said why it walks none.
 
-// The old picture knob counted months of thirty days, and the report still says its policy in that unit.
-const DAYS_PER_POLICY_MONTH = 30;
 // The report's own word for a window that keeps every day: a policy that is switched off.
 const SWITCHED_OFF_POLICY_MONTHS = -1;
 
 function policyMonthsOf(window: TaskWindow): number {
   switch (window.unit) {
     case "forever": return SWITCHED_OFF_POLICY_MONTHS;
-    case "days": return Math.floor(window.value / DAYS_PER_POLICY_MONTH);
+    case "days": return Math.floor(window.value / DAYS_PER_PICTURE_MONTH);
     case "months": return window.value;
   }
 }
@@ -64,7 +64,9 @@ export async function runVisualPrune(context: TaskContext, emit: EmitGardenerEve
   const door = await readVisualPruneDoor(context);
   const { listing } = context;
   const before = measureDays(listing, root, candidateDays);
-  const candidates = visualsOlderThan(listing, root, candidateDays);
+  const expired = visualsOlderThan(listing, root, candidateDays);
+  const published = expired[0] === undefined ? new Set<string>() : await readPublishedPaths(context, collection, expired[0]);
+  const candidates = expired.filter(path => !published.has(path));
   // The bytes of each file that is really gone once its delete is done.
   const gone = new Map<string, number>();
   const pass = await takeFiles(context, candidates.map(path => ({ path, day: dayOfPicture(path) })), {
