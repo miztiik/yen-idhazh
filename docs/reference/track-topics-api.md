@@ -34,6 +34,19 @@ A refusal body is `{"version", "code"}`.
 
 ## Running it
 
+Set up once:
+
+1. Run `bun install --frozen-lockfile --cwd <package>` for each of
+   `packages/common-contracts`, `packages/ledger-file-writer` and, under
+   `services/`, `serve-pipeline-apis`, `llama-serving`, `faithfulness-scorer`,
+   `cluster-stories`, `host-fingerprints`, `host-probes`, `task-performance`,
+   `text-encoder` and `track-topics`.
+2. `python -m pip install -r services/track-topics/worker/requirements.txt`,
+   then `python -m pip install --no-deps "bertopic>=0.17.4"`.
+3. `bun run services/text-encoder/scripts/prepare-assets.ts --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json`
+4. For `describe` only: `bun run --cwd services/faithfulness-scorer prepare-assets`,
+   and prepare the llama server as in [the model on a runner](ci-model-runtime.md).
+
 `run-topic-job.ts` starts the listener, calls the methods and stops it. The
 model bindings come from the existing job wrappers:
 
@@ -49,9 +62,7 @@ bun run services/llama-serving/src/run-serving-job.ts run --config-root config -
 bun run services/track-topics/src/run-topic-job.ts report
 ```
 
-`build` needs the worker's Python packages
-(`services/track-topics/worker/requirements.txt`, then BERTopic with
-`--no-deps`). `build` takes `--to` (a UTC day) and `--days`. Outputs go to
+`build` takes `--to` (a UTC day) and `--days`. Outputs go to
 `backend/var/track-topics/run` unless `--out` says otherwise:
 `topic-map.json`, `topic-report.html` and `summary.md`.
 
