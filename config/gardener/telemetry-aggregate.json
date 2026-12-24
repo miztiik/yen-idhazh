@@ -10,6 +10,7 @@
   "owns": [],
   "reads": [
     "state/compact/item-health",
+    "state/compact/item-health-summary",
     "state/raw/item-health",
     "state/raw/item-health-summary"
   ],
