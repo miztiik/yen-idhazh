@@ -42,7 +42,7 @@ describe("events across days", async () => {
   });
 
   test("a looser match needs shared specific names", () => {
-    const loose = [0.85, Math.sqrt(1 - 0.85 ** 2)];
+    const loose = [0.86, Math.sqrt(1 - 0.86 ** 2)];
     expect(linkStoryEvents([group("a", [1, 0], 0, ["x", "y"]), group("b", loose, 1, ["x", "y"])], policy))
       .toHaveLength(1);
     expect(linkStoryEvents([group("a", [1, 0], 0, ["x", "y"]), group("b", loose, 1, ["z", "w"])], policy))

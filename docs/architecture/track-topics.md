@@ -13,7 +13,7 @@ publishes nothing on its own.
 | Topic | A broad subject over the window | BERTopic clusters over story groups, named by the local model |
 | Event | One happening, followed across days | Story groups linked by vector similarity and shared names |
 | Story group | Reports of the same story | The published day's own `same_story_as` and `also_ran_earlier` links |
-| Digest | One consolidated summary of an event | The local model, checked against the reports it summarises |
+| Digest | One consolidated summary of an event | The local model, checked against the reports it summarises: the central one, the newest and a spread between |
 
 A repeated story is not dropped as a duplicate. Its reports become the inputs of
 one digest, which also says what each report adds and where reports disagree.
@@ -85,9 +85,17 @@ story become a topic of its own.
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate or same-event bands: the published links already mark
   repeats, and event links need shared names below 0.88 similarity.
+- A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;
 a scatter plot adds little to reading them.
+
+**Event linking is tuned on one window.** Replayed on a 14-day window of 6,039
+story groups against 37 hand-labelled report pairs, linking at 0.88 and, with
+shared names, at 0.85 joins 16 of 17 same-event pairs and wrongly joins 4 of 20
+different-event pairs; a 0.80 floor joined 14 and 13. Average linkage scored the
+same and costs more code. Templated daily reports, such as city gold prices,
+still join into one series.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some

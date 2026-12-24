@@ -15,7 +15,7 @@ port 8804). Every request and response has a schema in
 | GET | `/api/2026-12-23/get-track-topics-schema` | - | OpenAPI document |
 | POST | `/api/2026-12-23/build-topic-map` | encoder | Stories to topics, story groups, events and measures |
 | POST | `/api/2026-12-23/label-topic` | llama | Keywords and central headlines to a short name and one sentence |
-| POST | `/api/2026-12-23/digest-event` | llama; scorer optional | 2 to 10 reports to one checked digest |
+| POST | `/api/2026-12-23/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
 | POST | `/api/2026-12-23/assign-story-topics` | encoder | New stories to a saved map's topics, or `-1` |
 
 `assign-story-topics` takes the map's `preset_sha256`; vectors from another

@@ -37,12 +37,23 @@ async function writeAtomic(path: string, content: string) {
 
 const readMap = async (file: string) => TopicMapSchema.parse(JSON.parse(await readFile(file, "utf8")));
 
-/** One report per source, the event's central reports first; repeats of one source fill any spare room. */
+/** The central report, the newest one, and one from each earlier stretch, preferring a source not yet heard. */
 export function chooseReports(event: StoryEvent, stories: Map<string, Story>, limit: number): Story[] {
-  const members = event.story_ids.map(id => stories.get(id)!);
-  const seen = new Set<string>();
-  const first = members.filter(story => !seen.has(story.source_id) && seen.add(story.source_id));
-  return [...first, ...members.filter(story => !first.includes(story))].slice(0, limit);
+  const seenAt = (story: Story) => story.published_at ?? story.date;
+  const [central, ...rest] = event.story_ids.map(id => stories.get(id)!);
+  const timeline = rest.sort((a, b) => seenAt(a).localeCompare(seenAt(b)));
+  const newest = timeline.pop();
+  if (newest === undefined) return [central!];
+  const slots = Math.min(limit - 2, timeline.length);
+  const heard = new Set([central!.source_id, newest.source_id]);
+  const earlier = Array.from({ length: slots }, (_, slot) => {
+    const stretch = timeline.slice(
+      Math.floor(slot * timeline.length / slots), Math.floor((slot + 1) * timeline.length / slots)).reverse();
+    const story = stretch.find(candidate => !heard.has(candidate.source_id)) ?? stretch[0]!;
+    heard.add(story.source_id);
+    return story;
+  });
+  return [central!, ...earlier, newest];
 }
 
 export async function describeTopicMap(input: {
@@ -71,7 +82,8 @@ export async function describeTopicMap(input: {
     const { digest } = await input.digest(DigestEventRequestSchema.parse({
       version: TRACK_TOPICS_VERSION,
       reports: reports.map(story => ({
-        story_id: story.story_id, source_name: story.source_name, title: story.title, summary: story.summary,
+        story_id: story.story_id, date: story.date, source_name: story.source_name, title: story.title,
+        summary: story.summary,
       })),
     }));
     event.digest = digest;

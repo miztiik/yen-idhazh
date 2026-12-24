@@ -158,6 +158,7 @@ export type LabelTopicResponse = z.infer<typeof LabelTopicResponseSchema>;
 
 export const EventReportSchema = z.strictObject({
   story_id: Id,
+  date: Day,
   source_name: z.string().min(1),
   title: z.string().min(1).max(500),
   summary: z.string().min(1).max(20_000),

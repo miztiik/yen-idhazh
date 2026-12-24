@@ -12,7 +12,7 @@ import type { StoryEncoder } from "./encode-story-texts";
 import { fitStoryTopics } from "./fit-story-topics";
 import { groupStoryReports } from "./group-story-reports";
 import { linkStoryEvents, type LinkableGroup } from "./link-story-events";
-import { keywordTitle } from "./label-story-topic";
+import { distinctKeywords, keywordTitle } from "./label-story-topic";
 import { measureTopicQuality } from "./measure-topic-quality";
 
 const CENTRAL_STORIES = 5;
@@ -94,7 +94,7 @@ export async function buildTopicMap(input: {
     const vectors = rows.map(row => representativeVectors[row.index]!);
     const centroid = meanVector(vectors);
     const stories = rows.flatMap(row => row.group.story_ids.map(id => byId.get(id)!));
-    const keywords = (fit.keywords[String(topicId)] ?? []).map(([term, score]) => ({ term, score }));
+    const keywords = distinctKeywords((fit.keywords[String(topicId)] ?? []).map(([term, score]) => ({ term, score })));
     return {
       topic_id: topicId,
       label: keywordTitle(keywords.map(keyword => keyword.term)),

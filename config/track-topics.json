@@ -30,7 +30,7 @@
   "events": {
     "join_window_hours": 72,
     "link_similarity": 0.88,
-    "anchored_similarity": 0.8,
+    "anchored_similarity": 0.85,
     "anchored_shared": 2,
     "uncorroborated_ceiling": 0.88
   },

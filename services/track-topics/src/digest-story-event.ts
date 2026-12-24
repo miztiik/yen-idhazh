@@ -89,7 +89,8 @@ export async function digestStoryEvent(input: {
 }): Promise<EventDigest> {
   const { settings, signal } = input;
   const reports = input.reports.slice(0, settings.max_reports);
-  const sources = reports.map(report => `${report.title}. ${report.summary}`.slice(0, settings.report_chars));
+  // The date is part of what a report says, so a date the digest states is not an invented number.
+  const sources = reports.map(report => `(${report.date}) ${report.title}. ${report.summary}`.slice(0, settings.report_chars));
   const user = untrustedBlock(reports.map((report, index) => `[${index + 1}] ${report.source_name}: ${sources[index]}`).join("\n\n"));
   let reply: z.infer<typeof Reply>;
   try {

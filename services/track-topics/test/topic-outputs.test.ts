@@ -2,20 +2,22 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createTopicApp } from "../src/create-topic-app";
 import {
-  HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type TopicMap,
+  HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type Story, type TopicMap,
 } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
+import { distinctKeywords } from "../src/label-story-topic";
 import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
+import { chooseReports } from "../src/run-topic-job";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
 const signal = new AbortController().signal;
 
 const reports: EventReport[] = [
-  { story_id: "a", source_name: "Wire", title: "Dam fails", summary: "A dam failed and 40 homes flooded." },
-  { story_id: "b", source_name: "Daily", title: "Flood after dam break", summary: "Crews moved residents to safety." },
+  { story_id: "a", date: "2026-12-20", source_name: "Wire", title: "Dam fails", summary: "A dam failed and 40 homes flooded." },
+  { story_id: "b", date: "2026-12-21", source_name: "Daily", title: "Flood after dam break", summary: "Crews moved residents to safety." },
 ];
 
 // The model is not under test here: a recorded reply stands at its boundary.
@@ -80,6 +82,27 @@ test("a multi-report event with no topic still shows, as story clusters", () => 
   expect(page).toContain('<article class="event" id="e">');
   expect(page).toContain("Second report");
   expect(renderRunSummary(loose)).toContain("(2 sources)");
+});
+
+test("an event's digest reads the central report, the newest, and a spread of the timeline between", () => {
+  const story = (id: string, hour: number, source: string): Story => ({
+    story_id: id, date: "2026-12-20", published_at: `2026-12-20T${String(hour).padStart(2, "0")}:00:00.000Z`,
+    source_id: source, source_name: source, title: id, summary: id, url: "https://example.test/story",
+    same_story_as: null, ran_earlier: [],
+  });
+  const stories = new Map([
+    story("central", 1, "a"), story("early", 2, "b"), story("middle", 3, "c"),
+    story("late", 4, "d"), story("repeat", 5, "c"), story("newest", 6, "a"),
+  ].map(row => [row.story_id, row]));
+  const event = { ...map.events[0]!, story_ids: [...stories.keys()] };
+  expect(chooseReports(event, stories, 4).map(row => row.story_id)).toEqual(["central", "middle", "late", "newest"]);
+  expect(chooseReports(event, stories, 10).map(row => row.story_id)).toHaveLength(6);
+});
+
+test("a keyword that only repeats a higher-ranked one is dropped", () => {
+  const ranked = ["chief justice surya", "justice surya", "chief justice", "justice surya kant", "renewables", "renewable energy"];
+  expect(distinctKeywords(ranked.map(term => ({ term }))).map(keyword => keyword.term))
+    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy"]);
 });
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
