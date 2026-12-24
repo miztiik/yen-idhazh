@@ -8,7 +8,7 @@ own queries through the real listener without scoring the archive.
 
 **Whether archive search is actually any GOOD never lands here.** That is a
 quality measurement on published data, not a behaviour this code can get
-wrong on its own (CLAUDE.md section 13 rule 2), so it is an operator's job,
+wrong on its own (CLAUDE.md section 12 rule 4), so it is an operator's job,
 run by hand with `backend/utilities/measure_retrieval.py`, and it is never
 gated in a test run. The Playwright suite's own five-query fixture stays the
 wiring check it always was.

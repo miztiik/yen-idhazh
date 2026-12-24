@@ -1,0 +1,64 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Player (club and international appearances)",
+    "y": "Total number of appearances"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ykaq12akmv6tks71",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "72 club and international appearances","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "71 matches (17 for Argentina, 54 for Liverpool)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "70 appearances (54 club + 16 international)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "68 matches (53 club, 15 for Spain)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "67 appearances (54 Arsenal + 13 Sweden)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-962-964","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "72"},
+    {"derived": null,"element_id": "quantity-1185-1187","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "71"},
+    {"derived": null,"element_id": "quantity-1358-1360","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "70"},
+    {"derived": null,"element_id": "quantity-1470-1472","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "68"},
+    {"derived": null,"element_id": "quantity-1628-1630","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "67"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Players Time tally","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Players Time tally","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "Players Time tally","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Players Time tally","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "Players Time tally","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Most matches played in 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

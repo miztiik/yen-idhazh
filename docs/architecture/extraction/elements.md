@@ -1,6 +1,6 @@
 # Elements: every fact in an article, with the characters that prove it
 
-**Last Updated**: 2026-11-21
+**Last Updated**: 2026-12-24
 
 The extraction subsystem's fact table. This page owns the element shape - the
 six kinds, the two tiers, and the span that makes a drawn figure checkable - the
@@ -282,7 +282,7 @@ that still needs them lives.
 Both patterns match `2026`. `settle` is the rule that decides which keeps it,
 and `KIND_PRECEDENCE` is the order: **the date wins on any shared character**,
 whether the two spans are equal, nested either way round, or merely crossing.
-The quantity is dropped whole. The ruling and what it costs are in the design
+The quantity is dropped whole. The rule and what it costs are in the design
 rationale below.
 
 The check is every pair of candidates against every other, which is quadratic in
@@ -462,8 +462,8 @@ check whose limits are folklore gets trusted for things it never did.
 
 **Nothing about the persisted shape moved.** The text a span indexes is not in
 the payload and is not going into it, so the invariant cannot be a model
-validator and there was no field to add. `element-table.schema.json` is
-unchanged and the `version` stamp stays where row 3 left it.
+validator and there was no field to add. The element table's schema did not
+change, so its `version` stamp did not move.
 
 ## `context` is gone, and this is the sentence saying so
 
@@ -527,7 +527,7 @@ kinds make.
 `"$4.5 billion"` becomes `"$4.5"` - so it is not a slice of anything.
 
 `surface` already means "a place something is shown" in 458 sentences across this
-repository, `CLAUDE.md` section 11 included. A second meaning inside one contract
+repository, `CLAUDE.md` included. A second meaning inside one contract
 is how a word stops carrying information.
 
 `span_excerpt` binds to `span_start` and `span_end` by name, and the invariant is
@@ -623,6 +623,6 @@ every other stem here does.
 - [../contracts/schemas.md](../contracts/schemas.md) - the contract subsystem: the base model, the registry, and what binds the frontend's hand copy.
 - [../publishing/visuals.md](../publishing/visuals.md) - the picture, which is decided from this table.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3 (contracts before logic), Guardrail #6 (no hardcoding), Guardrail #11 (fetched text is data), section 11 (schema versioning).
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3 (contracts before logic), Guardrail #6 (no hardcoding), Guardrail #11 (fetched text is data), section 10 (schema versioning).
 - [../summarize/prompt.md](../summarize/prompt.md) - the call that is shown tables built from this table, and why it is shaped as it is.
 - [../text-analysis/text-analysis-api.md](../text-analysis/text-analysis-api.md) - the service whose labels become the entity and place elements.

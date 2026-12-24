@@ -759,9 +759,9 @@ def _yielding(
     """A source whose fate over one prior day is exactly `published` and `lost`.
 
     Built rather than read, because the alarm has to be right on day 400 and the
-    committed record holds thirteen days (CLAUDE.md section 13, maintainer ruling
-    2026-09-06). A built source can also carry a shape the archive has never
-    produced - nought published out of seventy-three, say.
+    committed record holds thirteen days (CLAUDE.md section 12). A built source
+    can also carry a shape the archive has never produced - nought published out
+    of seventy-three, say.
     """
     day = "2026-08-19"
     rows = [item(feed_id, date=day, n=1, index=i, published=True) for i in range(published)] + [
@@ -820,7 +820,7 @@ def test_the_alarm_requires_enough_decisions_and_a_yield_strictly_below_its_bar(
     """A bad share needs enough decisions, and a share on the bar is not below it.
 
     Measured 2026-09-06 over the committed view: without this floor the alarm's
-    first run names cnn-world, which the source docs already ruled is a working
+    first run names cnn-world, which the source docs record as a working
     feed carrying real reporting. A flag that is wrong on its first run is the
     flag nobody reads.
     """

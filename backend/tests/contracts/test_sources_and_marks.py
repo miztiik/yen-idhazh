@@ -59,7 +59,7 @@ def test_a_live_feed_cannot_hide_on_the_tombstone_shelf() -> None:
 
 
 def test_yesterdays_sources_file_fails_loudly_and_names_the_key() -> None:
-    """The migration ruling, pinned.
+    """The migration rule, pinned.
 
     `config/sources.json` is written by a person in the same commit as the
     model, so there is no read-side migration and no silent coercion at the
@@ -344,7 +344,7 @@ def test_run_counts_reconcile() -> None:
 
 
 def test_a_manifest_written_before_charts_were_counted_still_reads() -> None:
-    """Section 11's release blocker for `charts_drafted`, tested against the key."""
+    """Section 10's release blocker for `charts_drafted`, tested against the key."""
     payload = json.loads(read_text(CONTRACT_FIXTURES_DIR / "run-manifest" / "two-runs.json"))
     for run in payload["runs"]:
         del run["charts_drafted"]
@@ -378,7 +378,7 @@ def test_a_visual_published_before_the_data_file_reads_as_carrying_none() -> Non
     whether 24 days keep rendering. Asserting it against a fixture with the key
     cut out is what makes it provable today; counting how many committed days
     still lack it would be a check timed to go red on a date nobody chose
-    (`CLAUDE.md` section 13).
+    (`CLAUDE.md` section 12).
     """
     payload = json.loads(read_text(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json"))
     carried = 0

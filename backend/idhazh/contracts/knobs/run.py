@@ -61,7 +61,7 @@ class RunConfig(Model):
             "`state/<name>/<case>/` when `run.trial_case_dirname` is set - the seen "
             "ledger, feed health, item health, the published ledger, the traces and the "
             "rollups, all of them, because a run that split them would put half a trial "
-            "in the published series. Maintainer decision, 2026-09-15: a run that "
+            "in the published series. A run that "
             "exists to exercise production's code path must not be readable as a "
             "production day. The gardener's trials task is what empties it again."
         ),

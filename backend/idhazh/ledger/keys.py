@@ -369,10 +369,8 @@ def _model_guardrails_canary_verdict_row() -> type[Contract]:
 #: The door ledgers a judge writes, each with its key and the function that
 #: imports the contract one of its rows is read by. The rest of the door table
 #: imports its contracts as this module loads. A judge's waits for the first
-#: question about its ledger, because the council imports this module for its
-#: own row types, and the maintainer ruled on 2026-09-21 that no further judge
-#: contract may join a council verb's imports: a judge deleted from the tree has
-#: to leave every council verb running.
+#: question about its ledger, so importing this module imports no judge's
+#: contract: a judge deleted from the tree leaves every other ledger readable.
 _JUDGE_DOOR_SHAPES: Final[
     dict[LedgerName, tuple[tuple[str, ...], Callable[[], type[Contract]]]]
 ] = {

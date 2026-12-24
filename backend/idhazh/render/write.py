@@ -100,7 +100,7 @@ def render_planned_visual(
     through the contract's own validation rather than around it.
 
     **A plan this build cannot compile stays `none`, and that is the contract's
-    ruling rather than a shortcut.** `render_failed` means marks were compiled
+    rule rather than a shortcut.** `render_failed` means marks were compiled
     and the file did not land; a plan that never compiled has no spec to record,
     and the shape will not hold one. Which gate refused it is `none_reason`'s to
     say, and the caller sets it.

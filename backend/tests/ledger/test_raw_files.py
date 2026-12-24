@@ -7,7 +7,7 @@ per unit, the order read from each file's own envelope, and a file this build
 cannot read skipped by name rather than stopping the read.
 
 Every tree here is written under `tmp_path` through the door itself, so nothing
-reads the committed `state/` (CLAUDE.md section 13).
+reads the committed `state/` (CLAUDE.md section 12).
 """
 
 from __future__ import annotations

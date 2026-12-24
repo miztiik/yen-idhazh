@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-24
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -214,10 +214,6 @@ specific assignment decision.
 to decide configured article fields during the consuming run. Persisting a
 separate daily aggregate adds no input to that decision and would retain a
 second, non-reader-facing measure with no demonstrated use.
-
-**Test scope for this change.** The maintainer directed that these two changes
-add no tests or tooling. Existing affected expectations may be updated; this
-ruling is limited to this work and does not change the general test policy.
 
 ## See also
 

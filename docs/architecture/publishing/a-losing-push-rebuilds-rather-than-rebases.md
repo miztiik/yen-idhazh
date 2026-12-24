@@ -1,6 +1,6 @@
 # Why a losing push rebuilds rather than rebases
 
-**Last Updated**: 2026-10-09
+**Last Updated**: 2026-12-24
 
 Run `35896533328` exposed the wrong abstraction: a shallow assemble checkout
 rebased across a squash merge and reported 111 add/add conflicts, including
@@ -9,7 +9,7 @@ pay for history without making a data producer own those paths.
 
 ## A candidate is a tree, not a patch
 
-The maintainer-approved publisher builds a private index from fresh main, applies
+The publisher builds a private index from fresh main, applies
 only independently declared, confirmed operations, verifies their actual blobs
 and modes, and creates a candidate with that main as its sole parent.
 The checkout's HEAD, index, sparse patterns and foreign files never move.

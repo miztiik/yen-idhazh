@@ -92,13 +92,13 @@ class DigestVisual(Model):
     One pointer and no chart data, ever. The day payload is the record that a
     day happened and is never deleted, so anything held inside it could not age
     out and `retention.image_months` would have nothing to act on - which is why
-    the marks live in their own file and this says where (maintainer, 2026-09-13).
+    the marks live in their own file and this says where.
 
     **`path` retired on 2026-09-13 and the frozen days still carry it.** It
     named the committed drawing, the drawing is deleted, and the reader's browser
     draws from `data_path`. `Model` forbids a key it does not declare, so the 24
     days written before this are read through a named pop rather than by widening
-    the model (`CLAUDE.md` section 11).
+    the model (`CLAUDE.md` section 10).
     """
 
     kind: VisualKind = Field(

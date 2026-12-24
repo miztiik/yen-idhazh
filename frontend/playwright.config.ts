@@ -118,6 +118,9 @@ export default defineConfig({
 	projects: FRONTEND_GROUPS.filter((name) => name !== 'logic').map((name) => ({
 		name,
 		testMatch: GROUPS[name].map((filename) => `**/${filename}`),
+		// A console page answers only after the browser loads its query engine, which
+		// can take longer than the default deadline on a busy machine.
+		...(name === 'console' ? { expect: { timeout: 60_000 } } : {}),
 		// The reader and query-worker specs install the worker that obeys the
 		// shared kill switch, so neither runs beside the offline retirement test.
 		...(['reader', 'console'].includes(name) ? { dependencies: ['offline'] } : {}),

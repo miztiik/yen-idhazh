@@ -1,6 +1,6 @@
 # Where every drawn figure came from
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-24
 
 Every number a reader reads off an axis has exactly one of two origins, and this
 page is the whole of that promise: it is characters the article itself wrote, or
@@ -40,7 +40,7 @@ point: the model picks a form and cites its evidence, but it cannot name a
 function or write a numeric operand, and has no numeric field in its reply -
 `contracts/visual.py` refuses to import if the plan grows one. So the worst a prompt injection can
 do stays "pick the wrong source readings, interpretation or form". A sixth
-function is a maintainer decision and `contracts/derived.py` raises at import if one appears, which is
+function is a deliberate change: `contracts/derived.py` raises at import if one appears, which is
 why the argument for the list being short is written beside the constant rather than only here.
 
 | Function | Reads | Produces | What its chain records beyond function, version and inputs |
@@ -256,10 +256,10 @@ distinct from an unmeasured run. Earlier run records are not remeasured.
 It is here, tested and complete, because shipping the list four short of its own definition would be
 the widening this contract exists to prevent, arriving as an omission.
 
-## The two provenance invariants, ruled
+## The two provenance invariants
 
-Both were declared build-failing where they were first written, and neither had been ruled against
-`CLAUDE.md` section 1a's "degrade, do not fail". They are ruled here, and neither ruling changes what
+Both were declared build-failing where they were first written, and neither had been checked against
+`CLAUDE.md` section 1a's "degrade, do not fail". They are settled here, and neither rule changes what
 a corpus build does today.
 
 - **`derived_provenance_complete` degrades the item.** A plan whose drawn figure resolves neither to
@@ -282,7 +282,7 @@ boundary, not the invariant.
 
 | Option | Why rejected |
 | --- | --- |
-| A fifth derived function | The list's shortness is the guarantee. `contracts/derived.py` raises at import if one appears, so adding one is a maintainer decision taken in the open rather than a widening that arrives as a diff. |
+| A sixth derived function | The list's shortness is the guarantee. `contracts/derived.py` raises at import if one appears, so adding one is a deliberate change made in the open rather than a widening that arrives unnoticed. |
 | `visuals.unit_table_version` as a config key | A stamp an operator can edit without editing the table it stamps is a stamp that lies, and every derived value that recorded it lies with it. |
 | A tenth validator check for a histogram's bin count | It would fire on every histogram of every run for one config edit. The same fault is caught once, where the config loads, and named there. |
 | Letting a derived value take another derived value as an input | A chain that nests can be complete at each hop and still name no element at the bottom, which is the one thing this contract exists to refuse. |

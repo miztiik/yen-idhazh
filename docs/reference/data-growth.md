@@ -1,6 +1,6 @@
 # Data Growth
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-24
 
 What this repository requires of work whose cost rises as the archive grows,
 where each family of that work is heading, and the shortcuts that look like an
@@ -37,7 +37,7 @@ latency quoted as an end-to-end cost is a selection rather than a measurement.
 reconstruct may read everything, and says so in its name and its flags. What is
 refused is an ordinary run paying that cost because nobody named a bound.
 
-## The ruling
+## The rule
 
 Replace repeated history reconstruction with indexed state, immutable run
 outputs, precomputed page facts and explicit changed-partition processing.

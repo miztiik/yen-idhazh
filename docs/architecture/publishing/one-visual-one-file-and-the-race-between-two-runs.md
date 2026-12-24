@@ -78,12 +78,13 @@ with known references and each of the disagreement cases.
 ## Design rationale
 
 **Why a raced chart is dropped rather than merged, refreshed, renumbered or picked between.**
-Authority: the maintainer, 2026-08-27. Every cheaper-looking answer publishes a wrong picture instead of
-failing, which is worse than losing a day because nobody finds out. Adding the day's directory to
-`REFRESH_PATHS` made the rebuild's hand-back delete every chart this run added that the tip lacks,
-while the regenerated `digest.json` still named them, so the day published with broken images.
-Since 2026-10-09 the caller prepares the named day in a separate directory:
-published assets stay, and incoming completed assets fill absent paths. Nothing
+Every cheaper-looking answer publishes a wrong picture instead of
+failing, which is worse than losing a day because nobody finds out. Having the
+rebuild hand back the whole day directory deleted every chart this run added
+that the tip lacked, while the regenerated `digest.json` still named them, so
+the day published with broken images. The publisher now prepares the named day
+in a separate directory: published assets stay, and incoming completed assets
+fill absent paths. Nothing
 deletes or restores charts in the user's checkout. Resolving the add/add
 by a stated side has two outcomes and no third one; `-X theirs` gives our item the tip's picture,
 `-X ours` overwrites an address a reader may already hold. **Renumbering was the answer while a path
@@ -92,14 +93,14 @@ moving this run's copy to some other name would file that item's picture under a
 its own, and leave two files where the day references one. Dropping is what is left, and it costs
 nothing - the rebuild keeps the tip's item, so this run's copy was never going to be referenced.
 
-**Why this belongs to ASSEMBLE policy, not the publisher.** The shared core knows
+**Why this belongs to digest assembly, not the shared commit step.** The commit step knows
 only exact operations, declarations and an optional bounded preparation
-callback. Only the caller knows that an item's first published asset wins.
-There is no shell retry/rebase engine and no model rerun. The naming rule stays
-in `backend/idhazh/render/write.py`; Bash never learns an item id's grammar.
+callback. Only assembly knows that an item's first published asset wins.
+There is no shell retry/rebase engine and no model rerun. The naming rule is
+[`digest-chart-path.ts`](../../../backend/digest-publication/src/digest-chart-path.ts),
+so no workflow step builds a path from an item id.
 
-**Two things about the 2026-08-24 repair are not in the record above.** Authority: maintainer,
-2026-08-27.
+**Two things about the 2026-08-24 repair are not in the record above.**
 
 The first is that no other committed day needs it. 2026-08-21 published no visual at all,
 2026-08-22 and 2026-08-23 published one each, and 2026-08-25 (27 visuals over 27 files) and
@@ -119,7 +120,7 @@ delivered again.
 | --- | --- |
 | Keep the per-vertical counter and seed it better | Every seeding rule reads something a process can observe, and the defect is that two processes observe different things. A per-process counter lost 2026-08-24; a directory-seeded counter lost run `32869125768`. There is no third thing to read. |
 | Name the asset from a hash of the address, `<vertical>-<url_key prefix>.svg` | It fixes the same defect as the item id and breaks a rule the item id keeps: [`layout.md`](layout.md) puts no raw hash in a reader-facing item path. The item id is already a published address - it is the anchor a reader lands on - so it costs the reader nothing that has not already been accepted. |
-| Add the day's directory to `REFRESH_PATHS` | Rejected while `assemble` could not write a chart: the hand-back deleted this run's charts while the rebuilt `digest.json` still named them, a broken image published instead of a job that failed loudly. Since 2026-10-04 `assemble` writes a missing chart from its decision, so that reason is gone; it is not adopted until the hand-back of a whole directory is tested. |
+| Have a rebuild hand back the whole day directory | It deletes the charts this run added that the tip lacks, while the rebuilt `digest.json` still names them: a broken image published instead of a job that failed loudly. The publisher prepares the named day separately and fills only absent paths instead. |
 | Resolve the add/add with `-X ours` or `-X theirs` | `theirs` puts the tip's picture under our alt text; `ours` overwrites an address a reader may already hold. Neither side of a coin flip is a correct answer to "whose chart is this". |
 | Renumber a raced chart instead of dropping it | Right while a path could mean two different stories, wrong now that it names one item. Moving this run's copy would file that item's picture under a name that is not its own, and leave two files where the day references one. |
 | Keep the first claimant's chart and null only the second | The order two items sit in a payload is not evidence of which one the chart was drawn for. This repairs 14 items by guessing on the other 14, and a guess that publishes is the failure being fixed. |

@@ -13,7 +13,7 @@
  * The appearance blocks moved on 2026-08-29 and the move is backwards
  * compatible: a reader prefers `appearance.json` and falls back to the legacy
  * `ui`, `console` and `assist` blocks in `idhazh.json`, so a checkout that has
- * not been migrated still resolves (CLAUDE.md section 11).
+ * not been migrated still resolves (CLAUDE.md section 10).
  *
  * Each reader mirrors one block and is named after it. A single reader
  * returning a mixture would hide which knob came from where, and the next
@@ -839,7 +839,7 @@ const appearance = once<RawAppearance>('config', 'appearance.json');
  * The legacy block sits in the middle rather than being ignored, so a knob a
  * migrated file does not mention still resolves to whatever `idhazh.json` said
  * rather than snapping back to a default nobody chose. That is the whole of the
- * read-side migration (CLAUDE.md section 11), and it is exported so a test can
+ * read-side migration (CLAUDE.md section 10), and it is exported so a test can
  * drive it in both directions without touching the disk.
  */
 export function mergeLayers<T extends object>(
@@ -899,13 +899,8 @@ export function shellSeedItems(): number {
 /** How many stories the day's leading block draws.
  *
  * Read on its own for the same reason `shell_seed_items` is: the pipeline
- * decides the block at assemble and publishes the answer on the day, so no
- * browser is ever told the number.
- *
- * The day route's seed is the head of the day UNION its leads, because a lead
- * is chosen across the whole day and need not sit inside a prefix. So this is
- * the second term of what a dated document may carry, and
- * `frontend/tests/payload-weight.spec.ts` is the guard that reads it.
+ * decides the block and publishes the answer on the day. The Summaries console
+ * reads it so its Top stories target line reads config instead of a literal.
  *
  * The fallback is the same number `UiConfig.leading_stories` defaults to, and
  * `backend/tests/contracts/` fails if the two copies drift.

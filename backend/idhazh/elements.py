@@ -20,7 +20,7 @@ is untouched and still behaves that way for the planner that calls it.
 `2026`, and `settle` is the rule: `KIND_PRECEDENCE` puts the date first because
 its vocabulary is a closed list of calendar shapes while the number pattern
 accepts any run of digits, and the closed claim is the stronger one. A date
-drops every quantity it shares a character with. The ruling and what it costs
+drops every quantity it shares a character with. The rule and what it costs
 are on `docs/architecture/extraction/elements.md`.
 
 **What it will not write is a reading the shape cannot hold.** A pattern over
@@ -182,7 +182,7 @@ DATE: Final = re.compile(
 #: date pattern accepts a closed list of calendar shapes; the number pattern
 #: accepts any run of digits. The closed vocabulary is the stronger claim about
 #: what those characters are, so it wins. `docs/architecture/extraction/
-#: elements.md` carries the ruling and what it costs.
+#: elements.md` carries the rule and what it costs.
 KIND_PRECEDENCE: Final[tuple[ElementKind, ...]] = (ElementKind.DATE, ElementKind.QUANTITY)
 _RANK: Final[dict[ElementKind, int]] = {kind: rank for rank, kind in enumerate(KIND_PRECEDENCE)}
 

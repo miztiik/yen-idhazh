@@ -1,10 +1,10 @@
 # What a story shows, and where each fact sits
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-24
 
 One story on the page: what it prints above the title, what it prints under the
 summary, which of those facts is a claim about the article and which is a claim
-about our summary, and what changes once a reader has read it. Every ruling here
+about our summary, and what changes once a reader has read it. Every rule here
 is about the item, so it holds on the day page, on a topic route and in a search
 result alike. The page the item sits on is
 [how-a-day-page-is-arranged.md](how-a-day-page-is-arranged.md); the chart inside
@@ -13,11 +13,11 @@ it is
 
 ## The confidence signal, and the argument about it
 
-This is where Reader and the maintainer disagreed, and it is worth recording properly.
+The signal is colourful, and Reader's objection to it is worth recording properly.
 
 **Reader's objection, in their words:** a per-item confidence badge is "the project talking to itself in public". A label that changes nothing a reader does is decoration with a serious face; a page where most items are marked low "stops reading as honesty and starts reading as a confession"; and the day a `high` item is wrong, the label has actively talked the reader out of the suspicion that would have caught it.
 
-**The maintainer asked for a colourful confidence indicator, and maintainer approval supersedes an agent** ([../../../CLAUDE.md](../../../CLAUDE.md) section 0). What ships is Jony's proportionate version, which answers most of Reader's objection without discarding the ask:
+**What ships is Jony's proportionate version of a colourful confidence indicator**, which answers most of Reader's objection without dropping the colour:
 
 | Band | On the item |
 | --- | --- |
@@ -30,16 +30,16 @@ It sits **in the item's footer, after the summary and beside the source link** -
 **No stripe, no tint, no coloured card.** If two-thirds of items are medium or low, a large treatment paints two-thirds of the page as broken and the reader concludes the whole digest is. One dot and eight words stays proportionate at any distribution.
 
 **The day level carries no confidence chart, and this reverses an earlier
-ruling.** The maintainer asked for a colourful confidence signal, and what shipped
-first was a three-segment bar of the day's bands with the counts beside it. It
-was deleted on 2026-08-24 for four reasons that compound:
+rule.** The colourful confidence signal first shipped as a three-segment bar of
+the day's bands with the counts beside it. It was deleted on 2026-08-24 for four
+reasons that compound:
 
 - It charted a constant. Measured 2026-08-24 at n=447, re-banded: 57.7 / 24.2 / 18.1. The same three-part shape every day is not a signal.
 - It shared `--band-medium` and `--band-low` with the item dot, so a reader trained to ignore the day-level red was trained to ignore the item-level red - the one that does have something to say.
 - Its legend still printed "mostly matches the source", the exact string the item level abandoned when it moved to naming what is missing. The reader met the retracted sentence first.
 - Its `aria-label` was the legend verbatim, so a screen-reader user heard the counts twice.
 
-The maintainer's ask is still honoured: the colour is on the item dot, where it
+The colour is still there: it is on the item dot, where it
 varies between two items on one screen, carries a sentence naming what is
 missing, and sits beside the link that lets the reader check. **The prose
 version is refused too** - "104 of today's 586 summaries may not match their
@@ -102,7 +102,7 @@ in configured taxonomy order with screen-reader group prefixes.
 
 **The cap is four child elements above the title.** The count is of elements, not of facts: an item that earned three lens chips still spends one slot, because they arrive inside one wrapper, and the kind sits inside the source element it qualifies. An element count does not change with width - CSS wraps a line but never adds an element to it, and no item component renders differently by width - so `frontend/tests/item-meta.spec.ts` checks it once, at 360.
 
-**The monogram is the fourth thing above the title and it is not a child of that line.** Row #12 had already moved it into the item's own leading grid column, where it is level with the eyebrow and beside the title whose read state it carries. Putting it back into the line would undo that and cost a slot, so the ruling's four are read as four things the reader sees above the title, and the mechanical cap is on the line's own children.
+**The monogram is the fourth thing above the title and it is not a child of that line.** Row #12 had already moved it into the item's own leading grid column, where it is level with the eyebrow and beside the title whose read state it carries. Putting it back into the line would undo that and cost a slot, so the rule's four are read as four things the reader sees above the title, and the mechanical cap is on the line's own children.
 
 **The confidence sentence stays below, and that is the reason for the whole split.** It is a claim about our summary. Printing "our summary leaves out names or figures from the opening" above a headline the reader has not read is a disclaimer on nothing.
 
@@ -134,7 +134,7 @@ Authority: Susan, plan row #16.
 
 Pills rather than tabs. Tabs assert a fixed exhaustive set of panels; the vertical set is data-driven and varies daily. Pills read as filters over one list, which is what a topic is here.
 
-Since 2026-09-01 they share a panel with the field that narrows the list - one control, described under [The filter bar](how-a-reader-finds-a-story.md#the-filter-bar-topics-and-a-field-in-one-panel).
+Since 2026-09-01 they share a strip with the field that narrows the list - one control, described under [The filter bar](how-a-reader-finds-a-story.md#the-filter-bar-topics-and-a-field-in-one-strip).
 
 **Only verticals present in the payload get a pill, with counts.** That is 1-6 controls on a real day, not 18 - and it makes Reader's objection structurally impossible: an empty tab, which reads as broken software, cannot occur because it is never rendered.
 
@@ -143,7 +143,7 @@ Each pill is a link to a prerendered route, so middle-click, share and back all 
 The committed days still carry no lens, event or entity on any of their 2,237
 items because they were not backfilled. The pipeline now assigns all three on
 newly extracted articles through the deterministic rule in
-[../sources/discovery.md](../sources/discovery.md). The UI ruling holds either
+[../sources/discovery.md](../sources/discovery.md). The UI rule holds either
 way: sparse, payload-dependent dimensions do not get a permanent control row.
 
 ### A lens is a chip on the item, not a control anywhere
@@ -232,7 +232,7 @@ Three cues, and only one of them is brightness:
 - **The title steps one down the ramp and loses a weight**, to `--color-text-secondary` and no further. A dimmed item reads as "you cannot have this" rather than "you already had this".
 - **A visually-hidden `Read.` opens the heading**, so the accessible name of a read item is `Read. <title>`. A fill and a font weight are announced to nobody.
 
-**Two older cues are gone.** The eyebrow dot encoded the state as filled-or-hollow with no legend anywhere on the page - a dot with no sentence - and the plain bullet it left behind before the desk name went with the desk name's own move to a tinted chip on 2026-09-01. The visible `Read` chip is removed by the maintainer, 2026-08-31; the word it printed is the one now in the heading, where a screen reader gets it and the page does not carry a second label.
+**Two older cues are gone.** The eyebrow dot encoded the state as filled-or-hollow with no legend anywhere on the page - a dot with no sentence - and the plain bullet it left behind before the desk name went with the desk name's own move to a tinted chip on 2026-09-01. The visible `Read` chip is gone too; the word it printed is the one now in the heading, where a screen reader gets it and the page does not carry a second label.
 
 The reason the fill was needed at all: dim text plus a lighter weight is one signal twice. Both are less ink, so both fail in the same conditions, and on that page the reader had no third cue. Authority: Susan, 2026-08-31.
 
@@ -243,7 +243,7 @@ publisher differently on those cards is useful; applying a feed label to both
 is not. The label shares the publication-name element so it does not add a
 new lane or control to the card.
 
-Spending the colour per item rather than at the day level is the resolution of a genuine conflict between a maintainer instruction and a persona's ruling, and it took two passes to land. The maintainer asked for a colourful confidence signal; Reader argued that per-item confidence badges are the project talking to itself. The first answer put the aggregate at the top and the proportionate signal on the item. The aggregate then had four months of data behind it and never moved, so it was deleted: colour belongs where it varies, and where a reader can click through and check. Authority: maintainer (section 0), designed by Jony, constrained by Reader.
+Spending the colour per item rather than at the day level resolves a genuine conflict, and it took two passes to land: a colourful confidence signal was wanted, and Reader argued that per-item confidence badges are the project talking to itself. The first answer put the aggregate at the top and the proportionate signal on the item. The aggregate then had four months of data behind it and never moved, so it was deleted: colour belongs where it varies, and where a reader can click through and check. Authority: Jony, constrained by Reader.
 
 ## Rejected alternatives
 
@@ -258,8 +258,8 @@ Spending the colour per item rather than at the day level is the resolution of a
 | A colour per topic | A category-to-colour map that must be re-picked every time the taxonomy changes, carrying nothing the count does not. | Jony |
 | An estimated reading time per topic | An unmeasured number printed as a fact, and it changes nothing a reader does. | Jony, Guardrail #10 |
 | `key_points` shown alongside the summary | The same content twice, at the cost of the hierarchy and half the items per screen. Settled for good on 2026-09-24: the field left the payload, so there is nothing to show. | Jony |
-| A flat list of read ids with no date | An id that came round again greyed out an article the reader had never opened, and nothing in the list could decide which marks to drop. | maintainer |
-| Migrating undated read marks rather than discarding them | There is no honest way to say which day they belonged to, and a wrong mark costs a reader an article. | maintainer |
+| A flat list of read ids with no date | An id that came round again greyed out an article the reader had never opened, and nothing in the list could decide which marks to drop. | - |
+| Migrating undated read marks rather than discarding them | There is no honest way to say which day they belonged to, and a wrong mark costs a reader an article. | - |
 | A read mark that hides or demotes an item by default | Two people at the same URL would see different pages, and a shared link would stop showing the recipient what the sender saw. | Reader |
 
 ## See also

@@ -7,7 +7,7 @@ cost, then the reply read as what it says, and the raw text folded at the end.
 
 Every fixture is built in the test that uses it. None of these read a committed
 capture - there are none committed, by design - so nothing here costs more as
-the archive grows (CLAUDE.md section 13).
+the archive grows (CLAUDE.md section 12).
 """
 
 from __future__ import annotations

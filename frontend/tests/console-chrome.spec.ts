@@ -290,7 +290,7 @@ test.describe('what the recording was doing, in fixed words', () => {
         // file exists and holds only its header, and the digest for that date
         // carries articles. Built, never read off the archive - a case the archive
         // holds today ages out of every window, and a test timed to go red on a
-        // date nobody set is a fuse (`CLAUDE.md` section 13).
+        // date nobody set is a fuse (`CLAUDE.md` section 12).
         const notes = recordingNotes({
             enabled: true,
             recorded: ['2026-09-17'],
