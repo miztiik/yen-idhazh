@@ -223,5 +223,3 @@ def with_memory_profiling_override(settings: Settings, override: bool | None) ->
     )
     app = settings.app.model_copy(update={"observability": observability})
     return replace(settings, app=app)
-
-
