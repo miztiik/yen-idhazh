@@ -17,7 +17,7 @@
     "state/raw/pages-publications",
     "state/compact/pages-publications"
   ],
-  "prune_refusal": null,
+  "prune_refusal": "TypeScript owns this row and the hand prune cannot rebuild its packed files; only configured yearly expiry removes old runs.",
   "window": {
     "unit": "forever"
   },

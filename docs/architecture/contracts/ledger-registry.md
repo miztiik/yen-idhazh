@@ -466,7 +466,6 @@ The diagram draws the edits and the one write. The table below names the module 
 | `day_removal.py` | which door files hold a range of days, and each one rebuilt without them |
 | `window_inputs.py` | which paths reading named days opens, so a sparse checkout can fetch only them. Imported by its own name, because a name added to the door joins what every council verb loads |
 | `stored_output.py` | whether named raw and compact files agree with their stored identities and compact indexes |
-| `published_columns.py` | whether the ledger files the site publishes carry the columns their row contracts declare |
 | `arrow_schema.py` | which column type each field of a contract becomes |
 | `parquet.py` | how rows become a parquet file and back - the only module that imports pyarrow |
 | `json_lines.py` | how rows become a JSON-lines file and back |

@@ -260,16 +260,6 @@ def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Colum
     return tuple(layouts)
 
 
-def task_performance_file_columns(
-    envelope: FileEnvelope, names: Sequence[str],
-) -> tuple[Column, ...]:
-    """Choose one exact published layout before projecting or defaulting cells."""
-    for columns in _task_layout_columns(envelope.row_schema_version, envelope.version):
-        if len(columns) == len(names) and {col.name for col in columns} == set(names):
-            return columns
-    return file_columns(TaskPerformanceRow, envelope_version=envelope.version)
-
-
 def verify_task_performance_layout(envelope: FileEnvelope, schema: Any) -> None:
     layouts = _task_layout_columns(envelope.row_schema_version, envelope.version)
     if not layouts:

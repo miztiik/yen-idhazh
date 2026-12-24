@@ -18,7 +18,7 @@ from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Compression, Format, Period, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger import json_lines, parquet, published_columns
+from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.parquet import read_footer_schema
@@ -298,7 +298,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
     historical = [row | retired_cells for row in cells]
     _rewrite(new_path, metadata, historical, columns)
     assert ledger.read_envelope(new_path).row_schema_version == declaration.schema_version
-    assert published_columns.check(tmp_path, [WHICH]) == 0
     original_bytes = new_path.read_bytes()
 
     # Retired cells remain covered by the original digest before native admission drops them.
@@ -316,7 +315,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
         new_path, metadata, [historical[0] | {"lower_mvoe": 0.0}],
         (*columns, Column("lower_mvoe", ColumnType.FLOAT64, True)),
     )
-    assert published_columns.check(tmp_path, [WHICH]) == 1
     with pytest.raises(ValueError, match="native judge contract refused"):
         _load([new_path])
     new_path.write_bytes(original_bytes)
@@ -333,7 +331,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
     assert footer.envelope.row_schema_version == declaration.schema_version != legacy["version"]
     _, packed_schema = read_footer_schema(packed)
     assert not set(retired_cells).intersection(packed_schema.names)
-    assert published_columns.check(tmp_path, [WHICH]) == 0
     assert {held.row["run_id"]: held for held in _load([packed])} == by_run
     bounded = ledger.load_stored_days(state, WHICH, [day], model=declaration)
     by_bounded_run = {}

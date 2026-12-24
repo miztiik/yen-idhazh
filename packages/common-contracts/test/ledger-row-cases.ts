@@ -1,4 +1,4 @@
-/** Which rows must every copy of a Python-owned ledger row accept or refuse, whichever language checks them? */
+/** Which rows must each ledger row contract accept or refuse, in every language that checks it? */
 
 export type RowCase = {
   readonly name: string;
@@ -6,7 +6,7 @@ export type RowCase = {
   readonly accepted: boolean;
 };
 export type LedgerRowCases = {
-  /** The Python model's own field order, which is the physical column order. */
+  /** The persisted field order, which is the physical column order; Python's where Python owns the row. */
   readonly pythonFieldOrder: readonly string[];
   readonly cases: readonly RowCase[];
 };

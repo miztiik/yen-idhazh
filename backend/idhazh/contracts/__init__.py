@@ -72,13 +72,6 @@ from idhazh.contracts.live_telemetry_run import (
 from idhazh.contracts.machine_panels import MachinePanels
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-from idhazh.contracts.pages_publication import (
-    PagesDecisionReason,
-    PagesJobConclusion,
-    PagesOutcome,
-    PagesPublicationRow,
-    PagesTrigger,
-)
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.publication_receipt import PublicationReceipt
@@ -179,7 +172,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     MachinePanels,
     CanaryRunRow,
     CanaryVerdictRow,
-    PagesPublicationRow,
     PipelineTestsConfig,
     PinnedEncoderCandidate,
     PublicationInventory,
@@ -264,11 +256,6 @@ __all__ = [
     "Model",
     "ModelRole",
     "ModelUse",
-    "PagesDecisionReason",
-    "PagesJobConclusion",
-    "PagesOutcome",
-    "PagesPublicationRow",
-    "PagesTrigger",
     "PipelineInputs",
     "PlannedItem",
     "PublicationInventory",

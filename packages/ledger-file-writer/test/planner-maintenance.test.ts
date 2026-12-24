@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { PLANNER_FILE_VALIDATION_VERSION, deriveUrlKey } from "@idhazh/common-contracts";
 import type { PlannerLedgerName } from "@idhazh/common-contracts";
@@ -322,40 +322,16 @@ test("published planner files use the TypeScript contract and reject malformed r
   }
 });
 
-test("publication validation runs from the built site and refuses corrupt planner files", async () => {
+test("the planner validation command runs from the built site and refuses a bad request", async () => {
   const root = await fixtureRoot();
   const site = join(root, "frontend", "build");
   const projectRoot = resolve(import.meta.dir, "../../..");
-  const python = process.env.IDHAZH_PYTHON ?? "python";
   try {
     await mkdir(site, { recursive: true });
-    const raw = await addRawDay(site, "2026-10-20");
     const cli = join(projectRoot, "packages", "ledger-file-writer", "src", "planner-file-validation-cli.ts");
     expect(JSON.parse(execFileSync(process.execPath, ["run", cli, "--check-runtime"], {
       cwd: site, encoding: "utf8",
     }))).toEqual({ version: PLANNER_FILE_VALIDATION_VERSION, files: [] });
-    const script = [
-      "import sys",
-      "from pathlib import Path",
-      "from idhazh.contracts.ledger_name import LedgerName",
-      "from idhazh.ledger.published_columns import check",
-      "sys.exit(check(Path.cwd(), [LedgerName('discovered-articles')]))",
-    ].join("\n");
-    const runCheck = () => Bun.spawnSync([python, "-c", script], {
-      cwd: site,
-      env: {
-        ...process.env,
-        PYTHONPATH: [join(projectRoot, "backend"), process.env.PYTHONPATH].filter(Boolean).join(delimiter),
-      },
-    });
-    const valid = runCheck();
-    expect(valid.exitCode).toBe(0);
-    expect(valid.stdout.toString()).toContain("checked 1 file(s), current 1");
-    await writeFile(join(site, ...raw.split("/")), "not a Parquet file");
-    const invalid = runCheck();
-    expect(invalid.exitCode).toBe(1);
-    expect(invalid.stdout.toString()).toContain(`published-columns FAIL F5 ledger=discovered-articles file=${raw}`);
-    expect(invalid.stdout.toString()).toContain("column=invalid");
     const invalidRequest = Bun.spawnSync([process.execPath, "run", cli], {
       cwd: site, stdin: new TextEncoder().encode(JSON.stringify({ version: PLANNER_FILE_VALIDATION_VERSION, files: [
         { ledger: "discovered-articles", path: "../outside.parquet" },

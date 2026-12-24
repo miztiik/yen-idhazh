@@ -40,6 +40,7 @@ from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import keys
 from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
+from ledger.test_ledger_column_parity import OWNED_IN_TYPESCRIPT
 
 pytestmark = [pytest.mark.contract, pytest.mark.slow]
 
@@ -431,8 +432,10 @@ def test_both_settle_the_same_rows_the_same_way(
 
 def test_every_declared_key_is_the_key_of_the_door_table(typescript: dict[str, Any]) -> None:
     declared = {entry["ledger"]: entry for entry in typescript["declared"] if entry["storage"] == "door"}
+    door = {which.value for which in keys.door_table_ledgers()}
 
-    assert set(declared) == {which.value for which in keys.door_table_ledgers()}
+    assert door <= set(declared)
+    assert set(declared) - door <= {which.value for which in OWNED_IN_TYPESCRIPT}
     for which in keys.door_table_ledgers():
         assert declared[which.value]["key"] == list(keys.door_key(which)), which.value
 

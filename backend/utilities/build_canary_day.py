@@ -86,13 +86,6 @@ from idhazh.contracts.live_telemetry_run import (
     LiveTelemetryRunStatus,
     LiveTelemetryTrigger,
 )
-from idhazh.contracts.pages_publication import (
-    PagesDecisionReason,
-    PagesJobConclusion,
-    PagesOutcome,
-    PagesPublicationRow,
-    PagesTrigger,
-)
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -120,6 +113,7 @@ DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
+PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -1785,42 +1779,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 item_id="ai-01",
             )
         ],
-        LedgerName.PAGES_PUBLICATIONS: [
-            PagesPublicationRow(
-                version=PagesPublicationRow.schema_version(),
-                date=DATE,
-                workflow_run_id=1001,
-                workflow_run_attempt=1,
-                trigger_event=PagesTrigger.SCHEDULE,
-                target_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T08:32:00Z",
-                publish_decided=True,
-                decision_reason=PagesDecisionReason.SAME_AS_DEPLOYED,
-                outcome=PagesOutcome.DEPLOYED,
-                decide_conclusion=PagesJobConclusion.SUCCESS,
-                build_conclusion=PagesJobConclusion.SUCCESS,
-                deploy_conclusion=PagesJobConclusion.SUCCESS,
-                site_bytes=4210000,
-                site_files=184,
-            ),
-            PagesPublicationRow(
-                version=PagesPublicationRow.schema_version(),
-                date=DATE,
-                workflow_run_id=1002,
-                workflow_run_attempt=1,
-                trigger_event=PagesTrigger.SCHEDULE,
-                target_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T09:02:00Z",
-                publish_decided=False,
-                decision_reason=PagesDecisionReason.CI_BLOCKED,
-                outcome=PagesOutcome.SKIPPED_BY_DECIDE,
-                decide_conclusion=PagesJobConclusion.SUCCESS,
-                build_conclusion=PagesJobConclusion.SKIPPED,
-                deploy_conclusion=PagesJobConclusion.SKIPPED,
-                site_bytes=None,
-                site_files=None,
-            ),
-        ],
         LedgerName.LIVE_TELEMETRY_RUNS: [
             LiveTelemetryRunRow(
                 version=LiveTelemetryRunRow.schema_version(),
@@ -2015,7 +1973,26 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
             identity=identity,
         )
         filed[which] = len(ledger_rows)
+    filed[LedgerName.PAGES_PUBLICATIONS] = file_pages_run_records(state)
     return filed
+
+
+def file_pages_run_records(state: Path) -> int:
+    """File the canary's Pages run records through the publication API, which owns their row."""
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required to file the canary's Pages run records")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(PAGES_RECORD_WRITER),
+         "--state-root", str(state.resolve()), "--date", DATE, "--target-sha", FIXTURE_SHA],
+        cwd=config.REPO_ROOT,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"filing the canary's Pages run records failed:\n{completed.stderr}")
+    return int(json.loads(completed.stdout)["records"])
 
 
 def pack_fixture_ledgers(state: Path) -> None:
