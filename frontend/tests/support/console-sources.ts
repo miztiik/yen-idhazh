@@ -47,7 +47,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelGroup.svelte', 'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
-		'ShapeSwitch.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
+		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
 		'SourceCutRange.svelte', 'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',

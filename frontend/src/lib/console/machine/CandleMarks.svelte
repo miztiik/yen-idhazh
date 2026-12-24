@@ -10,25 +10,30 @@
 		columns: readonly (readonly { values: CandleValues; capacity?: number; token?: ChartToken }[])[];
 		token: ChartToken;
 	} = $props();
+
+	/** A narrower body is all outline, so neighbouring columns merge into one block. */
+	const OUTLINED_FROM = 4;
 </script>
 
 <g aria-hidden="true">
 	{#each columns as readings, column (geometry.keys?.[column] ?? geometry.dates[column])}
 		{#each readings as { values, capacity, token: paint = token }, index (index)}
-			{@const width = Math.min(20, 0.8 * geometry.bandwidth / readings.length)}
+			{@const width = Math.min(25, 0.8 * geometry.step / readings.length)}
 			{@const x = geometry.columns[column] + (index - (readings.length - 1) / 2) * width}
 			{@const body = width * 0.8}
+			{@const outlined = body >= OUTLINED_FROM}
 			{@const ink = `var(${paint})`}
 			{@const y = geometry.axis.scale}
 			<g data-percentile-candle>
 				{#if capacity !== undefined}
-					<path d={`M${x - body / 2} ${y(capacity)}h${body}`} stroke="var(--chart-context-limit)" stroke-dasharray="2 2" />
+					<path d={`M${x - body / 2} ${y(capacity)}h${body}`} stroke="var(--chart-context-limit)" stroke-width="1.45" stroke-dasharray="3 2" />
 				{/if}
-				<path d={`M${x} ${y(values.max)}V${y(values.min)}M${x - body / 4} ${y(values.min)}h${body / 2}M${x - body / 4} ${y(values.max)}h${body / 2}`}
-					fill="none" stroke={ink} />
+				<path d={`M${x} ${y(values.max)}V${y(values.min)}${outlined ? `M${x - body / 4} ${y(values.min)}h${body / 2}M${x - body / 4} ${y(values.max)}h${body / 2}` : ''}`}
+					fill="none" stroke={ink} stroke-opacity="0.55" stroke-width={outlined ? 1 : 0.6} />
 				<rect x={x - body / 2} y={y(values.high)} width={body} height={Math.max(1, y(values.low) - y(values.high))}
-					fill={spreadPaint(paint)} stroke={ink} />
-				<path d={`M${x - body / 2} ${y(values.mid)}h${body}`} fill="none" stroke={ink} />
+					fill={outlined ? spreadPaint(paint) : ink} stroke={outlined ? ink : 'none'} />
+				<path d={`M${x - body / 2} ${y(values.mid)}h${body}`} fill="none"
+					stroke={outlined ? ink : 'var(--color-surface)'} stroke-width={outlined ? 1.8 : 1} />
 			</g>
 		{/each}
 	{/each}

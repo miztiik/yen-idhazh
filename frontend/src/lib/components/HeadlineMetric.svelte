@@ -16,7 +16,9 @@
 		formatDay = (iso: string) => dayMonth(iso),
 		emptyText = '-',
 		extraMeta = null,
-		flag = null
+		flag = null,
+		incomparable = null,
+		hideDay = false
 	}: {
 		series: readonly DailySeriesPoint[];
 		index: number;
@@ -31,10 +33,15 @@
 		extraMeta?: string | null;
 		/** Why the shown reading needs a second look; it outranks the good or bad colour. */
 		flag?: string | null;
+		/** Why the prior reading cannot be compared; it replaces the movement. */
+		incomparable?: string | null;
+		/** True where the panel already names the shown reading. */
+		hideDay?: boolean;
 	} = $props();
 
 	const delta = $derived(computeDayDelta(series, index, polarity));
 	const numeral = $derived(delta.value === null ? emptyText : formatValue(delta.value));
+	const override = $derived(delta.value === null || delta.previous === null ? null : incomparable);
 	const badgeText = $derived.by(() => {
 		if (delta.value === null) return 'No reading';
 		if (delta.previousDay === null) return 'Start of window';
@@ -46,7 +53,8 @@
 		if (rounded === 0) return delta.deltaPct > 0 ? '+<1%' : '-<1%';
 		return `${rounded > 0 ? '+' : ''}${rounded}%`;
 	});
-	const shownBadge = $derived(flag === null ? badgeText : `${badgeText} \u00b7 ${flag}`);
+	const shownBadge = $derived(flag === null ? override ?? badgeText : `${override ?? badgeText} \u00b7 ${flag}`);
+	const verdict = $derived(flag !== null ? 'watch' : override !== null ? 'neutral' : delta.verdict);
 	const labelOf = (at: number, day: string) => series[at]?.label ?? formatDay(day);
 	// The prior value is kept apart so a narrow screen cannot break it inside a unit.
 	const comparison = $derived.by(() => {
@@ -54,9 +62,9 @@
 		const priorLabel = (delta.previousDay === delta.currentDay ? series[index - 1]?.sameDayLabel : undefined)
 			?? labelOf(index - 1, delta.previousDay);
 		if (delta.previous === null) return { lead: `vs ${priorLabel} (no reading)`, prior: null };
-		return { lead: `vs ${priorLabel}`, prior: `(${formatValue(delta.previous)})` };
+		return { lead: `vs ${priorLabel}`, prior: override === null ? `(${formatValue(delta.previous)})` : null };
 	});
-	const currentDayLabel = $derived(delta.currentDay === null ? null :
+	const currentDayLabel = $derived(hideDay || delta.currentDay === null ? null :
 		series[index]?.label ?? `${formatDay(delta.currentDay)} UTC`);
 </script>
 
@@ -65,11 +73,11 @@
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
 		<span
 			class="delta-badge"
-			data-movement-verdict={flag === null ? delta.verdict : 'watch'}
+			data-movement-verdict={verdict}
 			data-delta-direction={delta.direction}
 			data-polarity={polarity}
 		>
-			{#if delta.direction === 'up' || delta.direction === 'down'}
+			{#if override === null && (delta.direction === 'up' || delta.direction === 'down')}
 				<span class="delta-arrow {delta.direction}" aria-hidden="true"></span>
 			{/if}
 			{shownBadge}

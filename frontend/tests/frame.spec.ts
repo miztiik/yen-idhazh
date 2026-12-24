@@ -10,6 +10,7 @@ import {
 	linearAxis,
 	logAxis,
 	MARGIN,
+	shareDomain,
 	SPARSE_COVERAGE
 } from '../src/lib/charts/frame';
 import { nearestColumn, type ReadoutMark } from '../src/lib/charts/readout';
@@ -121,6 +122,23 @@ test('a log domain over one decade still spans a decade', () => {
 	const axis = logAxis([120, 140], [0, 100]);
 	expect(axis.domain[1]).toBeGreaterThan(axis.domain[0]);
 	expect(axis.ticks.length).toBeGreaterThanOrEqual(2);
+});
+
+test('a tight log top stops at the first 1, 2 or 5 step above the data', () => {
+	const axis = logAxis([1_200, 32_768], [0, 100], { tightTop: true });
+	expect(axis.domain).toEqual([1000, 50_000]);
+	expect(axis.ticks).toEqual([1000, 10_000]);
+	expect(axis.scale(50_000)).toBeCloseTo(100, 6);
+});
+
+test('a share scale fits close around its readings, inside 0 to 100', () => {
+	expect(shareDomain([19.6, 58.6, 41])).toEqual([15, 60]);
+	expect(shareDomain([0.4, 99.7])).toEqual([0, 100]);
+});
+
+test('a share scale with no range to fit is the whole scale', () => {
+	expect(shareDomain([])).toEqual([0, 100]);
+	expect(shareDomain([42, 42])).toEqual([0, 100]);
 });
 
 test('the drawn width is the measured one, and the knob until there is one', () => {

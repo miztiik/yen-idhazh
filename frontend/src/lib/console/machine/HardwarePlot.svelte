@@ -59,7 +59,7 @@
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
 		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
 		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, zero, valueFormat,
-		logZeroLane: log, logExtent: log ? extent : undefined, extent: log ? undefined : extent, names
+		logZeroLane: log, logTightTop: log, logExtent: log ? extent : undefined, extent: log ? undefined : extent, names
 	}));
 	const readout = $derived(geometry === null ? null : {
 		...geometry.readout,

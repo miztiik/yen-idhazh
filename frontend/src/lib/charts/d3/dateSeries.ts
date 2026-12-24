@@ -69,6 +69,9 @@ export interface SeriesInput {
 	hatched?: boolean;
 	/** Draw bar marks as open-bottom hollow frames instead of solid fills. */
 	outline?: boolean;
+	/** On a line plot, set the axis and the readout but draw nothing, because
+	 * other marks draw these readings. */
+	tooltipOnly?: boolean;
 	/** Printed after each of this series' readings in the readout, so a share
 	 * reads `92%` and not `92`, and after each tick of the value axis when every
 	 * series on that axis names the same unit. */
@@ -110,6 +113,8 @@ export interface DateSeriesOptions {
 	extent?: readonly number[];
 	/** Draw an adaptive log line axis with recorded zeros marked separately. */
 	logZeroLane?: boolean;
+	/** End a log axis at the first 1, 2 or 5 step above the data, not the next decade. */
+	logTightTop?: boolean;
 	/** Fit a strictly positive log domain without extending past this upper bound. */
 	logCeiling?: number;
 	/** How the value axis writes a tick, for a caller whose ticks need more than
@@ -447,7 +452,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				throw new Error('A log date axis cannot draw zero or negative guides or bands.');
 			}
 			return logValueAxis([...readings, ...spreads, ...(opts.logExtent ?? []), ...rules.map((named) => named.at)], box, {
-				zeroLane: logZeroLane, format: tickFormat, number_format: opts.number_format,
+				zeroLane: logZeroLane, tightTop: opts.logTightTop, format: tickFormat, number_format: opts.number_format,
 				fit: logCeiling === undefined ? undefined : { ceiling: logCeiling, tickCount: opts.valueTicks }
 			});
 		}
@@ -479,7 +484,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 
 	function placeLines(entries: readonly SeriesInput[], cells: readonly Map<string, number | null>[], axis: ValueAxis): SeriesLine[] {
-		return entries.map((entry, index) => {
+		return entries.flatMap((entry, index) => {
+			if (entry.tooltipOnly) return [];
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
 			const curve = stepped ? curveStepAfter : curveLinear;

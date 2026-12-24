@@ -27,7 +27,6 @@ export function slotLabel(slots: readonly HardwareSlot[], index: number): string
 	return `${dayMonth(slot.date)} run ${runOrder(slots, index)}`;
 }
 
-/** A slot's name under a headline figure: the UTC day first, then the run inside it. */
 /** The names a headline gives one slot; a run also has a short one for its own day. */
 export function headlineNames(slots: readonly HardwareSlot[], index: number): { label: string; sameDayLabel?: string } {
 	const slot = slots[index];

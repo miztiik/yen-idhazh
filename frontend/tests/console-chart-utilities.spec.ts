@@ -319,6 +319,17 @@ test.describe('shared visual utility markup contracts', () => {
 		expect(startHtml).toContain('Start of window');
 		expect(startHtml).toContain('data-movement-verdict="neutral"');
 
+		// A change the caller cannot compare keeps the prior's name and drops its value and arrow.
+		const swappedHtml = renderConfigured(HeadlineMetric, {
+			props: { series: metricSeries, index: 1, polarity: 'higher-is-better', incomparable: 'Slot sizes changed', hideDay: true }
+		}).body;
+		expect(swappedHtml).toContain('Slot sizes changed');
+		expect(swappedHtml).toContain('data-movement-verdict="neutral"');
+		expect(swappedHtml).not.toContain('delta-arrow up');
+		expect(swappedHtml).toContain('vs 2 Dec');
+		expect(swappedHtml).not.toContain('(100)');
+		expect(swappedHtml).not.toContain('3 Dec');
+
 		const crosshairHtml = renderConfigured(ChartCrosshair, {
 			props: { x: 120, top: 10, bottom: 180, bandWidth: 24, pinned: true }
 		}).body;
