@@ -137,13 +137,12 @@ sweep therefore grows one day a day, and the growth is declared rather than
 removed - at the 727-day horizon the 1 GB Pages cap sets, about 645 MB reads in
 roughly 15 s on a laptop and 30-60 s on the 4-vCPU runner, against a 6 h job.
 
-**And one whole-tree walk that stayed.** `build_publication.record_build_inventory`
-reads the size of every file in the built site and parses every built day
-payload. The `site-weight` step runs it each time it measures, and then
-`site_weight.measure` and `site_weight.count_published_items` read the one
-inventory it wrote. `assemble.site_size` reads the source inventory,
-`frontend/public/publication.json`, rather than the tree. When `measure` still
-walked `frontend/public/digest/` itself - 443 files and 25,070,521 bytes,
+**And one whole-tree walk that stayed.** The built-site check
+(`tools/check-publication`) reads the size of every file in the built site and
+parses every built day payload, writes that inventory and measures from it.
+`assemble.site_size` reads the source inventory,
+`frontend/public/publication.json`, rather than the tree. When the measurement
+still walked `frontend/public/digest/` itself - 443 files and 25,070,521 bytes,
 2026-09-07, on a developer machine - the walk took 276.8 ms best and 352.3 ms
 worst over five runs, in a job that runs for hours. The reason it stayed is in
 [what did not land](#two-rows-did-not-land-what-was-asked-and-the-page-is-more-useful-for-saying-so)
@@ -207,7 +206,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
 | `publication_checks.run_publication_checks` | every committed `digest.json` under `frontend/public/digest/` | a published day is frozen, but the contracts it is read through are not, so any day can stop matching on a commit that changes a shape. The receipt that used to skip an unchanged day was decommissioned on 2026-09-27: it settled a day on a recorded payload LENGTH, which let a receipt earned over one tree pass a same-length day in another. Measured 44 MB/s (2026-09-08), so the 727-day horizon reads in 30-60 s on the runner |
 | `assemble.site_size` | `frontend/public/publication.json`, the source inventory, whose entries name every published file | three jobs write the tree, so no one process can carry the total; the inventory carries it, and grows by one entry a published file |
-| `build_publication.record_build_inventory`, run by the `site-weight` step | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. `site_weight.measure` and `site_weight.count_published_items` read the one inventory it writes |
+| `check-built-site.ts` in `tools/check-publication` | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. It measures from the one inventory it writes |
 | `build_reference_dataset.archive_candidates` | every committed `digest.json` under `frontend/public/digest/` | the candidate pool for the frozen reference set has to be every article the pipeline has published, because the set is drawn on **outlet diversity** and a window would hide the outlets that publish rarely. It is a verb a person types, off the daily path and run once a set (2026-09-13) |
 | `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 12) |
 | `empty_column_census.census` | every row of the item-health and host-fingerprint ledgers, through `ledger.load_ledger_rows` | same question as the row above, asked of every published ledger rather than one, and crossed with the reader map on each contract so that a column with neither a reader nor a writer exits non-zero. A window cannot answer it for the same reason, and a test cannot hold it for a second one: an assertion that a column is empty goes red the day it first fills, which is a date rather than an edit. It is a verb a person types, off the daily path. Measured 2026-09-21: 29 day files and 14,026 item rows, 6 day files and 76 host rows |
@@ -468,10 +467,10 @@ broken.
 
 ## Two rows did not land what was asked, and the page is more useful for saying so
 
-**The site-size total shipped its retraction half only.** `site_weight.SiteSize.minus`
-carries the total forward where one process both writes and deletes, so an
-ordinary deletion pass no longer re-reads the whole tree to learn a number it is
-already holding. The three walks of that time stayed, and the reason was structural
+**The site-size total shipped its retraction half only.** A process that both
+writes and deletes carried the total forward, so an ordinary deletion pass no
+longer re-read the whole tree to learn a number it was already holding. The three
+walks of that time stayed, and the reason was structural
 rather than an excuse: **two separate jobs write `frontend/public/digest/`** -
 the work shards render and the assembly job writes the day payload - and the
 cleanup pass deletes from it, so a total one of them accumulated would silently
@@ -480,8 +479,8 @@ one between three jobs meant writing it down, which is a new persisted contract
 and a person's decision. That contract is now the source inventory,
 `frontend/public/publication.json`, which `assemble.site_size` reads. The walk
 that stays is the built tree's: every build regenerates that tree, so there is
-no earlier total to carry, and `record_build_inventory` walks it once each time
-the site is measured.
+no earlier total to carry, and the built-site check walks it once each time the
+site is measured.
 
 **The state-prune row's premise was measured and refuted, so nothing was
 optimised.** The row asked for the dated walk that `retention.dated_days` gave

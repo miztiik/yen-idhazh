@@ -98,7 +98,7 @@ export interface RunConfig {
 /** What the console needs to say how much room the site has left. */
 export interface RetentionConfig {
 	/** Where the build starts warning, below the platform's own ceiling.
-	 * `backend/idhazh/site_weight.py` reads the same number. */
+	 * The built-site check (`tools/check-publication`) reads the same number. */
 	site_budget_mb: number;
 }
 
