@@ -67,12 +67,10 @@ from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
     STATE_DIRNAME,
     claimed_roots,
-    compact_folder,
     compact_index_path,
     compact_path,
     compact_root,
     door_folders,
-    door_ledger_at,
     entry,
     overlay_registry,
     path,
@@ -80,8 +78,6 @@ from idhazh.ledger.paths import (
     raw_root,
     registry_entries,
     relpath,
-    set_aside_path,
-    tree_relpath,
     tree_root,
     use_registry,
 )
@@ -139,12 +135,10 @@ __all__ = [  # noqa: RUF022
     # under the two roots the door files into.
     "STATE_DIRNAME",
     "claimed_roots",
-    "compact_folder",
     "compact_index_path",
     "compact_path",
     "compact_root",
     "door_folders",
-    "door_ledger_at",
     "entry",
     "overlay_registry",
     "path",
@@ -153,8 +147,6 @@ __all__ = [  # noqa: RUF022
     "raw_root",
     "registry_entries",
     "relpath",
-    "set_aside_path",
-    "tree_relpath",
     "tree_root",
     "use_registry",
     # persist.py: the one door a contract payload takes to disk, and back.

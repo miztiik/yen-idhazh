@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-from gardener._garden import an_origin, git, quiet_git, write
 from retention._trees import health_row
+from support.git_origin import an_origin, git, quiet_git, write
 from support.ledger import writer_identity
 from support.paths import CONFIG_DIR
 

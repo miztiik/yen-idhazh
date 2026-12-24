@@ -139,7 +139,7 @@ describe("an append whose measuring fails still lands the named evidence, once",
     expect(onMain(checkout)).toEqual(sorted(result.evidence_files));
   }, LANDING_TIMEOUT_MS);
 
-  test("when the bundle cannot keep the reading after it kept the opening: the opening lands alone, as the Python appender lands it", async () => {
+  test("when the bundle cannot keep the reading after it kept the opening: the opening lands alone", async () => {
     const checkout = await measured();
     // A file where the reading's folder in the bundle must go: the opening is kept first, and the reading cannot be.
     const raw = join(directoryOf(checkout), CONTROL_BUNDLE_FOLDER, "state", "raw");

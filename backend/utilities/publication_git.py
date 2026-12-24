@@ -17,28 +17,6 @@ class Repository:
         self.git_dir = git_dir
         self._entries: dict[tuple[str, str], Entry | None] = {}
 
-    def prime(self, tree: str, paths: set[str]) -> None:
-        """Read only named entries, in bounded argv batches."""
-        batch: list[str] = []
-        size = 0
-        for path in sorted(paths):
-            if size + len(path) > 16000 and batch:
-                self._prime_batch(tree, batch)
-                batch, size = [], 0
-            batch.append(path)
-            size += len(path) + 1
-        if batch:
-            self._prime_batch(tree, batch)
-
-    def _prime_batch(self, tree: str, paths: list[str]) -> None:
-        for path in paths:
-            self._entries[tree, path] = None
-        for line in self.git("ls-tree", "-z", tree, "--", *paths).split("\0"):
-            if line:
-                metadata, name = line.split("\t", 1)
-                mode, _, oid = metadata.split()
-                self._entries[tree, name] = Entry(mode, oid)
-
     def run(
         self,
         *args: str,

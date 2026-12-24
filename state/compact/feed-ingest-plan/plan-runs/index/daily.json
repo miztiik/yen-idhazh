@@ -49,7 +49,8 @@
     {"bytes": 10161,"covers": "2026-12-18","file_sha256": "a94180df3605aebbde06c0a9970f553062db81327882e4781bda587bfe2c8cb1","rows": 9},
     {"bytes": 10398,"covers": "2026-12-19","file_sha256": "985d82f8b9daec8efa45867fb859924c3bf5abd92812a2a5f5f5637d95d62c6f","rows": 11},
     {"bytes": 10115,"covers": "2026-12-20","file_sha256": "4baa97b0cf6a50cd2d1c2b33cdcd63cddaada180f78d3719dc1ceaa23ace3781","rows": 8},
-    {"bytes": 9960,"covers": "2026-12-21","file_sha256": "d97623c04b170ee870a9922c64190b37f68092929163ec0eea1ed3432122fb6b","rows": 7}
+    {"bytes": 9960,"covers": "2026-12-21","file_sha256": "d97623c04b170ee870a9922c64190b37f68092929163ec0eea1ed3432122fb6b","rows": 7},
+    {"bytes": 10149,"covers": "2026-12-22","file_sha256": "c39de8e19bd2a48bb32077e70f2ffd7c4f5c269444e56f1c30a89a388be6055e","rows": 9}
   ],
   "ledger": "plan-runs",
   "period": "daily",
