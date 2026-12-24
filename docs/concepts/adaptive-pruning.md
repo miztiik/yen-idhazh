@@ -51,9 +51,9 @@ explorer keeps at least the widest console window preset.
 each compact file into a staging folder, and a pass moves it into place before it
 deletes what it replaces (`services/gardener/src/apply-change-set.ts`). The file
 is first decoded and compared with its rows (`writeFileAfterCheck` in
-`packages/ledger-file-writer`), except for the planner's ledgers
-(`feed-ingest-plan`), whose files are written by temporary file and rename and
-not decoded. The item-health summary step files its rows under
+`packages/ledger-file-writer`). A planner file (`feed-ingest-plan`) is decoded
+from staging by the reader its consumers use and compared with what was written.
+The item-health summary step files its rows under
 `state/raw/item-health-summary/` and reads them back. A fold that wrote a summary
 nobody re-read would trade an unreadable month for an unread one.
 
