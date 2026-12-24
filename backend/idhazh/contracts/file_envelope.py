@@ -337,10 +337,7 @@ class FileEnvelope(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-24",
-            change=(
-                "Remove the unused per-day item-health summary ledger from the "
-                "shared vocabulary."
-            ),
+            change="Remove the unused item-health summary ledger from the vocabulary.",
             why="No writer, reader or committed row remains for this ledger.",
         ),
         ChangelogEntry(
