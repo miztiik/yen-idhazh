@@ -170,6 +170,17 @@ test('held steps, point-only readings and a collapsed spread retain their drawin
 	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
 });
 
+test('a tooltip-only series sets the axis and the readout and draws nothing', () => {
+	const longest: SeriesInput = {
+		label: 'Longest', token: '--chart-1', tooltipOnly: true,
+		points: [{ date: '2026-09-01', value: 900, shown: 'Max 900' }]
+	};
+	const geometry = dateSeries([counted, longest], options)!;
+	expect(geometry.lines.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.axis.domain[1]).toBeGreaterThanOrEqual(900);
+	expect(geometry.readout.series.at(-1)?.values[0]).toBe('Max 900');
+});
+
 test('a first-column boundary stays inside the frame; no changes print their note; short declines fail', async () => {
 	expect(() => checkedRule({ declined: 'No dates here.' })).toThrow(/five words/);
 	const geometry = dateSeries([counted], { ...options, rule: { changes: [{ date: '2026-09-01', kind: 'settings', words: 'The prompt changed.' }], note: null } });
