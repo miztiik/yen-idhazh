@@ -6,8 +6,8 @@ import {
 import { GardenerFaultSchema, RecoveryNoteSchema, StopReasonSchema, stopFor } from "./gardener-fault.schema";
 
 // The Pydantic `CollectionPruneRow` is the authority for this persisted shape: the key order below is the
-// physical column order, the four fold cells are retired but stay because committed files carry those
-// columns, and `test_gardener_typescript_bindings.py` holds this copy to the model.
+// physical column order, `cone_bytes` and the four fold cells are retired but stay because committed files
+// carry those columns, and `test_gardener_typescript_bindings.py` holds this copy to the model.
 export const COLLECTION_PRUNE_ROW_VERSION = "2026-10-09" as const;
 
 // A member's id as its own collection spells it: a GitHub artifact or run is a decimal number, and a ledger

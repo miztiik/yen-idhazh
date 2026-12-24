@@ -118,7 +118,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
     ]
   },
   "visual-prunes": {
-    schemaVersion: "2026-10-03T16:19",
+    schemaVersion: "2026-12-24",
     fields: [
       "version:s",
       "date:s",
@@ -508,35 +508,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "covers:s",
       "pipeline_name:s?",
       "task_name:s?",
-      "unit_id:s"
-    ]
-  },
-  "pages-publications": {
-    schemaVersion: "2026-11-29",
-    fields: [
-      "version:s",
-      "date:s",
-      "workflow_run_id:i",
-      "workflow_run_attempt:i",
-      "trigger_event:s",
-      "target_sha:s",
-      "recorded_at_utc:s",
-      "publish_decided:b?",
-      "decision_reason:s",
-      "outcome:s",
-      "decide_conclusion:s",
-      "build_conclusion:s",
-      "deploy_conclusion:s",
-      "site_bytes:i?",
-      "site_files:i?",
-      "ledger:s",
-      "covers:s",
-      "run_id:s",
-      "attempt:i",
-      "job:s?",
-      "pipeline_name:s?",
-      "task_name:s?",
-      "shard:i",
       "unit_id:s"
     ]
   },
