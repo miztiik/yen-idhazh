@@ -4,7 +4,7 @@ import { type RouteId } from '../src/lib/console/band';
 import { BY_ROUTE } from './support/console-expect/console-window';
 import { daysInWindow, monthsInWindow, monthsToFetch, stepPreset, windowFromDates, windowOfDays } from '../src/lib/charts/viewport';
 import { minus, presets } from './support/console-window/controls';
-import { config, telemetry } from './support/console-window/controls';
+import { config, itemHealth } from './support/console-window/controls';
 import { createWindowPreference } from '../src/lib/console/window-preference';
 import { groupSourceNotes, panelSourceNotes } from '../src/lib/console/source-notes';
 import type { SliceResult } from '../src/lib/data/slice-shapes';
@@ -120,19 +120,12 @@ test('the cost of widening is the months not already in hand, and never a 404', 
     // only produce a 404 and a gap the charts already draw.
     expect(monthsToFetch({ start: '2026-04-01', end: '2026-08-28' }, available, ['2026-08'])).toEqual(['2026-06', '2026-07']);
 });
-test('the widest window this control offers never names a shard the cleanup age took', () => {
-    // The gardener's native `full-grain` window is the reader's promise: over
-    // every anchor a year can offer, the months the widest read selects are all
-    // months kept at full grain. No public-copy series remains.
-    //
-    // It reads both windows rather than 366 and 14, because the two configs are
-    // where the pair is set and a test that repeated the numbers would agree with
-    // itself after an edit moved them.
-    const fullGrain = telemetry().series?.['full-grain'];
-    expect(fullGrain?.unit, 'native full grain is kept in whole months').toBe('months');
-    const keepMonths = fullGrain?.value ?? 0;
+test('the widest window this control offers never names a month item-health compaction took', () => {
+    const compaction = itemHealth();
+    expect(compaction.monthly_window?.unit).toBe('forever');
+    expect(compaction.yearly_prune_enable).toBe(true);
+    const keepMonths = compaction.yearly_keep_months ?? 0;
     const maxDays = config().console?.max_window_days ?? 366;
-    expect(telemetry().series?.['public-copy']).toBeUndefined();
     for (let offset = 0; offset < 366; offset += 1) {
         const today = minus('2026-12-31', offset);
         const kept = monthsKept(today, keepMonths);

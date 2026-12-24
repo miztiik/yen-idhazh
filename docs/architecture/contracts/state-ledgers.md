@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -8,8 +8,8 @@ Three neighbours own the rest of the question. [schemas.md](schemas.md) owns the
 
 Every raw ledger here is append-only; `state/day-metrics/` instead rewrites a
 day's record when that day is corrected. Planner health records run/work-day
-facts, not rotating snapshots. The item-health summary is derived from a whole
-month, then filed as raw daily summary rows and packed later.
+facts, not rotating snapshots. Item health keeps the original per-item rows
+through each lossless compaction period.
 
 ## A ledger partitions only when its read carries a time window
 
@@ -25,7 +25,6 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/published/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Have we already run this? One file per assemble job | raw and compact | `collect.published_window_days` |
 | `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed, the newest from 2026-12-08; no job files a new one | raw and compact | `HEALTH_WINDOW_DAYS` |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did every planned item do? One row per planned item per run, one file per writer | raw and compact | the console window, through compact indexes |
-| `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What is left of an item-health month. One row per date and stage, filed through the ledger door | raw and compact | the folded month |
 | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this address gone for good? A row files under the day the address was retired; no job files one, and the committed ledger holds none | raw and compact | the whole tree |
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
 | `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each actual visual-design attempt request and deliver, or why did it refuse? Includes none and render failure | raw and compact, lossless | named UTC days within the configured retention window |
@@ -147,14 +146,6 @@ publication count ceiling; scheduled triggers live in
 [the digest workflow](../../../.github/workflows/digest.yml).
 
 The unbounded read folds one held month into the answer before it reads the next, whatever the history holds. `backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time` builds six months and checks that the unbounded path asks for each held month. This is a behavior check, not a peak-memory measurement. See [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
-
-## The item-health summary keeps a month but files through the door
-
-`state/raw/item-health-summary/` is what is left of an item-health month once the `full-grain` series of `config/gardener/telemetry-aggregate.json` has passed: one row per date and stage, folded by `services/gardener/src/fold-item-health-rows.ts`, filed through `persistLedger`, and packed later under `state/compact/item-health-summary/`.
-
-The month is still the decision boundary: one raw file of this ledger in a month means that month has been summarised. The files are not rewritten in place. A second run sees the raw summary file and leaves the month alone.
-
-The fold adds fetch, extract and summarize time per row, as `ItemHealthSummaryRow` says. `analyze_ms`, which rows carry from 2026-11-17, is left out: it was 0.6 to 0.8 s an item on the first production run, and adding it would change what every folded month's figures mean, so it waits for a version stamp on `ItemHealthSummaryRow`. The first month that holds it folds in 2028, when the 14-month `full-grain` window has passed it.
 
 ## Why the two whole-read ledgers file by day anyway
 

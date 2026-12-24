@@ -89,18 +89,16 @@ Turning one task's deletion on is a change of its own to that task's
 declaration, and this is the order:
 
 1. Wait for a scheduled pass whose output would name at least one file. For
- `telemetry-aggregate`, the one task with a fourteen-month window, **the first
- such day is 2027-10-01**, when `2026-08` falls below its window. It takes no
- file, so its dry run names the summary files it would write, in
- `data.written`. A switch proves nothing while the list is empty.
+ a day or month retention task, a new window begins only when at least one
+ period has crossed its configured boundary. A switch proves nothing while the
+ dry-run list is empty.
 2. Read that run's log: `gh run view <runId> --repo <account/repo> --job <jobId>
  --log`. Each task logs one `gardener_task_finished` event, one line of JSON
  ([the gardener page](../architecture/publishing/idhazh-gardener.md#what-a-shard-logs)):
  `data.outcome` says `dry-run`, and `data.taken` lists what a live pass would
  take: file paths, or item ids for a collection task.
-3. Check the list against the task's current owned trees. The telemetry
- aggregate owns no public tree and never deletes native source rows; its old
- public-copy deletion is retired. An unexpected path means the switch waits.
+3. Check the list against the task's current owned trees. An unexpected path
+ means the switch waits.
  The item-health, feed-health and eval rows are not on that list: their
  compactions delete those files, and a compaction's own list is read as
  [the compaction page](../architecture/publishing/ledger-compaction.md#what-a-dry-run-does-and-what-the-record-says)

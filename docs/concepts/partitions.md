@@ -192,7 +192,6 @@ still opened when `day_partition.days_in_window` names it. What bounds reads is
 | Feed health | `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, packed under `state/compact/feed-health/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13) and filed through the ledger door, one file per writer, so no two runs share a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer month files than the widest console read opens. It had a monthly mirror under `frontend/public/feed-health/` until 2026-09-16; nothing fetched it, so there is no published grain to keep in step. |
 | Seen addresses | `state/raw/seen/<YYYY>/<MM>/<DD>/`, packed under `state/compact/seen/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13), one file per writer, so no two runs shared a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer days than `collect.seen_window_days`. |
 | Counterfactual scores | `state/raw/counterfactual-scores/<YYYY>/<MM>/<DD>/`, packed under `state/compact/counterfactual-scores/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-14) and filed through the ledger door, one file per writer, and its compaction makes each finished day one file. No run reads it; the Data explorer reads a selected period, and the loader refuses a compaction that keeps fewer days than `lens_weights.window_days`. |
-| Folded item health | `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, packed under `state/compact/item-health-summary/` | the Gardener's `telemetry-aggregate` task ([`file-item-health-summaries.ts`](../../services/gardener/src/file-item-health-summaries.ts)), through the TypeScript ledger writer | Written when the item-health month passes the `full-grain` series of `config/gardener/telemetry-aggregate.json` (14 months); that task is a dry run today, so it files nothing. Each row is filed under its summary date. A month this ledger already holds a row for, raw or packed, is not summarised again; the rows it summarises go only at the item-health yearly expiry. No file is committed yet. |
 | Search index | `frontend/public/assist/index/<YYYY-MM>.json` and `<YYYY-MM>.bin` | `build-month-search-index.ts` | The Publisher derives only the changed month's index from its committed days and the new candidate. |
 | Published addresses | `state/raw/published/<YYYY>/<MM>/<DD>/`, packed under `state/compact/published/` | Digest Publisher, through the native ledger writer | It files new addresses under their publication day. The Publisher reads only the days named by `collect.published_window_days` to detect repeats. |
 | Day metrics | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | Digest Publisher | Partitioned by **day**. One record per published day, mirroring the published tree it is derived from, and closed the moment that day is. The site opens only the dates a page names, so nothing walks the tree. |
@@ -204,9 +203,8 @@ still opened when `day_partition.days_in_window` names it. What bounds reads is
 | Threshold history | `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/threshold-history/` | Similarity settlement in the Council collector, after pair verdicts are filed | Partitioned by **judged day**, nested under the judge's folder. One row a run describes both thresholds for the night it judged, and names no part. A second run of one night keeps its own row beside the first, and the door keeps the order the rows were filed in, so the last row of a date is the newest. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
 | Traces | `state/traces/<YYYY>/<MM>/<DD>/` | `telemetry.traces` | Partitioned by **day** the whole time, and a **day directory** since 2026-09-22 - the day used to be a prefix on the filename. A trace carries no date cell, so the run id is what says which day it belongs under. It is JSON lines rather than CSV, which is the whole of what it does differently, and the gardener's `traces` task deletes whole files past its window rather than folding them: a trace is a lookup, and a fold of it would invent a total nobody reads. |
 
-The collection with nothing committed is not aspirational. Its writer ships and is
-tested; it has not filed, because its task is a dry run and the oldest committed
-month, `2026-08`, is not yet past the 14-month `full-grain` series.
+Each listed collection is a live or deliberately retained source. There is no
+empty derived item-health ledger waiting for a future summariser.
 
 ## A ledger and its mirror may file at different grains
 
@@ -222,11 +220,9 @@ indexes to find the files that serve their dates.
  several requested days. The ledger door reads that file once and retains the
  requested dates.
 
-**The native summary still uses a month boundary.** The Gardener's
-`telemetry-aggregate` task summarises that month's days one at a time, through
-[`create-ledger-day-reader.ts`](../../services/gardener/src/create-ledger-day-reader.ts).
-A month's input is at most 31 days, so the summary is a ledger-bounded read
-rather than a growing one.
+**Item health has no second grain.** Compaction packs the same rows from day to
+month to year; readers still select the native dates they need through compact
+indexes. No derived summary changes what a later reader can recover.
 
 **A day tree's filenames are an index of which days the ledger holds, and a
 bridge reads that index instead of doing calendar arithmetic.**

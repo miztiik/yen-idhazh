@@ -25,7 +25,6 @@ describe("a task that is not a compaction", () => {
   test.each<[string, string[]]>([
     ["traces", ["traces"]],
     ["digest-fragments", ["digest-fragments"]],
-    ["telemetry-aggregate", ["item-health-summary"]],
     ["workflow-artifacts", []],
     ["workflow-runs", []],
     ["trials", []],

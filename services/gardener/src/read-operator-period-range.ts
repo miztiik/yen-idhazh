@@ -10,7 +10,7 @@ export function readOperatorPeriodRange(
   if (start === undefined && end === undefined) return null;
   if (start === undefined || end === undefined) throw new OperatorUsageRefusal("--from and --to must be supplied together");
   if (named === undefined) throw new OperatorUsageRefusal("--from and --to are available only with one named task");
-  if (named.kind === "compaction" || named.window.unit === "months") {
+  if (named.kind === "compaction") {
     if (!isMonthStem(start) || !isMonthStem(end)) throw new OperatorUsageRefusal("--from and --to must be real YYYY-MM months for this task");
   } else if (named.kind === "retention" && named.window.unit === "days") {
     if (!isUtcDay(start) || !isUtcDay(end)) throw new OperatorUsageRefusal("--from and --to must be YYYY-MM-DD dates for this task");

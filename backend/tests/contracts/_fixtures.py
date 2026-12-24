@@ -109,8 +109,6 @@ FIXTURE_FILES: Final = (
     "item-health-row/published-with-elements.json",
     "item-health-row/published.json",
     "item-health-row/summarize-model-unreachable.json",
-    "item-health-summary-row/nothing-was-timed.json",
-    "item-health-summary-row/published-day.json",
     "label-row/supported.json",
     "label-row/unsupported.json",
     "story-grouping-row/folded-articles.json",

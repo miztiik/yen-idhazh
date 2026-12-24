@@ -3,7 +3,7 @@ import { DigestItemIdSchema } from "@idhazh/common-contracts";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import { TaskInputError } from "./declare-task-errors";
 import type { FileListing } from "./list-task-files";
-import { compactPathOf, compactRootOf, rawRootOf } from "./name-ledger-folders";
+import { compactPathOf, rawRootOf } from "./name-ledger-folders";
 import type { LedgerFolders, LedgerPeriod } from "./name-ledger-folders";
 import { isMonthStem } from "./name-utc-periods";
 
@@ -106,13 +106,6 @@ export function measureDays(listing: FileListing, root: string, days: Iterable<s
   return total;
 }
 
-/** Every `<YYYY-MM><suffix>` directly inside one folder among these months, oldest first, and nothing else. A name that is no month is left alone. */
-export function monthFiles(listing: FileListing, folder: string, suffix: string, months: Iterable<string>): string[] {
-  return [...new Set(months)].sort()
-    .filter(month => isMonthStem(month) && listing.holds(`${folder}/${month}${suffix}`))
-    .map(month => `${folder}/${month}${suffix}`);
-}
-
 /** Every file under `root`, or every one ending in `suffix`, in path order: for a tree whose members are dated by a rule over the whole path. */
 export function filesNamed(listing: FileListing, root: string, suffix?: string): string[] {
   return below(listing, root).map(parts => `${root}/${parts.join("/")}`).filter(path => suffix === undefined || path.endsWith(suffix));
@@ -156,35 +149,4 @@ export function compactFile(listing: FileListing, folders: LedgerFolders, period
     if (listing.holds(found)) return found;
   }
   return null;
-}
-
-// How deep below a period's folder each period's file sits: `YYYY/MM/DD.x`, `YYYY/MM.x` and `YYYY/YYYY.x`.
-const FILE_DEPTH: Readonly<Record<LedgerPeriod, number>> = { daily: 3, monthly: 2, yearly: 2 };
-
-/**
- * Every UTC month a ledger may hold a row in, oldest first, from file names alone: the months of the compact
- * files and of the raw day folders, so no file is opened. A month named only by a compact file, or only by a raw
- * day, is held either way, and a year file names all twelve of its months.
- */
-export function heldMonths(listing: FileListing, folders: LedgerFolders, emit: EmitGardenerEvent): string[] {
-  const months = new Set(rawDays(listing, folders, emit).map(day => day.slice(0, 7)));
-  for (const period of ["daily", "monthly", "yearly"] as const) {
-    for (const parts of below(listing, compactRootOf(folders, period))) {
-      if (parts.length !== FILE_DEPTH[period]) continue;
-      const stem = stemOf(parts.at(-1) ?? "");
-      const covers = period === "yearly" ? stem : [...parts.slice(0, -1), stem].join("-");
-      let found: string | null;
-      try {
-        found = compactFile(listing, folders, period, covers);
-      } catch (error) {
-        // A name that is not a period of this grain is something else writing there: it names no month.
-        if (error instanceof TaskInputError) continue;
-        throw error;
-      }
-      if (found === null) continue;
-      if (period === "yearly") for (let number = 1; number <= 12; number += 1) months.add(`${covers}-${String(number).padStart(2, "0")}`);
-      else months.add(covers.slice(0, 7));
-    }
-  }
-  return [...months].sort();
 }

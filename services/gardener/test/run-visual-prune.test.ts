@@ -136,7 +136,6 @@ describe("the report a pass files", () => {
   test.each<[string, Record<string, unknown>, number, string | null, string | null, string | null]>([
     ["a window of days counts thirty-day months", { unit: "days", value: 390 }, 13, "2026-10-21", "2026-10-13", "2026-10-20"],
     ["a window of days under a month says none", { unit: "days", value: 29 }, 0, "2027-10-17", "2027-10-09", "2027-10-16"],
-    ["a window of months says its months", { unit: "months", value: 13 }, 13, "2026-11-01", "2026-10-24", "2026-10-31"],
     ["a window that keeps every day is a policy that is switched off", { unit: "forever" }, -1, null, null, null],
   ])("says its policy in months: %s", async (_label, window, months, cutoff, start, end) => {
     const root = await aCheckout({ [picture("2026-10-28")]: thousandBytes, [picture("2027-10-10")]: thousandBytes });

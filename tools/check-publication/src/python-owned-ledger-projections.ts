@@ -93,30 +93,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "unit_id:s"
     ]
   },
-  "item-health-summary": {
-    schemaVersion: "2026-09-27",
-    fields: [
-      "version:s",
-      "date:s",
-      "stage:s",
-      "items:i",
-      "failed:i",
-      "timed:i",
-      "p50_ms:i?",
-      "p90_ms:i?",
-      "max_ms:i?",
-      "sum_ms:i?",
-      "ledger:s",
-      "covers:s",
-      "run_id:s",
-      "attempt:i",
-      "job:s?",
-      "pipeline_name:s?",
-      "task_name:s?",
-      "shard:i",
-      "unit_id:s"
-    ]
-  },
   "visual-prunes": {
     schemaVersion: "2026-12-24",
     fields: [

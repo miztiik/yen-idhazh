@@ -173,14 +173,6 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
-    LedgerName.ITEM_HEALTH_SUMMARY: LedgerStaging(
-        writer=(
-            "TypeScript services/gardener/src/file-item-health-summaries.ts, the gardener's "
-            "monthly roll-up - its own workflow, not a `digest.yml` commit job"
-        ),
-        symbol=None,
-        job_labels=frozenset(),
-    ),
     LedgerName.PUBLISHED: LedgerStaging(
         writer="Digest Publisher files the newly admitted published article addresses.",
         symbol=None,

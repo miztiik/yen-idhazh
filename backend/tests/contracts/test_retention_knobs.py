@@ -45,12 +45,12 @@ MOVED_TO_A_DECLARATION = [
     (
         "observability",
         "item_health_full_grain_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     (
         "observability",
         "item_health_aggregate_keep_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     ("retention", "dry_run", "config/gardener/<task>.json"),
     ("retention", "max_deletes_per_run", "config/gardener/visual-prune.json"),

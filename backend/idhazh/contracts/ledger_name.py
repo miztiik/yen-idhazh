@@ -50,7 +50,6 @@ class LedgerName(StrEnum):
     TASK_PERFORMANCE = "task-performance"
     HARVEST_CORPUS_RUNS = "harvest-corpus-runs"
     SUMMARY_QUALITY_EVALS = "summary-quality-evals"
-    ITEM_HEALTH_SUMMARY = "item-health-summary"
     PUBLISHED = "published"
     FEED_RETIREMENTS = "feed-retirements"
     VISUAL_PRUNES = "visual-prunes"

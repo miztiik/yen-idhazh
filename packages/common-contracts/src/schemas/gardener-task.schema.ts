@@ -1,7 +1,7 @@
 /** Which declaration may one Gardener task make, and which cross-field refusals does each kind carry? */
 import { z } from "zod";
 import { LedgerNameSchema } from "./envelope.schema";
-import { RelPathSchema, SlugSchema, reject } from "./primitives";
+import { RelPathSchema, reject } from "./primitives";
 
 export const GARDENER_TASK_VERSION = "2026-12-24" as const;
 const taskContract = {
@@ -10,8 +10,8 @@ const taskContract = {
   changelog: [
     {
       version: "2026-12-24",
-      change: "Name the hand command in the prune_refusal description.",
-      why: "The refusal is read by prune-ledger-days, and the description named a command that no longer exists.",
+      change: "Remove unused multi-series retention and name the hand prune command.",
+      why: "Every live retention task has one day or forever window; the refusal is read by prune-ledger-days.",
     },
     {
       version: "2026-12-22",
@@ -56,6 +56,7 @@ export const ForeverWindowSchema = z.strictObject({ unit: z.literal("forever") }
 // `forever` carries no value at all, rather than a number that means never.
 export const WindowSchema = z.discriminatedUnion("unit", [DaysWindowSchema, MonthsWindowSchema, ForeverWindowSchema]);
 export type TaskWindow = z.infer<typeof WindowSchema>;
+const RetentionWindowSchema = z.discriminatedUnion("unit", [DaysWindowSchema, ForeverWindowSchema]);
 
 // The keys every declaration carries, whatever its kind. `dry_run` has no default: a declaration says in
 // so many words whether it deletes, so a fresh clone never starts deleting on its first run.
@@ -91,10 +92,9 @@ function checkReadsOnlyWhatItDoesNotOwn(
 export const RetentionPolicySchema = z.strictObject({
   ...declaredCells,
   kind: z.literal(TaskKindSchema.enum.retention),
+  window: RetentionWindowSchema,
   lookback: z.int().min(1).nullable().default(null)
-    .describe("How many earlier periods a scheduled pass checks beyond the one that just expired. Defaults to 7 days or 2 months."),
-  series: z.record(SlugSchema, WindowSchema).nullable().default(null)
-    .describe("One window per series, for the one task that keeps several series of one tree family at different ages."),
+    .describe("How many earlier days a scheduled pass checks beyond the one that just expired. Defaults to 7."),
 }).superRefine(checkReadsOnlyWhatItDoesNotOwn);
 export type RetentionPolicy = z.infer<typeof RetentionPolicySchema>;
 

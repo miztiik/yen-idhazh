@@ -6,10 +6,10 @@ One question, asked of every file this project writes:
 
 > **When this artefact is old, what does a reader lose if it goes?**
 
-The answer picks one of four policies. **Adaptive** is the load-bearing word:
+The answer picks one policy with the reader's needs in view. **Adaptive** is the load-bearing word:
 every artefact answers that question for itself and carries its own age, because an
 age that is right for one artefact is wrong for the next. This page says what the
-four policies are, which one governs a given artefact, and what the register does
+three policy uses are, which one governs a given artefact, and what the register does
 not name.
 
 [CLAUDE.md](../../CLAUDE.md) Guardrail #12 sets the read rule. Each read has a
@@ -53,9 +53,8 @@ deletes what it replaces (`services/gardener/src/apply-change-set.ts`). The file
 is first decoded and compared with its rows (`writeFileAfterCheck` in
 `packages/ledger-file-writer`). A planner file (`feed-ingest-plan`) is decoded
 from staging by the reader its consumers use and compared with what was written.
-The item-health summary step files its rows under
-`state/raw/item-health-summary/` and reads them back. A fold that wrote a summary
-nobody re-read would trade an unreadable month for an unread one.
+Each ledger compaction validates its replacement before removing the source
+period; a replacement that cannot be read leaves the original files intact.
 
 **4. A fuse bounds one run.** The picture cleanup's `max_deletes_per_run`, in
 `config/gardener/visual-prune.json`, is 200, so a date read wrong cannot eat the
@@ -80,21 +79,20 @@ number reads the same on a run that cleared its backlog and on a runaway one.
 Only the pair says which, and the day the policy starts working is then visible
 in a committed file rather than in a job log nobody kept.
 
-## The four policies
+## The three policies
 
 | Policy | The artefact | What goes, what stays | What the reader loses |
 | --- | --- | --- | --- |
-| **Fold** | a ledger | the full-grain shard goes, a durable aggregate stays | the per-item detail, never the daily total |
 | **Delete** | a lookup | the shard goes, nothing replaces it | nothing - outside its window it answered no question |
 | **Delete** | an asset | the file goes, the story that named it stays | the picture, never the item |
 | **Keep** | a record | nothing goes, at any age | nothing |
 
-**A ledger** is append-only within its window, folds to a durable aggregate, and
-is never edited in place at full grain. That last clause is the narrow one:
-a ledger IS corrected, by a later row rather than by a rewrite
+**A ledger** is append-only within its window, is packed without changing its
+rows, and is never edited in place at full grain. That last clause is the narrow
+one: a ledger IS corrected, by a later row rather than by a rewrite
 ([partitions.md](partitions.md#the-freeze-rule)).
 
-**Three verbs across four policies, because a lookup and an asset delete for
+**Two verbs across three policy uses, because a lookup and an asset delete for
 opposite reasons.** A lookup goes because nothing reads it any more. An asset
 goes because every reader downloads it and the item survives without it.
 
@@ -108,9 +106,8 @@ no retention question and there never will be: a file rewritten whole cannot
 grow. Source a person writes is not this either - it grows at review speed.
 
 **2. What does a reader lose when the oldest entry goes?** This is the question,
-and the three answers are the three policies that act:
+and the answers are:
 
-- A number somebody will cite -> **fold**. Keep the total, drop the grain.
 - Nothing, because no read reaches past a window -> **delete**, and the age is
   the read's own cover rather than a number chosen here.
 - The fact that something happened -> **keep**. Age is not a reason.
@@ -120,7 +117,7 @@ whatever answer 2 gave, as long as the item that named it survives. This is the
 only place where the cost rather than the reader picks the policy, and the Pages
 ceiling is why (`CLAUDE.md` Guardrail #2).
 
-**A published copy is not a fifth policy.** The site's copy of a ledger is
+**A published copy is not a separate policy.** The site's copy of a ledger is
 rebuilt on every site build from the ledger's compact indexes, trimmed to the
 widest console window preset (`frontend/scripts/published-ledgers.mjs`), so it
 needs no age of its own and never holds a period its source has dropped. The
@@ -164,7 +161,7 @@ no file is not a mistake; a file with no row is.**
 
 **A compacted ledger in the `state/` table below moves from day files to month
 files to year files, and a year file expires 36 calendar months after its year
-ends.** Item-health rows are also summarised at 14 months. The declarations in
+ends. Item-health rows remain lossless through that chain.** The declarations in
 `config/gardener/` govern rather than that sentence, and
 [config/retention-ages.md](config/retention-ages.md#every-tree-names-its-own-cleanup-age) is where each number
 is set and argued. It is stated once here so that reading a row does not cost a
@@ -181,12 +178,11 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/raw/host-fingerprint/`, `state/compact/host-fingerprint/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-host-fingerprint.json`, 36 calendar months after a year ends | one job's silicon on one run, so a total over an old month names no machine. Native console read floors remain enforced |
 | `state/raw/counterfactual-scores/`, `state/compact/counterfactual-scores/` | Delete (lookup) | day files until 45 whole days after their month ends, month files until 93 whole days after their year ends, then a year file that expires 36 calendar months after the year ends: the declaration `config/gardener/compact-counterfactual-scores.json` | no run reads these rows; the Data explorer offers what is saved until the yearly expiry. The gardener loader refuses a compaction that keeps fewer days than `lens_weights.window_days`, 30 |
 | `state/traces/` | Delete (lookup) | 7 days, the window of `config/gardener/traces.json` | a trace is what an operator opens to see one recent run step by step |
-| `state/raw/item-health/`, `state/compact/item-health/` | **Fold** -> `state/raw/item-health-summary/`, packed under `state/compact/item-health-summary/` | summarised past 14 months, the `full-grain` series of `config/gardener/telemetry-aggregate.json` (a dry run today, so no summary is filed); the rows go at the yearly expiry of `config/gardener/compact-item-health.json`, 36 calendar months after a year ends | every console rate divides by this census, so it is summarised into a ledger of its own |
+| `state/raw/item-health/`, `state/compact/item-health/` | Lossless pack, then delete | day files until 45 whole days after their month ends, month files until 93 whole days after their year ends, then a year file that expires 36 calendar months after its year ends: `config/gardener/compact-item-health.json` | every console rate divides by this census; the loader refuses retention shorter than the widest console read, and compaction preserves every row rather than replacing detail with a summary |
 | `state/raw/summary-quality-evals/`, `state/compact/summary-quality-evals/` | Keep | until the yearly expiry of `config/gardener/compact-summary-quality-evals.json`, 36 calendar months after a year ends | the evidence behind every published quality claim, so a monthly figure is computed from the rows when a chart draws it ([evaluation.md](evaluation.md#design-rationale)) |
 | `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Lossless pack, then delete | until the yearly expiry of `config/gardener/compact-visual-design-attempts.json`, 36 calendar months after a year ends | preserve each actual attempt, including none and refusal, until expiry; no aggregate or permanent summary |
-| `state/raw/item-health-summary/`, `state/compact/item-health-summary/` | Keep | until the yearly expiry of `config/gardener/compact-item-health-summary.json`, 36 calendar months after a year ends | the fold costs a measured 63.8 bytes a row over four stages - about 93 KB a year against the shard's 77 MB - and it is what a year-over-year comparison reads. No summary row is committed yet |
 | `state/raw/published/`, `state/compact/published/` | Keep | until the yearly expiry of `config/gardener/compact-published.json`, 36 calendar months after a year ends. The **read** carries the cover, `collect.published_window_days`, committed at 730 days | forgetting an address republishes it as new, so only that expiry may remove history, and the gardener loader refuses a compaction that keeps fewer days than the cover |
-| `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives the fold above |
+| `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives item-health row expiry |
 | `state/raw/visual-prunes/`, `state/compact/visual-prunes/` | Keep | until the yearly expiry of `config/gardener/compact-visual-prunes.json`, 36 calendar months after a year ends | it is property 5 - the record of what the prune did, including the passes that deleted nothing |
 | `state/raw/feed-retirements/`, `state/compact/feed-retirements/` | Keep | until the yearly expiry of `config/gardener/compact-feed-retirements.json`, 36 calendar months after a year ends | a retirement is a fact that something happened, and the source-health fold reads the whole ledger, when run on demand, to mark each retired address, so no read has a window. The committed ledger holds no row |
 | `state/raw/feed-ingest-plan/`, `state/compact/feed-ingest-plan/` | Delete (lookup) | until the yearly expiry of the five `config/gardener/compact-feed-ingest-plan-*.json` declarations, 36 calendar months after a year ends | discovered, selected and rejected articles, feed health state and planner runs: one run's planning detail, which no total replaces |
@@ -348,9 +344,9 @@ and several ledgers build their paths outside the ledger package - `evals/writer
 so the generator is a subsystem rather than a row of one plan. What is left is a
 named rule with a printed command, which is checked at review.
 
-**A fold is safe because it deletes nothing.** The item-health summary files its
-rows through the ledger door and reads them back, and the rows it summarises go
-only at their own yearly expiry, so an interrupted run loses nothing. Why a
+**Compaction is safe because it validates its replacement before taking the
+source.** A period is unpacked only when the new file can be read and compared
+with the rows it carries; a failed pass leaves the source period intact. Why a
 ledger partitions at all is
 [the shard rule](../architecture/contracts/schemas.md#a-ledger-partitions-only-when-its-read-carries-a-window).
 

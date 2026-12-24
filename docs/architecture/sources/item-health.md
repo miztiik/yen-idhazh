@@ -60,30 +60,22 @@ dated output into architecture docs. A static producer scan cannot prove a value
 reaches the row or is correct, and a blank cell is not evidence of zero work.
 
 The ledger is append-only: a writer adds a file to the day and nothing edits a
-file that is already there. It is not kept for ever: a month older than the
-`full-grain` series of `config/gardener/telemetry-aggregate.json` (14 months) is
-summarised to one row per `(date, stage)` in
-`state/raw/item-health-summary/` by the gardener's `telemetry-aggregate` task,
-then packed under `state/compact/item-health-summary/`. The public telemetry
-copy is retired; the summariser deletes no public files. The month's rows go later,
-when the 15-month `monthly_window` of `config/gardener/compact-item-health.json`
-passes, so a month is always summarised before its rows can be deleted.
+file that is already there. Native compaction packs those rows into lossless day,
+month and year files. A year expires 36 calendar months after it ends under
+`config/gardener/compact-item-health.json`; no separate summary ledger replaces
+the rows. The former public telemetry copy is retired.
 
-**The boundary is still a month and only the files below it are days.** The
-summary is where the two grains meet: it reads a month's days - at most 31 -
-through `ledger.load_days`, writes the summary through `ledger.persist` and
-reads it back. It deletes no row of this ledger; the item-health compaction
-takes the month's rows later.
-
-**The summariser ships in dry run.** It reports the native summaries it would
-write and writes none. It deletes no source rows. Native row retention is
-the item-health compaction's responsibility, not the former public-copy policy.
+**The reader and retention boundary still meet through named days.** Compaction
+changes the container, not the row contract. A console query asks for named days,
+uses the compact indexes to find their files, and reads only those periods. The
+gardener loader refuses a retention reach shorter than the widest configured
+console window.
 
 The 30-day window on this page is a read-side parameter and is unrelated to that
 age. Day files followed the published ledger, and the seen and feed-health
 ledgers followed it too in the days after; the reason is in
 [../../concepts/partitions.md](../../concepts/partitions.md#a-ledger-and-its-mirror-may-file-at-different-grains).
-What the summary keeps, what it costs and why fourteen is
+What compaction keeps, what it expires and how the reader floor is checked is
 [../publishing/retention.md](../publishing/retention.md#what-bounds-the-committed-state-tree).
 
 ## The structure

@@ -39,7 +39,7 @@ describe("the file a declaration names", () => {
 
 describe("the rule a declaration names", () => {
   test.each([
-    "missing", "unreadable", "not-json", "window-not-days", "too_small@window.value", "custom@monthly_keep_days", "invalid_key@series.*", "unrecognized_keys@",
+    "missing", "unreadable", "not-json", "window-not-days", "too_small@window.value", "custom@monthly_keep_days", "unrecognized_keys@",
   ])("%s is a closed rule", rule => {
     expect(named({ rule })).toBe(true);
   });

@@ -292,7 +292,6 @@
       "state/compact/gardener/index/": 2064,
       "state/compact/harvest-corpus-runs/index/": 2200,
       "state/compact/host-fingerprint/index/": 2200,
-      "state/compact/item-health-summary/index/": 2200,
       "state/compact/item-health/index/": 2200,
       "state/compact/live-telemetry-runs/index/": 2200,
       "state/compact/model-guardrails/canary-runs/index/": 2200,

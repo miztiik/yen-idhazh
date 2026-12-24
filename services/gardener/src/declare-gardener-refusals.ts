@@ -47,18 +47,8 @@ export const HAND_WRITTEN_RULES = [
   "owns-a-file",
   // The declaration that governs a ledger keeps fewer days than the knob that says how far back a reader opens it.
   "window-under-reader-days",
-  // The declaration that governs a ledger, or a series, keeps fewer months than the widest console read selects.
+  // The declaration that governs a ledger keeps fewer months than the widest console read selects.
   "window-under-console-read",
-  // A task that keeps several series does not name exactly its own trees.
-  "series-not-the-tasks-trees",
-  // A task that does not keep several series declares one.
-  "series-on-another-task",
-  // A series keeper's `window` is not its full-grain series.
-  "window-not-full-grain",
-  // A series keeper names a deletion ceiling.
-  "ceiling-with-series",
-  // A summary series does not keep strictly longer than the rows it summarises.
-  "summary-not-longer",
   // A picture cleanup keeps another window than `retention.image_months` states to a reader.
   "picture-window-not-stated",
   // A compaction is not named `compact-<ledger folder>` or `compact-trial-<ledger folder>`.
@@ -75,8 +65,6 @@ export const HAND_WRITTEN_RULES = [
   "explorer-months-unbounded",
   // A ledger published to the explorer reaches back fewer days than the widest console preset.
   "explorer-reach-under-widest-preset",
-  // A compaction keeps less than a series that still summarises its ledger's months.
-  "reach-under-a-series",
   // A collection task is not named for the collection it prunes.
   "collection-misnamed",
 ] as const;

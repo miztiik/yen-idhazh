@@ -21,13 +21,6 @@ export function reaches(kept: TaskWindow, needed: TaskWindow): boolean {
   return kept.unit === needed.unit ? kept.value >= needed.value : fewestDays(kept) >= mostDays(needed);
 }
 
-/** Whether `longer` keeps strictly further back than `shorter`. */
-export function outlives(longer: TaskWindow, shorter: TaskWindow): boolean {
-  if (longer.unit === "forever") return shorter.unit !== "forever";
-  if (shorter.unit === "forever") return false;
-  return longer.unit === shorter.unit ? longer.value > shorter.value : fewestDays(longer) > mostDays(shorter);
-}
-
 /** The days a compaction's periods are sure to reach back, or null when nothing expires. */
 export function compactionReachDays(policy: CompactionPolicy): number | null {
   if (policy.yearly_prune_enable && policy.yearly_keep_months !== null) {
