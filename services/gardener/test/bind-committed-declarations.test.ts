@@ -11,7 +11,6 @@ import { bindShardTasks } from "../src/bind-shard-tasks";
 import { createShardTaskTable } from "../src/create-shard-task-table";
 import type { GardenerTaskTables } from "../src/declare-gardener-tasks";
 import type { LedgerName } from "../src/declare-task-function";
-import { monthsAWindowCanTouch } from "../src/measure-month-spans";
 import { compactionTaskName } from "../src/name-compaction-task";
 import { compactFolderOf, foldersOf, rawRootOf, stagedPathOf, STATE_DIRNAME } from "../src/name-ledger-folders";
 import { readGardenerDeclarations } from "../src/read-gardener-declarations";
@@ -113,20 +112,7 @@ describe("the committed declarations", () => {
     expect(trials?.reads).toEqual([]);
   });
 
-  test("let telemetry-aggregate read every folder of the item health it summarises", () => {
-    expect(declarations.tasks.get("telemetry-aggregate")?.reads).toEqual(expect.arrayContaining(compactionOf("compact-item-health").owns));
-  });
-
-  test("keep full-grain item health for exactly the month files the widest console read can open", () => {
-    const { console: knobs } = committed("appearance.json") as { console: { max_window_days: number } };
-
-    expect(declarations.tasks.get("telemetry-aggregate")).toMatchObject({
-      series: { "full-grain": { unit: "months", value: monthsAWindowCanTouch(knobs.max_window_days) } },
-    });
-  });
-
-  test("keep the aggregate series for ever, and never drop a month of eval rows", () => {
-    expect(declarations.tasks.get("telemetry-aggregate")).toMatchObject({ series: { aggregate: { unit: "forever" } } });
+  test("never drop a month of eval rows", () => {
     expect(compactionOf("compact-summary-quality-evals").monthly_window).toEqual({ unit: "forever" });
   });
 

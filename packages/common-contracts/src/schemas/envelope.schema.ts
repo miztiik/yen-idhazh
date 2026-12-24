@@ -12,7 +12,7 @@ import { CommitShaSchema, CountSchema, DateStampSchema, JobNameSchema, MonthStam
 export const LedgerNameSchema = z.enum([
   "seen", "feed-health", "item-health", "host-fingerprint", "task-performance", "summary-quality-evals",
   "harvest-corpus-runs",
-  "item-health-summary", "published", "feed-retirements", "visual-prunes", "visual-design-attempts",
+  "published", "feed-retirements", "visual-prunes", "visual-design-attempts",
   "counterfactual-scores", "holdout-pairs", "pair-verdicts", "threshold-history",
   "traces", "day-metrics", "digest-fragments",
   "gardener", "run-shards", "council-run-records",
@@ -61,9 +61,9 @@ export const RowIdentitySchema = z.strictObject({
   checkIdentity(value, ctx);
   if (distinctJob(value) && value.ledger !== "host-fingerprint") reject(ctx, "only a host fingerprint may name a distinct job");
 });
-export const FILE_ENVELOPE_VERSION = "2026-10-24" as const;
+export const FILE_ENVELOPE_VERSION = "2026-12-24" as const;
 export const ENVELOPE_VERSIONS = [
-  FILE_ENVELOPE_VERSION, "2026-10-20", "2026-10-14", "2026-09-25", "2026-09-27", "2026-09-28", "2026-09-30",
+  FILE_ENVELOPE_VERSION, "2026-10-24", "2026-10-20", "2026-10-14", "2026-09-25", "2026-09-27", "2026-09-28", "2026-09-30",
   "2026-10-01", "2026-10-01T16:50", "2026-10-06", "2026-10-10", "2026-10-12",
 ] as const;
 const UuidSchema = z.string().uuid();

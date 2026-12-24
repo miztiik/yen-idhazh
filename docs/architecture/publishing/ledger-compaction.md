@@ -1264,13 +1264,11 @@ takes the same chain with it, because a
 moved ledger takes its retention and upkeep with it; the hand marks a person
 harvests for the merge line are one.
 
-`telemetry-aggregate` stays report-only. No item-health summaries have been
-generated yet, because its source months must first age past 14 months.
-Its aggregate window describes generated output, not a reader of all summary
-history, so it sets no input-retention floor on `item-health-summary`.
-The full-grain series still sets the input floor on `item-health`.
-No live data files are removed by this configuration change; the first
-possible yearly expiry is 2030-01-01 at 00:00 UTC for 2026.
+Item-health stays lossless. The native rows move from daily to monthly to yearly
+files without a summary replacement, and the console's configured 366-day
+reader floor is checked directly against that compaction. No live data files are
+removed by this configuration change; the first possible yearly expiry is
+2030-01-01 at 00:00 UTC for 2026.
 
 **2026-10-07: a retryable refusal defers the pass.** Before, every refused
 period ended the pass `failed` and turned the job red, whatever the cause. A
