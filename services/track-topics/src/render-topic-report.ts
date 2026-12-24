@@ -61,8 +61,10 @@ function digestBlock(event: StoryEvent, stories: Map<string, Story>): string {
       : `<span class="badge good">supported ${percent(digest.faithfulness)}</span>`;
   const updates = digest.updates.map(update =>
     `<li><b>${escapeHtml(source(update.report))}</b> adds: ${escapeHtml(update.adds)}</li>`).join("");
+  // A conflict's words cite reports by number, sometimes more than it lists, so every number is named.
+  const numbered = digest.report_story_ids.map((_, index) => `${index + 1} = ${source(index + 1)}`).join(", ");
   const conflicts = digest.conflicts.map(conflict =>
-    `<li class="watch">Reports disagree (${escapeHtml(conflict.reports.map(source).join(" vs "))}): ${escapeHtml(conflict.point)}</li>`).join("");
+    `<li class="watch">Reports disagree: ${escapeHtml(conflict.point)} <span class="muted">(${escapeHtml(numbered)})</span></li>`).join("");
   const rejected = digest.rejected_summary === null ? ""
     : `<details><summary class="muted">Refused draft</summary><p>${escapeHtml(digest.rejected_summary)}</p></details>`;
   return `<p class="headline">${escapeHtml(digest.headline)} ${badge}</p><p>${escapeHtml(digest.summary)}</p>${rejected}`

@@ -122,11 +122,16 @@ test("a multi-report event with no topic still shows, as story clusters", () => 
     ...map,
     stories: [...map.stories, { ...map.stories[0]!, story_id: "b", title: "Second report" }],
     story_groups: [...map.story_groups, { group_id: "b", story_ids: ["b"], central_story_id: "b", topic_id: -1, probability: 0 }],
-    events: [{ ...map.events[0]!, topic_id: -1, group_ids: ["a", "b"], story_ids: ["a", "b"], source_count: 2 }],
+    events: [{ ...map.events[0]!, topic_id: -1, group_ids: ["a", "b"], story_ids: ["a", "b"], source_count: 2, digest: {
+      headline: "h", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [],
+      conflicts: [{ reports: [1, 2], point: "Report 1 says eight days." }], report_story_ids: ["a", "b"],
+      faithfulness: 1, fallback: false, reasons: [], rejected_summary: null,
+    } }],
   });
   const page = renderTopicPage(loose);
   expect(page).toContain('<article class="event" id="e">');
   expect(page).toContain("Second report");
+  expect(page).toContain("1 = W, 2 = W");
   expect(renderRunSummary(loose)).toContain("(2 sources)");
 });
 
