@@ -47,8 +47,7 @@ export type UnreadablePolicy = "set-aside" | "refuse";
  * For a ledger whose compact file may hold several generations of row in one layout (the host fingerprints): the
  * contract a file is written under, chosen from everything the file will hold before its first row group is written, so
  * a ledger that declares one is read whole before it is packed. A day or a month chooses from its rows, a year from the
- * footers of its month files, as Python does. Refusing rows that cannot be written without losing a cell is part of the
- * choice.
+ * footers of its month files. Refusing rows that cannot be written without losing a cell is part of the choice.
  */
 export type UnionLayout<Row extends object> = Readonly<{
   choose(input: Readonly<{

@@ -1,11 +1,11 @@
 """Does a crash's trace name every exception of its chain by type and frames, and quote none?
 
-`backend/idhazh/crash_trace.py` is what each program the gardener's workflow
-runs prints when an exception ends it. Each case here raises a real exception in
-code this file holds and reads what `print_trace` writes to stderr. Every
-exception carries planted text, the way a message can quote a fetched page, so a
-line that repeated it would show (Guardrail #11). The test exercises the trace
-printer directly, independent of how any runner invokes it.
+`backend/idhazh/crash_trace.py` is what an `idhazh` command prints when an
+exception ends it. Each case here raises a real exception in code this file holds
+and reads what `print_trace` writes to stderr. Every exception carries planted
+text, the way a message can quote a fetched page, so a line that repeated it
+would show (Guardrail #11). The test exercises the trace printer directly,
+independent of how any runner invokes it.
 """
 
 from __future__ import annotations

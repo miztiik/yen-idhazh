@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -207,7 +207,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `publication_checks.run_publication_checks` | every committed `digest.json` under `frontend/public/digest/` | a published day is frozen, but the contracts it is read through are not, so any day can stop matching on a commit that changes a shape. The receipt that used to skip an unchanged day was decommissioned on 2026-09-27: it settled a day on a recorded payload LENGTH, which let a receipt earned over one tree pass a same-length day in another. Measured 44 MB/s (2026-09-08), so the 727-day horizon reads in 30-60 s on the runner |
 | `assemble.site_size` | `frontend/public/publication.json`, the source inventory, whose entries name every published file | three jobs write the tree, so no one process can carry the total; the inventory carries it, and grows by one entry a published file |
 | `build_publication.record_build_inventory`, run by the `site-weight` step | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. `site_weight.measure` and `site_weight.count_published_items` read the one inventory it writes |
-| `retention.dated_days` | the expired day directories only | it grows with the **backlog**, not with the archive, and shrinks as the prune works |
 | `build_reference_dataset.archive_candidates` | every committed `digest.json` under `frontend/public/digest/` | the candidate pool for the frozen reference set has to be every article the pipeline has published, because the set is drawn on **outlet diversity** and a window would hide the outlets that publish rarely. It is a verb a person types, off the daily path and run once a set (2026-09-13) |
 | `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 13) |
 | `empty_column_census.census` | every row of the item-health and host-fingerprint ledgers, through `ledger.load_ledger_rows` | same question as the row above, asked of every published ledger rather than one, and crossed with the reader map on each contract so that a column with neither a reader nor a writer exits non-zero. A window cannot answer it for the same reason, and a test cannot hold it for a second one: an assertion that a column is empty goes red the day it first fills, which is a date rather than an edit. It is a verb a person types, off the daily path. Measured 2026-09-21: 29 day files and 14,026 item rows, 6 day files and 76 host rows |

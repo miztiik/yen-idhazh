@@ -87,7 +87,6 @@ describe("counting months", () => {
 });
 
 describe("moving a period by whole months or years", () => {
-  // The expected months are what the Python `shift` answers for the same arguments.
   test.each([
     ["2026-01", -1, "2025-12"], ["2026-12", 1, "2027-01"], ["2026-09", 0, "2026-09"], ["2026-09", 14, "2027-11"],
     ["2026-09", -45, "2022-12"], ["2028-02", 12, "2029-02"], ["2027-01", -13, "2025-12"], ["0001-02", -1, "0001-01"], ["9999-11", 1, "9999-12"],

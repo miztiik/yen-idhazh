@@ -77,9 +77,9 @@ from idhazh.telemetry.publish import (
     settings_moved,
 )
 
-#: The 1 GB Pages ceiling (`CLAUDE.md` Guardrail #2). A constant and not a knob, for
-#: the reason `retention.py` gives for its own copy: it is a property of the
-#: host, and a knob would invite raising it instead of shrinking the site.
+#: The 1 GB Pages ceiling (`CLAUDE.md` Guardrail #2). A constant and not a knob,
+#: because it is a property of the host, and a knob would invite raising it
+#: instead of shrinking the site.
 PAGES_CAP_BYTES: Final = 1024 * 1024 * 1024
 
 #: Recent run squares the band draws before it starts counting instead. Past

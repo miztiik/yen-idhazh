@@ -27,13 +27,3 @@ def load_publication_identity(repo: Path) -> DataDeliveryIdentity:
         raise PublicationIdentityError(
             f"{_IDENTITY_PATH} is invalid: expected only a single-line name and a valid email"
         ) from None
-
-
-def git_identity_env(identity: DataDeliveryIdentity) -> dict[str, str]:
-    """Set both identities explicitly so caller Git settings cannot override them."""
-    return {
-        "GIT_AUTHOR_NAME": identity.name,
-        "GIT_AUTHOR_EMAIL": identity.email,
-        "GIT_COMMITTER_NAME": identity.name,
-        "GIT_COMMITTER_EMAIL": identity.email,
-    }

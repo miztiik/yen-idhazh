@@ -1,4 +1,4 @@
-/** Which small real tasks do the shard tests hand a shard, the twins of the Python fixture tasks the Python runner tests use? */
+/** Which small real tasks do the shard tests hand a shard? */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { VisualPruneRowSchema } from "@idhazh/common-contracts";

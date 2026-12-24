@@ -111,7 +111,7 @@ export const PeriodRefusedDataSchema = z.strictObject({
   fault: GardenerFaultSchema,
   ledger_fault: LedgerFaultSchema.nullable().default(null),
   reason: PeriodRefusalReasonSchema.nullable().default(null)
-    .describe("The packing maintainer's closed word for why it would not pack the period. Null when the Gardener's own code refused it. The Python line has no such field."),
+    .describe("The packing maintainer's closed word for why it would not pack the period. Null when the Gardener's own code refused it."),
   error: ErrorTypeSchema.nullable().default(null),
   where: CodePlaceSchema.nullable().default(null),
 }).meta(GARDENER_EVENT_CONTRACT);

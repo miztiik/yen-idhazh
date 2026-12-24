@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -210,9 +210,9 @@ sighting. Selected, health and run rows retain distinct actual
 execution/attempt facts; identical raw/compact copies count once and
 conflicting records refuse the period before destructive changes.
 
-The TypeScript Gardener chooses bounded periods and keeps the compact-index marks
-of these ledgers as it does for any other. It packs each planner period itself,
-with no child process, through the same `packPlannerPeriod` the planner CLI uses
+The Gardener chooses bounded periods and keeps the compact-index marks of these
+ledgers as it does for any other. It packs each planner period through
+`maintainLedgerPeriod`, which routes it to `packPlannerPeriod`
 ([../contracts/persistence.md](../contracts/persistence.md#the-door)). The
 `run-tasks` job's first checkout already holds the planner's saved data,
 `state/raw/feed-ingest-plan` and `state/compact/feed-ingest-plan`. The packer
@@ -232,11 +232,10 @@ that may then be deleted; how it reads, settles, writes and refuses is
 [../contracts/persistence.md](../contracts/persistence.md#the-door). It chooses
 nothing. Which periods exist and in what order, the marks, the indexes, the lost
 and empty days, the file set aside when one cannot be read, expiry, the budget
-and the commit are the Gardener's own work, in `services/gardener`. The Python
-compaction stays only as the oracle of the parity tests and behind the
-`idhazh gardener` hand commands;
-`backend/tests/ledger/test_period_maintainer_typescript.py` holds the content
-digest, rows, column types and envelope equal to what it packs.
+and the commit are the Gardener's own work, in `services/gardener`.
+`backend/tests/ledger/test_period_maintainer_typescript.py` holds that Python
+renders the same period with the same content digest, rows, column types and
+envelope, and the same row groups for a year, and reads the packed file back.
 
 **The decisions are functions over plain values.** `services/gardener` holds
 what a pass decides before it touches a file: the three marks (`workOutMarks`),
@@ -245,25 +244,15 @@ the periods one wake takes and the idle word of a wake that takes none
 (`decideYearlyExpiry`), which years, months and days an index rebuild reads
 (`pickYears`, `pickMonths`, `pickDays`), which raw days are reopened, refused or
 left for a later wake (`classifyRawDays`), how many of the chosen periods the
-download budget holds (`fitPeriodsToBudgets`), the compact index the entries of a
-period make (`buildCompactIndex`) and the lists the pass records of what it took
+download budget, the shard's time left and the writer's cell limit hold
+(`fitPeriodsToBudgets`), the compact index the entries of a period make
+(`buildCompactIndex`) and the lists the pass records of what it took
 (`createPeriodsTaken`). None reads a file, a clock or the environment. The marks
 are held as a pass holds them: worked out from the indexes when the pass starts
 and again after a rebuild or an expiry, moved forward by each step, and never
-worked out again from the entries an index still names.
-`backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
-runs the Python functions and these over one generated table of several thousand
-cases, ten families in all - marks, UTC day, operator range, cap, policy, leap
-years, month and year ends - and fails on the first difference. Which stop ends a
-pass and the pass it files are decided inline in Python, so only the TypeScript
-tests hold them. Three differences are on purpose. A declaration whose
-`monthly_window` is not `forever` is not served and the TypeScript never drops a
-month: every committed declaration sets `monthly_keep_days`, which requires
-`forever`, so those drops are unreachable today. A month or year shift that
-leaves the years 0001 to 9999 is refused where Python printed a stamp such as
-`0000-12` or `10000-01`. And the fit takes a time budget and a size budget beside
-the bytes, which Python has no twin of; the per-cell and per-pack figures that
-turn a period into a time are rounded up from a reading of the runner, in
+worked out again from the entries an index still names. A month or year shift
+that leaves the years 0001 to 9999 is refused. The per-cell and per-pack figures
+that turn a period into a time are rounded up from a reading of the runner, in
 `estimate-pack-cost.ts`.
 
 **The day step.** `runCompaction` in `services/gardener/src/run-compaction.ts`
@@ -276,20 +265,9 @@ ledger's declaration allows it. Nothing under `state/` changes until every step
 is done. Then it writes its files, the indexes last, and only after that deletes
 what it packed and set aside; a dry run does neither. The canary, the test
 site's build, packs its fixture ledgers with the same runner, through
-`services/gardener/src/pack-fixture-ledgers.ts`.
-`backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
-the Python and the TypeScript over the same trees and holds their passes, chosen
-periods, indexes and files equal. Where the two differ: a door entry also records
-its file's `file_sha256`, so a day rewritten to the same rows and size is still
-listed as taken again, where Python does not list it; the run-shards day file
-puts its two settlement columns before the identity columns, and the
-harvest-corpus-runs files keep the column order their TypeScript producer writes
-raw files in (every reader matches columns by name); a raw file with a row that
-contradicts its own envelope, such as one naming another run than the file's
-writer, counts as unreadable, where Python packs it (no committed file has one);
-and a JSON ledger file, or a raw file written under a newer schema than the build
-reads, stops its day as a defect, where Python reads the first and sets the
-second aside.
+`services/gardener/src/pack-fixture-ledgers.ts`. A door ledger's index entry also
+records its file's `file_sha256`, so a day rewritten to the same rows and size is
+still listed as taken again.
 
 **Yearly expiry and the index rebuild.** Before its day step, `runCompaction`
 rebuilds each absent index from the files of its periods, coarsest first
@@ -297,33 +275,14 @@ rebuilds each absent index from the files of its periods, coarsest first
 lacks its yearly index, for a person to restore it. It then deletes each expired
 year, oldest first and at most `max_periods_per_run` a wake
 (`run-expiry-step.ts`).
-`backend/tests/gardener/tasks/test_compaction_expiry_typescript_parity.py` holds
-both to the Python over the same trees.
 
 **Months, years and re-opened months.** `runCompaction` runs them after the
 expiry: years, then months, then days, and its day step re-opens each closed
 month raw files landed in before it takes a day, as [A month](#a-month),
 [A late file](#a-late-file) and [A year](#a-year) say. The writer joins a month
 or a year from its parts, and compares a month file no entry names with what its
-days give instead of writing over it. The day-step parity test holds closed
-months, packed years, re-opened months, lost days, files set aside and a period's
-own file equal. Where the two differ: a ledger that keeps unreadable files for a
-person (`host-fingerprint`) has a month or year file no entry names refused as
-`manual-action` rather than compared and kept; a month or year past the writer's
-cell cap is refused as `manual-action`; and a packed file written under a newer
-schema than the build reads stops its period as a defect, where Python sets it
-aside.
-
-**The judge, council, story-cluster and host ledgers have parity tests of their
-own.** `test_compaction_judge_typescript_parity.py`,
-`test_compaction_hybrid_typescript_parity.py` (council run records and story
-clusters) and `test_compaction_host_typescript_parity.py` wake both over the same
-trees, and the TypeScript reader [applies the Python read rules to their
-files](../contracts/persistence.md#the-door). One count differs: Python checks
-every month file of a host year before it reads a row, so a refused host year
-counts no file as looked at, where the TypeScript counts the ones it read.
-`test_compaction_trial_typescript_parity.py` wakes both over trial roots, where
-the second root needs another wake and neither reaches the third.
+days give instead of writing over it; `host-fingerprint` refuses such a file
+instead ([A month](#a-month)).
 
 **The planner ledgers.** `runCompaction` also serves the five `feed-ingest-plan`
 ledgers. The table in `declare-period-taker.ts` picks a ledger's day, month and
@@ -331,21 +290,9 @@ year functions, and how its files are adopted into an index, by the way its file
 are stored. The planner day step builds one list in this order - a closed month
 or a packed year that raw files landed in, then the raw days at or below the
 daily mark, then the due days - under one cap of `max_periods_per_run`, and
-`maintainLedgerPeriod` does each period whole. Neither the TypeScript nor the
-Python rebuilds a planner index from its files.
-`backend/tests/gardener/tasks/test_compaction_planner_typescript_parity.py` wakes
-both over the same trees and holds their passes, chosen periods, refusals and
-written files equal. Where the two differ: in a wake that closes a month or packs
-a year holding raw files, Python plans those raw days again, finds the file it
-has just staged missing and refuses them as `packed-file-unreadable`, while the
-TypeScript leaves what it has already written out of its plan; and when the writer
-fails unexpectedly the TypeScript files the error's class and code place, not the
-stage and code Python logs.
-
-**No test reads `state/`, so a ledger's two passes are also compared over private
-copies of its committed files**, dry and live, and must agree apart from the
-differences above. The task table serves every compaction declaration, so compare
-a new one the same way before it first runs live.
+`maintainLedgerPeriod` does each period whole. A period this wake has already
+written is left out of that list, since it holds its raw files. A planner index
+is never rebuilt from its files.
 
 ### Host fingerprint packing
 
@@ -385,36 +332,14 @@ and exact deletion checks apply. Each path keeps its first loaded byte size
 and SHA256 for the whole period. A compact reused by several days must match
 both on every read; a rewrite cannot replace that proof or mix file versions.
 
-The `idhazh gardener` hand command reaches the same writer through the planner
-CLI. On an unexpected writer failure, the CLI exits 1, leaves stdout empty, and
-writes one JSON record to stderr: `version`, `status: "failed"`, `stage` and
-`code`. The separate transient failure schema in
-`packages/common-contracts/src/schemas/planner-maintenance.schema.ts` owns
-this wire vocabulary. Successful and refused receipts stay unchanged; this
-diagnostic record is not saved as planner state.
+When the writer fails on a period for a reason that is no refusal, the task's
+finished event names the stage and a code, never the cause's text
+([idhazh-gardener.md](idhazh-gardener.md#what-a-shard-logs)).
 
-Stages identify request decoding/validation, member capture, source reading,
-source verification, row settlement, staging validation, compact writing,
-output verification, source verification after writing, or result validation.
-Their exact values are `decode-request`, `validate-request`, `capture-members`,
-`read-sources`, `verify-sources`, `settle-rows`, `validate-staging`,
-`write-compact`, `verify-output`, `verify-sources-after-write` and
-`validate-result`. Codes are `invalid-json`, `invalid-contract`,
-`missing-local-member`, `malformed-member`, `permission-denied`, `no-space`,
-`io-error` and `unexpected-error`. Recognized filesystem error codes and typed
-validation errors select a code; unknown errors remain `unexpected-error`.
-No exception message, stack, article value or path is copied into the record.
-The hand command checks the exact field set, version, fixed vocabulary and
-bounded record length before reporting the stage and code in a log line. An
-absent, invalid or startup-error record is discarded and reported as
-`invalid-failure-detail`, with no stage. The test
-`planner-maintenance-diagnostics.test.ts` binds this small Python vocabulary
-copy to the TypeScript schema and exercises real CLI failures.
-
-An old native envelope or row schema returns `refused` with
-`reason: "unsupported-member"` and the source path, not a failed writer exit.
-The Gardener refuses that period as `packed-file-unreadable`; it does not
-convert, rewrite or delete the old file. Maintenance recognizes the reader's
+A planner source written under an old native envelope or row schema is answered
+`refused` with `reason: "unsupported-member"` and its path, not thrown as a
+failure. The Gardener refuses that period as `packed-file-unreadable`; it does
+not convert, rewrite or delete the old file. Maintenance recognizes the reader's
 typed format error before handling other malformed-file errors.
 
 Before a shard lands, it compares every file it wrote or deleted with the
@@ -822,7 +747,7 @@ The only rows a pass deletes for age are those of an expired year
 
 ## A file that cannot be read
 
-**A file a pass cannot read is moved aside, never deleted, and its period is
+**A file no build can read is moved aside, never deleted, and its period is
 packed from the rest, except for `host-fingerprint` and the planner ledgers.**
 It moves to `state/raw/<ledger>/set-aside/`, under its
 path below `state/`: a raw file to
@@ -835,6 +760,12 @@ points at it when a period's `set_aside` is not 0
 The move writes the file's bytes at the new path and deletes the old one in the
 shard's one commit. Left in its day folder instead, the file would be read again
 on every wake for the 30 days a re-run may still write there.
+
+A raw file with a row that contradicts its own envelope, such as one naming
+another attempt than the file's writer, counts as unreadable. A JSON-lines
+ledger file, or a file written under a newer schema than the build reads, does
+not: it stays where it is, and outside the planner ledgers its period stops with
+the fault `raised`.
 
 | # | What cannot be read | Met when | What the period records | Noted as |
 | --- | --- | --- | --- | --- |
@@ -1131,15 +1062,14 @@ fill bought only files that say nothing. The re-run span is 30 days because
 GitHub allows a re-run for 30 days (`GITHUB_RERUN_DAYS`), and `lookback` now
 means how many months a first pass looks back for its oldest raw day. A first
 pass still starts no earlier than the keep line while month deletes are live,
-asking the same `first_kept_month` the drops ask, so it never takes a day the
-same pass would drop. An indexed day is never packed again just because no raw
-file holds it: re-packing it would turn a lost day into an empty one, a false
-claim. The person's rulings, 2026-10-04, on Fowler's design.
+so it never takes a day the same pass would drop. An indexed day is never packed
+again just because no raw file holds it: re-packing it would turn a lost day into
+an empty one, a false claim.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
 | 1 | New days limited to the months of the planner's window | It stopped every compaction from packing new days | Nothing to build; no new day packed |
-| 2 | A zero-row day file for each quiet day | Files that say nothing, which the maintainer ruled waste | About 5 KB a day |
+| 2 | A zero-row day file for each quiet day | Files that say nothing | About 5 KB a day |
 | 3 | Take again only the days inside the 30-day re-run span | A month held for an older day's raw files would never close | Nothing to build; a month that waits for ever |
 
 **2026-10-04: a range never makes the month step skip a month, and a month's

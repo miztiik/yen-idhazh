@@ -87,7 +87,6 @@ def test_completed_attempt_is_collected_even_when_later_work_fails(tmp_path: Pat
             raise RuntimeError("later item failed")
     assert writes
     assert ledger.load_days(tmp_path, LEDGER, [DATE], model=VisualAttemptRow) == [expected]
-    assert staging.staged_path(LEDGER) == "state/raw/visual-design-attempts"
     assert staging.REGISTRY[LEDGER].job_labels == frozenset({"work"})
 
 

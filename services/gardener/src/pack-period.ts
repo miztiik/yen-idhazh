@@ -55,8 +55,8 @@ export async function packPeriod<Row extends object>(input: PackPeriodInput<Row>
     if (!isUnreadable) return refused(null);
     if (path === existing) return refused("own-file");
     if (declaration.unreadable === "refuse") {
-      // Python refuses a bad footer before it loads any file, and bad rows at the first such file, oldest first. A
-      // file name begins with its write instant, so the candidates are already oldest first.
+      // A bad footer is refused before any file is loaded, so none was read; bad rows are refused at the first such
+      // file. A file name begins with its write instant, so the candidates are already oldest first.
       return refused("kept-raw-file", footer === null ? candidates.slice(0, candidates.indexOf(path) + 1) : []);
     }
     // A file whose rows were refused held one of the day's places; a file refused on its footer never held one.

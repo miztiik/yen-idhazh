@@ -15,7 +15,6 @@ import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed
 const input = z.strictObject({
   private_root: z.string(), execution: TaskPerformanceExecutionSchema,
   serving: RecordTaskPerformanceRequestSchema.shape.measurement,
-  profile_reply: z.string(),
   host_unit_id: z.uuid().nullable(),
 }).parse(JSON.parse(await Bun.stdin.text()));
 const { accounting_days, run_id, attempt, pipeline_name, shard, git_sha } = input.execution;
@@ -65,7 +64,6 @@ try {
   const closed = await call(STOP_TASK_PROFILE_PATH, { handle: opened.handle, outcome: "success" },
     StopTaskProfileResponseSchema);
   if (closed.status !== "stopped") throw new Error("The native collector did not close");
-  await Bun.write(input.profile_reply, JSON.stringify(closed));
   const rows = [
     ["work", { task_kind: "workflow-task", work_window: "ready-work", ...summarizeClosedTaskProfile(closed.profile) }],
     ["serve-summarizer", input.serving],

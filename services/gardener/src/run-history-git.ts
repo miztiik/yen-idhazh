@@ -84,7 +84,7 @@ export type HistoryGitOptions = {
   // machine's own git configuration passes the variables that relocate it here.
   readonly environment?: Readonly<Record<string, string>>;
   // Where git's own words go when a command fails or a push ends. Never into an error. The default is the
-  // step log, where Python's push and its failures have always been read.
+  // step log.
   readonly writeDiagnostic?: (text: string) => void;
 };
 

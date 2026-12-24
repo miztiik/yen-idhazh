@@ -15,7 +15,7 @@ const chosen = (years: string[], resume: string | null = null): ExpiryDecision =
 });
 
 describe("when a year expires", () => {
-  // The Python `expires_at` cases: a year ends at its UTC year end, and lives exactly `months` calendar months more.
+  // A year ends at its UTC year end, and lives exactly `months` calendar months more.
   test.each([["2026", 36, "2030-01-01"], ["2026", 37, "2030-02-01"], ["2026", 1, "2027-02-01"], ["2026", 12, "2028-01-01"], ["2027", 14, "2029-03-01"]])(
     "the year %s kept %i months expires at 00:00 UTC on %s", (year, months, day) => {
       expect(expiryDayOf(year, months)).toBe(day);

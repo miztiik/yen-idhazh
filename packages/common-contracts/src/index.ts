@@ -50,7 +50,6 @@ export * from "./schemas/discovered-article.schema";
 export * from "./schemas/selected-article.schema";
 export * from "./schemas/rejected-article.schema";
 export * from "./schemas/plan-run.schema";
-export * from "./schemas/planner-maintenance.schema";
 export * from "./schemas/planner-file-validation.schema";
 export * from "./schemas/planner-publication.schema";
 export * from "./schemas/feed-probe.schema";

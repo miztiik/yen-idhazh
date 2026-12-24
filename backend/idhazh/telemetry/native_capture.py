@@ -32,8 +32,7 @@ def writer_for_task(
 
 
 def _capture(
-    date: str, writer: WriterIdentity,
-    settings: config.Settings | config.GardenerSettings, *, ask_placement: bool,
+    date: str, writer: WriterIdentity, settings: config.Settings, *, ask_placement: bool,
 ) -> machine_evidence.VerifiedFile | None:
     expected = machine_evidence.ExpectedFile(writer, date)
     client = machine_api.MachineApi.for_job()
@@ -79,7 +78,7 @@ def _capture(
 def file_opening(
     *,
     date: str, writer: WriterIdentity, state: Path,
-    settings: config.Settings | config.GardenerSettings, ask_placement: bool = True,
+    settings: config.Settings, ask_placement: bool = True,
 ) -> tuple[HostHardwareRow | None, list[Path]]:
     if not settings.app.observability.host_fingerprint:
         return None, []
@@ -87,8 +86,6 @@ def file_opening(
         reading = _capture(date, writer, settings, ask_placement=ask_placement)
         if reading is None:
             return None, []
-        if not isinstance(reading.row, HostHardwareRow):
-            raise IntegrityError("current native capture did not return the hardware-only row")
         relative = ledger.raw_path(
             state, machine_evidence.HOST, date, reading.envelope.file_id,
         ).relative_to(state).as_posix()

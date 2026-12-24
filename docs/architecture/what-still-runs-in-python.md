@@ -1,6 +1,6 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
@@ -15,8 +15,9 @@ requests; none of those paths starts or calls a live llama server.
 The [Pages publication](../reference/github-actions.md#pages-publication) and
 [Live telemetry](../reference/github-actions.md#live-telemetry) runs start no
 Python: TypeScript APIs decide, publish and record them. The
-[Gardener](publishing/idhazh-gardener.md) jobs start no Python either; its older
-Python code remains for parity tests and the `idhazh gardener` hand commands.
+[Gardener](publishing/idhazh-gardener.md) jobs start no Python either. The hand
+command `idhazh telemetry prune`, which removes named days from a ledger, is
+Python and reads the Gardener's declarations.
 Trial producers still validate their own completed work in Python.
 [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
 owns the ordinary Git transaction, so trial jobs need both runtimes.

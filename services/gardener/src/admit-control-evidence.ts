@@ -8,7 +8,7 @@ import type { ControlJob, ControlOperation, ControlRun, ExpectedControlFile, Upl
 import { ControlEvidenceRefusal, readControlReceipt } from "./read-control-evidence";
 import type { ControlRegistry, VerifiedControlFile } from "./read-control-evidence";
 
-// This ports `_readings` of the Python appender and the set checks around it. Which files a job is checked for comes from
+// Which files a job is checked for comes from
 // its name and run alone, the check of one file is `readControlReceipt`'s, and nothing here reads a word a receipt wrote.
 
 /** A file that passed every check, with the job it came from, the path it lands at and the very bytes its receipt hashed. */
@@ -106,8 +106,8 @@ export async function admitNamedControlEvidence(input: {
 }
 
 /**
- * The files of this job's own evidence, from the bundle it kept, that may land beside the named evidence, as the Python appender
- * admits them: the opening when the bundle holds one, whether or not its reading is there, and the reading when it holds that
+ * The files of this job's own evidence, from the bundle it kept, that may land beside the named evidence:
+ * the opening when the bundle holds one, whether or not its reading is there, and the reading when it holds that
  * too. A reading links to the opening beside it, or to none when there is no opening, and it must be a completed one. No file
  * may meet a path the set already holds.
  */

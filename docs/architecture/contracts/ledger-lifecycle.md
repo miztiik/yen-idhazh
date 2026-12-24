@@ -1,6 +1,6 @@
 # A ledger's life, as its indexes record it
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-24
 
 What a ledger's three compact indexes hold at each stage of its life, from declared to stopped, and what they cannot tell apart. A ledger starts, pauses, resumes and stops, and so does the gardener task that packs it. Neither is written down as an event: the three indexes under the ledger's compact folder, `index/daily.json`, `index/monthly.json` and `index/yearly.json`, are the whole record. What one entry says is [persistence.md](persistence.md#what-an-index-entry-says), and how the compaction writes the entries is [ledger-compaction.md](../publishing/ledger-compaction.md). What a reader answers at each stage is on the two door pages: a console panel in [how-the-query-door-answers-a-panel.md](../publishing/how-the-query-door-answers-a-panel.md), and the Data explorer in [how-the-query-door-answers-a-written-question.md](../publishing/how-the-query-door-answers-a-written-question.md).
 
@@ -27,7 +27,7 @@ A family's `lifecycle_status` in `config/ledgers.json` says whether its writers 
 | 13 | A hole inside the ledger | A day after the oldest named day that no entry names. A fault |
 | 14 | Not packed yet | Raw days after the newest packed day, which no index names yet |
 
-`backend/tests/gardener/tasks/test_compaction_lifecycle.py` wakes the real compaction through stages 1, 3, 6, 7 and 8. Each test files its own raw rows, builds its own declaration, and checks every entry its wakes leave against values it writes out. `frontend/tests/ledger-copy.spec.ts` copies a tree for stages 1 to 8, 10, 12 and 14 in the same way.
+`services/gardener/test/run-compaction.test.ts` and `run-month-and-year-steps.test.ts` wake the real compaction over rows each test files and check the entries it leaves: quiet days and a quiet month are `empty`, a wake takes at most its cap of days, and a ledger that began inside a year loses no earlier day. `frontend/tests/ledger-copy.spec.ts` copies a tree for stages 1 to 8, 10, 12 and 14.
 
 ## What the indexes cannot tell apart
 

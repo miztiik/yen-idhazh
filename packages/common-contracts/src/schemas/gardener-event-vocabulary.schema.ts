@@ -70,7 +70,7 @@ export const MaintenanceStageSchema = z.enum([
 ]);
 export const MaintenanceFailureCodeSchema = z.enum(["permission-denied", "no-space", "io-error", "unexpected-error"]);
 
-// Replaces the log level each Python line carried; the gardener logs nothing below info.
+// The gardener logs nothing below info.
 export const GardenerSeveritySchema = z.enum(["info", "warning", "error"]);
 export type GardenerSeverity = z.infer<typeof GardenerSeveritySchema>;
 

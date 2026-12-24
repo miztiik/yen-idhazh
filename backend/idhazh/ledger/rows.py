@@ -130,10 +130,9 @@ def load_retirements(state_dir: Path) -> list[FeedRetirementRow]:
     cost the reader the day.
 
     Cover: -1, unbounded on purpose. A retirement is permanent, so any cover in
-    days would forget the oldest ones. What bounds it is the compaction: a
-    retirement older than the `monthly_window`
-    `config/gardener/compact-feed-retirements.json` declares is deleted with its
-    month.
+    days would forget the oldest ones. What bounds it is the compaction:
+    `config/gardener/compact-feed-retirements.json` packs each finished year and
+    deletes it 36 calendar months after the year ends.
     """
     return ledger_files.load_ledger_rows(
         state_dir, LedgerName.FEED_RETIREMENTS, model=FeedRetirementRow

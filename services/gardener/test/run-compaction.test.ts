@@ -139,7 +139,7 @@ describe("a compaction's day step", () => {
 
     const { pass, events } = await wake(root, { ledger: "host-fingerprint", owns: ["state/raw/host-fingerprint", "state/compact/host-fingerprint"] });
 
-    // The raw day is the one thing seen: Python refuses a bad footer before it loads any file of the day.
+    // The raw day is the one thing seen: a bad footer is refused before any file of the day is loaded.
     expect(pass).toMatchObject({
       collection: "host-fingerprint", taken: [], written: [], stopped_because: "failed", resume_from: DAY, fault: "manual-action", seen: 1,
     });

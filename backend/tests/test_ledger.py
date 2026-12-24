@@ -25,7 +25,14 @@ from idhazh import config, ledger
 from idhazh.contracts.base import ServerJob, derive_url_key
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome
-from idhazh.contracts.file_envelope import Compression, Format, RowIdentity, Tier, WriterIdentity
+from idhazh.contracts.file_envelope import (
+    Compression,
+    Format,
+    Period,
+    RowIdentity,
+    Tier,
+    WriterIdentity,
+)
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
@@ -505,8 +512,8 @@ def test_the_hand_marks_file_inside_the_judges_folder_under_both_door_roots() ->
     which = LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS
 
     assert ledger.raw_root(state, which) == Path("state/raw/content-similarity-judge/holdout-pairs")
-    assert ledger.compact_folder(state, which) == Path(
-        "state/compact/content-similarity-judge/holdout-pairs"
+    assert ledger.compact_root(state, which, Period.DAILY) == Path(
+        "state/compact/content-similarity-judge/holdout-pairs/daily"
     )
 
 

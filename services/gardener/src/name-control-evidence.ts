@@ -2,9 +2,8 @@
 import { AccountingDaySchema, HOST_FINGERPRINT_PRODUCER, PositiveCountSchema, RunIdSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 
-// Every name here is the one `idhazh.gardener.control_fingerprints` and `idhazh.telemetry.machine_evidence` make, and
-// `test_control_evidence_names_parity.py` holds the two to each other. A runner that named a file differently would
-// leave a bundle the other language refuses by name, so these are protocol, not choices.
+// The runner that keeps a file and the job that appends it both take its name from here. A name the append does not
+// expect is refused, so these are protocol, not choices.
 
 /** The pipeline every control-runner reading is filed under. */
 export const CONTROL_PIPELINE = "gardener";

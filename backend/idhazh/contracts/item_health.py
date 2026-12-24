@@ -377,10 +377,10 @@ class ItemStage(StrEnum):
     those two is an ending, and neither is exhaustive - `publish_day_metrics`
     times three of these names and one emitter writes one of them.
 
-    Declaration order is the funnel a person reads down, and
-    `retention.compact_month` sorts a month's groups by it. The order is free to
-    change: this is a `StrEnum`, so the wire value is the string and never the
-    position.
+    Declaration order is the funnel a person reads down, and the gardener's
+    item-health fold sorts a month's groups by its TypeScript copy of it. The
+    order is free to change: this is a `StrEnum`, so the wire value is the string
+    and never the position.
     """
 
     PLAN = "plan"

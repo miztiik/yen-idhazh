@@ -6,7 +6,6 @@ import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
-from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
@@ -274,25 +273,6 @@ def read_rows(
             {key: value for key, value in cells.items() if key in payload or key in _WRITER_CELLS}
         )
         yield identity, row, original
-
-
-def packed_source_layout(path: Path) -> HostLayout:
-    """Choose an annual layout from one named packed month's footer, without reading its rows."""
-    from idhazh.ledger import parquet
-
-    with path.open("rb") as handle:
-        head = handle.read(len(json_lines.MAGIC))
-    if head == json_lines.MAGIC:
-        metadata, rows = json_lines.read(path.read_bytes())
-        envelope = FileEnvelope.from_metadata(metadata).validate_container(Format.JSON)
-        layout = layout_for_rows(rows)
-        _check_shape(envelope, layout, None, name=path.name)
-        return layout
-    metadata, schema, count = parquet.read_footer_layout(path)
-    envelope = FileEnvelope.from_metadata(metadata).validate_container(Format.PARQUET)
-    layout = layout_for_footer(envelope, schema.names) if count else HostLayout()
-    _check_shape(envelope, layout, schema, name=path.name)
-    return replace(layout, retired_clock=False)
 
 
 def verify_packed(

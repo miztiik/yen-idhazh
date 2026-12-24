@@ -20,9 +20,9 @@ Every target is a ledger on the ledger door. Its days sit in
 raw files and in daily, monthly and yearly files that hold other days as well,
 so its property is about rows rather than files: no row of a day the range
 names is left, every other day reads back the same rows, and every index still
-loads. Those trees are built through the door and the shipped
-compaction (`ledger/_every_tier.py`), and whether a ledger on the door is a
-target at all is its compaction declaration's `prune_refusal`.
+loads. Those trees are built through the door (`ledger/_every_tier.py`), and
+whether a ledger on the door is a target at all is its compaction declaration's
+`prune_refusal`.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from gardener.tasks._marks import marks_on_disk
 from ledger._every_tier import (
     CENSUS,
     FILED_DAYS,
@@ -54,7 +53,6 @@ from idhazh import atomic_write, config, day_partition, ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
-from idhazh.contracts.gardener_fault import GardenerFault
 from idhazh.contracts.item_health import ItemHealthRow, ItemStage
 from idhazh.contracts.knobs.gardener import CompactionPolicy, TaskPolicy
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
@@ -306,6 +304,11 @@ def indexes(state: Path) -> dict[Period, list[CompactEntry]]:
     }
 
 
+def covers_by_period(state: Path) -> dict[Period, list[str]]:
+    """The periods each compact index of the census names, packed or empty."""
+    return {period: [entry.covers for entry in found] for period, found in indexes(state).items()}
+
+
 def compaction_of(tasks: Mapping[str, TaskPolicy], which: LedgerName) -> CompactionPolicy:
     """The production compaction declaration that governs a ledger."""
     found = tasks.get(config.compaction_task(which))
@@ -334,12 +337,12 @@ def test_a_range_taken_out_of_a_ledger_on_the_door_takes_its_rows_and_no_other(
 
     The range reaches into a year file, a month file, two daily files and a raw
     day, so each kind of file is rebuilt or deleted, and the year file and the raw
-    days each keep a day outside it. Every index still loads, no day reads as a
-    hole, and no mark the indexes give moves, because nothing was compacted.
+    days each keep a day outside it. Every index still loads and names the same
+    periods, and no day reads as a hole.
     """
     state = a_copy(every_tier, tmp_path / "checkout")
     before = census_by_day(state)
-    marks = marks_on_disk(state, CENSUS)
+    covers = covers_by_period(state)
     assert set(before) == set(FILED_DAYS), "the built census is not the one this test reads"
 
     outcome = prune_range(
@@ -355,8 +358,7 @@ def test_a_range_taken_out_of_a_ledger_on_the_door_takes_its_rows_and_no_other(
     assert census_by_day(state) == {
         day: rows for day, rows in before.items() if not SINCE <= day <= UNTIL
     }
-    assert set(indexes(state)) == set(Period)
-    assert marks_on_disk(state, CENSUS) == marks, "a prune moved a mark"
+    assert covers_by_period(state) == covers, "a prune changed which periods an index names"
     assert ledger.list_ledger_files(state, CENSUS).holes == ()
     assert ledger.list_raw_files(state, CENSUS, days=[RAW_DAYS[0]]) == []
     assert outcome.removed and outcome.rewritten and outcome.bytes_freed > 0
@@ -883,7 +885,6 @@ def test_a_pass_on_the_door_that_fails_part_way_names_what_changed_and_is_run_ag
     assert so_far.taken == planned.removed
     assert so_far.written == ()
     assert (so_far.stopped_because, so_far.resume_from) == (StopReason.FAILED, since)
-    assert so_far.fault is GardenerFault.RAISED
     for state in (stopped, whole):
         prune_range(
             state,

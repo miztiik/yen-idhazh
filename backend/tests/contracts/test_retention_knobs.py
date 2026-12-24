@@ -25,7 +25,6 @@ from idhazh.contracts.knobs.gardener import (
 )
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
-from idhazh.retention import oldest_month_kept
 
 from ._fixtures import committed_models_raw
 
@@ -248,11 +247,12 @@ def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> Non
     for offset in range(cycle):
         anchor = start + timedelta(days=offset)
         oldest_read = (anchor - span).isoformat()[:7]
-        assert oldest_month_kept(anchor, kept) <= oldest_read, (
+        assert month_partition.oldest_month_kept(anchor, kept) <= oldest_read, (
             f"{kept} months on {anchor.isoformat()} keeps back to "
-            f"{oldest_month_kept(anchor, kept)}, and the console still reads {oldest_read}"
+            f"{month_partition.oldest_month_kept(anchor, kept)}, "
+            f"and the console still reads {oldest_read}"
         )
-        if oldest_month_kept(anchor, kept - 1) > oldest_read:
+        if month_partition.oldest_month_kept(anchor, kept - 1) > oldest_read:
             too_short += 1
 
     assert too_short > 0, "one month less has to fail somewhere, or the value is not the minimum"

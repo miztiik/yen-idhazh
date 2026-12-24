@@ -145,7 +145,7 @@ COVERS: Final[dict[Grain, str]] = {
 }
 
 #: The ledgers that file under `state/raw/` and `state/compact/` through the door.
-#: They have no registry address now - the four registry builders refuse them by
+#: They have no registry address now - the three registry builders refuse them by
 #: name - so they have no row above. The gardener was never a CSV tree; the feed
 #: retirements and the cleanup record were, and the one-shot migration that moved
 #: them spells where they sat.
@@ -436,12 +436,6 @@ def test_a_day_tree_root_is_where_it_was(member: LedgerName) -> None:
     assert paths.tree_root(STATE, member).as_posix() == old_root
 
 
-def test_the_two_forms_of_one_folder_agree() -> None:
-    """`tree_relpath` is `tree_root` in POSIX form, the way `relpath` is `path`'s."""
-    for member in REGISTRY_ADDRESSED:
-        assert paths.tree_relpath(member) == paths.tree_root(STATE, member).as_posix()
-
-
 def test_the_two_forms_of_one_address_agree() -> None:
     """`path` and `relpath` are the same answer, so neither can drift alone."""
     root = Path("anywhere")
@@ -567,7 +561,7 @@ def test_a_grain_accepts_its_suffix_and_refuses_the_other_shape(
 
 
 def test_a_ledger_under_the_two_roots_has_no_registry_address() -> None:
-    """All four registry builders refuse it by name and point at the ones that can build it."""
+    """All three registry builders refuse it by name and point at the ones that can build it."""
     assert {
         LedgerName.GARDENER,
         LedgerName.FEED_RETIREMENTS,
@@ -581,8 +575,6 @@ def test_a_ledger_under_the_two_roots_has_no_registry_address() -> None:
             paths.relpath(member, A_DAY)
         with pytest.raises(ValueError, match=refusal):
             paths.tree_root(STATE, member)
-        with pytest.raises(ValueError, match=refusal):
-            paths.tree_relpath(member)
 
 
 def test_a_door_ledger_that_is_its_own_family_keeps_its_own_prefix() -> None:

@@ -1,13 +1,12 @@
 """Does the TypeScript settlement keep the rows Python's `settle_rows` keeps, and declare the keys Python's door table holds?
 
-`settle_rows` is the one settlement every Python reader and the compaction call. The TypeScript Gardener settles the
+`settle_rows` is the one settlement every Python reader calls. The TypeScript Gardener settles the
 same files by the declarations in `packages/ledger-file-writer/src/declare-ledger-settlement.ts`. This test settles
 the same in-memory rows both ways, one ledger for each kind of settlement, and holds the two to the same rows in the
 same order, the same cells named as dropped, and a refusal for the same sets. It also holds every declared key and
 `dateless` flag to the door table, and the host guard's field names to Python's constants.
 
-It outlives the Python Gardener: Python readers settle the same committed files forever, so the two implementations
-must keep agreeing.
+Python readers and the TypeScript Gardener settle the same committed files, so the two must keep agreeing.
 """
 
 from __future__ import annotations

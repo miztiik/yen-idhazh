@@ -1,6 +1,6 @@
 # Test Selection
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-24
 
 Why a pull request runs only some of the tests, what that choice gives up, and
 what was rejected on the way to it. The commands, the groups and the current
@@ -20,17 +20,12 @@ growing. It became [CLAUDE.md](../../CLAUDE.md) Guardrail #12 and section 13,
 and it is why a per-item rule is driven from a fixture rather than from a loop
 over whatever the archive happens to hold.
 
-Gardener integration fixtures copy the declarations named in
-`backend/tests/gardener/_garden.py`, and import its named task modules.
-Adding an unrelated declaration or source module does not expand those inputs.
-Full shard and fold-landing fixtures copy those named real task sources into a
-temporary package, so discovery reads only the package the test built.
-The producer's preflight still checks its live registry. Council command-line
+Council command-line
 fixtures copy the five config inputs and the active model file, not `config/`.
 Their static import check reads the named inputs in `council/_imports.py` and
 refuses an unlisted dependency before opening it.
 Visual-retention fixtures use sparse boundary days and a two-file deletion cap,
-so month and year skipping and an unfinished deletion run need no large archive.
+so an unfinished deletion run needs no large archive.
 Ledger import-order tests start a fresh interpreter for each order; they do not
 parse every package module to infer whether imports work. Budget-test config
 copies include only the model file selected by `idhazh.json`, not every model
@@ -47,7 +42,7 @@ failure, ordering and sibling totals need two. The
 timeout test keeps a real socket timeout of 60 ms; the stopwatch test keeps a
 real server wait of 50 ms. Both exercise the production path without changing
 production timeouts. Longer waits and unrelated items add cost, not coverage.
-Browser coverage follows [CLAUDE.md section 13](../../CLAUDE.md#13-test-coverage-policy):
+Browser coverage follows [CLAUDE.md section 12](../../CLAUDE.md#12-test-coverage-policy):
 a very narrow representative set of real journeys and independent runtime
 boundaries. A shared component does not gain coverage by being checked at every
 caller. Do not multiply cases by width, theme, chart or state, or move incidental

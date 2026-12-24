@@ -3,10 +3,7 @@
 A trial run writes the same ledgers production does, under a bench segment (and
 a case segment inside it) spliced into every address. `overlay_registry` builds
 the spliced registry and `use_registry` makes it the one every path builder
-falls back to, for the span of one compaction root's pass
-(`gardener.runner._run_compaction_roots`). Neither function is called by a
-stage or a trial producer: both are the gardener's own plumbing, so this tests
-them directly rather than through a pipeline run.
+falls back to for one block, as `idhazh.cli` does around a trial run.
 """
 
 from __future__ import annotations
@@ -20,11 +17,10 @@ from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger import overlay_registry, use_registry
 from idhazh.ledger.paths import (
-    compact_folder,
+    compact_root,
     entry,
     raw_root,
     relpath,
-    tree_relpath,
     tree_root,
 )
 
@@ -38,8 +34,8 @@ def test_a_door_ledgers_segments_land_before_its_own_prefix() -> None:
     under `state/` apart from the tier, so the trial segments sit right after it."""
     with use_registry(overlay_registry(("pipeline-tests", "no-visual-plan"))):
         assert raw_root(STATE, LedgerName.ITEM_HEALTH) == STATE / "raw" / "pipeline-tests" / "no-visual-plan" / "item-health"
-        assert compact_folder(STATE, LedgerName.ITEM_HEALTH) == (
-            STATE / "compact" / "pipeline-tests" / "no-visual-plan" / "item-health"
+        assert compact_root(STATE, LedgerName.ITEM_HEALTH, Period.DAILY) == (
+            STATE / "compact" / "pipeline-tests" / "no-visual-plan" / "item-health" / "daily"
         )
 
 
@@ -67,9 +63,6 @@ def test_traces_segments_land_under_the_raw_root_not_inside_production_traces() 
         )
         assert relpath(LedgerName.TRACES, "2026-10-08") == (
             "state/raw/traces/pipeline-tests/no-visual-plan/2026/10/08"
-        )
-        assert tree_relpath(LedgerName.TRACES) == (
-            "state/raw/traces/pipeline-tests/no-visual-plan"
         )
 
 
@@ -127,11 +120,10 @@ def test_two_threads_each_holding_their_own_trial_overlay_cannot_see_the_other()
     """The active override is a `ContextVar`, not a plain global.
 
     Nothing in this codebase runs two trial roots on two threads of the same
-    process today - every pipeline-test case is its own CI matrix job, and the
-    gardener compacts one root at a time (`gardener.runner._run_compaction_roots`).
-    This test holds that apart anyway: if a future caller ever does share a
-    process across trial roots, one thread's override must never leak into, or
-    get clobbered by, another's.
+    process today - every pipeline-test case is its own CI matrix job. This test
+    holds that apart anyway: if a future caller ever does share a process across
+    trial roots, one thread's override must never leak into, or get clobbered by,
+    another's.
     """
     import threading
 

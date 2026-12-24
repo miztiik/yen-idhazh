@@ -1,6 +1,6 @@
 """Measure the built site against the alarm point and the Pages cap.
 
-Nothing here deletes a file; the cleanup passes are in `idhazh.retention`.
+Nothing here deletes a file; the gardener's tasks do every cleanup.
 
 **The alarm and the cap are two instruments and they stay apart.**
 `retention.site_budget_mb` is the alarm: it prints and stops nothing.

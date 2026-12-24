@@ -1,10 +1,10 @@
-/** Does every way a landing can end leave an exit status for the append owner, and the one the Python appender left? */
+/** Does every way a landing can end leave an exit status for the append owner? */
 import { describe, expect, test } from "bun:test";
 import { decidePublishExitStatus } from "../src/decide-publish-exit-status";
 import { GARDENER_LANDING_WORDS } from "../src/declare-gardener-landing";
 
-// The Python appender's `exit_code`: evidence that is on main, or had nothing to land, is a job that did its work; a delivery that
-// refused the files as unsafe is a refusal; every other ending left the evidence off main.
+// Evidence that is on main, or had nothing to land, is a job that did its work; a delivery that refused the files as
+// unsafe is a refusal; every other ending left the evidence off main.
 const ON_MAIN = ["landed", "already-on-main", "no-changes"] as const;
 const exit = (word: (typeof GARDENER_LANDING_WORDS)[number]) => decidePublishExitStatus({ landing: word });
 

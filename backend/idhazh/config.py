@@ -11,12 +11,11 @@ active model's file is one of them: it is named by `models_file` rather than
 fixed, so a run that did not record it could not say which model's numbers it
 read.
 
-The gardener reads its own two inputs through `load_gardener`: its knobs in
+`load_gardener` reads the Gardener's two inputs: its knobs in
 `config/gardener/config/idhazh_gardener.json` and one declaration per task under
 `config/gardener/`. They are loaded apart from `load`, because a digest run has
-no use for them and a gardener run has no use for the model files. Every
-refusal that needs only those files and `config/idhazh.json` is made here, as
-they load; the two that need the task modules are the gardener runner's.
+no use for them. The Gardener itself is TypeScript and reads them with its own
+checks, including the ones that need its task table (`services/gardener`).
 
 The council reads `config/llm_council.json` through `load_council`. The shared
 loader carries the same model separately from `AppConfig` and records its digest.

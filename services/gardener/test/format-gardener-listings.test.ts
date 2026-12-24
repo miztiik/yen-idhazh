@@ -1,4 +1,4 @@
-/** Do the two listings say each task and each shard the way Python's command says them, the empty ones included? */
+/** Do the two listings say each task and each shard in full, the empty ones included? */
 import { describe, expect, test } from "bun:test";
 import { formatShardListing, formatTaskListing } from "../src/format-gardener-listings";
 import { planWholeWake } from "../src/choose-operator-tasks";

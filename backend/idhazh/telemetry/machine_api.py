@@ -1,4 +1,4 @@
-"""Which closed measurements can a trusted caller file through Host Probes?"""
+"""How does a trusted Python caller ask Host Probes to file this job's host fingerprint?"""
 
 from __future__ import annotations
 
@@ -6,39 +6,24 @@ import json
 import logging
 import os
 import sys
-import time
-from asyncio import CancelledError
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+from collections.abc import Mapping
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import Field, TypeAdapter
 
-from idhazh.contracts.base import DateStamp, Model, PipelineName, RelPath, RunId, Sha256, TaskName
+from idhazh.contracts.base import DateStamp, Model, RelPath, Sha256
 from idhazh.contracts.file_envelope import UnitId, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostHardwareRow
-from idhazh.contracts.task_performance import (
-    MAX_TASK_PROCESSES,
-    TaskCgroupReading,
-    TaskPerformanceOutcome,
-    TaskPerformanceRow,
-    TaskProcessReading,
-)
 from idhazh.publication_paths import IntegrityError, relative, safe_file
 from idhazh.telemetry.host import process_start_ticks
 
 ORIGIN_ENV = "IDHAZH_MACHINE_API_ORIGIN"
 STATE_ROOT_ENV = "IDHAZH_MACHINE_API_STATE_ROOT"
-_START = "/api/2026-11-05/start-task-profile"
-_STOP = "/api/2026-11-05/stop-task-profile"
-RECORD_PATH = "/api/2026-12-10/record-task-performance"
 FINGERPRINT_PATH = f"/api/{HOST_HARDWARE_VERSION}/capture-host-fingerprint"
-PRODUCER = "host-probes"
 LOG = logging.getLogger(__name__)
 
 
@@ -51,24 +36,6 @@ class RecordedFile(Model):
     covers: DateStamp
     content_sha256: Sha256
     row_count: Literal[1]
-
-
-class Written(Model):
-    status: Literal["written"]
-    row: TaskPerformanceRow
-    files: tuple[RecordedFile]
-
-
-class NotWritten(Model):
-    status: Literal["skipped"]
-    reason: Literal["ledger_not_active"]
-    row: None
-    files: tuple[()]
-
-
-RESPONSE: TypeAdapter[Written | NotWritten] = TypeAdapter(
-    Annotated[Written | NotWritten, Field(discriminator="status")]
-)
 
 
 class Captured(Model):
@@ -90,79 +57,8 @@ CAPTURE_RESPONSE: TypeAdapter[Captured | CaptureDisabled] = TypeAdapter(
 )
 
 
-class _Projection(BaseModel):
-    """Select the closed summary fields, never the detailed samples or process pins."""
-
-    model_config = ConfigDict(extra="ignore", strict=True)
-
-
-class _Cpu(_Projection):
-    user: float
-    system: float
-    steal: float
-
-
-class _Observation[T](_Projection):
-    value: T | None
-
-
-class _WorkerCpu(_Projection):
-    cpu_time_ms: float
-
-
-class _Worker(_Projection):
-    sampled_rss_max_kb: int | None
-    cpu: _Observation[_WorkerCpu]
-
-
-class _Processes(_Projection):
-    worker: _Worker
-
-
-class ProfileIdentity(Model):
-    run_id: RunId
-    pipeline_name: PipelineName
-    task_name: TaskName
-
-
-class _Started(_Projection):
-    status: Literal["started"]
-    handle: UUID
-
-
-class _Profile(_Projection):
-    identity: ProfileIdentity
-    outcome: TaskPerformanceOutcome
-    started_at: str
-    finished_at: str
-    elapsed_ms: float
-    end_reason: str
-    cpu: _Observation[_Cpu]
-    machine_available_min_kb: int | None
-    machine_total_at_available_min_kb: int | None = Field(default=None, gt=0)
-    processes: _Processes
-    process_measurements: Annotated[
-        list[TaskProcessReading], Field(min_length=1, max_length=MAX_TASK_PROCESSES)
-    ] | None = None
-    process_inventory_coverage: Literal["complete", "partial"] | None = None
-    task_cgroup: TaskCgroupReading | None = None
-
-
-class _Stopped(_Projection):
-    status: Literal["stopped"]
-    handle: UUID
-    end_reason: str
-    profile: _Profile
-
-
 class MachineApiError(RuntimeError):
     """A measurement command failed, without changing the measured task's outcome."""
-
-
-@dataclass(slots=True)
-class TaskClose:
-    outcome: TaskPerformanceOutcome = "success"
-    facts: dict[str, object] = field(default_factory=dict)
 
 
 class MachineApi:
@@ -193,15 +89,8 @@ class MachineApi:
                 raise MachineApiError("invalid owned machine listener settings") from error
         return None
 
-    def _post(
-        self, path: str, payload: Mapping[str, object], *, deadline: float | None = None,
-    ) -> bytes:
-        timeout = self.timeout
-        if deadline is not None:
-            timeout = min(timeout, deadline - time.monotonic())
-        if timeout <= 0:
-            raise MachineApiError("process observation has no time left")
-        conn = HTTPConnection(self.hostname, self.port, timeout=timeout)
+    def _post(self, path: str, payload: Mapping[str, object]) -> bytes:
+        conn = HTTPConnection(self.hostname, self.port, timeout=self.timeout)
         try:
             conn.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
             with conn.getresponse() as response:
@@ -218,35 +107,6 @@ class MachineApi:
             raise MachineApiError("machine response exceeded its byte bound")
         return data
 
-    def _opening(self, identity: ProfileIdentity) -> dict[str, object]:
-        pid = os.getpid()
-        ticks = process_start_ticks(pid)
-        if ticks is None:
-            raise MachineApiError("task process pin unavailable")
-        return {
-            "identity": identity.model_dump(mode="json"),
-            "target": {"pid": pid, "start_ticks": str(ticks)},
-        }
-
-    def start(self, identity: ProfileIdentity) -> UUID:
-        return _Started.model_validate_json(self._post(_START, self._opening(identity))).handle
-
-    def stop(
-        self, handle: UUID, identity: ProfileIdentity,
-        outcome: TaskPerformanceOutcome, *, deadline: float | None = None,
-    ) -> dict[str, object]:
-        return closed_measurement(
-            self._post(_STOP, {"handle": str(handle), "outcome": outcome}, deadline=deadline),
-            handle=handle, identity=identity, outcome=outcome,
-        )
-
-    def record(
-        self, *, date: str, identity: WriterIdentity,
-        measurement: Mapping[str, object],
-    ) -> Written | NotWritten:
-        request = record_request(date=date, identity=identity, measurement=measurement)
-        return RESPONSE.validate_json(self._post(RECORD_PATH, request))
-
     def fingerprint(
         self, date: str, identity: WriterIdentity, *, ask_placement: bool = True,
     ) -> Captured | CaptureDisabled:
@@ -255,40 +115,6 @@ class MachineApi:
                 date, identity, ask_placement=ask_placement,
             )),
         )
-
-    @contextmanager
-    def profile(
-        self, identity: ProfileIdentity, retain: Callable[[Mapping[str, object]], None],
-    ) -> Iterator[TaskClose]:
-        handle = None
-        try:
-            handle = self.start(identity)
-        except (OSError, ValueError, MachineApiError) as error:
-            unavailable(identity.task_name, "start", error)
-        result = TaskClose()
-        try:
-            yield result
-        except (CancelledError, KeyboardInterrupt):
-            result.outcome = "cancelled"
-            raise
-        except SystemExit as error:
-            if error.code not in (None, 0):
-                result.outcome = "error"
-            raise
-        except BaseException:
-            result.outcome = "error"
-            raise
-        finally:
-            if handle is not None:
-                try:
-                    measured = self.stop(handle, identity, result.outcome)
-                except (OSError, ValueError, MachineApiError) as error:
-                    unavailable(identity.task_name, "close", error)
-                else:
-                    try:
-                        retain({**measured, **result.facts})
-                    except (OSError, ValueError, MachineApiError) as error:
-                        unavailable(identity.task_name, "receipt", error)
 
 
 def unavailable(task: str, stage: str, error: Exception) -> None:
@@ -331,68 +157,3 @@ def private_state(repo: Path) -> Path:
         raise IntegrityError("machine recording state is not job private")
     safe_file(repo, f"{root}/.machine-output", exists=False)
     return repo / root
-
-
-def closed_measurement(
-    raw: bytes, *, handle: UUID, identity: ProfileIdentity,
-    outcome: TaskPerformanceOutcome,
-) -> dict[str, object]:
-    """Refuse an automatic or foreign close before projecting its summary."""
-    stopped = _Stopped.model_validate_json(raw)
-    _verify_close(stopped, handle, identity, outcome)
-    return summarize_profile(stopped.profile)
-
-
-def _verify_close(
-    stopped: _Stopped, handle: UUID, identity: ProfileIdentity,
-    outcome: TaskPerformanceOutcome,
-) -> None:
-    profile = stopped.profile
-    if (
-        stopped.handle != handle or stopped.end_reason != profile.end_reason
-        or profile.identity != identity
-    ):
-        raise MachineApiError("closed profile does not match the task or handle")
-    if profile.end_reason != "explicit_stop" or profile.outcome != outcome:
-        raise MachineApiError("profile closed before the workflow command did")
-
-
-def summarize_profile(profile: _Profile) -> dict[str, object]:
-    """Project the same closed interval as the native summarizeClosedTaskProfile."""
-    machine_cpu = profile.cpu.value
-    worker = profile.processes.worker
-    worker_cpu = worker.cpu.value
-    named = profile.process_measurements
-    return {
-        "task_kind": "workflow-task",
-        "outcome": profile.outcome,
-        "started_at": profile.started_at,
-        "finished_at": profile.finished_at,
-        "elapsed_ms": profile.elapsed_ms,
-        "machine_cpu_busy_pct": min(100, machine_cpu.user + machine_cpu.system)
-        if machine_cpu else None,
-        "machine_cpu_steal_pct": machine_cpu.steal if machine_cpu else None,
-        "machine_memory_available_min_kib": profile.machine_available_min_kb,
-        "machine_memory_total_kib": profile.machine_total_at_available_min_kb,
-        "worker_rss_peak_kib": worker.sampled_rss_max_kb if named is None else None,
-        "worker_cpu_time_ms": worker_cpu.cpu_time_ms if worker_cpu and named is None else None,
-        **({} if profile.task_cgroup is None else {
-            "task_cgroup": profile.task_cgroup.model_dump(mode="json"),
-        }),
-        **({} if named is None else {
-            "process_measurements": [reading.model_dump(mode="json") for reading in named],
-            "process_inventory_coverage": profile.process_inventory_coverage,
-        }),
-    }
-
-
-def record_request(
-    *, date: str, identity: WriterIdentity, measurement: Mapping[str, object],
-) -> dict[str, object]:
-    if identity.job is not None or identity.producer != PRODUCER:
-        raise MachineApiError("native recording requires its declared pipeline task writer")
-    return {
-        "date": date,
-        "writer": identity.model_dump(mode="json", exclude={"job", "producer"}),
-        "measurement": dict(measurement),
-    }

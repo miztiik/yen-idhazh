@@ -1,6 +1,6 @@
 # Partitions
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 A **partition** is one file holding one period of a collection that grows. The
 directory is the collection and the name says the period - `<YYYY-MM>` for a month,
 `<YYYY>/<MM>/<DD>` for a day. A reader opens the periods its window names and skips
@@ -16,7 +16,7 @@ state ledger is derived from the published tree:
 | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | Digest Publisher |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Digest Publisher, through the native ledger writer |
 | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | Digest Publisher |
-| `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/` | the gardener's `visual-prune` task, through `ledger.persist` |
+| `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/` | the Gardener's `visual-prune` task, through the TypeScript ledger writer |
 | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | none now; the saved rows stay readable |
 | `state/raw/counterfactual-scores/<YYYY>/<MM>/<DD>/` | none now; the saved rows stay readable |
 | `state/raw/council-run-records/<YYYY>/<MM>/<DD>/` | Council collection, through [`settle-council-day.ts`](../../tools/council-caller/src/settle-council-day.ts) and the TypeScript ledger writer |
@@ -39,19 +39,15 @@ to do once it exists.
 
 **A real calendar month, spelled in ASCII, seven characters wide.** `2025-01` is a
 partition. `2025-1`, `2025-00`, `2025-13`, `0000-01` and `2025-01` written in
-Arabic-Indic digits are not. One function decides it for every collection on this
-page - `idhazh.month_partition.is_month_stem` - and every directory reader is
-`month_partition.month_files`.
+Arabic-Indic digits are not. One rule decides it, `isMonthStem` in
+[`name-utc-periods.ts`](../../services/gardener/src/name-utc-periods.ts).
 
 **A name it does not recognise is left alone.** It is not deleted and it is not a
 fault. These directories are the top of their own tree, and a root is allowed to
-hold something that is not the partitioned collection at all. The stricter rule -
-below a dated level an unreadable name raises - belongs to the published day tree,
-where everything under a year directory is written by `assemble.day_dir` and nothing
-else (`retention.dated_days`).
+hold something that is not the partitioned collection at all.
 
-**It is one function because it used to be three, and they disagreed.** Measured on
-this checkout on 2026-09-08, before the fix:
+**It is one rule because three readers disagreed.** Measured on this checkout on
+2026-09-08, before the fix:
 
 | Stem | `retention` | `evals.writer` | the month summaries' reader |
 | --- | --- | --- | --- |
@@ -65,7 +61,7 @@ So `2025-13.csv` was left alone in `state/feed-health/` and was summarised and t
 **deleted** in `state/scores/` - one name,
 two dispositions, and the destructive one landing on the ledger that holds the evidence
 behind every published quality claim. The `history` job of `idhazh-gardener.yml` force-pushes `main`
-([../../CLAUDE.md](../../CLAUDE.md) section 8), so a file it removed would not come
+([../../CLAUDE.md](../../CLAUDE.md) section 7), so a file it removed would not come
 back. The committed guard covered `notes.csv`, which every reader already refused.
 
 **The ASCII clause is not decoration.** `str.isdigit` and `int` both accept another
@@ -74,20 +70,21 @@ check while a writer names its own file `2025-01`. That is two files
 claiming one month, and a fold would summarise over one of them. CPython's date parser
 happens to refuse that stem today, but through how it compiles its digit class rather
 than through anything this rule asked for, and a detail is not a rule - so the check is
-written out, and `backend/tests/gardener/tasks/test_telemetry_aggregate_task.py::test_a_file_that_is_not_a_month_shard_is_never_a_candidate`
-holds the one reader left to it.
+written out. JavaScript's `\d` matches ASCII digits only, so the Gardener's pattern
+needs no extra clause, and `services/gardener/test/name-utc-periods.test.ts` holds it
+to the cases above.
 
 Authority: Guardrail #5 - a structural fix rather than a third copy of the rule.
 
 ## What counts as a day folder
 
 **Three folders of ASCII digits that spell a real date: `<YYYY>/<MM>/<DD>/`.**
-`idhazh.day_partition.is_segment` decides what one of those folder names may be,
-and every reader of a day folder asks it - the ledger door's raw day folders
-(`ledger/raw_files.py`), the gardener's names-only walk of them
-(`gardener/named_trees.py`) and the trial-ledger check. `day_partition.days_in_window`
-names the days a cover of `n` days asks for - both ends, so a cover of `n` returns
-`n + 1` dates.
+`idhazh.day_partition.is_segment` decides what one of those folder names may be
+for the Python readers - the ledger door's raw day folders (`ledger/raw_files.py`)
+and the trial-ledger check. The Gardener applies the same clause in
+[`read-named-trees.ts`](../../services/gardener/src/read-named-trees.ts).
+`day_partition.days_in_window` names the days a cover of `n` days asks for - both
+ends, so a cover of `n` returns `n + 1` dates.
 
 The ASCII clause is the same clause for the same reason as the month rule above,
 and it was not always written out: `\d` in a Python pattern matches another
@@ -95,8 +92,8 @@ script's numerals, so a walk that used it accepted a day stem in Arabic-Indic
 digits and left the refusal to `date.fromisoformat` one level further down. An
 empty directory never reaches that level, so an empty month directory named in
 another script's digits survived every read. `backend/tests/test_day_partition.py`
-holds the rule, as `test_a_file_that_is_not_a_month_shard_is_never_a_candidate`
-does one grain over.
+holds the rule for Python and `services/gardener/test/read-named-trees.test.ts`
+for the Gardener.
 
 Authority: Guardrail #5, 2026-09-11. `day_partition` is a **peer** of `month_partition`
 rather than a replacement: both grains are live, so both modules are.
@@ -154,11 +151,11 @@ and nothing folds a day's files into one shared file that two runs would both
 compute bytes for. The gardener's compaction packs a finished day into one file
 under `state/compact/` and writes that file whole, with one writer.
 
-**The settlement is a read, not a write.** `raw_files.settle_rows` keeps the
-highest attempt at each work unit and settles two rows of one key by the
-ledger's own rule from `ledger/keys.py`. Every reader of a door ledger calls it,
-and so does the compaction before it packs a day, so there is one settlement
-rather than one per ledger.
+**The settlement is a read, not a write.** A reader keeps the highest attempt at
+each work unit and settles two rows of one key by the ledger's own rule. Python
+readers do this in `raw_files.settle_rows` with the keys in `ledger/keys.py`.
+TypeScript readers and the Gardener's compaction use the same keys through
+`LEDGER_DECLARATIONS` in `packages/ledger-file-writer`.
 
 Authority: Fowler, 2026-09-22.
 
@@ -197,21 +194,21 @@ Authority: maintainer, 2026-09-06.
 | Feed health | `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, packed under `state/compact/feed-health/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13) and filed through the ledger door, one file per writer, so no two runs share a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer month files than the widest console read opens. It had a monthly mirror under `frontend/public/feed-health/` until 2026-09-16; nothing fetched it, so there is no published grain to keep in step. |
 | Seen addresses | `state/raw/seen/<YYYY>/<MM>/<DD>/`, packed under `state/compact/seen/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13), one file per writer, so no two runs shared a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer days than `collect.seen_window_days`. |
 | Counterfactual scores | `state/raw/counterfactual-scores/<YYYY>/<MM>/<DD>/`, packed under `state/compact/counterfactual-scores/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-14) and filed through the ledger door, one file per writer, and its compaction makes each finished day one file. No run reads it; the Data explorer reads a selected period, and the loader refuses a compaction that keeps fewer days than `lens_weights.window_days`. |
-| Folded item health | `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, packed under `state/compact/item-health-summary/` | `retention.compact_month`, written through `ledger.persist` by `telemetry_aggregate` | Written once, when the item-health month passes the `full-grain` series of `config/gardener/telemetry-aggregate.json` (14 months). It summarises a month while filing rows under each summary date, so the summary is where the month decision and the day-addressed door meet. Closed when one raw summary file exists in the month; the rows it summarises go later, when the item-health compaction's `monthly_window` passes, and nothing writes the summary again. No file is committed yet. |
+| Folded item health | `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, packed under `state/compact/item-health-summary/` | the Gardener's `telemetry-aggregate` task ([`file-item-health-summaries.ts`](../../services/gardener/src/file-item-health-summaries.ts)), through the TypeScript ledger writer | Written when the item-health month passes the `full-grain` series of `config/gardener/telemetry-aggregate.json` (14 months); that task is a dry run today, so it files nothing. Each row is filed under its summary date. A month that already holds a raw summary file is not summarised again; the rows it summarises go only at the item-health yearly expiry. No file is committed yet. |
 | Search index | `frontend/public/assist/index/<YYYY-MM>.json` and `<YYYY-MM>.bin` | `build-month-search-index.ts` | The Publisher derives only the changed month's index from its committed days and the new candidate. |
 | Published addresses | `state/raw/published/<YYYY>/<MM>/<DD>/`, packed under `state/compact/published/` | Digest Publisher, through the native ledger writer | It files new addresses under their publication day. The Publisher reads only the days named by `collect.published_window_days` to detect repeats. |
 | Day metrics | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | Digest Publisher | Partitioned by **day**. One record per published day, mirroring the published tree it is derived from, and closed the moment that day is. The site opens only the dates a page names, so nothing walks the tree. |
-| Visual prunes | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/` | the gardener's `visual-prune` task, through `ledger.persist` | Partitioned by **day**, and one of the two collections here whose read will never carry a window - the question is the whole series. It files by day anyway, for the two things the grain buys with no read time at all: every pass files a file of its own, so two passes never write one path and the tree needs no merge driver, and taking a day back off the record is one `rm` of that day's folder. It moved under `state/raw/` on 2026-09-28, from `<YYYY>/<MM>/<DD>.csv` day files that carried a `merge=union` line. Closed once the pass's date leaves the day. |
+| Visual prunes | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/` | the Gardener's `visual-prune` task, through the TypeScript ledger writer | Partitioned by **day**, and one of the two collections here whose read will never carry a window - the question is the whole series. It files by day anyway, for the two things the grain buys with no read time at all: every pass files a file of its own, so two passes never write one path and the tree needs no merge driver, and taking back a day the compaction has not yet packed is one `rm` of that day's folder. It moved under `state/raw/` on 2026-09-28, from `<YYYY>/<MM>/<DD>.csv` day files that carried a `merge=union` line. Closed once the pass's date leaves the day. |
 | Feed retirements | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | none now; the saved rows stay readable | No job writes it now and the committed ledger holds no row. It is partitioned by **day**: a retirement files under the day the address was retired. It is the other collection here whose read never carries a window: a retirement is permanent for one address, so `ledger.load_retirements` opens every file. The grain buys it what it buys the cleanup record above. |
 | Council run records | `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, packed under `state/compact/council-run-records/` | Council collector; the Records explorer reads the compact files | Partitioned by **judged day**, not the day the workflow ran. The save job files one raw file per run and judged date; a retry has a new attempt and the ledger reader keeps the later attempt's rows. Compaction packs the rows by the date they describe. |
 | Holdout marks | `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/holdout-pairs/` | [`build-holdout-sheet-cli.ts`](../../services/content-similarity-judge/src/build-holdout-sheet-cli.ts) (`--harvest`), run by a person through `@idhazh/ledger-file-writer` | Each harvest is filed under `--labelled-on`, not either article's digest date. Data explorer reads a selected period; `similarity.holdout_reach_days` governs preservation. |
 | Pair verdicts | `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/pair-verdicts/` | Similarity settlement in the Council collector | Partitioned by **judged day**: it files by the digest date the pair came from rather than the day the run started, nested under the judge's folder inside each door root. Each row names its part as `work_part_index`, and the key keeps two runs of one night apart. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
-| Threshold history | `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/threshold-history/` | Similarity settlement in the Council collector, after pair verdicts are filed | Partitioned by **judged day**, nested under the judge's folder. One row a run describes both thresholds for the night it judged, and names no part. A second run of one night keeps its own row beside the first, and the door keeps the order the rows were filed in, so the last row of a date is the newest. Its read carries a window: a reader names the nights it wants, and `load_threshold_history` opens only those. Closed once the run's date leaves the day. |
+| Threshold history | `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/threshold-history/` | Similarity settlement in the Council collector, after pair verdicts are filed | Partitioned by **judged day**, nested under the judge's folder. One row a run describes both thresholds for the night it judged, and names no part. A second run of one night keeps its own row beside the first, and the door keeps the order the rows were filed in, so the last row of a date is the newest. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
 | Traces | `state/traces/<YYYY>/<MM>/<DD>/` | `telemetry.traces` | Partitioned by **day** the whole time, and a **day directory** since 2026-09-22 - the day used to be a prefix on the filename. A trace carries no date cell, so the run id is what says which day it belongs under. It is JSON lines rather than CSV, which is the whole of what it does differently, and the gardener's `traces` task deletes whole files past its window rather than folding them: a trace is a lookup, and a fold of it would invent a total nobody reads. |
 
 The collection with nothing committed is not aspirational. Its writer ships and is
-tested; it has not fired, because the oldest committed month is `2026-08` and its age
-is fourteen months.
+tested; it has not filed, because its task is a dry run and the oldest committed
+month, `2026-08`, is not yet past the 14-month `full-grain` series.
 
 ## A ledger and its mirror may file at different grains
 
@@ -227,10 +224,11 @@ indexes to find the files that serve their dates.
  several requested days. The ledger door reads that file once and retains the
  requested dates.
 
-**The native summary still uses a month boundary.** The gardener's
-`telemetry-aggregate` task summarises that month's days through
-`ledger.load_days`. A month's input is at most 31 days, so the summary is a
-ledger-bounded read rather than a growing one.
+**The native summary still uses a month boundary.** The Gardener's
+`telemetry-aggregate` task summarises that month's days one at a time, through
+[`create-ledger-day-reader.ts`](../../services/gardener/src/create-ledger-day-reader.ts).
+A month's input is at most 31 days, so the summary is a ledger-bounded read
+rather than a growing one.
 
 **A day tree's filenames are an index of which days the ledger holds, and a
 bridge reads that index instead of doing calendar arithmetic.**
@@ -273,12 +271,10 @@ A utility whose input layout no longer exists is deleted with the layout.
 
 Two kinds, and they are not the same operation.
 
-and a compaction unlinks a door ledger's month file. Evaluation IDs never age
-**A whole partition ages out.** `telemetry-aggregate` removes an expired
-published copy, and a compaction unlinks an expired month from its ledger.
-Evaluation IDs never age out. The partition is the unit, nothing
-is edited, and the freeze rule has no opinion because there is no month left to
-rewrite. What bounds each collection is
+**A whole partition ages out.** A compaction unlinks an expired period from its
+ledger, and the `traces` task deletes trace files past its window. The partition
+is the unit, nothing is edited, and the freeze rule has no opinion because there
+is no period left to rewrite. What bounds each collection is
 [the state-tree section](../architecture/publishing/retention.md#what-bounds-the-committed-state-tree)
 of the publishing doc.
 
@@ -346,4 +342,4 @@ Authority: `CLAUDE.md` section 5, 2026-09-11.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the fastest-growing collection, and what would move it to a shorter period.
 - [../reference/repository-layout.md](../reference/repository-layout.md) - what each top-level directory holds and who writes it.
 - [../reference/data-growth.md](../reference/data-growth.md) - where growing work is heading, what a replacement owes before the old path goes, and the shortcuts that are not answers.
-- [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #12 (nothing costs more as the repository grows) and section 11 (schema versioning).
+- [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #12 (nothing costs more as the repository grows) and section 10 (schema versioning).

@@ -4,8 +4,8 @@ import type { CompactionPolicy } from "@idhazh/common-contracts";
 import { isServedCompactionPolicy } from "../src/declare-served-compaction-policy";
 import type { ServedCompactionPolicy } from "../src/declare-served-compaction-policy";
 
-// The knobs the Python packing tests start from: a day waits one whole day and a month 45, eight periods a step,
-// no year packed and no year expired. A test changes only the keys it is about.
+// The base knobs: a day waits one whole day and a month 45, eight periods a step, no year packed and no year
+// expired. A test changes only the keys it is about.
 const BASE = {
   kind: "compaction", lifecycle_status: "active", window: { unit: "forever" }, dry_run: false, max_deletes_per_run: null,
   owns: ["state/raw/visual-prunes", "state/compact/visual-prunes"], ledger: "visual-prunes", daily_keep_days: 45,

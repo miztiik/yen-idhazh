@@ -8,13 +8,13 @@ import inspect
 import pytest
 
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger import paths, rows, staging
+from idhazh.ledger import paths, rows
 
 pytestmark = pytest.mark.contract
 
 #: The modules that build paths under `state/`. Named rather than discovered, so
 #: the read stays fixed as the repository grows; a new builder module is added here.
-PATH_BUILDER_MODULES = (paths, rows, staging)
+PATH_BUILDER_MODULES = (paths, rows)
 
 
 def _path_builders(tree: ast.Module) -> tuple[set[str], set[str]]:

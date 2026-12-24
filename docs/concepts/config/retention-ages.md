@@ -1,6 +1,6 @@
 # Instrument switches and cleanup ages
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 live in one JSON block - `observability` in `config/idhazh.json` - with the ages
 a publisher reads, because a switch that stops a record being written and an age
@@ -37,10 +37,10 @@ the counters file is silent when llama-server was gone before it was read. Under
 one switch a reader sees three absences and cannot say which instrument went
 dark, so cannot say whether to fix the model, the publish step or the server.
 
-**`tracing_enabled` is the only one that is off unconfigured**, because it is
-the only instrument nothing reads: no page renders a span, no gate consults one,
-and every rate the console prints keeps its denominator with tracing off. It is
-for a developer looking at one slow item, and it is described in
+**`tracing_enabled` is the only instrument nothing reads**: no page renders a
+span, no gate consults one, and every rate the console prints keeps its
+denominator with tracing off. It is for a developer looking at one slow item,
+and it is described in
 [../telemetry.md](../telemetry.md#the-span-tree).
 
 **The item-health census is not on that list and is not going to be.** Every
@@ -129,11 +129,10 @@ of runs and keeps the tree one size whatever the project's age (Guardrail #12).
 window in `config/gardener/trials.json`. Trial Parquet uses the yearly policy;
 that trace task neither reads nor deletes it.
 
-**A summary is kept forever unless a value says otherwise, and a finite value
-must sit above its own full-grain window.** The gardener loader refuses any
-other pair for the one task that keeps series, and the `observability` contract
-refuses it for the visual pair. Either way a month can never be deleted before
-the thing that replaces it has been written.
+**A summary series is `forever` unless a value says otherwise, and a finite
+value must sit above its own full-grain window.** The gardener loader refuses
+any other pair for the one task that keeps series, so a summary window never
+ends before its full-grain window does.
 
 **Retired copies have no retention policy.** The loader refuses the removed
 `public-copy` series rather than pretending to apply it. Native host-fingerprint
@@ -153,9 +152,9 @@ can open, and the old value was one short.
 inclusive days** - so a window ending on the first of a month starts on the last
 day of another, and those days fall in **14 calendar months**. Anchor it on
 2026-01-01: the read reaches back to 2024-12-31, which is `2024-12`, and
-`2024-12` through `2026-01` is fourteen shards. At thirteen the fold would delete
-`2024-12` on that day and the console would draw a gap that reads as a day the
-pipeline did nothing.
+`2024-12` through `2026-01` is fourteen shards. At thirteen, a pass deleting by
+that window would take `2024-12` on that day and the console would draw a gap
+that reads as a day the pipeline did nothing.
 
 The retired check compared the old age times 30 against `max_window_days` - `390
 > 366` - which is arithmetic about days, not about the files a read selects. A
@@ -213,41 +212,34 @@ still spelling a moved name is refused the same way, naming the new place:
 
 A task that keeps series keeps its own `window` equal to its `full-grain`
 series, so the two spellings of that number are refused unless they agree.
-`backend/tests/gardener/tasks/test_every_window_moved_unchanged.py` reads each
-old value from a frozen copy of the file as it was and checks the declaration
-holds the same one, key by key. **One value changed later, on purpose.** The eval
-rows' 14 months became `forever` when every eval row was kept for ever and
-nothing summarised a month, so both score names now point at
-the compaction window that keeps every row, and the test names that one change
-with its reason. The yearly policy later made the feed-health and
-host-fingerprint `monthly_window` `forever` too; the test reads the declarations
-as recorded before that policy, so it still sees the 14 months they moved with.
 
 **Validation reads `config/appearance.json`.** That file owns the console window
-the published site really uses, and `AppConfig.console` is the layer under it, so
-`config.load` runs the same check twice - once against each - and
-`config.load_gardener` checks every declaration against the appearance file's
-window. The appearance file's digest is not recorded on the run manifest,
-because nothing in the run reads a value out of it.
+the published site really uses. `config.load_gardener` checks every declaration
+against it, and `readGardenerDeclarations` in `services/gardener` does the same
+for each Gardener wake. The appearance file's digest is not recorded on the run
+manifest, because nothing in the run reads a value out of it.
 
 The `aggregate` series of `telemetry-aggregate` is `forever`, and that is a
 decision rather than an omission. A shard has to stay readable for a year, and
 the folded aggregate costs a measured 63.8 bytes a row over four stages - about
 93 KB a year against the shard's 77 MB. Give it a finite window, and it must sit
 above the `full-grain` series, or a month would be deleted before it was ever
-folded; the gardener loader refuses the pair otherwise.
+folded; the gardener loader refuses the pair otherwise. The summary's own ledger
+still follows the yearly policy: `config/gardener/compact-item-health-summary.json`
+expires a year file 36 calendar months after its year ends.
 
 **What the `full-grain` series of `telemetry-aggregate` governs is the
 item-health ledger, and nothing else.** Past the window a month is summarised to
 one row per `(date, stage)` in `state/raw/item-health-summary/` by the gardener's
 `telemetry-aggregate` task, which reads the month through the ledger door and
-files the summary through the same door. The rows themselves go later, when the item-health compaction's
-`monthly_window` passes, so a month is always summarised before anything can take
-its rows. What survives is every count and every timing total; what goes is the
-per-item detail, which is what the console's failure list offers and no rate
-needs. Folding the committed `state/item-health/2026-08.csv` on 2026-08-30 turned
-4,167 rows and 1,270,452 bytes into 24 rows and 1,531 bytes - **829.8 times
-smaller**, and 93,136 bytes a year against the shard's 77,285,830.
+files the summary through the same door. The task is a dry run today, so it
+files no summary yet. The rows themselves go later, when their year file expires
+under `config/gardener/compact-item-health.json`. What a summary keeps is every
+count and every timing total; what it drops is the per-item detail, which is what
+the console's failure list offers and no rate needs. Folding the committed
+`state/item-health/2026-08.csv` on 2026-08-30 turned 4,167 rows and 1,270,452
+bytes into 24 rows and 1,531 bytes - **829.8 times smaller**, and 93,136 bytes a
+year against the shard's 77,285,830.
 
 The 219 KB a year the old description quoted was an estimate at five stages and
 120 bytes a row. Measured it is **63.8 bytes a row over four stages**, because
@@ -261,15 +253,16 @@ series and deletes no source rows or public files. The item-health,
 host-fingerprint and feed-health rows leave with their year, 36 calendar months
 after it ends
 ([../../architecture/publishing/ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#yearly-expiry)),
-and the eval rows' compaction keeps every month.
+and so do the eval rows.
 
-**Every eval row is kept, and nothing summarises a month.** The ledger is the
-evidence behind every published quality claim, so its rows are kept for ever,
-and a chart that wants a monthly figure computes it from the rows when it draws
+**Nothing summarises an eval month.** The ledger is the evidence behind every
+published quality claim, so a chart that wants a monthly figure computes it from
+the rows when it draws
 ([../evaluation.md](../evaluation.md#design-rationale)). The `monthly_window` of
 `config/gardener/compact-summary-quality-evals.json` is `forever`, so its compaction may pack a
-month and never drops one, and its `monthly_keep_days` packs a finished year's
-months into one year file.
+month and never drops one. Its `monthly_keep_days` packs a finished year's
+months into one year file, which expires 36 calendar months after its year
+ends.
 
 **Feed health expires and is never summarised.** Its rows are per-feed-per-run
 evidence, the source-health publisher reads 31 days, and the console reaches at
@@ -289,7 +282,7 @@ passes report candidates and remove none of them. Enabling visual pruning does
 not enable those tasks.
 The `history` job of `.github/workflows/idhazh-gardener.yml` squashes and force-pushes
 `main` on a schedule, so a state file deleted here stops being recoverable from
-history once that prune passes over it (`CLAUDE.md` section 8) - which makes
+history once that prune passes over it (`CLAUDE.md` section 7) - which makes
 "read the list first" the only safe order. Turning one task's deletion on is a
 change to that task's own declaration and its matching behavior test
 ([../../how-to/run-the-pipeline.md](../../how-to/run-the-pipeline.md#turning-state-cleanup-on)).

@@ -1,6 +1,6 @@
 # Where a drawing becomes pixels
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-24
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
 This page holds that ruling, what it cost and what it
@@ -241,15 +241,14 @@ own oracle, and a function that also wrote to a document could only be checked b
 
 ## Two things that moved with the drawing, and where they went
 
-**`retention.py` reads identity rather than extension.** `_visuals_in` selected a day's
-prunable files by image suffix, and a visual is a `.json` document now - the same extension
-`digest.json` and `run.json` carry. Adding `.json` to a suffix set would have made the record
-that a day happened a deletion candidate, which is a much worse failure than an orphan. So a
-visual is **a file named for an item**, the same rule the Publisher uses to name it.
-It needs no list of names to skip, and a list is
-what rots: the one that named `digest.json` was written before `run.json` existed, and
-`run.json` walked straight through it. `retention.image_months` is 13, so nothing prunes
-before 2027 either way.
+**The picture prune reads identity rather than extension.** `visualsIn` in
+`services/gardener/src/read-named-trees.ts` selects a day's prunable files: a file whose name
+without its extension is an item id. A visual is a `.json` document, the same extension
+`digest.json` and `run.json` carry, so adding `.json` to a suffix set would make the record that
+a day happened a deletion candidate, which is a much worse failure than an orphan. So a visual is
+**a file named for an item**, the same rule the Publisher uses to name it.
+It needs no list of names to skip, and a list is what rots as soon as a day gains a new file.
+`retention.image_months` is 13, so nothing prunes before 2027 either way.
 
 **`frontend/scripts/stage-publication.mjs` stages by the same rule.** It selected by image suffix
 and now selects a per-item `.json`, because the file the browser fetches has to be in the

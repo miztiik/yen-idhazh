@@ -9,7 +9,6 @@ and a fold of it would invent a total nobody reads (`docs/concepts/telemetry.md`
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 from typing import Final
 
@@ -60,25 +59,3 @@ def committed_trace_path(
         run_id=run_id, attempt=attempt, job=job, shard=shard, suffix=TRACE_SUFFIX
     )
     return ledger.path(state_dir, LedgerName.TRACES, _trace_day(run_id)) / name
-
-
-def trace_date(path: Path, traces_root: Path) -> date | None:
-    """The published day a committed trace path encodes, or None if it is not one.
-
-    The reverse of `committed_trace_path`: all three parts come from the
-    `<YYYY>/<MM>/<DD>/` directories, so the file name says nothing about the day
-    and a trace written before traces carried identity is read by exactly the
-    same rule as one written after. None for a path the shape does not
-    recognise, so a stray file under the tree is left alone rather than deleted.
-    """
-    try:
-        rel = path.relative_to(traces_root)
-    except ValueError:
-        return None
-    if len(rel.parts) != 4:
-        return None
-    year, month, day, _ = rel.parts
-    try:
-        return date(int(year), int(month), int(day))
-    except ValueError:
-        return None

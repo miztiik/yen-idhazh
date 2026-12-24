@@ -19,7 +19,7 @@ export type ShardTaskEnvironment = Readonly<{
  * Every task a declaration may name in this build, for this run. The retention tasks and the compaction task are the
  * same for every run. A collection task is built here instead, because it captures what it needs from the run: the
  * environment `gh` reads, the timeout the config gives a request, the signal that cancels it and the sink its own
- * events go to. One function serves every `collection` declaration, as it does in Python.
+ * events go to. One function serves every `collection` declaration.
  */
 export function createShardTaskTable(environment: ShardTaskEnvironment): GardenerTaskTables {
   const { catalog, env, githubTimeoutMs, signal } = environment;

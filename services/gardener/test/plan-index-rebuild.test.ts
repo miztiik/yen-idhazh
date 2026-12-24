@@ -41,7 +41,7 @@ describe("the years an absent yearly index is rebuilt from", () => {
 describe("the months an absent monthly index is rebuilt from", () => {
   // On 16 December 2027 the newest month old enough to close is October 2027. A served declaration keeps every month,
   // so the months start at the first ledger year, or at the January after the newest packed year, whatever the
-  // deletes of a window would have been (the Python cases for a live window are not decisions this build makes).
+  // deletes of a window would have been.
   test.each<[string, string | null, string, Record<string, unknown>]>([
     ["kept for ever", null, "2026-01", {}],
     ["with a window that only reports", null, "2026-01", { month_deletes_dry_run: true }],

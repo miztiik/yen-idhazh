@@ -4,8 +4,7 @@ import type { PublishGardenerFingerprintsResult } from "./declare-publish-garden
 
 // Total over the landing words, so a ninth word does not compile without an exit status. Evidence that landed, was already
 // on main, or had nothing to land is a job that did its work. A delivery that refused the files as unsafe is a refusal and
-// ends as one, 2. Every other ending left the evidence off main, which is a job to run again, 1. This is the Python
-// appender's `exit_code`.
+// ends as one, 2. Every other ending left the evidence off main, which is a job to run again, 1.
 const EXIT_STATUS = {
   landed: 0,
   "already-on-main": 0,

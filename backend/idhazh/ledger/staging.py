@@ -20,13 +20,9 @@ this one at runtime.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final
 
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain
-
-from . import paths
 
 
 @dataclass(frozen=True)
@@ -49,7 +45,7 @@ class LedgerStaging:
     `job_labels` records the Digest jobs that stage this ledger's path. The
     native jobs authorize their actual writes from verified receipts and
     registrations, not from this table. A resolvable Python writer may still
-    carry no Digest label, such as a Gardener task or independent backfill.
+    carry no Digest label, such as an independent backfill.
     """
 
     writer: str
@@ -179,11 +175,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.ITEM_HEALTH_SUMMARY: LedgerStaging(
         writer=(
-            "idhazh.gardener.tasks.telemetry_aggregate.run, the gardener's monthly "
-            "roll-up, through the ledger door - its own workflow, not a `digest.yml` "
-            "commit job"
+            "TypeScript services/gardener/src/file-item-health-summaries.ts, the gardener's "
+            "monthly roll-up - its own workflow, not a `digest.yml` commit job"
         ),
-        symbol="idhazh.gardener.tasks.telemetry_aggregate.run",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.PUBLISHED: LedgerStaging(
@@ -198,10 +193,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.VISUAL_PRUNES: LedgerStaging(
         writer=(
-            "idhazh.gardener.tasks.visual_prune.run, the gardener's own task - its own "
-            "workflow, not a `digest.yml` commit job"
+            "TypeScript services/gardener/src/file-visual-prune-report.ts, the gardener's "
+            "visual-prune task - its own workflow, not a `digest.yml` commit job"
         ),
-        symbol="idhazh.gardener.tasks.visual_prune.run",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
@@ -269,10 +264,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.GARDENER: LedgerStaging(
         writer=(
-            "idhazh.gardener.runner._record, the gardener's own ledger of its own "
-            "shard - its own workflow, not a `digest.yml` commit job"
+            "TypeScript services/gardener/src/record-gardener-shard.ts, the gardener's own "
+            "ledger of its own shard - its own workflow, not a `digest.yml` commit job"
         ),
-        symbol="idhazh.gardener.runner._record",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.COUNCIL_RUN_RECORDS: LedgerStaging(
@@ -291,17 +286,3 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
 }
-
-
-def staged_path(ledger: LedgerName) -> str:
-    """Where `ledger` sits under `state/`, relative and POSIX, for a parity check.
-
-    Dispatches on the registry's own grain (`backend/idhazh/contracts/ledgers.py`),
-    the same fact `backend/idhazh/ledger/paths.py` dispatches on, so the two
-    cannot name two different addresses for one ledger. O(1): one dict lookup
-    and one string join, never a read of `state/` itself.
-    """
-    held = paths.entry(ledger)
-    if held.grain is Grain.RAW_AND_COMPACT:
-        return paths.raw_root(Path(paths.STATE_DIRNAME), ledger).as_posix()
-    return paths.tree_relpath(ledger)

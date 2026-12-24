@@ -330,41 +330,6 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         )
 
 
-def test_accepted_story_cluster_days_matches_typescript_retention() -> None:
-    from datetime import date
-
-    from idhazh.gardener.period_inputs import accepted_story_cluster_days
-
-    bun = shutil.which("bun")
-    assert bun, "Install Bun to run the native TypeScript contract binding gate"
-    script = """
-import { resolve } from "node:path";
-import { acceptedStoryClusterDays } from "./src/index.ts";
-
-const configDir = resolve("../../config");
-const probes = ["2026-12-06", "2026-12-15", "2029-12-31", "2030-01-01"];
-const out: Record<string, string[]> = {};
-for (const probe of probes) {
-  out[probe] = await acceptedStoryClusterDays(probe, configDir);
-}
-console.log(JSON.stringify(out));
-"""
-    completed = subprocess.run(
-        [bun, "--no-install", "--eval", script],
-        cwd=REPO_ROOT / "packages" / "ledger-file-writer",
-        text=True,
-        capture_output=True,
-        check=True,
-    )
-    ts_days: dict[str, list[str]] = json.loads(completed.stdout)
-    for stamp, expected in ts_days.items():
-        actual = list(
-            accepted_story_cluster_days(date.fromisoformat(stamp), config_dir=REPO_ROOT / "config")
-        )
-        assert actual == expected
-
-
-
 def test_council_record_fields_and_refusal_vocabulary_match(
     typescript_schemas: dict[str, Any],
 ) -> None:

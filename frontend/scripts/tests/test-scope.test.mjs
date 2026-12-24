@@ -423,13 +423,13 @@ test('the Gardener package and what it reads select its own job', () => {
 	}
 });
 
-test('the Gardener package selects the whole backend suite, which holds the test that runs its planner', () => {
+test('the Gardener package selects the whole backend suite, which holds tests that compact with it', () => {
 	for (const separator of ['/', '\\']) {
 		const path = 'services/gardener/src/plan-gardener-shards.ts'.replaceAll('/', separator);
 		const selected = selectPaths([path]);
 		assert.deepEqual(selected.groups, ['backend'], path);
 		assert.equal(selected.backendFiles, null, path);
-		assert.match(selected.reasons[0].reason, /the Gardener planner against its Python twin/, path);
+		assert.match(selected.reasons[0].reason, /the Python tests that compact with the Gardener/, path);
 		const answer = ciAnswer([path]);
 		assert.equal(answer.code, true, path);
 		// Its own job checks and tests the package, so the Bun gate of the other packages is not selected for it.

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from gardener._garden import write
+from support.git_origin import write
 from support.paths import CONFIG_DIR
 
 from idhazh.contracts.base import ServerJob

@@ -1,6 +1,6 @@
 # What a Compaction Pass Costs
 
-**Last Updated**: 2026-10-04
+**Last Updated**: 2026-12-24
 
 How much time and repeated index work the every-tier ledger fixture costs.
 This measures local file work, not the production runner's six-hour limit.
@@ -118,20 +118,10 @@ changed to produce it.
 
 ## Reproduce
 
-Use the existing Python development environment from the repository root.
-The utility extracts only the baseline code and config into a temporary
-directory. It never reads the committed data archive.
-
-```text
-python backend/utilities/gate_lock.py -- python backend/utilities/benchmark_compaction.py --baseline a02af2a4acd80c8993fd45c55e88bbba5c2eaf8c
-python backend/utilities/gate_lock.py -- python backend/utilities/benchmark_compaction.py --profile-current
-```
-
-The first command runs the old input on old code, that same input on current
-code, then the current reduced input. The second profiles the whole current
-fixture once and prints the ten largest functions by total time and by time
-spent inside the function itself. Total time includes called functions, so
-those numbers overlap and must not be added.
+Neither the harness nor the compaction code measured here is in the current
+tree, so these readings cannot be reproduced from it. The compaction that runs
+now is the TypeScript one in `services/gardener`
+([ledger compaction](../../architecture/publishing/ledger-compaction.md)).
 
 ## See also
 
