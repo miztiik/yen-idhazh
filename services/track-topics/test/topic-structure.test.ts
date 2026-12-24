@@ -47,12 +47,17 @@ describe("events across days", async () => {
       .toHaveLength(1);
     expect(linkStoryEvents([group("a", [1, 0], 0, ["x", "y"]), group("b", loose, 1, ["z", "w"])], policy))
       .toHaveLength(2);
-    // One person named twice over is one shared name, not two.
-    const trump = ["donald", "trump"];
-    expect(linkStoryEvents([
-      group("a", [1, 0], 0, trump, "Donald Trump signs a drug order"),
-      group("b", loose, 1, trump, "Donald Trump threatens steel tariffs"),
-    ], policy)).toHaveLength(2);
+    // One entity written as several tokens is one shared name, not several.
+    const oneEntity: [string[], string, string][] = [
+      [["donald", "trump"], "Donald Trump signs a drug order", "Donald Trump threatens steel tariffs"],
+      [["new_york", "york"], "New York passes a budget", "New York subway floods"],
+      [["bharatiya", "janata", "bjp"], "The Bharatiya Janata Party (BJP) wins", "The Bharatiya Janata Party (BJP) protests"],
+      [["pedro", "s\u00e1nchez"], "Pedro S\u00e1nchez visits Rabat", "Pedro S\u00e1nchez faces a vote"],
+    ];
+    for (const [named, first, second] of oneEntity) {
+      expect(linkStoryEvents([group("a", [1, 0], 0, named, first), group("b", loose, 1, named, second)], policy))
+        .toHaveLength(2);
+    }
   });
 });
 

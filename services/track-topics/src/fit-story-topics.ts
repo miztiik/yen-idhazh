@@ -85,7 +85,7 @@ export async function fitStoryTopics(input: {
         throw new TrackTopicsError(`TOPIC_WORKER_FAILED_${message.error}`.slice(0, 64), `The topic worker failed; see ${logFile}`);
       }
       child.stdin.end();
-      if (await child.exited !== 0) throw new Error(`Topic worker exited with a failure; see ${logFile}`);
+      if (await child.exited !== 0) throw new TrackTopicsError("TOPIC_WORKER_EXITED", `The topic worker failed; see ${logFile}`);
       const fit = message.result;
       if (fit.topics.length !== input.documents.length || fit.probabilities.length !== input.documents.length) {
         throw new Error("Topic worker did not assign every document");
@@ -93,7 +93,7 @@ export async function fitStoryTopics(input: {
       return fit;
     }
     signal.throwIfAborted();
-    throw new Error(`Topic worker ended without a result; see ${logFile}`);
+    throw new TrackTopicsError("TOPIC_WORKER_EXITED", `The topic worker ended without a result; see ${logFile}`);
   } finally {
     signal.removeEventListener("abort", kill);
     if (child.exitCode === null) child.kill();

@@ -55,7 +55,7 @@ export async function labelStoryTopic(input: {
     const reply = Reply.parse(JSON.parse(content));
     const title = cleanLine(reply.title);
     const words = title.split(" ").filter(Boolean).length;
-    if (words >= 1 && words <= MAX_TITLE_WORDS) {
+    if (words >= 1 && words <= MAX_TITLE_WORDS && reply.title.length < settings.title_chars) {
       return { title, summary: completeLine(reply.summary, settings.summary_chars), fallback: false };
     }
   } catch (error) {

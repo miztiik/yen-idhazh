@@ -85,8 +85,8 @@ story become a topic of its own.
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate or same-event bands: the published links already mark
   repeats, and event links need shared names below 0.88 similarity. Words that
-  stand side by side in a report, such as a given name and surname, count as one
-  name, so one person cannot link two stories alone.
+  belong to one written name, such as a given name and surname, a place and its
+  short form, or a name and its initials, count as one shared name.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;
@@ -103,8 +103,8 @@ still join into one series.
 window, `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in
 one topic (renewables with US politics); 15 with 5 put none, splitting only
 solar from grid and hydrogen. Seeded UMAP also differs between runner CPUs: on
-identical vectors, two runs gave 53 and 42 topics at 30/4, and 93 and 92 at
-15/5. The report's clustering variants table still shows 30/4.
+identical vectors, three runs gave 53, 42 and 42 topics at 30/4, and 93, 92 and
+92 at 15/5. The report's clustering variants table still shows 30/4.
 
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some

@@ -19,20 +19,33 @@ type OpenEvent = { members: LinkableGroup[]; central: LinkableGroup; last_at: nu
 // The central member of a long-running event is re-chosen from its newest members only.
 const CENTRALITY_SAMPLE = 50;
 
-const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-const words = (anchor: string) => anchor.replaceAll("_", " ").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const unaccent = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "");
+const phrase = (anchor: string) => unaccent(anchor).toLowerCase().replaceAll("_", " ");
+const CAPITALISED_RUN = /\p{Lu}[\p{L}\p{N}]*(?:[ \t]+(?:(?:of|de|da|van|al)[ \t]+)?\p{Lu}[\p{L}\p{N}]*)*/gu;
 
-/** Shared specific names, counting words that stand side by side in either report ("Donald Trump") as one. */
+/** The names a report writes as capitalised runs, each with the initials of a long one ("bjp"). */
+function writtenNames(text: string): string[][] {
+  return (unaccent(text).match(CAPITALISED_RUN) ?? []).map(run => {
+    const words = run.toLowerCase().split(/\s+/u);
+    const initials = words.filter(word => word !== "of" && word !== "the").map(word => word[0]).join("");
+    return words.length >= 3 ? [words.join(" "), initials] : [words.join(" ")];
+  });
+}
+
+/** Shared specific names, counting every token of one written name as one ("donald", "trump"; "york", "new_york"). */
 function sharedNames(left: LinkableGroup, right: LinkableGroup): number {
   const names = [...left.anchors.namedAnchors].filter(anchor => right.anchors.namedAnchors.has(anchor)
-    && !BROAD_BACKDROP_ANCHORS.has(anchor) && !left.anchors.broadAnchors.has(anchor));
+    && !BROAD_BACKDROP_ANCHORS.has(anchor) && !left.anchors.broadAnchors.has(anchor)).map(phrase);
   if (names.length < 2) return names.length;
-  const text = fold(`${left.text}\n${right.text}`);
-  const beside = (a: string, b: string) => new RegExp(`\\b${words(a)}\\s+${words(b)}\\b`, "u").test(text);
+  const written = [...writtenNames(left.text), ...writtenNames(right.text)];
+  const within = (name: string, whole: string) => ` ${whole} `.includes(` ${name} `);
+  const holds = (forms: string[], name: string) => within(name, forms[0]!) || forms[1] === name;
+  const oneName = (a: string, b: string) => within(a, b) || within(b, a)
+    || written.some(forms => holds(forms, a) && holds(forms, b));
   const owner = names.map((_, index) => index);
   const root = (index: number): number => owner[index] === index ? index : root(owner[index]!);
   names.forEach((first, i) => names.forEach((second, j) => {
-    if (i < j && (beside(first, second) || beside(second, first))) owner[root(j)] = root(i);
+    if (i < j && oneName(first, second)) owner[root(j)] = root(i);
   }));
   return new Set(names.map((_, index) => root(index))).size;
 }

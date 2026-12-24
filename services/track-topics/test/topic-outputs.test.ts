@@ -64,6 +64,14 @@ test("a new figure is refused in any field, and a report's date counts only when
   expect(headline.reasons).toEqual(["unsupported_number"]);
 });
 
+test("report references are ignored only in conflicts, and any way of writing a report's day is allowed", async () => {
+  const conflicts = [{ reports: [1, 2], point: "Reports 1, and 2 differ on 40 homes" }];
+  const kept = await digest(replying({ ...recorded, when: "December 20-21", why_how: "Seen on 2026-12-21.", conflicts }));
+  expect([kept.when, kept.why_how, kept.conflicts.length]).toEqual(["December 20-21", "Seen on 2026-12-21.", 1]);
+  const verb = await digest(replying({ ...recorded, headline: "Officials report 90 dead" }));
+  expect(verb.reasons).toEqual(["unsupported_number"]);
+});
+
 test("a reply the schema cut ends at its last whole sentence or word", () => {
   const cut = (value: string) => completeLine(value, value.length);
   expect(cut("A dam failed. Crews moved people to saf")).toBe("A dam failed. Crews moved people to...");
