@@ -193,7 +193,7 @@
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */
-:root:has([data-surface='operator']) {
+:root:has(> body > div > .frame > .frame-content > [data-surface='operator']) {
 	--font-reading: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-display: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-data: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -454,7 +454,7 @@
 	--tint-info: color-mix(in srgb, var(--console-info) 7.000000000000001%, #21211e);
 }
 
-:root:has([data-surface='operator'])[data-theme='light'] {
+:root:has(> body > div > .frame > .frame-content > [data-surface='operator'])[data-theme='light'] {
 	--color-bg: #eceae4;
 	--color-surface-sunken: #e4e1d9;
 	--color-surface: #fffefa;
