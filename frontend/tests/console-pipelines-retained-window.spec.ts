@@ -25,6 +25,9 @@ test('retained timing columns span the selected calendar, not the lone measured 
 test('every native Pipelines surface follows the common control and says one day correctly', async ({ page }) => {
 	await page.goto('/console/');
 	await expect(page.locator('[data-window-control] input').first()).toBeEnabled();
+	// Panel groups below the first draw their surfaces only once they near the viewport.
+	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
+	await expect(page.locator('[data-console-group-deferred]')).toHaveCount(0);
 	const found = await windowed(page);
 	expect(found.map((surface) => surface.name).sort()).toEqual([...BY_ROUTE.pipelines!.windowed].sort());
 	for (const preset of presets()) {

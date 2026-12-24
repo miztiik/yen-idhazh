@@ -247,12 +247,12 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('2 of 7 dates with observations');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('8 of 10 published articles assessed');
 	const groupedLine = grouping.locator('[data-series-line="Articles in story groups"]');
-	const largestLine = grouping.locator('[data-series-line="Largest group (articles)"]');
+	const largestLine = grouping.locator('[data-series-line="Largest story group"]');
 	await expect(groupedLine).toBeVisible();
 	await expect(largestLine).toHaveAttribute('stroke-dasharray', '1 3');
 	expect(await largestLine.getAttribute('d')).not.toBe(await groupedLine.getAttribute('d'));
 	const dayReading = grouping.locator('[data-readout="merged-stories"]');
-	for (const [label, value] of [['Articles in story groups', '4'], ['Largest group (articles)', '2'],
+	for (const [label, value] of [['Articles in story groups', '4'], ['Largest story group', '2'],
 		['Published', '6'], ['Assessed', '5'], ['Story groups', '2']]) {
 		await expect(dayReading.locator(`[data-readout-row="${label}"] .readout-value`)).toHaveText(value);
 	}

@@ -104,7 +104,7 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(dates.locator('[data-live-snapshot]')).toHaveAttribute('datetime', generated);
 	const before = manifestReads;
 	filePresent = false;
-	await dates.getByRole('button', { name: 'Refresh telemetry' }).press('Enter');
+	await dates.getByRole('button', { name: 'Refresh all telemetry', exact: true }).press('Enter');
 	await expect(panel('why-chosen').getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
 	await expect(failures.getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
 	await expect(failures.getByText(/awaiting feed reads/)).toHaveCount(0);
