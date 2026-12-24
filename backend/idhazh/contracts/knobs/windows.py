@@ -11,13 +11,12 @@ from functools import lru_cache
 def months_a_window_can_touch(within_days: int) -> int:
     """The most `<YYYY-MM>` shards one read of that window can open.
 
-    A window of N days reads N+1 inclusive days - the way
-    `month_partition.shards_in_window` walks them - and the answer is how many calendar
-    months those days fall in. It is not `N / 30`. The extreme is a window that
-    ends on the first of a month and starts on the last day of another, which is
-    why the committed 366-day console window reaches **14** shards and a
-    thirteen-month retention is one shard short of what a reader can still ask
-    for.
+    A window of N days reads N+1 inclusive days, as `day_partition.days_in_window`
+    names them, and the answer is how many calendar months those days fall in. It
+    is not `N / 30`. The extreme is a window that ends on the first of a month and
+    starts on the last day of another, which is why the committed 366-day console
+    window reaches **14** shards and a thirteen-month retention is one shard short
+    of what a reader can still ask for.
 
     Sweeping the month-firsts of one 400-year Gregorian cycle is exact rather
     than a sample. Moving the end date later inside its month spends days that

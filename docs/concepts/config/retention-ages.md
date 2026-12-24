@@ -149,9 +149,9 @@ number.
 Fourteen is not a year plus one. It is the number of month files a console read
 can open, and the old value was one short.
 
-`console.max_window_days` is 366 and `month_partition.shards_in_window` walks **367
-inclusive days** - so a window ending on the first of a month starts on the last
-day of another, and those days fall in **14 calendar months**. Anchor it on
+`console.max_window_days` is 366 and such a read walks **367 inclusive days** -
+so a window ending on the first of a month starts on the last day of another, and
+those days fall in **14 calendar months**. Anchor it on
 2026-01-01: the read reaches back to 2024-12-31, which is `2024-12`, and
 `2024-12` through `2026-01` is fourteen shards. At thirteen, a pass deleting by
 that window would take `2024-12` on that day and the console would draw a gap
@@ -159,13 +159,12 @@ that reads as a day the pipeline did nothing.
 
 The retired check compared the old age times 30 against `max_window_days` - `390
 > 366` - which is arithmetic about days, not about the files a read selects. A
-month is not thirty days. The check now compares against the shards, and
-`backend/tests/contracts/` sweeps every end date in one 400-year
-Gregorian cycle to prove it. The gardener loader makes the same comparison for
-every declaration whose files a console read opens - the feed-health
-compaction's `monthly_window` and the `full-grain` series of
-`telemetry-aggregate` - and refuses a window under fourteen months by naming the
-file. Measured 2026-09-02 over all **146,097** anchor
+month is not thirty days. The gardener loader now counts month files over one
+400-year Gregorian cycle and compares that count with every declaration whose
+files a console read opens - the feed-health compaction's `monthly_window` and
+the `full-grain` series of `telemetry-aggregate` - and refuses a window under
+fourteen months by naming the file. A gardener test also holds the `full-grain`
+series at exactly that count, so it keeps no month a read cannot open. Measured 2026-09-02 over all **146,097** anchor
 dates - arithmetic over the calendar, so the spread is zero by construction:
 fourteen months keeps back at least as far as the console reads on every one of
 them, and it is exactly tight on **3,636** of them, 2.5 percent. Those same

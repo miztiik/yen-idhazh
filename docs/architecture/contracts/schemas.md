@@ -823,10 +823,9 @@ others. It is exact where the month rule it replaced was generous: a 90-day cove
 opens 91 days and reads 90 days of rows, where four month shards could hold up to
 120 days of them.
 
-`month_partition.shards_in_window` is that rule one grain up, and **no ledger is read with
-it any more** - `drift.read_windows` was the last and moved on 2026-09-13 with
-the eval ledger's month files. What it still answers is how many month-shaped buckets a
-day-counted window reaches, which is what sizes the `keep_months` knobs.
+**No ledger is read by month any more** - `drift.read_windows` was the last and
+moved on 2026-09-13 with the eval ledger's month files. How many month files a
+day-counted window can open still sizes the month-counted windows.
 
 **Native write grain and read grain may differ.** Item health files each
 write by day; compact indexes select the packed files for a window. Its former
