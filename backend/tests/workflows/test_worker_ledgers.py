@@ -13,7 +13,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.path_classes import DERIVED
-from idhazh.telemetry.publish import day_metrics
 
 pytestmark = pytest.mark.workflow
 
@@ -59,7 +58,7 @@ def test_assemble_hands_back_no_tree_a_worker_wrote_into() -> None:
 
 def test_the_day_metrics_are_regenerated_but_published_rows_are_not() -> None:
     refreshed = [path.format(day_dir=SUBSTITUTED_DAY_DIR) for path in DERIVED]
-    rebuilt = day_metrics.day_metrics_relpath(SUBSTITUTED_DATE)
+    rebuilt = ledger.relpath(LedgerName.DAY_METRICS, SUBSTITUTED_DATE)
     filed = ledger.raw_root(Path(ledger.STATE_DIRNAME), LedgerName.PUBLISHED).as_posix()
     assert any(_under(rebuilt, path) for path in refreshed)
     assert not any(_under(filed, path) for path in refreshed)

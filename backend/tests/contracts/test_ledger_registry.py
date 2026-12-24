@@ -26,7 +26,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
 from idhazh.ledger import paths
-from idhazh.telemetry.publish import day_metrics
 
 pytestmark = pytest.mark.contract
 
@@ -109,13 +108,12 @@ AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
     ),
 }
 
-#: What each of those three maintainers built for one fixed writer on `A_DAY`, file
-#: name included, read by calling the maintainer's own function before it was pointed
-#: at the registry.
+#: What the trace and digest-fragment maintainers built for one fixed writer on `A_DAY`,
+#: file name included, read by calling the maintainer's own function before it was
+#: pointed at the registry.
 A_RUN: Final = "2026-09-18-35786586868"
 OWNER_BUILT_AT_THE_BASE: Final[dict[str, str]] = {
     "trace": "state/traces/2026/09/18/2026-09-18-1-1-work-00.jsonl",
-    "day record": "state/day-metrics/2026/09/18.json",
     "run block": f"state/digest-fragments/2026/09/18/{A_RUN}.json",
 }
 
@@ -506,18 +504,17 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
     }
 
 
-def test_the_three_owners_build_the_paths_they_built_before() -> None:
+def test_the_owners_build_the_paths_they_built_before() -> None:
     """Each maintainer now composes its address from the registry, and lands on the same bytes.
 
     The parity table above holds each ledger's directory. This holds the whole
-    file name as well, because two of the three mint a name inside that
-    directory and the name is where a writer and a reader would part company.
+    file name as well, because a maintainer mints a name inside that directory
+    and the name is where a writer and a reader would part company.
     """
     built = {
         "trace": telemetry.committed_trace_path(
             STATE, run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
-        "day record": day_metrics.day_metrics_path(STATE, A_DAY),
         "run block": ledger.path(STATE, LedgerName.DIGEST_FRAGMENTS, A_DAY)
         / ledger.fragment_name(A_RUN),
     }
@@ -525,7 +522,6 @@ def test_the_three_owners_build_the_paths_they_built_before() -> None:
         "trace": telemetry.committed_trace_relpath(
             run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
-        "day record": day_metrics.day_metrics_relpath(A_DAY),
     }
 
     assert {what: where.as_posix() for what, where in built.items()} == OWNER_BUILT_AT_THE_BASE

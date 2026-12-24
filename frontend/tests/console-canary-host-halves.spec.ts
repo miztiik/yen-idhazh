@@ -82,24 +82,29 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 		'from idhazh import ledger',
 		'from idhazh.contracts.ledger_name import LedgerName',
 		'from idhazh.contracts.task_performance import TaskPerformanceRow',
-		'from idhazh.telemetry.host_prompt_totals import read_host_prompt_totals',
-		'from idhazh.telemetry.publish.console_band import machine_facts',
 		'from utilities.reconcile_prefill import reconcile',
 		'roots = [Path(sys.argv[1]), Path(sys.argv[2])]',
 		'runs = [reconcile(root, run_id=run) for root in roots for run in sys.argv[3:]]',
 		'late = ledger.load_days(roots[1], LedgerName.TASK_PERFORMANCE, [sys.argv[6][:10]], model=TaskPerformanceRow)',
 		'assert len(late) == 1 and late[0].prompt_tokens_total == 5000',
-		'band = machine_facts(read_host_prompt_totals(roots[0], [sys.argv[3][:10]]))',
-		'print(json.dumps({',
-		'    "audit": [[r.server.tokens, r.server.seconds, r.server.parts] for r in runs],',
-		'    "band": [band.read_shards, band.read_spread],',
-		'}))'
+		'print(json.dumps([[r.server.tokens, r.server.seconds, r.server.parts] for r in runs]))'
 	].join('\n');
 	const expected = [[3362, 80 + 83.73, 2], [2160, 117.74 + 78.18, 2], [0, 0, 0], [0, 0, 0]];
 	const proof = JSON.parse(python(['-c', audit, state, path.join(canary, 'state'),
 		`${TODAY}-2`, `${YESTERDAY}-1`, `${TODAY}-1`, `${EARLIER}-1`]));
-	expect(proof.audit).toEqual([...expected, ...expected]);
-	expect(proof.band).toEqual([2, 30 / (962 / 83.73)]);
+	expect(proof).toEqual([...expected, ...expected]);
+
+	const band = JSON.parse(execFileSync('bun', ['-e', [
+		'import { consoleBandMachineFacts } from "./src/console-band-machine.ts";',
+		'import { readConsoleBandHostEvidence } from "./src/read-console-band-host-evidence.ts";',
+		'const evidence = await readConsoleBandHostEvidence(await Bun.stdin.json());',
+		'console.log(JSON.stringify(consoleBandMachineFacts(evidence.hostReadings, {})));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify({ stateRoot: state, configRoot: path.join(REPO, 'config'), days: [TODAY] }),
+		encoding: 'utf8'
+	}));
+	expect([band.read_shards, band.read_spread]).toEqual([2, 30 / (962 / 83.73)]);
 });
 
 test('the Explorer host view hides the retired timer and preserves saved throughput', async () => {

@@ -48,7 +48,7 @@ The label set for `Model figures by recorded day`, with the sentence each one ca
 | Failed | - |
 
 `Published summaries checked` counts distinct published items with a
-faithfulness score, from the day metrics written by the telemetry publisher.
+faithfulness score, from the day metrics written by the Digest Publisher.
 It is not the number of score rows or a live count for today. Missing day
 metrics leave the count unmeasured, even when score rows exist.
 
