@@ -10,7 +10,9 @@ import { sampleHost } from "./probe/sample-host";
 import { createProbeCompletionEvent, createProbeFailureEvent } from "./api/create-probe-event";
 export { createSampleHandler } from "./api/server";
 export { loadConfig } from "./config";
-export { summarizeClosedTaskProfile } from "./task-profile/summarize-closed-profile";
+export { summarizeClosedTaskProfile, summarizeProfileCells } from "./task-profile/summarize-closed-profile";
+export { closeTaskProfile } from "./api/close-task-profile";
+export type { ClosedTaskProfile } from "./api/close-task-profile";
 
 const launchPath = z.string().min(1).refine(path => !path.includes("\0"));
 const RecordingLaunchSchema = z.strictObject({
