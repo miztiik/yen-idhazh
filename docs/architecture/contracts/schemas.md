@@ -783,10 +783,12 @@ missing key or invalid date instead of guessing that cleanup is due.
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** The
-[Hardware publication contract](../publishing/console-machine.md#what-may-not-be-pooled)
-defines when the legacy prompt pair is read. New serving observations come from
-the server's own `GET /metrics` body, decoded by `readNativeServingCounters` in
+**Historical model readings remain readable.** `speedForHost` in
+`frontend/src/lib/console/machine/serving-speed.ts` defines when the legacy
+prompt pair (`server_prompt_tokens`, `server_prompt_seconds`) is read: only for
+a host record of an older version that carried it, and only when no serving row
+matches that host, run and attempt. New serving observations come from the
+server's own `GET /metrics` body, decoded by `readNativeServingCounters` in
 `services/llama-serving/src/read-native-model.ts` and recorded as
 `task-performance` rows.
 
@@ -956,7 +958,7 @@ Two more clauses, and each one has already cost a day:
 - **A model's size, vendor or revision never appears in an identifier for a role or knob.** `summarizer` names the role. The `models_file` pointer chooses a [preset](../../concepts/config/model-file.md); serving code does not branch on its filename.
 - **A word that is wrong is renamed early, not when it is convenient.** `route` named a dispatch decision and the stage makes a planning decision. It reached a module, a contract, a schema stem, two config keys, a workflow job, an enum member, two TypeScript fields and about two hundred sentences before anybody paid it off. Every plan written against the wrong word writes more of it, so the bill grows with the calendar and never with the difficulty.
 
-Two names in this repository do not take the word a glossary would give them, recorded here so they are not argued twice. **`visual_planner.py`** is the module filename, decided ahead of any glossary because a glossary names steps and not files; the stage it was named for retired on 2026-09-13 and the file kept the name, because what it still holds is the gate and the ladder that decide a picture. **`density_floor`** was chosen over the more formal term outright, by the maintainer.
+Two names in this repository do not take the word a glossary would give them, recorded here so they are not argued twice. **`visual_planner.py`** is the module filename, decided ahead of any glossary because a glossary names steps and not files; the stage it was named for retired on 2026-09-13 and the file kept the name, because what it still holds is the gate and the ladder that decide a picture. **`density_floor`** was chosen over the more formal term outright.
 
 **A definition that turns out to be false does not stop the term binding.** `Ledger` is defined as "never edited in place" and the corpus window rewrites at its edge. The word is still the identifier; the narrowed definition on the page that owns it governs what it means. Narrow the definition there rather than minting a second word.
 

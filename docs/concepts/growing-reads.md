@@ -524,10 +524,11 @@ Fowler, 2026-10-08.
 
 ## What a walk over the archive costs a test
 
-`CLAUDE.md` section 12 says a test's cost belongs to the code it checks, never
-to what the pipeline has piled up. This is the measurement behind that
-sentence, and it is the reason the rule is worded as a refusal rather than as
-advice.
+[`CLAUDE.md`](../../CLAUDE.md) Guardrail #12 says a read must not grow as the
+repository accumulates code, data, docs or history, because growth makes a read
+cost more without changing the question it answers. This is the measurement
+behind that rule for tests, and it is the reason the rule is worded as a refusal
+rather than as advice.
 
 Measured 2026-09-05 on an Intel Core i7-1265U, over 16 published days and 6,539
 stories: reading and parsing the whole archive cost 0.15 s, and running the
@@ -538,13 +539,13 @@ thousands of times. Those 6,539 stories carried six distinct cases between
 them, which means the corpus stopped teaching anything on about day one while
 the bill went on arriving every four hours.
 
-Two consequences follow, and both are rules in section 12 rather than advice
-here. A per-item rule is driven from a bounded fixture, because a bounded
-fixture can also carry the case the archive has never produced - eleven failure
-causes with a 529-to-1 spread, or a source sitting exactly on a display cap.
-And where the question really is about the whole tree, it is asked once and
-asserted on the total, because the producer already validated every payload at
-write time and a frozen day cannot grow a fault later.
+Two rules follow for a test, and both are Guardrail #12's rather than advice
+here. A test that reads files uses named, bounded inputs or data it creates, so
+a per-item rule is driven from a bounded fixture, which can also carry the case
+the archive has never produced - eleven failure causes with a 529-to-1 spread,
+or a source sitting exactly on a display cap. And no test parses a committed
+tree that grows with the repository: the producer already validated every
+payload at write time, and a frozen day cannot grow a fault later.
 
 ### A walk can cost more than time: it can take the shape of the thing it walks (2026-09-14)
 
