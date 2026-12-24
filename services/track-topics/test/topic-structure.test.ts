@@ -53,6 +53,9 @@ describe("events across days", async () => {
       [["new_york", "york"], "New York passes a budget", "New York subway floods"],
       [["bharatiya", "janata", "bjp"], "The Bharatiya Janata Party (BJP) wins", "The Bharatiya Janata Party (BJP) protests"],
       [["pedro", "s\u00e1nchez"], "Pedro S\u00e1nchez visits Rabat", "Pedro S\u00e1nchez faces a vote"],
+      [["kim", "jong-un"], "Kim Jong-un opens a missile plant", "Kim Jong-un opens a beach resort"],
+      [["robert", "kennedy"], "Robert F. Kennedy Jr. reviews vaccines", "Robert F. Kennedy Jr. bans a food dye"],
+      [["mohammed", "salman"], "Mohammed bin Salman visits Paris", "Mohammed bin Salman unveils a city"],
     ];
     for (const [named, first, second] of oneEntity) {
       expect(linkStoryEvents([group("a", [1, 0], 0, named, first), group("b", loose, 1, named, second)], policy))

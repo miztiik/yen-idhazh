@@ -21,13 +21,15 @@ const CENTRALITY_SAMPLE = 50;
 
 const unaccent = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "");
 const phrase = (anchor: string) => unaccent(anchor).toLowerCase().replaceAll("_", " ");
-const CAPITALISED_RUN = /\p{Lu}[\p{L}\p{N}]*(?:[ \t]+(?:(?:of|de|da|van|al)[ \t]+)?\p{Lu}[\p{L}\p{N}]*)*/gu;
+// Hyphens, apostrophes, middle initials and particles stay inside one name ("Kim Jong-un", "Robert F. Kennedy").
+const CAPITALISED_RUN = /(?:(?:al|el)-)?\p{Lu}[\p{L}\p{N}'\u2019-]*(?:[ \t]+(?:(?:of|de|da|del|van|der|von|al|bin|ibn)[ \t]+|\p{Lu}\.[ \t]*)*(?:(?:al|el)-)?\p{Lu}[\p{L}\p{N}'\u2019-]*)*/gu;
 
 /** The names a report writes as capitalised runs, each with the initials of a long one ("bjp"). */
 function writtenNames(text: string): string[][] {
-  return (unaccent(text).match(CAPITALISED_RUN) ?? []).map(run => {
+  // A possessive ends a name: "Trump's Senate" is two.
+  return (unaccent(text).replace(/['\u2019]s\b/gu, ",").match(CAPITALISED_RUN) ?? []).map(run => {
     const words = run.toLowerCase().split(/\s+/u);
-    const initials = words.filter(word => word !== "of" && word !== "the").map(word => word[0]).join("");
+    const initials = words.filter(word => !["of", "the", "jr", "sr"].includes(word)).map(word => word[0]).join("");
     return words.length >= 3 ? [words.join(" "), initials] : [words.join(" ")];
   });
 }
