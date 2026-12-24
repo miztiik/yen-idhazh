@@ -233,10 +233,11 @@ export async function withOwnedNativeModel(input: {
           code = "CHILD_EXITED";
           throw new Error("Owned native model exited before shutdown");
         }
-        if (forced || (ready && child.exitCode !== 0 && child.signalCode !== "SIGTERM")) {
+        if (!forced && ready && child.exitCode !== 0 && child.signalCode !== "SIGTERM") {
           throw new Error("Owned native model did not stop cleanly");
         }
-        if (ready) observe("stopped");
+        if (ready && forced) observe("stopped", "CLEANUP_FAILED");
+        else if (ready) observe("stopped");
       } catch (error) {
         observe("failed", code);
         if (!failed && (result === undefined || result === 0)) throw error;

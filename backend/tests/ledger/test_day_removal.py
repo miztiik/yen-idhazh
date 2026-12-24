@@ -6,9 +6,8 @@ each compact one holds without them. Neither writes a file, so the tree is built
 once for the module and shared by every test that only reads it; a test that
 breaks a file first works on a copy of its own.
 
-The tree is the census `ledger/_every_tier.py` files through the door and the
-shipped compaction, so its days sit in a year file, a month file, daily files
-and raw files, each as a wake would have left it.
+The tree is the census `ledger/_every_tier.py` files through the door, so its
+days sit in a year file, a month file, daily files and raw files.
 """
 
 from __future__ import annotations

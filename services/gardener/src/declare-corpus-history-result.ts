@@ -68,9 +68,7 @@ const RefusedSchema = z.strictObject({
   }
 });
 
-// One of five ways the run ended. The first three are the Python program's exit codes 0 and 1, and `refused` is
-// its exit code 2; a dry run is its exit code 0 with nothing written. A git command that failed is not a
-// result: it throws.
+// One of five ways the run ended. A git command that failed is not a result: it throws.
 export const CorpusHistoryResultSchema = z.discriminatedUnion("status", [
   RewrittenSchema, RecordedWithoutRewriteSchema, PushesExhaustedSchema, DryRunSchema, RefusedSchema,
 ]).meta({

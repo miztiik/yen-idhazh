@@ -6,7 +6,6 @@ const marksOf = (daily: string[], monthly: string[], yearly: string[], expiredTh
   workOutMarks({ daily, monthly, yearly }, expiredThrough);
 
 describe("how far each period is packed", () => {
-  // The first seven rows are the cases of the Python `work_out_marks` test.
   test.each<[string, string[], string[], string[], [string | null, string | null, string | null]]>([
     ["nothing is indexed", [], [], [], [null, null, null]],
     ["days alone", ["2026-09-01", "2026-09-02"], [], [], ["2026-09-02", null, null]],

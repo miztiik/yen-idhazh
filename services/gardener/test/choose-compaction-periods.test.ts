@@ -11,7 +11,7 @@ import { daysFromTo, monthsBetween } from "../src/name-utc-periods";
 import { workOutMarks } from "../src/work-out-marks";
 import { PACKS_YEARS, buildCompactionPolicy, parseCompactionPolicy } from "./build-compaction-policy";
 
-// The wake the six ledgers failed on, and the first day the ledger the Python cases build holds.
+// The wake the six ledgers failed on, and the first day a case's ledger holds.
 const FAILED_WAKE = "2026-10-04";
 const FIRST_DAY = "2026-09-12";
 
@@ -298,7 +298,7 @@ describe("what a choice is held to", () => {
     expect(chooseOn(FAILED_WAKE, { monthly: ["2024-01"] })).toMatchObject({ keep_line: null, drops: null });
   });
 
-  test("a range of months that runs backward is refused, as the Python choice refuses it", () => {
+  test("a range of months that runs backward is refused", () => {
     expect(() => chooseOn(FAILED_WAKE, { daily: daysFromTo(FIRST_DAY, "2026-09-16") }, { operator: ["2026-10", "2026-09"] })).toThrow("starts after it ends");
   });
 });

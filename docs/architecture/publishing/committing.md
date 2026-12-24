@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -331,12 +331,11 @@ authorize replay. The HTTP status and body are unchanged.
 
 ### Deliver completed Python output to main
 
-Verified trials, Gardener control evidence and
-Gardener shards keep their admission and writer identity in Python.
+Verified trials keep their admission and writer identity in Python.
 Each producer starts one Bun child with the checkout and source root, sends the exact
 named writes and their original Git evidence over stdin, and reads one
-validated result from stdout. The child's write permissions come from the
-ledger registry or declared task scopes, not from paths in the batch. Neither
+validated result from stdout. The child's write permissions come from config and
+the ledger registry, not from paths in the batch. Neither
 the request nor the result is retained as a new artifact. Each caller still
 reports its own terminal outcome.
 
@@ -358,7 +357,8 @@ not use this transaction. The
 [Pages run record](../../reference/api-routing.md#current-pages-publication-family)
 and the
 [Live telemetry run record](../../reference/api-routing.md#current-live-telemetry-family)
-call it from TypeScript, with no child process.
+call it from TypeScript, with no child process, and so do the Gardener's shard and
+control-evidence landings.
 
 ### Land Work evidence from Assemble
 
@@ -527,18 +527,19 @@ It supplies Bun and the existing native packages. A built-site column check
 still validates its own output; runtime setup does not validate a site.
 
 1. Reuse an adapter when its policy fits. See
-   [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py) or
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
 2. Declare the writer's owned paths and ledger prefixes independently of its
-   output. Use the ledger registry's
-   [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
-   applies. Do not grant blanket `state` permission.
+   output. Build a ledger prefix from the ledger registry with `raw_root` for a
+   raw-and-compact ledger and `tree_root` for any other, both in
+   [`ledger/paths.py`](../../../backend/idhazh/ledger/paths.py). Do not grant
+   blanket `state` permission.
 3. Observe the real producer inside
    [`completed_writes.collect`](../../../backend/idhazh/completed_writes.py).
-   Keep completed writes even on failure. Record the executed `WriterIdentity`;
-   [`publication_evidence.save`, `read`, `identified` and `confirmed`](../../../backend/utilities/publication_evidence.py)
-   retain receipts, check raw identities and construct confirmed writes.
-   A receipt proves bytes, not permission.
+   Keep completed writes even on failure. Record the executed `WriterIdentity`,
+   and check that each raw file's envelope names the executed run, attempt and
+   code revision before you build its `Write`, as
+   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py)
+   does. A receipt proves bytes, not permission.
    Telemetry projections use the shared observed atomic-write helpers without
    changing their paths, encoders or skip-if-unchanged rules. Direct file writes
    bypass observation: a changed projection would be omitted from the receipt
@@ -615,10 +616,10 @@ delivery API or the fetched candidate base. This keeps generated commits
 from claiming the workflow operator's identity and prevents a concurrent
 change on `main` from changing attribution mid-run.
 
-The Gardener's Python scheduler receives a TypeScript maintenance receipt
-containing the verified compact bytes and exact source paths. It admits that
-evidence before native delivery; the receipt is not a second publisher or
-permission to alter another family.
+The Gardener packs planner ledgers with the TypeScript maintainer in
+`packages/ledger-file-writer`. The compact file and the exact source paths join
+the shard's one delivery batch. The maintainer is not a second publisher and gives
+no permission to alter another family.
 
 The pipeline-test publisher asks that an artifact file belong to the invoking
 dispatch only when its bytes are new to the repository. A runner gathers a whole

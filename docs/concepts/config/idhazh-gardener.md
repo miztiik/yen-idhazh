@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-24
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -13,7 +13,7 @@ what a knob is at all is [../config.md](../config.md).
 (`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
 `gardener-task.schema.ts`) declare both inputs in TypeScript and admit what the
 tables below say; [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
-says how they are held to the Python models until those are deleted.
+says how they are held to the Python models that `idhazh telemetry prune` reads.
 
 ## `config/gardener/config/idhazh_gardener.json`
 
@@ -24,8 +24,8 @@ says how they are held to the Python models until those are deleted.
 | `shards` | `5` | The most shards a wake splits into. Fewer run when there are fewer tasks |
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
 | `max_downloaded_mb` | `128` | The most file content one shard may download for its tasks, in megabytes of 1024 x 1024 bytes. A shard checks out only its code and config, so this is the day and month folders its tasks read. A compaction takes only periods that fit what is left of it and stops at `ceiling` at the first that does not, or ends `failed` with fault `manual-action` when a period is larger than the whole budget. A shard that downloads more anyway runs its tasks, lands its record and exits 1, because a task downloaded without choosing by the budget. The number is an estimate. Reset it from what the wakes that did not stop at it downloaded, because one that stopped at it records the budget rather than what it needed ([why 128](../../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
-| `max_shard_minutes` | `12` | The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did, so a shard is not killed by its own work. A whole number, 1 or more; left out, it is 12. The number is a provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in `.github/workflows/idhazh-gardener.yml`), and 12 leaves an unmeasured 8 for checkout, install and landing. The first measurement on `ubuntu-latest` replaces it. The Python Gardener does not read it: the job's own timeout is its only limit. The shard library hands every task how much of it is left as `time_left_ms()`, and no task reads that yet. The shard route runs the library under it and refuses a config whose number is not below the shard owner's wait, `shard_timeout_ms` in `config/gardener-service.json` (18 minutes), as the Gardener config with the closed word `shard-budget-past-owner-timeout`, so the owner never stops a shard that still has time. That wait sits under the job's 20 minutes, which no code can read, so the three numbers are kept in order by review: `max_shard_minutes` below `shard_timeout_ms` below `timeout-minutes` |
-| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30, the number the Python collection driver has always used. That driver does not read the knob: it ends a request at a constant of the same value, a binding test holds the two equal, and the driver goes with the Python runner. The native shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes |
+| `max_shard_minutes` | `12` | The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did, so a shard is not killed by its own work. A whole number, 1 or more; left out, it is 12. The number is a provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in `.github/workflows/idhazh-gardener.yml`), and 12 leaves an unmeasured 8 for checkout, install and landing. The first measurement on `ubuntu-latest` replaces it. The shard library hands every task how much of it is left as `time_left_ms()`, and the compaction steps read it to pick the periods that fit; the hand command sets no time limit. The shard route runs the library under it and refuses a config whose number is not below the shard owner's wait, `shard_timeout_ms` in `config/gardener-service.json` (18 minutes), as the Gardener config with the closed word `shard-budget-past-owner-timeout`, so the owner never stops a shard that still has time. That wait sits under the job's 20 minutes, which no code can read, so the three numbers are kept in order by review: `max_shard_minutes` below `shard_timeout_ms` below `timeout-minutes` |
+| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30. The shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes, and the hand command reads it too |
 | `first_ledger_year` | `"2026"` | The UTC year, as `YYYY`, from which a compaction looks for year and month files when one of a ledger's indexes is absent and is rebuilt from the files in the year folders it names ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#the-three-indexes-and-a-file-that-is-missing)). No folder from before it is named, because no ledger holds a row from before it: the repository was created on 2026-08-20. Required, with no default, so the loader refuses a file that leaves it out |
 
 **`attempts` must be above `shards`.** Every shard of a wake pushes to one
@@ -38,8 +38,9 @@ naming both values.
 
 A task is named by its file: `config/gardener/traces.json` declares the task
 `traces`. `task_names` in `config/gardener/config/idhazh_gardener.json` names the files to read.
-There is no `name` key inside a declaration. Both plan writers open the same
-named list, so adding an unrelated file cannot change a wake's plan.
+There is no `name` key inside a declaration. The planner, the shard runner and
+the hand command read that same named list, so adding an unrelated file cannot
+change a wake's plan.
 
 Every declaration carries these keys, whatever its kind:
 
@@ -53,7 +54,7 @@ Every declaration carries these keys, whatever its kind:
 | `max_deletes_per_run` | a count, or `null` | The most one pass deletes. `null` is no ceiling and `0` is a survey. A collection pruned through GitHub's API spends a request a delete, so `null` there can use up the token's hourly allowance on one backlog |
 | `owns` | a list of folders, no default | The repository-relative folders the task may delete or write under, never a file. No key owns whatever no other task claims, and a declaration that spells one is refused as an unknown key |
 | `reads` | a list of folders, default `[]` | Folders the task reads and does not own. Their file names are listed for it from the commit, whichever shard it lands in, and it may fetch and open their files; it never writes or deletes there. A task that asks about a folder it neither owns nor reads is refused rather than answered empty. A folder it owns, or one inside or around one, is refused here |
-| `appends_to` | a list of ledger names, default `[]` | The ledgers a task files a report of its own into, through the ledger door: one new raw file under the wake's day, on a dry run too, because a report is what a dry run is for. Appending is not owning: the door mints each file's name, so it can overwrite nothing, and the runner refuses a report anywhere else before anything is staged |
+| `appends_to` | a list of ledger names, default `[]` | The ledgers a task files a report of its own into, through the ledger door: one new raw file under the wake's day, on a dry run too, because a report is what a dry run is for. Appending is not owning: the door mints each file's name, so it can overwrite nothing, and the shard refuses a report anywhere else before anything lands |
 
 Each kind adds its own keys, and a key on the wrong kind is refused by name:
 
@@ -76,7 +77,7 @@ Why each tree gets the age it has is
 
 | Task | Owns | Window | Why that window |
 | --- | --- | --- | --- |
-| `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` `state/raw/item-health`, `state/compact/item-health` and `state/raw/item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
+| `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` the raw and compact folders of `item-health` and of `item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
 | `compact-item-health-summary` | `state/raw/item-health-summary`, `state/compact/item-health-summary` | 36 calendar months after year-end | the summary follows the same reviewed yearly policy as the other ledgers |
 | `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
 | `trials` | the configured `state/raw/traces/pipeline-tests/<case>` folders only | 90 days, report only | these JSONL spans are not Parquet ledgers; the trial compactions own the Parquet separately |
@@ -114,10 +115,9 @@ declaration when a test case begins writing a Parquet ledger. These roots use
 the same packing and expiry settings as production. The production declaration
 still governs production retention and manual prune refusals.
 
-Only shards that run one of the five planner declarations
-install Bun 1.3.13 and the existing common-contracts and ledger-writer packages.
-That adds two locked package installs to those shards and lets TypeScript own
-planner row validation and compaction without a Python schema or codec copy.
+Every `run-tasks` shard installs Bun 1.3.13 and the Gardener's packages. The
+planner maintainer in `packages/ledger-file-writer` packs the five planner
+declarations, so TypeScript owns planner row validation and compaction.
 
 `item-health-summary` has a declaration but no generated rows yet.
 `telemetry-aggregate` remains `dry_run: true`; it produces summaries only for
@@ -218,19 +218,13 @@ retries do not fit, reduce `push_attempts` (less tolerance for concurrent pushes
 or review the job's `timeout-minutes`. After a timeout, check the committed
 checkpoint to see whether the cleanup landed.
 
-**Every other switch ships `dry_run: true`**, and a contract test holds the
-committed tree to that. It finds every `dry_run` a declaration carries, a
-fold's as well as the task's own; every compaction's `month_deletes_dry_run`,
-which is live only while its task's own `dry_run` is `false` too; and every
-`yearly_prune_enable`, which is live only when it is `true` and its task's own
-`dry_run` is `false`. It names the live switches as exceptions: `corpus-squash`'s
-`dry_run`; `dry_run` for the two live retention tasks above; the live `dry_run`
-and `yearly_prune_enable` switches in the compaction declarations; and the
-`month_deletes_dry_run` of `compact-feed-retirements`, `compact-gardener`,
-`compact-host-fingerprint`, `compact-item-health`, `compact-summary-quality-evals` and
-`compact-visual-prunes`, whose forever monthly windows drop no month. A task
-earns its first deletion from a person reading its records, so turning one live
-is an edit to that list, never a side effect of the change that added the task.
+**Which switches are live.** `corpus-squash` ships `dry_run: false`, and so do
+the two live retention tasks above and every compaction, each compaction with
+`yearly_prune_enable: true` too; contract tests hold the compactions to that.
+The other retention declarations and both collection declarations ship
+`dry_run: true`. A compaction's `month_deletes_dry_run` is `false` in some and
+`true` in the rest, and no month is dropped either way, because every monthly
+window is forever. The commit that turns a switch live says why.
 
 ## What the loader refuses
 
@@ -268,7 +262,9 @@ column ([how a refusal names its rule](#how-a-refusal-names-its-rule)).
 | A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds | `explorer-reach-under-widest-preset` |
 | A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds | `reach-under-a-series` |
 
-**How a refusal names its rule.** A refused file is named by its committed path and
+### How a refusal names its rule
+
+A refused file is named by its committed path and
 one closed rule, and the rule is never the contract's own sentence, because a
 sentence can quote a committed folder
 ([the grammar](../../reference/gardener-api.md#what-a-refused-config-names)). A file
@@ -339,10 +335,11 @@ Parquet, and `invalid_value@ledger.compression_raw` or
 `invalid_value@ledger.compression_compact` for a codec the writer does not take.
 Neither file's refusal quotes a word of the file.
 
-**The refusals that need the task modules are the runner's**: a declaration no
-module serves, a module no declaration uses, and a history task handed to it
-rather than to the history job's rewrite. **The deletion of a folder**
-is refused by the commit loop, where the deletions are known.
+**The refusals that need the task modules are the shard's**, made before any
+task runs: a declaration no task serves as declared, and a history task handed
+to a shard rather than to the history job's rewrite. A test holds that every
+task the build serves has a declaration that is not retired. **The deletion of a
+folder** is refused by the shard's landing, where the deletions are known.
 
 ## Design rationale
 
@@ -350,9 +347,9 @@ Maintainer approved this policy on 2026-10-07 for all fourteen
 ledgers, including the four report-only tasks that now run live. Older
 published deduplication and evaluation history may be lost. A ledger moved onto
 the door since takes the same policy with it, because the maintainer directed on
-2026-10-05 that a moved ledger takes its retention and upkeep with it:
-`MOVED_LEDGER_TASKS` in `backend/tests/contracts/test_gardener_config.py` names
-each one. The owning
+2026-10-05 that a moved ledger takes its retention and upkeep with it: a
+contract test in `backend/tests/contracts/test_gardener_config.py` holds every
+ledger that files raw and compact rows to that policy. The owning
 [compaction rationale](../../architecture/publishing/ledger-compaction.md#design-rationale)
 records the safety design. The yearly boolean is a permanent operator choice,
 not a second packing implementation.
@@ -362,9 +359,7 @@ The maintainer requested a fix for console charts that had stopped updating.
 `compact-summary-quality-evals` now packs live because those charts read only
 packed files. The forever retention window, 45-day daily retention and 93-day
 year packing wait stay unchanged. A contract test checks that every console
-record packs finished days; an integration test runs the shipped score task
-without overriding its live switch and proves that consecutive wakes preserve
-the rows while advancing the files the console reads.
+record packs finished days.
 
 **A month is counted where it is hardest to pass.** A comparison of
 days against months cannot be answered once: fourteen months hold between 424

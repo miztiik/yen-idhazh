@@ -1,6 +1,6 @@
 """Where each ledger's file lives under `state/`, and never guessed.
 
-Two kinds of address, and ten builders in all. A ledger that files outside the
+Two kinds of address. A ledger that files outside the
 two roots - a day file or a day folder - is read
 from `config/ledgers.json`, which is loaded and validated
 once, when this module loads, so a config that does not describe every ledger
@@ -9,21 +9,22 @@ through the door in `ledger/persist.py` files under `state/raw/` or
 `state/compact/`, and those two roots have one fixed grammar under the
 registry prefix for that ledger.
 
-The registry's four builders come in two pairs. `path` and `relpath` are the
+`path` and `relpath` are the
 same address in the two forms this project uses - a `Path` for local I/O, a
 POSIX string for anything leaving the process (CLAUDE.md section 2) - and they
-are built from one segment list so they cannot disagree. `tree_root` and
-`tree_relpath` are the same pair for the folder a reader walks: the one that
-holds every file of a ledger and nothing else.
+are built from one segment list so they cannot disagree. `tree_root` is the
+folder a reader walks: the one that holds every file of a ledger and nothing
+else.
 
-**Nothing the door writes is born outside the two roots.** Each of the six
+**Nothing the door writes is born outside the two roots.** Each of the
 root builders refuses, by name, a path whose first folder under `state/` is
 neither `raw` nor `compact`, so a third root is a `ValueError` rather than a
 convention somebody forgot.
 
 **A ledger the registry lists as `raw-and-compact` has no single state address.**
-Its files sit under the two roots and are named by their grammar, so the four
-registry builders refuse it by name and point at the four that can build it.
+Its files sit under the two roots and are named by their grammar, so the
+registry builders refuse it by name and point at the root builders that can
+build it.
 
 Nothing here globs `state/`. A walk would cost more every day, and it cannot tell
 a retired ledger from one that has never run (Guardrail #12).
@@ -65,9 +66,6 @@ _THE_TWO_ROOTS: Final = frozenset(tier.value for tier in Tier)
 
 #: Where a compact period's listing sits inside a ledger.
 INDEX_DIRNAME: Final = "index"
-
-#: The folder under a ledger's raw root that holds every file a compaction could not read.
-SET_ASIDE_DIRNAME: Final = "set-aside"
 
 #: The suffix of the small JSON files the gardener rewrites whole.
 _JSON_SUFFIX: Final = ".json"
@@ -150,9 +148,8 @@ def is_judge_ledger(ledger: LedgerName) -> bool:
 def use_registry(registry: DoorRegistry | None) -> Iterator[None]:
     """Swap the active override for one block, then put back whatever it was.
 
-    One process compacts one trial root at a time
-    (`gardener.runner._run_compaction_roots`), so the registry every builder
-    falls back to can be swapped once around that block instead of every call
+    One process runs one trial root at a time, so the registry every builder
+    falls back to can be swapped once around that run instead of every call
     site threading a `registry=` argument through stage code that never knew
     trials existed. Nested use is restored to the enclosing override rather
     than to `None`, so a block that opens inside another's `with` leaves it
@@ -178,7 +175,7 @@ def overlay_registry(
     bench segment, or a case segment after it.
 
     A door ledger (`Grain.RAW_AND_COMPACT`) has no folder of its own under
-    `state/` - its tier comes from `raw_root`/`compact_folder`, not from its
+    `state/` - its tier comes from `raw_root`/`compact_root`, not from its
     prefix - so `segments` goes in front of its prefix, putting the tier first
     and the trial segments right after it: `state/<raw|compact>/<segments>/<ledger>/...`.
 
@@ -220,18 +217,13 @@ def registry_entries(config: LedgersConfig) -> dict[LedgerName, LedgerEntry]:
 def claimed_roots() -> frozenset[str]:
     """Every child of `state/` a writer owns, whatever its lifecycle status.
 
-    What the gardener's complement subtracts from the children of `state/`
-    before the `trials` task treats what is left as a trial run's tree. An
-    active family, a paused one and a retired one are all claimed: the status
-    says what a writer may do, never whether the rows survive.
+    No trial case may reuse one of these names. An active family, a paused one
+    and a retired one are all claimed: the status says what a writer may do,
+    never whether the rows survive.
 
     A family is named for its top-level folder, so each name here is a child of
-    `state/`.
-
-    `raw` and `compact` are claimed too, and they are not families: they are the
-    two roots the ledger door files under. Unclaimed, the sweep would read them
-    as a trial run's trees and delete what the door wrote. Claimed means "not a
-    stray", never "not pruned" - a compaction bounds what sits in them.
+    `state/`. `raw` and `compact` are claimed too, and they are not families:
+    they are the two roots the ledger door files under.
 
     Trial traces sit under the already-claimed `raw` root, at
     `state/raw/traces/<segments>`; they are not a raw-and-compact door ledger.
@@ -254,16 +246,6 @@ def _no_registry_address(held: LedgerEntry) -> ValueError:
 def door_folders(ledger: LedgerName, *, registry: DoorRegistry | None = None) -> tuple[str, ...]:
     """The folder a door path uses inside `raw/` and `compact/`, from the registry."""
     return entry(ledger, registry=registry).prefix
-
-
-def door_ledger_at(
-    folders: tuple[str, ...], *, registry: DoorRegistry | None = None
-) -> LedgerName | None:
-    """The door ledger filed at these folders inside one root, or None."""
-    for name, held in _registry(registry).items():
-        if held.grain is Grain.RAW_AND_COMPACT and held.prefix == folders:
-            return name
-    return None
 
 
 def _segments(held: LedgerEntry, covers: str | None) -> tuple[str, ...]:
@@ -327,11 +309,6 @@ def tree_root(
     refusing a missing one.
     """
     return state_dir.joinpath(*_folder(entry(ledger, registry=registry)))
-
-
-def tree_relpath(ledger: LedgerName, *, registry: DoorRegistry | None = None) -> str:
-    """The same folder as `tree_root`, POSIX and relative, for a log line or a manifest."""
-    return "/".join((STATE_DIRNAME, *_folder(entry(ledger, registry=registry))))
 
 
 # --- the two roots the ledger door files under --------------------------------
@@ -445,47 +422,11 @@ def raw_path(
     return _under_the_two_roots(state_dir, built)
 
 
-def set_aside_path(
-    state_dir: Path, ledger: LedgerName, path: Path, *, registry: DoorRegistry | None = None
-) -> Path:
-    """Where a file a compaction could not read is moved: `raw/<folders>/set-aside/<its path>`.
-
-    `<its path>` is where the file sat, under `state/`, so two files moved aside
-    never meet and a person reads where each one came from. The folder is under
-    the raw root because the site copies only `compact/`, and no step names it,
-    so nothing reads a file there again or deletes it.
-    """
-    try:
-        inside = path.relative_to(state_dir)
-    except ValueError as refusal:
-        raise ValueError(
-            f"{path.name} is not under {STATE_DIRNAME}/, so it has no place to be set aside"
-        ) from refusal
-    built = raw_root(state_dir, ledger, registry=registry).joinpath(
-        SET_ASIDE_DIRNAME, *inside.parts
-    )
-    return _under_the_two_roots(state_dir, built)
-
-
 def _compact_folder_path(
     state_dir: Path, ledger: LedgerName, *, registry: DoorRegistry | None = None
 ) -> Path:
     """`compact/<folders>/` under the state root, unchecked: each builder checks its own result."""
     return state_dir.joinpath(COMPACT_DIRNAME, *door_folders(ledger, registry=registry))
-
-
-def compact_folder(
-    state_dir: Path, ledger: LedgerName, *, registry: DoorRegistry | None = None
-) -> Path:
-    """The folder that holds everything one ledger packed: `compact/<folders>/`.
-
-    Its period folders and its index folder sit in it. `compact_root` and
-    `compact_index_path` are built from the same spelling, so where a ledger's
-    packed files sit is spelled once.
-    """
-    return _under_the_two_roots(
-        state_dir, _compact_folder_path(state_dir, ledger, registry=registry)
-    )
 
 
 def compact_root(

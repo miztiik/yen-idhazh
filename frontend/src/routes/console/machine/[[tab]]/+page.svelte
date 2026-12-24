@@ -33,8 +33,9 @@
 	const hardware = routeKnobs('machine', ['serving_processor_limit', 'memory_tightest_shards', 'memory_room_guide_gib',
 		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier', 'panels_per_row']);
 	const deviations = tokenDeviationRules(hardware);
-	const polarity = routePolarity('machine', ['platform-mix', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
-		'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse', 'tokens-read', 'tokens-written']);
+	const polarity = routePolarity('machine', ['platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed',
+		'processor-use', 'article-cost', 'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse',
+		'tokens-read', 'tokens-written']);
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
@@ -131,7 +132,8 @@
 									recording={data.machineConfig.recording} notes={reads.notes(id)} polarity={polarity[id]} />
 							{:else if id === 'serving-throughput'}
 								<ServingThroughput {hosts} {serving} readyWork={reads.answer(queries.servingProcessQuery)}
-									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)} />
+									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)}
+									rule={modelRule} polarity={polarity[id]} />
 							{:else if id === 'task-cpu' || id === 'shard-elapsed' || id === 'processor-use' || id === 'article-cost'}
 								<TaskResourcePanel {id} answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
 									polarity={polarity[id]} />

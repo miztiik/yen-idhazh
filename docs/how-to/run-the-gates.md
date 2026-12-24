@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -85,7 +85,9 @@ launcher names needs the backend installed and `services/serve-pipeline-apis`
 and `services/cluster-stories` need their locked Bun packages installed, as
 CI's site job installs them before `test:logic`. Specs that generate a canary
 day also need the frozen CPU search-encoder install below. The real site build
-does not start that service.
+does not start that service. Specs that file the canary's fixture rows also
+pack them with the Gardener, so `services/gardener` needs its locked Bun
+packages installed too.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
@@ -198,7 +200,7 @@ application jobs. `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
 the standalone Python suite and cross-language wire check on Linux. `gardener`
-runs the Gardener package's check and tests, and its Python parity tests, in a job
+runs the Gardener package's check and tests in a job
 of their own, for changes to `services/gardener/`, the shared contracts, the
 listener host `services/serve-pipeline-apis/`, the machine recorders
 (`services/host-probes/`, `services/host-fingerprints/` and
@@ -479,15 +481,12 @@ before backend binding checks and runs its native suite with the normal selected
 Bun gate. The [API reference](../reference/harvest-corpus-api.md) owns formats,
 bounds, scratch evidence and the publication boundary.
 
-For the Gardener planner (`services/gardener`), install the contracts, every package
+For the Gardener (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
 task performance recorder and the host probes) and the package itself (using
-`--linker=isolated` on Windows if file copying is blocked), check and test it, then hold
-it to the Python planner, the Python control-evidence runners and the Python corpus
-history programs it replaces. The parity tests start the TypeScript planner, and
-the plan, history check and history rewrite owners, with `bun`, so the
-package must be installed before pytest runs; the `gates` job installs it for that
-reason, while the package's own check and tests run in the `gardener` job. The
+`--linker=isolated` on Windows if file copying is blocked), then check and test it. The
+package's own check and tests run in the `gardener` job; the `gates` job installs it too,
+because some backend tests compact with the real Gardener. The
 control-evidence tests write real native Parquet with the host listener's own handlers,
 so `services/host-probes` must be installed too, and the append tests land through the
 delivery package, which is why it is in the list:
@@ -503,7 +502,6 @@ bun install --frozen-lockfile --cwd .\services\host-probes
 bun install --frozen-lockfile --cwd .\services\gardener
 bun run --cwd .\services\gardener check
 bun run --cwd .\services\gardener test
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py backend/tests/gardener/test_control_publish_typescript_parity.py backend/tests/gardener/test_control_publish_owner_parity.py backend/tests/gardener/test_corpus_history_typescript_parity.py
 ```
 
 The suite reads the committed `config/gardener/` and builds every other input in
@@ -720,7 +718,6 @@ certify live Linux hardware collection.
 
 The former Python planner-model comparison is retired. Real planner compaction
 is covered by `services/feed-ingest-plan/test/logical-completion.test.ts` and
-the Python-scheduler adapter cases in
 `packages/ledger-file-writer/test/planner-maintenance.test.ts`. The existing
 Python-to-TypeScript binding remains for Python-owned native shapes in
 `backend/tests/contracts/test_native_typescript_bindings.py`. Python-owned ledger rows
@@ -740,14 +737,7 @@ supervised HTTP child, retains the expected missing-history refusal, and
 writes reports/artifacts with Git unavailable.
 The unchanged file-baseline case retains nonempty recorded collection,
 native Parquet and selected-text readback.
-Existing Python scheduler cases remain applicable: select
-`gardener/tasks/test_compaction_planner_siblings.py`, `gardener/test_period_inputs.py`,
-`gardener/test_sparse_shard.py`, `gardener/test_publish.py` and
-`workflows/test_gardener_workflow.py` under `backend/tests/`.
-They retain planner-only, mixed-family and original-source replacement/deletion
-coverage. Local planner task transfer is zero because
-initial checkout already supplied its files; this is not a measurement of
-checkout download size or time. Keep full merge-candidate suites in CI.
+Keep full merge-candidate suites in CI.
 
 The published-column check also needs Bun and the native writer packages,
 even when Python starts it from `frontend/build`. CI and publishing jobs share
@@ -1155,8 +1145,11 @@ whole pytest run at collection:** add `--continue-on-collection-errors` so the
 cases that load still run, and name the module that did not load when you
 report the run (2026-10-08).
 
-**A canary build in the copy needs more of the tree.** Add `frontend` and the
-root `.gitignore` to the archive, run `git init` and commit the copy, and point
+**A canary build in the copy needs more of the tree.** Add `frontend`,
+`services`, `packages` and the root `.gitignore` to the archive, run `git init`
+and commit the copy, then run
+`bun install --frozen-lockfile --cwd services\gardener` in it, because its
+Gardener packs the fixture ledgers. Point
 `frontend\node_modules` at an installed one with a directory junction
 (`New-Item -ItemType Junction`); remove the junction with `cmd /c rmdir` before
 the copy, so the removal never reaches the folder it points at. The site build
@@ -1558,7 +1551,9 @@ npm run test:browser
 
 Install the locked `backend/digest-publication` package before generating a
 canary day. Its native code compiles the named charts and validates and writes
-the Digest JSON. `build:canary` starts the existing listeners when it has no
+the Digest JSON. `build:canary` also packs the fixture ledgers with the
+Gardener, so install the locked `services/gardener` package before it.
+`build:canary` starts the existing listeners when it has no
 prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
 provides item and title vectors. Metadata commands over a prepared fixture do
@@ -1641,9 +1636,11 @@ feed-health rows and the score rows are all written by `build_canary_day.py`.
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then
-packs the item-health, summary-quality-evals, host-fingerprint and feed-health
-ledgers with their own compaction tasks turned live, because the console reads
-only packed days. The
+packs every ledger the Data explorer offers, and feed health, with the
+Gardener's compaction (`services/gardener/src/pack-fixture-ledgers.ts`), each
+ledger under its own compaction task turned live, because the console reads
+only packed days. A pass that stops with work left or sets a file aside fails
+the build. The
 score rows are shaped rather than picked at random - eight items from 38 to 6100
 source words, cut and uncut, across all three confidence bands, and two of them
 record no length before the cut, so the console cannot say whether they were

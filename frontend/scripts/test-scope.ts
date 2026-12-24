@@ -37,6 +37,7 @@ export type CiAnswer = {
 	faithfulness: boolean;
 	unieval: boolean;
 	gardener: boolean;
+	track_topics: boolean;
 	workflow_files: boolean;
 };
 
@@ -102,6 +103,16 @@ const GARDENER_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
+// The topic service, the listener host and contracts, the sibling sources it reaches, its settings and prompts, and this file.
+const TRACK_TOPICS_TEST_INPUTS = [
+	/^services\/(?:track-topics|serve-pipeline-apis)\//,
+	/^packages\/common-contracts\//,
+	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
+	/^config\/(?:(?:track-topics|hono-server)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^\.github\/workflows\/ci\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
 // A dispatch or an unreadable range cannot say which file changed, so it lints too.
 const WORKFLOW_FILE_INPUTS = [
 	/^\.github\/(?:workflows|actions)\//,
@@ -119,6 +130,7 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
 		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path))),
 		gardener: reasons.some(({ path }) => GARDENER_TEST_INPUTS.some((input) => input.test(path))),
+		track_topics: reasons.some(({ path }) => TRACK_TOPICS_TEST_INPUTS.some((input) => input.test(path))),
 		workflow_files: reasons.some(({ path }) => WORKFLOW_FILE_INPUTS.some((input) => input.test(path)))
 	};
 }
@@ -236,7 +248,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;
-			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Gardener planner against its Python twin';
+			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Python tests that compact with the Gardener';
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);
