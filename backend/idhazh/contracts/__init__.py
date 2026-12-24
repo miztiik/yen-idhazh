@@ -60,7 +60,6 @@ from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.icon_manifest import IconManifest
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
@@ -165,7 +164,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     IconManifest,
     HostFingerprintRow,
     ItemHealthRow,
-    ItemHealthSummaryRow,
     LabelRow,
     LiveTelemetryRunRow,
     MachinePanels,

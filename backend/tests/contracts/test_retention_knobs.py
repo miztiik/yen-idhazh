@@ -47,12 +47,12 @@ MOVED_TO_A_DECLARATION = [
     (
         "observability",
         "item_health_full_grain_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     (
         "observability",
         "item_health_aggregate_keep_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     ("retention", "dry_run", "config/gardener/<task>.json"),
     ("retention", "max_deletes_per_run", "config/gardener/visual-prune.json"),
@@ -213,11 +213,10 @@ def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> Non
         walked = min(month_partition.shards_in_window(anchor.isoformat(), window))
         assert walked == (anchor - span).isoformat()[:7]
 
-    declared = json.loads(read_text(CONFIG_DIR / "gardener" / "telemetry-aggregate.json"))
-    full_grain = declared["series"]["full-grain"]
-    assert full_grain["unit"] == "months", "the census is kept in whole months"
-    kept = full_grain["value"]
-    too_short = 0
+    declared = json.loads(read_text(CONFIG_DIR / "gardener" / "compact-item-health.json"))
+    assert declared["monthly_window"] == {"unit": "forever"}
+    assert declared["yearly_prune_enable"] is True
+    kept = declared["yearly_keep_months"]
     for offset in range(cycle):
         anchor = start + timedelta(days=offset)
         oldest_read = (anchor - span).isoformat()[:7]
@@ -226,10 +225,6 @@ def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> Non
             f"{month_partition.oldest_month_kept(anchor, kept)}, "
             f"and the console still reads {oldest_read}"
         )
-        if month_partition.oldest_month_kept(anchor, kept - 1) > oldest_read:
-            too_short += 1
-
-    assert too_short > 0, "one month less has to fail somewhere, or the value is not the minimum"
 
 
 def test_a_config_written_before_observability_existed_still_reads() -> None:

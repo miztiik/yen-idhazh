@@ -48,12 +48,10 @@ def shards_in_window(today: str, within_days: int) -> list[str]:
     `drift.read_windows` was the last month-grained one and moved on 2026-09-13
     with `state/scores/`.
 
-    What it still answers is the question the `keep_months` knobs are sized
-    against: how many month-shaped buckets a day-counted window reaches. That is
-    why the telemetry-aggregate task keeps 14 months and not 13 against a
-    366-day `console.max_window_days`, and `contracts.app_config` states the
-    rule while `tests/contracts/` drives it. A grain change does not touch it,
-    because both knobs are still counted in months.
+    What it still answers is how many month-shaped buckets a day-counted window
+    reaches. The item-health compaction must retain every one of them for the
+    366-day `console.max_window_days`, and the declaration checks carry that
+    floor without changing the census's grain.
 
     Walking days rather than subtracting months keeps the arithmetic honest
     across a year boundary and needs no calendar table.

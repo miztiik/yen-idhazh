@@ -510,13 +510,12 @@ not zero. No process details, text or individual samples are filed.
 
 **Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Pages run record, `pages-publications-row.schema.ts`; its case table runs in the TypeScript gate.
 
-Six ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+Five ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
 | Ledger | File | Pydantic model and stamp |
 | --- | --- | --- |
 | `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
 | `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
-| `item-health-summary` | `item-health-summary-row.schema.ts` | `ItemHealthSummaryRow`, `2026-09-27` |
 | `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-12-24` |
 | `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
 | `live-telemetry-runs` | `live-telemetry-runs-row.schema.ts` | `LiveTelemetryRunRow`, `2026-11-29` |
@@ -526,7 +525,7 @@ Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract
 - **Strict.** An unknown key is refused, as the model refuses it.
 - **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
 - **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
-- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the six models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the five models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
 
 The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
 
@@ -714,7 +713,6 @@ The shapes, and where each one lives once written:
 | `FeedHealthRow` | `feed-health-row` | one row of `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, in a raw file already filed through the ledger door and packed later under `state/compact/feed-health/`; no job files a new one |
 | `FeedRetirementRow` | `feed-retirement-row` | one row of `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/`, in a raw file filed through the ledger door under the day the address was retired and packed later under `state/compact/feed-retirements/`; no job files a new one |
 | `ItemHealthRow` | `item-health-row` | one row of `state/raw/item-health/<YYYY>/<MM>/<DD>/`, in the raw file its writer files through the ledger door, packed later under `state/compact/item-health/` |
-| `ItemHealthSummaryRow` | `item-health-summary-row` | one row of `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, filed through the ledger door and packed later under `state/compact/item-health-summary/` |
 | `DayMetrics` | `day-metrics` | `state/day-metrics/<YYYY>/<MM>/<DD>.json`, one whole document per published day, rewritten when that day is corrected |
 | `SimilarityHoldoutPair` | `similarity-holdout-pair` | one row under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, filed by a person's harvest through the ledger door under the day it was marked and packed under `state/compact/content-similarity-judge/holdout-pairs/` - two addresses, two headlines, and whether they are one story |
 | `CouncilRunRecord` | `council-run-record` | one row of `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, later packed under `state/compact/council-run-records/` - which council step ran for one tenant, how it ended, how long it took, and what it cost. A missing part row against `work_part_count` shows a part that did not report |
@@ -733,8 +731,6 @@ The shapes, and where each one lives once written:
 | `LiveIndexSchema` (TypeScript) | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
-
-`ItemHealthSummaryRow` describes a derived row. The row is derived from the item-health month it replaces, and it is filed through the ledger door under the row's own date. What decides when a month is folded is the `full-grain` series of `config/gardener/telemetry-aggregate.json`, and a row of this ledger in that month, in a raw file or a packed one, is what stops a second fold.
 
 `DayMetrics` is a document rather than a row: it is a whole-day fact, not a per-row one. A run writes one `state/day-metrics/<YYYY>/<MM>/<DD>.json` per published day - the day's counts and sums stored directly, and each median, distinct count or ranked list stored as the day's own value plus whatever lets a reader combine days in a defined way, because a percentile cannot be re-added into a window's percentile. It nests by year and month to mirror the published digest-day layout, and it is never a running total: a correction rewrites the whole record for that day. The console reads it back instead of walking every score, item-health, feed-health and published-day row for a figure that never changes once the day is frozen (Guardrail #12). It was authored as a contract in row 21 of the constant-cost-reads plan (#486), written by the producer in row 22 (#489), and read by the console reducers in rows 23 and 24 (#500, #501).
 
@@ -807,7 +803,6 @@ mirrors the digest tree its rows are derived from.
 | `state/raw/seen/` and `state/compact/seen/` | a raw file per write by day, packed into day, month and year files | when did the Python plan first see this address? | no run reads it. `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input ([state-ledgers.md](state-ledgers.md#what-each-ledger-answers)); the gardener loader refuses a compaction that keeps fewer ([the loader's refusals](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)) |
 | `state/raw/feed-health/` and `state/compact/feed-health/` | a raw file per write by day, packed into day and month files | is this source still working? | yes, `ledger.HEALTH_WINDOW_DAYS`, and `ledger.load_days` opens only the newest days it names |
 | `state/raw/item-health/` and `state/compact/item-health/` | a raw file per write by day, packed into day and month files | what did every planned item do? | yes - the console pans a window (`default_window_days` 14), and `ledger.load_days` opens only the days it names |
-| `state/raw/item-health-summary/` and `state/compact/item-health-summary/` | a raw file per write by day, packed into day and month files | what did a month past the `full-grain` series of `config/gardener/telemetry-aggregate.json` do, in totals? | it is filed under each summary row's date, while the month remains the fold decision |
 | `state/raw/published/` and `state/compact/published/` | a raw file per write by day, packed into day, month and year files | have we already published this? | yes, `collect.published_window_days` - committed at 730, or two years, so `ledger.load_days` opens only the days it names; `-1` would open one month at a time |
 | `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` | a raw file per write by day, packed into day and month files | how did every scored item do? | no - filed by **day** since 2026-09-13 and through the ledger door since it moved; every row is kept for ever and nothing summarises a month ([persistence.md](persistence.md#the-ledgers-on-the-door)) |
 | `state/raw/feed-retirements/` | a raw file per write by day, packed into day, month and year files | is this address gone for good? | no - a retirement is permanent for one endpoint, so `ledger.load_retirements` opens the whole ledger |

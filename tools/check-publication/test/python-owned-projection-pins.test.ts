@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import {
   CounterfactualScoreRowContract, EvalRowContract, FeedHealthRowContract, FeedRetirementRowContract,
-  ItemHealthRowContract, ItemHealthSummaryRowContract, LiveTelemetryRunRowContract,
+  ItemHealthRowContract, LiveTelemetryRunRowContract,
   SeenRowContract, StrictPublishedRowContract, VisualAttemptRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -16,7 +16,6 @@ const COPIES = {
   "feed-health": FeedHealthRowContract,
   "item-health": ItemHealthRowContract,
   "summary-quality-evals": EvalRowContract,
-  "item-health-summary": ItemHealthSummaryRowContract,
   published: StrictPublishedRowContract,
   "feed-retirements": FeedRetirementRowContract,
   "visual-prunes": VisualPruneRowContract,

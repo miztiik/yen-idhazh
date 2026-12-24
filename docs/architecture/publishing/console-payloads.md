@@ -111,8 +111,8 @@ denominator and weighted rates are defined once in
 drifts from its ledger unwatched - so both modules went and `PROJECTIONS` is two
 rows shorter.
 
-The retired public telemetry and timeline helpers are gone. The gardener
-keeps native full grain and aggregate summaries, with no public-copy series.
+The retired public telemetry and timeline helpers are gone. The gardener keeps
+native item-health rows through lossless compaction, with no public-copy series.
 
 `source_health.py` writes `source-health.json`, the one entry
 in the table above that nothing fetches, and it sits here rather than beside the
@@ -247,9 +247,9 @@ makes no no-change claim.
 The three public mirror retention knobs are retired with their projections.
 The native ledgers retain their own compaction declarations.
 
-The gardener loader still checks native read floors. The `telemetry-aggregate`
-declaration keeps its `full-grain` and `aggregate` windows and writes native
-item-health summaries. It owns no public tree and deletes no public copy.
+The gardener loader still checks native read floors. The item-health compaction
+keeps the native rows long enough for the widest console read, then expires
+whole years through its own declaration.
 
 **`public_scores_keep_months` and `public_feed_health_keep_months` were two more
 until 2026-09-16.** They are refused by name now rather than ignored, because a

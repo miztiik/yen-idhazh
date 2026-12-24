@@ -91,7 +91,6 @@ class ParityEntry:
 ENTRIES: Final[tuple[ParityEntry, ...]] = (
     ParityEntry(LedgerName("seen"), "SeenRowContract", shared_cases=True),
     ParityEntry(LedgerName("feed-retirements"), "FeedRetirementRowContract", shared_cases=True),
-    ParityEntry(LedgerName("item-health-summary"), "ItemHealthSummaryRowContract", shared_cases=True),
     ParityEntry(LedgerName("visual-prunes"), "VisualPruneRowContract", shared_cases=True),
     ParityEntry(LedgerName("counterfactual-scores"), "CounterfactualScoreRowContract", shared_cases=True),
     ParityEntry(LedgerName("live-telemetry-runs"), "LiveTelemetryRunRowContract", shared_cases=True),

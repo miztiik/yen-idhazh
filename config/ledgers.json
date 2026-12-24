@@ -194,21 +194,6 @@
       ]
     },
     {
-      "name": "item-health-summary",
-      "lifecycle_status": "active",
-      "description": "Daily totals of item health for each step, kept after the per-item rows are deleted.",
-      "onboarded": "2026-09-27",
-      "ledgers": [
-        {
-          "name": "item-health-summary",
-          "publish_to_data_explorer": true,
-          "grain": "raw-and-compact",
-          "prefix": ["item-health-summary"],
-          "suffix": null
-        }
-      ]
-    },
-    {
       "name": "published",
       "lifecycle_status": "active",
       "description": "Every article address already published, so a story does not run twice.",

@@ -43,13 +43,6 @@ STATE: Final = Path("state")
 #: Computed from `5a9c6f32f:backend/idhazh/ledger/__init__.py` by calling those
 #: functions, so a row here is the old answer rather than a reading of it.
 #:
-#: One row is not the old answer: `item-health-summary` was
-#: `telemetry-aggregate`, renamed to say what it holds while it had no
-#: committed file - so the old address held nothing to move.
-#:
-#: One folder is not the old module's answer either, because it built no folder
-#: for a ledger filed by month: the item-health summary's, which is the folder
-#: `retention` reached by joining the ledger's name onto the state root.
 AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
     "SEEN": ("state/seen/2026/09/18.csv", "state/seen/2026/09/18.csv", "state/seen"),
     "FEED_HEALTH": (
@@ -71,11 +64,6 @@ AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
         "state/scores/2026/09/18",
         "state/scores/2026/09/18",
         "state/scores",
-    ),
-    "ITEM_HEALTH_SUMMARY": (
-        "state/item-health-summary/2026-09.csv",
-        "state/item-health-summary/2026-09.csv",
-        "state/item-health-summary",
     ),
     "PUBLISHED": (
         "state/published/2026/09/18.csv",
@@ -132,7 +120,6 @@ CLAIMED_AT_THE_BASE: Final[frozenset[str]] = frozenset(
         "score-index",
         "scores",
         "seen",
-        "telemetry-aggregate",
         "validation",
         "visual-prunes",
     }
@@ -480,7 +467,6 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
         "visual-design-attempts",
         "feed-retirements",
         "council-run-records",
-        "item-health-summary",
         "summary-quality-evals",
         "traces",
         "day-metrics",
@@ -500,7 +486,6 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
     }
     assert CLAIMED_AT_THE_BASE - ledger.claimed_roots() == {
         "validation",
-        "telemetry-aggregate",
         "scores",
         "score-index",
     }

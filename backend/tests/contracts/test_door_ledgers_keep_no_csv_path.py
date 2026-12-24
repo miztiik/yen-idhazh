@@ -33,7 +33,6 @@ ENVELOPE_NAMED_FIELDS: Final[Mapping[LedgerName, frozenset[str]]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: frozenset({"run_id"}),
     LedgerName.FEED_RETIREMENTS: frozenset(),
     LedgerName.ITEM_HEALTH: frozenset({"run_id", "tier"}),
-    LedgerName.ITEM_HEALTH_SUMMARY: frozenset(),
     LedgerName.SUMMARY_QUALITY_EVALS: frozenset({"compression", "run_id"}),
     LedgerName.HOST_FINGERPRINT: frozenset(
         {"job", "pipeline_name", "task_name", "run_id", "shard"}

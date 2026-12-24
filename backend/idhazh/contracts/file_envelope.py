@@ -134,6 +134,7 @@ _OPTIONAL_KEYS: Final = frozenset(
 )
 _ENVELOPE_VERSIONS: Final = frozenset(
     {
+        "2026-12-24",
         "2026-10-24",
         "2026-10-20",
         "2026-10-14",
@@ -335,6 +336,14 @@ class FileEnvelope(Contract):
     __schema_stem__: ClassVar[str] = "file-envelope"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-24",
+            change=(
+                "Remove the unused per-day item-health summary ledger from the "
+                "shared vocabulary."
+            ),
+            why="No writer, reader or committed row remains for this ledger.",
+        ),
+        ChangelogEntry(
             version="2026-10-24",
             change="Remove the candidate-model ledger from the shared vocabulary.",
             why="No writer or reader remains for this ledger.",
@@ -351,11 +360,6 @@ class FileEnvelope(Contract):
         ),
         ChangelogEntry(
             version="2026-10-12",
-            change="Add generic pipeline and task writer identity.",
-            why="Shared telemetry must not require a closed workflow-job list.",
-        ),
-        ChangelogEntry(
-            version="2026-10-01",
             change="Earlier changes are in this file's git history.",
             why="Git is the archive for older shape changes.",
         ),

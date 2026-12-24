@@ -78,14 +78,14 @@ cleanup age at all, so three trees grew with nothing to stop them while the
 fourth was tuned by a number that said nothing about them.
 
 Now every tree has an age of its own, and each age is a value in a file rather
-than a constant (Guardrail #6). **A ledger's age sits with whatever reads it.**
-Where a gardener task deletes the ledger, the age is that task's window, and a
-task that keeps several native series - full-grain rows and summaries -
-names each one under `series`.
+than a constant (Guardrail #6). **A ledger's age sits with the declaration that
+expires it.** A gardener retention task spends its own window; a compacted ledger
+spends the yearly settings in its compaction declaration.
 
 | Ledger | Full record retention | After expiry | Configuration |
 | --- | --- | --- | --- |
 | `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Full records through the standard yearly policy | No aggregate; old year files expire | `config/gardener/compact-visual-design-attempts.json` |
+| the item-health ledger, `state/raw/item-health/` and `state/compact/item-health/` | Lossless day, month and year files through the standard packing chain | Every row expires with its year file 36 calendar months after year-end; no summary replaces it | `config/gardener/compact-item-health.json` |
 | the feed-health ledger, `state/raw/feed-health/` and `state/compact/feed-health/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - a per-feed-per-run record is not a total worth keeping | `config/gardener/compact-feed-health.json` |
 | the host-fingerprint ledger, `state/raw/host-fingerprint/` and `state/compact/host-fingerprint/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - one job's silicon on one run, and a total over an old month names no machine | `config/gardener/compact-host-fingerprint.json`; native read floors stay enforced |
 
@@ -99,7 +99,8 @@ The old `observability.visuals_full_grain_months` and
 
 The telemetry and run-timeline public copies and their switches and retention
 knobs are retired. A config still spelling a removed observability knob is
-refused by name. The gardener's native full-grain and aggregate windows remain.
+refused by name. Item-health now has one native retention owner, its compaction,
+and no second summary family.
 
 **Two ages left this table on 2026-09-16.** `public_scores_keep_months` and
 `public_feed_health_keep_months` bounded published copies of `state/scores/` and
@@ -130,14 +131,14 @@ of runs and keeps the tree one size whatever the project's age (Guardrail #12).
 window in `config/gardener/trials.json`. Trial Parquet uses the yearly policy;
 that trace task neither reads nor deletes it.
 
-**A summary series is `forever` unless a value says otherwise, and a finite
-value must sit above its own full-grain window.** The gardener loader refuses
-any other pair for the one task that keeps series, so a summary window never
-ends before its full-grain window does.
+**Item-health keeps its native rows; it does not replace them with a summary.**
+Raw writes pack into lossless day files, months and years. The console's
+366-day window is a reader floor on that chain, and year expiry removes old rows
+only through the item-health compaction declaration.
 
-**Retired copies have no retention policy.** The loader refuses the removed
-`public-copy` series rather than pretending to apply it. Native host-fingerprint
-compaction, item-health rows and summaries, and state day-metrics remain.
+**Retired copies have no retention policy.** The former public projection is
+gone. Native host-fingerprint compaction, item-health rows and state day-metrics
+remain.
 
 **This block sets the ages. Which policy a tree is under - fold, delete or keep
 - is [../adaptive-pruning.md](../adaptive-pruning.md)**, which is also where an age is
@@ -161,10 +162,9 @@ The retired check compared the old age times 30 against `max_window_days` - `390
 > 366` - which is arithmetic about days, not about the files a read selects. A
 month is not thirty days. The check now compares against the shards, and
 `backend/tests/contracts/` sweeps every end date in one 400-year
-Gregorian cycle to prove it. The gardener loader makes the same comparison for
-every declaration whose files a console read opens - the feed-health
-compaction's `monthly_window` and the `full-grain` series of
-`telemetry-aggregate` - and refuses a window under fourteen months by naming the
+Gregorian cycle to prove it. The gardener loader makes the same comparison for every declaration whose
+files a console read opens - including the feed-health and item-health
+compactions - and refuses reach below the fourteen-month floor by naming the
 file. Measured 2026-09-02 over all **146,097** anchor
 dates - arithmetic over the calendar, so the spread is zero by construction:
 fourteen months keeps back at least as far as the console reads on every one of
@@ -175,9 +175,9 @@ them, and it is exactly tight on **3,636** of them, 2.5 percent. Those same
 
 `keep_months` and `hard_delete_after_months` were read and dropped for a day, so
 that the rows spending the new ages could land one at a time. Since 2026-09-03 a
-file spelling either is **refused**, and the message names where the number that
-governs the same ledger lives now: the `full-grain` and `aggregate` series of
-`config/gardener/telemetry-aggregate.json`.
+file spelling either is **refused**, and the message points to the item-health
+compaction's `yearly_keep_months` in
+`config/gardener/compact-item-health.json`.
 
 **Refused rather than ignored.** Every config model forbids unknown keys, so
 both names already failed - with "extra inputs are not permitted", which does not
@@ -192,15 +192,15 @@ number forward would carry the defect forward.
 `collect.quarantine_after_failures` was removed on the same day and behaves the
 same way: refused, naming `availability_strikes_before_rest`.
 
-**Eleven more names left `config/idhazh.json` on 2026-09-28, and no value
-changed.** Each cleanup age moved into the declaration of the task that deletes
-by it, so the one number a task reads is in the one file that task owns. A file
-still spelling a moved name is refused the same way, naming the new place:
+**Eleven more names left `config/idhazh.json` on 2026-09-28.** Each live cleanup
+age moved into the declaration of the task that spends it. The two item-health
+names were later retired when native compaction replaced the summary design; the
+refusal points both to the compaction that owns deletion now.
 
 | Name in `config/idhazh.json` | Value | Where the value is now |
 | --- | --- | --- |
-| `observability.item_health_full_grain_months` | 14 | `series.full-grain` in `config/gardener/telemetry-aggregate.json` |
-| `observability.item_health_aggregate_keep_months` | null | `series.aggregate` in `config/gardener/telemetry-aggregate.json`, as `forever` |
+| `observability.item_health_full_grain_months` | 14, retired | `yearly_keep_months` in `config/gardener/compact-item-health.json`; it keeps lossless rows for 36 calendar months after year-end |
+| `observability.item_health_aggregate_keep_months` | null, retired | no summary replacement; `yearly_keep_months` in the same item-health declaration owns expiry |
 | `observability.public_telemetry_keep_months` | 14 | retired with the public copy; no replacement |
 | `observability.scores_full_grain_months` | 14 | `monthly_window` in `config/gardener/compact-summary-quality-evals.json`, as `forever` since 2026-09-30 |
 | `observability.score_archive_keep_months` | null | `monthly_window` in `config/gardener/compact-summary-quality-evals.json`, as `forever`: no month is summarised |
@@ -211,48 +211,17 @@ still spelling a moved name is refused the same way, naming the new place:
 | `retention.max_deletes_per_run` | 200 | `max_deletes_per_run` in `config/gardener/visual-prune.json` |
 | `retention.dry_run` | true | `dry_run` in every `config/gardener/<task>.json` |
 
-A task that keeps series keeps its own `window` equal to its `full-grain`
-series, so the two spellings of that number are refused unless they agree.
-
 **Validation reads `config/appearance.json`.** That file owns the console window
 the published site really uses. `readGardenerDeclarations` in
 `services/gardener` checks every declaration against it, for each Gardener wake
 and each operator command. The appearance file's digest is not recorded on the run
 manifest, because nothing in the run reads a value out of it.
 
-The `aggregate` series of `telemetry-aggregate` is `forever`, and that is a
-decision rather than an omission. A shard has to stay readable for a year, and
-the folded aggregate costs a measured 63.8 bytes a row over four stages - about
-93 KB a year against the shard's 77 MB. Give it a finite window, and it must sit
-above the `full-grain` series, or a month would be deleted before it was ever
-folded; the gardener loader refuses the pair otherwise. The summary's own ledger
-still follows the yearly policy: `config/gardener/compact-item-health-summary.json`
-expires a year file 36 calendar months after its year ends.
-
-**What the `full-grain` series of `telemetry-aggregate` governs is the
-item-health ledger, and nothing else.** Past the window a month is summarised to
-one row per `(date, stage)` in `state/raw/item-health-summary/` by the gardener's
-`telemetry-aggregate` task, which reads the month through the ledger door and
-files the summary through the same door. The task is a dry run today, so it
-files no summary yet. The rows themselves go later, when their year file expires
-under `config/gardener/compact-item-health.json`. What a summary keeps is every
-count and every timing total; what it drops is the per-item detail, which is what
-the console's failure list offers and no rate needs. Folding the committed
-`state/item-health/2026-08.csv` on 2026-08-30 turned 4,167 rows and 1,270,452
-bytes into 24 rows and 1,531 bytes - **829.8 times smaller**, and 93,136 bytes a
-year against the shard's 77,285,830.
-
-The 219 KB a year the old description quoted was an estimate at five stages and
-120 bytes a row. Measured it is **63.8 bytes a row over four stages**, because
-`plan` wrote no row in that month - so 93 KB a year, 2.4 times cheaper than the
-estimate. The conclusion drawn from the estimate - keep the aggregate forever -
-stands, and the measurement only strengthens it.
-
-**Each of these ages is one task's own window, and that task spends it.** The
-`telemetry-aggregate` task summarises an item-health month past its `full-grain`
-series and deletes no source rows or public files. The item-health,
-host-fingerprint and feed-health rows leave with their year, 36 calendar months
-after it ends
+**Item-health has one retention path.** `compact-item-health` packs its native
+rows and expires a year 36 calendar months after that year ends. There is no
+summary task, summary contract or separate public copy between the source and
+the reader. Host-fingerprint and feed-health rows follow the same yearly
+expiry mechanism
 ([../../architecture/publishing/ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#yearly-expiry)),
 and so do the eval rows.
 
@@ -300,5 +269,5 @@ live with their packing
 - [../adaptive-pruning.md](../adaptive-pruning.md) - which policy each tree is under, and the register of every artefact this project writes.
 - [../telemetry.md](../telemetry.md) - the logging flags and what each instrument records.
 - [../../architecture/publishing/retention.md](../../architecture/publishing/retention.md) - what the fold and the deletion actually do to the tree.
-- [../../architecture/publishing/telemetry-series.md](../../architecture/publishing/telemetry-series.md) - the published series these ages bound.
+- [../../architecture/publishing/telemetry-series.md](../../architecture/publishing/telemetry-series.md) - the retained telemetry source and its read grain.
 - [../../how-to/prune-a-collection.md](../../how-to/prune-a-collection.md) - deleting the old members of one collection by hand, a ceiling at a time.

@@ -25,8 +25,10 @@ class LogLevel(StrEnum):
 #: into the declaration of the gardener task that spends it.
 SUPERSEDED_RETENTION_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "keep_months": "series.full-grain.value in config/gardener/telemetry-aggregate.json",
-        "hard_delete_after_months": "series.aggregate in config/gardener/telemetry-aggregate.json",
+        "keep_months": "yearly_keep_months in config/gardener/compact-item-health.json",
+        "hard_delete_after_months": (
+            "yearly_keep_months in config/gardener/compact-item-health.json"
+        ),
         "public_scores_keep_months": "",
         "public_feed_health_keep_months": "",
         "runtime_counters_scrape": "",
@@ -36,10 +38,10 @@ SUPERSEDED_RETENTION_NAMES: Final[Mapping[str, str]] = MappingProxyType(
         "visual_aggregate_keep_months": "",
         "trace_window_days": "window.value in config/gardener/traces.json",
         "item_health_full_grain_months": (
-            "series.full-grain.value in config/gardener/telemetry-aggregate.json"
+            "yearly_keep_months in config/gardener/compact-item-health.json"
         ),
         "item_health_aggregate_keep_months": (
-            "series.aggregate in config/gardener/telemetry-aggregate.json"
+            "yearly_keep_months in config/gardener/compact-item-health.json"
         ),
         "public_telemetry_keep_months": "",
         "public_run_timeline_keep_months": "",
@@ -363,10 +365,8 @@ class ObservabilityConfig(Model):
         """Fail a config that still names a retired knob, and say where its number went.
 
         `keep_months` and `hard_delete_after_months` governed `state/item-health/`
-        and nothing else, while three other ledgers had no age at all. Their
-        successors have since moved again, with every other cleanup age: each is
-        the window of the gardener task that deletes by it, in that task's own
-        declaration, because the task is the only thing that reads it.
+        and nothing else. Its compaction now owns both packing and expiry, so its
+        successor is the yearly retention in that task's own declaration.
 
         `public_scores_keep_months` and `public_feed_health_keep_months` have no
         successor because the trees they bounded are gone. They pruned published

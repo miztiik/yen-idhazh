@@ -71,12 +71,12 @@ def test_a_config_still_carrying_a_removed_knob_is_refused_by_name() -> None:
         (
             "observability",
             "keep_months",
-            "series.full-grain.value in config/gardener/telemetry-aggregate.json",
+            "yearly_keep_months in config/gardener/compact-item-health.json",
         ),
         (
             "observability",
             "hard_delete_after_months",
-            "series.aggregate in config/gardener/telemetry-aggregate.json",
+            "yearly_keep_months in config/gardener/compact-item-health.json",
         ),
         ("collect", "quarantine_after_failures", "availability_strikes_before_rest"),
     ):
