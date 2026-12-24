@@ -89,13 +89,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # here is what keeps this file a router: the alternative is a second
         # positional that every other verb would also have to carry.
         #
-        # The roots come from here because this file is where they are resolved
+        # The state root comes from here because this file is where it is resolved
         # for every other verb. The committed tree is the one an operator means;
         # a trial run's swap below is deliberately not applied, because the
         # question `telemetry show` answers is about the day that published.
-        return telemetry_cli.main(
-            words[1:], state_root=common.STATE_ROOT, digest_root=common.PUBLIC_ROOT
-        )
+        return telemetry_cli.main(words[1:], state_root=common.STATE_ROOT)
 
     parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
     parser.add_argument("stage", choices=STAGES)

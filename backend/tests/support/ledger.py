@@ -86,27 +86,6 @@ COMPACTION: Final = WriterIdentity(
 )
 
 
-def seed_publication_inventory(public_root: Path) -> None:
-    """Initialize a new publication fixture tree."""
-    from idhazh.contracts.publication_inventory import PublicationInventory
-    from idhazh.publication import initialize_inventory
-
-    initialize_inventory(
-        public_root,
-        seed=PublicationInventory(version=PublicationInventory.schema_version(), dates=[]),
-    )
-
-
-def record_fixture_day(public_root: Path, day: str, *, items: int = 0) -> None:
-    """Register a test-written digest day."""
-    from idhazh.publication import record_files
-
-    if not (public_root / "publication.json").exists():
-        seed_publication_inventory(public_root)
-    name = f"digest/{day.replace('-', '/')}/digest.json"
-    record_files(public_root, dates=[day], paths=[name], item_counts={name: items})
-
-
 def writer_identity(
     run_id: str,
     *,

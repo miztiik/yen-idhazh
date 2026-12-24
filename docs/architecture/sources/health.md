@@ -148,7 +148,7 @@ Permission is `allowed`, `denied`, `unreachable`, `unrecorded` (no saved row rec
 
 **The file is a projection and never control state.** Nothing in the pipeline reads it back, and nothing fetches it: the console reads it at build time, so it is prerendered with every other panel on the route. Delete it and each of the three panels says in place of its rows that nothing saved is available, while a run behaves exactly as it did. That is also why the console renders the view rather than re-deriving retirement in TypeScript: two reducers over one record are two answers.
 
-**The committed file is a saved snapshot.** Its `run_id` and `generated_at` name the run that published it. Assemble and a republish of a saved day publish the console band but skip this projection, so a normal run does not refresh it. The module still writes a view when someone runs it by hand.
+**The committed file is a saved snapshot.** Its `run_id` and `generated_at` name the run that published it. The Digest Publisher writes the console band and not this projection, so a normal run does not refresh it. The module still writes a view when someone runs it by hand.
 
 **The private cells are absent by construction rather than by filtering.** `SourceHealthView` has no field that could hold a feed URL, an item URL, a `url_key`, an `endpoint_key`, a ledger `detail` cell, the status `robots.txt` answered with or a robots body, and an import guard in the contract fails where such a field would be written. The page needs derived states and counts, not private addresses, keys and diagnostics. A projection spelled as a dict of names gains a cell by a one-word edit and nothing refuses it (Guardrail #11).
 
