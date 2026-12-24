@@ -1,0 +1,12 @@
+{
+  "version": "2026-12-24",
+  "small_model": {
+    "id": "qwen3-5-2b-int8",
+    "runtime": "litert-lm",
+    "repo": "litert-community/Qwen3.5-2B",
+    "file": "Qwen3.5-2B_int8.litertlm",
+    "context_tokens": 4096,
+    "cpu_threads": 4,
+    "reasoning_effort": "none"
+  }
+}
