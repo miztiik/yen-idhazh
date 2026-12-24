@@ -6,7 +6,6 @@
   "description": "Isolated operator feed planner, API and CLI; no browser bundle cost.",
   "exports": {
     "./api": "./src/api/server.ts",
-    "./feed-history": "./src/read-ledger-history/read-feed-history.ts",
     "./startup": "./src/config/planner-startup.ts",
     "./restore-startup": "./scripts/restore-planner-startup.ts",
     "./delivery-api": "./scripts/safe-persist-http-api.ts",

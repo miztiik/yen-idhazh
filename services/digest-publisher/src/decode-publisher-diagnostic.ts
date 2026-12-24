@@ -2,7 +2,9 @@
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
 import { z } from "zod";
-import { createPublisherSiteBudgetEvent, PublisherEventSchema } from "./create-publisher-event";
+import {
+  createPublisherSiteBudgetEvent, PublisherEventSchema, PublisherSourceHealthEventSchema,
+} from "./create-publisher-event";
 import { PublisherCorpusDropDiagnosticSchema, PublisherSiteBudgetDiagnosticSchema } from "./declare-publisher-diagnostics";
 
 const WARNING_CODES: ReadonlySet<string> = new Set([
@@ -24,6 +26,7 @@ const PublisherDiagnosticSchema = z.union([
   processDiagnostic, siteFailure, PublisherSiteBudgetDiagnosticSchema, PublisherCorpusDropDiagnosticSchema,
 ]);
 type NativeDiagnosticData = z.infer<typeof PublisherEventSchema>["data"]
+  | z.infer<typeof PublisherSourceHealthEventSchema>["data"]
   | ReturnType<typeof createPublisherSiteBudgetEvent>["data"];
 
 export function decodePublisherDiagnostic(
@@ -53,6 +56,8 @@ export function decodePublisherDiagnostic(
       },
     };
   }
+  const sourceHealth = PublisherSourceHealthEventSchema.safeParse(raw);
+  if (sourceHealth.success) return { kind: "native_event", createEvent: () => sourceHealth.data };
   const event = PublisherEventSchema.safeParse(raw);
   return event.success ? { kind: "native_event", createEvent: () => event.data } : { kind: "invalid" };
 }

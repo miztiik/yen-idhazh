@@ -29,6 +29,16 @@ const siteBudgetWarning = PublisherSiteBudgetDiagnosticSchema.extend({
   severity: z.literal("warning"),
   context: OperationMetadataSchema,
 });
+const sourceHealth = z.strictObject({
+  version: z.literal(DIGEST_PUBLISH_VERSION),
+  status: z.enum(["written", "unavailable"]),
+  sources: z.int().nonnegative(),
+  complete_dates: z.int().nonnegative(),
+  warnings: z.int().nonnegative(),
+  cause: z.array(z.string().max(80)).max(4),
+  duration_ms: nonnegativeNumber,
+  context: OperationMetadataSchema,
+});
 function traceMatches(value: {
   data: { context: OperationMetadata };
   traceparent: string;
@@ -59,7 +69,25 @@ export const PublisherSiteBudgetEventSchema = z.strictObject({
   data: siteBudgetWarning,
 }).refine(value => CloudEventSchema.safeParse(value).success)
   .refine(traceMatches);
+export const PublisherSourceHealthEventSchema = z.strictObject({
+  ...CloudEventSchema.shape,
+  source: z.literal(source),
+  type: z.literal("digest_publish_source_health"),
+  data: sourceHealth,
+}).refine(value => CloudEventSchema.safeParse(value).success)
+  .refine(traceMatches);
 export const PublisherEventSchema = z.union([completedEvent, failedEvent]);
+
+export function createPublisherSourceHealthEvent(input: {
+  context: OperationMetadata;
+  data: Omit<z.input<typeof sourceHealth>, "version" | "context">;
+}) {
+  return PublisherSourceHealthEventSchema.parse(createCloudEvent({
+    source, type: "digest_publish_source_health", context: input.context,
+    data: { ...input.data, version: DIGEST_PUBLISH_VERSION, context: input.context },
+    parseData: value => sourceHealth.parse(value),
+  }));
+}
 
 export function createPublisherCompletedEvent(input: {
   context: OperationMetadata;

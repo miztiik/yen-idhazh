@@ -2,9 +2,8 @@
 import {
   countsAgainstSource, SOURCE_HEALTH_VIEW_VERSION, SourceHealthViewSchema,
 } from "@idhazh/common-contracts";
-import type {
-  ItemHealthRow, SourceAvailability, SourceDayYield, SourceHealthRow, SourceHealthView,
-} from "@idhazh/common-contracts";
+import type { SourceAvailability, SourceDayYield, SourceHealthRow, SourceHealthView } from "@idhazh/common-contracts";
+import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 
 export type SourceHealthSettings = Readonly<{
   reliability_floor: number; reliability_window_days: number; penalty_enabled: boolean;
