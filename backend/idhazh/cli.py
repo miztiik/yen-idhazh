@@ -24,7 +24,7 @@ from idhazh import (
 )
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
-from idhazh.stages import common, site_weight
+from idhazh.stages import common
 from idhazh.telemetry import (
     cli as telemetry_cli,
 )
@@ -73,7 +73,6 @@ def _machine_run(
 STAGES: Final[tuple[str, ...]] = (
     "fingerprint",
     "derived-paths",
-    "site-weight",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
     # line to the telemetry package before this parser is built.
     telemetry_cli.VERB,
@@ -89,13 +88,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # here is what keeps this file a router: the alternative is a second
         # positional that every other verb would also have to carry.
         #
-        # The roots come from here because this file is where they are resolved
+        # The state root comes from here because this file is where it is resolved
         # for every other verb. The committed tree is the one an operator means;
         # a trial run's swap below is deliberately not applied, because the
         # question `telemetry show` answers is about the day that published.
-        return telemetry_cli.main(
-            words[1:], state_root=common.STATE_ROOT, digest_root=common.PUBLIC_ROOT
-        )
+        return telemetry_cli.main(words[1:], state_root=common.STATE_ROOT)
 
     parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
     parser.add_argument("stage", choices=STAGES)
@@ -139,16 +136,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--task-name",
         default=None,
         help="Generic task identity for reusable telemetry; pair with --pipeline-name.",
-    )
-    parser.add_argument(
-        "--site-tree",
-        type=Path,
-        default=None,
-        help=(
-            "The built bundle `site-weight` measures - the directory the Pages deploy "
-            "uploads. Required, and deliberately without a default: a default is how this "
-            "came to measure the committed payloads instead of the site."
-        ),
     )
     parser.add_argument(
         "--day-dir",
@@ -213,15 +200,6 @@ def _dispatch(
             )
         print(f"refresh_paths={path_classes.refresh_paths(day_dir=args.day_dir)}")
         return 0
-
-    if args.stage == "site-weight":
-        # Measuring a directory reads no socket.
-        if args.site_tree is None:
-            parser.error("site-weight needs --site-tree: the built bundle to measure")
-        return site_weight.stage_site_weight(
-            args.site_tree,
-            settings.app.retention,
-        )
 
     # An opening capture belongs to the runner even when there is no work plan.
     if args.stage == "fingerprint":

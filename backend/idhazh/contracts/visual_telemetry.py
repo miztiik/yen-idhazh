@@ -346,9 +346,8 @@ class VisualAggregateRow(Contract):
     attempts.
 
     **That eight-term tuple IS the key, and this description is where it is
-    declared** - the convention `state/item-health-summary/` already sets by
-    naming its own `(date, stage)` pair in its description rather than leaving
-    the group to be inferred from the code that writes it.
+    declared**, rather than leaving the group to be inferred from the code that
+    writes it.
 
     Ordered by the key, so a folded month reads down the days and then down the
     causes rather than down the alphabet.

@@ -21,12 +21,13 @@ run, cost real seconds and never warned anybody. **That is worse than no alarm,
 because a green light is read as safety.**
 
 **So the measurement runs where the site exists.** The bundle does not exist
-while `assemble` runs, so `idhazh site-weight --site-tree build` is its own step
-in every job that builds the site - `ci.yml`'s `site` job, `digest.yml`'s
-`assemble` job, and `backfill.yml` - before the commit that publishes a day.
+while the digest is assembled, so the built-site check
+(`tools/check-publication`) is its own step after the site build - in CI's
+`site` job, in the digest publisher's candidate gates and in backfill - before
+the commit that publishes a day.
 
-**The tree has no default**, because a default is how the old call came to name
-the wrong one. The workflow names it at the call site.
+**The tree measured is the built one.** The check defaults to `frontend/build/`,
+the directory Pages uploads, and never to the payload tree.
 
 **Two lines, and only one of them fails a build.** Over `retention.site_budget_mb`
 the step prints a warning and passes; past `retention.pages_hard_cap_mb` it
@@ -46,7 +47,7 @@ genuinely useful about repository growth. It now says which tree it holds, so
 nobody reads it as the site ([../contracts/schemas.md](../contracts/schemas.md)).
 
 **The deploy is not gated.** Every byte that reaches `main` passes through the
-`assemble` job or through `ci.yml`, and both measure it before the push. Gating
+digest publisher or through `ci.yml`, and both measure it before the push. Gating
 the deploy would stop the deploy, leaving the reader on yesterday's digest until
 somebody looked - the same trade the section below settles, the same way.
 
@@ -80,29 +81,29 @@ publishing job, not deferred to the next CI run.
 
 **Re-running the failed job is not the repair, and it looks like one.** A re-run checks out the original commit, so it rebuilds the old source, compares it with the old record and passes - green for a tree that is no longer `main` ([../../reference/ci-environment.md](../../reference/ci-environment.md#platform-limits-that-shape-the-workflows)).
 
-**`site-weight` did not move.** The 1 GB Pages cap is the platform's limit, not our record of our own bytes, and past it the deploy fails whatever we do - so refusing to publish is the honest answer there and it still runs before the commit.
+**The size gate did not move.** The 1 GB Pages cap is the platform's limit, not our record of our own bytes, and past it the deploy fails whatever we do - so refusing to publish is the honest answer there and it still runs before the commit.
 
 ## The size instrument reports measured bytes, not a daily forecast
 
 The instrument reports the completed site's size and headroom against the
 configured alarm and Pages cap. It does not derive a daily rate from a batch limit.
 
-**`by_directory` - the top-level children of `build/`.** One total cannot say whether the visuals grew or the telemetry did, so the day the total moves is the day somebody starts guessing. The split is asserted to sum exactly to the total, because a split that quietly loses bytes names the wrong directory on the one occasion it is used to decide what to cut.
+**`by_directory` - the six largest top-level children of `build/`.** One total cannot say whether the visuals grew or the telemetry did, so the day the total moves is the day somebody starts guessing.
 
-**`bytes_per_published_item` - the average built bytes per item.** This describes
-the current tree, including fixed assets. The former count-derived daily forecast
-is removed: neither a planner batch limit nor a run count establishes daily growth.
-The distinction is in [../../reference/site-weight.md](../../reference/site-weight.md#growth-estimates).
+**The item count gives bytes per published item.** The check prints the published
+items beside the total; the average describes the current tree, including fixed
+assets. The former count-derived daily forecast is removed: neither a planner
+batch limit nor a run count establishes daily growth. The distinction is in
+[../../reference/site-weight.md](../../reference/site-weight.md#growth-estimates).
 
 **The count comes from the tree that was measured, and that is not a detail.** Items are read from the day payloads staged under `build/digest/`, never from `frontend/public/digest/` and never from a run manifest. Bytes and items have to come from one corpus, or the rate divides a numerator by somebody else's denominator - which is the shape of the defect the section above exists to refuse, one level down.
 
-**It reports and it gates nothing new.** `npm run bundle-gate` already fails a build on a crossed per-route ceiling and `cap_breach` already fails one past the platform's. A third gate would be a third thing to keep green for coverage that exists.
+**It reports and it gates nothing new.** `npm run bundle-gate` already fails a build on a crossed per-route ceiling and the size check already fails one past the platform's cap. A third gate would be a third thing to keep green for coverage that exists.
 
-**Missing items do not imply unlimited capacity.** The per-item property raises
-on an empty population, and the CLI reports unknown average bytes when no items
-were published. Actual size, headroom, alarm and cap still apply. Use the directory
-split to separate fixed assets and measure growth under the same code before
-forecasting a date.
+**Missing items do not imply unlimited capacity.** Actual size, headroom, alarm
+and cap still apply to a build that holds no items. Use the directory split to
+separate fixed assets and measure growth under the same code before forecasting
+a date.
 
 ## Why retention is the third lever and not the first
 
@@ -120,7 +121,6 @@ Retention was demoted after the byte arithmetic showed that encoding and the exi
 | Measuring the site in the Pages deploy instead | The day is already committed by then, and undoing it is a revert. Gating before the push is what turns a broken site into a run that publishes nothing. |
 | Leaving the page-weight gate before the commit | It keeps `main` green by spending a finished day and the two to three hours that built it, on a page that reads correctly and that no reader would have complained about. See [A bad day is stopped before the commit; the weight ratchet is not](#a-bad-day-is-stopped-before-the-commit-the-weight-ratchet-is-not). |
 | Making the page-weight gate a warning instead of moving it | A warning that fires on every heavy publish is a line in a log nobody opens, and the ceiling then drifts with no date on it. Red after the day is published is read; amber before it is not. |
-| A default value for `--site-tree` | A default is how the measurement came to name the wrong tree. The workflow names the intended tree explicitly. |
 | Deleting text alongside images under one retention knob | Text is a fraction of a percent of the bytes. |
 
 ## See also

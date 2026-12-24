@@ -1,6 +1,6 @@
 # Telemetry series
 
-**Last Updated**: 2026-10-11
+**Last Updated**: 2026-12-24
 
 Where do Pipelines' interactive measurements come from?
 
@@ -9,16 +9,18 @@ panels draw. The query door reads the published native parquet files and their
 indexes. It does not fetch monthly CSV copies.
 
 The former `frontend/public/telemetry/` and `frontend/public/run-timeline/`
-trees, their producers and row contracts have been retired. The dispatcher
-still writes source health, native day metrics and the standing console band.
+trees, their producers and row contracts have been retired. The Digest
+Publisher still writes native day metrics and the standing console band;
+source health is written only when its fold is run by hand.
 Nothing under `state/` was deleted by this retirement.
 
 ## Native retention
 
-`config/gardener/telemetry-aggregate.json` keeps its full-grain window and
-aggregate series. The task reads native item-health and writes native
-item-health summaries. It no longer owns a public copy or deletes public month
-files. Native compaction retains its own ownership and windows.
+`config/gardener/compact-item-health.json` owns native item-health retention.
+Compaction packs the original rows losslessly into day, month and year files.
+The console's 366-day read is a floor checked against that declaration, and the
+yearly expiry is 36 calendar months after year-end. No derived summary ledger or
+public month copy sits between a reader and these native files.
 
 ## Older readers and bands
 

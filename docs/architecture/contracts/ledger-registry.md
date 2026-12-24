@@ -12,7 +12,10 @@ Every ledger here has exactly one name in code: a member of `LedgerName` in `bac
 
 **The Python name is spelled from the value and the family, and from nothing else.** A ledger that is its own family is its value in upper snake case: `feed-health` is `FEED_HEALTH`. A ledger inside a family puts the family first: `pair-verdicts` under `content-similarity-judge` is `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`. The registry refuses a member that breaks the rule when it loads, so a reader who knows the folder knows the name.
 
-**The value says what the ledger holds, never the kind of thing it is.** `telemetry-aggregate` held what is left of an item-health month, so it is `item-health-summary`. A name for a kind of thing claims every ledger of that kind: a reader cannot tell from the folder which one it holds, and the next ledger of that kind has no name left. It was renamed while it held no files, so nothing moved.
+**The value says what the ledger holds, never the kind of thing it is.** A name
+such as `seen` identifies one source of records. A generic name for every ledger
+of one kind would claim several different answer sets and leave a reader unable
+to tell them apart from their folders.
 
 It sits at the bottom of the contract graph rather than inside `backend/idhazh/ledger/`, because a contract may not import another part of `idhazh` (CLAUDE.md section 4) and a persisted shape is typed by it.
 
@@ -126,7 +129,7 @@ A ledger that goes through the ledger door files under two roots rather than one
 
 **The three builders above refuse the grain by name.** `path`, `relpath` and `tree_root` each answer with an error that names the ledger and points at the ones that build its addresses: `raw_path`, `compact_path` and `compact_index_path`, with `raw_root` and `compact_root` for the folders a reader walks. So nothing builds a single-file address for a door ledger by accident. `ledger_families.py` counts the named files under each root on a line of its own.
 
-**No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `backend/tests/contracts/test_door_ledgers_keep_no_csv_path.py` holds each door ledger to a compaction of its own, and every declaration to folders the registry builds.
+**No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `services/gardener/test/bind-committed-declarations.test.ts` holds each door ledger to a compaction of its own, and every declaration to folders the registry files a ledger in.
 
 This rule concerns committed row storage. Scratch CSV passed between jobs of one workflow and derived browser CSV under `frontend/public/` are not ledger storage. Their `csv_row` and `from_csv_row` codecs and browser readers still have callers.
 
@@ -449,7 +452,7 @@ The diagram draws the edits and the one write. The table below names the module 
 | `persist.py` | the one door a contract payload takes to disk as parquet or JSON lines, and back |
 | `raw_files.py` | which raw files hold a ledger's current rows - the highest attempt at each work unit, oldest first - and what those rows are |
 | `ledger_files.py` | which files - yearly, monthly, daily or raw - hold one ledger's current rows, and what they are |
-| `day_removal.py` | which door files hold a range of days, and each one rebuilt without them |
+| `holding_files.py` | which door files hold a range of days |
 | `window_inputs.py` | which paths reading named days opens, so a sparse checkout can fetch only them. Imported by its own name, because a name added to the door joins what every council verb loads |
 | `stored_output.py` | whether named raw and compact files agree with their stored identities and compact indexes |
 | `arrow_schema.py` | which column type each field of a contract becomes |

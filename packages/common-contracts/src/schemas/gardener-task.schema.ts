@@ -1,13 +1,18 @@
 /** Which declaration may one Gardener task make, and which cross-field refusals does each kind carry? */
 import { z } from "zod";
 import { LedgerNameSchema } from "./envelope.schema";
-import { RelPathSchema, SlugSchema, reject } from "./primitives";
+import { RelPathSchema, reject } from "./primitives";
 
-export const GARDENER_TASK_VERSION = "2026-12-22" as const;
+export const GARDENER_TASK_VERSION = "2026-12-24" as const;
 const taskContract = {
   version: GARDENER_TASK_VERSION,
   readCompatibility: "current_only; a declaration is committed with the code that reads it and read within one run at one commit",
   changelog: [
+    {
+      version: "2026-12-24",
+      change: "Remove unused multi-series retention and name the hand prune command.",
+      why: "Every live retention task has one day or forever window; the refusal is read by prune-ledger-days.",
+    },
     {
       version: "2026-12-22",
       change: "Say what an omitted lookback means in the field descriptions.",
@@ -51,6 +56,7 @@ export const ForeverWindowSchema = z.strictObject({ unit: z.literal("forever") }
 // `forever` carries no value at all, rather than a number that means never.
 export const WindowSchema = z.discriminatedUnion("unit", [DaysWindowSchema, MonthsWindowSchema, ForeverWindowSchema]);
 export type TaskWindow = z.infer<typeof WindowSchema>;
+const RetentionWindowSchema = z.discriminatedUnion("unit", [DaysWindowSchema, ForeverWindowSchema]);
 
 // The keys every declaration carries, whatever its kind. `dry_run` has no default: a declaration says in
 // so many words whether it deletes, so a fresh clone never starts deleting on its first run.
@@ -86,10 +92,9 @@ function checkReadsOnlyWhatItDoesNotOwn(
 export const RetentionPolicySchema = z.strictObject({
   ...declaredCells,
   kind: z.literal(TaskKindSchema.enum.retention),
+  window: RetentionWindowSchema,
   lookback: z.int().min(1).nullable().default(null)
-    .describe("How many earlier periods a scheduled pass checks beyond the one that just expired. Defaults to 7 days or 2 months."),
-  series: z.record(SlugSchema, WindowSchema).nullable().default(null)
-    .describe("One window per series, for the one task that keeps several series of one tree family at different ages."),
+    .describe("How many earlier days a scheduled pass checks beyond the one that just expired. Defaults to 7."),
 }).superRefine(checkReadsOnlyWhatItDoesNotOwn);
 export type RetentionPolicy = z.infer<typeof RetentionPolicySchema>;
 
@@ -127,7 +132,7 @@ const compactionCells = z.strictObject({
   max_raw_files_per_period: z.int().min(1),
   compact_after_days: z.int().min(1),
   prune_refusal: z.string().min(1).nullable()
-    .describe("Null lets `idhazh telemetry prune` take days out of this ledger; a sentence refuses it and is printed as the reason."),
+    .describe("Null lets the hand command `prune-ledger-days` take days out of this ledger; a sentence refuses it and is printed as the reason."),
 });
 export type CompactionPolicy = z.infer<typeof compactionCells>;
 

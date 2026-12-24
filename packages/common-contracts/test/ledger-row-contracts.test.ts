@@ -10,7 +10,6 @@ type RowContract = { schemaVersion: string; schema: z.ZodType };
 const STAMPS: Readonly<Record<string, string>> = {
   SeenRowContract: "2026-08-31",
   FeedRetirementRowContract: "2026-09-17",
-  ItemHealthSummaryRowContract: "2026-09-27",
   VisualPruneRowContract: "2026-12-24",
   CounterfactualScoreRowContract: "2026-09-14T11:00",
   PagesPublicationRowContract: "2026-11-29",

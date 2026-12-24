@@ -112,12 +112,7 @@ describe("the committed declarations", () => {
     expect(trials?.reads).toEqual([]);
   });
 
-  test("let telemetry-aggregate read every folder of the item health it summarises", () => {
-    expect(declarations.tasks.get("telemetry-aggregate")?.reads).toEqual(expect.arrayContaining(compactionOf("compact-item-health").owns));
-  });
-
-  test("keep the aggregate series for ever, and never drop a month of eval rows", () => {
-    expect(declarations.tasks.get("telemetry-aggregate")).toMatchObject({ series: { aggregate: { unit: "forever" } } });
+  test("never drop a month of eval rows", () => {
     expect(compactionOf("compact-summary-quality-evals").monthly_window).toEqual({ unit: "forever" });
   });
 

@@ -75,9 +75,8 @@ The shard reads no file contents just to size or delete a file.
 
 **A task decides from those names and fetches only what it reads.** A task that
 decides from the date in a path downloads nothing, and its deletions land from
-the names alone. A task that reads a file's content - a compaction packing a
-day, the census summary reading a month - first widens the checkout by exactly
-the day or month folders that step reads, in one `git sparse-checkout add
+the names alone. A compaction that reads a file's content first widens the
+checkout by exactly the day or month folders that step reads, in one `git sparse-checkout add
 --stdin`, which a partial clone serves with one download. The same call names
 `backend/var`, the ignored folder a run keeps its evidence and staged files in:
 a sparse checkout deletes ignored files outside it. A file the commit
@@ -205,37 +204,6 @@ and the per-task performance rows, timing each task through the library's
 and the operator command captures its own opening fingerprint around the library
 (`run-operator-shard.ts`). Every row carries `cone_bytes` empty
 ([what a shard downloads](#what-a-shard-downloads)).
-
-**The telemetry aggregate task.** `telemetry-aggregate` is
-`run-telemetry-aggregate.ts`. For each
-item-health month past the full-grain series it reads every day of the month
-settled by the ledger's own declaration, through the stored-row reader, so a
-re-run's second attempt and two rows that name one item count once. Each row is
-counted into the running totals of its day and stage and let go, so a month costs
-its totals and never its rows. The task files one summary row for each day and
-stage through the ledger door, reads the files back before the pass reports
-them, and deletes nothing: the `item-health` compaction's monthly window takes
-the rows later. A month is summarised once: a month the summary ledger holds a
-row for, in a raw file or a packed one, is not folded again. The months
-item-health holds are found from the commit's names. For each of those past the
-series the task fetches the summary ledger's files of the month, and for each
-month left to fold it fetches item-health's, both with the compact indexes and
-the month's own file and its year's: a packed census is a year file by the time
-its month falls due. A file or an index of such a month that this build cannot
-read stops the pass with its path and one closed word, because a month is
-summarised once and a short summary is permanent. A dry run folds every due month
-in memory, files nothing and names each summary file it would write. A series
-that keeps every month folds nothing, and a family that takes no new rows stops a
-live pass before it folds a row. A month or day file is decoded whole, so all its rows are in memory at
-once. A year file is not: the stored-row reader checks it once, one row group at
-a time, then decodes only the groups that hold the month asked. A pass writes
-one group a month, so a month costs about the same memory from a year file as
-from its month file. The check still decodes every group once, so a year file
-costs the time of one whole read, plus one month's read for each month folded.
-Measured on a laptop on the committed census: October 2026's 14,990 rows peak at
-about 1.1 GiB from their month file and from a year file of August to October
-(32,850 rows), and November's 15,827 rows peak at about 0.6 GiB as thirty day
-files.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
@@ -469,7 +437,7 @@ and is never over.
 
 **128 MB is the committed ceiling, and it is an estimate.** A megabyte here is
 1024 x 1024 bytes. A shard downloads only what its tasks read: the days and
-months a compaction packs, the months the census summary summarises. Measured
+months a compaction packs. Measured
 on the development machine on 2026-09-30, a month of the eval ledger is 31
 files and 3.5 MB, so 128 leaves room for a compaction that catches up on
 several months at once. Move it from what the wakes that did not stop at it
@@ -505,7 +473,7 @@ the cause in `fault`, one closed word of `GardenerFaultSchema`
 | # | `fault` | `stopped_because` | What stopped the pass | What happens next |
 | --- | --- | --- | --- | --- |
 | 1 | `raised` | `failed` | A code defect or unclassified failure: any error no other word names, including an ordinary forbidden answer from GitHub | The shard exits 1, and a person reads the log |
-| 2 | `manual-action` | `failed` | A refusal only a person can settle: an unclosed month inside a year; a day, month or year file too large to write; an unindexed month file that disagrees with its days; in a ledger whose files are never set aside, an unreadable raw file or an unindexed month or year file; a Rule R or Rule L file with the wrong envelope; an index this build cannot read; a raw-day-folder entry that is not a file; one period larger than the whole download budget; an established tree with yearly expiry enabled and no yearly index; a day `telemetry-aggregate` cannot read; or a summary due into a paused `item-health-summary` family | The shard exits 1; the task's error event and record call for a person's action |
+| 2 | `manual-action` | `failed` | A refusal only a person can settle: an unclosed month inside a year; a day, month or year file too large to write; an unindexed month file that disagrees with its days; in a ledger whose files are never set aside, an unreadable raw file or an unindexed month or year file; a Rule R or Rule L file with the wrong envelope; an index this build cannot read; a raw-day-folder entry that is not a file; one period larger than the whole download budget; or an established tree with yearly expiry enabled and no yearly index | The shard exits 1; the task's error event and record call for a person's action |
 | 3 | `api-unavailable` | `deferred` | GitHub's API answered 429, 5xx, or a 403 with `x-ratelimit-remaining: 0` or any `retry-after` header; or a connection failed or timed out | The next wake asks again; nothing inside a wake does |
 | 4 | `range-starts-late` | `deferred` | A range a person named starts after a period that is ready before it | The person widens the range |
 | 5 | `no-month-to-reopen` | `deferred` | A raw day sits in a month the monthly mark is past that no monthly entry names | Its files wait for a person ([ledger-compaction.md](ledger-compaction.md#a-late-file)) |
@@ -869,6 +837,7 @@ Each hand command is an entry file of the Gardener service, in
 | 1 | Lists every declared task | `list-gardener-tasks.ts` |
 | 2 | Shows how a wake splits into shards | `list-gardener-shards.ts [--json]` |
 | 3 | Runs one task, or one shard of the wake | `run-gardener-task.ts NAME` or `--shard N` |
+| 4 | Takes a range of days out of one ledger's files ([how](../../how-to/prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger)) | `prune-ledger-days.ts --target LEDGER --since D --until D` |
 
 Install the package first (`bun install --frozen-lockfile --cwd
 services/gardener`), then run an entry file from the checkout root:
@@ -1226,13 +1195,11 @@ whether `main` moved decides between a warning and a red job. Reading git's
 error text instead was rejected: it is not a contract, it changes with versions
 and languages, and a misread is silent (Fowler).
 
-**2026-09-30: a task names the folders it only reads.** The census summary finds
-its due months in the item-health census, which the census compaction owns, and
-from another shard it saw no census, found no month due and reported success.
-`reads` lists those folders for it in any shard; a folder a task neither owns
-nor reads is refused when it asks; and the runner still refuses any write or
-deletion outside what a task owns. The summary reads both item-health folders,
-the raw days and the compact files, because a month may sit in either (Fowler).
+**2026-09-30: a task names the folders it only reads.** Collection tasks find
+their progress mark in the Gardener ledger rather than in the folders they
+prune. `reads` lists the named folder even when the task lands in another shard;
+a folder a task neither owns nor reads is refused when it asks; and the runner
+still refuses any write or deletion outside what a task owns (Fowler).
 
 **2026-09-30: a later task of a shard sees what an earlier one changed.** Two
 tasks of one shard can share a folder now, one owning it and one reading it. A

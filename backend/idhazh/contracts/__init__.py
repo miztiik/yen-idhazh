@@ -60,15 +60,9 @@ from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.icon_manifest import IconManifest
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import (
-    LiveTelemetryRunRow,
-    LiveTelemetryRunStatus,
-    LiveTelemetryTrigger,
-)
 from idhazh.contracts.machine_panels import MachinePanels
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
@@ -165,9 +159,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     IconManifest,
     HostFingerprintRow,
     ItemHealthRow,
-    ItemHealthSummaryRow,
     LabelRow,
-    LiveTelemetryRunRow,
     MachinePanels,
     CanaryRunRow,
     CanaryVerdictRow,
@@ -249,9 +241,6 @@ __all__ = [
     "LensDef",
     "LifecycleStatus",
     "Lifecycled",
-    "LiveTelemetryRunRow",
-    "LiveTelemetryRunStatus",
-    "LiveTelemetryTrigger",
     "Model",
     "ModelRole",
     "ModelUse",

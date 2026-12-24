@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import {
   CounterfactualScoreRowContract, EvalRowContract, FeedHealthRowContract, FeedRetirementRowContract,
-  ItemHealthRowContract, ItemHealthSummaryRowContract, LiveTelemetryRunRowContract,
+  ItemHealthRowContract,
   SeenRowContract, StrictPublishedRowContract, VisualAttemptRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -16,13 +16,11 @@ const COPIES = {
   "feed-health": FeedHealthRowContract,
   "item-health": ItemHealthRowContract,
   "summary-quality-evals": EvalRowContract,
-  "item-health-summary": ItemHealthSummaryRowContract,
   published: StrictPublishedRowContract,
   "feed-retirements": FeedRetirementRowContract,
   "visual-prunes": VisualPruneRowContract,
   "visual-design-attempts": VisualAttemptRowContract,
   "counterfactual-scores": CounterfactualScoreRowContract,
-  "live-telemetry-runs": LiveTelemetryRunRowContract,
 } as const;
 const NOT_YET_COPIED = ["gardener", "harvest-corpus-runs", "run-shards", "selected-top-stories", "selection-runs"];
 

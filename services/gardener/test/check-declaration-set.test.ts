@@ -26,6 +26,9 @@ const months = (value: number) => ({ unit: "months", value });
 const compaction = (ledger: string, changes: Declaration = {}) => buildDeclaration("compaction", "active", {
   ledger, owns: [`state/raw/${ledger}`, `state/compact/${ledger}`], ...changes,
 });
+// A ledger filed inside its family's folder takes the folder, not the ledger name, for its task name.
+const nested = (ledger: string, folder: string) =>
+  compaction(ledger, { owns: [`state/raw/${folder}`, `state/compact/${folder}`] });
 // Months kept until their year is packed; with `keptMonths`, each year then expires that many months after it ends.
 const yearPacked = (ledger: string, keptMonths: number | null = null) => compaction(ledger, {
   monthly_window: { unit: "forever" }, monthly_keep_days: 93,
@@ -33,9 +36,6 @@ const yearPacked = (ledger: string, keptMonths: number | null = null) => compact
 });
 const trial = (changes: Declaration = {}) => compaction("gardener", {
   state_roots: ["state/pipeline-tests"], owns: ["state/raw/pipeline-tests/gardener", "state/compact/pipeline-tests/gardener"], ...changes,
-});
-const aggregate = (fullGrain: Declaration, summary: Declaration, changes: Declaration = {}) => retention({
-  window: fullGrain, max_deletes_per_run: null, series: { "full-grain": fullGrain, aggregate: summary }, ...changes,
 });
 const publishedReader = (days: number): Partial<DeclarationFacts> => ({
   app: { ...FACTS.app, collect: { ...FACTS.app.collect, published_window_days: days } },
@@ -55,6 +55,7 @@ function refusalOf(tasks: Record<string, Declaration>, changes: Partial<Declarat
 describe("a set that breaks one rule", () => {
   test.each<[string, string, Record<string, Declaration>, Partial<DeclarationFacts>?]>([
     ["more-traces", "folder-owned-twice", { "more-traces": retention({ owns: ["state/traces/2026"] }), traces: retention({ owns: ["state/traces"] }) }],
+    ["traces", "folder-owned-twice", { traces: retention({ owns: ["state/traces"] }), "traces-copy": buildDeclaration("retention", "retired", { owns: ["state"] }) }],
     ["notes", "owns-a-file", { notes: retention({ owns: ["state/notes.txt"] }) }, { ownedFiles: new Set(["state/notes.txt"]) }],
     ["old-seen", "window-under-reader-days", { "old-seen": owning("state/seen", days(89)) }],
     ["compact-seen", "window-under-reader-days", { "compact-seen": compaction("seen", { daily_keep_days: 31, monthly_window: days(30) }) }],
@@ -66,23 +67,17 @@ describe("a set that breaks one rule", () => {
       { "compact-counterfactual-scores": compaction("counterfactual-scores", { monthly_window: months(1) }) }, LONG_LENS],
     ["compact-content-similarity-judge-holdout-pairs", "window-under-reader-days",
       { "compact-content-similarity-judge-holdout-pairs": compaction("holdout-pairs", { monthly_window: months(1) }) }],
-    ["traces", "series-on-another-task", { traces: retention({ series: { "full-grain": days(7) } }) }],
-    ["telemetry-aggregate", "series-not-the-tasks-trees", { "telemetry-aggregate": retention({ series: { "full-grain": days(7) } }) }],
-    ["telemetry-aggregate", "window-not-full-grain", { "telemetry-aggregate": aggregate(months(14), months(24), { window: months(15) }) }],
-    ["telemetry-aggregate", "ceiling-with-series", { "telemetry-aggregate": aggregate(months(14), months(24), { max_deletes_per_run: 5 }) }],
-    ["telemetry-aggregate", "summary-not-longer", { "telemetry-aggregate": aggregate(months(14), months(14)) }],
-    ["telemetry-aggregate", "window-under-console-read", { "telemetry-aggregate": aggregate(months(13), months(24)) }],
-    ["health", "window-under-console-read", { health: owning("state/feed-health", months(13)) }],
     ["compact-feed-health", "window-under-console-read", { "compact-feed-health": compaction("feed-health", { monthly_window: months(12) }) }],
     ["digest-fragments", "picture-window-not-stated", { "digest-fragments": owning("state/fragments", days(389)) }],
     ["old-runs", "collection-misnamed", { "old-runs": buildDeclaration("collection") }],
     ["compact-gardeners", "compaction-misnamed", { "compact-gardeners": compaction("gardener") }],
+    ["compact-pair-verdicts", "compaction-misnamed", { "compact-pair-verdicts": nested("pair-verdicts", "content-similarity-judge/pair-verdicts") }],
     ["compact-gardener", "state-roots-not-state", { "compact-gardener": compaction("gardener", { state_roots: ["state/pipeline-tests"] }) }],
     ["compact-gardener", "explorer-months-unbounded", { "compact-gardener": compaction("gardener", { monthly_window: { unit: "forever" } }) }],
     ["compact-gardener", "explorer-reach-under-widest-preset", { "compact-gardener": compaction("gardener", { daily_keep_days: 31, monthly_window: months(1) }) }],
     ["compact-gardener", "explorer-reach-under-widest-preset", { "compact-gardener": yearPacked("gardener", 1) }],
-    ["compact-item-health", "reach-under-a-series", {
-      "compact-item-health": compaction("item-health", { monthly_window: months(3) }), "telemetry-aggregate": aggregate(months(14), months(24)),
+    ["compact-item-health", "window-under-console-read", {
+      "compact-item-health": compaction("item-health", { monthly_window: months(3) }),
     }],
     ["compact-trial-gardener", "trial-roots-not-trial", { "compact-trial-gardener": trial({ state_roots: ["state"] }) }],
     ["compact-trial-gardener", "trial-owns-not-its-folders", { "compact-trial-gardener": trial({ owns: ["state/raw/gardener"] }) }],
@@ -100,13 +95,16 @@ describe("a set that breaks one rule", () => {
 test("a set on every boundary is accepted", () => {
   expect(refusalOf({
     "compact-content-similarity-judge-holdout-pairs": yearPacked("holdout-pairs"),
+    "compact-content-similarity-judge-pair-verdicts": nested("pair-verdicts", "content-similarity-judge/pair-verdicts"),
+    // A folder whose name starts with another's is its sibling, not inside it.
+    traces: retention({ owns: ["state/traces"] }),
+    "traces-archive": retention({ owns: ["state/traces-archive"] }),
     // 36 months expire after at least 36 * 28 = 1008 days, over the published reader's 730.
     "compact-published": yearPacked("published", 36),
     "compact-trial-gardener": trial(),
     "digest-fragments": owning("state/fragments", days(390)),
-    health: owning("state/feed-health", months(14)),
+    "compact-feed-health": compaction("feed-health", { monthly_window: months(13) }),
     "old-seen": owning("state/seen", days(90)),
-    "telemetry-aggregate": aggregate(months(14), months(24), { owns: ["state/item-health"] }),
     trials: owning("state/pipeline-tests/scratch", days(45)),
   })).toBeNull();
 });
@@ -116,6 +114,8 @@ test.each<[string, Record<string, Declaration>, Partial<DeclarationFacts>]>([
   ["compact-counterfactual-scores", { "compact-counterfactual-scores": compaction("counterfactual-scores", { monthly_window: months(2) }) }, LONG_LENS],
   ["compact-feed-health", { "compact-feed-health": compaction("feed-health", { monthly_window: months(13) }) }, {}],
   ["compact-published", { "compact-published": yearPacked("published") }, publishedReader(-1)],
+  ["digest-fragments", { "digest-fragments": owning("state/fragments", { unit: "forever" }) },
+    { app: { ...FACTS.app, retention: { image_months: -1 } } }],
 ])("%s on its own boundary is accepted", (_name, tasks, changes) => {
   expect(refusalOf(tasks, changes)).toBeNull();
 });

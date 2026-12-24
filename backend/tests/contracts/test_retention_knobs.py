@@ -6,48 +6,21 @@ import ast
 import importlib
 import json
 import re
-from datetime import date, timedelta
 from types import ModuleType
 
 import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-from idhazh import cli, config, month_partition
+from idhazh import cli
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.collect import SUPERSEDED_COLLECT_NAMES, CollectConfig
-from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.gardener import (
-    CompactionPolicy,
-    ForeverWindow,
-    MonthsWindow,
-    RetentionPolicy,
-)
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 
 from ._fixtures import committed_models_raw
 
 pytestmark = pytest.mark.contract
-
-
-def test_never_hard_deleting_is_the_default_a_reader_gets() -> None:
-    """A summary costs kilobytes and is what makes a year-over-year claim citable.
-
-    The eval ledger has no summary at all. Every row is kept for ever, so its
-    compaction may pack a month and never drops one.
-    """
-    tasks = config.load_gardener().tasks
-    folded = tasks["telemetry-aggregate"]
-    assert isinstance(folded, RetentionPolicy) and folded.series is not None
-    assert isinstance(folded.series["aggregate"], ForeverWindow), (
-        "config/gardener/telemetry-aggregate.json deletes its aggregate series"
-    )
-    packed = tasks["compact-summary-quality-evals"]
-    assert isinstance(packed, CompactionPolicy)
-    assert isinstance(packed.monthly_window, ForeverWindow), (
-        "config/gardener/compact-summary-quality-evals.json drops a month of eval rows"
-    )
 
 
 #: Every cleanup knob that moved into a gardener declaration, and the file it went to.
@@ -72,12 +45,12 @@ MOVED_TO_A_DECLARATION = [
     (
         "observability",
         "item_health_full_grain_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     (
         "observability",
         "item_health_aggregate_keep_months",
-        "config/gardener/telemetry-aggregate.json",
+        "config/gardener/compact-item-health.json",
     ),
     ("retention", "dry_run", "config/gardener/<task>.json"),
     ("retention", "max_deletes_per_run", "config/gardener/visual-prune.json"),
@@ -212,50 +185,6 @@ def test_the_published_window_is_unbounded_or_outlives_the_first_sight_store() -
     assert loaded.published_window_days == -1 or (
         loaded.published_window_days > raw["collect"]["seen_window_days"]
     )
-
-
-def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> None:
-    """The oracle: every end date in one 400-year Gregorian cycle.
-
-    A cleanup age is only right if, on every day it could ever run, the oldest
-    month it keeps is at or before the oldest month the reader opens. The
-    calendar repeats every 400 years, so sweeping one cycle is exhaustive rather
-    than a sample - 146,097 end dates, which is every arrangement of leap years,
-    month lengths and weekday offsets that can occur.
-
-    The sweep uses the oldest day the window reaches instead of walking all 367
-    days per date, and the first thousand dates prove the two agree, so the
-    shortcut is checked rather than assumed.
-    """
-    window = ConsoleConfig().max_window_days
-    span = timedelta(days=window)
-    start = date(2000, 1, 1)
-    cycle = (date(2400, 1, 1) - start).days
-    assert cycle == 146_097, "one Gregorian cycle is 146,097 days"
-
-    for offset in range(1000):
-        anchor = start + timedelta(days=offset)
-        walked = min(month_partition.shards_in_window(anchor.isoformat(), window))
-        assert walked == (anchor - span).isoformat()[:7]
-
-    folded = config.load_gardener().tasks["telemetry-aggregate"]
-    assert isinstance(folded, RetentionPolicy) and folded.series is not None
-    full_grain = folded.series["full-grain"]
-    assert isinstance(full_grain, MonthsWindow), "the census is kept in whole months"
-    kept = full_grain.value
-    too_short = 0
-    for offset in range(cycle):
-        anchor = start + timedelta(days=offset)
-        oldest_read = (anchor - span).isoformat()[:7]
-        assert month_partition.oldest_month_kept(anchor, kept) <= oldest_read, (
-            f"{kept} months on {anchor.isoformat()} keeps back to "
-            f"{month_partition.oldest_month_kept(anchor, kept)}, "
-            f"and the console still reads {oldest_read}"
-        )
-        if month_partition.oldest_month_kept(anchor, kept - 1) > oldest_read:
-            too_short += 1
-
-    assert too_short > 0, "one month less has to fail somewhere, or the value is not the minimum"
 
 
 def test_a_config_written_before_observability_existed_still_reads() -> None:

@@ -75,13 +75,18 @@ test("a config names its first ledger year in four digits and refuses numbers, z
   expect(issuesOf(GardenerConfigSchema, { ...config, spare: 1 })).toEqual([{ code: "unrecognized_keys", path: [] }]);
 });
 
-test("a task name is a slug that starts with a letter", () => {
-  for (const name of ["seen", "compact-item-health", "a1"]) {
+test("a task name is a slug of at most 64 characters that starts with a letter", () => {
+  for (const name of ["seen", "compact-item-health", "a1", "a".repeat(64)]) {
     expect(issuesOf(GardenerConfigSchema, { ...config, task_names: [name] })).toEqual([]);
   }
-  for (const name of ["1seen", "Seen", "seen_two", "seen-", ""]) {
+  for (const name of ["1seen", "Seen", "seen_two", "seen-", "", "a".repeat(65)]) {
     expect(refusedUnder(GardenerConfigSchema, { ...config, task_names: [name] }, "task_names")).toBe(true);
   }
+});
+
+test("a config states the day its shape last changed", () => {
+  expect(issuesOf(GardenerConfigSchema, without(config, "version"))).toEqual([{ code: "invalid_type", path: ["version"] }]);
+  expect(issuesOf(GardenerConfigSchema, { ...config, version: "2026-10-6" })).toEqual([{ code: "invalid_format", path: ["version"] }]);
 });
 
 const retention = {
@@ -108,25 +113,24 @@ const packing = { monthly_window: { unit: "forever" }, monthly_keep_days: 77 };
 
 test("each kind loads its baseline, and the committed shapes of compaction keep their two yearly defaults", () => {
   for (const baseline of Object.values(members)) expect(issuesOf(TaskPolicySchema, baseline)).toEqual([]);
-  expect(TaskPolicySchema.parse(retention)).toMatchObject({ reads: [], appends_to: [], lookback: null, series: null });
+  expect(TaskPolicySchema.parse(retention)).toMatchObject({ reads: [], appends_to: [], lookback: null });
   expect(TaskPolicySchema.parse(collection)).toMatchObject({ mark_lookback_days: DEFAULT_MARK_LOOKBACK_DAYS });
   expect(TaskPolicySchema.parse(compaction)).toMatchObject({
     state_roots: ["state"], lookback: null, yearly_keep_months: null, yearly_prune_enable: false,
   });
 });
 
-test("a declaration that omits its lookback looks back 7 days or 2 months, and one that sets it keeps its own", () => {
+test("a declaration that omits its lookback uses the default for its kind, and one that sets it keeps its own", () => {
   const periods = (declaration: unknown): number => lookbackPeriodsOf(TaskPolicySchema.parse(declaration));
-  const months = { unit: "months", value: 14 };
   const forever = { unit: "forever" };
   expect([
-    periods(retention), periods({ ...retention, lookback: null }), periods({ ...retention, window: months }),
-    periods({ ...retention, window: forever }), periods(compaction), periods(collection), periods(history),
-  ]).toEqual([7, 7, 2, 0, 2, 0, 0]);
+    periods(retention), periods({ ...retention, lookback: null }), periods({ ...retention, window: forever }),
+    periods(compaction), periods(collection), periods(history),
+  ]).toEqual([7, 7, 0, 2, 0, 0]);
   expect([
-    periods({ ...retention, lookback: 90 }), periods({ ...retention, window: months, lookback: 3 }),
-    periods({ ...retention, window: forever, lookback: 5 }), periods({ ...compaction, lookback: 1 }),
-  ]).toEqual([90, 3, 5, 1]);
+    periods({ ...retention, lookback: 90 }), periods({ ...retention, window: forever, lookback: 5 }),
+    periods({ ...compaction, lookback: 1 }),
+  ]).toEqual([90, 5, 1]);
 });
 
 test("a declaration is read by the member its kind names, and a key of another member is refused", () => {
@@ -160,8 +164,9 @@ test("every kind says in so many words whether it deletes, how many, what it own
 test("a window is whole days or months of at least one, or forever with no number", () => {
   expect(WindowSchema.parse({ unit: "forever" })).toEqual({ unit: "forever" });
   for (const window of [{ unit: "days", value: 0 }, { unit: "months", value: 0 }, { unit: "days", value: 1.5 }]) {
-    expect(issuesOf(TaskPolicySchema, { ...retention, window }).map(issue => issue.path)).toEqual([["window", "value"]]);
+    expect(issuesOf(WindowSchema, window).map(issue => issue.path)).toEqual([["value"]]);
   }
+  expect(issuesOf(TaskPolicySchema, { ...retention, window: { unit: "months", value: 14 } }).map(issue => issue.path)).toEqual([["window", "unit"]]);
   expect(issuesOf(TaskPolicySchema, { ...retention, window: { unit: "forever", value: 3 } })).toEqual([{ code: "unrecognized_keys", path: ["window"] }]);
   expect(issuesOf(TaskPolicySchema, { ...retention, window: { unit: "weeks", value: 1 } })).toEqual([{ code: "invalid_union", path: ["window", "unit"] }]);
 });
@@ -195,18 +200,13 @@ test("an owned or read folder is a relative POSIX path and an appended ledger is
     expect(refusedUnder(TaskPolicySchema, { ...retention, owns: [path] }, "owns")).toBe(true);
     expect(refusedUnder(TaskPolicySchema, { ...retention, reads: [path] }, "reads")).toBe(true);
   }
-  expect(issuesOf(TaskPolicySchema, { ...retention, appends_to: ["item-health-summary"] })).toEqual([]);
+  expect(issuesOf(TaskPolicySchema, { ...retention, appends_to: ["item-health"] })).toEqual([]);
   expect(issuesOf(TaskPolicySchema, { ...retention, appends_to: ["nowhere"] }).map(issue => issue.path)).toEqual([["appends_to", 0]]);
 });
 
-test("a retention task keeps an optional lookback of at least one and series that are named by slug", () => {
+test("a retention task keeps an optional lookback of at least one", () => {
   expect(issuesOf(TaskPolicySchema, { ...retention, lookback: 0 })).toEqual([{ code: "too_small", path: ["lookback"] }]);
   expect(issuesOf(TaskPolicySchema, { ...retention, lookback: 90 })).toEqual([]);
-  const series = { aggregate: { unit: "forever" }, "full-grain": { unit: "months", value: 14 } };
-  expect(TaskPolicySchema.parse({ ...retention, series })).toMatchObject({ series });
-  expect(issuesOf(TaskPolicySchema, { ...retention, series: {} })).toEqual([]);
-  expect(issuesOf(TaskPolicySchema, { ...retention, series: { "Full Grain": { unit: "forever" } } })).toEqual([{ code: "invalid_key", path: ["series", "Full Grain"] }]);
-  expect(refusedUnder(TaskPolicySchema, { ...retention, series: { aggregate: { unit: "days", value: 0 } } }, "series")).toBe(true);
 });
 
 test("a collection task prunes one of two named collections and reads at least a day of its own record", () => {
