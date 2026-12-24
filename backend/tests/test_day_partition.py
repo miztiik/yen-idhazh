@@ -65,7 +65,6 @@ def test_a_window_names_both_of_its_ends() -> None:
     """A cover of `n` days returns `n + 1` dates, newest first.
 
     An off-by-one in a cover is a day the reader silently stops opening.
-    `month_partition.shards_in_window` counts the same way at month grain.
     """
     days = day_partition.days_in_window("2026-03-02", 3)
 
