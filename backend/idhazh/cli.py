@@ -24,7 +24,6 @@ from idhazh import (
 )
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
-from idhazh.ledger import published_columns
 from idhazh.stages import common, site_weight
 from idhazh.telemetry import (
     cli as telemetry_cli,
@@ -75,7 +74,6 @@ STAGES: Final[tuple[str, ...]] = (
     "fingerprint",
     "derived-paths",
     "site-weight",
-    "published-columns",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
     # line to the telemetry package before this parser is built.
     telemetry_cli.VERB,
@@ -148,9 +146,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help=(
             "The built bundle `site-weight` measures - the directory the Pages deploy "
-            "uploads, and the tree `published-columns` checks. Required, and "
-            "deliberately without a default: a default is how this came to measure "
-            "the committed payloads instead of the site."
+            "uploads. Required, and deliberately without a default: a default is how this "
+            "came to measure the committed payloads instead of the site."
         ),
     )
     parser.add_argument(
@@ -225,13 +222,6 @@ def _dispatch(
             args.site_tree,
             settings.app.retention,
         )
-
-    if args.stage == "published-columns":
-        # Beside site-weight for the same reason: the answer is a fact about the
-        # built tree, not about the open web.
-        if args.site_tree is None:
-            parser.error("published-columns needs --site-tree: the built bundle to check")
-        return published_columns.check(args.site_tree, settings.ledgers.data_explorer_ledgers)
 
     # An opening capture belongs to the runner even when there is no work plan.
     if args.stage == "fingerprint":
