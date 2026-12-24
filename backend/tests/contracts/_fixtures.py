@@ -111,7 +111,6 @@ FIXTURE_FILES: Final = (
     "item-health-row/summarize-model-unreachable.json",
     "label-row/supported.json",
     "label-row/unsupported.json",
-    "live-telemetry-run-row/pushed.json",
     "story-grouping-row/folded-articles.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",

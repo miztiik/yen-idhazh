@@ -487,37 +487,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "unit_id:s"
     ]
   },
-  "live-telemetry-runs": {
-    schemaVersion: "2026-11-29",
-    fields: [
-      "version:s",
-      "date:s",
-      "workflow_run_id:i",
-      "workflow_run_attempt:i",
-      "trigger_event:s",
-      "source_git_sha:s",
-      "recorded_at_utc:s",
-      "duration_ms:i",
-      "status:s",
-      "consented_ledger_count:i",
-      "ledgers_packed:i",
-      "ledgers_changed:i",
-      "files_packed:i",
-      "rows_packed:i",
-      "bytes_packed:i",
-      "set_aside_count:i",
-      "failed_ledger_count:i",
-      "ledger:s",
-      "covers:s",
-      "run_id:s",
-      "attempt:i",
-      "job:s?",
-      "pipeline_name:s?",
-      "task_name:s?",
-      "shard:i",
-      "unit_id:s"
-    ]
-  },
   "selected-top-stories": {
     schemaVersion: "2026-12-08",
     fields: [

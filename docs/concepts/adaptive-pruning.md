@@ -279,8 +279,8 @@ a valid no-op, not evidence that deletion was exercised.
 `services/gardener/test/run-visual-prune.test.ts` separately proves that a live
 pass deletes an old visual and preserves day payloads and visuals inside the
 window.
-Measure any deployed-size change on completed builds with
-`site-weight --site-tree frontend/build`, never on the source tree. The
+Measure any deployed-size change on completed builds with the built-site check
+(`tools/check-publication`), never on the source tree. The
 production wake on 2026-10-25 found zero expired candidates, so it was a
 live no-op with no reclaimed bytes.
 
