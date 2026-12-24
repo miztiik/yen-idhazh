@@ -340,7 +340,7 @@ collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,
 and several ledgers build their paths outside the ledger package - `evals/writer.py`,
-`telemetry/publish/day_metrics.py` and `telemetry/traces.py` each hold their own -
+`telemetry/traces.py` and the Digest Publisher's day-metrics writer each hold their own -
 so the generator is a subsystem rather than a row of one plan. What is left is a
 named rule with a printed command, which is checked at review.
 

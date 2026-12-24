@@ -181,18 +181,9 @@ Logs go to stderr and nowhere else. There is no log service and no runtime call
 home ([../../CLAUDE.md](../../CLAUDE.md) section 1b). A log is evidence; the
 census row is the record.
 
-When the day itself is fine but its console projections are not - a projection
-added after that day published, or a shard lost to a race - write them again
-from the day already on disk:
-
-```
-python -m idhazh telemetry publish --date 2026-09-15
-```
-
-That walks the same route `assemble` walks, in the same order, reading the day's
-own `digest.json` and `run.json` rather than the run payloads under
-`backend/var/`, which a local run does not keep. It refuses a date that tree has
-never published, because there would be nothing to publish the instrument for.
+No command rebuilds a published day's console projections by hand. The next
+publication rewrites the console band, and a day's day-metrics record is
+rewritten when that day is published again.
 
 When a run wrote instrument rows nobody wants kept, delete them by naming the
 ledger and the two days. The command is the Gardener's, so install its package
