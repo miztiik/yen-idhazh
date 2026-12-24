@@ -572,7 +572,7 @@ class HistoryPolicy(_Declared):
         ge=1,
         description=(
             "How many whole days apart two rewrites of history may run. Each one costs a "
-            "force-push of main, the one exception CLAUDE.md section 8 allows."
+            "force-push of main, the one exception CLAUDE.md section 7 allows."
         ),
     )
     push_attempts: int = Field(

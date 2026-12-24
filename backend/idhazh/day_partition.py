@@ -1,9 +1,9 @@
 """What one `<YYYY>/<MM>/<DD>` date segment is, and which days a window of `n` days names.
 
-The peer of `month_partition`, and both stay live because both grains do. A
-month stem is a filename, so one predicate settles it. A day is a path of three
-segments, so the questions here are what one segment may be, which empty date
-folders a deleted file leaves behind, and which days a window names.
+The peer of `month_partition`, which holds the month boundaries, and both stay
+live because both grains do. A day is a path of three segments, so the questions
+here are what one segment may be, which empty date folders a deleted file leaves
+behind, and which days a window names.
 
 Every reader of a day folder asks this module what a segment is - the ledger
 door's raw day folders (`ledger/raw_files.py`) and the trial-ledger check
@@ -14,7 +14,6 @@ pattern matches another script's numerals, so `re.fullmatch(r"\\d{2}", stem)`
 takes a day stem in Arabic-Indic digits, and only `date.fromisoformat` then
 refuses it - through how CPython compiles its own digit class rather than
 through anything this module asked for. A detail of a parser is not a rule.
-`month_partition.is_month_stem` states the same clause for the same reason.
 """
 
 from __future__ import annotations
