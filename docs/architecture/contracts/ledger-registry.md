@@ -126,7 +126,7 @@ A ledger that goes through the ledger door files under two roots rather than one
 
 **The three builders above refuse the grain by name.** `path`, `relpath` and `tree_root` each answer with an error that names the ledger and points at the ones that build its addresses: `raw_path`, `compact_path` and `compact_index_path`, with `raw_root` and `compact_root` for the folders a reader walks. So nothing builds a single-file address for a door ledger by accident. `ledger_families.py` counts the named files under each root on a line of its own.
 
-**No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `backend/tests/contracts/test_door_ledgers_keep_no_csv_path.py` holds each door ledger to a compaction of its own, and every declaration to folders the registry builds.
+**No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `services/gardener/test/bind-committed-declarations.test.ts` holds each door ledger to a compaction of its own, and every declaration to folders the registry files a ledger in.
 
 This rule concerns committed row storage. Scratch CSV passed between jobs of one workflow and derived browser CSV under `frontend/public/` are not ledger storage. Their `csv_row` and `from_csv_row` codecs and browser readers still have callers.
 
@@ -375,10 +375,10 @@ yet, and the cleanup deletes nothing today.
   - Its row in `REGISTRY` in `backend/idhazh/ledger/staging.py`: what writes it, and which `digest.yml` commit job stages its files.
   - Its TypeScript row contract, a `<Name>RowContract` exported by `packages/common-contracts`, and its entry in `ENTRIES` of `backend/tests/ledger/test_ledger_column_parity.py`, which holds the contract's columns and stamp to the Python model's. A ledger whose row TypeScript owns, as the planner's and the judges' are, goes in that test's `OWNED_IN_TYPESCRIPT` instead. `test_every_raw_and_compact_ledger_is_held_or_named_as_not_held` refuses a registered raw-and-compact ledger that no list names. See [what holds the copy in step](schemas.md#python-owned-ledger-rows).
 - **Retention and gardener.**
-  - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compaction_task` in `backend/idhazh/config.py` builds that name, and `test_a_compaction_and_a_door_ledger_come_together` refuses a door ledger without one.
+  - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compactionTaskName` in `services/gardener/src/name-compaction-task.ts` builds that name, and `services/gardener/test/bind-committed-declarations.test.ts` refuses a door ledger without one.
   - That task's name in `task_names` of `config/gardener/config/idhazh_gardener.json`. The gardener loads only the declarations named there.
   - The standard [Parquet retention policy](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship): live daily, monthly and yearly packing with yearly expiry. The Gardener contract checks that every production Parquet ledger reaches it.
-  - No test entry: `test_every_production_parquet_ledger_packs_through_yearly_expiry` in `backend/tests/contracts/test_gardener_config.py` finds every raw-and-compact ledger in the registry and holds its compaction to that live policy.
+  - No test entry: "every ledger the registry files raw and compact is packed through yearly expiry" in `services/gardener/test/bind-committed-declarations.test.ts` finds every raw-and-compact ledger in the registry and holds its compaction to that live policy.
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.
 
@@ -463,7 +463,7 @@ The diagram draws the edits and the one write. The table below names the module 
 | `persist.py` | the one door a contract payload takes to disk as parquet or JSON lines, and back |
 | `raw_files.py` | which raw files hold a ledger's current rows - the highest attempt at each work unit, oldest first - and what those rows are |
 | `ledger_files.py` | which files - yearly, monthly, daily or raw - hold one ledger's current rows, and what they are |
-| `day_removal.py` | which door files hold a range of days, and each one rebuilt without them |
+| `holding_files.py` | which door files hold a range of days |
 | `window_inputs.py` | which paths reading named days opens, so a sparse checkout can fetch only them. Imported by its own name, because a name added to the door joins what every council verb loads |
 | `stored_output.py` | whether named raw and compact files agree with their stored identities and compact indexes |
 | `published_columns.py` | whether the ledger files the site publishes carry the columns their row contracts declare |

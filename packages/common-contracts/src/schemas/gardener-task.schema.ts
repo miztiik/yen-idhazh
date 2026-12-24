@@ -3,11 +3,16 @@ import { z } from "zod";
 import { LedgerNameSchema } from "./envelope.schema";
 import { RelPathSchema, SlugSchema, reject } from "./primitives";
 
-export const GARDENER_TASK_VERSION = "2026-12-22" as const;
+export const GARDENER_TASK_VERSION = "2026-12-24" as const;
 const taskContract = {
   version: GARDENER_TASK_VERSION,
   readCompatibility: "current_only; a declaration is committed with the code that reads it and read within one run at one commit",
   changelog: [
+    {
+      version: "2026-12-24",
+      change: "Name the hand command in the prune_refusal description.",
+      why: "The refusal is read by prune-ledger-days, and the description named a command that no longer exists.",
+    },
     {
       version: "2026-12-22",
       change: "Say what an omitted lookback means in the field descriptions.",
@@ -127,7 +132,7 @@ const compactionCells = z.strictObject({
   max_raw_files_per_period: z.int().min(1),
   compact_after_days: z.int().min(1),
   prune_refusal: z.string().min(1).nullable()
-    .describe("Null lets `idhazh telemetry prune` take days out of this ledger; a sentence refuses it and is printed as the reason."),
+    .describe("Null lets the hand command `prune-ledger-days` take days out of this ledger; a sentence refuses it and is printed as the reason."),
 });
 export type CompactionPolicy = z.infer<typeof compactionCells>;
 

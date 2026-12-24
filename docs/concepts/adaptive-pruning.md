@@ -39,8 +39,8 @@ which evicting from it costs a reader anything.
 **2. Nothing goes while a live read can still select it.** A declaration that
 would delete what a reader still opens is refused, not obeyed.
 `readGardenerDeclarations` in `services/gardener` checks every declaration before
-a wake plans or runs a task, and `config.load_gardener` makes the same checks in
-Python. A window covers the knob that says how far back a reader opens a ledger,
+a wake plans or runs a task, and before an operator command acts on one.
+A window covers the knob that says how far back a reader opens a ledger,
 such as `collect.seen_window_days`. A ledger or series a console read opens keeps
 every month file the widest read can touch, counted in month files because a
 month is not thirty days. The picture and digest-fragment windows equal
@@ -237,8 +237,8 @@ is delete, with an age of its own. Nobody has set one, so the row reads none.
 
 ### Visual attempts retain full records, not permanent summaries
 
-The maintainer ruling of 2026-10-29 UTC replaces the proposed visual aggregate
-with bounded full-grain storage named `visual-design-attempts`. Standard
+Since 2026-10-29 UTC, bounded full-grain storage named `visual-design-attempts`
+replaces the proposed visual aggregate. Standard
 daily/monthly compaction packs the same rows without loss; it is not the
 rejected statistical fold. At expiry the gardener deletes the records and
 retains no permanent visual summary. There is no aggregate prerequisite or
@@ -254,8 +254,8 @@ names how long the records are kept.
 `retention.image_months` was `-1` until 2026-09-13 - no age window at all - so
 this is the first age this project has put on a published asset rather than a
 tightening of one. The window first shipped with `dry_run: true`, so its
-candidate list could be reviewed before deletion. The maintainer authorized live
-visual pruning on 2026-10-25. `config/gardener/visual-prune.json` now has
+candidate list could be reviewed before deletion. Live visual pruning has run
+since 2026-10-25. `config/gardener/visual-prune.json` has
 `dry_run: false`; its 390-day window and 200-file ceiling are unchanged.
 
 Browser drawing does not remove the visual-retention policy: per-item chart

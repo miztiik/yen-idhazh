@@ -865,6 +865,7 @@ Each hand command is an entry file of the Gardener service, in
 | 1 | Lists every declared task | `list-gardener-tasks.ts` |
 | 2 | Shows how a wake splits into shards | `list-gardener-shards.ts [--json]` |
 | 3 | Runs one task, or one shard of the wake | `run-gardener-task.ts NAME` or `--shard N` |
+| 4 | Takes a range of days out of one ledger's files ([how](../../how-to/prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger)) | `prune-ledger-days.ts --target LEDGER --since D --until D` |
 
 Install the package first (`bun install --frozen-lockfile --cwd
 services/gardener`), then run an entry file from the checkout root:
@@ -1173,11 +1174,12 @@ reads files the clone never downloaded (Carmack).
 
 **2026-10-04: `workflow-runs` keeps its mark on its own record row.** A mark
 file of its own under `state/raw/gardener/` would sit in a folder
-`compact-gardener` owns, and the loader refuses two maintainers of one folder; a new
-folder outside `state/raw/` was not where the maintainer asked for it. The record
+`compact-gardener` owns, and the loader refuses two maintainers of one folder, and
+the mark was to stay under `state/raw/`, so a new folder outside it was not an
+option. The record
 lands at every wake anyway, so the mark costs one cell, `handled_through`. A
 date filter with no mark was rejected: in a dry run, or with a backlog, it reads
-the same runs again at every wake (the maintainer, decisions O1 and O2).
+the same runs again at every wake.
 
 **2026-10-04: the first walk of the runs starts from days, never from a count.**
 `total_count` says how many runs there are and nothing of the day the oldest one
@@ -1195,8 +1197,8 @@ Read from the end, a delete moves only runs already read (Fowler).
 checked by UTC day.** Reading every page front to back took 17 requests on
 2026-10-05, and a live pass that deleted while it read would step over
 artifacts it never read. Reading from the last page back, with a mark on the
-record as `workflow-runs` keeps one, read 3 pages that day (the maintainer,
-2026-10-04). The order was first to be checked by the instant each artifact was
+record as `workflow-runs` keeps one, read 3 pages that day. The order was first
+to be checked by the instant each artifact was
 created. GitHub orders by id, and across the 1,613 artifacts it listed on
 2026-10-05 an id and its instant disagreed by up to 76 minutes: that check
 failed at 9 of the 16 page boundaries, so the walk would have read every page
@@ -1255,8 +1257,7 @@ work through a red job, with `raised` for a code defect or unclassified failure
 and, since 2026-10-09, `manual-action` for a recognized refusal
 ([the record](#the-record) lists them). The word is closed, and the sentence a person reads is rendered from
 it, because a stored free-text reason could carry fetched text into the record
-and no reader can act on prose (the maintainer, decision S2 and the recovery theme,
-2026-10-04; manual-action decision, 2026-10-09). Exception text is never stored
+and no reader can act on prose. Exception text is never stored
 for the same reason (Fowler, 2026-10-04). There is no word for an interruption:
 both wrappers catch every error, so an unclassified code failure is `raised`
 and red rather than silently deferred (Fowler review, 2026-10-04). Nothing
@@ -1285,7 +1286,7 @@ the shard exits 1 (Fowler review, 2026-10-09).
 
 **2026-10-07: every line a task logs is one event, and nothing beside it says
 the same thing in prose.** JSON lines, so a program and a person read one line
-the same way (the maintainer, decision T2, 2026-10-04). A readable line beside each
+the same way. A readable line beside each
 event was rejected as a second rendering to keep in step by hand (Fowler,
 2026-10-04), and the per-task report the runner printed was exactly that, so it
 went: `gardener_task_finished` carries its list of members, why the pass

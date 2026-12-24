@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -197,27 +197,26 @@ own `digest.json` and `run.json` rather than the run payloads under
 never published, because there would be nothing to publish the instrument for.
 
 When a run wrote instrument rows nobody wants kept, delete them by naming the
-ledger and the two days. Both ends are named, so this is three days:
+ledger and the two days. The command is the Gardener's, so install its package
+first ([local runs](../architecture/publishing/idhazh-gardener.md#local-runs)).
+Both ends are named, so this is three days:
 
 ```
-python -m idhazh telemetry prune --target feed-health --since 2026-09-13 --until 2026-09-15
+bun run services/gardener/src/prune-ledger-days.ts --target feed-health --since 2026-09-13 --until 2026-09-15
 ```
 
-It prints every file a live run would remove and removes nothing until you add
-`--no-dry-run`. A ledger on the ledger door, as feed health is, also needs
-`--run-id` and `--commit` for that live pass, because each file it rewrites
-names the run and the commit that wrote it. `--target` takes the name of a ledger and never a path, and
-`published` and `seen` are refused by name; each ledger's compaction declaration
-says why in its `prune_refusal`. Which ledgers it accepts and what
-makes it safe to stop half way is
+It prints every file a live run would remove or rewrite and changes nothing until
+you add `--no-dry-run`, with `--run-id` and `--commit`, because each file it
+rewrites names the run and the commit that wrote it. `--target` takes the name of
+a ledger and never a path, and `published` and `seen` are refused by name; each
+ledger's compaction declaration says why in its `prune_refusal`. Which ledgers it
+accepts and what makes it safe to stop half way is
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
-A ledger the door files, such as `item-health`, is a target too. The command
-takes those days' rows out of every raw, daily, monthly and yearly file that
-holds them, and a live pass also needs `--run-id` and `--commit`, which each
-rebuilt file names as its writer. `summary-quality-evals` is refused by its own
-declaration, which leaves removing old eval rows to yearly expiry. The steps are in
-[prune-a-collection.md](prune-a-collection.md#a-ledger-the-door-files).
+The command takes those days' rows out of every raw, daily, monthly and yearly
+file that holds them. `summary-quality-evals` is refused by its own declaration,
+which leaves removing old eval rows to yearly expiry. The steps are in
+[prune-a-collection.md](prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger).
 
 ## When fewer articles are selected
 

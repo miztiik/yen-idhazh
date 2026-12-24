@@ -214,9 +214,9 @@ A task that keeps series keeps its own `window` equal to its `full-grain`
 series, so the two spellings of that number are refused unless they agree.
 
 **Validation reads `config/appearance.json`.** That file owns the console window
-the published site really uses. `config.load_gardener` checks every declaration
-against it, and `readGardenerDeclarations` in `services/gardener` does the same
-for each Gardener wake. The appearance file's digest is not recorded on the run
+the published site really uses. `readGardenerDeclarations` in
+`services/gardener` checks every declaration against it, for each Gardener wake
+and each operator command. The appearance file's digest is not recorded on the run
 manifest, because nothing in the run reads a value out of it.
 
 The `aggregate` series of `telemetry-aggregate` is `forever`, and that is a

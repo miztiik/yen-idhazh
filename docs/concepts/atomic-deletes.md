@@ -27,12 +27,15 @@ collection's members one at a time, safely, resumably, under a ceiling. A
 collection reaches it as a listing that yields members, a way to read one into an
 id, a day and a size, and a way to remove exactly one. Nothing else about a
 collection is known to it, which is why the same code prunes a retention task's
-dated files and GitHub's workflow artifacts. `idhazh telemetry prune` keeps the
-same three properties for a ledger on the ledger door, where a day is a file to
-delete or a packed file to rebuild without it: each change is whole, a ceiling
-bounds a pass, and the record names the day the next pass starts at. Its record
-is [`backend/idhazh/prune_pass.py`](../../backend/idhazh/prune_pass.py); a
-Gardener pass records itself as
+dated files and GitHub's workflow artifacts. The operator command
+`prune-ledger-days` keeps the same three properties for a ledger on the ledger
+door, where a day is a file to delete or a packed file to rebuild without it:
+each change is whole, a ceiling bounds a pass, and the report names the day the
+next pass starts at. It plans its changes in
+[`services/gardener/src/plan-day-removal.ts`](../../services/gardener/src/plan-day-removal.ts)
+and makes them in
+[`services/gardener/src/apply-day-removal.ts`](../../services/gardener/src/apply-day-removal.ts);
+a Gardener pass records itself as
 [`services/gardener/src/declare-task-pass.ts`](../../services/gardener/src/declare-task-pass.ts)
 declares.
 
@@ -72,10 +75,10 @@ against being gone - and the thing it did reliably cost was a second write path.
 
 ## Design rationale
 
-**The decision, 2026-09-17.** The maintainer ruled that prune utilities do short
-atomic deletes rather than a range fetch followed by an attempt to delete
-everything in one go, and that any existing utility not doing atomic deletes be
-converted. `idhazh telemetry prune` was the one that was not.
+**The decision, 2026-09-17.** Prune utilities make short atomic deletes rather
+than fetching a range and then trying to delete everything in one go, and a
+utility that did not was converted. The hand prune of a ledger's days, now
+`prune-ledger-days`, was the one that did not.
 
 **What it replaced.** That command collected a whole day range, renamed every
 selected file into a scratch directory beside the ledgers, removed the directory
@@ -91,9 +94,11 @@ codebase, which is the thing a reusable core exists to prevent.
 
 **What the change cost, named.** One test property was replaced rather than
 extended: `test_a_move_that_fails_part_way_leaves_the_tree_as_it_was` asserted
-the all-or-nothing rollback, which is exactly the shape the ruling removed. The
-property that replaced it is held for a ledger on the door by
-`test_a_pass_on_the_door_that_fails_part_way_names_what_changed_and_is_run_again`.
+the all-or-nothing rollback, which is exactly the shape per-member deletes
+remove. The property that replaced it is held for a ledger on the door by the
+test "reports what it did when a write fails part way, exits 1, and the same
+command finishes it" in
+[`services/gardener/test/prune-ledger-days.test.ts`](../../services/gardener/test/prune-ledger-days.test.ts).
 
 ## See also
 
