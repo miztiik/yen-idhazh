@@ -1,7 +1,8 @@
 """Do the Gardener's TypeScript contracts still answer exactly as the Pydantic models do?
 
 The collection-prune row, the corpus-squash checkpoint and the publication receipt are persisted shapes
-whose authority stays here. The config and task declarations are read on both sides.
+whose authority stays here. The config and task declarations are read on both sides. The window a
+declaration keeps is copied into `first_kept_day`, and TypeScript owns it.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from idhazh.contracts.knobs.gardener import (
 )
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.publication_receipt import PublicationReceipt
+from idhazh.first_kept_day import Window
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns
 
@@ -347,6 +349,17 @@ RECEIPT_CASES: Final[list[Case]] = [
 ]
 
 
+WINDOWS: Final[dict[str, dict[str, Any]]] = {
+    "days": {"unit": "days", "value": 7},
+    "months": {"unit": "months", "value": 14},
+    "forever": {"unit": "forever"},
+}
+WINDOW_CASES: Final[list[Case]] = [
+    *((f"{unit} window", window, True) for unit, window in WINDOWS.items()),
+    ("forever with a number", {"unit": "forever", "value": 3}, False),
+]
+
+
 def _wrong_values(value: Any) -> list[Any]:
     """A wrong type for the value's own kind. Lax coercions Pydantic accepts and Zod refuses on purpose
     (a numeric string for a number, 0 or 1 for a flag) are never produced, so a disagreement is real."""
@@ -383,15 +396,18 @@ CASES: Final[dict[str, list[Case]]] = {
     "row": [*ROW_CASES, *_sweep("row", ROW), *_sweep("folding row", FOLDING)],
     "checkpoint": [*CHECKPOINT_CASES, *_sweep("checkpoint", {"version": "2026-12-06", "last_run": "2026-12-06"})],
     "receipt": [*RECEIPT_CASES, *_sweep("receipt", RECEIPT, required_by_typescript=frozenset({"version"}))],
+    "window": [*WINDOW_CASES, *(case for unit, window in WINDOWS.items() for case in _sweep(f"{unit} window", window))],
 }
 
 TASK_POLICY: Final[TypeAdapter[Any]] = TypeAdapter(TaskPolicy)
+WINDOW: Final[TypeAdapter[Any]] = TypeAdapter(Window)
 VALIDATORS: Final[dict[str, Callable[[Any], Any]]] = {
     "config": GardenerConfig.model_validate,
     "task": TASK_POLICY.validate_python,
     "row": CollectionPruneRow.model_validate,
     "checkpoint": CorpusSquashCheckpoint.model_validate,
     "receipt": PublicationReceipt.model_validate,
+    "window": WINDOW.validate_python,
 }
 
 

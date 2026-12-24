@@ -118,7 +118,8 @@ Delete expired traces rather than summarising them again. Item health keeps the 
 health rows and each matching trace tree. The date is required and means UTC.
 Health uses the shared ledger reader, including packed days, months and years.
 The command reads trace files from that day alone and applies the current
-retention in `config/gardener/traces.json`, even when expired files remain.
+retention `window` in `config/gardener/traces.json`, the only Gardener setting
+it reads, even when expired files remain.
 Missing or expired traces leave health visible with a reason.
 The diagnostic matches the retained Python per-item trace ID or the validated
 item ID in native Work's W3C analysis and scoring spans. It also checks the

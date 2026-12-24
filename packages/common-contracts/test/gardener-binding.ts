@@ -5,12 +5,12 @@ import {
   CorpusSquashCheckpointSchema, DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS, DEFAULT_MARK_LOOKBACK_DAYS,
   DEFAULT_MAX_DOWNLOADED_MB, DEFAULT_MAX_SHARD_MINUTES, GITHUB_RERUN_DAYS, GardenerConfigSchema, GardenerFaultSchema,
   JANUARY_DAYS, LedgerFaultSchema, PUBLICATION_RECEIPT_VERSION, PrunableCollectionSchema, PublicationReceiptSchema,
-  RecoveryNoteSchema, StopReasonSchema, TaskKindSchema, TaskLifecycleStatusSchema, TaskPolicySchema, stopFor,
+  RecoveryNoteSchema, StopReasonSchema, TaskKindSchema, TaskLifecycleStatusSchema, TaskPolicySchema, WindowSchema, stopFor,
 } from "../src/index";
 
 const answered = {
   config: GardenerConfigSchema, task: TaskPolicySchema, row: CollectionPruneRowSchema,
-  checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema,
+  checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema, window: WindowSchema,
 } as const;
 type Family = keyof typeof answered;
 

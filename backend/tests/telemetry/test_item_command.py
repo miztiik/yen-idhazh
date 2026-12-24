@@ -189,6 +189,35 @@ def test_the_configured_trace_window_applies_even_when_expired_files_remain(
     assert ("\nitem [" in text) is not expired
 
 
+def _trace_declaration(tmp_path: Path, text: str) -> Path:
+    config_dir = tmp_path / "config"
+    declaration = config_dir / "gardener" / "traces.json"
+    declaration.parent.mkdir(parents=True)
+    declaration.write_text(text, encoding="utf-8", newline="\n")
+    return config_dir
+
+
+def test_only_the_trace_window_is_read_from_the_configuration(tmp_path: Path) -> None:
+    config_dir = _trace_declaration(tmp_path, '{"window": {"unit": "days", "value": 1}}')
+
+    text = "\n".join(item.report(
+        tmp_path / "state", item_id="digest-01", date="2026-09-18", config_dir=config_dir,
+        today=date(2026, 9, 20),
+    ))
+
+    assert "outside configured retention (first kept day 2026-09-20 UTC)" in text
+
+
+def test_a_refused_trace_window_names_its_declaration(tmp_path: Path) -> None:
+    config_dir = _trace_declaration(tmp_path, '{"window": {"unit": "weeks", "value": 1}}')
+
+    with pytest.raises(ValueError, match=r"config/gardener/traces\.json is refused"):
+        list(item.report(
+            tmp_path / "state", item_id="digest-01", date="2026-09-18", config_dir=config_dir,
+            today=date(2026, 9, 20),
+        ))
+
+
 def test_trace_discovery_reads_only_the_requested_day(tmp_path: Path) -> None:
     state = tmp_path / "state"
     health = _health("2026-09-18")
