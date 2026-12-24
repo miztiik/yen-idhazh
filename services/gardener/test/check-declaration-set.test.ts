@@ -70,6 +70,9 @@ describe("a set that breaks one rule", () => {
     ["traces", "folder-owned-twice", { traces: retention({ owns: ["state/traces"] }), "traces-copy": buildDeclaration("retention", "retired", { owns: ["state"] }) }],
     ["traces", "series-on-another-task", { traces: retention({ series: { "full-grain": days(7) } }) }],
     ["telemetry-aggregate", "series-not-the-tasks-trees", { "telemetry-aggregate": retention({ series: { "full-grain": days(7) } }) }],
+    ["telemetry-aggregate", "series-not-the-tasks-trees", {
+      "telemetry-aggregate": aggregate(months(14), months(24), { series: { "full-grain": months(14), aggregate: months(24), "public-copy": months(14) } }),
+    }],
     ["telemetry-aggregate", "window-not-full-grain", { "telemetry-aggregate": aggregate(months(14), months(24), { window: months(15) }) }],
     ["telemetry-aggregate", "ceiling-with-series", { "telemetry-aggregate": aggregate(months(14), months(24), { max_deletes_per_run: 5 }) }],
     ["telemetry-aggregate", "summary-not-longer", { "telemetry-aggregate": aggregate(months(14), months(14)) }],
