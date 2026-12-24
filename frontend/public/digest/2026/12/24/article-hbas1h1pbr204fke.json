@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Date",
+    "y": "U.S. retail diesel price per gallon"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-hbas1h1pbr204fke",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Thursday national average","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Wednesday average","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Week-ago average","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Month-ago average","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Year ago","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-135-142","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "4.9881"},
+    {"derived": null,"element_id": "quantity-470-477","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "5.0046"},
+    {"derived": null,"element_id": "quantity-492-499","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "5.1468"},
+    {"derived": null,"element_id": "quantity-515-522","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "5.7982"},
+    {"derived": null,"element_id": "quantity-188-195","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "3.5886"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Diesel prices over time",
+  "type": "dot",
+  "version": "2026-11-25"
+}
