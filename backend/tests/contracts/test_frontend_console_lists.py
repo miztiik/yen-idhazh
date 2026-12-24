@@ -38,7 +38,6 @@ from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.console import ConsoleChrome
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
-from idhazh.telemetry.publish.console_band import ROUTES
 
 pytestmark = pytest.mark.contract
 
@@ -67,7 +66,7 @@ def const_strings(text: str, name: str) -> list[str]:
     return re.findall(r"'([^']*)'", found[1])
 
 
-def test_the_strip_names_every_route_the_band_declares_in_the_order_it_writes_them() -> None:
+def test_the_strip_names_every_route_the_band_declares_in_their_declared_order() -> None:
     """The fallback strip and the published one must name one set of routes, in one order.
 
     `band.ts` types `RouteId` and `ROUTE_IDS` by hand, and `readBand()` draws one
@@ -81,15 +80,12 @@ def test_the_strip_names_every_route_the_band_declares_in_the_order_it_writes_th
     listed = re.search(r"^const ROUTE_IDS: RouteId\[\] = \[([^\]]*)\];$", text, re.MULTILINE)
     assert listed, "band.ts no longer declares ROUTE_IDS on one line"
 
-    written = [route_id.value for route_id, *_ in ROUTES]
-    assert sorted(written) == sorted(member.value for member in RouteId), (
-        "ROUTES in the band producer does not write every RouteId exactly once"
+    declared = [member.value for member in RouteId]
+    assert re.findall(r"'([^']*)'", typed[1]) == declared, (
+        "the RouteId union in band.ts is not RouteId's members in their declared order"
     )
-    assert re.findall(r"'([^']*)'", typed[1]) == written, (
-        "the RouteId union in band.ts is not RouteId's members in the order ROUTES writes them"
-    )
-    assert re.findall(r"'([^']*)'", listed[1]) == written, (
-        "ROUTE_IDS in band.ts is not RouteId's members in the order ROUTES writes them"
+    assert re.findall(r"'([^']*)'", listed[1]) == declared, (
+        "ROUTE_IDS in band.ts is not RouteId's members in their declared order"
     )
 
 

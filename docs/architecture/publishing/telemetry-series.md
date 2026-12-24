@@ -9,8 +9,9 @@ panels draw. The query door reads the published native parquet files and their
 indexes. It does not fetch monthly CSV copies.
 
 The former `frontend/public/telemetry/` and `frontend/public/run-timeline/`
-trees, their producers and row contracts have been retired. The dispatcher
-still writes source health, native day metrics and the standing console band.
+trees, their producers and row contracts have been retired. The Digest
+Publisher still writes native day metrics and the standing console band;
+source health is written only when its fold is run by hand.
 Nothing under `state/` was deleted by this retirement.
 
 ## Native retention

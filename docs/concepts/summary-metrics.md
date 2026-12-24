@@ -44,7 +44,8 @@ measurements, with the windowing limits described in [evaluation](evaluation.md)
 
 ## Two rates that score the run, not a summary
 
-The day-metrics producer, `backend/idhazh/telemetry/publish/day_metrics.py`,
+The publisher's day-metrics builder,
+[build-day-metrics.ts](../../backend/digest-publication/src/build-day-metrics.ts),
 joins the day's item-health extraction records to its published items.
 `DayExtraction` stores counts, not precomputed rates, so a window can sum the
 counts and divide once.

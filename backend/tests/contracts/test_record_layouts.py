@@ -20,7 +20,6 @@ from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.watchlist import Watchlist
-from idhazh.telemetry.publish import day_metrics
 
 
 @pytest.mark.parametrize(
@@ -88,28 +87,6 @@ def test_fragment_file_writer_preserves_records_and_metadata(tmp_path: Path, emp
         for row in rows:
             rendered = json.dumps(row, sort_keys=True, ensure_ascii=True, separators=(",", ": "))
             assert any(line.strip().rstrip(",") == rendered for line in lines)
-
-
-def test_state_producer_keeps_days_expanded_and_sources_on_one_line(tmp_path: Path) -> None:
-    fixture = CONTRACT_FIXTURES_DIR / "day-metrics"
-    metrics = DayMetrics.read(fixture / "full.json")
-    state = tmp_path / "state"
-    state_path = day_metrics.write(state, metrics)
-    state_text = state_path.read_text(encoding="utf-8")
-    expected = metrics.model_dump(mode="json")
-    expected.pop("label_similarity", None)
-    assert state_text.startswith("{\n")
-    assert '  "throughput": {\n' in state_text
-    assert json.loads(state_text) == expected
-    assert DayMetrics.read(state_path).label_similarity is None
-    assert state_text == metrics.to_json()
-    assert "\r" not in state_text and state_text.endswith("\n")
-    for records in (metrics.sources, metrics.instruments, metrics.stage_timing):
-        for record in records:
-            rendered = json.dumps(
-                record.model_dump(mode="json"), sort_keys=True, separators=(",", ": ")
-            )
-            assert any(line.strip().rstrip(",") == rendered for line in state_text.splitlines())
 
 
 @pytest.mark.parametrize(

@@ -77,8 +77,7 @@ registry refresh, browser questions, shared addresses and answer copies.
 ## The producers
 
 Digest Publisher writes day metrics before preparing the band so the band
-can include the current candidate. The independent Python telemetry republish
-still uses `telemetry.publish.dispatch`; it does not assemble or deliver a digest.
+can include the current candidate.
 
 | Producer | Writes | Reads |
 | --- | --- | --- |
@@ -108,42 +107,20 @@ denominator and weighted rates are defined once in
 `scores.py` and `feed_health.py` were two more rows of that table until
 2026-09-16. They folded a month of `state/scores/` and `state/feed-health/` into
 `frontend/public/`, nothing ever fetched either file, and a mirror nobody reads
-drifts from its ledger unwatched - so both modules went and `PROJECTIONS` is two
-rows shorter.
+drifts from its ledger unwatched - so both modules went.
 
 The retired public telemetry and timeline helpers are gone. The gardener
 keeps native full grain and aggregate summaries, with no public-copy series.
 
-`source_health.py` writes `source-health.json`, the one entry
-in the table above that nothing fetches, and it sits here rather than beside the
-digest because a feed's reliability is an observation about the run and not a
-product surface.
-### The three rules
-
-**Only caller-named months are read.** The run knows which month it appended
-to, so the daily caller names that one and every other month is skipped without
-being read (Guardrail #12). A missing published file is rebuilt only when its
-month is named; a fresh clone or historical repair must name the months to
-publish.
-
-**Only on a byte difference.** A re-derived month whose bytes match what is on
-disk is not rewritten. Content, never a timestamp: a rebuild can carry identical
-bytes and a new mtime, and a fresh checkout can carry a new mtime and identical
-bytes, so a timestamp answers wrongly in both directions.
-
-**Nothing outlives its knob**, and the named month list has to agree about the
-boundary. A month below `oldest_month_kept` is not named - otherwise the next
-run would write a month the console window can no longer reach. The oracle for
-this row caught exactly that: six months of a twenty-month fixture were
-rewritten and re-deleted on the second pass.
+`source_health.py` writes `source-health.json`, which nothing fetches, and it
+sits beside the console rather than beside the digest because a feed's
+reliability is an observation about the run and not a product surface.
 
 ### The band reads native records
 
 The Digest Publisher composes the band
 ([console-band-compose.ts](../../../backend/digest-publication/src/console-band-compose.ts)).
-`console_band.py` writes the same band for `idhazh telemetry publish`, and a
-[parity test](../../../backend/digest-publication/test/console-band-python-parity.test.ts)
-holds the two in step. Two things about where they read from:
+Two things about where it reads from:
 
 - **The runs and site size come from native `run.json`; published-item counts
  come from native `state/day-metrics`.** The band never opens `digest.json`.
@@ -162,11 +139,10 @@ holds the two in step. Two things about where they read from:
   after a successful one compose the same band. The base wins any path it
   already holds, files outside those directories are ignored, and a file the
   landing refused is not part of the overlay.
-- **The feed trouble comes from the feed-health ledger.** `console_band.py`
- reduces it with `discover.settled`, `discover.streak` and `discover.resting`;
- the publisher's
+- **The feed trouble comes from the feed-health ledger.** The publisher's
  [feed reducer](../../../backend/digest-publication/src/console-band-feed.ts)
- is a port that the parity test holds to the same answer.
+ settles each run's reading of a feed and counts a feed as resting only when
+ the saved history proves it.
 - **`compaction_lag_days` and `rows_uncompacted` are handed in at 0 and have
  been since 2026-09-23.** Every writer files its own rows under the day those
  rows name, so a run that died three days ago left them in that day rather than
@@ -230,11 +206,13 @@ not. Historic joined flags are normalized by `PipelineInputs` first.
 The [input record](../contracts/determinism.md#where-model-evidence-stops)
 defines which changes to a model observation count as companion changes.
 
-Checker movement reads `summary-quality-evals` through `day_metrics.read_score_rows`.
+Checker movement reads `summary-quality-evals` through the publisher's
+[checker history reader](../../../backend/digest-publication/src/read-console-checker-history.ts).
 Whole `scorer_version` strings detect checker movement. Removing `metrics-`,
 `bands=` and `lead=` segments identifies whether the scorer itself moved.
 Only names, dates and the scorer-moved boolean reach the band, never hash values.
-Both languages assert the same authored five-on-one-day expected fixture.
+The publisher's test derives the authored five-on-one-day expected fixture, and
+the chart's test reads it.
 
 `settingsRules` returns Row2's real `ModelRule`; settings and checker events
 remain independent, including two readouts on one date. The existing boundary

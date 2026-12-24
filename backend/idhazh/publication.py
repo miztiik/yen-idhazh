@@ -1,28 +1,25 @@
-"""Maintain a named publication inventory from the day and file names a writer already holds."""
+"""Initialize or upgrade publication.json from explicitly named files."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from datetime import date
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
 from pydantic import TypeAdapter
 
 from idhazh.atomic_write import write_atomic
-from idhazh.contracts.base import DateStamp, RelPath, StalePayloadError
+from idhazh.contracts.base import RelPath, StalePayloadError
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.publication_inventory import (
     LegacyPublicationInventory,
     PublicationEntry,
     PublicationInventory,
 )
-from idhazh.publication_lock import serialize_update
 
 # A published protocol filename, shared with the static build's reader.
 PUBLICATION_FILENAME: Final = "publication.json"
 _RELATIVE_PATH: Final = TypeAdapter(RelPath)
-_DATE_STAMP: Final = TypeAdapter(DateStamp)
 
 
 def read_inventory(public_root: Path) -> PublicationInventory:
@@ -43,7 +40,6 @@ def read_inventory(public_root: Path) -> PublicationInventory:
         ) from error
 
 
-@serialize_update
 def initialize_inventory(
     public_root: Path, *, seed: PublicationInventory, state_root: Path | None = None
 ) -> PublicationInventory:
@@ -112,112 +108,6 @@ def initialize_from_paths(
     return initialize_inventory(public_root, seed=seed, state_root=state_root)
 
 
-@serialize_update
-def record_files(
-    public_root: Path,
-    *,
-    dates: Iterable[str] = (),
-    paths: Iterable[str],
-    item_counts: Mapping[str, int] | None = None,
-    remove_dates: Iterable[str] = (),
-) -> PublicationInventory:
-    """Refresh only named files, preserving all other inventory entries.
-
-    Reads one named manifest and checks the caller's named list. No data tree
-    is listed. The manifest's bytes grow with its entries; that named-file read
-    is explicit, rather than an implicit archive scan.
-    """
-    previous = read_inventory(public_root)
-    added_days = {_DATE_STAMP.validate_python(day) for day in dates}
-    removed_days = {_DATE_STAMP.validate_python(day) for day in remove_dates}
-    if added_days & removed_days:
-        raise ValueError("dates and remove_dates must be disjoint")
-    days = set(previous.dates).union(added_days)
-    digests = {f"digest/{day.replace('-', '/')}/digest.json" for day in days}
-    named = {_RELATIVE_PATH.validate_python(name) for name in paths}
-    counts = dict(item_counts or {})
-    if set(counts).difference(named):
-        raise ValueError("item_counts must name files in this update")
-    entries = {entry.path: entry for entry in previous.entries if entry.root == "public"}
-    state_entries = [entry for entry in previous.entries if entry.root == "state"]
-    total_bytes, total_items = previous.total_bytes, previous.total_items
-    for name in sorted(named):
-        old = entries.pop(name, None)
-        if old is not None:
-            total_bytes -= old.bytes
-            total_items -= old.items
-        path = public_root / name
-        if not path.is_file():
-            continue
-        if name in digests and old is None and name not in counts:
-            raise ValueError(f"new digest entry {name} requires its item_counts value")
-        entry = PublicationEntry(
-            path=name,
-            bytes=path.stat().st_size,
-            items=counts.get(name, old.items if old is not None else 0),
-        )
-        entries[name] = entry
-        total_bytes += entry.bytes
-        total_items += entry.items
-    # A concurrent origin entry for this day wins if its digest still exists.
-    days.difference_update(removed_days)
-    days.update(
-        day
-        for day in removed_days
-        if f"digest/{day.replace('-', '/')}/digest.json" in entries
-    )
-    inventory = PublicationInventory(
-        version=PublicationInventory.schema_version(),
-        dates=sorted(days, reverse=True),
-        entries=[entries[name] for name in sorted(entries)] + state_entries,
-        total_bytes=total_bytes,
-        total_items=total_items,
-    )
-    if inventory.to_json() != previous.to_json():
-        write_atomic(public_root / PUBLICATION_FILENAME, inventory.to_json())
-    return inventory
-
-
-@serialize_update
-def record_state_files(
-    public_root: Path, state_root: Path, *, paths: Iterable[str]
-) -> PublicationInventory:
-    """Register only caller-named state files, keeping public totals unchanged."""
-    previous = read_inventory(public_root)
-    entries = {(entry.root, entry.path): entry for entry in previous.entries}
-    for name in {_RELATIVE_PATH.validate_python(name) for name in paths}:
-        entries.pop(("state", name), None)
-        path = state_root / name
-        if path.is_file():
-            entries[("state", name)] = PublicationEntry(
-                root="state", path=name, bytes=path.stat().st_size, items=0
-            )
-    inventory = PublicationInventory(
-        version=PublicationInventory.schema_version(),
-        dates=previous.dates,
-        entries=[entries[key] for key in sorted(entries)],
-        total_bytes=previous.total_bytes,
-        total_items=previous.total_items,
-    )
-    if inventory.to_json() != previous.to_json():
-        write_atomic(public_root / PUBLICATION_FILENAME, inventory.to_json())
-    return inventory
-
-
-def record_day(public_root: Path, day: DigestDay) -> PublicationInventory:
-    """Record one day and recompute each visual filename from its validated item identity."""
-    prefix = f"digest/{day.date.replace('-', '/')}"
-    paths = [f"{prefix}/digest.json", f"{prefix}/run.json"]
-    paths.extend(f"{prefix}/{item.item_id}.json" for item in day.items if item.visual is not None)
-    return record_files(
-        public_root,
-        dates=[day.date],
-        paths=paths,
-        item_counts={f"{prefix}/digest.json": len(day.items)},
-    )
-
-
-@serialize_update
 def upgrade_inventory(public_root: Path, *, state_root: Path | None = None) -> PublicationInventory:
     """Migrate the legacy named inventory by reading only its explicit file list."""
     target = public_root / PUBLICATION_FILENAME
@@ -254,20 +144,3 @@ def upgrade_inventory(public_root: Path, *, state_root: Path | None = None) -> P
     )
     write_atomic(target, inventory.to_json())
     return inventory
-
-
-def record_month(public_root: Path, month: str) -> PublicationInventory:
-    """Refresh the named month of each published series, without listing a directory."""
-    from idhazh.contracts.base import MonthStamp
-    from idhazh.telemetry.publish.series import BAND_FILENAME, CONSOLE_DIRNAME
-    from idhazh.telemetry.publish.source_health import PUBLIC_FILENAME
-
-    month = TypeAdapter(MonthStamp).validate_python(month)
-    date.fromisoformat(f"{month}-01")
-    paths = [
-        f"assist/index/{month}.json",
-        f"assist/index/{month}.bin",
-        f"{CONSOLE_DIRNAME}/{BAND_FILENAME}",
-        PUBLIC_FILENAME,
-    ]
-    return record_files(public_root, paths=paths)

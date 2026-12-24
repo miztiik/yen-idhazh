@@ -25,8 +25,7 @@ summed and divided into the window's mean. A distinct count double-counts across
 days; the per-source rows beside it can be merged without double-counting.
 
 **The TypeScript publisher writes this record and the console reads it back.**
-`backend/digest-publication/src/build-day-metrics.ts` writes it at publication,
-and `idhazh telemetry publish` can recompute it from the committed data.
+`backend/digest-publication/src/build-day-metrics.ts` writes it at publication.
 
 Every path this record could name is relative and POSIX (CLAUDE.md section 2),
 and it carries facts about a day and never a line of article text.

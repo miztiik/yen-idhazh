@@ -15,7 +15,6 @@ from support.paths import CONFIG_DIR, read_text
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
-from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
@@ -98,6 +97,20 @@ def gzipped(data: bytes) -> int:
         check=True,
     )
     return int(result.stdout)
+
+
+def months_a_window_can_touch(within_days: int) -> int:
+    """The most month files one read of `within_days` + 1 inclusive days can open.
+
+    The widest span always ends on a month's first day, and the calendar repeats
+    every 400 years, so sweeping those firsts once is exact.
+    """
+    ends = (date(year, month, 1) for year in range(2000, 2400) for month in range(1, 13))
+    span = timedelta(days=within_days)
+    return max(
+        (end.year * 12 + end.month) - ((end - span).year * 12 + (end - span).month) + 1
+        for end in ends
+    )
 
 
 def months_kept(policy: dict[str, Any]) -> int:
