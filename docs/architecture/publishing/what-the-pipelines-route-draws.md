@@ -1,6 +1,6 @@
 # What the Pipelines route draws
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-24
 
 Moved plots use the shared width observer and redraw in the CSS-pixel frame
 their panel actually occupies. Private date axes retain missing days as null,
@@ -89,7 +89,7 @@ reach it. Refresh starts a new read at the same preset. The record notice uses
 the ledger's actual first day, not the first plotted day. Lost days, set-aside
 files, unknown cells, and recorded zero remain distinct.
 
-The approved A1 contracts are wired: FailureList accepts identity-free failure rows
+The contracts are wired: FailureList accepts identity-free failure rows
 with stage radios, StageTimings retains the complete settings/checker rule, and
 the writing-cost histogram uses the named summary-call token. The independent
 reading-prompt and writing-reply histograms belong to Summaries.

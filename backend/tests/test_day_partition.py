@@ -3,7 +3,7 @@
 Every day-folder reader asks `day_partition.is_segment` what a year, a month and
 a day may be called, so the ASCII rule is held here once rather than by each
 reader. Every tree here is built under `tmp_path`, so these checks cost the same
-whatever the committed ledgers hold (`CLAUDE.md` Guardrail #12, section 13).
+whatever the committed ledgers hold (`CLAUDE.md` Guardrail #12, section 12).
 """
 
 from __future__ import annotations

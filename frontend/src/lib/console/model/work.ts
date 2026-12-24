@@ -44,7 +44,7 @@ export { itemRates } from '../rates';
  * unknown.
  *
  * The stamp compared is the row's own `version` cell, the date-stamp
- * `CLAUDE.md` section 11 puts on every persisted shape. That format is
+ * `CLAUDE.md` section 10 puts on every persisted shape. That format is
  * ASCII-sortable on purpose, so a plain string compare orders a stamp carrying
  * a time correctly against a bare date: `2026-08-27T20:30` is before
  * `2026-08-28`, and `2026-08-28T09:00` is after it. A row with no stamp at all

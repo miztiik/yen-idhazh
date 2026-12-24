@@ -1,6 +1,6 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-24
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
@@ -9,9 +9,9 @@ It uses the meanings in `backend/idhazh/extract.py` and
 
 ## Measurements and consequences
 
-The existing diagnostic object carries optional `quality`, declared in
-`backend/idhazh/contracts/feed_ingest_diagnostics.py` and bound to its small
-TypeScript copy by `test_typescript_field_types_defaults_and_vocabularies`.
+The existing diagnostic object carries optional `quality`, declared once as
+`ExtractionQualitySchema` in
+[`harvest-diagnostics.schema.ts`](../../../packages/common-contracts/src/schemas/harvest-diagnostics.schema.ts).
 No quality verdict is inferred from an author, a title, or source authority.
 Publisher access refusal precedes quality, as in Python: paywalled pages carry
 no quality verdict and retain the existing later paywall rejection.

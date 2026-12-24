@@ -204,7 +204,7 @@ def test_the_regression_agrees_with_the_stdlib_least_squares(tmp_path: Path) -> 
 
     # One admitted run leaves two rows, and a line through two points has no
     # spread to measure - so the spread case is driven by a built population
-    # instead (`CLAUDE.md` section 13). It is arithmetic and needs no ledger.
+    # instead (`CLAUDE.md` section 12). It is arithmetic and needs no ledger.
     spread = [(500, 1100), (1000, 2150), (2000, 4050), (3846, 7800)]
     over_spread = WordsToTokens.over(spread)
     line = statistics.linear_regression([w for w, _ in spread], [t for _, t in spread])

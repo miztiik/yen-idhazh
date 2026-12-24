@@ -10,7 +10,7 @@
  * over the packed machine record for 26 to 28 September 2026 with
  * `FLEET_COLUMNS`: `tests/fixtures/platform-mix/door-answer-26-to-28-september.json`.
  * A copy fixed in size, so this file costs the same however much the archive
- * holds (`CLAUDE.md` section 13). The record held no job without a machine on
+ * holds (`CLAUDE.md` section 12). The record held no job without a machine on
  * those days, so that case, the folds and the ties are built below from rows
  * in the same shape - each is a case the archive has not produced.
  *

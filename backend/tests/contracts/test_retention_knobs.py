@@ -259,7 +259,7 @@ def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> Non
 
 
 def test_a_config_written_before_observability_existed_still_reads() -> None:
-    """Section 11's release blocker: yesterday's file has no such key at all."""
+    """Section 10's release blocker: yesterday's file has no such key at all."""
     payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
     del payload["observability"]
     assert AppConfig.model_validate(payload).observability == ObservabilityConfig()
@@ -276,7 +276,7 @@ def test_a_config_written_before_observability_existed_still_reads() -> None:
     ],
 )
 def test_a_config_still_spelling_a_retired_knob_is_refused_by_name(block: str, knob: str) -> None:
-    """Section 11's read-side migration for the retired visual planner, one key at a time.
+    """Section 10's read-side migration for the retired visual planner, one key at a time.
 
     Six spellings died with the visual planner: the four keys that went with it,
     and the two older names that used to be read as two of them. A rename onto a

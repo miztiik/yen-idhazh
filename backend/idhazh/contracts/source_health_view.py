@@ -314,7 +314,7 @@ class SourceHealthRow(Model):
         of 79 decided - 68 percent against 99 percent, from the same two rows.
 
         Derived rather than stored, so this file cannot disagree with itself and
-        the payload gains no field (CLAUDE.md section 11).
+        the payload gains no field (CLAUDE.md section 10).
         """
         return self.publications + self.source_failures
 

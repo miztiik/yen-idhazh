@@ -1,6 +1,6 @@
 # Planner run diagnostics
 
-**Last Updated**: 2026-11-05
+**Last Updated**: 2026-12-24
 
 What evidence remains when a planner run fails?
 The existing response and report retain safe execution context. A separate
@@ -146,7 +146,7 @@ HTTP outcome was produced; no second failure file or parser is introduced.
 ## Design rationale
 
 Attach safe context to the existing response so a failed request, log and
-downloaded report retain the same cause. Use approved categories and source
+downloaded report retain the same cause. Use fixed categories and source
 locations rather than copying free-form exception text.
 
 Use the shared [operation identifiers](../contracts/identity.md#4-native-typescript-event-and-operation-metadata)

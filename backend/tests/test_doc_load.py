@@ -2,7 +2,7 @@
 
 Every fixture here is a built tree under `tmp_path`. Nothing reads the real
 `docs/`, which grows, so nothing here costs more as it does (CLAUDE.md
-section 13).
+section 12).
 """
 
 from __future__ import annotations

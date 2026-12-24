@@ -255,7 +255,7 @@ def test_the_bounded_fixtures_carry_both_pattern_kinds() -> None:
 
 
 def test_one_figure_in_two_periods_survives_twice() -> None:
-    """Decision 2. The repeat IS the series, and a trend chart is what it is for."""
+    """The repeat IS the series, and a trend chart is what it is for."""
     excerpts = [element.span_excerpt for element in kept(TWO_PERIODS)]
     assert excerpts.count("40 percent") == 2
 
@@ -289,7 +289,7 @@ def test_the_pass_keeps_what_a_chart_reader_is_right_to_drop(
 
 
 def test_the_counter_holds_when_the_cap_bites() -> None:
-    """Decision 3. A capped counter returns a plausible integer, which is the defect."""
+    """A capped counter returns a plausible integer, which is the defect."""
     uncapped = quantity_elements(TWO_PERIODS, limit=ELEMENTS.max_per_article)
     capped = quantity_elements(TWO_PERIODS, limit=2)
     assert uncapped.found == capped.found == 4
@@ -411,7 +411,7 @@ def test_a_shape_the_allow_list_does_not_hold_is_not_a_date(text: str) -> None:
 def test_a_slash_date_gives_up_its_day_and_month_and_keeps_its_year() -> None:
     """`03/04/2026` is 3 April in one country and 4 March in another.
 
-    Choosing between them states a date the article did not (decision 4), so
+    Choosing between them states a date the article did not, so
     neither is read. The year is unambiguous and it is still claimed.
     """
     found = date_elements("Filed 03/04/2026 in Delhi.", limit=256)
@@ -428,7 +428,7 @@ def test_a_day_the_calendar_does_not_have_is_not_a_date() -> None:
 
 
 def test_a_relative_date_is_never_resolved() -> None:
-    """Decision 4. It resolves against a publication date the article never wrote."""
+    """It resolves against a publication date the article never wrote."""
     assert date_elements("It closed three years ago, last month.", limit=256).found == 0
 
 

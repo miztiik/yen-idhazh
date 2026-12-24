@@ -1,6 +1,6 @@
 # Visual planning and rendering
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How an item gets a numeric chart or - most of the time - nothing at
 all: which pass decides, which gate refuses, and what every refusal is called.
@@ -50,31 +50,22 @@ finished summary rather than the source article. The current follow-up retains
 the source and runs in the same worker. What the old stage cost is in
 [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md).
 
-Each work shard saves chart data in `backend/var/run/<date>/chart-scratch/`,
-outside both its uploaded item directory and its publication receipt. The
-receipt can publish the attempt row, but not the chart asset. What reaches
-`assemble` is the decision inside `items-<n>`: its `spec` carries the exact
-saved bytes and its `data_path` is still relative to `frontend/public/`.
-Assembly alone writes the public asset before recording the day, without
-replacing a file already present. Retired visual kinds produce no view or
-asset; their historical outcome metadata remains unchanged.
+The decision each work shard saves carries the chart's exact bytes in `spec`, and
+its `data_path` is relative to `frontend/public/`. Digest Publisher alone writes
+the public asset, from the decision and at the item's own path
+([write-digest-item-charts.ts](../../../backend/digest-publication/src/write-digest-item-charts.ts)),
+and never over a chart already published. A private copy a shard keeps of a chart
+is not published. Retired visual kinds produce no view or asset; their historical
+outcome metadata remains unchanged.
 
-**Numeric charts cross the actual worker and assembly boundary in tests.**
-`test_assemble_publishes_a_chart_from_its_decision_alone` runs
-the production requests against local boundary replies. Real extraction and anchoring finalize
-the evidence; the visual request must show the readings and admit their
-references. Only named serialized article, summary, decision and item-health
-outputs, plus their input fingerprint, cross into a fresh publisher tree.
-Neither the worker's scratch files nor its captures cross.
-
-The test lands the worker's exact saved attempt through the publication
-adapter, with no chart asset in its receipt. Ordinary `stage_assemble` then
-recreates the named asset from the item outputs. The test checks its bytes,
-the digest reference and the inventory, then feeds the published bytes to
-the actual TypeScript reader guard. A separate legitimate declining answer
-keeps its summary publishable, records `model_declined` and publishes no visual.
-Removing the numeric assembly writer or rejecting the compiler's payload in the
-reader breaks this coverage.
+**Numeric charts are tested on both sides of the worker boundary.** The
+[worker's tests](../../../services/digest-worker/test/prepare-digest-visual-plan.test.ts)
+turn a constrained wind reply into a validated line plan backed by the source,
+and [hold the item](../../../services/digest-worker/test/digest-shard.test.ts)
+healthy when its optional chart fails to render. The
+[publisher's tests](../../../backend/digest-publication/test/assemble-digest-day.test.ts)
+refuse a rendered chart with invalid data or another item's identity, and write
+accepted charts at their item paths.
 
 The existing reader journey uses compiler-produced numeric canaries with a
 plain item beside them. It checks served asset bytes, then exercises missing
@@ -82,11 +73,6 @@ and empty numeric responses without losing the story, followed by recovery on
 reload. Navigation/reload retains the numeric observer lifecycle regression
 coverage. These are deterministic transport and rendering
 checks, not evidence that the current model generates useful plans.
-
-`tests/fixtures/pages/wind.html` supplies four comparable readings.
-`summarize-and-plan/wind-summary-and-plan.json` cites those readings and copies
-their country labels. An extractor or reference change that moves or drops a
-reading turns the test red rather than quietly turning the picture off.
 
 **Generation and normal publication require separate observations.** Retain
 the actual requests for named warranted numeric chart examples and a
@@ -169,16 +155,12 @@ the original request passed validation. A shape, configuration or compiler
 refusal does not create a rejection, but does not erase one already recorded
 for the original request.
 
-An invalid plan keeps its first native field and rule in the bounded,
-sanitized `rationale` and the item-health `failed_field` and `failed_rule`
-cells. The [plan's cross-field rules](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md#the-plan-a-compiler-draws-from-and-the-four-things-it-may-not-carry)
-supply those details directly; recording never parses an English message.
-An answer that breaks one of [its own rules](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md#a-chart-answer-becomes-a-plan-in-code)
-is recorded the same way, as `visual.focus` and `visual_choice_focus_required` for an answer
-with no row.
-Rejected values, unknown input keys and article text are not diagnostics.
-A successful item-health row keeps `detail` null: its visual refusal does not
-make the summary a failure.
+An invalid plan keeps a short code in the bounded `rationale`: the reply error
+code when the answer cannot be used, or the first failed check when the
+[plan's rules](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md#the-plan-a-compiler-draws-from-and-the-four-things-it-may-not-carry)
+refuse it. Rejected values, unknown input keys and article text are not
+diagnostics. A successful item-health row keeps `detail` null: its visual
+refusal does not make the summary a failure.
 
 The final `VisualDecision` records the original `planned_type` and the
 successfully written `rendered_type` separately. `downgrade_depth` is zero
@@ -379,7 +361,7 @@ budget and admission rules.
 answered at least six questions at about 31,700 tokens, which made it the heaviest page the routing
 table could send an agent to once the config and frontend pages were cut. The stem keeps the
 question somebody arrives with - how does an item get a chart or nothing - and the drawing of that
-chain; each child keeps one of the others. The cost is real and is the usual one: a ruling whose
+chain; each child keeps one of the others. The cost is real and is the usual one: a rule whose
 page nobody can guess now costs a table lookup, where before it cost a long scroll
 ([../../reference/documentation-structure.md](../../reference/documentation-structure.md)). One
 correction travelled with the split: the flow drawing's node table said the validator holds eight

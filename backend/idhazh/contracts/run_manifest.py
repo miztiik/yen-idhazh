@@ -46,11 +46,11 @@ class RunStatus(StrEnum):
 
 class ModelRole(StrEnum):
     #: The value stays `summarize` because 127 places across 35 published run
-    #: records carry it and this plan migrates no committed day (CLAUDE.md
-    #: section 11). Only the python name and the config key moved.
+    #: records carry it and no committed day is migrated (CLAUDE.md
+    #: section 10). Only the python name and the config key moved.
     SUMMARIZER = "summarize"
-    #: The value stays `route` because a published manifest may carry it and this
-    #: plan migrates no committed day (CLAUDE.md section 11).
+    #: The value stays `route` because a published manifest may carry it and no
+    #: committed day is migrated (CLAUDE.md section 10).
     VISUAL_PLANNER = "route"
 
 

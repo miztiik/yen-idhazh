@@ -5,7 +5,7 @@ where it has one, and falls back to the score ledger's `pipeline_fingerprint`
 column where it does not. The fallback is for days written before the manifest
 existed, so it retires itself - and "has it retired yet" is a question about
 what the rows hold, which is why it is an operator surface rather than a
-collected test (CLAUDE.md section 13).
+collected test (CLAUDE.md section 12).
 
 Every case below builds its own ledger in a temp directory, laid out the way a
 run leaves one: the ledger door's raw files, one per writer per day. The rows

@@ -1,6 +1,6 @@
 # Console Payloads
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
@@ -16,7 +16,7 @@ Every path below is under `frontend/public/`.
 
 | Dataset | Reader it replaces | Published to | Schema |
 | --- | --- | --- | --- |
-| Verdict band | `console-shell.ts` `consoleShell` | `console/band.json` | `console-band` |
+| Verdict band | the former build-time `consoleShell` | `console/band.json` | `console-band` |
 | Source health | `payload.ts` `sourceHealthView` | `source-health.json` | `source-health-view` |
 
 **Two datasets left this table on 2026-09-16.** `scores/<YYYY-MM>.csv` and
@@ -30,8 +30,9 @@ ledgers stay. Removing a projection does not remove a source the console needs.
 **`source-health.json` is the one entry in that table nothing fetches**, and
 that has not changed since the panels reading it moved to `/console/voices/` on
 2026-09-14. `sourceHealthView` opens it at build time from a path derived off
-`DIGEST_ROOT`; it is not in `stage-publication.mjs`'s `CONSOLE_SERIES`, so it is never
-staged into `frontend/static/` and never reaches the build. A
+`DIGEST_ROOT`; `stagedPath` in `staged-publication.mjs` stages no file at the
+public root, so it is never staged into `frontend/static/` and never reaches the
+build. A
 `page_weight.payload_ceilings_bytes` key naming it would therefore match nothing
 and fail the bundle gate.
 
@@ -138,20 +139,22 @@ rewritten and re-deleted on the second pass.
 
 ### The band reads native records
 
-`console-shell.ts` derives the band at build time from six committed ledgers and
-inlines it into three prerendered documents. `console_band.py` is the
-same derivation, ported sentence for sentence, and row 10 deletes the
-TypeScript one. Two things about where it reads from:
+The Digest Publisher composes the band
+([console-band-compose.ts](../../../backend/digest-publication/src/console-band-compose.ts)).
+`console_band.py` writes the same band for `idhazh telemetry publish`, and a
+[parity test](../../../backend/digest-publication/test/console-band-python-parity.test.ts)
+holds the two in step. Two things about where they read from:
 
 - **The runs and site size come from native `run.json`; published-item counts
  come from native `state/day-metrics`.** The band never opens `digest.json`.
  Public machine, run-days and day-metrics mirrors, their producers and knobs
  are retired. Native raw/compact state and the state day-metrics writer stay.
-  `digest_assemble` materializes the larger of the configured discovery cover
-  and two spans of native manifests and state day-metrics. Regeneration writes
-  its own plan-date manifest before the band runs, so that date is the anchor
-  and two spans include the farthest permitted predecessor. It no longer
-  derives publication input windows from the deleted public-copy knobs.
+ The publisher
+ [fetches only what the band reads](../../../services/digest-publisher/src/materialize-console-inputs.ts):
+ the run manifests and state day-metrics of the widest `console.window_presets`
+ span ending at the newest published day, then at most one more span back for the
+ earlier settings a change is measured against. It no longer derives publication
+ input windows from the deleted public-copy knobs.
 - **The day's sealed Work evidence is read whether or not it has landed.** The
   publisher lays the admitted Work files over the base's raw day listing for
   `item-health`, `summary-quality-evals` and `host-fingerprint` and reads the
@@ -159,10 +162,11 @@ TypeScript one. Two things about where it reads from:
   after a successful one compose the same band. The base wins any path it
   already holds, files outside those directories are ignored, and a file the
   landing refused is not part of the overlay.
-- **The feed trouble comes from the feed-health ledger through `discover.settled`,
- `discover.streak` and `discover.resting`** - the reducers the pipeline itself
- rested a feed by. A page running its own copy is how a console starts
- contradicting the run that produced it.
+- **The feed trouble comes from the feed-health ledger.** `console_band.py`
+ reduces it with `discover.settled`, `discover.streak` and `discover.resting`;
+ the publisher's
+ [feed reducer](../../../backend/digest-publication/src/console-band-feed.ts)
+ is a port that the parity test holds to the same answer.
 - **`compaction_lag_days` and `rows_uncompacted` are handed in at 0 and have
  been since 2026-09-23.** Every writer files its own rows under the day those
  rows name, so a run that died three days ago left them in that day rather than
@@ -287,12 +291,9 @@ move between routes. `export const prerender = true` moved from
 **Which means the band costs a cold load no round trip at all, and that was
 checked in a browser rather than reasoned from the code.** Measured 2026-09-10
 on a developer machine / Chromium via Playwright against the real
-build: a cold `/console/` makes 47 requests over 737,467 bytes, of which the
-payloads are two telemetry shards and 303,306 bytes, and `console/band.json` is
-not among them. **The chain is three round trips against the four-hop ceiling:
-the document, then one shard, then the next.** `loadVisibleMonths` awaits each
-month in turn, so a month is a hop and the single hop of headroom is one more
-month, not one more file.
+build, before the public telemetry shards were retired: a cold `/console/`
+made 47 requests over 737,467 bytes, and `console/band.json` was not among
+them.
 
 ### The shared payload is not a standing summary
 
@@ -320,8 +321,7 @@ committed bands; every other unknown key remains an error. Settings and checker
 changes are still bounded by the widest window, with one equal-length
 predecessor search for each kind. The figures above describe the older shape,
 before the movement fields and the retirement.
-The maintainer suspended size studies on 2026-10-10; this change keeps the existing
-ceiling rather than deriving a new value from a measurement.
+This change keeps the existing ceiling; no new size study derived a value for it.
 
 **The band carried two numbers for two days, and the fix was to delete one.**
 `console-band.spec.ts` asserted `8 * 1024` of its own from 2026-09-08, sized for
@@ -334,7 +334,7 @@ the two disagreed fourfold with no test able to say so. On 2026-09-10 the spec's
 constant was deleted and the spec now reads the config key (Guardrail #6), and its
 century model was replaced by the retention bound above, because a century of
 months was never reachable. The gate's number did not move: at 2.47 times the
-bounded payload it was already a guardrail under the ruling of that day
+bounded payload it stands as a guardrail rather than a fitted value
 ([../../reference/site-weight.md](../../reference/site-weight.md#page-and-payload-guardrails)).
 On 2026-10-03 the spec's two size checks were deleted as well. Both read the
 payload each pipeline run rewrites, so a run alone could turn them red, and
@@ -524,4 +524,4 @@ decision 2's cold-load ceiling. Measured 2026-09-09.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have
  a fixed-size input.
 - [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #11 for the trust boundary,
- Guardrail #12 for the ages, section 11 for the stamps.
+ Guardrail #12 for the ages, section 10 for the stamps.

@@ -1,7 +1,7 @@
 # Run the Gates
 
 **Last Updated**: 2026-12-24
-Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
+Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
 [ship-a-pr.md](ship-a-pr.md).
@@ -65,7 +65,7 @@ Choose group flags or spec flags for one invocation, not both. Several spec
 flags can select tests from different groups.
 A real-build run requires `--spec reading-page.spec.ts`, so
 canary-dependent console assertions cannot accidentally run against real data.
-Keep the section 12 browser smoke for a published-site change.
+Keep the section 11 browser smoke for a published-site change.
 
 For a producer-to-reader claim, separate deterministic coverage from live
 generation evidence. Carry only the producer's serialized outputs into a fresh
@@ -511,10 +511,9 @@ a temp folder, and no check reaches the network. The
 [Gardener architecture](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)
 owns what the planner decides.
 
-Maintainer ruling, 2026-10-21: remaining feed-planner development and tests do not
-invoke Python or introduce Python tests/helpers. Its isolated workflow does
-not install Python packages. Existing repository-wide backend gates remain
-unchanged.
+Feed-planner development and tests do not invoke Python or introduce Python
+tests/helpers. Its isolated workflow does not install Python packages. Existing
+repository-wide backend gates remain unchanged.
 
 Inspect `test:changed -- --list` for affected surfaces, but do not execute its
 Python-backed groups as a TypeScript development prerequisite. In each affected
@@ -522,7 +521,7 @@ package or service, run its declared `bun run check` and `bun test` commands.
 Use actual Parquet readback and named recorded compatibility fixtures for
 schema, footer, identifier and canonical-digest checks. These results do not
 claim that a Python reader was executed. Persisted-contract changes still
-require the approval and compatibility rules in `CLAUDE.md`.
+follow the compatibility rules in `CLAUDE.md`.
 
 For shared event and operation metadata, run the focused native flow and the
 existing identity cases:
@@ -970,8 +969,8 @@ runnable with their existing dependencies and resource preparation.
 
 ### Bounded state CSV integrity check
 
-Maintainer ruling: 2026-10-23 UTC, selected the bounded commit-range
-check instead of a growing tracked-tree scan. The existing CI `scope` job runs
+The check reads a bounded commit range rather than scanning the tracked tree,
+whose size grows with the repository. The existing CI `scope` job runs
 `frontend/scripts/state-csv-guard.ts` before test selection, on every change.
 Its failure is not caught by the selector's full-test fallback. No extra job,
 dependency or stored inventory is needed.
@@ -1113,7 +1112,7 @@ default: blocking on a 25-minute local suite before every push, for a change CI
 clears in 90 seconds, costs far more than it finds.
 
 One exception where local is still the only place to run it. A published-site
-change needs the browser smoke in `CLAUDE.md` section 12, which is a real
+change needs the browser smoke in `CLAUDE.md` section 11, which is a real
 browser on your machine.
 
 ### Run a new test against the base commit
@@ -1121,7 +1120,7 @@ browser on your machine.
 A row's new test has to fail on the base commit before its pass on the branch
 means anything ([execute-a-plan.md](execute-a-plan.md)). Run it in a copy of
 that commit outside this checkout, never by stashing or resetting the checkout
-(`CLAUDE.md` section 8). Copy in every test file the change touched, and remove
+(`CLAUDE.md` section 7). Copy in every test file the change touched, and remove
 the copy afterwards:
 
 ```powershell
@@ -1213,11 +1212,10 @@ python backend/utilities/gate_lock.py -- npm run build
 python backend/utilities/gate_lock.py -- npm run test:browser
 ```
 
-`--seats N` sets how many may run at once; the default is 5 (maintainer decision
-2026-10-02). One seat made every agent on the box queue behind every other, and
-that wait cost more than the contention it prevented. Each seat is its own lock
-file; seat 1 keeps the name `yen-idhazh-gate.lock`, so a branch that predates
-seats still contends on it.
+`--seats N` sets how many may run at once; the default is 5. One seat made every
+agent on the box queue behind every other, and that wait cost more than the
+contention it prevented. Each seat is its own lock file; seat 1 keeps the name
+`yen-idhazh-gate.lock`, so a branch that predates seats still contends on it.
 
 `ruff`, `mypy`, `svelte-check` and `bundle-gate` stay unwrapped:
 serialising a gate that finishes in seconds only adds waiting. The tool reads no
@@ -1313,7 +1311,7 @@ is the runner's, and it is in
 
 **A test may not walk a collection a run appends to**, because its cost then
 grows with every published day rather than with the code it checks (Guardrail #12 and
-`CLAUDE.md` section 13). That covers the committed days, the telemetry and state
+`CLAUDE.md` section 12). That covers the committed days, the telemetry and state
 shards, the search index, the corpus, and anything added later. Drive a per-item
 rule from the canary day instead; ask a whole-tree question once and assert on
 the total. For the search index, `frontend/tests/support/month-shard.ts` builds
@@ -1481,7 +1479,7 @@ round-trip gate in the representative suite.
 
 `/archive/` and the three `/console/` routes take none. They grow whenever the
 pipeline appends a day, so **the only way past a firing is to type a bigger
-number**, and no approved panel may be cut to fit one. A gate whose single
+number**, and no panel may be cut to fit one. A gate whose single
 outcome is a bigger number catches nothing.
 
 **The same instrument fails the other way too.** Nothing fails when a number
@@ -1706,7 +1704,7 @@ expects. Serving a built ledger also switches the page's writers' tier off,
 because a built ledger has no writer's files. The archive host stays blocked
 unless the test serves it a root it built, with `serveArchiveToPage`. No test
 works out its expected answer by running the query door again over the canary
-or the committed data (maintainer ruling, 2026-10-05). The canary keeps only the
+or the committed data. The canary keeps only the
 explorer checks that do not depend on what it holds: layout, notices and
 browser storage.
 
@@ -1735,11 +1733,11 @@ engine-ready attribute.
 Scroll the panel before interacting when it is outside the view. After a key
 press or pointer move, assert the resulting readout with Playwright's retrying
 expectations. Do not add an interaction, width, theme or panel matrix to replace
-retired engine checks. Follow `CLAUDE.md` section 13's representative coverage.
+retired engine checks. Follow `CLAUDE.md` section 12's representative coverage.
 
 ## Smoke-test a published-site change by hand
 
-`CLAUDE.md` section 12 requires an agent to drive the affected pages in a
+`CLAUDE.md` section 11 requires an agent to drive the affected pages in a
 browser rather than hand the check to a person. Serve the **production build**,
 not the dev server:
 
@@ -1765,7 +1763,7 @@ npm run preview -- --port 4174 --strictPort --host 127.0.0.1
  answer "does this URL exist"; the dev server and GitHub Pages both render the
  real 404 page.
 - Confirm the page still renders with its data file absent or empty. A page that
- white-screens on missing data is a failure (section 12, step 5). **Hiding the
+ white-screens on missing data is a failure (section 11, step 5). **Hiding the
  file under `build/` is not enough** - `.svelte-kit/output/client/` and
  `static/` hold their own copies, and a service worker can serve a deleted file
  at 200 from cache. All three copies go, on an origin the worker has not
@@ -1794,7 +1792,7 @@ that CI ignores. `bun --cwd=<absolute path> run <script>` is fine for *running*
 a script; it is only the dependency commands that are destructive.
 
 Every new dependency names a beneficiary feature and its cost, per `CLAUDE.md`
-section 8.
+Guardrail #8.
 
 ## What the shared gate lock and the preview port are, measured
 
@@ -1907,4 +1905,4 @@ precisely when an operator needs it.
 - [../reference/test-selection.md](../reference/test-selection.md) - why a pull request runs only some of these, what that gives up, and what was rejected.
 - [../reference/ci-environment.md](../reference/ci-environment.md) - what CI downloads once and keeps, and why a gate job is not always as slow as its step list looks.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md#what-holds-the-copy-in-step) - the frontend binding tests and what each holds.
-- [../../CLAUDE.md](../../CLAUDE.md) - sections 9, 12, and 13.
+- [../../CLAUDE.md](../../CLAUDE.md) - sections 8, 11, and 12.

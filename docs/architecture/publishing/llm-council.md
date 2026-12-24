@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-24
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -529,7 +529,7 @@ repaired by judging its date again.
 ## The matrix is a flat list of cells
 
 After preparation finishes, the planning job asks
-[../../../backend/utilities/council_matrix.py](../../../backend/utilities/council_matrix.py)
+[../../../tools/council-caller/src/build-council-matrix.ts](../../../tools/council-caller/src/build-council-matrix.ts)
 which ready receipts authorize work, and publishes the answer as job outputs. A cell
 carries five values - `tenant`, `date`, `shard`, `shards` (that tenant's own
 width), and `runs_model` (whether this cell needs a model server).
@@ -794,8 +794,8 @@ a second time.
 
 ## Design rationale: named for the room, not for this month's job
 
-Maintainer ruling, 2026-09-18. The shards split a list today and never confer, so
-`judges` is the more literal word for what is on disk right now.
+The shards split a list today and never confer, so `judges` is the more literal
+word for what is on disk right now.
 
 **What is coming is not one question.** This loop argues a case, and a case needs
 something to adjudicate it - a model, a panel, or a plain heuristic - and some of
@@ -888,10 +888,9 @@ ref, so each job reads the tree as it stood when the run was triggered. The
 collecting job decides whether every unit reported by counting what it
 downloaded, and it is reading a tree from 22:00; a row a unit pushed at 22:40
 is not in that tree, so the count would say a unit went missing while its rows
-sat on `main`. `test_no_shard_commits` is what holds this shut, and it reads the
-shell closure of the judging job rather than its `run:` bodies - the model block
-is a composite action now, and a commit call issued from there or from a script
-that action runs is a commit call all the same.
+sat on `main`. The judging job's permissions hold this shut: it has
+`contents: read`, so nothing it runs - a `run:` body, a composite action or a
+script that action calls - can push.
 
 **It is not about a merge conflict.** The council used to argue this as many
 writers racing into one union-merged day file. That premise died on 2026-09-19
@@ -969,8 +968,8 @@ An earlier draft had the judge's own stages write this row. That made the
 venue's record of a unit depend on a tenant's diligence: a judge that forgot the
 line, or died before reaching it, left nothing behind at the one moment the
 record mattered. The council owns the invocation, so it owns the outcome - the
-row is filed on the protected exit path, and it survives anything that goes wrong after the
-tenant handed its result back. Maintainer ruling, 2026-09-21.
+row is filed on the protected exit path, and it survives anything that goes
+wrong after the tenant handed its result back.
 
 **`judge_id` is in the settlement key**, beside the date, the run and the unit
 number. One council run has one run id, so on a night hosting two tenants,

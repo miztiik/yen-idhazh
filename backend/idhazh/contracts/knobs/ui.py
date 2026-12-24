@@ -15,7 +15,7 @@ class ThemeChoice(StrEnum):
 
     `system` is not a theme - it is the absence of a choice - and keeping it here
     would let an operator set a value no surface can honour. `UiConfig` migrates
-    an older file that names it (section 11).
+    an older file that names it (section 10).
     """
 
     LIGHT = "light"
@@ -139,7 +139,7 @@ class UiConfig(Model):
             "busy day published a handful of stories and hid hundreds. The leading "
             "block replaced the headings and the flat stream carries the whole day. "
             "Kept as a field, and dropped from the committed config, so a file written "
-            "before today still validates - an unknown key is refused (section 11)."
+            "before today still validates - an unknown key is refused (section 10)."
         ),
     )
     leading_stories: int = Field(
@@ -228,7 +228,7 @@ class UiConfig(Model):
             "at today's recall the count is 0 on most genuinely multi-source stories, "
             "so a weight on it would reward the pass for finding a group rather than "
             "the story for being carried. Turn it on when the same-story pass has a "
-            "measured recall the maintainer accepts - that measurement is the labelling "
+            "measured recall that is good enough - that measurement is the labelling "
             "study, and until it exists this knob has no number a person could defend. "
             "Removal condition (Guardrail #6): it stops being a placeholder the day "
             "that study sets it above zero."
@@ -488,7 +488,7 @@ class UiConfig(Model):
     @field_validator("theme_default", mode="before")
     @classmethod
     def _system_reads_as_the_base_theme(cls, value: object) -> object:
-        """Read-side migration for a config written before 2026-08-31 (section 11).
+        """Read-side migration for a config written before 2026-08-31 (section 10).
 
         `system` meant "follow the device". Nothing asks the device any more, so
         the only honest reading of an older file is the base theme.
