@@ -41,6 +41,16 @@ export async function hydrated(page: Page) {
 	await expect(page.locator(`[data-window-preset="${defaultDays()}"] input`)).toBeEnabled();
 }
 
+/** Panel groups below the first draw only once they near the viewport, which nothing watches before mount. */
+export async function revealPanelGroups(page: Page) {
+	await hydrated(page);
+	for (const group of await page.locator('[data-console-group]').all()) {
+		await group.scrollIntoViewIfNeeded();
+		await expect(group).not.toHaveAttribute('data-console-group-deferred', 'true');
+	}
+	await expect(page.locator('[data-console-group-deferred]')).toHaveCount(0);
+}
+
 export async function setWindow(page: Page, days: number) {
 	const mobileTrigger = page.locator('[data-mobile-window-trigger]');
 	if (await mobileTrigger.isVisible()) {

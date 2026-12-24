@@ -14,7 +14,8 @@ test('native line geometry preserves unknown days, measured zero and isolated re
 	const geometry = dateSeries(mix.series,
 		{ frame: frame(760, 220), density: 6, valueTicks: 5, padding: 0.2, rule: { changes: [], note: null } })!;
 	expect(geometry.lines[0].points.map((point) => point.alone)).toEqual([false, false, false, false, true]);
-	expect(geometry.lines[0].path.match(/M/g)).toHaveLength(3);
+	// Two connected runs are drawn; the isolated reading is a dot, not a segment.
+	expect(geometry.lines[0].path.match(/M/g)).toHaveLength(2);
 	expect(new Set(geometry.lines[0].points.map((point) => point.y)).size).toBe(1);
 });
 

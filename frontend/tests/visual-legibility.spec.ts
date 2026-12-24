@@ -523,7 +523,9 @@ test('the published stacked bar stays readable inside a short, narrow story card
 		}
 		await expect(stories).toHaveCount(day.items.length);
 		const story = page.locator('article.item').and(page.locator(`[id="${item.item_id}"]`));
-		await story.scrollIntoViewIfNeeded();
+		// The drawing follows the prose and is fetched once its place is within a
+		// screen. This card is taller than a short screen, so scroll to its end.
+		await story.evaluate((node) => node.scrollIntoView({ block: 'end' }));
 		const figure = story.getByRole('img');
 		await expect(figure).toBeVisible();
 		await expect(figure.locator('.parts-rows > li')).toHaveCount(1);
