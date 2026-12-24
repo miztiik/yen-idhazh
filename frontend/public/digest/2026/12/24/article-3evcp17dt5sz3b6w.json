@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-850-863",
+    "text": "\u20b910,766 crore"
+  },
+  "declared_whole_element_id": "quantity-850-863",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3evcp17dt5sz3b6w",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Fresh issue of equity shares","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Offer for Sale by existing shareholders","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-222-234","quantity-850-863"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "44.58480401263236113691250232","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "\u20b94,800 crore; \u20b910,766 crore","text": null,"time": null,"unit": "%","value": "44.58480401263236113691250232"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-266-278","quantity-850-863"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "55.41519598736763886308749768","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "\u20b95,966 crore; \u20b910,766 crore","text": null,"time": null,"unit": "%","value": "55.41519598736763886308749768"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Quest Global's IPO Structure and Financial Growth",
+  "type": "pie",
+  "version": "2026-11-25"
+}
