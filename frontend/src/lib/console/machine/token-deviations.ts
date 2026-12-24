@@ -1,68 +1,47 @@
-/** Explain DuckDB's token flag without recalculating its statistics or verdict. */
+/** Which verdict of DuckDB's applies to one plotted token total, without recalculating it. */
 import type { RunTokenWork } from '../../charts/machine';
-import type { ReadoutLine } from '../../charts/readout';
-import type { TokenDeviationRules } from '../../data/token-deviation-query';
+import type { DeviationSide } from '../../charts/deviation-mark';
 import type { TokenAssessment, TokenHistory } from '../queries/token-deviations';
-import type { ReadWriteMetric } from '../route-console';
 
-const REASONS: Readonly<Record<string, string>> = {
-	'incomplete-history': 'the fixed history contains lost days or unread files.',
-	'no-reading': 'no paired token reading.',
-	'settings-unavailable': 'the dated settings record does not cover this run.',
-	'change-day': 'settings changed this UTC day; the record cannot place the change between its runs.',
-	'unknown-setup': 'recorded settings are unknown or mixed in the measured articles.',
-	'baseline-unavailable': 'the prior baseline is unavailable.'
-};
+/** Why the query declines to compare a total; any other reason breaks the contract. */
+const UNCOMPARED: ReadonlySet<string> = new Set([
+	'incomplete-history', 'no-reading', 'day-open', 'settings-unavailable', 'change-day',
+	'unknown-setup', 'insufficient-history', 'baseline-unavailable'
+]);
 
-export function tokenAssessmentKey(date: string, runId: string, metric: ReadWriteMetric, trace: 'read' | 'written'): string {
-	return JSON.stringify([date, runId, metric, trace]);
+export interface TokenBaseline {
+	/** Which side of the earlier mean a flagged total sits on; null when not flagged. */
+	side: DeviationSide | null;
+	/** Distance in sample standard deviations; null when the earlier readings never varied. */
+	z: number | null;
+	mean: number;
+	stddev: number;
+	priorCount: number;
 }
 
-export function tokenDeviationReading(
-	run: RunTokenWork,
-	metric: ReadWriteMetric,
-	trace: 'read' | 'written',
-	history: TokenHistory | null,
-	readings: ReadonlyMap<string, TokenAssessment>,
-	rules: TokenDeviationRules,
-	tokens: (value: number) => string,
-	formatNumber: (value: number) => string
-): { warning: boolean | null; line: ReadoutLine } {
-	const label = `${trace === 'read' ? 'Read' : 'Written'} assessment`;
-	const unassessed = (reason: string) => ({
-		warning: null, line: { label, value: `Unassessed: ${reason}`, swatch: null }
-	});
-	if (run[metric][trace] === null) return unassessed(REASONS['no-reading']);
-	if (history === null) return unassessed('checking earlier matching runs.');
-	if (history.incomplete) return unassessed(REASONS['incomplete-history']);
-	if (history.state === 'missing') return unassessed('earlier token history is not published.');
-	if (history.state === 'unreachable') return unassessed('earlier token history did not arrive.');
-	if (history.state === 'quiet') return unassessed('nothing is recorded in the fixed history.');
-	const row = readings.get(tokenAssessmentKey(run.date, run.runId, metric, trace));
-	if (row === undefined || row.value !== run[metric][trace] ||
-		row.measured !== run.measured || row.recorded !== run.recorded) {
-		return unassessed('the displayed measured cohort does not match the history reading.');
-	}
-	if (row.reason === 'insufficient-history') {
-		return unassessed(`${formatNumber(row.priorCount ?? 0)} earlier matching runs; need at least ${formatNumber(rules.minimumRuns)}, using up to ${formatNumber(rules.historyRuns)}.`);
-	}
+export function tokenAssessmentKey(date: string, runId: string, trace: TokenAssessment['trace']): string {
+	return JSON.stringify([date, runId, trace]);
+}
+
+export function tokenBaseline(
+	run: RunTokenWork, trace: TokenAssessment['trace'], history: TokenHistory | null,
+	readings: ReadonlyMap<string, TokenAssessment>
+): TokenBaseline | null {
+	const value = run.total[trace];
+	if (value === null || history === null || history.state !== 'ok' || history.incomplete) return null;
+	const row = readings.get(tokenAssessmentKey(run.date, run.runId, trace));
+	// A verdict counted over different articles from the plotted total does not describe it.
+	if (row === undefined || row.value !== value || row.measured !== run.measured || row.recorded !== run.recorded) return null;
 	if (row.reason !== null) {
-		if (!(row.reason in REASONS)) throw new Error(`Unknown token assessment reason: ${row.reason}`);
-		return unassessed(REASONS[row.reason]);
+		if (!UNCOMPARED.has(row.reason)) throw new Error(`Unknown token assessment reason: ${row.reason}`);
+		return null;
 	}
-	if (row.warning === null || row.priorCount === null || row.priorMean === null || row.priorStddev === null ||
-		row.priorMeasured === null || row.priorRecorded === null || row.priorFirst === null || row.priorLast === null ||
-		row.distance === null || row.threshold === null) throw new Error('An assessed token reading has no baseline.');
+	if (row.warning === null || row.priorCount === null || row.priorMean === null || row.priorStddev === null) {
+		throw new Error('An assessed token reading has no baseline.');
+	}
 	return {
-		warning: row.warning,
-		line: {
-			label,
-			swatch: row.warning ? 'var(--band-medium)' : null,
-			value: `${row.warning ? 'Investigate; not proof of failure.' : 'Not flagged.'} ` +
-				`Distance from prior mean ${tokens(row.distance)} ${row.warning ? '>' : '<='} ${formatNumber(rules.multiplier)} sample standard deviations (${tokens(row.threshold)}). ` +
-				`Baseline: ${formatNumber(row.priorCount)} earlier matching runs, ${row.priorFirst} through ${row.priorLast} UTC; ` +
-				`${formatNumber(row.priorMeasured)} measured of ${formatNumber(row.priorRecorded)} recorded articles; ` +
-				`mean ${tokens(row.priorMean)}, sample deviation ${tokens(row.priorStddev)}.`
-		}
+		side: row.warning ? (value > row.priorMean ? 'high' : 'low') : null,
+		z: row.priorStddev > 0 ? (value - row.priorMean) / row.priorStddev : null,
+		mean: row.priorMean, stddev: row.priorStddev, priorCount: row.priorCount
 	};
 }

@@ -52,6 +52,7 @@
 		plotBackground,
 		plotMarks,
 		plotOverlay,
+		plotTop,
 		roundStackTops = true,
 		markInspectedPoints = false,
 		markPickedPoints = false,
@@ -95,6 +96,8 @@
 		plotMarks?: Snippet<[SeriesGeometry]>;
 		/** Marks drawn over the bars, under the settings boundaries and the tracker. */
 		plotOverlay?: Snippet<[SeriesGeometry]>;
+		/** Marks that must not be hidden by a line or a dot. */
+		plotTop?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
 		/** Mark the inspected column on lines that otherwise have no dots. */
 		markInspectedPoints?: boolean;
@@ -617,6 +620,7 @@
 			{#each guides as rule (rule.label)}
 				<text class="guide-label" x={rule.x} y={rule.labelAt} dy={rule.dy} text-anchor={rule.anchor} fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
 			{/each}
+			{@render plotTop?.(geometry)}
 			{@render heldColumn('pin')}
 		</svg>
 		{#if geometry.rules.length > 0}

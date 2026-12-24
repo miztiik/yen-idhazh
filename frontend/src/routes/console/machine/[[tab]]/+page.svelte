@@ -57,7 +57,8 @@
 	const options = $derived({
 		...deviations, settingsFrom: data.settingsMoved?.compared_from ?? null,
 		settingsThrough: data.read ? data.band.verdict.date : null,
-		changeDays: data.settingsMoved?.changes.map((change) => change.date) ?? []
+		changeDays: data.settingsMoved?.changes.map((change) => change.date) ?? [],
+		openDay: today ?? ''
 	});
 	const reads = useMachineReads({ tab: () => activeTab, window: () => span, widest: () => widest, tokenOptions: () => options });
 	providePanelControls(reads.controls);
@@ -123,7 +124,7 @@
 						<LinkedModelPanels cache={reads.answer(queries.promptReuseBySlotQuery)} tokens={reads.answer(readAgainstWrittenQuery)}
 							{calendar} {chart} panels={visible.filter((id) => id === 'prompt-reuse' || id === 'read-against-written')}
 							cacheNotes={reads.notes('prompt-reuse')} tokenNotes={reads.notes('read-against-written')}
-							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} {polarity} />
+							rule={modelRule} history={reads.history} {deviations} {polarity} />
 					{:else}
 						{#each visible as id (id)}
 							{#if id === 'platform-mix'}

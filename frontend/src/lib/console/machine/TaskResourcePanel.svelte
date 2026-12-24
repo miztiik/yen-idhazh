@@ -14,7 +14,7 @@
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
-	import { hardwareSlots, headlineLabel, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
+	import { hardwareSlots, headlineNames, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import type { ReadyWork } from './ready-work';
 	import { processorUse, taskSpend } from './task-resource-series';
@@ -91,7 +91,7 @@
 		};
 	});
 	const movement = $derived(slots.map((slot, index) =>
-		({ day: slot.date, value: measures.values[index], label: headlineLabel(slots, index) })));
+		({ day: slot.date, value: measures.values[index], ...headlineNames(slots, index) })));
 	const selection = useHardwareSelection(() => slots, (index) => measures.values[index] != null);
 	const active = $derived(selection.active ?? -1);
 	const limited = $derived(id === 'processor-use');

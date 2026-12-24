@@ -92,5 +92,5 @@
 </Panel>
 
 <style>
-	.run-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+	.run-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); }
 </style>

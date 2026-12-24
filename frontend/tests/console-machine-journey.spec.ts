@@ -92,7 +92,8 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(cache.locator('[data-pin-chip]')).toHaveCount(0);
 	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
 	await expect(tokens.getByRole('button', { name: 'DuckDB Query' })).toBeVisible();
-	await expect(tokens.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
+	await tokens.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(tokens.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	const readHeadline = tokens.locator('[data-kpi-value]').first();
 	const newest = await readHeadline.innerText();
 	await read.press('ArrowLeft');

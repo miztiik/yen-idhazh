@@ -10,7 +10,6 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import type { TokenDeviationRules } from '$lib/data/token-deviation-query';
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
-	import type { Range } from '$lib/console/queries/window';
 	import CacheDistributionChart from './CacheDistributionChart.svelte';
 	import { linePlotReserve } from './HardwarePlot.svelte';
 	import PairedTokenPanel from './PairedTokenPanel.svelte';
@@ -20,10 +19,10 @@
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain, type HardwareSlot } from './hardware-slots';
 
-	let { cache, tokens, calendar, chart, cacheNotes, tokenNotes, panels, rule, history, historyRange, deviations, polarity }: {
+	let { cache, tokens, calendar, chart, cacheNotes, tokenNotes, panels, rule, history, deviations, polarity }: {
 		cache: Answer; tokens: Answer; calendar: readonly string[]; chart: ChartConfig; cacheNotes: readonly string[];
 		tokenNotes: readonly string[]; panels: readonly string[]; rule: ModelRule; history: TokenHistory | null;
-		historyRange: Range | null; deviations: TokenDeviationRules;
+		deviations: TokenDeviationRules;
 		polarity: Readonly<Record<'prompt-reuse' | 'tokens-read' | 'tokens-written', MovementPolarity>>;
 	} = $props();
 	let grain = $state<HardwareGrain>('run');
@@ -86,7 +85,7 @@
 		</Panel>
 	{:else}
 		<PairedTokenPanel answer={tokens} {chart} {slots} {selection} values={readWrite} {grain} {rule}
-			notes={tokenNotes} {history} {historyRange} {deviations} {controls} {polarity} />
+			notes={tokenNotes} {history} {deviations} {controls} {polarity} />
 	{/if}
 {/each}
 

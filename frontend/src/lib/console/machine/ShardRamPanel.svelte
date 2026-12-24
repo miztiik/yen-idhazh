@@ -14,7 +14,7 @@
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot from './HardwarePlot.svelte';
-	import { hardwareSlots, headlineLabel, slotLabel, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
+	import { hardwareSlots, headlineNames, slotLabel, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { processRole } from './process-roles';
 	import { KIB_PER_GIB, ramEnvelope, type ProcessPeak, type ShardRam } from './shard-ram';
@@ -38,7 +38,7 @@
 	const current = $derived(envelopes[active]);
 	const detail = $derived(current?.tight.find((shard) => shard.id === shardId) ?? current?.tight[0]);
 	const movement = $derived(slots.map(({ date }, index) =>
-		({ day: date, value: envelopes[index].tight[0]?.available ?? null, label: headlineLabel(slots, index) })));
+		({ day: date, value: envelopes[index].tight[0]?.available ?? null, ...headlineNames(slots, index) })));
 
 	const numeric = (value: number) => formatNumber(value, chart.number_format, { si: false });
 	const inGib = (kib: number) => kib / KIB_PER_GIB;

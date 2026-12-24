@@ -1,4 +1,5 @@
 /** Resolve the same exact reading for the standing strip and the hover tooltip. */
+import type { DeviationSide } from './deviation-mark';
 import type { Readout, ReadoutFacts, ReadoutLine, SwatchMark, SwatchStyle } from './readout';
 
 export interface ReadoutEntry {
@@ -7,6 +8,7 @@ export interface ReadoutEntry {
 	swatch: string | null;
 	swatchStyle?: SwatchStyle;
 	swatchMark?: SwatchMark;
+	deviation?: DeviationSide;
 	reserve: number;
 	held?: boolean;
 }

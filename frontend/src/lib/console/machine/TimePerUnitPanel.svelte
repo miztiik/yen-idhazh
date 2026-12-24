@@ -6,16 +6,15 @@
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
-	import { measuredTrendArea } from '$lib/charts/measured-trend';
-	import type { SeriesGeometry, SeriesInput } from '$lib/charts/d3/dateSeries';
+	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
-	import { spreadPaint } from '$lib/charts/d3/spread-paint';
 	import type { ChartToken, MovementPolarity } from '$lib/charts/theme';
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import { formatNumber } from '$lib/number-format';
 	import type { ChartConfig } from '$lib/server/config';
 	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
-	import { hardwareSlots, headlineLabel, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
+	import MeasuredWash from './MeasuredWash.svelte';
+	import { hardwareSlots, headlineNames, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import type { ReadyWork } from './ready-work';
 	import { COUNCIL_PIPELINE, DIGEST_PIPELINE } from './serving-speed';
@@ -77,11 +76,6 @@
 			}
 		];
 	});
-
-	const washPath = (geometry: SeriesGeometry, values: readonly (number | null)[]) => measuredTrendArea(
-		values.map((value, index) => value === null ? null
-			: { x: geometry.columns[index], y: geometry.axis.scale(value) }),
-		geometry.frame.bottom);
 </script>
 
 <Panel id="article-cost" title="Time per {work.unit} (s)" heading="h3" {help} state={stateOf(answer)} partialNotes={notes}
@@ -107,14 +101,14 @@
 						</ChartMethod>
 					</h4>
 					<HeadlineMetric
-						series={slots.map((slot, index) => ({ day: slot.date, value: half.values[index], label: headlineLabel(slots, index) }))}
+						series={slots.map((slot, index) => ({ day: slot.date, value: half.values[index], ...headlineNames(slots, index) }))}
 						index={active} emptyText="Not recorded" formatValue={(value) => `${numeric(value)}${half.suffix}`} {polarity}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name="article-cost-{half.id}" label="{half.title}, {grain === 'run' ? 'by run' : 'by UTC day'}"
 						{chart} {slots} {selection} series={half.series} {rule} valueFormat={numeric} zero={false}>
 						{#snippet marks(geometry)}
 							{#if half.wash}
-								<path d={washPath(geometry, half.values)} fill={spreadPaint(half.wash)} />
+								<MeasuredWash {geometry} values={half.values} token={half.wash} />
 							{/if}
 						{/snippet}
 					</HardwarePlot>

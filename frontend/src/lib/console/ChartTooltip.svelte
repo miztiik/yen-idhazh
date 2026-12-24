@@ -2,6 +2,7 @@
 	/** Show one viewport-fitted chart reading. */
 	import { onMount } from 'svelte';
 	import { CHART_HOVER_EVENT, hoverPosition, type ChartHover } from '$lib/charts/readout-hover';
+	import DeviationIcon from '$lib/components/DeviationIcon.svelte';
 	import GardenerMark from '$lib/console/operations/GardenerMark.svelte';
 
 	let { enabled }: { enabled: boolean } = $props();
@@ -94,6 +95,8 @@
 					<dt>
 						{#if entry.swatchMark}
 							<span class="mark-slot"><GardenerMark kind={entry.swatchMark} size={11} /></span>
+						{:else if entry.deviation}
+							<span class="mark-slot"><DeviationIcon side={entry.deviation} /></span>
 						{:else if entry.swatch}
 							<span
 								class="swatch"
