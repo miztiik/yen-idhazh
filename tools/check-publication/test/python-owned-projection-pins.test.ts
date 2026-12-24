@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import {
   CounterfactualScoreRowContract, EvalRowContract, FeedHealthRowContract, FeedRetirementRowContract,
   ItemHealthRowContract, ItemHealthSummaryRowContract, LiveTelemetryRunRowContract,
-  PagesPublicationRowContract, SeenRowContract, StrictPublishedRowContract, VisualAttemptRowContract,
+  SeenRowContract, StrictPublishedRowContract, VisualAttemptRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema } from "@idhazh/ledger-file-writer";
@@ -22,7 +22,6 @@ const COPIES = {
   "visual-prunes": VisualPruneRowContract,
   "visual-design-attempts": VisualAttemptRowContract,
   "counterfactual-scores": CounterfactualScoreRowContract,
-  "pages-publications": PagesPublicationRowContract,
   "live-telemetry-runs": LiveTelemetryRunRowContract,
 } as const;
 const NOT_YET_COPIED = ["gardener", "harvest-corpus-runs", "run-shards", "selected-top-stories", "selection-runs"];

@@ -5,8 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Final
 
 import pytest
@@ -24,7 +27,6 @@ from idhazh.contracts.item_health import COLUMN_READERS as ITEM_READERS
 from idhazh.contracts.item_health import MACHINE_CELLS_RENAMED, UNREAD_CELLS, ItemHealthRow
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
-from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
@@ -334,11 +336,24 @@ def load_queries() -> tuple[QueryDeclaration, ...]:
     )
 
 
+@cache
+def pages_publication_columns() -> tuple[str, ...]:
+    """TypeScript owns the Pages row, so its columns come from the schema TypeScript declares."""
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the Pages row columns"
+    completed = subprocess.run(
+        [bun, "run", "test/print-ledger-row-rules.ts"], cwd=REPO_ROOT / "packages" / "common-contracts",
+        capture_output=True, encoding="utf-8", check=True,
+    )
+    rules = json.loads(completed.stdout)
+    return tuple(rules["PagesPublicationRowContract"]["jsonSchema"]["properties"])
+
+
 def row_columns() -> dict[str, tuple[str, ...]]:
     return {
         "council-run-records": tuple(dict.fromkeys((*CouncilRunRecord.model_fields, *RowIdentity.model_fields))),
         "gardener": tuple(CollectionPruneRow.model_fields),
-        "pages-publications": tuple(PagesPublicationRow.model_fields),
+        "pages-publications": pages_publication_columns(),
         "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),

@@ -25,9 +25,9 @@ owns the ordinary Git transaction, so trial jobs need both runtimes.
 The judge's `pair-verdicts` and `threshold-history` row validation, column
 metadata and historical admission now belong to TypeScript. Their
 [bridge](contracts/persistence.md#the-door) supplies the Python day-removal
-command and published-column check with validated dictionaries and native
-column descriptions. Those operations and the physical PyArrow renderer remain
-Python; this does not move `holdout-pairs`.
+command with validated dictionaries and native column descriptions. That
+operation and the physical PyArrow renderer remain Python; this does not move
+`holdout-pairs`.
 The Python row mirrors, their unused diagnostic helper chain and the two
 hand-kept publication projections are removed. Native tests own row behavior
 and frontend bindings; Python tests still exercise the real lifecycle and
