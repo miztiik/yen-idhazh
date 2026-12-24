@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { PathNotNamedError } from "../src/declare-task-errors";
 import { FileListing } from "../src/list-task-files";
 import {
-  compactFile, datedDays, filesNamed, heldMonths, measureDays, measureTree, monthFiles, oldestVisual, rawDays, visualsOlderThan,
+  compactFile, datedDays, filesNamed, measureDays, measureTree, oldestVisual, rawDays, visualsOlderThan,
 } from "../src/read-named-trees";
 import { compactPathOf, foldersOf, rawRootOf } from "../src/name-ledger-folders";
 import type { LedgerFolders } from "../src/name-ledger-folders";
@@ -112,19 +112,6 @@ describe("a published day tree", () => {
   });
 });
 
-describe("month files", () => {
-  test("are the `<YYYY-MM><suffix>` files directly inside a folder, oldest first, and nothing else", async () => {
-    const root = await plant(["state/item-health-summary/2026-09.csv", "state/item-health-summary/2026-08.csv", "state/item-health-summary/notes.csv", "state/item-health-summary/2026-13.csv", "state/item-health-summary/2026-09.json", "state/item-health-summary/older/2026-07.csv"]);
-    const listing = await listingOf(root, "state/item-health-summary");
-    const folder = "state/item-health-summary";
-
-    expect(monthFiles(listing, folder, ".csv", ["2026-09", "2026-08", "2026-08"])).toEqual([`${folder}/2026-08.csv`, `${folder}/2026-09.csv`]);
-    expect(monthFiles(listing, folder, ".json", ["2026-08", "2026-09"])).toEqual([`${folder}/2026-09.json`]);
-    // A name that is no month is left alone, and so is a month nothing holds.
-    expect(monthFiles(listing, folder, ".csv", ["2026-13", "2026-07"])).toEqual([]);
-  });
-});
-
 describe("a ledger's raw days", () => {
   const RAW = ["2026/09/29/a.parquet", "2026/09/29/b.parquet", "2026/09/30/c.parquet", "2026/10/01/deeper/d.parquet", "junk.txt", "2026/09/stray.parquet"];
   const rawListing = async () => {
@@ -180,24 +167,4 @@ describe("a ledger's compact files", () => {
     expect(() => compactFile(listing, itemHealth, "monthly", "2026-08-01")).toThrow("is not a monthly period");
   });
 
-  test("the months a ledger holds are the ones its compact files and raw folders name: a year only in a year file, a month only in a month file, in day files, in raw days", async () => {
-    const compact = [compactPathOf(itemHealth, "yearly", "2025"), compactPathOf(itemHealth, "monthly", "2026-07"), compactPathOf(itemHealth, "daily", "2026-08-01"), compactPathOf(itemHealth, "daily", "2026-08-02")];
-    const raw = rawRootOf(itemHealth);
-    const root = await plant([...compact, `${raw}/2026/09/29/a.parquet`]);
-    const listing = await FileListing.fromDisk(root, [raw, "state/compact/item-health"], { paths: [raw, "state/compact/item-health"] });
-
-    expect(heldMonths(listing, itemHealth, recordGardenerEvents().emit)).toEqual([
-      ...Array.from({ length: 12 }, (_unused, index) => `2025-${String(index + 1).padStart(2, "0")}`), "2026-07", "2026-08", "2026-09",
-    ]);
-  });
-
-  test("a compact name that is no period, or sits at the wrong depth, names no month", async () => {
-    const root = await plant([
-      "state/compact/item-health/daily/2026/09/notes.txt", "state/compact/item-health/daily/2026/09/old/01.parquet", "state/compact/item-health/monthly/2026/readme.md",
-      "state/compact/item-health/yearly/2026/notes.parquet", compactPathOf(itemHealth, "monthly", "2026-07"),
-    ]);
-    const listing = await FileListing.fromDisk(root, ["state/compact/item-health", rawRootOf(itemHealth)], { paths: ["state/compact/item-health", rawRootOf(itemHealth)] });
-
-    expect(heldMonths(listing, itemHealth, recordGardenerEvents().emit)).toEqual(["2026-07"]);
-  });
 });

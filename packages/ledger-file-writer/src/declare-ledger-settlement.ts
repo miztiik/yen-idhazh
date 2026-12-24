@@ -2,7 +2,7 @@
 import {
   CanaryRunRowContract, CanaryRunRowReadContracts, CanaryVerdictRowContract, CanaryVerdictRowReadContracts,
   CollectionPruneRowContract, corpusReceiptContract, CounterfactualScoreRowContract, FeedHealthRowContract,
-  FeedRetirementRowContract, ItemHealthSummaryRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
+  FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
   SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
@@ -61,9 +61,6 @@ export const LEDGER_DECLARATIONS = {
   }),
   "item-health": declareDoorLedger("item-health", {
     key: ["date", "run_id", "item_id"], rule: preferring(preferMachineItemHealth), admission: itemHealthAdmission,
-  }),
-  "item-health-summary": declareDoorLedger("item-health-summary", {
-    key: ["date", "stage"], rule: firstWins, admission: admitCurrentContract(ItemHealthSummaryRowContract),
   }),
   "summary-quality-evals": declareDoorLedger("summary-quality-evals", {
     key: ["url_key", "output_digest", "scorer_version"], rule: firstWins, admission: summaryQualityEvalsAdmission,

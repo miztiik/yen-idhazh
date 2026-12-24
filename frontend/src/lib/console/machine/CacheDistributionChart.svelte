@@ -1,15 +1,16 @@
 <script lang="ts">
-	/** Compare the distribution across calls with the share of all measured prompt tokens served from cache. */
+	/** Compare one call's cached share per prompt with its share of all prompt tokens. */
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
-	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
+	import ShareMeter from '$lib/components/ShareMeter.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
+	import { shareDomain } from '$lib/charts/frame';
 	import type { ChartToken, MovementPolarity } from '$lib/charts/theme';
 	import type { ChartConfig } from '$lib/server/config';
 	import { formatNumber } from '$lib/number-format';
 	import HardwarePlot from './HardwarePlot.svelte';
 	import CandleMarks from './CandleMarks.svelte';
-	import type { HardwareSlot } from './hardware-slots';
+	import { headlineNames, type HardwareSlot } from './hardware-slots';
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { cacheDistribution } from './prompt-distributions';
 
@@ -20,19 +21,26 @@
 	} = $props();
 	const pct = (value: number) => `${formatNumber(value, chart.number_format, { si: false })}%`;
 	const count = (value: number) => formatNumber(value, chart.number_format, { exact: true });
+	const tokenPair = (entry: NonNullable<ReturnType<typeof cacheDistribution>>) => `${count(entry.cached)} / ${count(entry.input)}`;
 	const active = $derived(selection.active ?? -1);
-	const reading = $derived(readings[active]);
+	const reading = $derived(readings[active] ?? null);
 	const series = $derived<SeriesInput[]>([{
-		label: 'Pooled cached share', token, lineStyle: 'points', marker: 'none',
-		points: slots.map((slot, index) => ({ date: slot.date, key: slot.key, value: readings[index]?.pooled ?? null }))
+		label: 'Cached / prompt tokens', token, tooltipOnly: true,
+		points: slots.map((slot, index) => {
+			const entry = readings[index];
+			return { date: slot.date, key: slot.key, value: entry?.pooled ?? null,
+				shown: entry ? `${pct(entry.pooled)} \u00b7 ${tokenPair(entry)}` : undefined };
+		})
 	}]);
-	const movement = $derived(slots.map((slot, index) => ({ day: slot.date, value: readings[index]?.pooled ?? null })));
+	const movement = $derived(slots.map((slot, index) =>
+		({ day: slot.date, value: readings[index]?.pooled ?? null, ...headlineNames(slots, index) })));
 	const columns = $derived(readings.map((entry) => entry === null ? [] : [entry]));
-	const facts = $derived(readings.map((entry) => entry === null ? [] : [
-		{ label: 'Calls', value: count(entry.calls), swatch: null },
-		{ label: 'Cached / prompt tokens', value: `${count(entry.cached)} / ${count(entry.input)}`, swatch: null },
-		{ label: 'Min, P25, median, P75, max', value: [entry.values.min, entry.values.low, entry.values.mid, entry.values.high, entry.values.max]
-			.map(pct).join(' / '), swatch: `var(${token})` }
+	const domain = $derived(shareDomain(readings.flatMap((entry) => entry ? [entry.values.min, entry.values.max] : [])));
+	const events = $derived(readings.map((entry) => entry === null ? [] : [
+		{ label: 'Lowest, median, highest prompt', swatch: null,
+			value: [entry.values.min, entry.values.mid, entry.values.max].map(pct).join(' / ') },
+		{ label: 'Middle half of prompts', swatch: null,
+			value: `${pct(entry.values.low)} to ${pct(entry.values.high)} \u00b7 ${count(entry.calls)} ${entry.calls === 1 ? 'prompt' : 'prompts'}` }
 	]));
 </script>
 
@@ -42,28 +50,28 @@
 		pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 		formatValue={(n) => `${pct(n)} cached`} emptyText="Not recorded" />
 	<HardwarePlot name="cache-{kind}" label="{title} cached-share distribution" {chart} {slots} {series} {selection}
-		domain={[0, 100]} valueFormat={pct} {rule} events={facts} empty="No paired prompt-cache counts.">
+		{domain} valueFormat={pct} {rule} {events} empty="No calls of this kind in this window.">
 		{#snippet marks(geometry)}
 			<CandleMarks {geometry} {columns} {token} />
 		{/snippet}
 	</HardwarePlot>
-	{#if reading}
-		<div class="pooled" style:--cache-ink={`var(${token})`}>
-			<span>Cached tokens / prompt tokens <strong>{count(reading.cached)} / {count(reading.input)}</strong></span>
-			<div class="track" role="meter" aria-label="{title} pooled cached share" aria-valuemin="0" aria-valuemax="100"
-				aria-valuenow={reading.pooled} aria-valuetext={pct(reading.pooled)} style:--at={`${reading.pooled}%`}>
-				<span class="fill"></span><span class="knob"></span>
-			</div>
-		</div>
-	{/if}
-	<CompactChartKey groups={[facts[active] ?? []]} subject={title} />
+	<ShareMeter compact share={reading ? reading.pooled / 100 : null} lead="Cached tokens / prompt tokens"
+		value={reading ? tokenPair(reading) : 'Not measured'} scale={['0% cached', '100% cached']}
+		label="{title} pooled cached share" fill="var({token})" />
 </section>
 
 <style>
 	section { min-inline-size: 0; }
-	.pooled { display: grid; gap: var(--space-1); margin-block: var(--space-2); color: var(--color-text-secondary); }
-	.pooled strong { color: var(--color-text); white-space: nowrap; }
-	.track { position: relative; margin-inline: var(--space-1); block-size: var(--space-2); border-radius: var(--radius-full); background: var(--color-surface-sunken); }
-	.fill { display: block; inline-size: var(--at); block-size: 100%; border-radius: inherit; background: var(--cache-ink); }
-	.knob { position: absolute; inset-block-start: 50%; inset-inline-start: var(--at); transform: translate(-50%, -50%); inline-size: var(--space-3); aspect-ratio: 1; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-full); background: var(--color-surface-raised); }
+	h4 {
+		margin: 0 0 var(--space-1);
+		font-family: var(--font-display);
+		font-size: var(--console-subpanel-title-size);
+		line-height: var(--console-subpanel-title-leading);
+		font-weight: var(--console-subpanel-title-weight);
+		letter-spacing: var(--console-subpanel-title-tracking);
+	}
+	@media (max-width: 639px) {
+		/* Two comparison lines are kept, so moving between runs never moves the chart. */
+		section :global(.headline-meta) { min-block-size: calc(var(--headline-meta-row) + 1.2 * var(--console-small-size, var(--text-xs))); }
+	}
 </style>

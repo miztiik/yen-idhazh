@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Location",
+    "y": "Visibility (metres)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wqmepbes66j7ncz1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Below 50 metres","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "20 metres (Ludhiana)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "10 metres (Meerut)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2876-2885","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "metre","value": "50"},
+    {"derived": null,"element_id": "quantity-3179-3188","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "metre","value": "20"},
+    {"derived": null,"element_id": "quantity-3212-3221","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "metre","value": "10"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Visibility in fog-hit northern cities",
+  "type": "dot",
+  "version": "2026-11-25"
+}

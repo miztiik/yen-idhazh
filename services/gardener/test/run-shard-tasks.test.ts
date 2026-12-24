@@ -492,7 +492,7 @@ describe("what a task is told about the run, and what the run says of each task"
     expect(new Set([...spans(planned), context.spanId]).size).toBe(3);
     expect(new Set(traced.map(event => event.traceparent.split("-")[1]))).toEqual(new Set([context.traceId]));
     // The planned event carries every knob of the declaration and none of what it owns, reads, appends to or says in prose.
-    expect(Object.keys(planned[0]?.data.declared ?? {}).sort()).toEqual(["dry_run", "lifecycle_status", "lookback", "max_deletes_per_run", "series", "window"]);
+    expect(Object.keys(planned[0]?.data.declared ?? {}).sort()).toEqual(["dry_run", "lifecycle_status", "lookback", "max_deletes_per_run", "window"]);
   });
 });
 

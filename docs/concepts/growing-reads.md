@@ -182,7 +182,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `evals.retrieval.load_index_corpus`, live | the newest shards of the same directory | `assist.search_months` and `assist.search_min_days`, the two knobs `readScope` in `search.ts` reads. Newest-first, so it is at most `months + 1` shards whatever the archive holds |
 | `assembleStoryDay` in `services/cluster-stories` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
 | the gardener's compaction, taking days, months and years | the raw files of each day a pass takes, the day file a re-run's day already has, the day files of each month it absorbs, and the month files of each year it packs, one month at a time | `max_periods_per_run`, committed at 8: at most that many days, and separately that many months and that many years, a pass, with the days a re-run wrote into counted first. A day it takes is a day no later pass opens again, unless a re-run writes into it, and a year is read once, when it is packed |
-| the gardener's `telemetry-aggregate`, reading item-health and its summaries through the day reader in `services/gardener` | the compact indexes; for each month past the series that item-health holds, the summary files that serve its days; for each due month, its item-health raw folder and the compact files that serve its days, one file at a time | the months just past the 14-month full-grain series, three of them with `lookback` at 2, or the months a person names |
 
 ### A cover that is not a clock
 
@@ -245,9 +244,9 @@ native span.
 
 **The obsolete public mirrors no longer list source trees.** The band finds its
 newest native manifest within the configured month cover, then reads a bounded
-day span. It carries no public months list. The native telemetry aggregate
-retains its full-grain and summary policy, without a public-copy series or
-public deletion.
+day span. It carries no public months list. Item-health compaction preserves the
+native rows in lossless day, month and year files until the ledger's own yearly
+expiry.
 
 ## The site reads the same collections, 2026-09-09
 
