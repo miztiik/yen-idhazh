@@ -82,5 +82,6 @@ do not describe.
 ## See also
 
 - [api-routing.md](../reference/api-routing.md#current-small-model-family) - route convention.
+- [test-a-small-model.md](../how-to/test-a-small-model.md) - the hosted comparison that calls these routes.
 - [model-file.md](../concepts/config/model-file.md) - the llama.cpp model presets.
 - [what-still-runs-in-python.md](what-still-runs-in-python.md) - the Python the project still depends on.

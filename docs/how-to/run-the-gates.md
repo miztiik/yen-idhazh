@@ -788,6 +788,9 @@ bun install --frozen-lockfile --cwd services/llama-serving
 bun install --frozen-lockfile --cwd services/serve-small-model
 bun run --cwd services/serve-small-model check
 bun run --cwd services/serve-small-model test
+bun install --frozen-lockfile --cwd tools/small-model-tests
+bun run --cwd tools/small-model-tests check
+bun run --cwd tools/small-model-tests test
 ```
 
 The existing saved-handoff check also requires its locked shared metadata and
