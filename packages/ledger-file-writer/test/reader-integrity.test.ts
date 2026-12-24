@@ -1,6 +1,6 @@
 /** Can a public-package consumer reproduce a real file's canonical row commitment? */
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tableFromIPC } from "apache-arrow";
 import initialize, { readMetadata, readParquet } from "parquet-wasm/esm";
@@ -44,6 +44,28 @@ test("source-run precedence does not relax ranked writer identity", () => {
   expect(rawRowMatchesWriter(identity, writer, unitId)).toBe(true);
   expect(rawRowMatchesWriter({ ...identity, attempt: 2 }, writer, unitId)).toBe(false);
   expect(rawRowMatchesWriter({ ...identity, ledger: "published" }, writer, unitId)).toBe(false);
+});
+
+test("the writer refuses a raw row its readers would refuse, and keeps the source-run exemption", async () => {
+  const root = await mkdtemp(join(process.cwd(), ".tmp_ledger-writer-refusal-"));
+  try {
+    const write = (ledger: "published" | "item-health", cells: object) => persistLedger({
+      ledger, outputRoot: root, rows: [{ date: "2026-10-21", ...cells }], period: { tier: "raw", covers: "2026-10-21" },
+      rowContract: { schema: z.looseObject({ date: z.string() }), schemaVersion: "2026-10-20" },
+      writerContext: WriterIdentitySchema.parse({
+        run_id: "2026-10-21-10", attempt: 1, job: "plan", shard: 0, producer: "tests.integrity", git_sha: "a".repeat(40),
+      }),
+      registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", lifecycle_status: "active", prefix: [ledger] },
+      ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+    });
+    await expect(write("published", {
+      ledger: "item-health", covers: "2026-10-20", run_id: "2026-10-21-9", job: "work", shard: 1,
+    })).rejects.toThrow("contradicts its writer identity at ledger, covers, run_id, job, shard");
+    await expect(stat(join(root, "published"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await write("item-health", { run_id: "2026-10-21-9" })).status).toBe("written");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("public schema descriptors and digest verify native raw readback", async () => {

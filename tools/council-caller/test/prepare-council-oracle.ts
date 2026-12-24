@@ -212,20 +212,23 @@ export async function prepareOracle(input: {
     }),
     row(`${DAY}-4103`, "summarized"),
   ];
-  const seed = input.empty ? undefined : await persistLedger({
-    ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
-    outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
-    ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
-    writerContext: {
-      run_id: SOURCE_RUN, attempt: 1, job: null, pipeline_name: "model-guardrails",
-      task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
-    },
-  });
-  git(root, "init", "-q", "--initial-branch=main");
-  if (seed !== undefined) {
+  // As in production, each canary run files its own rows.
+  const seedPaths: string[] = [];
+  for (const sourceRow of input.empty ? [] : rows) {
+    const seed = await persistLedger({
+      ledger: "canary-runs", rowContract: CanaryRunRowContract, rows: [sourceRow],
+      outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
+      ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
+      writerContext: {
+        run_id: sourceRow.run_id, attempt: 1, job: null, pipeline_name: "model-guardrails",
+        task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
+      },
+    });
     if (seed.status !== "written") throw new Error("Oracle seed was not written");
-    git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+    seedPaths.push(...seed.files.map(file => `state/${file.path}`));
   }
+  git(root, "init", "-q", "--initial-branch=main");
+  if (seedPaths.length > 0) git(root, "add", "--", ...seedPaths);
   git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
   // Planning reads the working tree and settlement reads the pinned commit, so a file that only the commit holds
   // is evidence that only settlement can see.
