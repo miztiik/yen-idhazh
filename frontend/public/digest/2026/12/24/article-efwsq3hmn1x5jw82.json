@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Sales volume",
+    "y": "Growth versus prior year"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-efwsq3hmn1x5jw82",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Passenger vehicles 49.1 lakh units, +19.9%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Two-wheelers 2.2 crore units, +17.7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Three-wheelers 9.2 lakh units, +25.4%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2373-2386","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "19.9"},
+    {"derived": null,"element_id": "quantity-2464-2477","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "17.7"},
+    {"derived": null,"element_id": "quantity-2524-2537","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "25.4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India auto sales growth by segment (Jan\u2013Nov 2026)",
+  "type": "dot",
+  "version": "2026-11-25"
+}
