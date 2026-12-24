@@ -516,7 +516,7 @@ Seven ledgers gained their first copy, one file each under `packages/common-cont
 | `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
 | `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
 | `item-health-summary` | `item-health-summary-row.schema.ts` | `ItemHealthSummaryRow`, `2026-09-27` |
-| `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-10-03T16:19` |
+| `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-12-24` |
 | `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
 | `pages-publications` | `pages-publications-row.schema.ts` | `PagesPublicationRow`, `2026-11-29` |
 | `live-telemetry-runs` | `live-telemetry-runs-row.schema.ts` | `LiveTelemetryRunRow`, `2026-11-29` |

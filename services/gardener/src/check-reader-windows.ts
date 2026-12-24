@@ -1,4 +1,5 @@
 /** Does every window keep the days a reader's knob, a console read or a published page still opens? */
+import { DAYS_PER_PICTURE_MONTH } from "@idhazh/common-contracts";
 import type { CompactionPolicy, RetentionPolicy, TaskPolicy, TaskWindow } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { keeps, reaches, sameWindow } from "./compare-retention-reach";
@@ -25,7 +26,6 @@ const CONSOLE_READ_SERIES: readonly (readonly [string, string])[] = [["telemetry
 // The tasks that delete what the archive page promises to keep for `retention.image_months`, counted as
 // thirty days a month: the arithmetic the promise was first made in.
 const PICTURE_WINDOW_TASKS = ["digest-fragments", "visual-prune"] as const;
-const DAYS_A_PICTURE_MONTH = 30;
 
 type Governing = readonly [string, RetentionPolicy | CompactionPolicy];
 
@@ -66,7 +66,7 @@ export function checkConsoleReach(
 
 export function checkPictureWindow(tasks: ReadonlyMap<string, TaskPolicy>, app: AppKnobs): void {
   const months = app.retention.image_months;
-  const stated = daysBack(months < 0 ? -1 : months * DAYS_A_PICTURE_MONTH);
+  const stated = daysBack(months < 0 ? -1 : months * DAYS_PER_PICTURE_MONTH);
   for (const name of PICTURE_WINDOW_TASKS) {
     const policy = tasks.get(name);
     if (policy && !sameWindow(policy.window, stated)) throw refuseTask(name, "picture-window-not-stated");
