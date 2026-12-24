@@ -208,7 +208,7 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `assemble.site_size` | `frontend/public/publication.json`, the source inventory, whose entries name every published file | three jobs write the tree, so no one process can carry the total; the inventory carries it, and grows by one entry a published file |
 | `build_publication.record_build_inventory`, run by the `site-weight` step | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. `site_weight.measure` and `site_weight.count_published_items` read the one inventory it writes |
 | `build_reference_dataset.archive_candidates` | every committed `digest.json` under `frontend/public/digest/` | the candidate pool for the frozen reference set has to be every article the pipeline has published, because the set is drawn on **outlet diversity** and a window would hide the outlets that publish rarely. It is a verb a person types, off the daily path and run once a set (2026-09-13) |
-| `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 13) |
+| `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 12) |
 | `empty_column_census.census` | every row of the item-health and host-fingerprint ledgers, through `ledger.load_ledger_rows` | same question as the row above, asked of every published ledger rather than one, and crossed with the reader map on each contract so that a column with neither a reader nor a writer exits non-zero. A window cannot answer it for the same reason, and a test cannot hold it for a second one: an assertion that a column is empty goes red the day it first fills, which is a date rather than an edit. It is a verb a person types, off the daily path. Measured 2026-09-21: 29 day files and 14,026 item rows, 6 day files and 76 host rows |
 | `measure_retrieval.report` | every published day and every committed month shard | it asks whether the index names every published item. A window would compare the days inside it and say nothing about the ones outside, which is the only place a dropped item can hide. It is a verb a person types, off the daily path, and it was a gated test until 2026-09-22 |
 | `ledger_families.listing` | every file under every ledger's folder in `state/` | the question is how many files each ledger holds, and only a listing answers it. It is a verb a person types, off the daily path, and its test drives it from a registry and a state tree the test writes (2026-09-27) |
@@ -222,7 +222,7 @@ their cover.** `plan` is a verb on
 sibling `verify` - the one anybody might run twice - reads only the frozen set
 and the capped fine-tuning window. Measured 2026-09-13 on an Intel Core i7-1265U:
 23 days, 24,244,409 bytes, 9,278 items, 1.3 seconds. No test repeats it
-(`CLAUDE.md` section 13); the tests drive from
+(`CLAUDE.md` section 12); the tests drive from
 `tests/fixtures/reference-dataset/`.
 
 **Six of these carry the word `Cover:` on the line that declares them** -
@@ -524,10 +524,11 @@ Fowler, 2026-10-08.
 
 ## What a walk over the archive costs a test
 
-`CLAUDE.md` section 13 says a test's cost belongs to the code it checks, never
-to what the pipeline has piled up. This is the measurement behind that
-sentence, and it is the reason the rule is worded as a refusal rather than as
-advice.
+[`CLAUDE.md`](../../CLAUDE.md) Guardrail #12 says a read must not grow as the
+repository accumulates code, data, docs or history, because growth makes a read
+cost more without changing the question it answers. This is the measurement
+behind that rule for tests, and it is the reason the rule is worded as a refusal
+rather than as advice.
 
 Measured 2026-09-05 on an Intel Core i7-1265U, over 16 published days and 6,539
 stories: reading and parsing the whole archive cost 0.15 s, and running the
@@ -538,13 +539,13 @@ thousands of times. Those 6,539 stories carried six distinct cases between
 them, which means the corpus stopped teaching anything on about day one while
 the bill went on arriving every four hours.
 
-Two consequences follow, and both are rules in section 13 rather than advice
-here. A per-item rule is driven from a bounded fixture, because a bounded
-fixture can also carry the case the archive has never produced - eleven failure
-causes with a 529-to-1 spread, or a source sitting exactly on a display cap.
-And where the question really is about the whole tree, it is asked once and
-asserted on the total, because the producer already validated every payload at
-write time and a frozen day cannot grow a fault later.
+Two rules follow for a test, and both are Guardrail #12's rather than advice
+here. A test that reads files uses named, bounded inputs or data it creates, so
+a per-item rule is driven from a bounded fixture, which can also carry the case
+the archive has never produced - eleven failure causes with a 529-to-1 spread,
+or a source sitting exactly on a display cap. And no test parses a committed
+tree that grows with the repository: the producer already validated every
+payload at write time, and a frozen day cannot grow a fault later.
 
 ### A walk can cost more than time: it can take the shape of the thing it walks (2026-09-14)
 
