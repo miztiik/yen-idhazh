@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-12-23T15:30";
+export const HONO_SETTINGS_VERSION = "2026-12-23T23:00";
+const LIVE_SETTINGS_VERSION = "2026-12-23T15:30";
 const PAGES_SETTINGS_VERSION = "2026-12-23T13:00";
 const LLAMA_SETTINGS_VERSION = "2026-12-23";
 const GARDENER_SETTINGS_VERSION = "2026-12-21";
@@ -37,7 +38,8 @@ const SharedSettings = {
   idle_timeout_seconds: HonoServerSettingsSchema.shape.idle_timeout_seconds,
   supervision: SupervisionSettingsSchema,
 };
-const PagesApiGroupSchema = ApiGroupSchema.exclude(["live-telemetry"]);
+const LiveApiGroupSchema = ApiGroupSchema.exclude(["track-topics"]);
+const PagesApiGroupSchema = LiveApiGroupSchema.exclude(["live-telemetry"]);
 const LlamaApiGroupSchema = PagesApiGroupSchema.exclude(["pages-publication"]);
 const GardenerApiGroupSchema = LlamaApiGroupSchema.exclude(["llama-serving"]);
 const PublisherApiGroupSchema = GardenerApiGroupSchema.exclude(["gardener"]);
@@ -54,6 +56,11 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     ...SharedSettings,
     version: z.literal(HONO_SETTINGS_VERSION),
     listeners: z.record(ApiGroupSchema, ConfiguredAddressSchema),
+  }),
+  z.strictObject({
+    ...SharedSettings,
+    version: z.literal(LIVE_SETTINGS_VERSION),
+    listeners: z.record(LiveApiGroupSchema, ConfiguredAddressSchema),
   }),
   z.strictObject({
     ...SharedSettings,
@@ -110,8 +117,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     });
     addresses.add(address);
   }
-  if ((value.version === HONO_SETTINGS_VERSION || value.version === PAGES_SETTINGS_VERSION
-    || value.version === LLAMA_SETTINGS_VERSION
+  if ((value.version === HONO_SETTINGS_VERSION || value.version === LIVE_SETTINGS_VERSION
+    || value.version === PAGES_SETTINGS_VERSION || value.version === LLAMA_SETTINGS_VERSION
     || value.version === GARDENER_SETTINGS_VERSION || value.version === PUBLISHER_SETTINGS_VERSION
     || value.version === SEARCH_SETTINGS_VERSION || value.version === FAITHFULNESS_SETTINGS_VERSION
     || value.version === ENCODER_SETTINGS_VERSION)
@@ -121,8 +128,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
       message: "The text encoder must declare its model-loading and cleanup deadlines",
     });
   }
-  if ((value.version === HONO_SETTINGS_VERSION || value.version === PAGES_SETTINGS_VERSION
-    || value.version === LLAMA_SETTINGS_VERSION)
+  if ((value.version === HONO_SETTINGS_VERSION || value.version === LIVE_SETTINGS_VERSION
+    || value.version === PAGES_SETTINGS_VERSION || value.version === LLAMA_SETTINGS_VERSION)
     && value.listeners["llama-serving"].supervision === undefined) {
     context.addIssue({
       code: "custom", path: ["listeners", "llama-serving", "supervision"],
@@ -133,7 +140,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "Read the previous maps for their declared groups only.",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add the job-local live telemetry listener." },
+    { version: HONO_SETTINGS_VERSION, change: "Add the job-local track-topics listener." },
+    { version: LIVE_SETTINGS_VERSION, change: "Add the job-local live telemetry listener." },
     { version: PAGES_SETTINGS_VERSION, change: "Add the job-local pages publication listener." },
     { version: LLAMA_SETTINGS_VERSION, change: "Add the job-local llama serving listener." },
     { version: GARDENER_SETTINGS_VERSION, change: "Add the job-local gardener." },
@@ -149,6 +157,7 @@ type ConfiguredAddress = z.infer<typeof ConfiguredAddressSchema>;
 // Each map version serves only the groups it declared; a version missing from this table fails to compile.
 const GROUPS_BY_MAP_VERSION = {
   [HONO_SETTINGS_VERSION]: ApiGroupSchema,
+  [LIVE_SETTINGS_VERSION]: LiveApiGroupSchema,
   [PAGES_SETTINGS_VERSION]: PagesApiGroupSchema,
   [LLAMA_SETTINGS_VERSION]: LlamaApiGroupSchema,
   [GARDENER_SETTINGS_VERSION]: GardenerApiGroupSchema,
