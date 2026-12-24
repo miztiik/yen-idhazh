@@ -7,32 +7,34 @@ import { recordedPromptCapacity } from './summary-context';
 
 export interface CandleValues { min: number; low: number; mid: number; high: number; max: number }
 
+/** The smallest reading at or above the given share of an ascending list. */
+const ranked = (sorted: readonly number[], share: number) => sorted[Math.ceil(share * sorted.length) - 1];
+
 export function promptDistributions(rows: readonly Row[]) {
 	const cohorts = new Map<number, number[]>();
-	let recorded = 0, measured = 0;
 	let peak: { capacity: number; used: number; share: number } | null = null;
 	for (const row of rows) {
 		const used = finiteCell(row.summary_input_tokens);
-		if (used === null || used <= 0) continue;
-		recorded++;
 		const capacity = recordedPromptCapacity(row);
-		if (capacity === null) continue;
+		if (used === null || used <= 0 || capacity === null) continue;
 		const samples = cohorts.get(capacity) ?? [];
 		samples.push(used);
 		cohorts.set(capacity, samples);
 		const share = used / capacity;
 		if (peak === null || share > peak.share || (share === peak.share && used > peak.used)) peak = { capacity, used, share };
-		measured++;
 	}
 	const slots = [...cohorts].sort(([a], [b]) => a - b).map(([capacity, samples]) => {
 		samples.sort((a, b) => a - b);
-		const at = (share: number) => samples[Math.ceil(share * samples.length) - 1];
 		return {
 			capacity, count: samples.length,
-			values: { min: samples[0], low: at(0.9), mid: at(0.95), high: at(0.99), max: samples[samples.length - 1] }
+			values: { min: samples[0], low: ranked(samples, 0.9), mid: ranked(samples, 0.95), high: ranked(samples, 0.99), max: samples[samples.length - 1] }
 		};
 	});
-	return { recorded, measured, slots, peak };
+	const every = [...cohorts.values()].flat().sort((a, b) => a - b);
+	// The slot with the least room is the one a longer prompt overflows first, whatever its share.
+	const tightest = slots.reduce<(typeof slots)[number] | null>((best, slot) =>
+		best === null || slot.capacity - slot.values.max < best.capacity - best.values.max ? slot : best, null);
+	return { slots, peak, tightest, p90: every.length === 0 ? null : ranked(every, 0.9), longest: every.at(-1) ?? null };
 }
 
 export function cacheDistribution(rows: readonly Row[], kind: CallKind) {
