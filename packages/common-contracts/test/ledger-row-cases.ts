@@ -48,7 +48,7 @@ const summaryCases = casesFor(summary);
 const untimed = { timed: 0, p50_ms: null, p90_ms: null, max_ms: null, sum_ms: null };
 
 const prune = {
-  version: "2026-10-03T16:19", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
+  version: "2026-12-24", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
   max_deletes_per_run: 200, dry_run: false, cutoff_date: "2025-10-02", window_start: "2025-09-01",
   window_end: "2025-09-30", candidates_found: 250, deleted: 200, skipped_by_fuse: 50, fuse_tripped: true,
   bytes_reclaimed: 4096, oldest_kept: "2025-10-01", payload_bytes_before: 10000, payload_bytes_after: 5904,

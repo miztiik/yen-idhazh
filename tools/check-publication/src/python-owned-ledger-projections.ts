@@ -118,7 +118,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
     ]
   },
   "visual-prunes": {
-    schemaVersion: "2026-10-03T16:19",
+    schemaVersion: "2026-12-24",
     fields: [
       "version:s",
       "date:s",

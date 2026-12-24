@@ -60,6 +60,11 @@ class VisualPruneRow(Contract):
     __schema_stem__: ClassVar[str] = "visual-prune-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-24",
+            change="Candidates leave out pictures the publication inventory still names.",
+            why="Every build refuses a named file that is missing.",
+        ),
+        ChangelogEntry(
             version="2026-10-03T16:19",
             change="Byte totals cover the named candidate window.",
             why="A whole-tree total reads more files as the archive grows.",
@@ -112,7 +117,11 @@ class VisualPruneRow(Contract):
         description="Last expired UTC day included in this pass's fixed candidate window.",
     )
     candidates_found: int = Field(
-        ge=0, description="Rendered visuals in the named candidate window."
+        ge=0,
+        description=(
+            "Rendered visuals in the named candidate window that the publication "
+            "inventory no longer names."
+        ),
     )
     deleted: int = Field(ge=0, description="How many this run removed. Always 0 on a dry run.")
     skipped_by_fuse: int = Field(

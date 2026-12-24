@@ -2,6 +2,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PublicationInventoryDefaults } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { makeFolder, plantFiles, removeCheckouts } from "./make-checkout";
 import { plantCommittedConfig, runCommittedTask } from "./build-committed-task-run";
 
@@ -25,6 +26,8 @@ for (const [day, pictures] of Object.entries({ "2026-10-19": ["ai-0001.json", "a
   TREE[published(day, "run.json")] = "{}\n";
   for (const name of pictures) TREE[published(day, name)] = "x".repeat(1000);
 }
+// The publisher's inventory names none of these pictures, so every one past the window may go.
+TREE["frontend/public/publication.json"] = JSON.stringify(PublicationInventoryDefaults);
 
 const RECORDED_REMOVALS: Record<string, string[]> = {
   traces: [trace("2027-11-07-1"), trace("2027-11-08-1")],

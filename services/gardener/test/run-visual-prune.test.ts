@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PublicationInventoryDefaults } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { TaskInputError } from "../src/declare-task-errors";
 import { PruneInterruptedError } from "../src/declare-task-pass";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
@@ -38,13 +39,20 @@ const REMOVED = [picture("2026-10-19", "ai-0001.json"), picture("2026-10-19", "a
 const RECORDED = {
   bytes_reclaimed: 0, candidates_found: 3, cutoff_date: "2026-10-21", date: TODAY, deleted: 0, dry_run: true, fuse_tripped: false,
   max_deletes_per_run: 200, oldest_kept: "2026-10-21", payload_bytes_after: 3052, payload_bytes_before: 3052, policy_months: 13,
-  run_id: RUN_ID, skipped_by_fuse: 0, version: "2026-10-03T16:19", window_end: "2026-10-20", window_start: "2026-10-13",
+  run_id: RUN_ID, skipped_by_fuse: 0, version: "2026-12-24", window_end: "2026-10-20", window_start: "2026-10-13",
 };
 
-// A checkout holding these files and the config the ledger door reads, as a shard's does.
+const INVENTORY = "frontend/public/publication.json";
+// A publication inventory still naming these pictures, as the publisher writes it beside the digest tree.
+const inventoryNaming = (...paths: string[]): string => JSON.stringify({
+  ...PublicationInventoryDefaults,
+  entries: paths.map(path => ({ root: "public", path: path.slice("frontend/public/".length), bytes: 1000, items: 0 })),
+});
+
+// A checkout holding these files, the inventory the publisher keeps and the config the ledger door reads, as a shard's does.
 async function aCheckout(files: Record<string, string>): Promise<string> {
   const root = await makeFolder();
-  await plantFiles(root, files);
+  await plantFiles(root, { [INVENTORY]: inventoryNaming(), ...files });
   await plantCommittedConfig(root);
   return root;
 }
@@ -137,6 +145,29 @@ describe("the report a pass files", () => {
 
     const { row } = await readReportOf(root, pass);
     expect([row.policy_months, row.cutoff_date, row.window_start, row.window_end]).toEqual([months, cutoff, start, end]);
+  });
+});
+
+describe("the pictures a publication still names", () => {
+  test("are kept, and counted as no candidate", async () => {
+    const named = picture("2026-10-20", "ai-0003.json");
+    const root = await aCheckout({ ...OLD_PASS_TREE, [INVENTORY]: inventoryNaming(named) });
+
+    const { pass } = await runCommittedTask(NAME, root, { today: TODAY, changes: { dry_run: false } });
+
+    const { row } = await readReportOf(root, pass);
+    expect([pass.taken, held(root, named), row.candidates_found, row.deleted]).toEqual([REMOVED.slice(0, 2), true, 2, 2]);
+  });
+
+  test("are all kept when the inventory cannot be read, and the pass stops", async () => {
+    const kept = picture("2026-10-20");
+    const root = await aCheckout({ [kept]: thousandBytes, [INVENTORY]: "not an inventory" });
+
+    const refused = await runCommittedTask(NAME, root, { today: TODAY }).then(() => null, (error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(TaskInputError);
+    expect((refused as Error).message).toContain(INVENTORY);
+    expect(held(root, kept)).toBe(true);
   });
 });
 

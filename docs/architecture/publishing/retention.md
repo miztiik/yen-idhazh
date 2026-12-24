@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -37,6 +37,13 @@ that promise. Visual pruning is live, with a 390-day window and a 200-file
 ceiling per pass in
 [visual-prune.json](../../../config/gardener/visual-prune.json).
 The switch does not enable any other cleanup task.
+
+A picture is deleted only after the
+[publication inventory](publication-inventory.md) stops naming it, because every
+build refuses a named file that is missing. Recording a day retires the names of
+pictures older than that day's `retention_window_months` window of 30-day
+months, and a later pass deletes the files. The stories keep their `data_path`,
+so the publication check accepts a missing picture past that window.
 
 State the visual window on the archive before enabling deletion. Say what the
 policy permits, not that a deletion has already happened. Stories and their links
@@ -125,6 +132,8 @@ live and dry runs. It is not every file left after a dry run. On a live pass,
 `deleted + skipped_by_fuse` equals `candidates_found`; on a dry run, the
 difference is what a live pass would have deleted. The contract validates this.
 
+`candidates_found` counts the pictures past the window that the publication
+inventory no longer names; a picture it still names waits for a later pass.
 `candidates_found` and the byte totals cover only the named candidate days;
 `oldest_kept` checks only the first day still kept. Older backlog is not counted
 on every wake. Use an explicit inclusive date range to drain it. Commit

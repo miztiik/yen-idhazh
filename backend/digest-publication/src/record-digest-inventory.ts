@@ -10,7 +10,8 @@ import {
   type DigestDay,
 } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { NativeRelativePathSchema } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
-import { DateStampSchema } from "../../../packages/common-contracts/src/schemas/primitives";
+import { DateStampSchema, DigestItemIdSchema } from "../../../packages/common-contracts/src/schemas/primitives";
+import { firstPictureDayKept } from "../../../packages/common-contracts/src/declare-picture-window";
 import { writeAtomically } from "../../../packages/ledger-file-writer/src/atomic-file";
 
 const INVENTORY_FILENAME = "publication.json";
@@ -205,11 +206,19 @@ export async function writeNamedPublicationInventory(input: {
   return inventory;
 }
 
+// A day's picture is `<item id>.<suffix>` directly in its folder; the day's own payloads are not.
+function isPictureBefore(path: string, day: string): boolean {
+  const match = /^digest\/(\d{4})\/(\d{2})\/(\d{2})\/([^/]+)\.[^./]+$/.exec(path);
+  return match !== null && `${match[1]}-${match[2]}-${match[3]}` < day && DigestItemIdSchema.safeParse(match[4]).success;
+}
+
+// Pictures filed before `retireBefore` leave the inventory, so the cleanup that deletes them never leaves a named file absent.
 async function recordNamedFiles(
   publicRoot: string,
   paths: readonly string[],
   dates: readonly string[] = [],
   itemCounts: ReadonlyMap<string, number> = new Map(),
+  retireBefore: string | null = null,
 ): Promise<Inventory> {
   const previous = await readInventory(publicRoot);
   const namedPaths = new Set(paths);
@@ -218,7 +227,7 @@ async function recordNamedFiles(
   }
   const entries = new Map(
     (previous.entries ?? [])
-      .filter(entry => entry.root === "public")
+      .filter(entry => entry.root === "public" && (retireBefore === null || !isPictureBefore(entry.path, retireBefore)))
       .map(entry => [entry.path, entry] as const),
   );
   const stateEntries = (previous.entries ?? []).filter(entry => entry.root === "state");
@@ -280,6 +289,7 @@ export async function recordDigestDayInventory(
     paths,
     [day.date],
     new Map([[paths[0], day.items.length]]),
+    firstPictureDayKept(day.retention_window_months, day.date),
   );
 }
 

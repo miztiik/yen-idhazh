@@ -148,6 +148,9 @@ task.
 `run-visual-prune.ts`. Each walks the folders its declaration owns from the
 listing, never from the disk, so a file the commit does not list is never taken,
 and a dated file whose name the record cannot hold stops the pass at it.
+`visual-prune` also reads `publication.json` beside the tree it owns and takes
+no picture that file still names
+([why](retention.md#published-days-and-visuals)).
 `visual-prune` files its one report through the ledger door before the pass ends,
 and a failure filing it carries what the pass had already deleted. A trace or
 trial path is dated only by a real calendar day in ASCII digits, and a path that

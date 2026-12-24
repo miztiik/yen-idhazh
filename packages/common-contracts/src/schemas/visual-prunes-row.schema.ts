@@ -5,7 +5,7 @@ import {
 } from "./primitives";
 
 // backend/idhazh/contracts/visual_prune.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
-export const VISUAL_PRUNE_ROW_VERSION = "2026-10-03T16:19" as const;
+export const VISUAL_PRUNE_ROW_VERSION = "2026-12-24" as const;
 
 export const VisualPruneRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(VISUAL_PRUNE_ROW_VERSION),
@@ -56,6 +56,11 @@ export const VisualPruneRowSchema = z.strictObject({
   changelog: [
     {
       version: VISUAL_PRUNE_ROW_VERSION,
+      change: "Candidates leave out pictures the publication inventory still names.",
+      why: "Every build refuses a named file that is missing.",
+    },
+    {
+      version: "2026-10-03T16:19",
       change: "Byte totals cover the named candidate window.",
       why: "A whole-tree total reads more files as the archive grows.",
     },

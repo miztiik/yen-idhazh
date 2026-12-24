@@ -134,6 +134,17 @@ test("charts must exist, be unique, and have no unclaimed files", async () => {
   expect(result.faults.join("\n")).toContain("no story names");
 });
 
+test("a chart past the day's own picture window may be gone", async () => {
+  const day = fixture();
+  day.retention_window_months = 13;
+  writeDay(day);
+  rmSync(join(digestRoot, "2026", "08", "21", "ai-01.json"));
+  // Thirteen thirty-day months after 2026-08-21 is 2027-09-15, the last day the chart must be there.
+  const last = await checkDigestDay({ ...options(), today: "2027-09-15" });
+  expect(last.faults.join("\n")).toContain("not there");
+  expect(await checkDigestDay({ ...options(), today: "2027-09-16" })).toEqual({ status: "valid", faults: [] });
+});
+
 test("planned but unaccounted stories and configured canaries are refused", async () => {
   const empty = fixture();
   empty.items = [];

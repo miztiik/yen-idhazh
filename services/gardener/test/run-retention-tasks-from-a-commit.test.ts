@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PublicationInventoryDefaults } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { bindGardenerTask } from "../src/bind-gardener-task";
 import type { TaskContext } from "../src/declare-task-context";
 import type { FileListing } from "../src/list-task-files";
@@ -22,6 +23,9 @@ const OLD_FRAGMENT = "state/digest-fragments/2026/10/20/2026-10-20-1.json";
 const OLD_TRACE = "state/traces/2027/11/07/2027-11-07-1-1-work-00.jsonl";
 const OLD_TRIAL = `${TRIAL_ROOT}/2027/08/17/old.jsonl`;
 const OLD_PICTURE = "frontend/public/digest/2026/10/20/ai-0003.json";
+// As old as the other one, and still named by the publication inventory, so it stays.
+const NAMED_PICTURE = "frontend/public/digest/2026/10/20/ai-0004.json";
+const INVENTORY = "frontend/public/publication.json";
 // Every file holds different bytes, so a file the clone never downloaded cannot be mistaken for one it did.
 const FILES: Record<string, string> = {
   "config/ledgers.json": committed("ledgers.json"),
@@ -31,6 +35,11 @@ const FILES: Record<string, string> = {
   [OLD_TRACE]: '{"old":"trace"}\n',
   [OLD_TRIAL]: '{"old":"trial"}\n',
   [OLD_PICTURE]: "a picture, and some bytes more\n",
+  [NAMED_PICTURE]: "a picture still published\n",
+  [INVENTORY]: JSON.stringify({
+    ...PublicationInventoryDefaults,
+    entries: [{ root: "public", path: NAMED_PICTURE.slice("frontend/public/".length), bytes: 26, items: 0 }],
+  }),
 };
 // For each task, the one old file it takes from what the commit holds, and a file as old, inside its own named period,
 // that nobody committed and only the checkout holds.
@@ -73,6 +82,16 @@ describe("a task that decides from the commit", () => {
     expect(pass.bytes_freed).toBe(Buffer.byteLength(FILES[OLD_FRAGMENT] ?? ""));
     expect(lazyFetches(trace)).toBe(0);
     expect(existsSync(join(shard, "state"))).toBe(false);
+  });
+
+  test("keeps a picture the inventory still names, in a sparse clone that fetches both", async () => {
+    const shard = partialClone(sandbox, origin, "named-picture", "config");
+    const { context } = await contextOver(shard, "visual-prune", { dry_run: false }, `${shard}.trace`);
+
+    const pass = await bindGardenerTask("visual-prune", "retention").run(context, recordGardenerEvents().emit);
+
+    expect(pass.taken).toEqual([OLD_PICTURE]);
+    expect([OLD_PICTURE, NAMED_PICTURE, INVENTORY].map(path => existsSync(join(shard, ...path.split("/"))))).toEqual([false, true, true]);
   });
 
   test.each(CASES)("%s never takes a file the commit does not list, however old and wherever it sits in the checkout", async (name, oldFile, stray) => {
