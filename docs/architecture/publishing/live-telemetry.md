@@ -56,7 +56,7 @@ and records it ([routes](../../reference/api-routing.md#current-live-telemetry-f
      unchanged, the publisher reports `unchanged` and skips pushing.
    - Writes the JSON publish report to `backend/var/live-telemetry-result.json`,
      then `record-live-run` runs under `if: always()` to append one
-     `LiveTelemetryRunRow` (`pushed`, `partial_failure`, `unchanged`, `failed`,
+     `live-telemetry-runs` row (`pushed`, `partial_failure`, `unchanged`, `failed`,
      or `cancelled`) to `state/raw/live-telemetry-runs/` through
      [native main delivery](committing.md#commit-an-exact-base-batch). Only a
      confirmed landing emits `record_base` and `record_commit`: the actual parent

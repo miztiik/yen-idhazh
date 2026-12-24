@@ -6,7 +6,6 @@ import {
 import { validRecordedInstant } from "../observation-order";
 import { AccountingDaySchema } from "./recorded-instant.schema";
 
-// backend/idhazh/contracts/live_telemetry_run.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
 export const LIVE_TELEMETRY_RUN_ROW_VERSION = "2026-11-29" as const;
 const LiveTelemetryTriggerSchema = z.enum([
   "workflow_run", "schedule", "workflow_dispatch", "local", "other",
@@ -17,22 +16,23 @@ const LiveTelemetryRunStatusSchema = z.enum([
 
 export const LiveTelemetryRunRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(LIVE_TELEMETRY_RUN_ROW_VERSION),
-  date: AccountingDaySchema,
-  workflow_run_id: CountSchema,
-  workflow_run_attempt: z.int().min(1),
-  trigger_event: LiveTelemetryTriggerSchema,
-  source_git_sha: CommitShaSchema,
-  recorded_at_utc: TimestampSchema.refine(validRecordedInstant, "must be a valid UTC instant"),
-  duration_ms: CountSchema,
-  status: LiveTelemetryRunStatusSchema,
-  consented_ledger_count: CountSchema,
-  ledgers_packed: CountSchema,
-  ledgers_changed: CountSchema,
-  files_packed: CountSchema,
-  rows_packed: CountSchema,
-  bytes_packed: CountSchema,
-  set_aside_count: CountSchema,
-  failed_ledger_count: CountSchema,
+  date: AccountingDaySchema.describe("UTC day the run executed."),
+  workflow_run_id: CountSchema.describe("GitHub Actions workflow run identifier; 0 for a local run."),
+  workflow_run_attempt: z.int().min(1).describe("GitHub Actions run attempt number."),
+  trigger_event: LiveTelemetryTriggerSchema.describe("Event that started the run."),
+  source_git_sha: CommitShaSchema.describe("Default-branch commit whose data the run read."),
+  recorded_at_utc: TimestampSchema.refine(validRecordedInstant, "must be a valid UTC instant")
+    .describe("UTC instant the run finished."),
+  duration_ms: CountSchema.describe("Snapshot run wall clock in milliseconds."),
+  status: LiveTelemetryRunStatusSchema.describe("How the run ended."),
+  consented_ledger_count: CountSchema.describe("Consented raw-and-compact ledgers inspected, not counting this one."),
+  ledgers_packed: CountSchema.describe("Ledgers with at least one settled live day in the built snapshot."),
+  ledgers_changed: CountSchema.describe("Ledgers whose snapshot changed from the previous live branch tip."),
+  files_packed: CountSchema.describe("Settled daily Parquet files in the snapshot."),
+  rows_packed: CountSchema.describe("Settled rows across the snapshot files."),
+  bytes_packed: CountSchema.describe("Bytes across the snapshot files."),
+  set_aside_count: CountSchema.describe("Unreadable raw files skipped across the inspected ledgers."),
+  failed_ledger_count: CountSchema.describe("Ledgers whose settlement failed."),
 }).superRefine((row, ctx) => {
   if (row.ledgers_packed > row.consented_ledger_count) {
     reject(ctx, "ledgers_packed cannot exceed consented_ledger_count");
