@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
+import { closeTaskProfile, summarizeProfileCells } from "@idhazh/host-probes";
 import type { ProbeConfig } from "@idhazh/host-probes/config";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
-import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "../../host-probes/src/api/server";
-import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../../host-probes/src/api/task-command-schema";
+import { START_TASK_PROFILE_PATH } from "../../host-probes/src/api/server";
+import { StartTaskProfileResponseSchema } from "../../host-probes/src/api/task-command-schema";
 import { readProcessIdentity } from "../../host-probes/src/task-profile/process-stat";
 import type { TaskOutcome } from "../../host-probes/src/task-profile/profile-schema";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
@@ -70,21 +70,12 @@ export function measurePlannerTask(input: {
     } finally {
       timing ??= finish();
       if (input.workflowSignal?.aborted) outcome = "cancelled";
-      let resources: Omit<ReturnType<typeof summarizeClosedTaskProfile>,
-        "elapsed_ms" | "outcome" | "started_at" | "finished_at"> | undefined;
+      let resources: ReturnType<typeof summarizeProfileCells> | undefined;
       if (handle !== undefined) {
         try {
-          const stopped = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH, { handle, outcome }));
-          if (stopped.status !== "stopped" || stopped.handle !== handle || stopped.profile.outcome !== outcome
-            || stopped.end_reason !== "explicit_stop" || !isDeepStrictEqual(stopped.profile.identity, identity)
-            || stopped.profile.processes.worker.closing.pid !== pid
-            || stopped.profile.processes.worker.closing.start_ticks !== target?.start_ticks) {
-            throw new Error("Planner profile did not close for the measured task and process");
-          }
-          const {
-            elapsed_ms: _profileElapsed, outcome: _profileOutcome, started_at: _profileStart, finished_at: _profileEnd, ...cells
-          } = summarizeClosedTaskProfile(stopped.profile);
-          resources = cells;
+          const stopped = await closeTaskProfile(post, { handle, identity, target }, outcome);
+          if (stopped === null) throw new Error("Planner profile did not close for the measured task and process");
+          resources = summarizeProfileCells(stopped.profile);
         } catch { warn("stop-profile"); }
       }
       try {

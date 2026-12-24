@@ -12,16 +12,14 @@ export type PassRowInput = Readonly<{
   durationMs: number;
   // The UTC instant the shard finished its work, to the second, as `YYYY-MM-DDTHH:MM:SSZ`.
   workEndedAt: string;
-  // What the folders the shard's tasks own weighed at its commit, or null when nobody weighed them.
-  coneBytes: number | null;
   // What the shard's tasks downloaded to read, or null when nobody measured it.
   downloadedBytes: number | null;
 }>;
 
 /**
  * The pass as the persisted shape. A pass knows what it walked; which run, attempt, job and shard it ran in, how
- * long it took, when the shard finished its work and what the shard weighed and downloaded are the runner's to
- * say, so the runner hands them in. `deleted` counts what was taken, on a dry run too: a dry run reports the
+ * long it took, when the shard finished its work and what the shard downloaded are the runner's to say, so the
+ * runner hands them in. `deleted` counts what was taken, on a dry run too: a dry run reports the
  * members a live pass would take. The row's own contract holds its twelve rules, so a pass that breaks one is
  * refused here and never written.
  */
@@ -50,7 +48,6 @@ export function rowOfPass(pass: Pass, input: PassRowInput): CollectionPruneRow {
     handled_through: pass.handled_through,
     duration_ms: input.durationMs,
     work_ended_at: input.workEndedAt,
-    cone_bytes: input.coneBytes,
     downloaded_bytes: input.downloadedBytes,
   });
 }

@@ -17,7 +17,7 @@ const pass = (changes: Partial<PassFields> = {}) => createPass({
   collection: "state/traces", since: null, until: "2026-09-20", ceiling: 50, dry_run: false, seen: 10, selected: 7, taken: ["a", "b", "c"], bytes_freed: 4096,
   stopped_because: "exhausted", resume_from: null, ...changes,
 });
-const input = { task: "traces", context, durationMs: 1234, workEndedAt: "2026-09-27T00:40:00Z", coneBytes: null, downloadedBytes: 352914 } as const;
+const input = { task: "traces", context, durationMs: 1234, workEndedAt: "2026-09-27T00:40:00Z", downloadedBytes: 352914 } as const;
 
 describe("a pass becomes a row under the name and identity of the run that took it", () => {
   test("carries the pass's own cells, and the run's identity, instant and measurements, which only the runner can say", () => {

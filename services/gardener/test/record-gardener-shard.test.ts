@@ -26,7 +26,7 @@ async function rowsOf(tasks: readonly string[]) {
       collection: task, since: null, until: null, ceiling: null, dry_run: true, seen: 0, selected: 0, taken: [], bytes_freed: 0,
       stopped_because: "exhausted", resume_from: null,
     }),
-    { task, context, durationMs: 5, workEndedAt: "2026-09-27T00:40:00Z", coneBytes: null, downloadedBytes: null },
+    { task, context, durationMs: 5, workEndedAt: "2026-09-27T00:40:00Z", downloadedBytes: null },
   ));
 }
 
