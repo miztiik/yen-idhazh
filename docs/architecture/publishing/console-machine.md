@@ -3,7 +3,7 @@
 **Last Updated**: 2026-12-23
 
 Hardware answers which runners handled the work, what it cost, and what the
-model read and wrote. Runners, Resource use and Model performance have static
+model read and wrote. Runners, CPU/RAM Use and Model performance have static
 entries under `/console/machine/`; the base entry opens Runners. Old `?tab=`
 bookmarks open the corresponding path.
 
@@ -61,19 +61,21 @@ elapsed milliseconds in the same ready-work row, matched to the dated host,
 run, attempt, task and shard. Missing process CPU or elapsed evidence stays
 unmeasured; whole-task CPU is not a fallback.
 
-### Resource use
+### CPU/RAM Use
 
 Task CPU charges the verified task process group. Elapsed shard time adds work
 intervals that can overlap. Neither is whole-run wall-clock time. Processor
-use divides task CPU by elapsed time. Whole-runner busy cores use the paired
-machine CPU share and the recorded allowed-processor count. A residual needs
-both measurements for the same shard. Quota and throttling, when recorded, are
-separate from processor count.
+use divides task CPU by elapsed time, against a dotted line at the configured
+processor limit. Whole-runner busy cores use the paired machine CPU share and
+the recorded allowed-processor count. A residual needs both measurements for
+the same shard. Throttling and host steal, when recorded, appear only in the
+key.
 
-Unit cost pairs CPU and elapsed time on the same successful ready-work shards
-and divides each by their completed units. It compares one named job, never
-article and verdict costs in one series. Fixed-work timing retains the
-`item-health` reference-CPU estimate for the same typical article.
+Time per article divides each successful ready-work shard's task CPU, elapsed
+and model seconds by its completed units. A pill picks Digest articles or
+Council verdicts, so the two are never pooled. Each point is the middle shard
+of one run or one UTC day, and the band on task CPU spans the 10th to 90th
+percentile shard.
 
 RAM uses the task API's lowest available KiB and the total from that same
 sample. The blue fill is total minus available, not the sum of process peaks.
@@ -110,7 +112,9 @@ pinned run is named by its day and its place among that day's runs, because the
 recorded run ID is a long number.
 
 Run token warnings come from a separate fixed-span `item-health` query over
-earlier matching runs. A different cohort, unknown settings or incomplete
+earlier matching runs. Runs match on model, quantisation, context size, slots,
+threads, batch size, temperature and summary budget, and a recorded settings
+change restarts that history. A different cohort, unknown settings or incomplete
 history leaves a run unassessed. Daily totals do not inherit a run warning.
 The query disclosure names the plotted token inputs separately from the
 fixed-history assessment. This panel uses route Refresh all telemetry to
@@ -130,8 +134,8 @@ sentence about it; it still says when changes could not be marked.
 
 Each panel takes a full row, and no section heading repeats what the tab names.
 A panel title names its unit, so axis ticks are plain numbers. Line plots are
-taller than bar charts, so small differences stay readable; the unit cost lines
-fit their readings with a little air, while bars and processor use start at
+taller than bar charts, so small differences stay readable; the time-per-article
+lines fit their readings with a little air, while bars and processor use start at
 zero. Row count and line heights are
 [Hardware knobs](../../concepts/config/appearance.md).
 

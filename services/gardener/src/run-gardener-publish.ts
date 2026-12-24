@@ -17,6 +17,10 @@ import { findLandingDeadlineMs, readLandingAuthority } from "./read-landing-auth
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
 import { superviseGardenerTask } from "./supervise-gardener-task";
 
+// The code of an append whose child did not answer within the landing's deadline and the machine listener's waits. A push
+// may already have landed, and a rerun of the job finds those files on main.
+const APPEND_TIMED_OUT = "APPEND_TIMED_OUT";
+
 function printRefusal(refusal: GardenerRefusal): number {
   const report = reportGardenerRefusal(refusal);
   process.stderr.write(`${report.line}\n`);
@@ -55,7 +59,8 @@ async function runGardenerPublish(root: string, signal: AbortSignal): Promise<nu
       writesAllowed: true, run_id: environment.control_run_id, measure: environment.measure,
       run: { run_id: environment.run_id, attempt: environment.attempt, started_at, context: createRootContext() },
     },
-    route: "publish-gardener-fingerprints", body: environment.command, result: PublishGardenerFingerprintsResultSchema, timeoutMs,
+    route: "publish-gardener-fingerprints", body: environment.command, result: PublishGardenerFingerprintsResultSchema,
+    timeoutMs, timedOutCode: APPEND_TIMED_OUT,
   });
   if (reply.status === "refused") return printRefusal(reply);
   process.stdout.write(`${JSON.stringify(reply)}\n`);

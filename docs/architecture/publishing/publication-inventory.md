@@ -41,7 +41,10 @@ repaired day through `record_day` after writing it. It rebuilds each touched
 month's search index, then refreshes its entries through `record_month`.
 
 Each update checks only the caller's named files. An absent named file removes
-its entry. Other entries remain untouched. The named inventory itself grows
+its entry. So does a day's picture older than the
+[picture window](retention.md#published-days-and-visuals) of the day being
+recorded: the file stays until the gardener deletes it, and it can delete only
+a picture the inventory no longer names. Other entries remain untouched. The named inventory itself grows
 with its entries; no other historical input is opened. Writes use the existing
 atomic writer, so a reader sees the previous complete file or the next one.
 An OS-held file lock serializes the complete read, update and replacement

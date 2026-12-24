@@ -119,7 +119,6 @@ FIXTURE_FILES: Final = (
     "machine-panels/three-machines-one-run.json",
     "model-guardrails-canary-run/summarized.json",
     "model-guardrails-canary-verdict/clean.json",
-    "pages-publication-row/deployed.json",
     "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
     "publication-receipt/completed-writes.json",

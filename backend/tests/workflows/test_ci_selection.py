@@ -134,6 +134,24 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         ),
         (
             "pull_request",
+            ["config/appearance.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["config/pipeline-tests.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
             ["services/task-performance/src/persist-task-performance.ts"],
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",

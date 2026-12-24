@@ -1,7 +1,7 @@
 /** Do bounded Linux inputs produce honest interval CPU and memory readings? */
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { copyFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { MAX_TASK_PROCESSES } from "@idhazh/common-contracts";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
@@ -36,6 +36,8 @@ import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from ".
 
 const fixtureRoot = new URL("../../../tests/fixtures/", import.meta.url);
 const temporaryDirectories: string[] = [];
+// The lifecycle limit also covers starting the collector worker, which takes seconds on a busy machine.
+const PENDING_REPORT_LIMIT_MS = 5000;
 
 async function fixture(path: string): Promise<string> {
   return Bun.file(new URL(path, fixtureRoot)).text();
@@ -67,6 +69,17 @@ async function procDirectory(): Promise<string> {
     await Bun.write(join(directory, String(pid), "status"), processInput.status);
   }
   return directory;
+}
+
+/** Swap in the closing CPU counters while a collector may be reading them, without ever locking the file. */
+function replaceStatWithClosingCounters(directory: string): void {
+  const target = join(directory, "stat");
+  copyFileSync(fileURLToPath(new URL("runtime/2026-08-30-probe-proc-stat-at-end.txt", fixtureRoot)), `${target}.next`);
+  // Windows refuses to rename over a file a reader holds open; the reader lets go within microseconds.
+  for (let attempt = 1; ; attempt++) {
+    try { return renameSync(`${target}.next`, target); }
+    catch (error) { if (attempt === 1000 || (error as NodeJS.ErrnoException).code !== "EPERM") throw error; }
+  }
 }
 
 afterEach(async () => {
@@ -361,10 +374,7 @@ test("periodic file sampling uses closing minus opening counters and closes with
     const pending = sampleHost(config, { platform: "linux", procRoot: directory });
     const update = (async () => {
       await Bun.sleep(25);
-      copyFileSync(
-        fileURLToPath(new URL("runtime/2026-08-30-probe-proc-stat-at-end.txt", fixtureRoot)),
-        join(directory, "stat"),
-      );
+      replaceStatWithClosingCounters(directory);
     })();
     const [sample] = await Promise.all([pending, update]);
     expect(sample.interval_ms).toBeGreaterThan(0);
@@ -396,7 +406,7 @@ test("periodic file sampling uses closing minus opening counters and closes with
   await Bun.write(join(directory, "stat"), await fixture("runtime/2026-08-30-probe-proc-stat-at-start.txt"));
   const watcher = await startTaskProfile(options, identity);
   if (watcher === null) throw new Error("Enabled task sampler did not start");
-  copyFileSync(fileURLToPath(new URL("runtime/2026-08-30-probe-proc-stat-at-end.txt", fixtureRoot)), join(directory, "stat"));
+  replaceStatWithClosingCounters(directory);
   const processInput = JSON.parse(await fixture("host-probes/process-inputs.json"));
   await Bun.write(join(directory, String(process.pid), "status"), processInput.closing_status);
   const blockedAt = performance.now();
@@ -493,7 +503,7 @@ test("periodic file sampling uses closing minus opening counters and closes with
   const taskFailure = new Error("Actual task failed before its pending report");
   try {
     await profileTask({
-      ...options, config: { ...config, task_profile: { ...config.task_profile, lifecycle_timeout_ms: 1000 } },
+      ...options, config: { ...config, task_profile: { ...config.task_profile, lifecycle_timeout_ms: PENDING_REPORT_LIMIT_MS } },
       report: () => reporting,
     }, identity, () => { throw taskFailure; });
     throw new Error("A pending report must fail at its lifecycle deadline");
@@ -775,7 +785,7 @@ test("private report failures retain native session and service-lifetime diagnos
     const lifetime = createRootContext({ traceState: "service=lifetime" });
     const failures: ProbeEvent[] = [];
     const pendingReport = createSampleHandler({
-      ...config, task_profile: { ...config.task_profile, lifecycle_timeout_ms: 1000 },
+      ...config, task_profile: { ...config.task_profile, lifecycle_timeout_ms: PENDING_REPORT_LIMIT_MS },
     }, { platform: "linux", procRoot: directory }, () => reporting,
     { lifetimeContext: lifetime, writeEvent: event => { failures.push(event); } });
     try {
@@ -851,7 +861,7 @@ test("missing and oversized proc files are explicit while valid siblings survive
     config: { ...config, task_profile: { ...config.task_profile, enabled: true, memory_enabled: true, machine_memory_enabled: false } },
     context, report: profile => { processOnly = profile; },
   }, identity, () => {
-    copyFileSync(fileURLToPath(new URL("runtime/2026-08-30-probe-proc-stat-at-end.txt", fixtureRoot)), join(directory, "stat"));
+    replaceStatWithClosingCounters(directory);
     return "Actual CPU and PID RAM without machine reads";
   });
   expect(processOnly?.cpu.value?.user).toBeCloseTo(53 / 7991 * 100, 10);
