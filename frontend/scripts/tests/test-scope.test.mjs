@@ -392,12 +392,13 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true, true],
+		[['services/track-topics/src/build-topic-map.ts'], true, false, true, false, false, false, false, false, false, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, workflow_files }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false, track_topics = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, track_topics, workflow_files }, paths.join(', '));
 	}
 });
 

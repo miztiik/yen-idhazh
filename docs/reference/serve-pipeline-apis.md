@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-23T13:00` adds the pages publication listener. The `2026-12-23` llama serving map, the `2026-12-21` Gardener map and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
+| A1 | `version` | `2026-12-23T23:00` adds the track-topics listener. The `2026-12-23T15:30` live telemetry map, the `2026-12-23T13:00` pages publication map and earlier maps retain their own groups; an older map cannot name a group it did not declare. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -42,6 +42,7 @@ Table A - Listener settings
 | A19 | `listeners.llama-serving` | Port `8801`, separate from the native model socket. Retains the shared model startup probe's ten-minute allowance and Summary Eval's fifteen-second graceful stop before forced exit. |
 | A20 | `listeners.pages-publication.port` | `8802`; the Pages publication API's own job-local listener, with the shared waits. |
 | A21 | `listeners.live-telemetry.port` | `8803`; the live telemetry API's own job-local listener, with the shared waits. |
+| A22 | `listeners.track-topics.port` | `8804`; the [topic service](track-topics-api.md)'s own job-local listener, with the shared waits. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -108,6 +109,7 @@ Table B - Route groups
 | B13 | `llama-serving` | One leased [model inference API](api-routing.md#current-llama-serving-family) around one verified native child. The task owns both lifetimes; a trusted command receives the lease and admitted identity but no address. |
 | B14 | `pages-publication` | The [Pages publication family](api-routing.md#current-pages-publication-family): decides from CI and deployment evidence read through `gh` and Git trees, and records each finished run; its workflow entry starts one child per job. |
 | B15 | `live-telemetry` | The [live telemetry family](api-routing.md#current-live-telemetry-family): builds and pushes the intraday snapshot and records each run; each workflow step starts one child. |
+| B16 | `track-topics` | The [topic service](track-topics-api.md): topic maps, topic names, event digests and new-story assignment, with the encoder and llama bindings its job provides. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

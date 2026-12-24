@@ -1,0 +1,66 @@
+# Track topics API
+
+**Last Updated**: 2026-12-23
+
+The job-local API of the [topic service](../architecture/track-topics.md). It
+listens on the `track-topics` listener in `config/hono-server.json` (loopback,
+port 8804). Every request and response has a schema in
+`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-23`.
+
+## Methods
+
+| Method | Path | Needs | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/2026-12-23/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available |
+| GET | `/api/2026-12-23/get-track-topics-schema` | - | OpenAPI document |
+| POST | `/api/2026-12-23/build-topic-map` | encoder | Stories to topics, story groups, events and measures |
+| POST | `/api/2026-12-23/label-topic` | llama | Keywords and central headlines to a short name and one sentence |
+| POST | `/api/2026-12-23/digest-event` | llama; scorer optional | 2 to 10 reports to one checked digest |
+| POST | `/api/2026-12-23/assign-story-topics` | encoder | New stories to a saved map's topics, or `-1` |
+
+`assign-story-topics` takes the map's `preset_sha256`; vectors from another
+encoder are refused, because a centroid only means something in its own space.
+
+## Errors
+
+A refusal body is `{"version", "code"}`.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `INVALID_REQUEST` | 400 | The body does not match its schema |
+| `BODY_TOO_LARGE` | 413 | Over `limits.max_body_bytes` |
+| `CAPABILITY_UNAVAILABLE` | 503 | The model this method needs was not provided at startup |
+| `OPERATION_FAILED` | 500 | The method failed; the server log names the error |
+
+## Running it
+
+`run-topic-job.ts` starts the listener, calls the methods and stops it. The
+model bindings come from the existing job wrappers:
+
+```text
+bun run services/text-encoder/src/run-text-encoder-task.ts \
+  --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json -- \
+  bun run services/track-topics/src/run-topic-job.ts build
+
+bun run services/llama-serving/src/run-serving-job.ts run --config-root config -- \
+  bun run services/faithfulness-scorer/src/run-faithfulness-task.ts --allow-unscored -- \
+  bun run services/track-topics/src/run-topic-job.ts describe
+
+bun run services/track-topics/src/run-topic-job.ts report
+```
+
+`build` needs the worker's Python packages
+(`services/track-topics/worker/requirements.txt`, then BERTopic with
+`--no-deps`). `build` takes `--to` (a UTC day) and `--days`. Outputs go to
+`backend/var/track-topics/run` unless `--out` says otherwise:
+`topic-map.json`, `topic-report.html` and `summary.md`.
+
+## Logging
+
+Each method writes CloudEvents to stderr: stage, completion or failure, with
+counts and durations. No event carries story text.
+
+## See also
+
+- [Topics, events and consolidated digests](../architecture/track-topics.md)
+- [Serve pipeline APIs](serve-pipeline-apis.md)

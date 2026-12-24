@@ -37,6 +37,7 @@ export type CiAnswer = {
 	faithfulness: boolean;
 	unieval: boolean;
 	gardener: boolean;
+	track_topics: boolean;
 	workflow_files: boolean;
 };
 
@@ -102,6 +103,17 @@ const GARDENER_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
+// The topic service, the sources it imports from sibling services, its settings and prompts, and this file.
+const TRACK_TOPICS_TEST_INPUTS = [
+	/^services\/track-topics\//,
+	/^services\/cluster-stories\/src\/(?:extract-event-anchors|compare-event-anchors|cache-story-vectors|read-cluster-encoder)\.ts$/,
+	/^services\/faithfulness-scorer\/src\/declare-faithfulness-api\.ts$/,
+	/^services\/llama-serving\/src\/(?:bind-serving-client|declare-serving-api|load-serving-settings|resolve-model-observation)\.ts$/,
+	/^config\/(?:track-topics\.json|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json)/,
+	/^\.github\/workflows\/ci\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
 // A dispatch or an unreadable range cannot say which file changed, so it lints too.
 const WORKFLOW_FILE_INPUTS = [
 	/^\.github\/(?:workflows|actions)\//,
@@ -119,6 +131,7 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
 		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path))),
 		gardener: reasons.some(({ path }) => GARDENER_TEST_INPUTS.some((input) => input.test(path))),
+		track_topics: reasons.some(({ path }) => TRACK_TOPICS_TEST_INPUTS.some((input) => input.test(path))),
 		workflow_files: reasons.some(({ path }) => WORKFLOW_FILE_INPUTS.some((input) => input.test(path)))
 	};
 }

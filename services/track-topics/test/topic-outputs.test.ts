@@ -1,0 +1,86 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { createTopicApp } from "../src/create-topic-app";
+import {
+  HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type TopicMap,
+} from "../src/declare-topic-contracts";
+import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
+import { digestStoryEvent } from "../src/digest-story-event";
+import type { Generate } from "../src/generate-text";
+import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
+
+const root = join(import.meta.dir, "../../..");
+const settings = await loadTrackTopicsSettings(root);
+const signal = new AbortController().signal;
+
+const reports: EventReport[] = [
+  { story_id: "a", source_name: "Wire", title: "Dam fails", summary: "A dam failed and 40 homes flooded." },
+  { story_id: "b", source_name: "Daily", title: "Flood after dam break", summary: "Crews moved residents to safety." },
+];
+
+// The model is not under test here: a recorded reply stands at its boundary.
+const replying = (reply: object): Generate => async () => JSON.stringify(reply);
+const recorded = {
+  headline: "Dam failure floods homes", summary: "A dam failed and 40 homes flooded.", who: ["Crews"],
+  where: "", when: "", why_how: "", updates: [{ report: 2, adds: "Residents were moved to safety." }], conflicts: [],
+};
+
+const digest = (generate: Generate, score: Parameters<typeof digestStoryEvent>[0]["score"] = null) =>
+  digestStoryEvent({ reports, settings: settings.digests, system: "system", generate, score, signal });
+
+test("a supported reply is kept with its per-report additions", async () => {
+  const result = await digest(replying(recorded), async () => 0.9);
+  expect(result.fallback).toBe(false);
+  expect(result.faithfulness).toBe(0.9);
+  expect(result.updates).toEqual([{ report: 2, adds: "Residents were moved to safety." }]);
+});
+
+test("an invented number or an unsupported summary falls back to the central report", async () => {
+  const invented = await digest(replying({ ...recorded, summary: "A dam failed and 90 homes flooded." }));
+  expect(invented.fallback).toBe(true);
+  expect(invented.reasons).toEqual(["unsupported_number"]);
+  const unfaithful = await digest(replying(recorded), async () => 0.1);
+  expect(unfaithful.fallback).toBe(true);
+  expect(unfaithful.summary).toBe(reports[0]!.summary);
+});
+
+const hostile = "<script>alert(1)</script> [click](https://evil.test)";
+const map: TopicMap = TopicMapSchema.parse({
+  version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
+  recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
+    settings_version: "2026-12-23" },
+  topics: [{ topic_id: 0, label: hostile, summary: null, label_fallback: false, keywords: [{ term: hostile, score: 1 }],
+    story_count: 1, source_count: 1, central_story_ids: ["a"], centroid: Array.from({ length: 768 }, () => 0),
+    assign_threshold: 0.5 }],
+  story_groups: [{ group_id: "a", story_ids: ["a"], central_story_id: "a", topic_id: 0, probability: 1 }],
+  events: [{ event_id: "e", topic_id: 0, group_ids: ["a"], central_group_id: "a", story_ids: ["a"], source_count: 1,
+    first_published_at: null, last_published_at: null, digest: null }],
+  stories: [{ story_id: "a", date: "2026-12-20", published_at: null, source_id: "w", source_name: "W", title: hostile,
+    summary: "s", url: "javascript:alert(1)", same_story_as: null, ran_earlier: [] }],
+  metrics: { stories: 1, story_groups: 1, topics: 1, events: 1, multi_report_events: 0, outlier_share: 0,
+    largest_topic_share: 1, keyword_diversity: 1, relative_validity: null, skipped_stories: 0 },
+  sweep: [], timings_ms: {},
+});
+
+test("story text never becomes markup, a script link or a run-summary link", () => {
+  const page = renderTopicPage(map);
+  expect(page).not.toContain("<script>");
+  expect(page).not.toContain("javascript:");
+  expect(renderRunSummary(map)).not.toContain("](https://evil.test)");
+});
+
+test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
+  const app = createTopicApp({
+    root, directory: "backend/var/track-topics/test", settings, prompts: { label: "", digest: "" },
+    encoder: null, generate: null, score: null, writeEvent: () => {},
+  });
+  const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
+  expect((await health.json() as { capabilities: object }).capabilities)
+    .toEqual({ embedding: false, generation: false, faithfulness: false });
+  const refused = await app.fetch(new Request(`http://127.0.0.1${LABEL_TOPIC_PATH}`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version: TRACK_TOPICS_VERSION, keywords: ["dam"], titles: ["Dam fails"], excerpt: "" }),
+  }));
+  expect(refused.status).toBe(503);
+  await app.close();
+});

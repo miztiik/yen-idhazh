@@ -1,0 +1,70 @@
+/** Which track-topics settings may config/track-topics.json declare? */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+
+const SETTINGS_VERSION = "2026-12-23" as const;
+export const SETTINGS_FILE = "config/track-topics.json";
+
+const positive = z.int().positive();
+const ratio = z.number().min(0).max(1);
+const relativePath = z.string().min(1).refine(path =>
+  !path.startsWith("/") && !path.includes("\\") && !path.split("/").includes(".."), "Must be a repository-relative path");
+const hdbscan = { min_cluster_size: z.int().min(2), min_samples: positive };
+
+export const TrackTopicsSettingsSchema = z.strictObject({
+  version: z.literal(SETTINGS_VERSION),
+  changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) })).min(1).max(5),
+  window_days: positive.max(90),
+  published_root: relativePath,
+  encoder: z.strictObject({
+    preset_file: relativePath,
+    topic_prefix: z.string(),
+    event_prefix: z.string(),
+    batch_texts: positive,
+    cache_dir: relativePath.refine(path => path.startsWith("backend/var/"), "Cache under backend/var"),
+    cache_entries: z.int().nonnegative(),
+  }),
+  topics: z.strictObject({
+    umap: z.strictObject({
+      n_neighbors: z.int().min(2), n_components: positive, min_dist: ratio,
+      metric: z.literal("cosine"), random_state: z.int().nonnegative(),
+    }),
+    hdbscan: z.strictObject({
+      ...hdbscan, metric: z.literal("euclidean"), cluster_selection_method: z.enum(["eom", "leaf"]),
+    }),
+    sweep: z.array(z.strictObject(hdbscan)).max(12),
+    vectorizer: z.strictObject({
+      stop_words: z.literal("english"), ngram_min: positive, ngram_max: positive, min_df: positive,
+      token_pattern: z.string().min(1),
+    }),
+    ctfidf: z.strictObject({ bm25_weighting: z.boolean(), reduce_frequent_words: z.boolean() }),
+    keywords: z.strictObject({ top_n: positive, candidates: positive, representative_docs: positive, mmr_diversity: ratio }),
+    assign_percentile: z.number().min(0).max(50),
+    assign_floor: z.number().min(-1).max(1),
+  }),
+  events: z.strictObject({
+    join_window_hours: z.number().positive(),
+    link_similarity: ratio,
+    anchored_similarity: ratio,
+    anchored_shared: positive,
+    uncorroborated_ceiling: ratio,
+  }),
+  labels: z.strictObject({
+    prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, titles: positive,
+    excerpt_chars: positive, max_tokens: positive, temperature: z.number().min(0),
+  }),
+  digests: z.strictObject({
+    prompt_file: relativePath, max_events: z.int().nonnegative(), max_reports: z.int().min(2).max(10),
+    report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
+  }),
+  limits: z.strictObject({
+    max_stories: positive, max_body_bytes: positive, max_response_bytes: positive,
+    body_read_timeout_ms: positive, encode_timeout_ms: positive, worker_timeout_ms: positive,
+  }),
+}).refine(value => value.changelog[0]?.version === value.version, "The first changelog entry names this version");
+export type TrackTopicsSettings = z.infer<typeof TrackTopicsSettingsSchema>;
+
+export async function loadTrackTopicsSettings(root: string, file = SETTINGS_FILE): Promise<TrackTopicsSettings> {
+  return TrackTopicsSettingsSchema.parse(JSON.parse(await readFile(join(root, file), "utf8")));
+}

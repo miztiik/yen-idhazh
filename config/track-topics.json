@@ -1,0 +1,63 @@
+{
+  "version": "2026-12-23",
+  "changelog": [
+    {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
+  ],
+  "window_days": 14,
+  "published_root": "frontend/public/digest",
+  "encoder": {
+    "preset_file": "config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json",
+    "topic_prefix": "task: clustering | query: ",
+    "event_prefix": "task: sentence similarity | query: ",
+    "batch_texts": 8,
+    "cache_dir": "backend/var/track-topics/vector-cache",
+    "cache_entries": 60000
+  },
+  "topics": {
+    "umap": {"n_neighbors": 25, "n_components": 5, "min_dist": 0.0, "metric": "cosine", "random_state": 42},
+    "hdbscan": {"min_cluster_size": 30, "min_samples": 4, "metric": "euclidean", "cluster_selection_method": "eom"},
+    "sweep": [
+      {"min_cluster_size": 20, "min_samples": 5},
+      {"min_cluster_size": 15, "min_samples": 5},
+      {"min_cluster_size": 50, "min_samples": 4}
+    ],
+    "vectorizer": {"stop_words": "english", "ngram_min": 1, "ngram_max": 3, "min_df": 2, "token_pattern": "(?u)\\b\\w[\\w-]+\\b"},
+    "ctfidf": {"bm25_weighting": true, "reduce_frequent_words": true},
+    "keywords": {"top_n": 10, "candidates": 40, "representative_docs": 5, "mmr_diversity": 0.3},
+    "assign_percentile": 5,
+    "assign_floor": 0.5
+  },
+  "events": {
+    "join_window_hours": 72,
+    "link_similarity": 0.88,
+    "anchored_similarity": 0.8,
+    "anchored_shared": 2,
+    "uncorroborated_ceiling": 0.88
+  },
+  "labels": {
+    "prompt_file": "config/prompts/track-topics/label-topic.txt",
+    "max_topics": 60,
+    "keywords": 8,
+    "titles": 3,
+    "excerpt_chars": 250,
+    "max_tokens": 65,
+    "temperature": 0.1
+  },
+  "digests": {
+    "prompt_file": "config/prompts/track-topics/digest-event.txt",
+    "max_events": 25,
+    "max_reports": 6,
+    "report_chars": 600,
+    "max_tokens": 600,
+    "temperature": 0.1,
+    "faithfulness_floor": 0.5
+  },
+  "limits": {
+    "max_stories": 20000,
+    "max_body_bytes": 67108864,
+    "max_response_bytes": 67108864,
+    "body_read_timeout_ms": 30000,
+    "encode_timeout_ms": 180000,
+    "worker_timeout_ms": 1800000
+  }
+}

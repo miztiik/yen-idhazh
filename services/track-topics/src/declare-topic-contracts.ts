@@ -1,0 +1,241 @@
+/** Which payloads cross the track-topics API, and what does a saved topic map hold? */
+import { z } from "zod";
+
+export const TRACK_TOPICS_VERSION = "2026-12-23" as const;
+
+const meta = {
+  version: TRACK_TOPICS_VERSION,
+  readCompatibility: "current_only; the API, its callers and saved maps change together",
+  changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Declare topic maps, topic names, event digests and story assignment." },
+  ],
+};
+
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Instant = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);
+const Id = z.string().min(1).max(160);
+const Count = z.int().nonnegative();
+const Ratio = z.number().min(0).max(1);
+const Vector = z.array(z.number().finite()).length(768);
+const version = z.literal(TRACK_TOPICS_VERSION);
+
+export const StorySchema = z.strictObject({
+  story_id: Id,
+  date: Day,
+  published_at: Instant.nullable(),
+  source_id: z.string().min(1),
+  source_name: z.string().min(1),
+  title: z.string().min(1).max(500),
+  summary: z.string().min(1).max(20_000),
+  url: z.string().min(1).max(4096),
+  same_story_as: Id.nullable(),
+  ran_earlier: z.array(Id),
+});
+export type Story = z.infer<typeof StorySchema>;
+
+export const BuildTopicMapRequestSchema = z.strictObject({
+  version,
+  window: z.strictObject({ from: Day, to: Day }),
+  stories: z.array(StorySchema).min(1),
+}).meta(meta);
+export type BuildTopicMapRequest = z.infer<typeof BuildTopicMapRequestSchema>;
+
+export const EventDigestSchema = z.strictObject({
+  headline: z.string(),
+  summary: z.string(),
+  who: z.array(z.string()),
+  where: z.string(),
+  when: z.string(),
+  why_how: z.string(),
+  updates: z.array(z.strictObject({ report: z.int().positive(), adds: z.string() })),
+  conflicts: z.array(z.strictObject({ reports: z.array(z.int().positive()), point: z.string() })),
+  report_story_ids: z.array(Id),
+  faithfulness: Ratio.nullable(),
+  fallback: z.boolean(),
+  reasons: z.array(z.string()),
+});
+export type EventDigest = z.infer<typeof EventDigestSchema>;
+
+const KeywordSchema = z.strictObject({ term: z.string(), score: z.number().finite() });
+
+export const TopicSchema = z.strictObject({
+  topic_id: Count,
+  label: z.string().min(1),
+  summary: z.string().nullable(),
+  label_fallback: z.boolean(),
+  keywords: z.array(KeywordSchema),
+  story_count: Count,
+  source_count: Count,
+  central_story_ids: z.array(Id),
+  centroid: Vector,
+  assign_threshold: z.number().min(-1).max(1),
+});
+export type Topic = z.infer<typeof TopicSchema>;
+
+export const StoryGroupSchema = z.strictObject({
+  group_id: Id,
+  story_ids: z.array(Id).min(1),
+  central_story_id: Id,
+  topic_id: z.int().min(-1),
+  probability: Ratio,
+});
+export type StoryGroup = z.infer<typeof StoryGroupSchema>;
+
+export const StoryEventSchema = z.strictObject({
+  event_id: Id,
+  topic_id: z.int().min(-1),
+  group_ids: z.array(Id).min(1),
+  central_group_id: Id,
+  story_ids: z.array(Id).min(1),
+  source_count: Count,
+  first_published_at: Instant.nullable(),
+  last_published_at: Instant.nullable(),
+  digest: EventDigestSchema.nullable(),
+});
+export type StoryEvent = z.infer<typeof StoryEventSchema>;
+
+export const SweepRowSchema = z.strictObject({
+  min_cluster_size: z.int().positive(),
+  min_samples: z.int().positive(),
+  topics: Count,
+  outlier_share: Ratio,
+  largest_share: Ratio,
+  relative_validity: z.number().finite().nullable(),
+});
+export type SweepRow = z.infer<typeof SweepRowSchema>;
+
+export const TopicMetricsSchema = z.strictObject({
+  stories: Count,
+  story_groups: Count,
+  topics: Count,
+  events: Count,
+  multi_report_events: Count,
+  outlier_share: Ratio,
+  largest_topic_share: Ratio,
+  keyword_diversity: Ratio,
+  relative_validity: z.number().finite().nullable(),
+  skipped_stories: Count,
+});
+export type TopicMetrics = z.infer<typeof TopicMetricsSchema>;
+
+export const TopicMapSchema = z.strictObject({
+  version,
+  window: z.strictObject({ from: Day, to: Day }),
+  generated_at: Instant,
+  recipe: z.strictObject({
+    encoder_model: z.string(),
+    encoder_revision: z.string(),
+    preset_sha256: z.string(),
+    topic_prefix: z.string(),
+    event_prefix: z.string(),
+    settings_version: z.string(),
+  }),
+  topics: z.array(TopicSchema),
+  story_groups: z.array(StoryGroupSchema),
+  events: z.array(StoryEventSchema),
+  stories: z.array(StorySchema),
+  metrics: TopicMetricsSchema,
+  sweep: z.array(SweepRowSchema),
+  timings_ms: z.record(z.string(), z.number().nonnegative()),
+}).meta(meta);
+export type TopicMap = z.infer<typeof TopicMapSchema>;
+
+export const LabelTopicRequestSchema = z.strictObject({
+  version,
+  keywords: z.array(z.string().max(200)).min(1).max(20),
+  titles: z.array(z.string().max(500)).min(1).max(5),
+  excerpt: z.string().max(2000),
+}).meta(meta);
+export type LabelTopicRequest = z.infer<typeof LabelTopicRequestSchema>;
+
+export const LabelTopicResponseSchema = z.strictObject({
+  version,
+  title: z.string().min(1),
+  summary: z.string().nullable(),
+  fallback: z.boolean(),
+}).meta(meta);
+export type LabelTopicResponse = z.infer<typeof LabelTopicResponseSchema>;
+
+export const EventReportSchema = z.strictObject({
+  story_id: Id,
+  source_name: z.string().min(1),
+  title: z.string().min(1).max(500),
+  summary: z.string().min(1).max(20_000),
+});
+export type EventReport = z.infer<typeof EventReportSchema>;
+
+export const DigestEventRequestSchema = z.strictObject({
+  version,
+  reports: z.array(EventReportSchema).min(2).max(10),
+}).meta(meta);
+export type DigestEventRequest = z.infer<typeof DigestEventRequestSchema>;
+
+export const DigestEventResponseSchema = z.strictObject({ version, digest: EventDigestSchema }).meta(meta);
+export type DigestEventResponse = z.infer<typeof DigestEventResponseSchema>;
+
+export const AssignStoryTopicsRequestSchema = z.strictObject({
+  version,
+  preset_sha256: z.string(),
+  topics: z.array(TopicSchema.pick({ topic_id: true, centroid: true, assign_threshold: true })),
+  stories: z.array(StorySchema.pick({ story_id: true, title: true, summary: true })).min(1),
+}).meta(meta);
+export type AssignStoryTopicsRequest = z.infer<typeof AssignStoryTopicsRequestSchema>;
+
+export const AssignStoryTopicsResponseSchema = z.strictObject({
+  version,
+  assignments: z.array(z.strictObject({ story_id: Id, topic_id: z.int().min(-1), similarity: z.number().finite() })),
+}).meta(meta);
+export type AssignStoryTopicsResponse = z.infer<typeof AssignStoryTopicsResponseSchema>;
+
+export const TrackTopicsHealthSchema = z.strictObject({
+  version,
+  status: z.literal("ok"),
+  capabilities: z.strictObject({ embedding: z.boolean(), generation: z.boolean(), faithfulness: z.boolean() }),
+}).meta(meta);
+export type TrackTopicsHealth = z.infer<typeof TrackTopicsHealthSchema>;
+
+export const TrackTopicsRefusalSchema = z.strictObject({
+  version,
+  code: z.enum(["INVALID_REQUEST", "BODY_TOO_LARGE", "CAPABILITY_UNAVAILABLE", "OPERATION_FAILED"]),
+}).meta(meta);
+export type TrackTopicsRefusal = z.infer<typeof TrackTopicsRefusalSchema>;
+
+const route = `/api/${TRACK_TOPICS_VERSION}`;
+export const HEALTH_PATH = `${route}/get-track-topics-health` as const;
+export const SCHEMA_PATH = `${route}/get-track-topics-schema` as const;
+export const BUILD_TOPIC_MAP_PATH = `${route}/build-topic-map` as const;
+export const LABEL_TOPIC_PATH = `${route}/label-topic` as const;
+export const DIGEST_EVENT_PATH = `${route}/digest-event` as const;
+export const ASSIGN_STORY_TOPICS_PATH = `${route}/assign-story-topics` as const;
+
+export function describeTrackTopicsRoutes() {
+  const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
+  const post = (request: string, response: string) => ({ post: {
+    requestBody: { required: true, content: ref(request) },
+    responses: {
+      200: { description: "Result", content: ref(response) },
+      400: { description: "Invalid request", content: ref("Refusal") },
+      503: { description: "A model this method needs was not provided at startup", content: ref("Refusal") },
+    },
+  } });
+  const json = (schema: z.ZodType) => z.toJSONSchema(schema, { unrepresentable: "any" });
+  return {
+    openapi: "3.1.0",
+    info: { title: "Track topics", version: TRACK_TOPICS_VERSION },
+    paths: {
+      [HEALTH_PATH]: { get: { responses: { 200: { description: "Health", content: ref("Health") } } } },
+      [BUILD_TOPIC_MAP_PATH]: post("BuildTopicMapRequest", "TopicMap"),
+      [LABEL_TOPIC_PATH]: post("LabelTopicRequest", "LabelTopicResponse"),
+      [DIGEST_EVENT_PATH]: post("DigestEventRequest", "DigestEventResponse"),
+      [ASSIGN_STORY_TOPICS_PATH]: post("AssignStoryTopicsRequest", "AssignStoryTopicsResponse"),
+    },
+    components: { schemas: {
+      Health: json(TrackTopicsHealthSchema), Refusal: json(TrackTopicsRefusalSchema),
+      BuildTopicMapRequest: json(BuildTopicMapRequestSchema), TopicMap: json(TopicMapSchema),
+      LabelTopicRequest: json(LabelTopicRequestSchema), LabelTopicResponse: json(LabelTopicResponseSchema),
+      DigestEventRequest: json(DigestEventRequestSchema), DigestEventResponse: json(DigestEventResponseSchema),
+      AssignStoryTopicsRequest: json(AssignStoryTopicsRequestSchema),
+      AssignStoryTopicsResponse: json(AssignStoryTopicsResponseSchema),
+    } },
+  };
+}

@@ -64,6 +64,7 @@ jobs:
       faithfulness: ${{ steps.select.outputs.faithfulness }}
       unieval: ${{ steps.select.outputs.unieval }}
       gardener: ${{ steps.select.outputs.gardener }}
+      track_topics: ${{ steps.select.outputs.track_topics }}
       workflow_files: ${{ steps.select.outputs.workflow_files }}
     steps:
       - uses: actions/checkout@v6
@@ -412,6 +413,42 @@ jobs:
         run: |
           bun run --cwd services/content-similarity-judge test:owned
           bun run --cwd tools/council-caller test:owned
+
+  track-topics:
+    needs: scope
+    if: needs.scope.outputs.track_topics == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/track-topics/worker/requirements.txt
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - name: Install the topic service, the packages it imports and its worker
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts services/serve-pipeline-apis services/llama-serving \
+                         services/faithfulness-scorer services/cluster-stories services/host-probes \
+                         services/task-performance services/text-encoder services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+          python -m pip install -r services/track-topics/worker/requirements.txt
+          python -m pip install --no-deps "bertopic>=0.17.4"
+      - name: Check and test the topic service and its worker
+        env:
+          TRACK_TOPICS_WORKER_TEST: '1'
+        run: |
+          bun run --cwd services/track-topics check
+          bun run --cwd services/track-topics test
 
   site:
     needs: scope
