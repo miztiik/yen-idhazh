@@ -1,13 +1,14 @@
 /** Which payloads cross the track-topics API, and what does a saved topic map hold? */
 import { z } from "zod";
 
-export const TRACK_TOPICS_VERSION = "2026-12-23" as const;
+export const TRACK_TOPICS_VERSION = "2026-12-24" as const;
 
 const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API, its callers and saved maps change together",
   changelog: [
-    { version: TRACK_TOPICS_VERSION, change: "Declare topic maps, topic names, event digests and story assignment." },
+    { version: TRACK_TOPICS_VERSION, change: "Name topics from their topic sentences and measure topic quality against targets." },
+    { version: "2026-12-23", change: "Declare topic maps, topic names, event digests and story assignment." },
   ],
 };
 
@@ -60,12 +61,23 @@ export type EventDigest = z.infer<typeof EventDigestSchema>;
 
 const KeywordSchema = z.strictObject({ term: z.string(), score: z.number().finite() });
 
+/** The first sentence of one of a topic's most representative stories. */
+const TopicSentenceSchema = z.strictObject({ story_id: Id, sentence: z.string().min(1) });
+export type TopicSentence = z.infer<typeof TopicSentenceSchema>;
+
+export const LabelReasonSchema = z.enum(["not_labelled", "unusable_reply", "refused_title"]);
+export type LabelReason = z.infer<typeof LabelReasonSchema>;
+
 export const TopicSchema = z.strictObject({
   topic_id: Count,
   label: z.string().min(1),
   summary: z.string().nullable(),
-  label_fallback: z.boolean(),
+  /** Why the name is made of keywords rather than the model's, or null for a model name. */
+  label_reason: LabelReasonSchema.nullable(),
+  /** Cosine of the name and summary to the topic's centre; null until scored or without a model name. */
+  label_faithfulness: z.number().min(-1).max(1).nullable(),
   keywords: z.array(KeywordSchema),
+  topic_sentences: z.array(TopicSentenceSchema),
   story_count: Count,
   source_count: Count,
   central_story_ids: z.array(Id),
@@ -115,10 +127,29 @@ export const TopicMetricsSchema = z.strictObject({
   outlier_share: Ratio,
   largest_topic_share: Ratio,
   keyword_diversity: Ratio,
-  relative_validity: z.number().finite().nullable(),
+  silhouette: z.number().min(-1).max(1).nullable(),
+  dbcv: z.number().min(-1).max(1).nullable(),
+  coherence_cv: z.number().finite().nullable(),
+  near_copy_pairs: Count,
+  related_pairs: Count,
   skipped_stories: Count,
 });
 export type TopicMetrics = z.infer<typeof TopicMetricsSchema>;
+
+export const MeasureIdSchema = z.enum([
+  "outlier_share", "silhouette", "dbcv", "coherence_cv", "keyword_diversity", "largest_topic_share",
+  "label_faithfulness", "label_parse_rate", "digest_pass_rate",
+]);
+export type MeasureId = z.infer<typeof MeasureIdSchema>;
+
+export const QualityMeasureSchema = z.strictObject({
+  id: MeasureIdSchema,
+  value: z.number().finite().nullable(),
+  at_least: z.number().finite().nullable(),
+  at_most: z.number().finite().nullable(),
+  status: z.enum(["good", "watch", "unmeasured"]),
+});
+export type QualityMeasure = z.infer<typeof QualityMeasureSchema>;
 
 export const TopicMapSchema = z.strictObject({
   version,
@@ -137,16 +168,19 @@ export const TopicMapSchema = z.strictObject({
   events: z.array(StoryEventSchema),
   stories: z.array(StorySchema),
   metrics: TopicMetricsSchema,
+  quality: z.array(QualityMeasureSchema),
   sweep: z.array(SweepRowSchema),
   timings_ms: z.record(z.string(), z.number().nonnegative()),
 }).meta(meta);
 export type TopicMap = z.infer<typeof TopicMapSchema>;
 
+export const ScoreTopicMapRequestSchema = z.strictObject({ version, map: TopicMapSchema }).meta(meta);
+export type ScoreTopicMapRequest = z.infer<typeof ScoreTopicMapRequestSchema>;
+
 export const LabelTopicRequestSchema = z.strictObject({
   version,
   keywords: z.array(z.string().max(200)).min(1).max(20),
-  titles: z.array(z.string().max(500)).min(1).max(5),
-  excerpt: z.string().max(2000),
+  sentences: z.array(z.string().max(1000)).min(1).max(5),
 }).meta(meta);
 export type LabelTopicRequest = z.infer<typeof LabelTopicRequestSchema>;
 
@@ -154,7 +188,7 @@ export const LabelTopicResponseSchema = z.strictObject({
   version,
   title: z.string().min(1),
   summary: z.string().nullable(),
-  fallback: z.boolean(),
+  reason: LabelReasonSchema.nullable(),
 }).meta(meta);
 export type LabelTopicResponse = z.infer<typeof LabelTopicResponseSchema>;
 
@@ -210,6 +244,7 @@ export const BUILD_TOPIC_MAP_PATH = `${route}/build-topic-map` as const;
 export const LABEL_TOPIC_PATH = `${route}/label-topic` as const;
 export const DIGEST_EVENT_PATH = `${route}/digest-event` as const;
 export const ASSIGN_STORY_TOPICS_PATH = `${route}/assign-story-topics` as const;
+export const SCORE_TOPIC_MAP_PATH = `${route}/score-topic-map` as const;
 
 export function describeTrackTopicsRoutes() {
   const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
@@ -231,6 +266,7 @@ export function describeTrackTopicsRoutes() {
       [LABEL_TOPIC_PATH]: post("LabelTopicRequest", "LabelTopicResponse"),
       [DIGEST_EVENT_PATH]: post("DigestEventRequest", "DigestEventResponse"),
       [ASSIGN_STORY_TOPICS_PATH]: post("AssignStoryTopicsRequest", "AssignStoryTopicsResponse"),
+      [SCORE_TOPIC_MAP_PATH]: post("ScoreTopicMapRequest", "TopicMap"),
     },
     components: { schemas: {
       Health: json(TrackTopicsHealthSchema), Refusal: json(TrackTopicsRefusalSchema),
@@ -239,6 +275,7 @@ export function describeTrackTopicsRoutes() {
       DigestEventRequest: json(DigestEventRequestSchema), DigestEventResponse: json(DigestEventResponseSchema),
       AssignStoryTopicsRequest: json(AssignStoryTopicsRequestSchema),
       AssignStoryTopicsResponse: json(AssignStoryTopicsResponseSchema),
+      ScoreTopicMapRequest: json(ScoreTopicMapRequestSchema),
     } },
   };
 }

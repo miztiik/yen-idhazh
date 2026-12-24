@@ -8,7 +8,8 @@ import {
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
-import { distinctKeywords } from "../src/label-story-topic";
+import { distinctKeywords, labelStoryTopic } from "../src/label-story-topic";
+import { assessTopicQuality } from "../src/measure-topic-quality";
 import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
 import { chooseReports } from "../src/run-topic-job";
 
@@ -96,7 +97,8 @@ const map: TopicMap = TopicMapSchema.parse({
   version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
   recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
     settings_version: "2026-12-23" },
-  topics: [{ topic_id: 0, label: hostile, summary: null, label_fallback: false, keywords: [{ term: hostile, score: 1 }],
+  topics: [{ topic_id: 0, label: hostile, summary: null, label_reason: null, label_faithfulness: null,
+    keywords: [{ term: hostile, score: 1 }], topic_sentences: [{ story_id: "a", sentence: hostile }],
     story_count: 1, source_count: 1, central_story_ids: ["a"], centroid: Array.from({ length: 768 }, () => 0),
     assign_threshold: 0.5 }],
   story_groups: [{ group_id: "a", story_ids: ["a"], central_story_id: "a", topic_id: 0, probability: 1 }],
@@ -105,8 +107,9 @@ const map: TopicMap = TopicMapSchema.parse({
   stories: [{ story_id: "a", date: "2026-12-20", published_at: null, source_id: "w", source_name: "W", title: hostile,
     summary: "s", url: "javascript:alert(1)", same_story_as: null, ran_earlier: [] }],
   metrics: { stories: 1, story_groups: 1, topics: 1, events: 1, multi_report_events: 0, outlier_share: 0,
-    largest_topic_share: 1, keyword_diversity: 1, relative_validity: null, skipped_stories: 0 },
-  sweep: [], timings_ms: {},
+    largest_topic_share: 1, keyword_diversity: 1, silhouette: null, dbcv: null, coherence_cv: null,
+    near_copy_pairs: 0, related_pairs: 0, skipped_stories: 0 },
+  quality: [], sweep: [], timings_ms: {},
 });
 
 test("story text never becomes markup, a script link or a run-summary link", () => {
@@ -158,16 +161,43 @@ test("a keyword that only repeats a higher-ranked one is dropped", () => {
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
-    root, directory: "backend/var/track-topics/test", settings, prompts: { label: "", digest: "" },
-    encoder: null, generate: null, score: null, writeEvent: () => {},
+    root, directory: "backend/var/track-topics/test", modelDirectory: "backend/var/track-topics/test-model", settings,
+    prompts: { label: "", digest: "" }, encoder: null, generate: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
   expect((await health.json() as { capabilities: object }).capabilities)
     .toEqual({ embedding: false, generation: false, faithfulness: false });
   const refused = await app.fetch(new Request(`http://127.0.0.1${LABEL_TOPIC_PATH}`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version: TRACK_TOPICS_VERSION, keywords: ["dam"], titles: ["Dam fails"], excerpt: "" }),
+    body: JSON.stringify({ version: TRACK_TOPICS_VERSION, keywords: ["dam"], sentences: ["A dam failed."] }),
   }));
   expect(refused.status).toBe(503);
   await app.close();
+});
+
+test("a topic is named from its keywords and topic sentences, and a bad reply says why", async () => {
+  const prompts: string[] = [];
+  const name = (reply: string) => labelStoryTopic({
+    request: { version: TRACK_TOPICS_VERSION, keywords: ["dam", "flood"], sentences: ["A dam failed.", "Homes flooded."] },
+    settings: settings.labels, system: "system", signal,
+    generate: async input => { prompts.push(input.user); return reply; },
+  });
+  expect(await name('{"title":"Dam Failures","summary":"Dams are failing."}'))
+    .toEqual({ title: "Dam Failures", summary: "Dams are failing.", reason: null });
+  expect(prompts[0]).toContain("Topic sentences: A dam failed. | Homes flooded.");
+  expect((await name("not json")).reason).toBe("unusable_reply");
+  expect(await name('{"title":"A very long name that is really a sentence","summary":"s"}'))
+    .toEqual({ title: "dam, flood", summary: null, reason: "refused_title" });
+});
+
+test("each measure is judged against its own target, and a missing value is not a pass", async () => {
+  const named = map.topics[0]!;
+  const quality = assessTopicQuality({
+    metrics: { ...map.metrics, outlier_share: 0.23, largest_topic_share: 0.2, silhouette: null },
+    topics: [{ ...named, label_faithfulness: 0.8 }, { ...named, label_reason: "unusable_reply" }],
+    events: [],
+  }, settings.quality.targets);
+  const status = Object.fromEntries(quality.map(measure => [measure.id, measure.status]));
+  expect(status).toMatchObject({ outlier_share: "good", largest_topic_share: "watch", silhouette: "unmeasured",
+    label_faithfulness: "good", label_parse_rate: "watch", digest_pass_rate: "unmeasured" });
 });

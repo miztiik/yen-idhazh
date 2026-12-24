@@ -2,10 +2,11 @@
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { extractArticleEventAnchors } from "../../cluster-stories/src/extract-event-anchors";
 import { assignThreshold } from "./assign-story-topics";
+import { cleanLine } from "./clean-model-line";
 import { cosine, meanVector, orderByCentrality } from "./compare-vectors";
 import {
   TopicMapSchema, TRACK_TOPICS_VERSION,
-  type BuildTopicMapRequest, type Story, type StoryEvent, type StoryGroup, type Topic, type TopicMap,
+  type BuildTopicMapRequest, type Story, type StoryEvent, type StoryGroup, type Topic, type TopicMap, type TopicSentence,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { StoryEncoder } from "./encode-story-texts";
@@ -13,11 +14,18 @@ import { fitStoryTopics } from "./fit-story-topics";
 import { groupStoryReports } from "./group-story-reports";
 import { linkStoryEvents, type LinkableGroup } from "./link-story-events";
 import { distinctKeywords, keywordTitle } from "./label-story-topic";
-import { measureTopicQuality } from "./measure-topic-quality";
+import { assessTopicQuality, countSimilarPairs, measureTopicQuality } from "./measure-topic-quality";
+import { splitSentences } from "./split-sentences";
 
 const CENTRAL_STORIES = 5;
 
 export const documentText = (story: Pick<Story, "title" | "summary">) => `${story.title}. ${story.summary}`;
+
+/** LimTopic's topic sentence: the sentence that opens one representative story. */
+function topicSentence(story: Story, chars: number): TopicSentence {
+  const lead = splitSentences(cleanLine(story.summary))[0] ?? cleanLine(story.title);
+  return { story_id: story.story_id, sentence: lead.slice(0, chars) };
+}
 
 const storyTime = (story: Story) => Date.parse(story.published_at ?? `${story.date}T00:00:00Z`);
 
@@ -39,6 +47,7 @@ export async function buildTopicMap(input: {
   request: BuildTopicMapRequest;
   root: string;
   directory: string;
+  modelDirectory: string;
   settings: TrackTopicsSettings;
   encoder: StoryEncoder;
   operation: OperationMetadata;
@@ -73,6 +82,7 @@ export async function buildTopicMap(input: {
   const fit = await stage("fit", representatives.length, () => fitStoryTopics({
     root: input.root,
     directory: input.directory,
+    modelDirectory: input.modelDirectory,
     documents: representatives.map(documentText),
     vectors: representativeVectors,
     settings,
@@ -89,9 +99,11 @@ export async function buildTopicMap(input: {
   }));
 
   const topicIds = [...new Set(fit.topics.filter(topic => topic >= 0))].sort((a, b) => a - b);
+  const topicVectors: number[][][] = [];
   const topics: Topic[] = topicIds.map(topicId => {
     const rows = groups.map((group, index) => ({ group, index })).filter(row => row.group.topic_id === topicId);
     const vectors = rows.map(row => representativeVectors[row.index]!);
+    topicVectors.push(vectors);
     const centroid = meanVector(vectors);
     const stories = rows.flatMap(row => row.group.story_ids.map(id => byId.get(id)!));
     const keywords = distinctKeywords((fit.keywords[String(topicId)] ?? []).map(([term, score]) => ({ term, score })));
@@ -99,8 +111,11 @@ export async function buildTopicMap(input: {
       topic_id: topicId,
       label: keywordTitle(keywords.map(keyword => keyword.term)),
       summary: null,
-      label_fallback: true,
+      label_reason: "not_labelled" as const,
+      label_faithfulness: null,
       keywords,
+      topic_sentences: (fit.representatives[String(topicId)] ?? [])
+        .map(index => topicSentence(representatives[index]!, settings.labels.sentence_chars)),
       story_count: stories.length,
       source_count: new Set(stories.map(story => story.source_id)).size,
       central_story_ids: orderByCentrality(rows, row => representativeVectors[row.index]!)
@@ -147,6 +162,10 @@ export async function buildTopicMap(input: {
       || a.event_id.localeCompare(b.event_id));
   });
 
+  const metrics = measureTopicQuality({
+    groups, topics, events, scores: fit.scores, pairs: countSimilarPairs(topicVectors, settings.quality),
+    skipped: request.stories.length - usable.length,
+  });
   return TopicMapSchema.parse({
     version: TRACK_TOPICS_VERSION,
     window: request.window,
@@ -163,9 +182,8 @@ export async function buildTopicMap(input: {
     story_groups: groups,
     events,
     stories: usable,
-    metrics: measureTopicQuality({
-      groups, topics, events, relative_validity: fit.relative_validity, skipped: request.stories.length - usable.length,
-    }),
+    metrics,
+    quality: assessTopicQuality({ metrics, topics, events }, settings.quality.targets),
     sweep: fit.sweep,
     timings_ms: timings,
   } satisfies TopicMap);

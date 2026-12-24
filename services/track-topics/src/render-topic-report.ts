@@ -1,5 +1,5 @@
 /** How is a topic map shown to a person, as a self-contained page and a short run summary? */
-import type { Story, StoryEvent, StoryGroup, Topic, TopicMap } from "./declare-topic-contracts";
+import type { MeasureId, QualityMeasure, Story, StoryEvent, StoryGroup, Topic, TopicMap } from "./declare-topic-contracts";
 
 const MAX_LISTED_OUTLIERS = 300;
 const PAGE_EVENTS = 10;
@@ -28,23 +28,30 @@ const link = (story: Story, text: string) => /^https?:\/\//iu.test(story.url)
 
 type Alarm = "good" | "watch" | "plain";
 
+const MEASURE_NAMES: Record<MeasureId, string> = {
+  outlier_share: "Unassigned", silhouette: "Silhouette", dbcv: "DBCV", coherence_cv: "Coherence (C_v)",
+  keyword_diversity: "Keyword variety", largest_topic_share: "Largest topic", label_faithfulness: "Name faithfulness",
+  label_parse_rate: "Replies parsed", digest_pass_rate: "Digests passed",
+};
+const SHARES = new Set<MeasureId>(["outlier_share", "keyword_diversity", "largest_topic_share", "label_parse_rate", "digest_pass_rate"]);
+
+function measureText(measure: QualityMeasure): { value: string; note: string } {
+  const show = (value: number) => SHARES.has(measure.id) ? percent(value) : value.toFixed(2);
+  const target = measure.at_least !== null && measure.at_most !== null ? `target ${show(measure.at_least)} to ${show(measure.at_most)}`
+    : measure.at_least !== null ? `target ${show(measure.at_least)} or more`
+    : measure.at_most !== null ? `target ${show(measure.at_most)} or less` : "no target";
+  return { value: measure.value === null ? "not measured" : show(measure.value), note: target };
+}
+
 function metricCards(map: TopicMap): { label: string; value: string; note: string; alarm: Alarm }[] {
   const m = map.metrics;
-  const digests = map.events.filter(event => event.digest !== null);
-  const fallbacks = digests.filter(event => event.digest!.fallback).length;
   return [
     { label: "Stories", value: String(m.stories), note: `${m.story_groups} after merging repeats`, alarm: "plain" },
     { label: "Topics", value: String(m.topics), note: `${m.events} events, ${m.multi_report_events} with 2+ reports`, alarm: "plain" },
-    { label: "Unassigned", value: percent(m.outlier_share), note: "healthy between 10% and 40%",
-      alarm: m.outlier_share < 0.1 || m.outlier_share > 0.4 ? "watch" : "good" },
-    { label: "Largest topic", value: percent(m.largest_topic_share), note: "watch above 15%",
-      alarm: m.largest_topic_share > 0.15 ? "watch" : "good" },
-    { label: "Keyword variety", value: percent(m.keyword_diversity), note: "watch below 80%",
-      alarm: m.keyword_diversity < 0.8 ? "watch" : "good" },
-    { label: "Cluster validity", value: m.relative_validity === null ? "n/a" : m.relative_validity.toFixed(2),
-      note: "higher is better", alarm: "plain" },
-    { label: "Event digests", value: String(digests.length), note: `${fallbacks} fell back to the central report`,
-      alarm: digests.length > 0 && fallbacks / digests.length > 0.1 ? "watch" : "plain" },
+    ...map.quality.map(measure => ({
+      label: MEASURE_NAMES[measure.id], ...measureText(measure),
+      alarm: measure.status === "unmeasured" ? "plain" as const : measure.status,
+    })),
   ];
 }
 
