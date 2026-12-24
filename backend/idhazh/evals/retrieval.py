@@ -9,8 +9,8 @@ all three read from `config/idhazh.json`.
 vectors and `tmp_path` fixtures - ranking order, the capped denominator, a miss
 versus an absence - and never opens the committed archive or runs the real
 encoder. Whether the archive's search is actually any GOOD is a quality
-measurement on published data, not code behaviour (CLAUDE.md section 13 rule
-2), so it is an operator's job, run by hand with `backend/utilities/measure_retrieval.py`
+measurement on published data, not code behaviour (CLAUDE.md section 12 rule
+4), so it is an operator's job, run by hand with `backend/utilities/measure_retrieval.py`
 and never gated in a test run. The five-query Playwright fixture stays the
 wiring check it always was.
 

@@ -102,7 +102,7 @@ class ModelRef(Model):
     `ModelEntry` below is the shape a person declares in `config/`. What a
     reasoning span is closed with belongs to the second and not to this one: no
     `model_ref` a run has ever written carries it, and a field required here
-    would stop today's build reading yesterday's run (`CLAUDE.md` section 11).
+    would stop today's build reading yesterday's run (`CLAUDE.md` section 10).
     """
 
     id: Slug
@@ -139,8 +139,8 @@ class ModelRef(Model):
         min_length=1,
         description=(
             "The safetensors repository a fine-tune trains against, when this entry "
-            "names a GGUF conversion of somebody else's weights. It sits here rather "
-            "than in `finetune` because the two strings describe the same model: held "
+            "names a GGUF conversion of somebody else's weights. It sits on the "
+            "entry because the two strings describe the same model: held "
             "apart, a model swap moves one and leaves the other, and a LoRA adapter "
             "loads onto a mismatched base without raising. Optional - only an entry we "
             "intend to fine-tune needs it."

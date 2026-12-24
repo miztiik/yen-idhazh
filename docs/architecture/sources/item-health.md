@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-24
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -11,7 +11,7 @@ shows where item evidence stops and the planner's feed rest or retirement begins
 **This ledger is the pipeline's spine.** It is the most granular record the
 pipeline keeps, and every other telemetry surface is derived from it - the
 native panel query answers, the day aggregate in
-`state/day-metrics/`, and the operator console. Maintainer decision, 2026-09-14: new
+`state/day-metrics/`, and the operator console. New
 telemetry lands here first and is projected outward, rather than each surface
 growing its own ledger.
 
@@ -81,8 +81,7 @@ the item-health compaction's responsibility, not the former public-copy policy.
 
 The 30-day window on this page is a read-side parameter and is unrelated to that
 age. Day files followed the published ledger, and the seen and feed-health
-ledgers followed it too in the days after - maintainer instruction,
-2026-09-10, and the reason is in
+ledgers followed it too in the days after; the reason is in
 [../../concepts/partitions.md](../../concepts/partitions.md#a-ledger-and-its-mirror-may-file-at-different-grains).
 What the summary keeps, what it costs and why fourteen is
 [../publishing/retention.md](../publishing/retention.md#what-bounds-the-committed-state-tree).
@@ -124,7 +123,7 @@ prose below turns on, not the complete list defined by the contract:
 
 | Column | Type | Present when | What it answers |
 | --- | --- | --- | --- |
-| `version` | date-stamp | always | which contract wrote this row (section 11) |
+| `version` | date-stamp | always | which contract wrote this row (section 10) |
 | `date` | `YYYY-MM-DD` | always | the digest day, and the day folder this row is filed under |
 | `run_id` | `<date>-<execution>` | always | which execution wrote it. The trailing field is the CI run id, and a small ordinal on rows written before 2026-08-31 |
 | `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12, `<vertical>-<sixteen base32 symbols>` after it and `article-<id>` on a row built from the planner's file, derived from the address in every case. Join on `url_key`, and see below |
@@ -937,12 +936,12 @@ Shape is evidence, not a verdict. `too_short`, `not_prose`, `boilerplate` and
 `contaminated` can appear on an `ok` row because the item published and the
 signal still matters to the editor. They never count against a source by
 default. Only a paywall, an unsupported form, or genuine missing text stops
-extract. Authority: Maintainer override O3.
+extract.
 
 Each of the four has a switch that closes it
-([../../concepts/config/summary-length.md](../../concepts/config/summary-length.md)). O3 is what the DEFAULT
-says, not what the code can express, and the difference matters: a curator who
-turns one on is taking a decision O3 left them, not overriding it. **The
+([../../concepts/config/summary-length.md](../../concepts/config/summary-length.md)). That rule is what the
+DEFAULT says, not what the code can express, and the difference matters: a curator who
+turns one on is using a choice left to them, not overriding the rule. **The
 committed config turns `reject_too_short` on**; the other three switches are
 false. The [extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
 describe which short pieces can continue. The row preserves both the signal
@@ -1049,4 +1048,4 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 - [../contracts/schemas.md](../contracts/schemas.md) - the contract and schema rules.
 - [../../concepts/telemetry.md](../../concepts/telemetry.md) - logs as evidence, ledgers as records.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - the sizes and rates quoted above.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #11, and section 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #11, and section 10.

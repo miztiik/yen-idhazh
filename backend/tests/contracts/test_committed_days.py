@@ -18,7 +18,7 @@ DESK_SHORTFALL = ("considered", "too_old", "below_feed_floor")
 
 
 def test_a_day_written_before_the_ranking_fields_reads_them_as_unknown() -> None:
-    """The read-side migration (`CLAUDE.md` section 11).
+    """The read-side migration (`CLAUDE.md` section 10).
 
     A day written before the five fields existed omits them, and every one must
     come back as `None`. `0` for `carried_by` would claim no feed carried the
@@ -37,7 +37,7 @@ def test_a_day_written_before_the_ranking_fields_reads_them_as_unknown() -> None
 
 
 def test_a_desk_written_before_the_shortfall_counts_reads_each_as_unknown() -> None:
-    """The read-side migration for the desk shortfall (`CLAUDE.md` section 11).
+    """The read-side migration for the desk shortfall (`CLAUDE.md` section 10).
 
     Every day published before 2026-09-02 carries a desk as three keys - id,
     name and count - so the three counts appended later have to be absent and

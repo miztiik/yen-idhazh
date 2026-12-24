@@ -5,12 +5,10 @@ route - did it work, what is worst, how much room is left.
 It is derived once here, at publication, from
 the ledgers and the payloads this run has already written.
 
-**It is a move, not a second copy.** `frontend/src/lib/server/console-shell.ts`
-derives the same band at build time and serialises it into three prerendered
-documents. Once the console fetches this file instead, that derivation goes.
-Until it does, the two exist side by side and the sentences here are ported from
-there deliberately word for word - a band that said something different after the
-cutover would look like a pipeline change rather than a plumbing one.
+**A second producer of the same band.** Publishing composes it in TypeScript
+(`backend/digest-publication/src/console-band-compose.ts`), and
+`console-band-python-parity.test.ts` holds the two equal on bounded inputs.
+This module writes it for `idhazh telemetry publish`.
 
 **Where each fact comes from, and why.** A number is taken from the ledger that
 owns it, never re-derived from a wider one:
@@ -120,10 +118,10 @@ VERDICT_WORD: Final[dict[Health, str]] = {
 }
 
 #: The strip's word for each route, its address, and the line under it. The
-#: labels are the maintainer's own, taken verbatim on 2026-08-30 and 2026-08-31; the
-#: ids and the addresses did not move with them. Pipelines lost its "which feeds
-#: broke" clause on 2026-09-14, when the four feed and source panels moved to
-#: Voices and it kept none of them.
+#: labels are chosen wording, used verbatim; the ids and the addresses did not
+#: move when they changed. Pipelines lost its "which feeds broke" clause on
+#: 2026-09-14, when the four feed and source panels moved to Voices and it kept
+#: none of them.
 ROUTES: Final[tuple[tuple[RouteId, str, str, str], ...]] = (
     (
         RouteId.PIPELINES,

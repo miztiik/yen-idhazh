@@ -83,7 +83,7 @@ class VisualPurpose(StrEnum):
 
     A downgrade may change the type and never the purpose, so this is the thing
     that survives the ladder and the thing a cross-family move would break. Each
-    member covers one or more rows of the section 7.2 type matrix.
+    member covers one or more visual types.
     """
 
     #: Which of these is bigger - ranking and category comparison.

@@ -162,7 +162,7 @@ def test_the_role_vocabulary_and_the_channels_are_one_list_in_one_order() -> Non
 
 
 def test_naming_a_mark_has_one_home_and_it_is_not_a_role() -> None:
-    """There is no `label` role, and section 12.8 X2 lists one - so this is the
+    """There is no `label` role, although one looks natural - so this is the
     assertion that keeps the call made rather than re-opened.
 
     `labels` is the one naming channel: the elements whose own characters name

@@ -7,7 +7,7 @@ returns one `DisplayedValue` per figure - each one either a Tier 1 element the
 article itself wrote, or a derived value with a chain back to every element code
 read to reach it.
 
-**No model runs here and none can.** Code does the arithmetic (section 10.6): a
+**No model runs here and none can.** Code does the arithmetic: a
 model has no character-level view and cannot count, and a figure it produced
 would be a figure with no source. `backend/tests/test_derived_values.py` reads
 this module's own imports to keep it that way.
@@ -24,7 +24,7 @@ only the direction explicitly selected for a source reading.
 `sum` has no drawing caller, because no type in the vocabulary
 draws a total. It is here, tested and complete, and the resolver reaches it on the
 day a template draws one. That is a named seam rather than a gap: the function is
-on the closed list because O45 put it there, and shipping the list four short of
+on the closed list by design, and shipping the list four short of
 its own definition would be the widening this contract exists to prevent, arriving
 as an omission.
 

@@ -143,7 +143,7 @@ Reach for a clock last. Which cover is honest, and why a clock is usually the
 wrong one, is governed by
 [CLAUDE.md](../../CLAUDE.md) Guardrail #12: every read must have a fixed-size input.
 
-## The register, 2026-09-12
+## The register
 
 **An artefact missing from this table has no policy rather than a default one.**
 Answer the three questions above where the artefact is created, and add its row in
@@ -189,12 +189,29 @@ is the count of month files a console read can open, and no read opens a visual
 | `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives the fold above |
 | `state/raw/visual-prunes/`, `state/compact/visual-prunes/` | Keep | until the yearly expiry of `config/gardener/compact-visual-prunes.json`, 36 calendar months after a year ends | it is property 5 - the record of what the prune did, including the passes that deleted nothing |
 | `state/raw/feed-retirements/`, `state/compact/feed-retirements/` | Keep | until the yearly expiry of `config/gardener/compact-feed-retirements.json`, 36 calendar months after a year ends | a retirement is a fact that something happened, and the source-health fold reads the whole ledger, when run on demand, to mark each retired address, so no read has a window. The committed ledger holds no row |
+| `state/raw/feed-ingest-plan/`, `state/compact/feed-ingest-plan/` | Delete (lookup) | until the yearly expiry of the five `config/gardener/compact-feed-ingest-plan-*.json` declarations, 36 calendar months after a year ends | discovered, selected and rejected articles, feed health state and planner runs: one run's planning detail, which no total replaces |
+| `state/raw/run-shards/`, `state/compact/run-shards/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-run-shards.json`, 36 calendar months after a year ends | only the shard count each run recorded |
+| `state/raw/story-grouping/`, `state/compact/story-grouping/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-story-grouping.json`, 36 calendar months after a year ends | how one grouping pass folded a day's articles |
+| `state/raw/story-clusters/`, `state/compact/story-clusters/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-story-clusters.json`, 36 calendar months after a year ends | cluster evidence assembly reads, so the declaration refuses a hand prune |
+| `state/raw/task-performance/`, `state/compact/task-performance/` | Delete (lookup) | until the yearly expiry of `config/gardener/compact-task-performance.json`, 36 calendar months after a year ends | what each pipeline task's run cost and how it ended |
+| `state/raw/top-stories/`, `state/compact/top-stories/` | Delete (lookup) | until the yearly expiry of the two `config/gardener/compact-top-stories-*.json` declarations, 36 calendar months after a year ends | what each front page chose and how the selection went |
+| `state/raw/content-similarity-judge/`, `state/compact/content-similarity-judge/` | Keep | until the yearly expiry of the three `config/gardener/compact-content-similarity-judge-*.json` declarations, 36 calendar months after a year ends | the judge's pair verdicts, the thresholds that follow from them and the marked pairs that check them |
+| `state/raw/model-guardrails/`, `state/compact/model-guardrails/` | Keep | until the yearly expiry of the two `config/gardener/compact-model-guardrails-*.json` declarations, 36 calendar months after a year ends | the canary runs against the live model and the judge's verdicts on them: evidence behind a safety claim |
+| `state/raw/council-run-records/`, `state/compact/council-run-records/` | Keep | until the yearly expiry of `config/gardener/compact-council-run-records.json`, 36 calendar months after a year ends | how each step of a judging run ended and what it cost |
+| `state/raw/gardener/`, `state/compact/gardener/` | Keep | until the yearly expiry of `config/gardener/compact-gardener.json`, 36 calendar months after a year ends | what each gardener task saw, took and left, so the record of every other row's deletions |
+| `state/raw/harvest-corpus-runs/`, `state/compact/harvest-corpus-runs/` | Keep | until the yearly expiry of `config/gardener/compact-harvest-corpus-runs.json`, 36 calendar months after a year ends | the verified outcome of each harvest attempt |
+| `state/raw/live-telemetry-runs/`, `state/compact/live-telemetry-runs/` | Keep | until the yearly expiry of `config/gardener/compact-live-telemetry-runs.json`, 36 calendar months after a year ends | what each live telemetry snapshot packed, skipped and failed |
+| `state/raw/pages-publications/`, `state/compact/pages-publications/` | Keep | until the yearly expiry of `config/gardener/compact-pages-publications.json`, 36 calendar months after a year ends | what each site publication run decided, built and deployed |
+| `state/digest-fragments/` | Delete (lookup) | 390 days, `config/gardener/digest-fragments.json`; a dry run today, so nothing is removed | each run's own block of a published day; the assembled day under `frontend/public/digest/` is kept for ever |
+| `state/raw/traces/pipeline-tests/` | Delete (lookup) | 90 days, `config/gardener/trials.json`; a dry run today, so nothing is removed | step timings of pipeline trial runs |
+| `state/raw/pipeline-tests/`, `state/compact/pipeline-tests/` | Delete (lookup) | until the yearly expiry of the `config/gardener/compact-trial-*.json` declarations, 36 calendar months after a year ends | item health, quality scores, visual attempts and machine records of trial runs, kept apart from production ledgers |
 | `state/labels.csv` | **Keep, always** | never | the only ground truth here, and the one file in `state/` a person wrote rather than a machine. No committed instance yet |
 
-### `corpus/` - the rolling training window
+### `corpus/` - harvested articles and evaluation sets
 
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
+| `corpus/reference-dataset-*/`, `corpus/story-dataset-1/`, `corpus/event-pairs-1/`, `corpus/encoder-comparison-1/` | Keep | none | evaluation sets built by hand-run tools; no scheduled run appends to them, so question 1 stops here |
 | `<dataset_root>/active/<sha256>.jsonl` | Delete (eviction) | `capacity_rows` and monthly replacement allowance in `config/corpus-harvester/harvest-corpus.json` | clean article parts named by the snapshot, never discovered from the tree |
 | `<dataset_root>/corpus.meta.json` | Keep | none | the verified article snapshot and its frozen monthly replacement policy |
 | `<dataset_root>/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
@@ -214,6 +231,7 @@ history it keeps and how often it runs, and the `history` job of
 | --- | --- | --- | --- |
 | `frontend/public/digest/<Y>/<M>/<D>/digest.json`, `run.json` | **Keep, always** | never | the record that a day happened. The archive is the product, so age is not a reason to remove any of it |
 | `frontend/public/digest/<Y>/<M>/<D>/<item id>.<suffix>` | Delete (asset) | `retention.image_months`, **13** | the item survives without its picture, which is what makes a visual the one published thing safe to remove. Not because it is the bigger half - it is not: 491 visuals weighing 6,244,624 bytes against 24,543,254 bytes of day payload in the same tree on 2026-09-13 |
+| `frontend/public/publication.json` | Keep | none needed | one inventory of the published files, rewritten whole by the publisher. Question 1 stops here |
 | `frontend/public/console/band.json` | Keep | none needed | one file, rewritten whole each run. Question 1 stops here |
 | `frontend/public/source-health.json` | Keep | none needed | one file, written whole by an on-demand fold; the committed copy is the fold of 2026-12-08 and nothing refreshes it |
 | `frontend/public/assist/index/` | **No policy** | none | see below |
@@ -237,9 +255,9 @@ is delete, with an age of its own. Nobody has set one, so the row reads none.
 
 ### Visual attempts retain full records, not permanent summaries
 
-The maintainer ruling of 2026-10-29 UTC replaces the proposed visual aggregate
-with bounded full-grain storage named `visual-design-attempts`. Standard
-daily/monthly compaction packs the same rows without loss; it is not the
+Bounded full-grain storage named `visual-design-attempts` replaces the proposed
+visual aggregate. Standard daily/monthly compaction packs the same rows without
+loss; it is not the
 rejected statistical fold. At expiry the gardener deletes the records and
 retains no permanent visual summary. There is no aggregate prerequisite or
 custom retry feature.
@@ -254,9 +272,9 @@ names how long the records are kept.
 `retention.image_months` was `-1` until 2026-09-13 - no age window at all - so
 this is the first age this project has put on a published asset rather than a
 tightening of one. The window first shipped with `dry_run: true`, so its
-candidate list could be reviewed before deletion. The maintainer authorized live
-visual pruning on 2026-10-25. `config/gardener/visual-prune.json` now has
-`dry_run: false`; its 390-day window and 200-file ceiling are unchanged.
+candidate list could be reviewed before deletion. Live visual pruning is now on:
+`config/gardener/visual-prune.json` has `dry_run: false`, with a 390-day window
+and a 200-file ceiling.
 
 Browser drawing does not remove the visual-retention policy: per-item chart
 JSON is a visual file too. A live pass with no expired candidates must record
@@ -321,7 +339,7 @@ Three shapes were available. A walk of `state/`, `corpus/` and
 whether a document is complete, which `CLAUDE.md` Guardrail #12 forbids in a
 test - and it would pass while the `Policy` column
 went stale, since a name appearing is not a policy still being right. The one
-previous guard of that shape here enumerated twelve approved paths, covered two
+previous guard of that shape here enumerated twelve paths, covered two
 collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,

@@ -232,7 +232,7 @@ def test_an_address_that_is_not_a_scheme_a_host_and_a_port_is_refused(
 
     Every string here is the test's own, never the committed value: a case read
     out of `config/idhazh.json` would stop testing the grammar on the day an
-    operator points the run at their own server (`CLAUDE.md` section 13).
+    operator points the run at their own server (`CLAUDE.md` section 12).
 
     The port is the one a reader would not expect to be required. It is, because
     the server command reads the port back out of this value to bind with, and
@@ -819,11 +819,10 @@ def test_the_seed_the_shell_carries_is_a_knob_the_frontend_agrees_with() -> None
 def test_the_leading_block_is_a_knob_the_frontend_agrees_with() -> None:
     """The third digest knob a browser never sees, and the newest of the three.
 
-    A dated document's seed is the head of the day UNION its leads, because a
-    lead is chosen across the whole day and need not sit inside a prefix. So
-    this number is the second term of what that document may carry, and
-    `frontend/tests/payload-weight.spec.ts` reads it as the bound. A drift here
-    would bound a dated document at a count the contract never agreed to.
+    The home page's seed is the head of the day UNION its leads, because a lead
+    is chosen across the whole day and need not sit inside a prefix. So this
+    number is the second term of what that document may carry. A drift here
+    would seed it with a count the contract never agreed to.
     """
     reader = read_text(REPO_ROOT / "frontend" / "src" / "lib" / "server" / "config.ts")
     mirrored = re.search(r"const LEADING_STORIES = (\d+);", reader)

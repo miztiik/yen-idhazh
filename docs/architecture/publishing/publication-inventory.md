@@ -131,10 +131,9 @@ byte or item total.
 
 ## Design rationale
 
-Maintainer exception, 2026-10-03: a missing or empty frontend
-inventory degrades to an empty page selection with one warning, rather than
-stopping the build. The backend must still refuse a missing inventory so an
-update cannot silently lose older names.
+A missing or empty frontend inventory degrades to an empty page selection with
+one warning, rather than stopping the build. The backend must still refuse a
+missing inventory so an update cannot silently lose older names.
 
 Assemble and vector backfill stage the named inventory with their output.
 Assemble also declares it in the derived refresh paths. A rejected push restores

@@ -1,6 +1,6 @@
 # How To Ship To GitHub Pages
 
-**Last Updated**: 2026-09-17
+**Last Updated**: 2026-12-24
 
 The runbook for deploying a static site to GitHub Pages, and for changing anything that has to keep working under a project base path: routing, asset URLs, deep links, and the deployment workflow itself.
 
@@ -60,7 +60,7 @@ Run in order; each step catches a different failure:
 2. **Inspect the built entry document** for the base prefix in its asset URLs. This catches the leading-slash bug before deployment rather than after.
 3. **Confirm the fallback**, if the site routes on the client: the published `404.html` matches the entry document.
 4. **Deploy, then smoke the live URL**: the entry page, one deep link (inspecting the body), and one fetched data payload.
-5. **Read the browser console**: zero errors, zero 404s (CLAUDE.md section 12).
+5. **Read the browser console**: zero errors, zero 404s (CLAUDE.md section 11).
 6. **Confirm the page renders with its data payload absent or empty.** This is a normal state, not an error state, and it is the check most often skipped.
 
 ## Common failures
@@ -88,4 +88,4 @@ Record the project's specifics here the first time you deploy, so the rest of th
 
 - [ship-a-pr.md](ship-a-pr.md) - the PR lifecycle this deployment follows.
 - [../concepts/ui-shell.md](../concepts/ui-shell.md) - the published surfaces and their required states.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 2 (path rules), section 12 (published-surface verification).
+- [../../CLAUDE.md](../../CLAUDE.md) - section 2 (path rules), section 11 (published-surface verification).

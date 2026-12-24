@@ -1,6 +1,6 @@
 # What a month shard holds, and how it reaches a browser
 
-**Last Updated**: 2026-11-10
+**Last Updated**: 2026-12-24
 
 One month of published items in one file, its vectors in a sibling file, the
 ceilings that say when a month stops being the right period, and the staging
@@ -104,7 +104,7 @@ one month at a time; the
 [archive behavior](how-a-reader-finds-a-story.md#the-archive-lists-stories-and-fetches-them-a-month-at-a-time)
 defines its optional UTC date constraints and explicit coverage.
 
-**A missing index is a designed state.** The page falls back to the day list and one plain sentence. It never white-screens ([../../../CLAUDE.md](../../../CLAUDE.md) section 12).
+**A missing index is a designed state.** The page falls back to the day list and one plain sentence. It never white-screens ([../../../CLAUDE.md](../../../CLAUDE.md) section 11).
 
 ## Rejected alternatives
 

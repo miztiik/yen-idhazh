@@ -1,6 +1,6 @@
 # Digest
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-24
 
 What a reader actually gets: the published surface, the item, and the rule that decides whether an item gets a picture. This page fixes the vocabulary and the invariants; the concrete layout and typography are Jony's territory and live in [ui-shell.md](ui-shell.md) and [design-system.md](design-system.md).
 
@@ -190,7 +190,7 @@ first, and a day that runs long is a scroll rather than a truncation.
 
 **A long day gets its hierarchy from its leading stories.** 586 items in one queue had no usable first screen - its opening items were whichever vertical id sorted first, which is an accident rather than an edit. The day now opens on at most five stories chosen across the whole day, and the stream below them carries every story in the published order. Nothing is removed, hidden or re-ranked. Until 2026-09-01 that hierarchy came from topic sections instead, and they bought it by hiding: three stories a desk on the page and 416 of 431 behind five links.
 
-The page must also render when its data file is absent or empty. That is a normal state, designed on purpose, not an error discovered as a white screen ([../../CLAUDE.md](../../CLAUDE.md) section 12).
+The page must also render when its data file is absent or empty. That is a normal state, designed on purpose, not an error discovered as a white screen ([../../CLAUDE.md](../../CLAUDE.md) section 11).
 
 ## Design rationale
 
@@ -204,7 +204,7 @@ The idea the measurement was taken against was that length is the discriminator:
 
 **Read the 18.2 percent as a hazard rather than a rate.** 20 of the 110 eligible items were shorter than their own band's floor on the day of the draw. It is one draw on one day, and the numbers underneath it move whenever the prompt does. It is quoted here because it was the reason the key-points question came up at all, and not as a measurement anything may be tuned against (Guardrail #10).
 
-**The field stayed in the payload for one reader, and on 2026-09-24 it went** (maintainer, 2026-09-19). The in-page filter was that reader; it matches the title and the summary now, and the entity tagger already read the title and the body. So the points were the only thing on the item nothing consumed, and the decode that wrote them cost about 21 seconds an item - roughly 1.75 hours off a 300-item day.
+**The field stayed in the payload for one reader, and on 2026-09-24 it went.** The in-page filter was that reader; it matches the title and the summary now, and the entity tagger already read the title and the body. So the points were the only thing on the item nothing consumed, and the decode that wrote them cost about 21 seconds an item - roughly 1.75 hours off a 300-item day.
 
 **What a reader loses** (guardrails: a veto names the loss). On four items in twenty they lose one fact each, and on one item in twenty they lose three. What they keep is an item they can skim in one pass instead of two, a summary that is still the only thing on the item claiming to be complete, and a day that finishes.
 

@@ -1,11 +1,10 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-24
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
-I Feed is the project name for this design. The maintainer supplied the intent on
-2026-09-09. This page recommends what to build for this app. Its settings and
+I Feed is the project name for this design. This page recommends what to build for this app. Its settings and
 methods can change as we learn. No scoring values have been calibrated, and no
 improvement has yet been measured.
 
@@ -180,10 +179,10 @@ unknown. An already-running selection keeps the state revision it read.
 
 | Live input | Next-run effect | What does not follow |
 | --- | --- | --- |
-| Distinct articles repeatedly refuse permitted access | Could support an evidence-scoped restriction only after D5 approval. | HTTP 403 does not prove a paywall, and three retries are not three articles. |
+| Distinct articles repeatedly refuse permitted access | Could support an evidence-scoped restriction only once the restriction rules are settled. | HTTP 403 does not prove a paywall, and three retries are not three articles. |
 | Readable, substantive material arrives | Update the applicable delivery and assessed-quality estimates. | A successful summary is not proof that the source's claims are true. |
 | Our model fails after usable extraction | Record model cost and pipeline failure; retain the successful source-side outcome. | Do not turn our failure into source misconduct. |
-| A permitted feed poll offers no new eligible URLs | Could inform a next-poll time after the D5 cadence rule is approved. | No rate-to-interval formula is approved; do not record a failed article opportunity that was never allocated. |
+| A permitted feed poll offers no new eligible URLs | Could inform a next-poll time once the poll cadence rule is settled. | No rate-to-interval formula exists yet; do not record a failed article opportunity that was never allocated. |
 
 Golden examples are regression anchors, not the evidence base for these live
 updates. A slower quality review uses a bounded rotating sample of recent
@@ -372,7 +371,7 @@ current behavior. Include age and possible drift bias in any claimed interval;
 do not attach a standard Beta or UCB confidence label to arbitrary blended,
 correlated assessments without validating its assumptions.
 
-Python owns this arithmetic in production. The approved isolated TypeScript
+Python owns this arithmetic in production. The isolated TypeScript
 exception covers only the nonsemantic operational-waste score; it does not
 change production planning or authorize qualitative scoring. LLM and human
 assessment outputs retain their method, rubric, model/prompt or reviewer
@@ -407,7 +406,7 @@ exploration allowance instead of ranking every feed by raw posting volume.
 Apply due times before requesting RSS. Permission checks and retries still
 consume the polling budget. Conditional HTTP requests are excluded from Plan
 67; ordinary feed polls may transfer an unchanged body again. Reducing those
-network bytes and time needs a separate maintainer-approved design. No poll means
+network bytes and time needs a separate design. No poll means
 unknown new arrivals, never an observed zero.
 
 The maximum gap needs a freshness decision. With today's 24-hour article age
@@ -554,8 +553,7 @@ before adding a database, approximate index or contextual-bandit predictor.
 Validate scale with built varied catalogs and finite samples, not by treating
 copies of one feed as independent evidence.
 
-Shard and worker efficiency stay a separate question, and the maintainer raised it
-beside I Feed on 2026-09-09. Today the planner selects the day's articles before
+Shard and worker efficiency stay a separate question from I Feed. Today the planner selects the day's articles before
 any worker starts, the worker count follows the selected count
 ([partitioning](feed-partitioning.md#allocation-and-persistence)), and a worker with
 no assigned article skips model startup
@@ -575,7 +573,7 @@ For confirmed paywalls, stop ordinary work on the evidenced scope promptly.
 Do not infer a whole-publisher restriction from one paid article, or infer a
 paywall from HTTP 403 alone. Periodic permitted access probes can test recovery
 without generating summaries. Decay toward a neutral score does not clear an
-unresolved restriction. The approved pause and recovery thresholds are recorded
+unresolved restriction. The pause and recovery thresholds are recorded
 in the [feedback contract](../contracts/feed-ingest-feedback.md); scope
 escalation and human/automatic authority remain open.
 
@@ -616,7 +614,7 @@ rewrite the source list. Its filename is secondary. Preserve the catalog's
 policy can delegate catalog transitions, but runtime state and catalog state
 need an explicit reconciliation procedure rather than two conflicting answers.
 
-Maintainer ruling, 2026-10-24 UTC: set `added_on` to the
+Set `added_on` to the
 UTC date a feed first enters the catalog. Leave absent legacy dates and
 retirement reasons unknown; do not infer them. A newly retired feed has
 `retired_on` and an open lowercase `retirement_reason`; an existing retired
@@ -700,7 +698,7 @@ settings can also share a limit, such as a minimum combined quality weight.
 Small weight changes can reorder many feeds, so also limit how much work a
 trial can affect.
 
-For settings $\theta$ and the approved baseline $\theta^0$, define:
+For settings $\theta$ and the baseline $\theta^0$, define:
 
 $$
 \Theta=\{\theta: \ell_j\le\theta_j\le u_j,
@@ -813,13 +811,13 @@ disprove defects; only independent outcome evidence can justify improvement.
 
 ## Design rationale
 
-The maintainer requested a unified, tunable model rather than unrelated fixes.
+The aim is a unified, tunable model rather than unrelated fixes.
 Editor, Andre, Carmack and Fowler were consulted. The composite is useful
 because it can control allocation; the component evidence remains necessary
 because the remedy depends on what failed. An RSS response alone cannot justify
 continued article work, and rank-only demotion may still spend the same slots.
 
-The maintainer also clarified that Python-only scoring is a possible starting mode,
+Python-only scoring is a possible starting mode,
 not a permanent architecture restriction. Hybrid deterministic, LLM and human
 assessment is within the design space. Classification and qualitative numeric
 assessment are separate capabilities with separately tunable influence.
@@ -865,7 +863,7 @@ scope. After the first delivery is agreed, write an execution plan under
 `TODO/` that links here for decisions and contains the ordered changes and
 checks. Do not create a second competing design or repeat the paper search.
 
-The maintainer clarified on 2026-09-09 that every-run feedback is core delivery, not
+Every-run feedback is core delivery, not
 later tuning work. Live evidence must affect the next allocation. Quiet feeds
 should cost fewer polls without becoming quality failures. Rolling live audits
 complement small regression anchors; a golden set alone cannot represent the
@@ -899,7 +897,7 @@ cleanup is removed, not an outstanding migration. The
 [current curation rules](feed-curation.md) govern the isolated planner, not
 this separate catalog proposal. Watchlist, theme and repeated-URL priority
 are not additional requirements of this proposal. Reopening any of these
-choices requires a separate maintainer decision.
+choices is its own change.
 
 ### What the next design pass must settle
 
@@ -907,7 +905,7 @@ The [deferred controls](../contracts/feed-ingest-feedback.md#deferred-controls)
 retain their unresolved contract and policy decisions. The broader questions
 below do not expand that scope: qualitative assessment and automatic formula
 tuning remain excluded. Unavailable measurements are not zeros or invented model verdicts.
-Authority follows [CLAUDE.md](../../../CLAUDE.md) section 14.
+Authority follows [CLAUDE.md](../../../CLAUDE.md) section 13.
 
 | # | Decision to settle | Authority |
 | --- | --- | --- |

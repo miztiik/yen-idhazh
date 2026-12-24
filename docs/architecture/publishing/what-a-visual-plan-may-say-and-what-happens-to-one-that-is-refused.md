@@ -1,6 +1,6 @@
 # What a visual plan may say, and what happens to one that is refused
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-24
 
 How a chart answer becomes a plan, the four things a plan may not carry, the
 deterministic checks it has to clear, and the ladder a refused plan may step
@@ -299,8 +299,8 @@ ladder, the median at the first step down and the 75th percentile at the second,
 third. `visuals.downgrade_enabled` is the separate default-false switch. Off
 reads no history and attempts no replacement. On requires a nonempty,
 strictly increasing percentile list. Each policy switch declares removal
-after maintainer-approved permanent activation; its on/off behavior must remain
-covered until then.
+after permanent activation; its on/off behavior must remain covered until
+then.
 
 **The floor is on the mark count**, which is the quantity the validator's own `enough_data` already
 counts, over elements code extracted. The population is the depth-0 published mark counts for the
@@ -391,7 +391,7 @@ breaks the shape's own written guarantee. It is also the one free number a model
 built from a table carries none, so
 prohibition 2 - "the worst a prompt injection can do is pick the wrong bars; it cannot draw the
 wrong number" - would stop being true of publish decisions (Guardrail #11). `CLAUDE.md` section 1a now
-lets a model verdict decide what publishes, so this is a ruling this subsystem keeps rather than a
+lets a model verdict decide what publishes, so this is a rule this subsystem keeps rather than a
 contract ban: the mark count is code's own count over code's own
 elements, and it is the quantity `enough_data` already rules on. Authority: Andre and Fowler, ruled
 independently and agreeing, 2026-09-11.
@@ -412,7 +412,7 @@ edges and compiler capability. The two activation switches default off and
 are independent. The existing item ledger supplies bounded, measured
 history, so no new ledger or fabricated seed is required. A refusal keeps the
 summary, not a forced bar, and stacked parts cannot bypass their declared
-whole. Maintainer approval: 2026-10-25 UTC.
+whole.
 
 **A stacked bar needs evidence beyond its parts.** Its plan cites a distinct
 source quantity that states the whole. The validator compares that quantity

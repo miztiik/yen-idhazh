@@ -1,6 +1,6 @@
 # Autotuning search quality
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-24
 
 **This page is research, not a description of what runs.** Nothing here is built.
 It records what search does today, what was measured about it, what was found
@@ -129,7 +129,7 @@ It scored the day payloads, but a reader searches the month file, so it
 measured a collection nobody queries. Nothing asserted its result, so it was not
 a test. And it was a parameter of the gate, so a malformed day payload would
 turn `test_the_ranking_clears_its_bar` red for something no merge candidate
-caused - exactly the failure `CLAUDE.md` section 13 describes.
+caused - exactly the failure `CLAUDE.md` section 12 describes.
 
 It was also an expensive proxy. Its stated question was how far the frozen key
 had drifted from the archive. That is answerable from the month file names plus
@@ -149,8 +149,7 @@ it is design.
 
 ## The constraint: no results is fine, bad results are not
 
-This is the ruling that shapes the whole loop, and it inverts what is gated
-today.
+This rule shapes the whole loop, and it inverts what is gated today.
 
 A search that returns nothing says "nothing in the archive is close to that",
 and a reader can act on that. A search that returns four plausible-looking
@@ -222,7 +221,7 @@ than for one of its two surfaces. It serves the front page box and the archive
 alike, so `archive-search-quality` would have claimed half of what it measures.
 
 **The filename follows the one-writer-per-path rule**, not a bare `<DD>.json`.
-That mechanism is `SEGMENT_NAME` in `backend/idhazh/ledger/filenames.py`:
+That mechanism is `_SEGMENT_NAME` in `backend/idhazh/ledger/filenames.py`:
 `<run_id>-<attempt>-<job>-<shard>`, where the run id matches the contract's own
 pattern, the attempt is what keeps a GitHub re-run from writing the path its
 first try took, and the shard is two digits. `idhazh.path_classes` is what checks that
@@ -237,7 +236,7 @@ already loads this encoder.
 
 **Candidate fields, recorded and deliberately not frozen.** Freezing a shape
 that nothing writes and nothing reads would make every later correction a
-breaking change with a migration to write (`CLAUDE.md` section 11). These are
+breaking change with a migration to write (`CLAUDE.md` section 10). These are
 recorded so the plan starts from them, not so it inherits them.
 
 | id | Field | What it lets somebody decide |
@@ -297,7 +296,7 @@ shape already exist.
 | D1 | `packages/common-contracts/src/similarity-judge/threshold-row.ts` | A working autotuned-threshold row: the evidence read, the estimate, the gap, the capped move and the reason a night held |
 | D2 | [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) | An ignore range, capped steps, limits, and a judge that is already a council tenant |
 | D3 | [llm-council.md](llm-council.md) | The venue, three verbs, tenancy protocol, the 6 h arithmetic |
-| D4 | `backend/idhazh/ledger/filenames.py` | `SEGMENT_NAME`, the one-writer-per-path filename; `idhazh.path_classes` checks it |
+| D4 | `backend/idhazh/ledger/filenames.py` | `_SEGMENT_NAME`, the one-writer-per-path filename; `idhazh.path_classes` checks it |
 | D5 | `backend/utilities/measure_retrieval.py --quality` | Noise 95th percentile **0.2716** over **126,843** pairs, 2026-08-26; off-domain probes at 0.235, 0.295, 0.258, 0.194 |
 | D6 | `backend/idhazh/contracts/knobs/assist.py` | Floor 0.35, limit 10, months 1, min days 7 |
 | D7 | `tests/fixtures/search/retrieval-queries.json` | The 60 questions and 297 judgements, and their six-day span |

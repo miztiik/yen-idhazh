@@ -67,7 +67,7 @@ def test_a_worker_row_and_its_host_record_spell_one_key() -> None:
     are the same, only the headings differ. Both rows are built here rather than
     read off a committed day, so the pair this asserts about is one this
     repository has never written and can still be asked about (`CLAUDE.md`
-    section 13).
+    section 12).
     """
     item = an_item(machine_shard=3, machine_job=ServerJob.WORK)
     host = a_host(ServerJob.WORK, 3)

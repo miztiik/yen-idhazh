@@ -5,7 +5,7 @@ import { reliabilityPublished, type SourceHealthView } from '../src/lib/server/p
  * Built, because the question is what the reader does with a shape no committed
  * file has to keep having. A fixture taken off the archive answers it until the
  * day the archive stops carrying that shape, and then it answers nothing while
- * still passing (`CLAUDE.md` section 13).
+ * still passing (`CLAUDE.md` section 12).
  */
 function view(): SourceHealthView {
     return {

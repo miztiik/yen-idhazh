@@ -2,7 +2,7 @@
 
 Every fixture here is **built**, never read out of the committed tree: the
 archive offers a handful of distinct cases however far it grows, and a test that
-walks it costs more every time a run appends (`CLAUDE.md` Guardrail #12, section 13).
+walks it costs more every time a run appends (`CLAUDE.md` Guardrail #12, section 12).
 Building it also creates the shapes these tests need - one month beyond the
 retention limit, a run whose shards disagree, and a day that published nothing.
 """
@@ -1133,7 +1133,7 @@ def test_a_band_written_before_the_compaction_fields_still_reads(
     the next, so a payload written before these three names has to validate
     against today's model. The keys are removed from a payload rather than read
     off an older committed file: a committed file ages out, and a test built on
-    one is a test with a date on it (`CLAUDE.md` section 13).
+    one is a test with a date on it (`CLAUDE.md` section 12).
 
     Zero and null are not a false claim here. They say this run folded no
     backlog, which is exactly what a run that predates the fields reported by

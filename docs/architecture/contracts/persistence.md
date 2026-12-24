@@ -498,7 +498,7 @@ Every job that installs the package installs the same set, so whichever job save
 Trial traces use `state/raw/traces/pipeline-tests/<case>/<YYYY>/<MM>/<DD>/` but remain JSONL spans, not ledger-door files. Their declared case folders have a separate 90-day, report-only retention task; production traces stay at `state/traces/` with a 7-day task. Neither task owns a folder inside the other's claim, and the trial trace folders sit beside the compacting ledger folders under `state/raw/pipeline-tests/`.
 
 **2026-10-21: The TypeScript ledger package uses TypeScript-only tests.** The
-maintainer ruled that the package's developer lifecycle and CI must not execute
+package's developer lifecycle and CI must not execute
 Python, including from tests, and must not install Python dependencies for
 this package check. Real WASM writes are read back through `parquet-wasm` and
 Apache Arrow against bounded recorded compatibility fixtures. This avoids a
@@ -516,4 +516,4 @@ cross-runtime readback.
 - [state-ledgers.md](state-ledgers.md) - what each ledger answers, and why it files at the grain it does.
 - [schemas.md](schemas.md) - how a contract is declared, versioned and read back.
 - [../../concepts/telemetry-intent.md](../../concepts/telemetry-intent.md) - why `state/` moves to parquet under two roots.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #8, Guardrail #11, sections 2 and 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #8, Guardrail #11, sections 2 and 10.

@@ -1,6 +1,6 @@
 # Autotuning summary quality: the metrics and the loop
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-24
 
 How yen-idhazh measures whether a summary is good, and how the thresholds tune themselves with no human
 in the loop.
@@ -9,7 +9,7 @@ in the loop.
 on [../../concepts/evaluation.md](../../concepts/evaluation.md#faithfulness-scored-twice). Adjacent-sentence
 coherence was retired on 2026-12-19; its current status and read compatibility are in
 [summary metrics](../../concepts/summary-metrics.md#design-rationale). Fluency and the autotuning loop
-below remain target design. Plan 36 was to build it; on 2026-10-11 the maintainer moved plan 36 into
+below remain target design. Plan 36 was to build it; on 2026-10-11 plan 36 moved into
 [plan 65](../../../TODO/20261011-65-summary-fidelity-judge-plan.md), which decides, question by question, what of this design is built. The design
 reuses the `LLM-COUNCIL` workflow that the same-story similarity judge runs in
 ([how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md)).
@@ -126,13 +126,13 @@ instrumented and the action is a knob, not a hardcode. The proposed defaults:
 
 Under this proposal, below-0.50 faithfulness is **withheld**; a faithfulness below its
 adaptive floor is **downgraded** with the low-confidence marker; everything else only moves an operator
-alarm. The maintainer can promote any metric's action on its track record.
+alarm. Any metric's action can be promoted on its track record.
 
 The gate reads **yesterday's** committed fitted band, so it is at most one day stale. It ships behind a
 flag, default off; while off it **stamps the decision but never suppresses**, so a person reads one
 corpus turn of what it WOULD have withheld before it is allowed to withhold. Withholding a story is a
-reader-safety decision (maintainer) applied to an editorial content call (Editor); the metric-to-action map
-is Editor's, the withhold floor and the standing permission are the maintainer's (Level 5).
+reader-safety decision applied to an editorial content call (Editor); the metric-to-action map
+is Editor's, and changing the withhold floor or the standing permission is a Level 5 change.
 
 The withhold RATE is itself watched: a thin-but-true digest beats a full-but-false one, but a rising
 withhold rate is a bad-summariser day an operator must see, not a digest silently going hollow.

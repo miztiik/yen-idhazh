@@ -1,10 +1,8 @@
 """The band and strip, derived from native records and fetched first.
 
-`console-shell.ts` derives all of this at build time from six committed ledgers
-and inlines the result into all three console documents. This is the shape that
-replaces that: one small payload at `frontend/public/console/band.json`, fetched
-before anything else, so the console can say "did it work, what is worst, how
-much room is left" without opening a single month file.
+One small payload at `frontend/public/console/band.json`, fetched before
+anything else, so the console can say "did it work, what is worst, how much
+room is left" without opening a single month file.
 
 Native ledger indexes own the reachable dates. Older bands may carry a months
 list; the read-side migration removes only that retired field.

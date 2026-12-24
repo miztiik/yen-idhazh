@@ -1,6 +1,6 @@
 """What a story's age is worth at the hour the page is drawn.
 
-Unit tier (CLAUDE.md section 13). The curve is arithmetic over two stamps and
+Unit tier (CLAUDE.md section 12). The curve is arithmetic over two stamps and
 three knobs, so every case here is built rather than read off a published day.
 """
 

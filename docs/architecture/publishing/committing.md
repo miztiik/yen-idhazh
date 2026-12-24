@@ -52,7 +52,7 @@ identify the run, attempt, job, shard and code revision that actually executed.
 The [Host Probes recorder](../../reference/host-probe-api.md#record) returns
 the exact completed Task Performance file in its job-local state root. It does
 not stage or commit that file. For delivery or recovery, retain those bytes
-and verify the file and writer identity under the approved raw prefix.
+and verify the file and writer identity under the declared raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 

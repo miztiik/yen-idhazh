@@ -4,7 +4,7 @@ This module is the bottom of the dependency graph: it imports nothing from
 `idhazh` outside `idhazh.contracts` (CLAUDE.md section 4). It owns the
 `version` date-stamp, the in-schema `changelog`, the invariant that the two
 cannot fall out of step, the canonical JSON serialization, and the JSON Schema a
-contract computes for itself on demand (CLAUDE.md section 11).
+contract computes for itself on demand (CLAUDE.md section 10).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from pydantic.fields import FieldInfo
 JSON_SCHEMA_DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 
 # A schema version is a date-stamp, extended to the minute or second when more
-# than one revision lands on the same day (CLAUDE.md section 11).
+# than one revision lands on the same day (CLAUDE.md section 10).
 SCHEMA_VERSION_PATTERN: Final = r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?$"
 DATE_PATTERN: Final = r"^\d{4}-\d{2}-\d{2}$"
 # `<YYYY>-<MM>`: a native compact period or a search-index month.
@@ -183,7 +183,7 @@ class ServerJob(StrEnum):
 #: one step in the repository ran `idhazh counters`, and it is in the `work` job,
 #: so every row committed before that date came from `work` - 293 of them when
 #: this was written. That is what lets the column be additive and defaulted
-#: (`CLAUDE.md` section 11) instead of inventing a value for rows nobody can go
+#: (`CLAUDE.md` section 10) instead of inventing a value for rows nobody can go
 #: back and ask. The property is what the default rests on; the count moves every
 #: run.
 WORK_JOB: Final = ServerJob.WORK
@@ -273,7 +273,7 @@ def _published_prose(value: Any) -> Any:
     """Fold a stored block into the canonical shape, and refuse nothing.
 
     This is the read-side migration the paragraph break needs (CLAUDE.md section
-    11), and it is a fold rather than a check because a check would have been a
+    10), and it is a fold rather than a check because a check would have been a
     release blocker. Measured 2026-09-17 over the 9,989 summaries in
     `frontend/public/digest`: none holds a control character, but **three end on
     a space and six carry a lone newline** a run published before anything asked
@@ -642,7 +642,7 @@ def derive_output_digest(summary: str | None, *, title: str | None = None) -> st
     A null title is left out of the payload rather than digested as null, which
     is what keeps this additive: every digest written before the model wrote
     titles still recomputes to the same value, so no committed payload had to be
-    restamped (CLAUDE.md section 11).
+    restamped (CLAUDE.md section 10).
 
     **Key points were in this payload until 2026-09-24 and their removal is not
     additive.** Every digest taken before then was taken over a different
@@ -668,7 +668,7 @@ class Model(BaseModel):
 def without_retired_keys(data: Any, *keys: str) -> Any:
     """Drop named retired keys from an incoming payload, and nothing else.
 
-    The read-side migration `CLAUDE.md` section 11 owes when a field leaves a
+    The read-side migration `CLAUDE.md` section 10 owes when a field leaves a
     shape whose older payloads are never rewritten. `extra="forbid"` above is
     what makes it necessary: a key the model no longer declares is refused
     rather than ignored, so a frozen published day stops parsing the day the
@@ -697,7 +697,7 @@ def without_retired_keys(data: Any, *keys: str) -> Any:
 def renamed_keys[V](data: V, renames: Mapping[str, str]) -> V:
     """Read each renamed key of an incoming payload under its new name, and nothing else.
 
-    The read-side migration `CLAUDE.md` section 11 owes when a field changes
+    The read-side migration `CLAUDE.md` section 10 owes when a field changes
     name in a shape whose older payloads are never rewritten - a sealed per-item
     payload, or a committed ledger file whose column still spells the old name. The old
     key is moved to the new one only when the new one is absent, so a payload
@@ -737,7 +737,7 @@ class StalePayloadError(Exception):
 
     It happens because a run's per-item payloads live for hours. One job writes
     them, later jobs read them, and a contract change can merge in between. They
-    are not committed files, so the read-side migration `CLAUDE.md` section 11
+    are not committed files, so the read-side migration `CLAUDE.md` section 10
     requires does not reach them - see
     `docs/reference/github-actions.md`.
 

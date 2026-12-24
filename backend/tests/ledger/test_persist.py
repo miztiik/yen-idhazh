@@ -471,7 +471,7 @@ def test_nested_read_side_migration_runs_under_both_engines(fmt: Format, tmp_pat
 
 @pytest.mark.parametrize("fmt", list(Format), ids=[fmt.value for fmt in Format])
 def test_the_files_an_earlier_engine_wrote_still_load(fmt: Format) -> None:
-    """A file yesterday's build committed has to read today (CLAUDE.md section 11)."""
+    """A file yesterday's build committed has to read today (CLAUDE.md section 10)."""
     committed = FIXTURES_DIR / "parquet" / f"visual-prunes-raw-2026-09-06.{fmt.value}"
 
     assert ledger.load([committed], model=VisualPruneRow) == _fixture_rows(VisualPruneRow)
@@ -1028,7 +1028,7 @@ def test_a_refused_rows_own_value_never_reaches_the_traceback(tmp_path: Path) ->
     `str(ValueError)` is not the only door: `traceback.format_exception` walks
     the chained cause and prints its text whole, which an uncaught crash or a
     `logger.exception` call would do too. The row's own value must stay out of
-    that text as well (Guardrail #11; plan maintainer fold, 2026-10-07).
+    that text as well (Guardrail #11).
     """
     canary = "CANARY-9f2a-an-articles-fetched-title"
     (written,) = ledger.persist(

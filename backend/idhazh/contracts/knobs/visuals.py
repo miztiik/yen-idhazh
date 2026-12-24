@@ -70,7 +70,7 @@ class VisualsConfig(Model):
             "configuration but enable no producer or reader."
         ),
     )
-    type_selection_enabled: bool = Field(  # Remove after maintainer-approved permanent activation.
+    type_selection_enabled: bool = Field(  # Remove once permanently on.
         default=False,
         description="Apply enabled_types to the request grammar and parsed plans.",
     )
@@ -83,7 +83,7 @@ class VisualsConfig(Model):
             "but are never effective, including when type selection is switched off."
         ),
     )
-    downgrade_enabled: bool = Field(  # Remove after tested, maintainer-approved as permanent.
+    downgrade_enabled: bool = Field(  # Remove once tested and permanently on.
         default=False,
         description="Try supported purpose-preserving replacements using measured history.",
     )

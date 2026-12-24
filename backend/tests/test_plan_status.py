@@ -3,7 +3,7 @@
 Driven by a Status Reckoner built here, never by the plan-docs in `TODO/`. The
 real ones change several times a day, so a test bound to them would fail for a
 reason nobody introduced, and reading all of them would be a growing read
-(CLAUDE.md section 13). A built one also carries the cases the real tree has
+(CLAUDE.md section 12). A built one also carries the cases the real tree has
 never produced - a mistyped status, a dependency that names nothing, a row that
 landed before the row it waits on.
 

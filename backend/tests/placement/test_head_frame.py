@@ -57,7 +57,7 @@ def test_the_caps_actually_bind_on_that_day() -> None:
 
 
 def test_a_thin_desk_can_miss_the_head_and_that_is_the_price_of_5() -> None:
-    """The cost named when the cap was ruled at 5 rather than 4, written down.
+    """The cost named when the cap was set at 5 rather than 4, written down.
 
     Four desks at five apiece fill a head of twenty on their own, so the fifth
     can be absent from it. A cap of 4 would refuse that and buy a quota - a head

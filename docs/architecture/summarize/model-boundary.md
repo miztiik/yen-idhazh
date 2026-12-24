@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -78,7 +78,7 @@ design.
 | --- | --- | --- |
 | How a turn opens and closes | Envelope, per model | Different between model families; nothing this project wrote decides it |
 | How an assistant reply opens | Envelope, per model | A generation prompt ends with more than a role header, and what it ends with is the model's |
-| Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. `turns.system_role` is a closed choice of two, and `turns.system_joiner` is what separates the two blocks when they share a turn |
+| Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. The derived `systemPlacement` is a closed choice of two, and `systemJoiner` is what separates the two blocks when they share a turn |
 | Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match, unless the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) says otherwise. The derived markers carry `thinking_close` only when the run thinks, so no flag sits beside it. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
 | Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs. A template that names its switch differently sets that variable here, and then runs only at the setting written; it cannot repeat `enable_thinking` |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
@@ -105,9 +105,9 @@ runner import and that Python reaches over the machine listener
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)).
 
 That list cannot be complete - somebody ships a new family every few months - so
-the per-model half is a **refusal, not a pattern**. The model-server entry proof
-renders every marker the model's own template writes, asks the cleaner
-(`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route)
+the per-model half is a **refusal, not a pattern**. The digest worker
+[derives every marker](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
+the model's own template writes, asks the cleaner (`explainSurvivingTurnMarker`)
 whether the pattern strips it, and stops the run naming the marker when it does
 not. An unknown family is then refused before the first article rather than an
 open turn boundary on it.
@@ -122,17 +122,17 @@ of dialogue out of an article.
 
 ### Why the instructions never become per-model
 
-The run stamp would go blind. `prose_changed_alone` reports nothing whenever
-the model digest moved. Per-model wording means a prompt edit made *because*
-the new model needed it is permanently invisible - hidden inside the swap that
-carried it. The one alarm that survives a model change stops working on exactly
-the day it is needed.
+A swap would move two things at once. With per-model wording, a prompt edit
+made *because* the new model needed it lands with the swap, so that day's rule
+on the console shows the weights and the prompt moving together, and no later
+reading can tell which one changed the numbers.
 
 A model with no system role is the case that looks like an exception and is
-not. The same bytes go to a different address: `turns.system_role` says which
-address, and the configured text under `config/prompts/` is untouched either
-way. [Prompt ownership](prompt.md#the-prompt-is-a-template-not-a-text) keeps
-those files relative to the selected configuration, separately from the model.
+not. The same bytes go to a different address: the derived `systemPlacement`
+says which address, and the configured text under `config/prompts/` is untouched
+either way. [Prompt ownership](prompt.md#the-prompt-is-a-template-not-a-text)
+keeps those files relative to the selected configuration, separately from the
+model.
 
 ## Two shapes, and which one a run writes down
 
@@ -149,12 +149,12 @@ inherit the incumbent's: inherited markers render a prompt with no turn
 structure that the grammar still accepts, so the only symptom is worse
 summaries. Absent from the record, because no `model_ref` a run has ever
 written carries markers, and a required field there would stop today's build
-reading yesterday's day (`CLAUDE.md` section 11).
+reading yesterday's day (`CLAUDE.md` section 10).
 
 What that gives up is that `run.json` never says how the turns were written.
 It is paid for by `RunRecord.inputs.prompt_sha256`, which digests both turns
 **rendered through** the envelope - so a marker that moved still moves the
-stamp, and `prose_changed_alone` still has something to compare. Ruled by
+stamp, and the console still marks the day it moved. Ruled by
 Fowler, 2026-09-13.
 
 **The same split is why the recorded shape carries no markers at all.** A run
@@ -296,11 +296,11 @@ owns those receipt and timing rules.
 
 **The decoder checks use one-field constant replies on the chat route.** Each
 derives its field from the current task's reply schema. Every one is capped at
-`PROBE_OUTPUT_TOKENS` whatever `max_tokens` the model file declares, and each
-sends a zero-token reasoning budget to a run that thinks, so there is room for
-the constrained answer only if the server closes reasoning at once. These are
-basic startup checks, not evidence that every construct of the full schema is
-enforced.
+`entry_proof_output_tokens` from `config/llama-serving.json` whatever
+`max_tokens` the model file declares, and each sends a zero-token reasoning
+budget to a run that thinks, so there is room for the constrained answer only
+if the server closes reasoning at once. These are basic startup checks, not
+evidence that every construct of the full schema is enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
 request with the selected build's native C++ converter and exercise complete valid and
@@ -348,24 +348,27 @@ needs is a value. What "folded into the first user turn" means is a code path.
 Expressing the second as data requires a template language in config, which is
 a second renderer nobody tests.
 
-**No free-form flag map on the entry.** It would put an operator-supplied
-string onto a process argv and move flag spelling out of the single function
-allowed to spell one. Every knob is a named field with a type and a default.
+**The entry's server flags are llama-server's own.** The `server` block is
+emitted as written, so one more option is a key in the entry and no source edit,
+and a flag the build does not accept is refused by llama-server at start-up with
+the flag named. The run record names flags the same way
+([determinism.md](../contracts/determinism.md#which-knobs-the-record-carries)).
 
 **Serving does not branch on a model's identity.** A
 branch on a value is configuration. A branch on an identity is a fork, and the
 second one arrives within a release of the first.
 
 **Reasoning stays inside one bounded chat request.** The runtime closes it
-before applying the answer schema. Python never splices a thought into a second
-outbound prompt or adds the costs of two live requests. Summary and optional
-visual calls remain separate, with their existing per-call limits and timings.
+before applying the answer schema. The worker never splices a thought into a
+second outbound prompt or adds the costs of two live requests. Summary and
+optional visual calls remain separate, with their existing per-call limits and
+timings.
 
 **The decoder checks never wait on a model's reasoning.** Their one question is
 whether the grammar binds the decode, so each is a one-field document sent under
 two bounds the model file cannot lift. The reply is capped at
-`PROBE_OUTPUT_TOKENS`, written after the file's own sampling because the file
-declares a `max_tokens` thousands of tokens higher, and the last writer wins. A
+`entry_proof_output_tokens`, and the request drops the file's own `max_tokens`,
+which is thousands of tokens higher. A
 run that thinks - a model that declares `thinking_close`, unless the digest's
 `summarizer_reasoning` turns it off - is also sent a zero-token reasoning budget.
 Left to reason, a thinking model spends its reply limit before the schema
@@ -385,14 +388,11 @@ instruments in one column. Which decoded position the answer opens at is handed
 in for the same reason: where a historical caller's answer starts is a fact
 about its saved response, not about this layer.
 
-Selected emission is a separate optional reading. `Completion.emitted_tokens`
-retains native selected positions in order as frozen `EmittedToken` values:
-nonnegative token ID, text and byte-range values. `top_logprobs` remains only
-an alternatives window. Missing or malformed optional evidence does not fail
-unrelated completion consumers; the judge decides whether that absence refuses
-its reading. `raw_response` retains the exact response text for the lifetime of
-the completion. Both fields default to null for existing callers.
-There is no remaining evidence reader that combines two `Completion` values.
+Selected emission is a separate optional reading. The
+[serving service](../../../services/llama-serving/src/declare-serving-api.ts)
+returns the selected positions in order, and `top_logprobs` is only the
+alternatives window at each one. Missing optional evidence does not fail
+unrelated callers; the judge decides whether that absence refuses its reading.
 Judge-specific validity and reasons belong to
 [the judge](../publishing/autotune-content-similarity.md), not this transport.
 

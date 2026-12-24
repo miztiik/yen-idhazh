@@ -70,7 +70,7 @@ def a_group(
     The committed archive holds groups, and every one of them is an accident of
     what the sources ran that morning: none of them is four outlets on one story
     with one outlet running it twice, which is the case the rules below are for.
-    Built here, the awkward shape is the point (`CLAUDE.md` section 13).
+    Built here, the awkward shape is the point (`CLAUDE.md` section 12).
 
     Each member is `(item_id, source_name, rank_score)`. The first is the anchor
     unless `anchor` names another, and every other member points at it.
@@ -311,7 +311,7 @@ def test_a_served_day_written_before_the_day_facts_still_reads() -> None:
 
     Built here rather than read off a committed day, because the archive is
     re-staged on every build and carries no payload at the older stamp any more
-    (`CLAUDE.md` section 13).
+    (`CLAUDE.md` section 12).
     """
     day = DigestView.project(
         json.loads(read_text(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json"))
@@ -410,7 +410,7 @@ def test_a_served_item_that_names_a_clock_must_carry_a_time() -> None:
 
 
 def test_a_served_day_written_before_the_version_existed_still_reads() -> None:
-    """Section 11's release blocker, at the boundary that cannot be upgraded.
+    """Section 10's release blocker, at the boundary that cannot be upgraded.
 
     A shell fetching a file this build did not write is the case the version is
     here for. The payload still loads and the stamp says which shape it is.
@@ -454,12 +454,12 @@ def test_a_summary_written_before_paragraphs_existed_reads_as_one_paragraph() ->
     Measured 2026-09-17 over the 9,989 summaries in `frontend/public/digest`:
     none holds a control character, but three end on a space and six carry a
     lone newline. A version of this rule that REFUSED them would make today's
-    build unable to read days yesterday's build wrote, which section 11 calls a
+    build unable to read days yesterday's build wrote, which section 10 calls a
     release blocker - so `Prose` folds.
 
     The shapes are built rather than read off the archive, because a committed
     day is re-staged on every build and a test that waits for one of those nine
-    to come round is a test with a date on it (`CLAUDE.md` section 13).
+    to come round is a test with a date on it (`CLAUDE.md` section 12).
     """
     payload = json.loads(read_text(CONTRACT_FIXTURES_DIR / "digest-view" / "one-day.json"))
     payload["items"][0]["summary"] = "A first claim.\nA second claim. "

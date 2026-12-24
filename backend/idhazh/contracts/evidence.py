@@ -24,7 +24,7 @@ against. `<item_id>.article.json` is gitignored and regenerable in exactly the s
 and is a contract for exactly
 the same reason.
 
-**It is a contract under Guardrail #3 and not a migration surface under section 11.**
+**It is a contract under Guardrail #3 and not a migration surface under section 10.**
 Nothing this payload was ever written into survives: the oldest copy that can
 exist is a workflow artifact 14 days old, and a re-run rebuilds it byte for byte.
 So a shape change here never owes a read-side migration - it owes a re-run. The

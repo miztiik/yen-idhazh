@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-24
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -79,9 +79,9 @@ a doc is a fine change to make; moving it into *this* page is not.
 down.** It named a thing that already had two names. Measured 2026-09-26:
 `ledger` appeared 3,067 times and carried the definition above; `collection`
 appeared 307 times and carried its own in [partitions.md](partitions.md); the
-retired word appeared 931 times and was **defined nowhere**. CLAUDE.md section
-0b settles that kind of tie without a vote - a second name for something that
-already has one is deleted rather than replaced.
+retired word appeared 931 times and was **defined nowhere**. A tie like that
+needs no vote - a second name for something that already has one is deleted
+rather than replaced.
 
 **Which of the two survivors applies is decided by where the directory sits.**
 Under `state/` it is a **ledger**, because something reads it as a later run's
@@ -90,9 +90,8 @@ memory. Under `frontend/public/` it is a **collection**, because nothing does -
 not a fact one run left for the next. The two words are not interchangeable and
 the test is the reader, never the shape on disk.
 
-Maintainer decision, 2026-09-26. The word is gone from the repository and a test
-refuses it by name, because sweeping it out once was not enough - it was swept
-out of the plan-docs and came back with the next draft.
+The word is gone from the repository. Sweeping it out once was not enough: it was
+swept out of the plan-docs and came back with the next draft.
 
 **A glossary looks like the register Guardrail #4 forbids, and is not one.**
 That guardrail bans a standalone record of a *decision*, because a decision

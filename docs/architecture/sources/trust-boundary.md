@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -288,10 +288,10 @@ a promise from the service:
 | **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
 
-`test_words_the_service_says_it_read_never_reach_the_model_unless_the_article_has_them`
-drives a service that answers with an instruction at offsets that cut other words, and
-asserts the instruction reaches neither the request to the model nor the published
-summary.
+The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
+returns words that their offsets do not cut, and asserts that mention is dropped
+while its valid sibling stays. Only a label and two offsets survive, so the
+service's words reach neither the model nor the published summary.
 
 A service that cannot answer costs the item its names and nothing else: no retry, one
 warning that carries the item's id and no text, and the item publishes on the figures

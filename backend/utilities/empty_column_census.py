@@ -2,7 +2,7 @@
 
 **An operator script, never a test.** Answering it means reading every row every
 ledger holds, which costs more as the archive grows (CLAUDE.md
-Guardrail #12) and which section 13 forbids a test to do. It would put a fuse on
+Guardrail #12) and which section 12 forbids a test to do. It would put a fuse on
 the answer besides: a test asserting a column empty goes red the day that column
 first fills, which is a date on the calendar rather than an edit anybody made. So
 it lives here, where pytest does not collect it.

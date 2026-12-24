@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-24
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The digest workers read the selected-articles file
@@ -10,8 +10,9 @@ the run writes, and published global health data is unchanged.
 
 From `services/feed-ingest-plan`, use `bun src/index.ts --serve` for the
 loopback listener or `bun src/index.ts --cli` for an awaited one-shot run.
-`config/feed-ingest-plan-service.json` supplies validated settings. Its service
-flag defaults off until production use is approved.
+`config/feed-ingest-plan-service.json` supplies validated settings. Its
+`enabled` flag defaults off, so the listener and the CLI refuse to plan until it
+is turned on; the digest workflows turn it on for their own runs.
 The planner's published-address window is not a service setting: it reads
 `collect.published_window_days` from `config/idhazh.json`, the value the
 publication step reads ([why](freshness.md#the-planner-and-the-publication-step-read-one-published-window)).
@@ -494,8 +495,8 @@ budget. The same real pool still fills and leaves work queued, without creating
 production-sized pools for tiny feeds. The scale fixture keeps the rejected
 tail but admits only enough articles to fill its configured work pools.
 
-The maintainer-directed change on 2026-10-29 permits diagnostic article
-addresses only on fetch/parse failures, replacing the former blanket refusal.
+Diagnostic article addresses are permitted only on fetch/parse failures,
+replacing the former blanket refusal.
 The separate publisher argument prevents arbitrary details from granting that
 permission. Existing document execution owns progress instead of adding a
 second API wrapper or another worker event stream. This also reports empty

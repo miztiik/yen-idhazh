@@ -4,13 +4,12 @@ name: LLM-COUNCIL
 # active in `judge_names` in `config/llm_council.json` to pick its work for the day, fans out over one job a
 # tenant a shard, and settles what came back.
 #
-# **Council, not judges, and the name is about where this goes** (maintainer,
-# 2026-09-18). Today the units shard a list and never confer, so on today's
-# shape `judges` would be the more literal word. What is coming is not one
-# question: autotune argues a case and needs something to adjudicate it - a
-# judge, a jury or a plain heuristic - and some of those paths will put a person
-# in the loop. One roof for all of them, named for the room rather than for the
-# one job being done in it this month.
+# **Council, not judges, and the name is about where this goes.** Today the units
+# shard a list and never confer, so on today's shape `judges` would be the more
+# literal word. What is coming is not one question: autotune argues a case and
+# needs something to adjudicate it - a judge, a jury or a plain heuristic - and
+# some of those paths will put a person in the loop. One roof for all of them,
+# named for the room rather than for the one job being done in it this month.
 #
 # **The venue names no tenant.** Every verb below is the council's own and every
 # ledger it commits is named by the tenants themselves, so a repository with no

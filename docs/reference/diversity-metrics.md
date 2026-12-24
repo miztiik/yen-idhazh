@@ -1,8 +1,12 @@
 # Feed planning diversity readings
 
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-24
 
-Which population and denominator does each available feed planning reading use?
+**Status**: retired. No code records these readings; the planner stopped when
+its ledgers were replaced. Selection still applies the
+`curate_articles.diversity` penalties in `config/feed-ingest-plan.json`.
+
+Which population and denominator did each feed planning reading use?
 
 ## Identity and measurement basis
 
@@ -166,6 +170,4 @@ unavailable. Source and article readings do not require event evidence.
 
 - [../architecture/sources/feed-ingest-audit.md](../architecture/sources/feed-ingest-audit.md) -
   preflight refusal, durable files and the incomplete-attempt boundary.
-- [../../packages/common-contracts/src/schemas/diversity.schema.ts](../../packages/common-contracts/src/schemas/diversity.schema.ts) -
-  existing persisted fields and metric vocabulary.
 - [../how-to/run-the-gates.md](../how-to/run-the-gates.md) - validation commands.

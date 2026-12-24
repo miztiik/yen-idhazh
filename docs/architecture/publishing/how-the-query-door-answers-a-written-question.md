@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -155,7 +155,7 @@ file's ledger identity or copying trial rows into the site. Adding a trial
 declaration requires a site build to offer the new name, not to read its next
 packed period.
 
-**One direct compact source makes existing pages see new records.** Maintainer-directed decision: 2026-10-22 UTC. A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the approved section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
+**One direct compact source makes existing pages see new records.** A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
 
 **File limits cover automatic reads too.** The same preflight bounds Run and a browsed ledger's columns independently, including empty views. The newest column source may add a candidate outside the query dates. Counting it is conservative. Local files share the existing limits rather than adding another configuration or persisted shape.
 

@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -80,14 +80,15 @@ Do not cut a reply to fit. A sentence splitter cannot find a safe cut, because a
 ## Paragraphs follow the model's prose
 
 There is no paragraph-count cap or word threshold for a paragraph break.
-The transient draft model (`SummaryDraft`) decodes `summary: str`
-(non-empty, `extra="forbid"`), and `parse_draft` runs `normalize_prose()` so
-the persisted `Summary.summary` contract and the frontend remain unchanged.
+The strict reply schema (`DraftSchema` in the
+[summary builder](../../../services/digest-worker/src/build-digest-summary.ts))
+takes a non-empty `title` and `summary` and refuses unknown fields.
+[`normalizeSummaryProse`](../../../packages/common-contracts/src/schemas/summary.schema.ts)
+tidies the prose, so the persisted `Summary.summary` contract and the frontend
+remain unchanged.
 One blank line (`\n\n`) separates paragraphs. Prose normalization rejoins a
 lone newline, collapses repeated blank lines, drops whitespace-only blocks, and
-replaces other control characters with spaces. Recorded drafts written under
-the temporary `paragraphs: list[str]` shape remain readable on the read side
-when `summary` is absent.
+replaces other control characters with spaces.
 
 Preserve every nonempty prose paragraph.
 
@@ -167,8 +168,10 @@ sends up to two through the same job-local model:
     chart forms and precedes separate fenced snippets with `ev` quantity IDs
     and `dt` date IDs. No instruction follows the snippets. The runtime
     enforces the strict `response_format.json_schema` visual shape.
-  - **Reply schema:** `VisualPlanDraft` (`visual`, `model_reason`). Turn 2's
-    measured wall time and output tokens are recorded directly (`visual_plan_ms`,
+  - **Reply schema:** a strict object of `visual` and an optional
+    `model_reason`, built by
+    [`digestVisualReplySchema`](../../../services/digest-worker/src/prepare-digest-visual-plan.ts).
+    Turn 2's measured wall time and output tokens are recorded directly (`visual_plan_ms`,
     `visual_plan_ms_is_estimate = false`, `visual_plan_tokens_written`), and a
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
@@ -457,21 +460,19 @@ and call flows, not one shared summary instruction or a scanned prompt registry.
 The exact evidence spans stay in the backend. These invariants prove the
 transport and refusal rules, not the model's live chart selection rate.
 
-**Why `SummaryDraft` decodes a single `summary: str` with explicit `\n\n` breaks and single quotes.**
+**Why the summary reply carries a single `summary` string with explicit `\n\n` breaks and single quotes.**
 Decoding an unbounded `paragraphs: list[str]` array created a grammar trap on
 combined summary-and-visual calls: after a paragraph string closed, the grammar
 admitted either `,` (another paragraph element) or `]}` (exit to `visual`), so
 the model emitted pipeline vocabulary (`visual_type_null`, `model_reason_null`)
 and escaped JSON as extra summary paragraphs on 30 of 260 items across 4 runs on
 2026-11-27 (0 of 400 on 2026-11-26 under `summary: str`), while also splitting
-clean prose into choppy 1-to-2 sentence paragraphs. Reverting `SummaryDraft` to
+clean prose into choppy 1-to-2 sentence paragraphs. Going back to
 `summary: str` then removed the array-comma ambiguity while keeping the
 single-quote rule against premature JSON string closure
 (42 of 400 truncated on 2026-11-26 before the rule) and explicitly instructing
 literal `\n\n` paragraph breaks so constrained JSON decoding produces balanced
-paragraphs without walls of text. The current summary request has no `visual` field. Read-side compatibility
-for recorded `paragraphs: list[str]` payloads is
-kept without touching persisted `Summary.summary`, digests, or the frontend.
+paragraphs without walls of text. The current summary request has no `visual` field.
 
 **Why non-prose `ev`/`dt` IDs, one-line local snippets, and `reading`-before-`label` decode order.**
 Prose-like `q`/`d` IDs combined with the verb "Cite" caused models to leak

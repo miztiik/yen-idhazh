@@ -216,7 +216,7 @@ def _exited_pid() -> int:
     assert child.returncode == 0
     return child.pid
 def test_ci_runs_the_gate_unlocked_and_the_same_workers_then_overlap(tmp_path: Path) -> None:
-    """The control case, and decision 4 in one run.
+    """The control case: CI runs the gate unlocked.
 
     Identical commands and one identical lock path, with `CI` set the way a
     GitHub runner sets it. If the workers still overlap then the carve-out is
@@ -242,7 +242,7 @@ def test_ci_runs_the_gate_unlocked_and_the_same_workers_then_overlap(tmp_path: P
 def test_a_waiter_names_the_holder_then_runs_the_gate_rather_than_failing_it(
     tmp_path: Path,
 ) -> None:
-    """Decision 3, and the rule that a scheduling aid may not manufacture a red gate.
+    """A scheduling aid may not manufacture a red gate.
 
     The standing lock names this test's own pid, which is alive, so it is never
     reclaimed and the caller really does wait out its `--timeout`.
@@ -405,7 +405,7 @@ def test_a_gate_has_to_be_named_after_a_double_dash() -> None:
     assert done.returncode == 2
     assert "--" in done.stderr
 def test_a_lock_whose_holder_is_gone_is_reclaimed(tmp_path: Path) -> None:
-    """Decision 2. A lock that outlives its holder would stop every gate on the box."""
+    """A lock that outlives its holder would stop every gate on the box."""
     lock = tmp_path / "gate.lock"
     dead = gate_lock.Holder(
         pid=_exited_pid(),

@@ -6,7 +6,7 @@ raise, so the run loses the evidence AND the item. A helper whose output its own
 column can still refuse is not a sanitizer.
 
 Nothing here reads a committed ledger. Every case is built (CLAUDE.md section
-13), because a built case carries the character the archive has never produced -
+12), because a built case carries the character the archive has never produced -
 which is the whole population at risk.
 """
 

@@ -6,14 +6,14 @@ the published digest-day layout (`frontend/public/digest/<YYYY>/<MM>/<DD>/`), so
 one month's folder holds about 31 files rather than one directory that grows
 with every published day. It is never a running total: a total needs a
 decrement path for every correction, and a missed decrement is silent and
-permanent (maintainer, 2026-09-06). So this record is always the whole truth about
-the day as of the run that wrote it, and a later correction rewrites it whole.
+permanent. So this record is always the whole truth about the day as of the run
+that wrote it, and a later correction rewrites it whole.
 
-The console today rebuilds these figures by walking every committed score row,
-item-health row, feed-health row and published day (research findings 61, 62,
-63, 67, 68, 70, 73, 74, 75). That walk gets slower every published day for an
-answer that never changes once the day is frozen (CLAUDE.md Guardrail #12). This
-record is the answer, written once by the producer that already holds the data.
+A console that rebuilt these figures by walking every committed score row,
+item-health row, feed-health row and published day would get slower every
+published day for an answer that never changes once the day is frozen (CLAUDE.md
+Guardrail #12). This record is the answer, written once by the producer that
+already holds the data.
 
 **Additive against non-additive is the spine of this shape (Andre).** A figure a
 reader may add across days is stored as the number itself - a count, a sum. A
@@ -24,10 +24,9 @@ re-added into a window's percentile; a per-day count and sum beside it can be
 summed and divided into the window's mean. A distinct count double-counts across
 days; the per-source rows beside it can be merged without double-counting.
 
-**No producer and no reader ship with this contract (Fowler).** The model, its
-generated schema and its round-trip test land first; the run that writes the
-file and the reducers that read it come later, against the shape the maintainer signs
-off here.
+**The TypeScript publisher writes this record and the console reads it back.**
+`backend/digest-publication/src/build-day-metrics.ts` writes it at publication,
+and `idhazh telemetry publish` can recompute it from the committed data.
 
 Every path this record could name is relative and POSIX (CLAUDE.md section 2),
 and it carries facts about a day and never a line of article text.

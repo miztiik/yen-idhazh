@@ -11,12 +11,12 @@ The shapes `UiConfig`, `ConsoleConfig` and `AssistConfig` are imported from
 moved; the contract did not fork. `AppConfig` keeps its `ui`, `console` and
 `assist` fields so a config an earlier run wrote still validates, and the
 frontend loader prefers this file and falls back to those (CLAUDE.md section
-11).
+10).
 
-Every knob here has bounds, and the bounds are the point. The 2026-08-28
-advisory ruling against putting the frame width in config argued that a frame
-set to 300px would need a code change to still look right. That is true of an
-unvalidated number and false of a validated one: `frame.reading_max_px` cannot
+Every knob here has bounds, and the bounds are the point. The objection to
+putting the frame width in config was that a frame set to 300px would need a
+code change to still look right. That is true of an unvalidated number and
+false of a validated one: `frame.reading_max_px` cannot
 be set below 960, so no reachable value breaks the design. The contract is the
 answer to the objection, not a refusal of the knob.
 """

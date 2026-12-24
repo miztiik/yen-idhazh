@@ -6,7 +6,7 @@ length and the date it completes, and the retirement row's evidence cells.
 
 Every day is built here rather than read out of `state/`, which also buys the
 cases the archive has never produced - a run broken by one good day, a source
-that decided nothing in the middle of one (CLAUDE.md section 13).
+that decided nothing in the middle of one (CLAUDE.md section 12).
 """
 
 from __future__ import annotations

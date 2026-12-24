@@ -1,8 +1,8 @@
 """Turn a validated plan into the data a reader's browser draws, or degrade to nothing.
 
 Nothing here renders. The reader's browser draws the chart and the pipeline
-never does (maintainer, 2026-09-13). A compile failure is recorded and the item
-publishes without a picture. Never the other way round.
+never does. A compile failure is recorded and the item publishes without a
+picture. Never the other way round.
 
 The package kept its name. Renaming it moves 23 importers and a dozen doc
 references for no behaviour, and the moment that is worth an hour is the one

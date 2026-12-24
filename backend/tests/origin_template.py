@@ -2,7 +2,7 @@
 
 A built origin costs several git processes. A test that only reads or pushes to
 its own copy needs the bytes, not the build, so each distinct origin is built
-once for the session and every test copies it (CLAUDE.md section 13).
+once for the session and every test copies it (CLAUDE.md section 12).
 """
 
 from __future__ import annotations

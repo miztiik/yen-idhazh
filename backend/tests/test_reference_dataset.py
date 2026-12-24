@@ -2,8 +2,8 @@
 
 Every test here is driven from `tests/fixtures/reference-dataset/` or from a set
 built in the test body. **None of them opens `corpus/reference-dataset-1/`, and
-none opens the rolling article corpus** - `CLAUDE.md` section 13 names the corpus as a
-collection a test may not walk, and a check that reads committed data to ask
+none opens the rolling article corpus** - Guardrail #12 forbids a test to walk a
+collection that grows with the repository, and a check that reads committed data to ask
 whether the data is well-formed is not a test whatever file it sits in. The
 committed set's own answer comes from `build_reference_dataset.py verify`, which
 is an operator surface pytest does not run.

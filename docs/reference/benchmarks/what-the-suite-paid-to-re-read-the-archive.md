@@ -1,6 +1,6 @@
 # What the suite paid to re-read the archive
 
-**Last Updated**: 2026-09-18
+**Last Updated**: 2026-12-24
 What the test suite spent walking the committed archive, and which job is the
 critical path once that walk is gone. The record behind Guardrail #12.
 
@@ -9,8 +9,8 @@ figures are `ubuntu-latest`, 4 vCPU (Guardrail #2), and say so. The archive at t
 time: **16 committed days and 6,539 stories**, growing by about 400 stories a
 day.
 
-This is the record behind Guardrail #12 and behind the three paragraphs
-[../../../CLAUDE.md](../../../CLAUDE.md) section 13 gained on 2026-09-06. The rule is
+This is the record behind Guardrail #12 and behind the test policy's rules on
+what a test may read ([../../../CLAUDE.md](../../../CLAUDE.md) section 12). The rule is
 about cost, not correctness: every check here passed on every run.
 
 ### The critical path was one job, and the archive was not most of it

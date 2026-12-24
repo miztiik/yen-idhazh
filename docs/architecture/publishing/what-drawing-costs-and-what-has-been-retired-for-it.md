@@ -1,6 +1,6 @@
 # What drawing costs, and what has been retired for it
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-24
 
 Three renderers and one whole stage have been deleted from this pipeline, each
 on a measurement rather than a preference. This page keeps those measurements so
@@ -293,4 +293,4 @@ bound by design instead of by which host it drew (Guardrail #2). The knob retire
 - [console.md](console.md) - the operator surface the Charts table sits on.
 - [../sources/freshness.md](../sources/freshness.md) - the item cap this stage's budget was refused in favour of.
 - [../../concepts/config/run-limits.md](../../concepts/config/run-limits.md) - the retired stage budget, and the job bounds that outlived it.
-- [../../archive/measurements-2026-08.md](../../archive/measurements-2026-08.md) - the per-item costs every figure here rests on.
+- `docs/archive/measurements-2026-08.md`, removed with git history holding it - the per-item costs every figure here rests on.

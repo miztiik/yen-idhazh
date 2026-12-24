@@ -24,11 +24,11 @@
 	 * home edition uses the same browser fetch as a dated URL.
 	 *
 	 * This paragraph used to claim `/` "stays readable with no script at all",
-	 * and that claim was the whole case for exempting it from ruling D2. It was
-	 * false. Measured 2026-09-10 on a clean production build with the scripts
+	 * and that claim was the whole case for exempting it from shell plus fetch. It
+	 * was false. Measured 2026-09-10 on a clean production build with the scripts
 	 * stripped, on a 72-story day: 17 stories readable under a header saying 72,
 	 * above a pager offering 55 more that does nothing without script, and 63.9
-	 * percent of the document was script. A sentence in a comment held a ruling
+	 * percent of the document was script. A sentence in a comment held the change
 	 * off for two days, so it is written here as what it was.
 	 */
 	import { restoreAnchor, watchDay, type DayStatus } from '$lib/assist/day';

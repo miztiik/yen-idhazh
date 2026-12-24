@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-24
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -159,10 +159,9 @@ in `config/idhazh.json` says otherwise, and "thinking is disabled" above means
 disabled by that decision.
 
 Canary runs never write to `frontend/public/digest/`, `published`, `seen`,
-`summary-quality-evals`, or `corpus/`. `canary-quarantine` in
-`backend/idhazh/publication_checks/checks/canary_quarantine.py` adds a
-fail-closed publication check refusing any configured canary ID in a published
-day.
+`summary-quality-evals`, or `corpus/`. The named-day publication check
+(`tools/check-publication/src/check-digest-day.ts`) fails closed on any
+published day that holds a configured canary ID.
 
 ## Nightly cross-family council judge
 

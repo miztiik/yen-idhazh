@@ -25,8 +25,8 @@ class PageWeightConfig(Model):
     and a number too loose reads as green exactly like a number that is right.
     A route whose weight moves at publish speed takes no number here, and the
     property it stood in for is asserted directly instead -
-    `frontend/tests/payload-weight.spec.ts` looks for a day-payload marker in
-    every document that does not render a day, so it returns the same verdict
+    `frontend/scripts/bundle-gate.mjs` looks for a day-payload marker in every
+    document that does not render a day, so it returns the same verdict
     whatever the archive holds.
 
     A route that takes a number moves only when a person edits source. A number
@@ -46,9 +46,9 @@ class PageWeightConfig(Model):
     somebody priced, which no document number can see because the bytes are not
     in the document at all. Every payload number survives the test above by
     construction rather than by luck: each is derived from a bounded knob, so
-    publishing more cannot move one. `console/band.json` is bounded by
-    `observability.public_*_keep_months`, and `telemetry/` by the longest month
-    at the heaviest day a run can produce.
+    publishing more cannot move one. `console/band.json` carries one record of
+    bounded fields, and a directory of ledger files stops growing at the
+    ledger's retention (`frontend/scripts/payload-ceilings.mjs`).
     """
 
     ceilings_bytes: dict[str, int] = Field(
@@ -62,7 +62,7 @@ class PageWeightConfig(Model):
             "**A route may be named here only if its weight does not move when a run "
             "publishes** - a weight that rises as the pipeline appends a day cannot be "
             "bounded by a constant, and the property is asserted directly by "
-            "frontend/tests/payload-weight.spec.ts instead. A page that renders a day is "
+            "frontend/scripts/bundle-gate.mjs instead. A page that renders a day is "
             "never named, because the only way under such a number is to publish less."
         ),
     )

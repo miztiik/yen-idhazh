@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -118,7 +118,7 @@ topic was thin. A run recorded now plans no feed cohort, so it adds none of the 
 | Field | What it says | What it is not |
 | --- | --- | --- |
 | `considered` | Distinct addresses our feeds offered that vertical, less what the day had already published or already failed on. | **Not an upper bound on `count`.** Each run counts its own pool and the day's stories accumulate across runs, so a five-run day can publish more than any one run considered. |
-| `too_old` | How many of those were past the age ceiling the Python plan applied. | Not a failure. The age gate working is what this counts. |
+| `too_old` | How many of those were past the age ceiling the plan applied. | Not a failure. The age gate working is what this counts. |
 | `below_feed_floor` | Some run today found fewer feeds it was allowed to ask than the vertical's floor, so that run planned nothing for it. | Not a reader-facing fact. It is published for the operator surfaces and no reading page draws a sentence from it. |
 
 **The three arrive together or not at all**, and the contract refuses an entry
@@ -127,7 +127,9 @@ reads as unknown rather than zero - a `0` for `considered` would say the feeds
 offered a topic nothing on a day that published 216 stories from it.
 
 **Each field is the strongest any run of the day recorded, never the sum.**
-`assemble.desk_ref` owns that rule. A later run drops what the day has already
+`mergeVerticalRef` in the
+[day fold](../../../backend/digest-publication/src/fold-digest-fragments-into-day.ts)
+owns that rule. A later run drops what the day has already
 published before it counts anything, so it sees a smaller pool of the same
 back-catalogue stories - and adding the runs would print a number the feeds
 never offered. A vertical this run did not plan keeps what an earlier run said

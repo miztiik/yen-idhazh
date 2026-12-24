@@ -86,8 +86,7 @@ order moves, and then last month's number and this month's number were taken on
 different sets.
 
 **There is no `train` split.** A train split in this directory would invite
-fine-tuning on the measurement set, and that contamination is silent (maintainer
-decision, 2026-09-10).
+fine-tuning on the measurement set, and that contamination is silent.
 
 ## What was checked before it was written
 
@@ -99,17 +98,19 @@ The builder refuses to write anything if any of these fails, and
 | No `url_key` on both sides | The plain leak |
 | No registrable domain on both sides | The leak that hides inside a passing row-level check |
 | The two lists partition `dataset.jsonl` exactly | A row in no split is a row nobody measures |
-| No `url_key` shared with `corpus/corpus.jsonl` | That file is the rolling fine-tuning window. An article in both was **trained on and then measured on** |
-| No `url_key` shared with `corpus/holdout.txt` | The keys a fine-tune never trains on. An article in both spends one holdout twice |
 | Each side clears its row floor and its domain floor | **A disjointness check passes on an empty set.** A builder that wrote everything to one side would pass every check above |
 | Every article file matches the digest on its row | A label is a reading of a text. Edit the text and the label is a reading of nothing |
 
 The floors are `reference_dataset` in `config/idhazh.json`, not literals, so the
 set can be rebuilt at another size without a code change.
 
+When the set was drawn it also shared no `url_key` with the fine-tuning window or
+that window's holdout, so no article could be trained on and then measured on.
+Both files have since been removed from the repository, so no check asks it now.
+
 Every intersection is on `url_key` and never on article text. A near-duplicate
-the two collections hold under two different addresses is a different problem,
-and nothing here claims to catch it.
+held under two different addresses is a different problem, and nothing here
+claims to catch it.
 
 ## What it may be used for
 
@@ -127,7 +128,7 @@ and nothing here claims to catch it.
   fine-tuning window has to leave this set or the measurement is worthless.
 - **Faithfulness.** `labels.reference_summary` carries the labeller's own summary
   from 2026-09-13. It is a reference for classification labels and is never a
-  faithfulness reference (maintainer decision, 2026-09-10).
+  faithfulness reference.
 - **A claim about agreement between raters.** `second_labels` is one labeller's
   alternative reading, not an independent second rating, so no Cohen's kappa may
   be computed from it.
@@ -169,8 +170,8 @@ them.
   selects up to `run.safety_ceiling_per_run` items a run out of a larger pool, so
   the set inherits every judgement in the selection score.
 - **The fine-tuning window was subtracted, and that window is not a random
-  sample.** `corpus/corpus.jsonl` is rejection-sampled on summary quality, and
-  one of its filters is `unsupported_numbers == 0`. So the remainder this set was
+  sample.** `corpus/corpus.jsonl` was rejection-sampled on summary quality, and
+  one of its filters was `unsupported_numbers == 0`. So the remainder this set was
   drawn from is **enriched in articles whose summaries failed that filter**. That
   cuts against flattery rather than towards it: the set is, if anything, harder
   than the published average.
@@ -194,17 +195,16 @@ published site is built from `frontend/public/` alone.
 
 ## Who wrote the labels
 
-**Agents wrote them, at the maintainer's direction and on the maintainer's behalf, and the
-maintainer ruled that the rows record `labelled_by` of `human`** (maintainer decision,
-2026-09-13, `CLAUDE.md` section 0). Each article was read in full from
+**Agents wrote them, standing in for a person, and the rows record `labelled_by`
+of `human`.** Each article was read in full from
 `articles/<url_key>.txt`; no label was taken from a title. This paragraph exists
 because who wrote a label is the single fact every number taken on this set
 depends on, and a datasheet that leaves it to be inferred is the datasheet that
 gets quoted wrongly.
 
-**What it costs, stated rather than implied.** Plan 23 row #18 measures this
-project's classifier against these labels. Both sides of that comparison are now
-model-written, so the figure says how well a small local model reproduces a large
+**What it costs, stated rather than implied.** The classifier comparison measures
+this project's classifier against these labels. Both sides of that comparison are
+now model-written, so the figure says how well a small local model reproduces a large
 one's reading - not how well it reproduces a person's. **It is a ranking
 instrument between classifiers, and it is not an accuracy claim against human
 judgement.** A person relabelling any part of this set turns that part back into
@@ -214,9 +214,9 @@ the stronger measurement, and the dev split is free to relabel.
 `second_labels` is filled on 367 rows, but it is the *same* labeller's
 alternative reading - the second-best answer where one genuinely existed - not an
 independent second rating. Agreement between one reader and itself measures
-consistency, not whether a question is answerable. So plan 23 row #11's kill
-criterion, which needs human-human kappa above 0.6 on 60 dev items, **remains
-un-evaluated**, and row #11 may not ship on the strength of anything here.
+consistency, not whether a question is answerable. So a bar that needs
+human-human kappa above 0.6 on 60 dev items **remains un-evaluated**, and nothing
+here may be used to pass it.
 
 ## What the labels say
 
@@ -236,8 +236,8 @@ and the political gate shut on every `report`, `research` paper and company
 **The read desk disagrees with the feed's declared vertical on 186 of 607 rows -
 agreement is 69.4 percent**, down from 73.3 on 2026-09-13. It fell because the
 two new desks are ones **no feed declares**, so all 42 rows on `science` and
-`climate` disagree by construction. That is the gap plan 23 exists to close, and
-it is now larger and more honest than it was.
+`climate` disagree by construction. Reading the desk off the text is what closes
+that gap, and it is now larger and more honest than it was.
 
 **The feed says 84.4 percent of published items are `reporting`. Read from the
 text it is about 54 percent `report`**, with about 18 percent `announcement` -
@@ -357,5 +357,4 @@ kappa this set does not have.
 ## See also
 
 - [`../../docs/how-to/measure-a-classifier.md`](../../docs/how-to/measure-a-classifier.md) - the procedure, and the four verbs that built this.
-- [`../../docs/how-to/fine-tune-a-model.md`](../../docs/how-to/fine-tune-a-model.md) - `corpus/corpus.jsonl` and `corpus/holdout.txt`, the two collections this set must not overlap.
 - [`../../TODO/20260910-23-article-classification-plan.md`](../../TODO/20260910-23-article-classification-plan.md) - rows #P2 and #P3.

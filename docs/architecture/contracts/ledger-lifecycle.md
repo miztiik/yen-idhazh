@@ -38,7 +38,7 @@ A family's `lifecycle_status` in `config/ledgers.json` says whether its writers 
 
 ## Design rationale
 
-**No field records a stage, so a stage is read off the entries.** A field naming a ledger's first day, and a mark for a pause or a stop, are each a change to a persisted shape ([../../../CLAUDE.md](../../../CLAUDE.md) section 11), and the mark also needs writers that record "ran and wrote nothing" apart from "did not run". The list above is what leaving them out costs. Each is added when a surface must show something that list says the indexes cannot.
+**No field records a stage, so a stage is read off the entries.** A field naming a ledger's first day, and a mark for a pause or a stop, are each a change to a persisted shape ([../../../CLAUDE.md](../../../CLAUDE.md) section 10), and the mark also needs writers that record "ran and wrote nothing" apart from "did not run". The list above is what leaving them out costs. Each is added when a surface must show something that list says the indexes cannot.
 
 ## See also
 
@@ -47,4 +47,4 @@ A family's `lifecycle_status` in `config/ledgers.json` says whether its writers 
 - [../publishing/ledger-compaction.md](../publishing/ledger-compaction.md) - how a pass chooses its periods and writes their entries.
 - [../publishing/how-the-query-door-answers-a-panel.md](../publishing/how-the-query-door-answers-a-panel.md) - what a console panel answers at each stage.
 - [../publishing/how-the-query-door-answers-a-written-question.md](../publishing/how-the-query-door-answers-a-written-question.md) - what the Data explorer answers at each stage.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - section 11, the rule a persisted shape changes under.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - section 10, the rule a persisted shape changes under.

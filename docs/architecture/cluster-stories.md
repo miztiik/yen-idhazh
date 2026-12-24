@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-24
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -43,7 +43,9 @@ backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
 `EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
-payload. Once `digest.json` is written, `StoryServicesClient` calls
+payload. Once `digest.json` is written, the publisher
+([`stage-story-clusters-evidence.ts`](../../services/digest-publisher/src/stage-story-clusters-evidence.ts))
+calls
 `/api/2026-12-10/record-story-clusters` on the same warm cluster listener,
 which persists or reuses the verified `story-clusters` Parquet file through
 `@idhazh/ledger-file-writer` inside a confined `state/` or `backend/var/` path

@@ -92,7 +92,7 @@ def histogram_over(*quantities: str) -> VisualPlan:
 
     Every committed plan is a bar, and a histogram is the one type whose channel
     holds the values being distributed rather than the marks drawn - so the case
-    this section is about cannot be found and has to be built (section 13).
+    this section is about cannot be found and has to be built (section 12).
     """
     payload = load_plan("passes").model_dump(mode="json")
     payload["type"] = VisualType.HISTOGRAM.value
@@ -127,9 +127,8 @@ ONE_CHECK_EACH: Final[tuple[tuple[str, str, ValidatorCheck], ...]] = (
 def test_the_checks_are_the_ten_the_row_names() -> None:
     """Ten checks, each with a fixture that trips only that check.
 
-    The set below is the row's own list. It is asserted rather than trusted
-    because the same list is what section 14.5 gate 3 quotes, and every
-    restatement of it in the source document dropped something.
+    The set below is typed out rather than derived, so a check cannot drop out
+    of it without this test failing.
     """
     assert {check.value for check in ValidatorCheck} == {
         "element_exists",
@@ -258,7 +257,7 @@ def test_a_plan_that_declines_needs_only_its_vocabulary_stamp() -> None:
 
 
 def test_the_recorded_headcount_failure_is_a_committed_fixture() -> None:
-    """Decision 4: the behaviour behind `same_unit_bars` outlives the module.
+    """`same_unit_bars` as a unit rule: the recorded failure is kept here.
 
     A small model was given an article about solar capacity, picked the three
     correct year-on-year megawatt bars, and appended the sector's headcount.
@@ -274,7 +273,7 @@ def test_the_recorded_headcount_failure_is_a_committed_fixture() -> None:
 
 
 def test_two_spellings_of_one_dimension_are_not_two_units() -> None:
-    """Decision 2: "convertible or identical" keeps its second word.
+    """"convertible or identical" keeps its second word.
 
     Comparing unit strings for equality is cheaper and it refuses `4,200 tonnes`
     beside `4.2 kt`, which is the pair a reader most needs joined. The fixture
@@ -376,7 +375,7 @@ def test_line_requires_dates_and_rejects_unordered_categories() -> None:
 
 
 def test_the_vocabulary_stamp_is_compared_rather_than_matched() -> None:
-    """Decision 3: versions are date-stamps, so "current" orders them.
+    """Versions are date-stamps, so "current" orders them.
 
     The two directions are different faults with different fixes, so the detail
     says which one this is: a plan behind the vocabulary is re-planned, and a

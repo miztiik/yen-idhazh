@@ -949,12 +949,10 @@ concern windows shorter than `forever`, which `run-tasks` refuses
 
 **Council CSV retirement while current writers continue.** CSV retirement needs
 a fresh source-cell proof through the normal reader, not only successful
-packing. A maintainer may explicitly accept the risk of an obsolete writer
-returning; this does not authorize cancelling runs or disabling workflows.
-On 2026-10-07, maintainer ruled that the legacy council run
-would not be rerun ("it wont be run just do your job deliver") and waived the
-rerun-window wait for council CSV retirement. Old branch and open-PR writers
-are information, not blockers under that ruling. The council converter and CSV
+packing. The legacy council run is not rerun, so the retirement did not wait
+for the rerun window. Old branch and open-PR writers are information, not
+blockers. Accepting the risk of an obsolete writer returning does not authorize
+cancelling runs or disabling workflows. The council converter and CSV
 family are removed; historical schema stamps and native writer identities
 remain readable. What files through the door now is in
 [persistence.md](../contracts/persistence.md#the-ledgers-on-the-door).
@@ -982,8 +980,7 @@ every listing it found. That step never ran: a pass sees only the files its
 scheduled window names, and no window names `index/`. So the 325 listings left
 in seven ledgers were deleted from `state/` by hand. The code that found, read
 or deleted a listing in `state/` was deleted with them. No check refuses a new
-one: no code writes a listing there, and nothing reads one. The person's
-ruling, 2026-10-04.
+one: no code writes a listing there, and nothing reads one.
 
 **2026-10-23: the site no longer stages raw-day listings.** The Data explorer
 reads the compact indexes and files they name from the configured repository;
@@ -1043,11 +1040,11 @@ each ledger began: on 2026-10-04 seven of eleven compactions ended `failed`
 with `day-missing`. Now the month step chooses from its ledger's own marks,
 counts a month's days from the ledger's first day, and recovers a hole: its own
 file is adopted, its raw files hold the month for the day step, or it is listed
-lost. The person's ruling, 2026-10-04 (recovery theme), on Fowler's design.
+lost. Fowler's design.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
-| 1 | Fill a ledger's first month from the 1st with zero-row days | Files that say nothing, which the maintainer ruled waste | Up to 30 files a ledger, once |
+| 1 | Fill a ledger's first month from the 1st with zero-row days | Files that say nothing are waste | Up to 30 files a ledger, once |
 | 2 | Keep failing with `day-missing` and ask a person to restore the day | A red run and manual work for a gap the gardener can record | Nothing to build; a red run per hole |
 | 3 | The planner reads the marks and names every path a step will read | The step rules in two places, and one ledger's fault fails the whole shard | A second pass over the marks |
 
@@ -1130,7 +1127,7 @@ the bundle gate's line of 2,200 gzipped bytes for a file under
 155th entry crosses it). The bundle gate is the alarm: it fails the build when
 an index file crosses that line. It covers only a ledger the site publishes.
 A ledger that packs years and is not published has no alarm on its yearly index
-yet. Fowler review, 2026-10-04; maintainer to confirm.
+yet. Fowler review, 2026-10-04.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1148,8 +1145,8 @@ dropped month leaves the index. The raw days go by the names the listing holds,
 unread, and only in the months the step drops and those a first day run looked
 back over, so what goes does not depend on how much the listing names. A month
 with no row has no file to miss, so only a `packed` month without its file is
-logged as missing. The person's ruling, 2026-10-04, that the index is the record
-of what is left to drop; Fowler's rulings, 2026-10-04 and 2026-10-05.
+logged as missing. The index is the record
+of what is left to drop. Fowler's rulings, 2026-10-04 and 2026-10-05.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1169,8 +1166,7 @@ that no entry names has nothing to re-open, so its day is still refused: left
 raw, its rows would vanish from every reader once its year packs, and taken as
 a day, it would leave an entry no step ever clears. A re-opened month counts
 once against the cap, so a month is never half re-opened and never waits for
-ever. The maintainer's ruling, 2026-10-04, that a late file re-opens its month;
-Fowler's rulings, 2026-10-05.
+ever. Fowler's rulings, 2026-10-05.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1226,9 +1222,7 @@ written last and stayed behind. Now its marks have moved, so a person restores
 the ledger from git; a runner lands a whole pass in one commit, so `main` is
 never left that way. A monthly window whose deletes only report keeps its old
 months, so a rebuild looks for them as it does under a window kept for ever.
-The maintainer's ruling, 2026-10-04 (recovery theme); Fowler's rulings, 2026-10-04
-and 2026-10-06. Dropping the local recovery is a decision the maintainer may
-overturn.
+Fowler's rulings, 2026-10-04 and 2026-10-06.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1238,12 +1232,12 @@ overturn.
 
 **2026-10-07: a rebuild names one folder a year, so it needs no exception.**
 Named one path per period, the rebuild of a window that keeps every month named
-twelve more paths each year, beyond the bound the maintainer approved on 2026-10-04:
+twelve more paths each year, beyond the bound set for a rebuild:
 at most 31 named paths a month, and the yearly part one more a year. A rebuild
 that hides no kept month has to read each kept month's own file, so no design
 reads fewer files; what can be bounded is what it names. So it names each
 year's folder once, and git lists the files inside. Its downloads are what a
-packed year costs: one year's rows a year. If the maintainer counts that bound in
+packed year costs: one year's rows a year. If that bound is counted in
 files downloaded instead, option 4 below is the next move. A ledger whose
 compact folder the commit lacks has packed nothing, so its rebuild reads
 nothing: the dry-run ledgers no longer pay three listings each wake to find no
@@ -1256,17 +1250,17 @@ and nothing would drop it once the task went live. Fowler, 2026-10-07.
 | --- | --- | --- | --- |
 | 1 | List `monthly/` itself, then name the months in the year folders found | The same downloads, through a new listing question that reads a folder that grows | A listing question for git and for disk |
 | 2 | Stop by name while a window's deletes only report | Brings back `index-missing` as a red run for a fault the gardener can recover | Nothing to build |
-| 3 | Look only inside the window | Hides months nobody approved deleting, and no later pass drops them | Nothing to build |
+| 3 | Look only inside the window | Hides months no rule says to delete, and no later pass drops them | Nothing to build |
 | 4 | Adopt one year folder a wake | Every wake pays a check for a rare fault, and each older year stays hidden until its own wake | A check every wake, and the most code |
 
-**Maintainer decision: 2026-10-07.** All fourteen ledgers
-pack live with 45-day monthly packing, 93-day yearly packing and 36 calendar
-months of retention after UTC year-end. The maintainer accepts the loss of older
-published-address deduplication and evaluation history. A retained yearly index
+**2026-10-07: every ledger packs live.** All fourteen ledgers of that date
+pack with 45-day monthly packing, 93-day yearly packing and 36 calendar
+months of retention after UTC year-end. Older
+published-address deduplication and evaluation history is lost as a result. A retained yearly index
 with `expired_through` preserves progress without keeping an entry for every
 deleted year. The manual prune refusal still protects recent history; scheduled
 expiry follows the reviewed yearly policy. A ledger moved onto the door since
-takes the same chain with it, because the maintainer directed on 2026-10-05 that a
+takes the same chain with it, because a
 moved ledger takes its retention and upkeep with it; the hand marks a person
 harvests for the merge line are one.
 
@@ -1285,7 +1279,7 @@ range that starts after a ready period
 (`no-month-to-reopen`), and a packed day or month file that a re-run or a late
 file would be settled into and that cannot be read or is not there
 (`packed-file-unreadable`) each end the pass `deferred` with that word, and the
-job stays green (the maintainer, 2026-10-04 and 2026-10-06; words by Fowler,
+job stays green (words by Fowler,
 2026-10-07). At that date every other refusal was `raised`; the 2026-10-09
 decision below separates the recognized manual cases. A step
 that a fault stopped holds the daily mark below its day whichever way it stops,
@@ -1303,8 +1297,8 @@ failure remains `raised`, and a compact index this build cannot read is
 three retryable faults
 above remain deferred and green. A period larger than the whole download
 budget is one of the eight; the synthetic shard aggregate overrun remains a
-defect because it means a task bypassed the per-period choice (maintainer approval
-and Fowler review, 2026-10-09).
+defect because it means a task bypassed the per-period choice (Fowler review,
+2026-10-09).
 
 ## See also
 

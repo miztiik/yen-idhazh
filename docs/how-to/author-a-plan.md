@@ -1,6 +1,6 @@
 # How to author an execution-ready plan-doc
 
-**Last Updated**: 2026-10-04
+**Last Updated**: 2026-12-24
 
 The procedure for turning a rough idea or draft into a `TODO/<YYYYMMDD>-<slug>-plan.md` that an autonomous agent can run end-to-end with no further instruction. This is the canonical home for the authoring ritual; the [`prepare-plan`](../../.claude/skills/prepare-plan/SKILL.md) skill is a thin wrapper that points here, mirroring how [`bootstrap`](../../.claude/skills/bootstrap/SKILL.md) points at [../agents/bootstrap.md](../agents/bootstrap.md).
 
@@ -24,7 +24,7 @@ Where a request arrives without them, run that page first and come back with its
 
 1. **Investigate against the code, not the draft.** Read the actual files the work touches. Verify every load-bearing claim directly (read the enforcement predicate, the consumer call site, the row-count), never via a subagent summary alone. If a draft says "X violates Y", open Y and confirm. Dispatch `Explore` subagents for breadth so the main context does not overflow. Spot-check any id-overlap claim with a real `set(a) & set(b)` sample before trusting it.
 2. **Size the rows around outcomes, not around deliveries.** A row is one outcome that can be verified and reverted, and several rows ship together when they share a surface, a maintainer and a risk profile. Split a row when a part carries different risk, or when two parts can genuinely be built at the same time by different agents - not to make each one small enough to review, because a reviewer reads the change, not the row. Phase the rows with hard dependency lines (A -> B ->...), reader-before-writer for any schema or contract change. Never bundle mixed risk profiles.
-3. **Resolve ambiguity by naming the deciding authority inline.** Use the authority assignment in `CLAUDE.md` section 14. Where a decision is contested, run the relevant personas in DEBATE - they converge to ONE written ruling baked into the row, not independent parallel reviews. Red-team passes are research-only and return exact old -> new text.
+3. **Resolve ambiguity by naming the deciding authority inline.** Use the authority assignment in `CLAUDE.md` section 13. Where a decision is contested, run the relevant personas in DEBATE - they converge to ONE written ruling baked into the row, not independent parallel reviews. Red-team passes are research-only and return exact old -> new text.
 4. **Set the Level + ESCALATE triggers.** Per CLAUDE.md section 6. Anything Level-5 (core design / a persisted contract / the runtime) PAUSES for user sign-off; write the trigger explicitly so the executing agent stops there and nowhere else. A trigger that fires mid-execution is handled by [handle-scope-change.md](handle-scope-change.md).
 5. **Read the plan against itself, before you read it against the tree again.** Steps 1 to 4 check the plan against the code. This step finds the defects that exist only between the plan's own sections - the ones a per-row review cannot see, because every row reads correct and the document does not. Five checks, in the order that finds the most per minute.
 
@@ -44,7 +44,7 @@ Where a request arrives without them, run that page first and come back with its
 
 ## Plan-doc structure (what you emit)
 
-The plan is a tabular instrument for parallel dispatch, not a narrative. It contains only what ships, what was decided, and what was evaluated-and-rejected. No fluff, no chatter, no verbatim user quotes (CLAUDE.md section 10 anti-pattern).
+The plan is a tabular instrument for parallel dispatch, not a narrative. It contains only what ships, what was decided, and what was evaluated-and-rejected. No fluff, no chatter, no verbatim user quotes.
 
 - **H1 title + `Last Updated` + Level.** Nothing else above section 0.
 - **Section 0 - Operating contract** (table, not prose):
@@ -107,4 +107,4 @@ The plan is a tabular instrument for parallel dispatch, not a narrative. It cont
 - [distill-a-plan.md](distill-a-plan.md) - where a finding goes when no page owns it yet.
 - [handle-scope-change.md](handle-scope-change.md) - STOP-AND-SURFACE when scope shifts mid-plan.
 - [../reference/documentation-structure.md](../reference/documentation-structure.md) - the plan-doc single-snapshot rule and Diataxis tiers.
-- [../../CLAUDE.md](../../CLAUDE.md) - correction levels (section 6), anti-patterns (section 10), agent roster (section 14).
+- [../../CLAUDE.md](../../CLAUDE.md) - correction levels (section 6), anti-patterns (section 9), agent roster (section 13).

@@ -1,10 +1,10 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 The knobs that decide how much of an article is read, whether it is summarized
-at all, what a digest summary needs to publish, and which length ratio a
-training candidate must clear. The truncation cap bounds what the model sees.
+at all, and what a digest summary needs to publish. The truncation cap bounds
+what the model sees.
 The digest checks a minimum after the reply, but never trims a summary to fit.
 What a knob is, and what is not one, is
 [../config.md](../config.md).

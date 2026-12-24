@@ -1,9 +1,9 @@
 """The chart compiler, and the rule that a picture never costs an item its place.
 
 **Nothing in this repository draws a chart.** The reader's browser draws it and
-the pipeline never does (maintainer ruling, 2026-09-13,
-`docs/architecture/publishing/visuals.md`), so what this module checks is the
-last thing the pipeline writes for a picture: the marks, and where they land.
+the pipeline never does (`docs/architecture/publishing/visuals.md`), so what
+this module checks is the last thing the pipeline writes for a picture: the
+marks, and where they land.
 
 Two things went with the renderer and are worth naming. The oracle used to
 measure bar widths out of a rendered SVG, because a spec holding the right
@@ -374,7 +374,7 @@ class TestPublishedData:
     """What travels is the data and its shape, and nothing that was ever drawn.
 
     Built from the committed plan and table, never walked over the committed
-    archive (`CLAUDE.md` section 13, Guardrail #12).
+    archive (`CLAUDE.md` section 12, Guardrail #12).
     """
 
     @staticmethod

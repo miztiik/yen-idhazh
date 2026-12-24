@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -231,7 +231,7 @@ an address when reading historical repeats.
 
 Five pages came off it. It answered at least six questions at about 26,700 tokens, which made it the heaviest page the routing table could send an agent to once the config, frontend and visuals pages were cut the same day. One section titled "The month search index" had grown to 34 percent of the page and held the whole shell-and-fetch migration under it - the served day's contract, the 116 deleted documents, the topic routes, the day routes and the cap date - so a reader who came to ask what a month shard costs had to read past four route migrations to find out.
 
-The stem keeps the question somebody arrives with - where does a file go, what is a reader's address, and what is a day - and each child keeps one of the others. The cost is real and is the usual one: a ruling whose page nobody can guess now costs a table lookup, where before it cost a long scroll ([../../reference/documentation-structure.md](../../reference/documentation-structure.md)). Authority: Fowler.
+The stem keeps the question somebody arrives with - where does a file go, what is a reader's address, and what is a day - and each child keeps one of the others. The cost is real and is the usual one: a rule whose page nobody can guess now costs a table lookup, where before it cost a long scroll ([../../reference/documentation-structure.md](../../reference/documentation-structure.md)). Authority: Fowler.
 
 ## Rejected alternatives
 
@@ -273,4 +273,4 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 - [frontend.md](frontend.md) - the routes these addresses resolve to.
 - [../contracts/schemas.md](../contracts/schemas.md) - the payload contracts and the versioning rules a deletion has to honour.
 - [../../concepts/config.md](../../concepts/config.md) - where the retention knobs live and the build-time versus shipped-config rule.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 11) and git hygiene (section 8).
+- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 10) and git hygiene (section 7).

@@ -3,7 +3,7 @@
 **An operator script, never a test.** It reads every row the item-health
 ledger holds, so it costs more as the archive grows
 (CLAUDE.md Guardrail #12), and every number it prints is a property of data a
-run appended - which CLAUDE.md section 13 forbids a test to assert on, because a
+run appended - which CLAUDE.md section 12 forbids a test to assert on, because a
 red would arrive on the day a run wrote an unusual shard rather than on the day
 somebody changed the code.
 

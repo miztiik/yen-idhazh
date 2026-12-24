@@ -24,16 +24,16 @@
 
 	/** How many of our sources carried this story, as a sentence.
 	 *
-	 * The wording is the Editor's. The only
-	 * departure is the singular: the ruling reads `Also covered by N other
-	 * sources today.`, and at N of 1 that sentence is not English.
+	 * The wording is the Editor's: `Also covered by N other sources today.` The
+	 * only departure is the singular, because at N of 1 that sentence is not
+	 * English.
 	 *
 	 * It is a fact about our feed set and never a claim about the world - we
 	 * cannot know who else covered a story, only who we read. Null prints
 	 * nothing at all, because a day published before the pass existed recorded
 	 * no answer and 0 would be a different claim.
 	 *
-	 * **Zero also prints nothing, and that is a ruling rather than an oversight.**
+	 * **Zero also prints nothing, and that is deliberate rather than an oversight.**
 	 * It used to print `Only one of our sources carried this.` The Editor read
 	 * 2026-09-12 by hand on 2026-09-14 and counted about 95 of 356 items in a
 	 * cross-source cluster - 27 percent - where the pass had found 8. So roughly

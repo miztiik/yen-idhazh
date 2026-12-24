@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-24
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -355,7 +355,7 @@ publisher can allow every ordinary crawler and name a list of AI training bots i
 refuses. We are none of those user agents, so the fetch is allowed - but `corpus/`
 commits article text as training samples, so the
 publisher's stated intent and one of our uses point in opposite directions. This
-is recorded rather than resolved: the maintainer takes that call, and if it goes the
+is recorded rather than resolved; if it goes the
 other way the fix is one `retired_on`.
 
 ## Design rationale
@@ -364,7 +364,7 @@ other way the fix is one `retired_on`.
 publish both reporting and its own announcements. Feed tiers still rank source
 authority, but never substitute for article evidence in the leading block.
 
-**The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2). Authority: maintainer, 2026-08-24, closing known defect 7.
+**The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2).
 
 Source coverage is a catalog question, not a requirement for an article to
 receive a section. The former feed floor and per-desk counterfactual rank
@@ -404,4 +404,4 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 - [../../concepts/config.md](../../concepts/config.md) - where the feed lists and caps live, and the knob-versus-identifier rule.
 - [../contracts/schemas.md](../contracts/schemas.md) - the contracts these vocabularies are enums in, and the versioning rules.
 - [../../concepts/principles.md](../../concepts/principles.md) - config-driven with sane defaults, and degrade rather than fail.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 11).
+- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 10).

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.contract
 
 def test_every_committed_run_manifest_still_reads_today() -> None:
     """The release blocker this class of change carries: a payload yesterday's run
-    wrote that today's build cannot open (section 11).
+    wrote that today's build cannot open (section 10).
 
     Driven from the fixture with the two fields removed, not from the committed
     tree. Walking the tree cost one parse per published day and carried a fuse:

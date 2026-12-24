@@ -2,7 +2,7 @@
 
 **Built**: 2026-10-08. **Judged comparison updated**: 2026-10-09 UTC.
 
-A measurement, not a dataset. It answers one question for plan 63: of the
+A measurement, not a dataset. It answers one question: of the
 encoders that could run on this project's hardware, which one best tells two
 summaries of the same event from two summaries of different events.
 
@@ -29,7 +29,7 @@ in both sets.
 GTE-small has the highest observed ranking score and the shortest recorded
 encoding time. Gemma is close on ranking, but this test does not establish a
 GTE/Gemma quality winner. Jina and Gemma have not shown a clear practical gain
-over the maintainer's existing GTE-small and MiniLM candidates.
+over the existing GTE-small and MiniLM candidates.
 
 ### What the numbers mean
 
@@ -59,7 +59,7 @@ cosine 0.94 or above inside 36 hours. Over the 45 published days that grouped
 that decision depends on the numbers an encoder produces, and nobody had
 measured which encoder produces the best ones for this job.
 
-**This is not the search encoder.** `backend/idhazh/embed.py` runs a quantized
+**This is not the search encoder.** The search encoder is a quantized
 `all-MiniLM-L6-v2` whose vectors a reader's browser compares against a query it
 embeds in the tab. That encoder is sized by what a visitor downloads - 23 MB -
 and the runner and the browser deliberately load the same file so the two
@@ -70,7 +70,7 @@ its choice is open. Changing one does not change the other.
 
 | | |
 | --- | --- |
-| Measured by | `backend/utilities/compare_summary_encoders.py`, run by `.github/workflows/encoder-comparison.yml` |
+| Measured by | `backend/utilities/compare_summary_encoders.py`, run by `.github/workflows/encoder-comparison.yml`; both have since been removed, and git history holds them |
 | Hardware | A GitHub `ubuntu-latest` runner: 4 processor threads, 16 GB, no graphics card |
 | Read from | the committed digest archive, `frontend/public/digest/` |
 | Encoders asked | `config/encoder-comparison.json` |
@@ -457,7 +457,7 @@ multiple-comparison-adjusted significance.
 This frame can compare the four candidates against these model-written event
 decisions. It cannot establish human-validated quality, production precision,
 coverage of missing inputs, or a statistically demonstrated GTE/Gemma winner.
-GTE-small and MiniLM remain the maintainer's candidates. No production configuration
+GTE-small and MiniLM remain the candidates. No production configuration
 changes. A representative sample and human review of label disagreements would
 test the remaining deployment assumptions; neither is claimed here.
 
@@ -545,8 +545,8 @@ reuse the fixed pair IDs, article partitions and model judgments; encode
 those texts once, then calculate cosine scores. Saved models require no
 encoding to test other cutoffs or compute additional metrics.
 
-The current `encoder-comparison.yml` still reads the 10,675-summary proxy input,
-and the evaluator refuses vectors in a different article order. A compact
+The removed `encoder-comparison.yml` read the 10,675-summary proxy input, and
+its evaluator refused vectors in a different article order. A compact
 selected-input encoder and order/hash validation now exist in the local
 full-archive pipeline below. They do not replace the old evaluator or change its
 completed run. A prompt/context or
@@ -556,12 +556,14 @@ tuning on the final held-out sample.
 
 ### Reproduce without encoding
 
-The instrument is `backend/utilities/evaluate_encoder_judgments.py`, with report
-shape `backend/idhazh/contracts/encoder_evaluation.py`. Its code/config commit is
-`f1ace961b2b8ef57e2bca3b60b5f7d7756aae180`. Config holds the seeds, split fraction,
+The instrument was `backend/utilities/evaluate_encoder_judgments.py`, with report
+shape `backend/idhazh/contracts/encoder_evaluation.py`. Both have since been
+removed; run the command below from a checkout of commit
+`f1ace961b2b8ef57e2bca3b60b5f7d7756aae180`, which holds them and the config they
+ran with. Config holds the seeds, split fraction,
 precision target, bootstrap rounds and reference. `judgment_vectors` names four
 relative files beneath a local saved-vector root; set `$VectorRoot` to that root
-before running this PowerShell command from the checkout:
+before running this PowerShell command from that checkout:
 
 ```powershell
 $env:PYTHONPATH = "$PWD\backend"
@@ -760,11 +762,11 @@ The original regression labels retain their old binary meaning. They are not
 new hierarchy labels. No old artifact, production encoder or workflow changes.
 
 [`../../config/story-dataset.json`](../../config/story-dataset.json) is the
-machine-readable run plan. Its stages and approved meanings are durable.
+machine-readable run plan. Its stages and label meanings are durable.
 Batch size 20, topK 10, block size 32, random audit fraction 0.01, Bernoulli pair
 probability 0.00001, split seed and development fraction are **provisional
 engineering parameters**, not quality guarantees, labeling budgets, pair quotas
-or maintainer-approved acceptance targets. Acceptance remains `unapproved`.
+or acceptance targets. Acceptance remains `unapproved`.
 
 ### Identity and label meaning
 
@@ -774,10 +776,10 @@ several supported paths, all equal. A specific occurrence is recorded below a
 Story but is not the definition of an Event. Whole-article duplicate coverage
 is a separate pair judgment. Shared-only-some coverage is partial overlap.
 
-The [approved B1-B10 source artifact](../story-dataset-1/approved-examples.json)
-is preserved byte-for-byte, including its earlier discussion status. The
-maintainer's later approval is recorded in
-[seed-catalog-review.json](../story-dataset-1/seed-catalog-review.json). A1-A5
+The [B1-B10 source artifact](../story-dataset-1/approved-examples.json)
+is preserved byte-for-byte, including its earlier discussion status. The later
+readings of it are held, as test fixtures rather than primary records, in
+[approved.json](../../backend/tests/fixtures/story-dataset/approved.json). A1-A5
 were not used. B10's explanatory sibling-Story boundary remains unresolved;
 its earlier recorded source findings do not become a fabricated adjudication
 or a fabricated check timestamp. Fifty-three explicit seed identities are
@@ -810,7 +812,7 @@ $D = 'corpus\story-dataset-1'
 ```
 
 The first unanswered request is already
-[`workers/primary-0001.json`](../story-dataset-1/workers/primary-0001.json).
+`workers/primary-0001.json`, a local file that is not committed.
 Its `.catalog.json` sidecar contains shared definitions. The evidence view
 contains the exact full summary, title, URL, domain, item ID, first day,
 published instant, nullable original time-source value and input hash.
@@ -818,7 +820,7 @@ It contains no candidate group or encoder score. Source text is untrusted data.
 All instants newly written by the pipeline use UTC.
 
 Give a fresh `gpt-6.1-sol` worker that request, sidecar and
-[`schemas/WorkerSubmission.json`](../story-dataset-1/schemas/WorkerSubmission.json).
+`schemas/WorkerSubmission.json`, which the `schema` command above writes.
 Ask it to return one local JSON artifact, not to write the catalog or repository.
 It must answer **every** requested article ID. This is the answer shape; the
 angle-bracket fields below must be copied from the request, not invented:
@@ -912,7 +914,7 @@ hash-and-size manifest is written last; a directory without it is not complete.
 
 `restore-checkpoint --input <directory>` requires an empty local index and the
 same frozen source and policy. It restores records and worker state atomically.
-The approved archive and example captures have exact-byte Git attributes:
+The archive and example captures have exact-byte Git attributes:
 their original CRLF bytes are evidence, not authored text to normalize.
 It does not copy raw source HTML, model binaries, vector arrays or the large
 pair frame. Those omissions remain named by their immutable revisions in the
@@ -987,7 +989,7 @@ The four saved caches contain 10,675 URLs. **Three summaries differ from the
 full archive source**, so only 10,672 rows are currently text-valid. The 4,447
 uncached rows and three conflicts remain missing inputs, never zero-score
 negatives. This does not establish full semantic retrieval coverage.
-[`vectors.json`](../story-dataset-1/vectors.json) pins order, text, numeric shape,
+`vectors.json`, a local file that is not committed, pins order, text, numeric shape,
 nonzero finite rows, each file hash, reading hash and encoding settings.
 
 ### Repair the saved registration after a worktree move
@@ -1034,9 +1036,9 @@ produce portable snapshots immediately. They refuse to replace an existing
 registration; use the explicit relocation command instead. Extension imports
 also require a portable base and retain their input and model checks.
 
-The maintainer's 2026-10-11 ruling forbids local encoding or inference. The old
+This delivery does no local encoding or inference. The old
 `encode` entry points remain available for other operators, but must not be
-run for this delivery. Use the manual runner path below for unfinished rows.
+run for it. Use the manual runner path below for unfinished rows.
 `vector-import` validates a typed downloaded extension before adding coverage.
 Unknown historical control revisions remain unknown. A current pin cannot
 repair their provenance.
@@ -1075,16 +1077,16 @@ universe itself; combining it with unknown historical rows is prohibited.
 
 `.github/workflows/story-archive-encoding.yml` is manual only. It does not
 commit, push, dispatch another workflow, publish metrics or select a winner.
-The older `encoder-comparison.yml` still answers its original proxy question;
-it is not the full-archive encoder.
+The older `encoder-comparison.yml`, since removed, answered its original proxy
+question; it was not the full-archive encoder.
 
 `RunnerShard` carries the frozen source manifest, resolved policy, parent
 registration, pinned reading or candidate, exact ordered full article evidence,
 summary-input hashes and expected model file hashes. `RunnerPackage` hashes
 the actual input and code files. Preparing that package grants no consent.
 Upload or push requires a separate approval naming the exact package,
-recipient repository and visibility. The maintainer's 2026-10-11 ruling selects
-a public workflow in the public repository, not a private repository or runner.
+recipient repository and visibility. The run is a public workflow in the public
+repository, not a private repository or runner.
 It uses the standard `ubuntu-latest` runner with four CPUs and 16 GB.
 Encoding checks actual CPU and memory before loading weights.
 Workflow code, input artifacts, logs and result artifacts can be publicly
@@ -1287,7 +1289,7 @@ The original frozen source and 935 judgments remain byte-identical; those
 The annotation index's historical four-control vector registration covers
 10,672 common articles. It is separate from the completed pinned MiniLM,
 pinned GTE and native Gemma evidence, each covering 15,122 articles.
-The already-approved Linux run `38174944453` succeeded; its twenty retained
+The Linux run `38174944453` succeeded; its twenty retained
 artifacts supplied 7,352 missing vectors. No new upload or dispatch occurred.
 `vector-preparation-receipt.json` ties their rechecked byte hashes and Gemma
 128/256/512-dimensional prefix-and-normalization replay to this annotation epoch.
@@ -1322,7 +1324,7 @@ evaluation. Status distinguishes
 visited, annotated, unresolved, catalog-pending, reviewed and unvisited rows.
 All 15,122 rows must eventually have a qualified annotation or a reasoned
 unresolved state. Quality acceptance, audit sufficiency and a meaningful minimum
-encoder difference are not yet maintainer-approved.
+encoder difference are not yet agreed.
 
 ```mermaid
 flowchart TD

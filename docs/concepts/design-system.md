@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -282,7 +282,7 @@ Histograms show every recorded range from low to high, with a count bar and its
 number at the bar's end. The heading says "Number of values", and the accessible
 name repeats all ranges and counts; no bin or count is carried by colour alone.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)
-owns the dated maintainer rulings and the cost of refusing old or ambiguous charts.
+explains why old or ambiguous charts are refused and what that costs.
 
 ### A control that needs a script is not left on the page without one
 

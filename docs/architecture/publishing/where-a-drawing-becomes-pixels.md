@@ -3,17 +3,16 @@
 **Last Updated**: 2026-12-24
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
-This page holds that ruling, what it cost and what it
+This page holds that rule, what it cost and what it
 bought, where visual data is published, the contracts it travels in, the one
 place a chart renderer version is stated, and the compilers that turn validated
 plans into visual data. Who decides a visual at all is
 [visuals.md](visuals.md); what the browser then does with the file is
 [how-a-story-chart-is-drawn-and-what-refuses-one.md](how-a-story-chart-is-drawn-and-what-refuses-one.md).
 
-## Where a drawing becomes pixels, ruled
+## Where a drawing becomes pixels
 
-**The reader's browser draws the chart. The pipeline never draws one.** Maintainer ruling,
-2026-09-13, under `CLAUDE.md` section 0.
+**The reader's browser draws the chart. The pipeline never draws one.**
 
 **The chain, end to end.** The model chooses the readings and writes the
 chart's wording. Code links the numbers to their source spans and prepares
@@ -98,8 +97,8 @@ at `origin/main` against this branch, same machine and same toolchain: the readi
 first load goes from **60,544 to 62,577 bytes at gzip -5**, over 24 modules either way. That
 is **2,033 bytes, 3.4 percent**, and it covers the scale arithmetic, the geometry module and
 the component rewrite together, net of the inlining code they replaced. Raw, it is 144,500 to
-149,955. **There is no `page_weight` entry to re-baseline**: the maintainer ruled on 2026-09-10
-that a route may be named in `page_weight.ceilings_bytes` only if its weight does not move
+149,955. **There is no `page_weight` entry to re-baseline**:
+a route may be named in `page_weight.ceilings_bytes` only if its weight does not move
 when a run publishes, and a reading route's document carries the day. The gate measures and
 prints it rather than guarding it.
 
@@ -147,7 +146,7 @@ letting labels collide with bars. The heading states "Number of values"; the
 accessible name repeats every range and count in the same order. The final
 range includes its upper edge, so the largest cited value is counted once.
 
-**What this ruling does NOT change, because each has been read as following from it.** The
+**What this rule does NOT change, because each has been read as following from it.** The
 pages stay prerendered; prerendering a route and prerendering a chart are different acts and
 only the second one ends. The model still never writes a number - it chooses a form and a row and
 words a title, and code cuts every character a reader sees. The validator, the downgrade ladder
@@ -156,7 +155,7 @@ console keeps its own chart engine and is not migrated.
 
 ## Where the data lives, and why it is not in the day payload
 
-**Published location, ruled 2026-09-13.** One visual is one file, in the day's own directory, beside
+**Published location.** One visual is one file, in the day's own directory, beside
 the payload that points at it:
 
 ```
@@ -330,8 +329,7 @@ is never evidence that the article stated the total. A pie downgrade re-enters
 this check; failure of the stricter pie whole check cannot be laundered by the
 replacement.
 
-The maintainer confirmed "A1 - Confirm one-row delivery" on 2026-10-26 UTC:
-one stacked row represents the whole and its parts. In a stacked-bar downgrade,
+One stacked row represents the whole and its parts. In a stacked-bar downgrade,
 the source whole labels the row and the pie categories name its parts. Multiple
 category rows are refused in this phase.
 
@@ -372,7 +370,7 @@ sanitized-empty framing stays null and takes no space. No framing becomes markup
 or a URL. Appearance stays with the site's tokens.
 
 **A plan this build cannot compile leaves the item decided to nothing, and that is the contract's
-ruling rather than a shortcut.** `render_failed` means marks were compiled and their file did not
+rule rather than a shortcut.** `render_failed` means marks were compiled and their file did not
 land, and `VisualDecision` refuses a `render_failed` that carries no spec - so a plan that never
 compiled has nothing to record there. `render_planned_visual` in `render/write.py` is the whole path
 in one call for exactly that reason: the decision arrives as the `none` it is, a successful compile
@@ -396,13 +394,13 @@ the day.
 
 ## Design rationale
 
-Maintainer ruling, 2026-10-24 UTC: replace the chart payload and renderer
-without backward compatibility. The renderer stamp is `2026-10-24`; the page
+The chart payload and renderer were replaced without backward compatibility,
+at the renderer stamp `2026-10-24`; the page
 has one reader, not two styles. This supersedes the earlier no-bump policy.
 Older incompatible chart data is refused and those stories remain without
 charts; their text remains. The old SVG read, inlining and markup checks are
 removed. No historical corpus is deleted or rewritten. This is the named
-exception to `CLAUDE.md` section 11, not a general migration policy.
+exception to `CLAUDE.md` section 10, not a general migration policy.
 
 The current renderer stamp is `2026-10-27T05:00`. Stacked bars name their whole
 with the source quantity on the category mark. Pies carry a separately cited
@@ -450,15 +448,15 @@ otherwise valid eight-part chart would contradict the configured chart limit.
 Repeating hues with a visible segment boundary preserves the ordered labels and
 readout as the reader's identity cues without giving an absence colour to data.
 
-Maintainer ruling, 2026-10-24 UTC: omit a chart unless the plan selects
-exactly one distinct displayed bar. Resolve every annotation through category,
+A chart is omitted unless the plan selects exactly one distinct displayed bar.
+Resolve every annotation through category,
 quantity or a derived quantity's source inputs, then deduplicate references
 to the same bar. Zero selected bars, several distinct selected bars or a
 reference with no displayed bar explicitly refuse compilation. Story text
 still publishes. No largest-value or first-bar fallback invents a priority.
 The general plan vocabulary remains zero to four element references; the
 current bar compiler requires one resolved bar. This may reduce chart count
-for otherwise valid plans, which the maintainer accepted instead of invented emphasis.
+for otherwise valid plans, which is the price of not inventing emphasis.
 The model's answer therefore names the row the item turns on, and code cites that row's figure
 as the one annotation.
 
@@ -490,7 +488,7 @@ or null path remains the same chartless payload older days already carry.
 - [what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md) - the plan this compiler is the only reader of.
 - [where-every-drawn-figure-came-from.md](where-every-drawn-figure-came-from.md) - the resolution the compiler runs before it writes a mark.
 - [one-visual-one-file-and-the-race-between-two-runs.md](one-visual-one-file-and-the-race-between-two-runs.md) - what the file is called, and what happens when two runs write it.
-- [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md) - the three renderers this ruling replaced, and what each cost.
+- [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md) - the three renderers this rule replaced, and what each cost.
 - [how-a-story-chart-is-drawn-and-what-refuses-one.md](how-a-story-chart-is-drawn-and-what-refuses-one.md) - what the browser does with the file.
 - [../contracts/schemas.md](../contracts/schemas.md) - `VisualData`, and where a persisted shape lives.
 - [layout.md](layout.md) - the published tree this file lands in.

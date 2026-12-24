@@ -64,7 +64,7 @@ class VerticalPlan(Model):
         best answer that payload has, and `feed_floor` stays absent rather than
         being invented from today's config. The model forbids unknown keys, so
         without this a plan an earlier build wrote would be refused outright
-        (section 11).
+        (section 10).
 
         Digest fragments embed this shape, and those written before the rename
         still need their vertical counts read as written.

@@ -56,7 +56,7 @@ def test_the_generated_schema_carries_every_member() -> None:
 
 
 def test_a_row_written_before_the_column_was_filled_still_reads() -> None:
-    """Section 11's release blocker: an empty cell is absence, not a bad member."""
+    """Section 10's release blocker: an empty cell is absence, not a bad member."""
     cells = ItemHealthRow.model_validate(published_payload()).csv_row()
 
     assert cells["time_source"] == ""

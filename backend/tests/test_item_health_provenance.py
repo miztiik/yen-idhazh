@@ -5,7 +5,7 @@ module that fills a cell from one that uses
 the same word. Every fixture here is a source tree, or census rows filed through
 the ledger door, built under `tmp_path`. Nothing reads `backend/idhazh/` or the
 committed archive, which both grow, so nothing here costs more as they do
-(CLAUDE.md section 13) - and a built tree can carry the shape the real one has
+(CLAUDE.md section 12) - and a built tree can carry the shape the real one has
 never produced.
 
 The one exception is the grouping check, which reads `csv_columns()`. That is a

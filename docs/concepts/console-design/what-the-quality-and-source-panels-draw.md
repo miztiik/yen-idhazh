@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-24
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -13,7 +13,7 @@ What each panel is and where its data comes from is
 [../../architecture/publishing/console.md](../../architecture/publishing/console.md).
 
 **Daily quality figures describe each day's own articles, not a controlled
-cohort.** Cards and their daily disclosure retain approved private build-time
+cohort.** Cards and their daily disclosure retain private build-time
 inputs. The native writing, checking and summary-length panels instead ask their
 declared browser queries. Their distributions describe the recorded mix; a
 single middle cannot carry its spread.

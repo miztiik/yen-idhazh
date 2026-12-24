@@ -8,7 +8,7 @@ neither is a conflict nobody planned for.
 **The writers are enumerated from the modules that declare them, never from the
 tree.** The trace sink names the one file a writer still names for itself, and
 `path_classes.DERIVED` is the other list, so nothing here walks `state/` and the
-answer does not change because a run committed a file (CLAUDE.md section 13,
+answer does not change because a run committed a file (CLAUDE.md section 12,
 Guardrail #12). A tree that arrives without a class fails here rather than in
 the rebase that could not merge it.
 """
@@ -62,7 +62,7 @@ def _a_trace() -> str:
 
 
 def test_a_writer_named_file_is_written_once_and_in_no_other_class() -> None:
-    """Rule 1 over the file a writer still names for itself: one job's trace.
+    """One class for the file a writer still names for itself: one job's trace.
 
     A file carrying its writer's identity is one two runs never arrive at
     together, so there is nothing for git to settle. A path that also appeared
@@ -91,7 +91,7 @@ def test_a_writers_file_carries_the_run_the_attempt_the_job_and_the_shard() -> N
 
 
 def test_a_derived_path_is_rebuilt_and_is_never_written_once() -> None:
-    """Rule 1 over the list a job rebuilds rather than merges.
+    """One class for the list a job rebuilds rather than merges.
 
     A leaf inside each entry, because the commit step hands back the entry and
     git acts on the files under it.

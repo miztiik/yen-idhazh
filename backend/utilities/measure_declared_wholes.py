@@ -208,7 +208,7 @@ _CUE: Final = re.compile(
 #: A word after a number that names no unit, so the number counts nothing and is
 #: dropped. Grammar, months, and the time words - a duration is a position on a
 #: clock rather than a part of anything, so "three years and two years" is not a
-#: composition, and this list is where that ruling lives.
+#: composition, and this list is where that rule lives.
 _NOT_A_UNIT: Final = frozenset(
     """
     a an and are as at be been but by for from had has have he her his in into is it its
