@@ -4,6 +4,7 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { z } from "zod";
 import type { PlannerLedgerName } from "@idhazh/common-contracts";
+import { CompactLedgerWriteError } from "./compact-ledger-write-error";
 import type { PlannerLedgerDeclaration } from "./ledger-declaration";
 import type { LedgerPeriod, LedgerRegistration, LedgerRowContract, LedgerSettings } from "./ledger-types";
 import { MaintenanceRefusal } from "./maintenance-refusal";
@@ -112,6 +113,23 @@ export async function readMaintenanceSource<T extends object>(
     throw new MaintenanceRefusal(path === targetPath ? "target-conflict" : "changed-member", path);
   }
   if (expected === undefined) sources.set(path, checkedSource(path, file));
+  return file;
+}
+
+/** Reads the staged period back with the reader every consumer uses, before any source may be deleted. */
+async function readBackStagedPeriod<T extends object>(
+  path: string, plan: PlannerPeriodPlan, contract: LedgerRowContract<T>, contentSha256: string, rowCount: number,
+) {
+  const file = await readPlannerParquet(path, plan.ledger, contract).catch(error => {
+    if (error instanceof PlannerLedgerFileError || error instanceof z.ZodError) {
+      throw new CompactLedgerWriteError("read-back", "the written planner file could not be read back", { cause: error });
+    }
+    throw error;
+  });
+  if (file.envelope.tier !== "compact" || file.envelope.period !== plan.period || file.envelope.covers !== plan.covers
+    || file.envelope.content_sha256 !== contentSha256 || file.rows.length !== rowCount) {
+    throw new CompactLedgerWriteError("read-back", "the written planner file differs from what was written");
+  }
   return file;
 }
 
@@ -244,8 +262,9 @@ export async function packPlannerPeriod<T extends object>(
   if (relativeTarget !== targetPath.replace(/^state\//, "")) {
     throw new Error("Planner compact writer returned an unexpected target path");
   }
-  const targetBytes = await readFile(resolve(outputRoot, ...relativeTarget.split("/")));
-  const targetFileSha = createHash("sha256").update(targetBytes).digest("hex");
+  const staged = await readBackStagedPeriod(
+    resolve(outputRoot, ...relativeTarget.split("/")), plan, rowContract, output.content_sha256, settled.length,
+  );
   try {
     onStage("verify-sources-after-write");
     await verifySources(root, sources, targetPath);
@@ -261,9 +280,9 @@ export async function packPlannerPeriod<T extends object>(
     target_path: targetPath,
     output_path: `${plan.stagingRoot}/state/${relativeTarget}`,
     expected_target_sha256: targetSha,
-    target_file_sha256: targetFileSha,
+    target_file_sha256: staged.file_sha256,
     content_sha256: output.content_sha256,
-    target_bytes: targetBytes.byteLength,
+    target_bytes: staged.bytes,
     row_count: settled.length,
     carried_over: carriedOver,
     input_files: [...sources.values()],
