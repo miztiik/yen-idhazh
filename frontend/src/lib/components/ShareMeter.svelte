@@ -1,6 +1,5 @@
 <script lang="ts">
 	/** Show one share of a whole as a rounded bar that ends in a knob. */
-	import type { HTMLAttributes } from 'svelte/elements';
 	import { percentOf } from '$lib/charts/rank';
 
 	let {
@@ -9,12 +8,12 @@
 		value,
 		scale,
 		label,
+		groupLabel,
 		measure = null,
 		fill,
 		faint = false,
-		compact = false,
-		...rest
-	}: HTMLAttributes<HTMLDivElement> & {
+		compact = false
+	}: {
 		/** From 0 to 1; null draws an empty bar. */
 		share: number | null;
 		lead: string;
@@ -23,6 +22,8 @@
 		scale: readonly string[];
 		/** What the bar measures, for a reader who cannot see it. */
 		label: string;
+		/** Names the whole block where that differs from what the bar measures. */
+		groupLabel?: string;
 		/** The bar's own units, where percent is not what it counts. */
 		measure?: { max: number; now: number; text: string } | null;
 		fill: string;
@@ -34,7 +35,7 @@
 	const at = $derived(share === null ? null : Math.min(1, Math.max(0, share)));
 </script>
 
-<div class="share-meter" class:compact role="group" aria-label={label} {...rest}>
+<div class="share-meter" class:compact role="group" aria-label={groupLabel ?? label}>
 	<p class="reading"><span>{lead}</span><strong>{value}</strong></p>
 	<div
 		class="track"

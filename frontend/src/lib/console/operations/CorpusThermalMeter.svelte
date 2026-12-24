@@ -29,19 +29,20 @@
 	const monthText = $derived(item.rotationMonth ? ` (${monthNameUtc(item.rotationMonth)})` : '');
 </script>
 
-<ShareMeter
-	data-corpus-thermal-meter
-	aria-label="Monthly replacement progress"
-	share={goalShare}
-	lead="{when}{monthText}"
-	value="{formatPct(goalShare * 100)}% of monthly goal ({formatInt(replaced)} / {formatInt(target)})"
-	scale={[
-		'0% Cold (untouched)',
-		...(capPct === null ? [] : [`${formatPct(capPct)}% of ${formatInt(capacity)} capacity`]),
-		`100% Hot (${formatInt(target)} goal)`
-	]}
-	label="Monthly replacement goal progress"
-	measure={{ max: target, now: replaced, text: `${formatPct(goalShare * 100)}% of monthly goal (${formatInt(replaced)} of ${formatInt(target)})` }}
-	fill={THERMAL_STRIP}
-	faint
-/>
+<div data-corpus-thermal-meter>
+	<ShareMeter
+		groupLabel="Monthly replacement progress"
+		share={goalShare}
+		lead="{when}{monthText}"
+		value="{formatPct(goalShare * 100)}% of monthly goal ({formatInt(replaced)} / {formatInt(target)})"
+		scale={[
+			'0% Cold (untouched)',
+			...(capPct === null ? [] : [`${formatPct(capPct)}% of ${formatInt(capacity)} capacity`]),
+			`100% Hot (${formatInt(target)} goal)`
+		]}
+		label="Monthly replacement goal progress"
+		measure={{ max: target, now: replaced, text: `${formatPct(goalShare * 100)}% of monthly goal (${formatInt(replaced)} of ${formatInt(target)})` }}
+		fill={THERMAL_STRIP}
+		faint
+	/>
+</div>
