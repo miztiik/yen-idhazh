@@ -47,6 +47,22 @@ describe("a line that reads", () => {
   test("asks for help with -h or --help, before anything it lacks", () => {
     expect([read("-h"), read("--shard 1 --help")]).toEqual(["help", "help"]);
   });
+
+  test("keeps the later of a negatable flag's two words", () => {
+    const command: OperatorCommand = { ...COMMAND, options: [...COMMAND.options, { name: "dry-run", type: "flag", negatable: true }] };
+    const flagsOf = (line: string) => {
+      const given = parseOperatorArguments(command, line.split(" "));
+      if (given === "help") throw new Error("not help");
+      return [...given.flags].filter(word => word.endsWith("dry-run"));
+    };
+
+    expect([
+      flagsOf("x --run-id x --attempt 1 --dry-run --no-dry-run"),
+      flagsOf("x --run-id x --attempt 1 --no-dry-run --dry-run"),
+    ]).toEqual([["no-dry-run"], ["dry-run"]]);
+    expect(() => parseOperatorArguments(command, ["--no-dry-run=1"]))
+      .toThrow("argument --dry-run/--no-dry-run: ignored explicit argument '1'");
+  });
 });
 
 describe("a line that is refused", () => {
