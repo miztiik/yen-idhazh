@@ -11,7 +11,7 @@ range into a scratch directory and rolled every move back if one failed, so a
 failed pass removed nothing at all. Now a failed pass keeps what it had already
 changed, and the same command finishes it.
 
-Every tree here is BUILT (CLAUDE.md section 13). The committed archive grows, so
+Every tree here is BUILT (CLAUDE.md section 12). The committed archive grows, so
 a test that read it would cost more every month for the same answer
 (Guardrail #12) - and a built tree carries the cases the archive has never
 produced: a day either side of a boundary, and a write that fails part way.

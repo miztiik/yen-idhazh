@@ -2,7 +2,7 @@
 
 **An operator tool, never a test.** Whether the month index agrees with the day
 payloads is a fact about published data, so pytest does not gate it (CLAUDE.md
-section 13 rule 2). An operator runs it by hand over the days and months they
+section 12 rule 4). An operator runs it by hand over the days and months they
 want checked - and only those (CLAUDE.md Guardrail #12): the cost is the size
 of the names given, never the size of the archive.
 

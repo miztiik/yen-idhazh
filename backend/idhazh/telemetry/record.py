@@ -53,7 +53,7 @@ LOG: Final = logging.getLogger("idhazh")
 #: What one item's recorded row is filed as, beside the article and the summary
 #: it describes, under `backend/var/run/<date>/items/`. The payload is
 #: `ItemHealthRow` itself, so nothing new is declared and nothing is migrated -
-#: the file is the row the recorder already validated (CLAUDE.md section 11).
+#: the file is the row the recorder already validated (CLAUDE.md section 10).
 HEALTH_SUFFIX: Final = ".health.json"
 
 #: The stages `stage_gap_ms` subtracts from the item's own wall clock. Five, and
@@ -309,7 +309,7 @@ def persist(items_dir: Path, row: ItemHealthRow) -> Path:
     of the 123 columns. This is the file that makes the value survive the shard.
 
     **The payload is `ItemHealthRow` and nothing else**, so there is no second
-    shape to version, to migrate or to keep in step (CLAUDE.md section 11).
+    shape to version, to migrate or to keep in step (CLAUDE.md section 10).
 
     It lands beside `<item_id>.article.json` and `<item_id>.summary.json` because
     that directory is what a work shard uploads and what assemble downloads: a

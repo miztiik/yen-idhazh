@@ -328,7 +328,7 @@ class EvalRow(Contract):
     @model_validator(mode="before")
     @classmethod
     def _without_the_columns_this_row_stopped_naming(cls, data: Any) -> Any:
-        """The read-side migration `CLAUDE.md` section 11 owes a removed column.
+        """The read-side migration `CLAUDE.md` section 10 owes a removed column.
 
         A work shard seals one `.eval.json` the moment it finishes an item, and
         `stages.record` and `stages.assemble` both read it back later in the same

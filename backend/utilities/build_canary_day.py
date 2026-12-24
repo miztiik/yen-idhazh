@@ -510,7 +510,7 @@ def classification_for(
 
 #: The one story that carries a paragraph break, the same way `APPEARED` carries
 #: one story with no clock: a fixture earns its keep by holding the case the
-#: archive has never produced (`CLAUDE.md` section 13). Every other story stays
+#: archive has never produced. Every other story stays
 #: one paragraph, which is what every day published before 2026-09-17 carries,
 #: so the fixture checks both shapes at once rather than swapping one for the
 #: other.

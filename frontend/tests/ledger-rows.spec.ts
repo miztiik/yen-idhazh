@@ -35,9 +35,9 @@ import { serverCompiler } from './support/server-render';
  * Each reader case builds the record it reads with the lifecycle builder, in the
  * test's own output folder, with days counted back from a UTC day the test pins,
  * through the actual article and score readers. The window cases build their
- * own site and ledger the same way. Nothing here grows with the archive (`CLAUDE.md` section 13), and nothing
+ * own site and ledger the same way. Nothing here grows with the archive (`CLAUDE.md` section 12), and nothing
  * touches the network but the engine, whose first query on a machine downloads
- * its parquet add-on (maintainer ruling, 2026-09-28).
+ * its parquet add-on.
  */
 
 const here = path.dirname(fileURLToPath(import.meta.url));

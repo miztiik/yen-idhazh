@@ -12,7 +12,7 @@ was honest while the one reader was our own archive page rendering a search
 result. It stops being honest the moment a reader's cached shell fetches this
 file: the shell in their browser can be older than the payload it reads, so the
 shape has to carry its own `version` and every change to it has to say what an
-older shell does (section 11). That address cannot move afterwards either.
+older shell does (section 10). That address cannot move afterwards either.
 
 **Absent and null both mean unknown, except for a recorded current label pair:
 null section_id means no membership.** Every plausible default is a

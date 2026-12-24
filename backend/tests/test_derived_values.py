@@ -131,7 +131,7 @@ def built_plan(visual_type: VisualType, **channels: list[str]) -> VisualPlan:
     A histogram and a pie are the two types whose marks are arithmetic rather
     than the article's own characters, and neither has a committed fixture
     because nothing needed one before. Building them here is what section
-    13 asks for: the awkward shape is the point, and a built one carries a case
+    12 asks for: the awkward shape is the point, and a built one carries a case
     the fixtures have never produced.
     """
     payload = plan_payload("passes")
@@ -163,7 +163,7 @@ CROWDED_QUANTITIES: Final = (
 def crowded_table(*keep: str) -> ElementTable:
     """`wind` with the named figures rewritten to crowd, and nothing else moved.
 
-    Built rather than found, for the reason section 13 gives: no committed
+    Built rather than found, for the reason section 12 gives: no committed
     article has produced this shape and the shape is the whole point. A fixture
     would also fix how many values there are, and the two empty-bin causes are
     told apart by exactly that count.
@@ -732,11 +732,10 @@ def test_no_model_can_reach_the_arithmetic() -> None:
 def test_the_unit_table_version_is_not_a_config_key() -> None:
     """A stamp an operator can edit without editing the table is a stamp that lies.
 
-    The plan's file list proposed `visuals.unit_table_version`. It is ruled
-    against here and the ruling is written down in
-    `docs/architecture/publishing/visuals.md`: which units measure the same thing
-    is arithmetic rather than a knob, so the table and its stamp stay in code and
-    a derived value's chain records the stamp it actually read.
+    `visuals.unit_table_version` is deliberately not a key. The reason is written
+    down in `docs/architecture/publishing/visuals.md`: which units measure the
+    same thing is arithmetic rather than a knob, so the table and its stamp stay
+    in code and a derived value's chain records the stamp it actually read.
     """
     assert "unit_table_version" not in VisualsConfig.model_fields
     assert UNIT_TABLE_VERSION and DERIVED_VALUE_VERSION

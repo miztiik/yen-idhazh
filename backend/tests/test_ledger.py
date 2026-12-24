@@ -99,7 +99,7 @@ def fingerprint_row(*, on: str = DATE, shard: int = 0, cpu: str = "one") -> Host
 
     The fixture is read inside this helper rather than at module scope, so a
     fixture that stops parsing fails the tests that ask for a row instead of
-    every test in the file (CLAUDE.md section 13). `cpu_model` is the cell the
+    every test in the file. `cpu_model` is the cell the
     callers vary, because it is outside the key: a repeat may carry a different
     one, and which of the two the reader keeps is what a caller asserts.
     """
@@ -249,7 +249,7 @@ def test_load_published_keeps_the_earliest_date_two_days_hold(
 
 #: Six days over six months, and two addresses that appear twice. Built rather
 #: than read off the committed ledger, which could never carry the case these
-#: tests are about (Guardrail #12, section 13).
+#: tests are about (Guardrail #12, section 12).
 #:
 #: `_address(6)` is the one that matters: it was published in April and again in
 #: July, so the unwindowed read answers April and a 120-day cover answers July.
@@ -276,7 +276,7 @@ def _six_months(state: Path) -> None:
 def test_the_committed_cover_keeps_every_address_within_two_years(
     tmp_path: Path,
 ) -> None:
-    """The approved two-year window retains every address in this six-month fixture."""
+    """The two-year window retains every address in this six-month fixture."""
     state = tmp_path / "state"
     _six_months(state)
     expected = {
@@ -759,7 +759,7 @@ def test_the_day_cover_reads_the_newest_recorded_days(tmp_path: Path) -> None:
     window over the same tree hold the same dates.
 
     The test builds these rows rather than reading the committed ledger
-    (`CLAUDE.md` section 13, Guardrail #12).
+    (`CLAUDE.md` section 12, Guardrail #12).
     """
     today = "2026-10-02"
     rows = parity_rows(today=today)
@@ -856,7 +856,7 @@ def test_the_ledgers_prefill_rate_agrees_with_the_servers_own_counters(tmp_path:
     CSV fixture. Reading the live ledger
     instead put a fuse on a date nobody chose - the day retention rolled that
     day out of `state/`, this test would have gone red on a pull request that
-    did not touch it (`CLAUDE.md` section 13).
+    did not touch it (`CLAUDE.md` section 12).
 
     Both sides are filed through the ledger door into this test's own tree - the
     census read through its contract, the counters under the job that drew each

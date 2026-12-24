@@ -40,7 +40,8 @@ DAY_DIR: Final = "{day_dir}"
 #: The day's own directory is deliberately absent and the two payload files in it
 #: are named one at a time. The directory also holds the day's charts, and a
 #: chart keeps the tip's published bytes; completed incoming charts fill absent
-#: paths during the caller's preparation (`utilities.digest_assemble`).
+#: paths during publication
+#: (`backend/digest-publication/src/publish-digest-day.ts`).
 #:
 #: **Eight `state/` trees left this list on 2026-09-22 and the reason is the
 #: same for all of them.** Each one now names its file for the single writer

@@ -358,7 +358,7 @@ def a_day_missing(names: tuple[str, ...], where: str = "items") -> tuple[str, in
     """The committed-day fixture with `names` removed from every `where` entry.
 
     The read-side migration each of these checks is a property of one payload
-    (`CLAUDE.md` section 11), and the committed tree was parsed once per
+    (`CLAUDE.md` section 10), and the committed tree was parsed once per
     published day to re-ask it. Worse, each of those walks counted how many
     entries still LACK the field and failed at zero - a fuse timed to the day the
     last unmigrated payload ages out of retention, which is a date rather than a

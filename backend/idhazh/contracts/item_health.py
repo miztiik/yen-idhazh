@@ -1467,7 +1467,7 @@ class ItemHealthRow(Contract):
     @model_validator(mode="before")
     @classmethod
     def _without_the_columns_this_row_stopped_naming(cls, data: Any) -> Any:
-        """The read-side migration `CLAUDE.md` section 11 owes a removed column.
+        """The read-side migration `CLAUDE.md` section 10 owes a removed column.
 
         A work shard seals one of these payloads the moment it finishes an item,
         and a later job of the same run reads it back hours afterwards. A column

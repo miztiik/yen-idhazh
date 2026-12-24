@@ -176,7 +176,7 @@ def test_the_table_reads_in_the_order_the_article_was_written() -> None:
 
 
 def test_the_element_table_holds_one_hash_for_the_whole_article() -> None:
-    """Decision 6, made mechanical: the hash is a field of the table and no
+    """The hash is a field of the table and no
     element carries one. A per-element hash would be redundant against this plus
     the re-slice, on every article for ever."""
     assert "source_text_hash" in ElementTable.model_fields

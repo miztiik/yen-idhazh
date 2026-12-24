@@ -9,7 +9,7 @@ that rule over small trees holding every kind, and hold the reader to answering
 what the raw reader answered for a ledger nothing has compacted.
 
 Every tree is written under `tmp_path` through the door, inside each test, so
-nothing reads the committed `state/` (CLAUDE.md section 13).
+nothing reads the committed `state/` (CLAUDE.md section 12).
 """
 
 from __future__ import annotations
