@@ -62,7 +62,6 @@ from idhazh.telemetry.spans import (
 from idhazh.telemetry.traces import (
     committed_trace_path,
     committed_trace_relpath,
-    trace_date,
 )
 
 __all__ = [
@@ -91,5 +90,4 @@ __all__ = [
     "is_final",
     "item_attributes",
     "summary_attributes",
-    "trace_date",
 ]

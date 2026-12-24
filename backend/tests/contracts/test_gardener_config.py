@@ -11,13 +11,14 @@ one nobody can fix at the first reading.
 from __future__ import annotations
 
 import json
+import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
 import pytest
-from gardener._garden import GARDENER_FIXTURES, a_config
 from pydantic import TypeAdapter, ValidationError
-from support.paths import CONFIG_DIR
+from support.paths import CONFIG_DIR, FIXTURES_DIR
 
 from idhazh import config, ledger
 from idhazh.contracts.knobs.gardener import (
@@ -37,12 +38,41 @@ from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX, PipelineTestsCon
 
 pytestmark = pytest.mark.contract
 
-GARDEN = GARDENER_FIXTURES / "garden"
+GARDEN = FIXTURES_DIR / "gardener" / "garden"
+
+GARDEN_TASKS: Final = (
+    "compact-gardener", "compact-feed-health", "day-validations", "history", "host-fingerprint",
+    "seen", "telemetry-aggregate", "traces", "trials", "workflow-artifacts",
+)
+
+
+def a_config(root: Path, declarations: Sequence[Path]) -> Path:
+    """A config folder under `root`: the committed shared files plus these declarations."""
+    config_dir = root / "config"
+    (config_dir / "gardener" / "config").mkdir(parents=True)
+    for name in (
+        "idhazh.json", "ledgers.json", "appearance.json", "data-delivery.json",
+        "gardener/config/idhazh_gardener.json",
+    ):
+        shutil.copyfile(CONFIG_DIR / name, config_dir / name)
+    for source in declarations:
+        shutil.copyfile(source, config_dir / "gardener" / source.name)
+    settings_path = config_dir / "gardener/config/idhazh_gardener.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    settings["task_names"] = sorted(source.stem for source in declarations)
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    return config_dir
+
+
+def a_committed_config(root: Path) -> Path:
+    """A copy of the committed gardener config, safe to edit."""
+    names = config.load_gardener().config.task_names
+    return a_config(root, [CONFIG_DIR / "gardener" / f"{name}.json" for name in names])
 
 
 def a_garden(tmp_path: Path, **declarations: dict[str, Any] | None) -> Path:
     """The fixture garden, with each named declaration replaced, added, or removed (None)."""
-    config_dir = a_config(tmp_path, GARDEN)
+    config_dir = a_config(tmp_path, [GARDEN / f"{name}.json" for name in GARDEN_TASKS])
     app_path = config_dir / "idhazh.json"
     app = json.loads(app_path.read_text(encoding="utf-8"))
     app["collect"]["published_window_days"] = -1
@@ -179,7 +209,7 @@ def test_trial_parquet_packs_through_yearly_expiry_only_in_its_declared_roots() 
 
 
 def test_a_trial_compaction_must_reach_the_trial_window(tmp_path: Path) -> None:
-    config_dir = a_config(tmp_path, CONFIG_DIR / "gardener")
+    config_dir = a_committed_config(tmp_path)
     path = config_dir / "gardener" / "compact-trial-item-health.json"
     declared = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps(declared | {
@@ -216,7 +246,7 @@ def test_a_live_packing_task_that_waits_30_days_is_refused_by_name(
     tmp_path: Path, name: str
 ) -> None:
     """A month absorbed 30 days after it ends could still take a re-run's rows."""
-    config_dir = a_config(tmp_path, CONFIG_DIR / "gardener")
+    config_dir = a_committed_config(tmp_path)
     path = config_dir / "gardener" / f"{name}.json"
     declared = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps(declared | {"daily_keep_days": 30}), encoding="ascii")

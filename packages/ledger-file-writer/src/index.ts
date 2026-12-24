@@ -43,7 +43,6 @@ export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";
 export { CouncilLedgerEvidenceRefused, CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./council-ledger-source";
 export type { CouncilLedgerSource } from "./council-ledger-source";
-export { maintainPlannerPeriod } from "./planner-maintenance";
 export {
   acceptedStoryClusterDays,
   compactLedgerStem,

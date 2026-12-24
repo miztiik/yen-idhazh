@@ -1,22 +1,11 @@
-"""How are event lines and text-free crash diagnostics written?"""
+"""How is a failure described, or a workflow command escaped, without quoting fetched text?"""
 
 from __future__ import annotations
 
-import json
-import logging
-import re
 import sys
-from collections.abc import Callable
-from datetime import UTC, datetime
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, Final, NamedTuple
+from typing import Final, NamedTuple
 
-if TYPE_CHECKING:
-    from idhazh.contracts.base import Model
-
-# The existing record key is a transport constant, not the event's maintainer.
-_ATTRIBUTE: Final = "gardener_event"
-_WORD_START: Final = re.compile(r"(?<!^)(?=[A-Z])")
 _PACKAGE: Final = __name__.partition(".")[0]
 _DATA_ESCAPES: Final = (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"))
 _PROPERTY_ESCAPES: Final = (*_DATA_ESCAPES, (":", "%3A"), (",", "%2C"))
@@ -27,16 +16,6 @@ class Cause(NamedTuple):
 
     error: str | None
     where: str | None
-
-
-def name_of(kind: type[Model]) -> str:
-    """Name an event by its class name in kebab case."""
-    return _WORD_START.sub("-", kind.__name__).lower()
-
-
-def fields_of(event: Model) -> dict[str, Any]:
-    """Return the event name and declared fields, leaving out nulls."""
-    return {"event": name_of(type(event)), **event.model_dump(mode="json", exclude_none=True)}
 
 
 def cause_of(failure: BaseException | None) -> Cause:
@@ -53,57 +32,6 @@ def cause_of(failure: BaseException | None) -> Cause:
     return Cause(type(failure).__name__, where)
 
 
-def emit(
-    event: Model, *, logger: logging.Logger, level: int = logging.INFO, force: bool = False
-) -> None:
-    """Carry the event whole on a record, with its JSON as the record's message."""
-    if force:
-        record = logger.makeRecord(
-            logger.name,
-            level,
-            __file__,
-            0,
-            _dumped(fields_of(event)),
-            (),
-            None,
-            extra={_ATTRIBUTE: event},
-        )
-        logger.handle(record)
-    elif logger.isEnabledFor(level):
-        logger.log(level, _dumped(fields_of(event)), extra={_ATTRIBUTE: event})
-
-
-def payload(record: logging.LogRecord) -> Model | None:
-    """Return a record's declared event, or None for a text record."""
-    from idhazh.contracts.base import Model
-
-    held = getattr(record, _ATTRIBUTE, None)
-    return held if isinstance(held, Model) else None
-
-
-def instant(record: logging.LogRecord) -> str:
-    """Stamp a record in UTC to milliseconds with a Z."""
-    made = datetime.fromtimestamp(record.created, UTC)
-    return made.isoformat(timespec="milliseconds").removesuffix("+00:00") + "Z"
-
-
-class OneJsonLine(logging.Formatter):
-    """Write one event per line; the caller declares how text records are represented."""
-
-    def __init__(self, fallback: Callable[[logging.LogRecord], Model]) -> None:
-        super().__init__()
-        self.fallback = fallback
-
-    def format(self, record: logging.LogRecord) -> str:
-        said = fields_of(payload(record) or self.fallback(record))
-        line = {
-            "event": said.pop("event"),
-            "at": instant(record),
-            "level": record.levelname.lower(),
-        }
-        return _dumped({**line, **said})
-
-
 def escaped_data(text: str) -> str:
     """Escape workflow command data so it cannot start another command."""
     return _replaced(text, _DATA_ESCAPES)
@@ -118,10 +46,6 @@ def _replaced(text: str, escapes: tuple[tuple[str, str], ...]) -> str:
     for character, escape in escapes:
         text = text.replace(character, escape)
     return text
-
-
-def _dumped(line: dict[str, Any]) -> str:
-    return json.dumps(line, ensure_ascii=True, separators=(",", ":"))
 
 
 _HEADER: Final = "Traceback (most recent call last):"

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import ClassVar, Final
+from typing import ClassVar
 
 from pydantic import ConfigDict, Field, field_validator
 
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp
-
-LAST_RUN_KEY: Final = "last_run"
 
 
 class CorpusSquashCheckpoint(Contract):

@@ -1,6 +1,6 @@
 # Atomic deletes
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-24
 
 What does "atomic" mean for a delete in this project, and why is a range not one?
 
@@ -21,18 +21,20 @@ a transaction and does not try to be one.
 | **Resumable** | the record names the member the next pass starts at | a backlog is cleared in bites nobody has to size |
 
 The core that holds all three is
-[`backend/idhazh/gardener/one_at_a_time.py`](../../backend/idhazh/gardener/one_at_a_time.py),
-and its first sentence is the question it answers: how do I delete a
+[`services/gardener/src/take-collection-members.ts`](../../services/gardener/src/take-collection-members.ts),
+and its first line is the question it answers: how does a Gardener pass delete a
 collection's members one at a time, safely, resumably, under a ceiling. A
-collection reaches it as three callables - a listing that yields members, a
-describe that reads one into an id, a day and a size, and a delete that acts on
-exactly one. Nothing else about a collection is known to it, which is why the
-same code prunes a retention task's dated files and GitHub's workflow
-artifacts. `idhazh telemetry prune` keeps the same three properties for a ledger
-on the ledger door, where a day is a file to delete or a packed file to rebuild
-without it: each change is whole, a ceiling bounds a pass, and the record names
-the day the next pass starts at. Both walkers hand back the same record,
-[`backend/idhazh/prune_pass.py`](../../backend/idhazh/prune_pass.py).
+collection reaches it as a listing that yields members, a way to read one into an
+id, a day and a size, and a way to remove exactly one. Nothing else about a
+collection is known to it, which is why the same code prunes a retention task's
+dated files and GitHub's workflow artifacts. `idhazh telemetry prune` keeps the
+same three properties for a ledger on the ledger door, where a day is a file to
+delete or a packed file to rebuild without it: each change is whole, a ceiling
+bounds a pass, and the record names the day the next pass starts at. Its record
+is [`backend/idhazh/prune_pass.py`](../../backend/idhazh/prune_pass.py); a
+Gardener pass records itself as
+[`services/gardener/src/declare-task-pass.ts`](../../services/gardener/src/declare-task-pass.ts)
+declares.
 
 ## Why a range is not atomic, whatever it does internally
 

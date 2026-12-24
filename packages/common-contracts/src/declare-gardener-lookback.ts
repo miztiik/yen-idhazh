@@ -2,7 +2,7 @@
 import type { TaskPolicy, TaskWindow } from "./schemas/gardener-task.schema";
 
 // How many earlier periods a scheduled pass also examines when its declaration names no `lookback`: seven days
-// for a day-grain pass, two months for a month-grain one. The Python contract's numbers, held equal by a test.
+// for a day-grain pass, two months for a month-grain one.
 export const DEFAULT_DAY_LOOKBACK_PERIODS = 7;
 export const DEFAULT_MONTH_LOOKBACK_PERIODS = 2;
 

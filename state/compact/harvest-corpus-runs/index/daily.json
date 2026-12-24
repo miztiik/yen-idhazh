@@ -16,7 +16,8 @@
     {"bytes": 13545,"covers": "2026-12-18","rows": 6},
     {"bytes": 13762,"covers": "2026-12-19","rows": 9},
     {"bytes": 13403,"covers": "2026-12-20","rows": 6},
-    {"bytes": 13474,"covers": "2026-12-21","rows": 7}
+    {"bytes": 13474,"covers": "2026-12-21","rows": 7},
+    {"bytes": 13011,"covers": "2026-12-22","file_sha256": "c8e996d77dd123a5954790596c86e2f628f25e702ad151ce471c249e7cb356c9","rows": 9}
   ],
   "ledger": "harvest-corpus-runs",
   "period": "daily",

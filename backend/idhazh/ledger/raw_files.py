@@ -10,7 +10,8 @@ because a partial attempt cannot replace previously recorded facts. The door
 writes both files and removes neither, and it says that choosing between them
 is a reader's job. This module is that job, done once, so no reader invents its
 own version of it: `settle_rows` keeps rows per unit and key according to the
-ledger's rule, and both the ledger's reader and compaction call it.
+ledger's rule, and the ledger's reader calls it. The TypeScript compaction
+settles the same files by the same rules, and a test holds the two equal.
 
 **Oldest first, and the order is written down rather than inherited.** Files
 sort by the day they cover, then by the instant they were written, then by
@@ -20,19 +21,17 @@ leaned on that would change its answer the day the name grammar did.
 
 **A reader names the days it wants, or reads every day a ledger has a folder
 for (Guardrail #12).** `ledger/ledger_files.py` reads the days no compact index
-names and nothing else, and the compaction reads one day at a time. What an
-unbounded read costs grows with the files: one per writer per day that has not
-been compacted yet, and a parquet file's envelope is read from its footer
-without its rows. `docs/concepts/growing-reads.md` lists the reads.
+names and nothing else. What an unbounded read costs grows with the files: one
+per writer per day that has not been compacted yet, and a parquet file's
+envelope is read from its footer without its rows. `docs/concepts/growing-reads.md`
+lists the reads.
 
-**A reader skips a file this build cannot read, with one warning that names it;
-the compaction moves it aside instead.** A file under a newer row shape, a row
-today's model refuses, a file that is not a ledger file at all, or one filed in
-the wrong folder is a `ValueError`. A reader that stopped on it would cost the
-run its day to protect one row. The compaction must never delete a file it
-could not read, so `read_day_folder` names each such file beside the rest of the
-day, for the compaction to move aside, and `read_day_files` raises on the first,
-for a reader that deletes what it read. Only `ValueError` is caught. A missing
+**A reader skips a file this build cannot read, with one warning that names it.**
+A file under a newer row shape, a row today's model refuses, a file that is not a
+ledger file at all, or one filed in the wrong folder is a `ValueError`. A reader
+that stopped on it would cost the run its day to protect one row. A reader that
+deletes what it read must never delete a file it could not read, so
+`read_day_files` raises on the first one. Only `ValueError` is caught. A missing
 parquet engine raises `ImportError`, and that must stop the run: skipping every
 file for it would read as a ledger with no history.
 """
@@ -200,9 +199,8 @@ def read_day_folder(
 ) -> DayFolder:
     """One day's raw files oldest first, and each entry of its folder this build cannot read.
 
-    For the compaction, which moves a file it cannot read aside rather than
-    delete it unread, and packs the rest of the day. A day with no folder holds
-    nothing.
+    For a reader that reports what it could not read and goes on with the rest.
+    A day with no folder holds nothing.
     """
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} raw files require the TypeScript ledger reader")

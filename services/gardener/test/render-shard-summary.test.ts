@@ -1,4 +1,4 @@
-/** Does a shard's summary page say what the Python summary says, block for block, and hold no text a file or an exception said? */
+/** Does a shard's summary page say each block, and hold no text a file or an exception said? */
 import { describe, expect, test } from "bun:test";
 import { ShardPublishedDataSchema } from "@idhazh/common-contracts";
 import type { PeriodCounts, TaskSummary } from "../src/declare-run-gardener-shard";

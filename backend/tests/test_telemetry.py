@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import date
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any, Final, get_args, get_origin
@@ -1099,34 +1098,13 @@ def test_the_shard_is_zero_padded_and_a_multi_digit_ordinal_survives() -> None:
     )
 
 
-def test_a_committed_trace_path_and_its_date_round_trip(tmp_path: Path) -> None:
-    """The path a run writes and the date the prune reads back are one thing.
-
-    Build the file under a state tree, read the date straight back out of the
-    path, and get the run's own day - the round trip `prune_traces` depends on to
-    decide which files are past the window.
-    """
+def test_a_committed_trace_path_sits_under_its_run_day(tmp_path: Path) -> None:
+    """A run writes its trace under the day its run id names, inside the state tree."""
     state = tmp_path / "state"
     path = telemetry.committed_trace_path(
         state, run_id="2026-08-21-1", attempt=1, job=ServerJob.WORK, shard=0
     )
     assert path == state / "traces" / "2026" / "08" / "21" / "2026-08-21-1-1-work-00.jsonl"
-    assert telemetry.trace_date(path, state / "traces") == date(2026, 8, 21)
-
-
-def test_a_path_that_is_not_a_trace_reads_as_no_date(tmp_path: Path) -> None:
-    """A stray file under the tree is left alone, so it reports no date.
-
-    The prune deletes on a date and skips a None, so a file at the wrong depth or
-    with an unparseable day is never a candidate - the rule `month_shards` keeps
-    for the ledger directories.
-    """
-    root = tmp_path / "traces"
-    assert (
-        telemetry.trace_date(root / "2026" / "08" / "notaday" / "a-1-work-00.jsonl", root) is None
-    )
-    assert telemetry.trace_date(root / "2026" / "08.jsonl", root) is None
-    assert telemetry.trace_date(tmp_path / "elsewhere.jsonl", root) is None
 
 
 def test_a_run_id_that_is_not_a_date_and_ordinal_is_refused() -> None:

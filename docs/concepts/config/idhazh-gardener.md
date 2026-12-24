@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -13,7 +13,7 @@ what a knob is at all is [../config.md](../config.md).
 (`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
 `gardener-task.schema.ts`) declare both inputs in TypeScript and admit what the
 tables below say; [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
-says how they are held to the Python models until those are deleted.
+says how they are held to the Python models that `idhazh telemetry prune` reads.
 
 ## `config/gardener/config/idhazh_gardener.json`
 
@@ -25,7 +25,7 @@ says how they are held to the Python models until those are deleted.
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
 | `max_downloaded_mb` | `128` | The most file content one shard may download for its tasks, in megabytes of 1024 x 1024 bytes. A shard checks out only its code and config, so this is the day and month folders its tasks read. A compaction takes only periods that fit what is left of it and stops at `ceiling` at the first that does not, or ends `failed` with fault `manual-action` when a period is larger than the whole budget. A shard that downloads more anyway runs its tasks, lands its record and exits 1, because a task downloaded without choosing by the budget. The number is an estimate. Reset it from what the wakes that did not stop at it downloaded, because one that stopped at it records the budget rather than what it needed ([why 128](../../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
 | `max_shard_minutes` | `12` | The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did, so a shard is not killed by its own work. A whole number, 1 or more; left out, it is 12. The number is a provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in `.github/workflows/idhazh-gardener.yml`), and 12 leaves an unmeasured 8 for checkout, install and landing. The first measurement on `ubuntu-latest` replaces it. The shard library hands every task how much of it is left as `time_left_ms()`, and the compaction steps read it to pick the periods that fit; the hand command sets no time limit. The shard route runs the library under it and refuses a config whose number is not below the shard owner's wait, `shard_timeout_ms` in `config/gardener-service.json` (18 minutes), as the Gardener config with the closed word `shard-budget-past-owner-timeout`, so the owner never stops a shard that still has time. That wait sits under the job's 20 minutes, which no code can read, so the three numbers are kept in order by review: `max_shard_minutes` below `shard_timeout_ms` below `timeout-minutes` |
-| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30. The shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes, and the hand command reads it too. The older Python collection driver ends a request at a constant of its own, which a binding test holds equal to this default |
+| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30. The shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes, and the hand command reads it too |
 | `first_ledger_year` | `"2026"` | The UTC year, as `YYYY`, from which a compaction looks for year and month files when one of a ledger's indexes is absent and is rebuilt from the files in the year folders it names ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#the-three-indexes-and-a-file-that-is-missing)). No folder from before it is named, because no ledger holds a row from before it: the repository was created on 2026-08-20. Required, with no default, so the loader refuses a file that leaves it out |
 
 **`attempts` must be above `shards`.** Every shard of a wake pushes to one
@@ -38,8 +38,9 @@ naming both values.
 
 A task is named by its file: `config/gardener/traces.json` declares the task
 `traces`. `task_names` in `config/gardener/config/idhazh_gardener.json` names the files to read.
-There is no `name` key inside a declaration. Both plan writers open the same
-named list, so adding an unrelated file cannot change a wake's plan.
+There is no `name` key inside a declaration. The planner, the shard runner and
+the hand command read that same named list, so adding an unrelated file cannot
+change a wake's plan.
 
 Every declaration carries these keys, whatever its kind:
 
@@ -76,7 +77,7 @@ Why each tree gets the age it has is
 
 | Task | Owns | Window | Why that window |
 | --- | --- | --- | --- |
-| `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` `state/raw/item-health`, `state/compact/item-health` and `state/raw/item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
+| `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` the raw and compact folders of `item-health` and of `item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
 | `compact-item-health-summary` | `state/raw/item-health-summary`, `state/compact/item-health-summary` | 36 calendar months after year-end | the summary follows the same reviewed yearly policy as the other ledgers |
 | `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
 | `trials` | the configured `state/raw/traces/pipeline-tests/<case>` folders only | 90 days, report only | these JSONL spans are not Parquet ledgers; the trial compactions own the Parquet separately |
@@ -358,9 +359,7 @@ The maintainer requested a fix for console charts that had stopped updating.
 `compact-summary-quality-evals` now packs live because those charts read only
 packed files. The forever retention window, 45-day daily retention and 93-day
 year packing wait stay unchanged. A contract test checks that every console
-record packs finished days; an integration test of the older Python code runs
-the shipped score declaration without overriding its live switch and proves that
-consecutive wakes preserve the rows while advancing the files the console reads.
+record packs finished days.
 
 **A month is counted where it is hardest to pass.** A comparison of
 days against months cannot be answered once: fourteen months hold between 424

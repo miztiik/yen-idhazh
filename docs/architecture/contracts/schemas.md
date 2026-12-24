@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -34,7 +34,7 @@ Zod schemas under `packages/common-contracts/src/schemas/` own
 planner configuration, events, requests, private receipts, stage payloads and
 the five planner ledgers. They produce JSON Schema, versions and changelogs on
 demand. Python neither reads planner ledgers nor declares their types. The
-gardener delegates planner file validation and compaction to TypeScript;
+Gardener validates and compacts planner files with the TypeScript ledger writer;
 generic compact-index contracts retain their Pydantic declarations. The two
 judge ledgers use the native declarations and historical bridge described
 [below](#similarity-reason-compatibility), without planner current-only rules.
@@ -557,8 +557,8 @@ The TypeScript `PlannerFileEnvelope` is distinct from the unchanged generic
 Python `FileEnvelope`. TypeScript validates planner footer keys, row schema and
 content before reading or writing planner Parquet. Planner files have no
 generic `unit_id`, writer identity tree or Git SHA. Python refuses planner rows
-at its native ledger boundary; the gardener receives verified bytes and exact
-source paths from the TypeScript maintenance adapter.
+at its native ledger boundary; the Gardener packs them with `packPlannerPeriod`
+and gets back the written file and the exact deletion paths.
 
 TypeScript tests exercise current rows, nested values, artifacts, private
 receipts and stage payloads against their Zod schemas, including required
@@ -629,9 +629,9 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 
 ### Gardener contracts
 
-The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event's data is the Python field set plus `severity`, and two events carry one field more, which no Python line had: `period-refused` carries `reason`, the packing maintainer's closed refusal word or null, and the shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names; a count of 0 means the event does not say, and its list holds every path, as a Python event's does. One event has no Python model, because Python prints it as text: `gardener_shard_over_download_budget`, which names the three folders a shard over `max_downloaded_mb` downloaded most under. The binding test names those two fields and that one event as all it accepts beyond the Python set (`TYPESCRIPT_ONLY_EVENT_FIELDS` and `TYPESCRIPT_ONLY_EVENTS` in `gardener-binding.ts`), and an event is a log line with no persisted copy, so none has a migration. The `event`, `at` and `level` keys of a Python line become the CloudEvents `type`, `time` and `severity`, and a field with no value is `null` in the data where a Python line leaves it out. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window; Python derives the same number as `lookback_periods`, and the case table below compares the two.
+The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event is a CloudEvents envelope: its `type` comes from that table, its data carries `severity`, and a field with no value is `null`. `period-refused` carries `reason`, the packing maintainer's closed refusal word or null. The shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names. `gardener_shard_over_download_budget` names the three folders a shard over `max_downloaded_mb` downloaded most under. An event is a log line with no persisted copy, so none has a migration. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window.
 
-Python stays the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). Their Zod files are hand copies that keep the Pydantic stamp and changelog, and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds them to the models: field order, nullability, defaults, vocabularies, the physical Parquet columns of the row, and one accept-or-refuse case table run through both validators. The same table also runs the config, task declarations and plan until the Python Gardener is deleted, and from then on they are tested in TypeScript alone. The copies are stricter than Pydantic in two declared places: a receipt with no stamp or another stamp is refused, and so is any lax coercion, such as a numeric string or a boolean for a count.
+Python stays the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). Their Zod files are hand copies that keep the Pydantic stamp and changelog, and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds them to the models: field order, nullability, defaults, vocabularies, the physical Parquet columns of the row, and one accept-or-refuse case table run through both validators. The same table also runs the config and task declarations, which Python reads too: `idhazh telemetry prune` loads them with `load_gardener` in `backend/idhazh/config.py`. The copies are stricter than Pydantic in two declared places: a receipt with no stamp or another stamp is refused, and so is any lax coercion, such as a numeric string or a boolean for a count.
 
 ## What is still hand-written elsewhere
 
@@ -734,7 +734,7 @@ The shapes, and where each one lives once written:
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
 
-`ItemHealthSummaryRow` describes a derived row. The row is derived from the item-health month it replaces, and it is filed through the ledger door under the row's own date. What decides when a month is folded is the `full-grain` series of `config/gardener/telemetry-aggregate.json`, and a raw file of this ledger in that month is what stops a second fold.
+`ItemHealthSummaryRow` describes a derived row. The row is derived from the item-health month it replaces, and it is filed through the ledger door under the row's own date. What decides when a month is folded is the `full-grain` series of `config/gardener/telemetry-aggregate.json`, and a row of this ledger in that month, in a raw file or a packed one, is what stops a second fold.
 
 `DayMetrics` is a document rather than a row: it is a whole-day fact, not a per-row one. A run writes one `state/day-metrics/<YYYY>/<MM>/<DD>.json` per published day - the day's counts and sums stored directly, and each median, distinct count or ranked list stored as the day's own value plus whatever lets a reader combine days in a defined way, because a percentile cannot be re-added into a window's percentile. It nests by year and month to mirror the published digest-day layout, and it is never a running total: a correction rewrites the whole record for that day. The console reads it back instead of walking every score, item-health, feed-health and published-day row for a figure that never changes once the day is frozen (Guardrail #12). It was authored as a contract in row 21 of the constant-cost-reads plan (#486), written by the producer in row 22 (#489), and read by the console reducers in rows 23 and 24 (#500, #501).
 
@@ -775,8 +775,8 @@ this migration only while a committed band still carries `months`.
 fresh run. Clean article rows and snapshots are committed contracts:
 incompatible changes require a read-side migration. The retired Python
 training format is not an accepted article format. History cadence belongs
-only to `CorpusSquashCheckpoint`, whose UTC `last_run` is read both by its
-native contract and the standard-library due check. The latter refuses a
+only to `CorpusSquashCheckpoint`, whose UTC `last_run` the Gardener's due check
+reads (`services/gardener/src/get-corpus-squash-due.ts`). The check refuses a
 missing key or invalid date instead of guessing that cleanup is due.
 
 ### A shard-grain fact is its own contract, not a field on the run manifest
@@ -812,7 +812,7 @@ mirrors the digest tree its rows are derived from.
 | `state/raw/visual-prunes/` | a file per writer, by day | is the picture backlog shrinking? | no, and the layout saves this read nothing - see below |
 | `state/raw/content-similarity-judge/holdout-pairs/` and `state/compact/content-similarity-judge/holdout-pairs/` | a raw file per harvest by the day the marks were made, packed into day, month and year files | how were the saved pairs labelled? | `similarity.holdout_reach_days` is a retention floor; Data explorer chooses its own bounded read |
 | `state/raw/content-similarity-judge/pair-verdicts/` and `state/compact/content-similarity-judge/pair-verdicts/` | a raw file per write by day, packed into day, month and year files | what did the judge say about each pair the draw took, and how likely was the draw to take it? | yes - a reader names the days it wants, and `load_pair_verdicts` opens only those through `ledger.load_days` |
-| `state/raw/content-similarity-judge/threshold-history/` and `state/compact/content-similarity-judge/threshold-history/` | a raw file per write by day, packed into day, month and year files | where did the two thresholds stand each night, and why did they move or hold? | yes - a reader names the nights it wants, and `load_threshold_history` opens only those through `ledger.load_days` |
+| `state/raw/content-similarity-judge/threshold-history/` and `state/compact/content-similarity-judge/threshold-history/` | a raw file per write by day, packed into day, month and year files | where did the two thresholds stand each night, and why did they move or hold? | yes - a reader names the nights it wants, and `openCouncilLedgerReader` opens only those |
 
 A window turns a partition into a skipped file open. `day_partition.days_in_window`
 names both ends of a day cover, so a windowed read opens the days it names and no
@@ -922,7 +922,7 @@ Inherited from the base model. `CLAUDE.md` section 10 sets the version stamp and
 
 **The line is the test.** An entry that will not fit one line is asking a question rather than failing a limit: is the reason worth a `## Design rationale` section on the page that owns the subsystem? If yes, write it there and leave one line here pointing at the page. If no, it was never worth keeping. Those are the only two answers - a wrapped entry is neither.
 
-**Old entries are deleted, not archived.** Every entry is copied verbatim into the schema a contract computes, so an unbounded changelog is a list nobody reads carried by every reader that asks for the shape. Git already holds every word, so a fifth entry pointing a reader at the file's history costs one line and loses nothing. A commit hash is not the pointer: hashes do not survive the scheduled history prune (`CLAUDE.md` section 8), and a hash that no longer resolves is worse than no pointer at all.
+**Old entries are deleted, not archived.** Every entry is copied verbatim into the schema a contract computes, so an unbounded changelog is a list nobody reads carried by every reader that asks for the shape. Git already holds every word, so a fifth entry pointing a reader at the file's history costs one line and loses nothing. A commit hash is not the pointer: hashes do not survive the scheduled history prune (`CLAUDE.md` section 7), and a hash that no longer resolves is worse than no pointer at all.
 
 **Dropping an entry does not stamp a new `version`.** The stamp answers how old the *shape* is, and deleting history moves no field, no type, no default and no validator - a payload that validated before the trim validates after it. A version bump here would announce a shape change that did not happen. Trimming is the one edit to a contract module that is exempt.
 
