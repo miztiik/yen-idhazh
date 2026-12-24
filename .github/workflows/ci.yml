@@ -496,6 +496,8 @@ jobs:
           bun install --frozen-lockfile --cwd ../services/gardener
           bun install --frozen-lockfile --cwd ../services/pages-publication
           bun install --frozen-lockfile --cwd ../services/live-telemetry
+          # The canary's source view is folded by the publisher.
+          bun install --frozen-lockfile --cwd ../services/digest-publisher
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'

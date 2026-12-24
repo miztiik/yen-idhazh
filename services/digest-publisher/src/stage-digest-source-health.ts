@@ -38,9 +38,9 @@ export async function stageDigestSourceHealth(input: {
       run_id: input.runId, generated_at: input.generatedAt,
     });
     const target = join(snapshot.outputRoot, ...SOURCE_HEALTH_PATH.split("/"));
+    const kind = (await snapshot.readNamed([SOURCE_HEALTH_PATH])).get(SOURCE_HEALTH_PATH) == null ? "add" : "replace";
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, serializeRecordsJson(view, new Set(["sources"])), { signal });
-    const kind = (await snapshot.readNamed([SOURCE_HEALTH_PATH])).get(SOURCE_HEALTH_PATH) == null ? "add" : "replace";
     permissions[kind].push(SOURCE_HEALTH_PATH);
     const writes: PublisherWrite[] = [{ kind, path: SOURCE_HEALTH_PATH, sourcePath: SOURCE_HEALTH_PATH }];
     report({

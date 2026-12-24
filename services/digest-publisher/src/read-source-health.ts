@@ -1,32 +1,20 @@
-/** Which committed knobs, sources and planner history feed one source view? */
+/** Which active sources and planner history feed one source view? */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { z } from "zod";
-import { FeedIngestConfigSchema, SourceArticleRefusalReasonSchema, SourcesFileSchema } from "@idhazh/common-contracts";
+import { SourceArticleRefusalReasonSchema, SourcesFileSchema } from "@idhazh/common-contracts";
 import { endpointKey, readFeedHistory } from "../../feed-ingest-plan/src/read-ledger-history/read-feed-history";
 import { daysAscending } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
-import type { CensusItem, SourceEvidence, SourceHealthSettings, SourceRefusals } from "./build-source-health-view";
+import type { CensusItem, SourceEvidence, SourceRefusals } from "./build-source-health-view";
+import { readSourceHealthSettings } from "./read-source-health-settings";
 
 const PLANNER_HISTORY = "feed-health-state";
-const App = z.object({
-  collect: z.object({
-    reliability_floor: z.number().gt(0).max(1).default(0.5),
-    reliability_window_days: z.int().positive().default(30),
-    source_yield_min_complete_days: z.int().positive().default(30),
-    source_quality_dwell_days: z.int().positive().default(14),
-    source_yield_alarm_point: z.number().gt(0).max(1).default(0.5),
-    source_yield_alarm_min_decisions: z.int().positive().default(30),
-    source_quality_auto_retire: z.boolean().default(false),
-  }),
-});
 
 export async function readSourceHealthConfig(configRoot: string) {
   const read = async (name: string) => JSON.parse(await readFile(join(configRoot, name), "utf8")) as unknown;
-  const [app, planner, sources, ledgers] = await Promise.all([
-    read("idhazh.json").then(value => App.parse(value)),
-    read("feed-ingest-plan.json").then(value => FeedIngestConfigSchema.parse(value)),
+  const [{ settings, planner }, sources, ledgers] = await Promise.all([
+    readSourceHealthSettings(configRoot),
     read("sources.json").then(value => SourcesFileSchema.parse(value)),
     read("ledgers.json").then(parseLedgerCatalog),
   ]);
@@ -35,14 +23,6 @@ export async function readSourceHealthConfig(configRoot: string) {
   const health = {
     name: PLANNER_HISTORY, family: family.name, grain: "raw-and-compact" as const,
     lifecycle_status: family.lifecycle_status, prefix: ledgers.require(PLANNER_HISTORY).prefix.split("/"),
-  };
-  const { collect } = app;
-  const settings: SourceHealthSettings = {
-    reliability_floor: collect.reliability_floor, reliability_window_days: collect.reliability_window_days,
-    penalty_enabled: planner.curate_articles.source_reliability_penalty_enabled,
-    min_complete_days: collect.source_yield_min_complete_days, dwell_days: collect.source_quality_dwell_days,
-    alarm_point: collect.source_yield_alarm_point, alarm_min_decisions: collect.source_yield_alarm_min_decisions,
-    auto_retire: collect.source_quality_auto_retire,
   };
   return {
     settings, health, planner,

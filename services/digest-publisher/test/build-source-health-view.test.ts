@@ -49,6 +49,16 @@ test("an unbroken run under the mark gets a date counted from the newest recorde
     .toBe("1 of 1 sources decided 2 or more addresses and published under 50% of them, over 2 complete day(s).");
 });
 
+test("a day without decisions neither counts nor breaks the run, and a day on the mark ends it", () => {
+  const wide = { ...settings, min_complete_days: 3 };
+  const run = (items: CensusItem[]) => build({ items, settings: wide }).sources[0]!.days_under_the_mark;
+  const lost = (date: string) => item(date, 1, "no_text");
+  const undecided = item("2026-01-02", 2, "model_timed_out");
+  expect(run([lost("2026-01-01"), undecided, lost("2026-01-03")])).toBe(2);
+  expect(run([item("2026-01-01", 1), undecided, lost("2026-01-03")])).toBe(1);
+  expect(run([lost("2026-01-01"), lost("2026-01-02"), item("2026-01-03", 4), item("2026-01-03", 5, "no_text")])).toBe(0);
+});
+
 test("reading, retirement and the ranking factor come from the planner's saved evidence", () => {
   const evidence = new Map<string, SourceEvidence>([
     ["b", { ...seen, lifecycle: "resting", strikes: 5 }],
