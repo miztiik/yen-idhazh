@@ -51,7 +51,8 @@
     {"bytes": 60280,"covers": "2026-12-18","rows": 546},
     {"bytes": 81378,"covers": "2026-12-19","rows": 772},
     {"bytes": 58739,"covers": "2026-12-20","rows": 553},
-    {"bytes": 74433,"covers": "2026-12-21","rows": 699}
+    {"bytes": 74433,"covers": "2026-12-21","rows": 699},
+    {"bytes": 90272,"covers": "2026-12-22","file_sha256": "4b86b734e5183ae1f81c45c4fd3445b4fffa86e928d6956fed7ef409fa160779","rows": 894}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",

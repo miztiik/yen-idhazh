@@ -49,7 +49,8 @@
     {"bytes": 648177,"covers": "2026-12-18","file_sha256": "7ccd708ef0af13d9eb35178e3e8cc87785611476effad8f60b2c2963308ed9bc","rows": 19356},
     {"bytes": 618196,"covers": "2026-12-19","file_sha256": "41bf9a6bbe8a338741754b4bfc1bfd6c100e3568e5fe279e8c23a8ed037222df","rows": 19028},
     {"bytes": 262459,"covers": "2026-12-20","file_sha256": "fd68580e3e351e8e099ad3e45c328f82811ca351999ff7bfa62c6ac0ede31ab9","rows": 7470},
-    {"bytes": 390627,"covers": "2026-12-21","file_sha256": "80e791e86765f3e5c34e63f161ab6f3c7e4e5a2309f03204f6223fd726e10c4b","rows": 11044}
+    {"bytes": 390627,"covers": "2026-12-21","file_sha256": "80e791e86765f3e5c34e63f161ab6f3c7e4e5a2309f03204f6223fd726e10c4b","rows": 11044},
+    {"bytes": 531134,"covers": "2026-12-22","file_sha256": "233f89aea5dc56d6319d6a15d8b352806a7d9c8acf1c6664edd9b9ccca9537ff","rows": 15011}
   ],
   "ledger": "rejected-articles",
   "period": "daily",
