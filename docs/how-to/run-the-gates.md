@@ -86,8 +86,9 @@ and `services/cluster-stories` need their locked Bun packages installed, as
 CI's site job installs them before `test:logic`. Specs that generate a canary
 day also need the frozen CPU search-encoder install below. The real site build
 does not start that service. Specs that file the canary's fixture rows also
-pack them with the Gardener, so `services/gardener` needs its locked Bun
-packages installed too.
+pack them with the Gardener and file its Pages records through the publication
+API, so `services/gardener` and `services/pages-publication` need their locked
+Bun packages installed too.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
@@ -486,7 +487,8 @@ it imports (the delivery, the ledger writer, the listener host, the host fingerp
 task performance recorder and the host probes) and the package itself (using
 `--linker=isolated` on Windows if file copying is blocked), then check and test it. The
 package's own check and tests run in the `gardener` job; the `gates` job installs it too,
-because some backend tests compact with the real Gardener. The
+because some backend tests compact with the real Gardener. It also installs
+`services/pages-publication`, through which the canary files its Pages records. The
 control-evidence tests write real native Parquet with the host listener's own handlers,
 so `services/host-probes` must be installed too, and the append tests land through the
 delivery package, which is why it is in the list:
@@ -1148,8 +1150,9 @@ report the run (2026-10-08).
 **A canary build in the copy needs more of the tree.** Add `frontend`,
 `services`, `packages` and the root `.gitignore` to the archive, run `git init`
 and commit the copy, then run
-`bun install --frozen-lockfile --cwd services\gardener` in it, because its
-Gardener packs the fixture ledgers. Point
+`bun install --frozen-lockfile --cwd services\gardener` and
+`bun install --frozen-lockfile --cwd services\pages-publication` in it, because
+they pack the fixture ledgers and file its Pages records. Point
 `frontend\node_modules` at an installed one with a directory junction
 (`New-Item -ItemType Junction`); remove the junction with `cmd /c rmdir` before
 the copy, so the removal never reaches the folder it points at. The site build
@@ -1552,7 +1555,8 @@ npm run test:browser
 Install the locked `backend/digest-publication` package before generating a
 canary day. Its native code compiles the named charts and validates and writes
 the Digest JSON. `build:canary` also packs the fixture ledgers with the
-Gardener, so install the locked `services/gardener` package before it.
+Gardener and files its Pages records through the publication API, so install the
+locked `services/gardener` and `services/pages-publication` packages before it.
 `build:canary` starts the existing listeners when it has no
 prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
@@ -1633,6 +1637,8 @@ an injection canary in `canaries.spec.ts`
 
 **The canary day carries every ledger the console reads.** The run manifest, the
 feed-health rows and the score rows are all written by `build_canary_day.py`.
+The Pages run records are filed through the publication API
+(`services/pages-publication/src/write-fixture-records.ts`), which owns their row.
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then
