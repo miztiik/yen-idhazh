@@ -265,7 +265,7 @@ describe("ledger Parquet readback", () => {
       expect(fixture).toHaveProperty("cpu_model");
       const row = schema.parse(fixture);
       const hostWriter = WriterIdentitySchema.parse({
-        run_id: "2026-10-21-777", attempt: 4, job: "operator", shard: 7,
+        run_id: "2026-10-21-555", attempt: 4, job: "work", shard: 1,
         producer: "tests.host-fingerprint", git_sha: "c".repeat(40),
       });
       const raw = await persistLedger({
@@ -275,8 +275,8 @@ describe("ledger Parquet readback", () => {
       });
       if (raw.status !== "written") throw new Error("host fingerprint row was not written");
       const readback = await checkParquetReadback("host-fingerprint", root, raw.files, schema);
-      expect(readback.files[0]!.identity).toMatchObject({ job: "operator", shard: 7 });
-      expect(readback.files[0]!.rows[0]).toMatchObject({ run_id: "2026-10-21-555", job: "work", shard: 1 });
+      expect(readback.files[0]!.identity).toMatchObject({ job: "work", shard: 1 });
+      expect(readback.files[0]!.rows[0]).toMatchObject({ run_id: "2026-10-21-555", attempt: 4, job: "work", shard: 1 });
       expect(readback.files[0]!.rows[0]).not.toHaveProperty("cpu_model");
     });
   });

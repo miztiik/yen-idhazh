@@ -117,7 +117,10 @@ boundary. A caller supplies a validated contract, registered ledger entry,
 rows, output root, UTC period, writer identity and the configured raw/compact
 compression settings; it returns written file metadata without owning a
 planner, API, or GitHub integration. Raw files group rows by their own `date`
-when present. Compact files retain each stored row's identity and place the
+when present. Before writing, it refuses a raw row its readers would refuse:
+`ledger`, `covers` and writer cells must match the file's, except a
+source-run ledger's `run_id`. The error names the cells, never their values.
+Compact files retain each stored row's identity and place the
 compactor identity only in the envelope. The package validates and renders all
 files before its first atomic write. Empty raw input writes nothing; an empty
 compact period still writes a typed Parquet file.
