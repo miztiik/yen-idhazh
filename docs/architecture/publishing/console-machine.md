@@ -112,7 +112,9 @@ pinned run is named by its day and its place among that day's runs, because the
 recorded run ID is a long number.
 
 Run token warnings come from a separate fixed-span `item-health` query over
-earlier matching runs. A different cohort, unknown settings or incomplete
+earlier matching runs. Runs match on model, quantisation, context size, slots,
+threads, batch size, temperature and summary budget, and a recorded settings
+change restarts that history. A different cohort, unknown settings or incomplete
 history leaves a run unassessed. Daily totals do not inherit a run warning.
 The query disclosure names the plotted token inputs separately from the
 fixed-history assessment. This panel uses route Refresh all telemetry to
