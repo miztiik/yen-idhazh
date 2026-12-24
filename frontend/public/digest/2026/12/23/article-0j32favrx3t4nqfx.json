@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Destination",
+    "y": "Year-on-year search change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-0j32favrx3t4nqfx",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "+95 per cent search growth","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "+50 per cent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-854-855","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "2"},
+    {"derived": null,"element_id": "quantity-917-918","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "5"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Search growth for 2027 destinations",
+  "type": "dot",
+  "version": "2026-11-25"
+}
