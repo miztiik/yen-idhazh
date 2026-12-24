@@ -103,23 +103,24 @@ Cache boxes show measured call shares, while the meter divides summed cached
 tokens by summed prompt tokens. Summary and Visual planning are separate.
 earlier call kinds appear only when recorded. Cache, Read and Written share
 one inspected run or day. Read and Written show only totals, using the same
-paired articles and independent scales. A pin holds the shared value while hover can inspect
-another column.
+paired articles and independent scales, with faint shading under each line. A
+pin holds the shared value while hover can inspect another column.
 
 A click, a tap or Enter on a chart pins that run or day. The same gesture again,
 or the pin chip, releases it and the panel returns to its newest reading. A
 pinned run is named by its day and its place among that day's runs, because the
 recorded run ID is a long number.
 
-Run token warnings come from a separate fixed-span `item-health` query over
-earlier matching runs. Runs match on model, quantisation, context size, slots,
-threads, batch size, temperature and summary budget, and a recorded settings
-change restarts that history. A different cohort, unknown settings or incomplete
-history leaves a run unassessed. Daily totals do not inherit a run warning.
-The query disclosure names the plotted token inputs separately from the
-fixed-history assessment. This panel uses route Refresh all telemetry to
-reread both; other panels offer the shared scoped Refresh where the complete
-panel answer can be rerun.
+Token warnings come from a separate fixed-span `item-health` query over
+earlier matching runs, or earlier UTC days in the day view. A triangle marks a
+total more than the configured number of sample standard deviations from that
+history. Runs match on model, quantisation, context size, slots, threads, batch
+size, temperature and summary budget. A recorded settings change, or a run or
+day left unassessed, restarts the history. A different cohort, unknown settings
+or incomplete history leaves a run or day unassessed. A day is compared only
+with earlier days, never by inheriting a run warning, and today's total waits
+until the UTC day ends. The query disclosure names the plotted token inputs
+separately from the fixed-history assessment, and Refresh rereads both.
 
 ### Headlines, choices and notes
 

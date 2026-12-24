@@ -29,8 +29,6 @@ export interface ConsoleDefine {
 	readonly hover_readout: boolean;
 }
 
-export type ReadWriteMetric = 'total' | 'median';
-
 export function tokenDeviationRules(knobs: Readonly<Record<string, number>>): TokenDeviationRules {
 	return checkedTokenDeviationRules({
 		historyRuns: knobs.read_write_history_runs,
