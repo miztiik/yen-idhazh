@@ -4,6 +4,10 @@ import type { OperatorCommand, OperatorOption } from "./declare-operator-command
 const spelled = (option: OperatorOption): string =>
   option.type === "flag" ? `--${option.name}` : `--${option.name} ${option.name.toUpperCase().replaceAll("-", "_")}`;
 
+// A negatable flag's two words are two choices on the usage line and two names of one option in the help.
+const choices = (option: OperatorOption, between: string): string =>
+  option.negatable === true ? `${spelled(option)}${between}--no-${option.name}` : spelled(option);
+
 const wordOf = (command: OperatorCommand, name: string): string =>
   command.positional?.name === name ? name : spelled(command.options.find(option => option.name === name)!);
 
@@ -14,7 +18,7 @@ export function formatOperatorUsage(command: OperatorCommand): string {
   else if (command.positional !== undefined) words.push(command.positional.name);
   for (const option of command.options) {
     if (exclusive.includes(option.name)) continue;
-    words.push(option.required === true ? spelled(option) : `[${spelled(option)}]`);
+    words.push(option.required === true ? spelled(option) : `[${choices(option, " | ")}]`);
   }
   return `usage: ${command.name} ${words.join(" ")}`;
 }
@@ -31,7 +35,7 @@ export function formatOperatorHelp(command: OperatorCommand): string {
   }
   sections.push(formatRows("options", [
     ["-h, --help", "show this help message and exit"],
-    ...command.options.map(option => [spelled(option), option.help ?? ""] as const),
+    ...command.options.map(option => [choices(option, ", "), option.help ?? ""] as const),
   ]));
   return `${sections.join("\n\n")}\n`;
 }

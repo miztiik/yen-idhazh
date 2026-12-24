@@ -16,12 +16,15 @@ const looksLikeOption = (word: string): boolean =>
  * way through it, and only then for what it lacks and last for the words nothing takes, in that order.
  */
 export function parseOperatorArguments(command: OperatorCommand, args: readonly string[]): OperatorArguments | "help" {
-  const takers = new Map(command.options.map(option => [option.name, option]));
+  const takers = new Map(command.options.flatMap(option => [
+    [option.name, option] as const,
+    ...(option.negatable === true ? [[`no-${option.name}`, option] as const] : []),
+  ]));
   const { tokens } = parseArgs({
     args: [...args], strict: false, allowPositionals: true, tokens: true,
     options: {
       help: { type: "boolean", short: "h" },
-      ...Object.fromEntries(command.options.map(option => [option.name, { type: option.type === "flag" ? "boolean" as const : "string" as const }])),
+      ...Object.fromEntries([...takers].map(([word, option]) => [word, { type: option.type === "flag" ? "boolean" as const : "string" as const }])),
     },
   });
   const texts = new Map<string, string>();
@@ -75,9 +78,14 @@ export function parseOperatorArguments(command: OperatorCommand, args: readonly 
       continue;
     }
     if (option.type === "flag") {
-      if (token.value !== undefined) throw new OperatorUsageRefusal(`argument --${option.name}: ignored explicit argument '${token.value}'`);
+      if (token.value !== undefined) {
+        const named = option.negatable === true ? `--${option.name}/--no-${option.name}` : `--${option.name}`;
+        throw new OperatorUsageRefusal(`argument ${named}: ignored explicit argument '${token.value}'`);
+      }
       take(option.name);
-      flags.add(option.name);
+      flags.delete(option.name);
+      flags.delete(`no-${option.name}`);
+      flags.add(token.name);
       continue;
     }
     const value = token.value;

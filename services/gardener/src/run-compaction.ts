@@ -29,16 +29,15 @@ import {
 import { newestDueDay } from "./name-newest-due-day";
 import { namePeriodPaths } from "./name-period-paths";
 import { dayBounds } from "./name-utc-periods";
+import { STAGING_FOLDER } from "./name-staging-folder";
 import { readDoorLedger } from "./read-door-ledger";
 import { readLedgerRecord } from "./read-ledger-record";
 import { rebuildAbsentIndexes } from "./rebuild-absent-indexes";
 import { runExpiryStep } from "./run-expiry-step";
 import { stopOverDownloadBudget } from "./stop-over-download-budget";
 
-// The producer each file the pass writes names in its footer, and the scratch folder, which git ignores, where the
-// files are built before they are moved into place. A format word and a place in the repository's layout.
+// The producer each file the pass writes names in its footer. A format word.
 const PRODUCER = "gardener.tasks.compaction";
-const STAGING_FOLDER = "backend/var/gardener/staging";
 
 function declarationOf(ledger: string): LedgerDeclaration<object> {
   const declarations: Readonly<Record<string, LedgerDeclaration<object>>> = LEDGER_DECLARATIONS;
