@@ -16,8 +16,7 @@ static and preview output exist. A missing start record or changed inputs cannot
 certify old output. The build uses Node and Bun and starts no Python.
 
 `tools/check-publication/src/check-built-site.ts` writes the inventory, then
-reads it. CI and backfill run it right after `npm run build`. The digest
-workflow still uses its existing Python gates before its publication cutover.
+reads it. CI, the digest publisher and backfill run it after building the site.
 A scheduled Pages deploy can also include later generated updates; it builds
 committed data and writes no inventory.
 

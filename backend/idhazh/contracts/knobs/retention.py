@@ -77,7 +77,7 @@ class RetentionConfig(Model):
         le=PAGES_HARD_CAP_MB,
         description=(
             "The size at which the built site can no longer be published, in MB. "
-            "`idhazh site-weight` fails the job above it, and that failure is the "
+            "The built-site check fails the job above it, and that failure is the "
             "whole difference between this knob and site_budget_mb: the other one "
             "warns and this one stops. Bounded on purpose - the 1 GB belongs to "
             "GitHub Pages, so config can lower the cap a run enforces and can never "
