@@ -81,11 +81,6 @@ from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import (
-    LiveTelemetryRunRow,
-    LiveTelemetryRunStatus,
-    LiveTelemetryTrigger,
-)
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -114,6 +109,7 @@ YESTERDAY = "2026-08-19"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
 PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
+LIVE_RECORD_WRITER = config.REPO_ROOT / "services/live-telemetry/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -1779,46 +1775,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 item_id="ai-01",
             )
         ],
-        LedgerName.LIVE_TELEMETRY_RUNS: [
-            LiveTelemetryRunRow(
-                version=LiveTelemetryRunRow.schema_version(),
-                date=DATE,
-                workflow_run_id=2001,
-                workflow_run_attempt=1,
-                trigger_event=LiveTelemetryTrigger.SCHEDULE,
-                source_git_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T08:50:15Z",
-                duration_ms=14200,
-                status=LiveTelemetryRunStatus.PUSHED,
-                consented_ledger_count=16,
-                ledgers_packed=12,
-                ledgers_changed=3,
-                files_packed=24,
-                rows_packed=4820,
-                bytes_packed=612400,
-                set_aside_count=0,
-                failed_ledger_count=0,
-            ),
-            LiveTelemetryRunRow(
-                version=LiveTelemetryRunRow.schema_version(),
-                date=DATE,
-                workflow_run_id=2002,
-                workflow_run_attempt=1,
-                trigger_event=LiveTelemetryTrigger.SCHEDULE,
-                source_git_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T09:50:10Z",
-                duration_ms=6100,
-                status=LiveTelemetryRunStatus.UNCHANGED,
-                consented_ledger_count=16,
-                ledgers_packed=12,
-                ledgers_changed=0,
-                files_packed=24,
-                rows_packed=4820,
-                bytes_packed=612400,
-                set_aside_count=0,
-                failed_ledger_count=0,
-            ),
-        ],
         LedgerName.TOP_STORIES_SELECTION_RUNS: [
             SelectionRunRow(
                 version=SelectionRunRow.schema_version(),
@@ -1973,25 +1929,28 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
             identity=identity,
         )
         filed[which] = len(ledger_rows)
-    filed[LedgerName.PAGES_PUBLICATIONS] = file_pages_run_records(state)
+    filed[LedgerName.PAGES_PUBLICATIONS] = file_run_records(
+        PAGES_RECORD_WRITER, state, "--target-sha", FIXTURE_SHA
+    )
+    filed[LedgerName.LIVE_TELEMETRY_RUNS] = file_run_records(LIVE_RECORD_WRITER, state)
     return filed
 
 
-def file_pages_run_records(state: Path) -> int:
-    """File the canary's Pages run records through the publication API, which owns their row."""
+def file_run_records(writer: Path, state: Path, *arguments: str) -> int:
+    """File the canary's run records through the TypeScript service that owns their row."""
     bun = shutil.which("bun")
     if bun is None:
-        raise RuntimeError("Bun is required to file the canary's Pages run records")
+        raise RuntimeError("Bun is required to file the canary's run records")
     completed = subprocess.run(
-        [bun, "run", "--no-install", str(PAGES_RECORD_WRITER),
-         "--state-root", str(state.resolve()), "--date", DATE, "--target-sha", FIXTURE_SHA],
+        [bun, "run", "--no-install", str(writer),
+         "--state-root", str(state.resolve()), "--date", DATE, *arguments],
         cwd=config.REPO_ROOT,
         encoding="utf-8",
         capture_output=True,
         check=False,
     )
     if completed.returncode != 0:
-        raise RuntimeError(f"filing the canary's Pages run records failed:\n{completed.stderr}")
+        raise RuntimeError(f"{writer.as_posix()} failed to file run records:\n{completed.stderr}")
     return int(json.loads(completed.stdout)["records"])
 
 

@@ -32,7 +32,6 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRo
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -154,9 +153,6 @@ COUNCIL_RUN_RECORD_KEY: Final = (
     "work_part_index",
 )
 
-
-#: One Live telemetry snapshot record per workflow run attempt on its execution UTC day.
-LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
 STORY_GROUPING_KEY: Final = ("date",)
 
@@ -330,9 +326,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord
-    ),
-    LedgerName.LIVE_TELEMETRY_RUNS: _DoorShape(
-        LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
     LedgerName.STORY_CLUSTERS: _DoorShape(STORY_CLUSTERS_KEY, StoryClustersRow),

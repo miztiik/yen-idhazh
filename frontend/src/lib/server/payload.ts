@@ -1018,8 +1018,8 @@ function readPublishedChart(
  * That cost divides the bytes `site_bytes` measured under
  * `frontend/public/digest/` by articles counted off the same tree. A count off a
  * run manifest would divide one tree's bytes by somebody else's articles the
- * first time a run planned items it did not publish - the lesson
- * `backend/idhazh/site_weight.py` already wrote down about its own pairing.
+ * first time a run planned items it did not publish - the lesson the built-site
+ * check keeps for its own pairing.
  *
  * One day payload open a day inside `windowDays`, and none outside it: no
  * console panel can draw a day older than the widest preset. A day payload is

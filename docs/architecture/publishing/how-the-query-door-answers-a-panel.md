@@ -502,7 +502,7 @@ bytes. The raw-day tier added these listings and writer files:
 58 files, 721,224 bytes; `item-health` 2 listings and 30 files, 1,841,816 bytes;
 `published` 1 listing and 7 files, 87,595 bytes; `seen` 2 listings and 5 files,
 234,524 bytes; and `summary-quality-evals` 3 listings and 50 files, 1,433,599
-bytes. That reading is not a gate; `idhazh site-weight` is the gate and the cap
+bytes. That reading is not a gate; the built-site check is the gate and the cap
 is the platform limit.
 
 ## How a year file is read by byte range

@@ -508,9 +508,9 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Pages run record, `pages-publications-row.schema.ts`; its case table runs in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their case tables run in the TypeScript gate.
 
-Six ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+Five ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
 | Ledger | File | Pydantic model and stamp |
 | --- | --- | --- |
@@ -519,14 +519,13 @@ Six ledgers gained their first copy, one file each under `packages/common-contra
 | `item-health-summary` | `item-health-summary-row.schema.ts` | `ItemHealthSummaryRow`, `2026-09-27` |
 | `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-12-24` |
 | `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
-| `live-telemetry-runs` | `live-telemetry-runs-row.schema.ts` | `LiveTelemetryRunRow`, `2026-11-29` |
 
 Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract`, which is `{ schemaVersion, schema }`, the shape `LedgerRowContract` in `packages/ledger-file-writer` takes. The copies follow one set of rules:
 
 - **Strict.** An unknown key is refused, as the model refuses it.
 - **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
 - **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
-- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the six models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the five models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
 
 The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
 
