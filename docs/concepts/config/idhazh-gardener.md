@@ -343,23 +343,22 @@ folder** is refused by the shard's landing, where the deletions are known.
 
 ## Design rationale
 
-Maintainer approved this policy on 2026-10-07 for all fourteen
-ledgers, including the four report-only tasks that now run live. Older
-published deduplication and evaluation history may be lost. A ledger moved onto
-the door since takes the same policy with it, because the maintainer directed on
-2026-10-05 that a moved ledger takes its retention and upkeep with it: a
+This policy began with fourteen ledgers, including four tasks that had been
+report-only and now run live. Older published deduplication and evaluation
+history may be lost. A ledger moved onto the door since takes the same policy
+with it, because a moved ledger takes its retention and upkeep with it: a
 contract test in `backend/tests/contracts/test_gardener_config.py` holds every
 ledger that files raw and compact rows to that policy. The owning
 [compaction rationale](../../architecture/publishing/ledger-compaction.md#design-rationale)
 records the safety design. The yearly boolean is a permanent operator choice,
 not a second packing implementation.
 
-**Score packing must run for score charts to refresh.** On 2026-10-04,
-The maintainer requested a fix for console charts that had stopped updating.
-`compact-summary-quality-evals` now packs live because those charts read only
-packed files. The forever retention window, 45-day daily retention and 93-day
-year packing wait stay unchanged. A contract test checks that every console
-record packs finished days.
+**Score packing must run for score charts to refresh.** The console's score
+charts read only packed files, so they stop updating when packing does not run;
+`compact-summary-quality-evals` therefore packs live. That leaves the forever
+retention window, the 45-day daily retention and the 93-day year packing wait
+unchanged. A contract test checks that every console record packs finished
+days.
 
 **A month is counted where it is hardest to pass.** A comparison of
 days against months cannot be answered once: fourteen months hold between 424

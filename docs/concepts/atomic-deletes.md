@@ -72,10 +72,10 @@ against being gone - and the thing it did reliably cost was a second write path.
 
 ## Design rationale
 
-**The decision, 2026-09-17.** The maintainer ruled that prune utilities do short
-atomic deletes rather than a range fetch followed by an attempt to delete
-everything in one go, and that any existing utility not doing atomic deletes be
-converted. `idhazh telemetry prune` was the one that was not.
+**The decision.** Prune utilities do short atomic deletes rather than a range
+fetch followed by an attempt to delete everything in one go, and any utility not
+doing atomic deletes is converted. `idhazh telemetry prune` was the one that
+was not.
 
 **What it replaced.** That command collected a whole day range, renamed every
 selected file into a scratch directory beside the ledgers, removed the directory
@@ -91,7 +91,7 @@ codebase, which is the thing a reusable core exists to prevent.
 
 **What the change cost, named.** One test property was replaced rather than
 extended: `test_a_move_that_fails_part_way_leaves_the_tree_as_it_was` asserted
-the all-or-nothing rollback, which is exactly the shape the ruling removed. The
+the all-or-nothing rollback, which is exactly the shape the decision removed. The
 property that replaced it is held for a ledger on the door by
 `test_a_pass_on_the_door_that_fails_part_way_names_what_changed_and_is_run_again`.
 
