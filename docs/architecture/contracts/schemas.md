@@ -1109,7 +1109,7 @@ Making `version` a date-stamp rather than an integer is a small choice with a sp
 
 **What the replacement does not cover, stated rather than implied.** A generator held every shape in step whether or not anybody had thought about it; three tests hold the shapes somebody named. `frontend/src/lib/payload/types.ts` is the gap: it mirrors four contracts by hand and no test binds it. That was true before this change too - it was the one mirror the generator never replaced - but the generated tree beside it made it look like an exception rather than the rule. Binding it is a row nobody has written.
 
-Each compact entry carries the SHA-256 of its file's exact Parquet bytes
+Each packed compact entry carries the SHA-256 of its file's exact Parquet bytes
 (`file_sha256`). `rows` and `bytes` cannot identify same-sized content changes,
 while hashing a whole compact index would reread unrelated days. One digest on
 the covering entry lets every day covered by a changed yearly file refresh,
