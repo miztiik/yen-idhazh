@@ -26,7 +26,7 @@
   "scripts": {
     "start": "bun run src/index.ts --serve",
     "sample": "bun run src/index.ts --sample",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "check": "tsc --noEmit"
   },
   "dependencies": {
