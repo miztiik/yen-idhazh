@@ -12,7 +12,7 @@ export function escapeHtml(value: string): string {
 
 /** Keep story text from turning into Markdown structure, links or images in a run summary. */
 export function escapeMarkdown(value: string): string {
-  return value.replace(/https?:\/\/\S+/giu, "").replace(/\s+/gu, " ").replace(/[\\`*_[\]<>|#!]/gu, "\\$&");
+  return value.replace(/(?:https?:\/\/|www\.)\S+/giu, "").replace(/\s+/gu, " ").replace(/[\\`*_[\]<>|#!]/gu, "\\$&");
 }
 
 export function shortDay(value: string): string {

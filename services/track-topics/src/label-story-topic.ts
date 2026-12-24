@@ -1,25 +1,23 @@
 /** What short name and one-sentence summary does a topic's keywords and central stories support? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
-import { cleanLine } from "./clean-model-line";
+import { cleanLine, completeLine } from "./clean-model-line";
 import type { LabelTopicRequest } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { ReplyRefused, type Generate } from "./generate-text";
 
-// The lengths keep the whole JSON object inside the reply budget, so a reply cannot be cut mid-field.
-const TITLE_CHARS = 40;
-const SUMMARY_CHARS = 160;
+// A title longer than this is a sentence, not a name.
 const MAX_TITLE_WORDS = 6;
 
-const REPLY_SCHEMA = {
+const replySchema = (settings: TrackTopicsSettings["labels"]) => ({
   type: "object",
   additionalProperties: false,
   required: ["title", "summary"],
   properties: {
-    title: { type: "string", minLength: 1, maxLength: TITLE_CHARS },
-    summary: { type: "string", minLength: 1, maxLength: SUMMARY_CHARS },
+    title: { type: "string", minLength: 1, maxLength: settings.title_chars },
+    summary: { type: "string", minLength: 1, maxLength: settings.summary_chars },
   },
-};
+});
 const Reply = z.strictObject({ title: z.string(), summary: z.string() });
 
 export function keywordTitle(keywords: readonly string[]): string {
@@ -51,13 +49,15 @@ export async function labelStoryTopic(input: {
   ].join("\n"));
   try {
     const content = await input.generate({
-      system: input.system, user, name: "topic_label", schema: REPLY_SCHEMA,
+      system: input.system, user, name: "topic_label", schema: replySchema(settings),
       maxTokens: settings.max_tokens, temperature: settings.temperature, signal: input.signal,
     });
     const reply = Reply.parse(JSON.parse(content));
     const title = cleanLine(reply.title);
     const words = title.split(" ").filter(Boolean).length;
-    if (words >= 1 && words <= MAX_TITLE_WORDS) return { title, summary: cleanLine(reply.summary), fallback: false };
+    if (words >= 1 && words <= MAX_TITLE_WORDS) {
+      return { title, summary: completeLine(reply.summary, settings.summary_chars), fallback: false };
+    }
   } catch (error) {
     // A bad reply names the topic from its keywords; a server that cannot answer still fails the method.
     if (!(error instanceof ReplyRefused || error instanceof SyntaxError || error instanceof z.ZodError)) throw error;

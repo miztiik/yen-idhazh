@@ -75,7 +75,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "gardener": "false", "track_topics": "false", "workflow_files": "false",
+                "gardener": "false", "track_topics": "true", "workflow_files": "false",
             },
         ),
         (

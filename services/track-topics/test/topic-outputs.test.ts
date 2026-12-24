@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { completeLine } from "../src/clean-model-line";
 import { createTopicApp } from "../src/create-topic-app";
 import {
   HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type Story, type TopicMap,
@@ -49,6 +50,27 @@ test("an invented number or an unsupported summary falls back to the central rep
   expect(unfaithful.rejected_summary).toBe(recorded.summary);
 });
 
+test("a new figure is refused in any field, and a report's date counts only when written as a date", async () => {
+  const result = await digest(replying({
+    ...recorded, when: "20 December", where: "3 valleys",
+    why_how: "Built in 1987.", who: ["Crews", "Unit 20"],
+    conflicts: [{ reports: [1, 2], point: "reports 1 and 2 give 40 and 7 homes" }],
+  }));
+  expect(result.fallback).toBe(false);
+  expect(result.when).toBe("20 December");
+  expect([result.where, result.why_how, result.who, result.conflicts]).toEqual(["", "", ["Crews"], []]);
+  expect(result.reasons).toEqual(["unsupported_number_dropped"]);
+  const headline = await digest(replying({ ...recorded, headline: "Dam kills 12" }));
+  expect(headline.reasons).toEqual(["unsupported_number"]);
+});
+
+test("a reply the schema cut ends at its last whole sentence or word", () => {
+  const cut = (value: string) => completeLine(value, value.length);
+  expect(cut("A dam failed. Crews moved people to saf")).toBe("A dam failed. Crews moved people to...");
+  expect(cut("Homes flooded across the valley. Then th")).toBe("Homes flooded across the valley.");
+  expect(completeLine("A short line.", 40)).toBe("A short line.");
+});
+
 test("each sentence is checked against every report it merged, and Rs. does not end one", async () => {
   const claims: string[] = [];
   const sources: string[] = [];
@@ -61,7 +83,7 @@ test("each sentence is checked against every report it merged, and Rs. does not 
   expect(sources[0]).toContain("Flood after dam break");
 });
 
-const hostile = "<script>alert(1)</script> [click](https://evil.test)";
+const hostile = "<script>alert(1)</script> [click](https://evil.test) www.evil.test";
 const map: TopicMap = TopicMapSchema.parse({
   version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
   recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
@@ -84,6 +106,7 @@ test("story text never becomes markup, a script link or a run-summary link", () 
   expect(page).not.toContain("<script>");
   expect(page).not.toContain("javascript:");
   expect(renderRunSummary(map)).not.toContain("](https://evil.test)");
+  expect(renderRunSummary(map)).not.toContain("www.evil");
 });
 
 test("a multi-report event with no topic still shows, as story clusters", () => {

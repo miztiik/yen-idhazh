@@ -6,6 +6,8 @@ import type { TrackTopicsSettings } from "./declare-topic-settings";
 
 export type LinkableGroup = {
   group_id: string;
+  /** The central report's title and summary, read to tell one name from two. */
+  text: string;
   vector: readonly number[];
   anchors: EventAnchors;
   first_at: number;
@@ -17,12 +19,22 @@ type OpenEvent = { members: LinkableGroup[]; central: LinkableGroup; last_at: nu
 // The central member of a long-running event is re-chosen from its newest members only.
 const CENTRALITY_SAMPLE = 50;
 
-function sharedSpecificAnchors(left: EventAnchors, right: EventAnchors): number {
-  let shared = 0;
-  for (const anchor of left.namedAnchors) {
-    if (right.namedAnchors.has(anchor) && !BROAD_BACKDROP_ANCHORS.has(anchor) && !left.broadAnchors.has(anchor)) shared++;
-  }
-  return shared;
+const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const words = (anchor: string) => anchor.replaceAll("_", " ").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/** Shared specific names, counting words that stand side by side in either report ("Donald Trump") as one. */
+function sharedNames(left: LinkableGroup, right: LinkableGroup): number {
+  const names = [...left.anchors.namedAnchors].filter(anchor => right.anchors.namedAnchors.has(anchor)
+    && !BROAD_BACKDROP_ANCHORS.has(anchor) && !left.anchors.broadAnchors.has(anchor));
+  if (names.length < 2) return names.length;
+  const text = fold(`${left.text}\n${right.text}`);
+  const beside = (a: string, b: string) => new RegExp(`\\b${words(a)}\\s+${words(b)}\\b`, "u").test(text);
+  const owner = names.map((_, index) => index);
+  const root = (index: number): number => owner[index] === index ? index : root(owner[index]!);
+  names.forEach((first, i) => names.forEach((second, j) => {
+    if (i < j && (beside(first, second) || beside(second, first))) owner[root(j)] = root(i);
+  }));
+  return new Set(names.map((_, index) => root(index))).size;
 }
 
 function shareADate(left: EventAnchors, right: EventAnchors): boolean {
@@ -40,7 +52,7 @@ function linkScore(group: LinkableGroup, event: OpenEvent, policy: TrackTopicsSe
   });
   if (comparison.status === "veto") return null;
   if (similarity < policy.link_similarity) {
-    const shared = sharedSpecificAnchors(group.anchors, event.central.anchors);
+    const shared = sharedNames(group, event.central);
     if (shared < policy.anchored_shared && !(shared >= 1 && shareADate(group.anchors, event.central.anchors))) return null;
   }
   return similarity;

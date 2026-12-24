@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { TrackTopicsError } from "./capture-topic-failure";
 import { SweepRowSchema } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 
@@ -80,7 +81,9 @@ export async function fitStoryTopics(input: {
         await send({ vectors: await input.embed(message.embed) });
         continue;
       }
-      if ("error" in message) throw new Error(`Topic worker failed with ${message.error}; see ${logFile}`);
+      if ("error" in message) {
+        throw new TrackTopicsError(`TOPIC_WORKER_FAILED_${message.error}`.slice(0, 64), `The topic worker failed; see ${logFile}`);
+      }
       child.stdin.end();
       if (await child.exited !== 0) throw new Error(`Topic worker exited with a failure; see ${logFile}`);
       const fit = message.result;

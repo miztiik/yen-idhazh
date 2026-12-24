@@ -84,7 +84,9 @@ story become a topic of its own.
 - A new story joins a topic by cosine to its centroid. The cut-off is the
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate or same-event bands: the published links already mark
-  repeats, and event links need shared names below 0.88 similarity.
+  repeats, and event links need shared names below 0.88 similarity. Words that
+  stand side by side in a report, such as a given name and surname, count as one
+  name, so one person cannot link two stories alone.
 - A keyword whose words all appear in a higher-ranked keyword is dropped.
 
 **No two-dimensional projection.** The report lists topics, events and stories;
@@ -115,8 +117,14 @@ weakest sentence decides, and a refused draft stays in the map and the report.
 `compromise`, already used by feed planning, splits the sentences.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
-fence, replies are bound by a JSON schema, numbers absent from the reports
-reject a digest, and the report escapes all story text.
+fence, replies are bound by a JSON schema, and the report escapes all story
+text. A headline or summary with a figure no report states is refused, and any
+other field with one is dropped. A report's date digits count only inside a
+written date.
+
+**Reply length caps sit far above the asked lengths.** The grammar ends a string
+at its cap mid-word, so the prompt asks for short text and any field that still
+reaches its cap is cut back to a whole sentence.
 
 ## See also
 

@@ -2,7 +2,7 @@
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import nlp from "compromise";
 import { z } from "zod";
-import { cleanLine } from "./clean-model-line";
+import { cleanLine, completeLine } from "./clean-model-line";
 import type { EventDigest, EventReport } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { ReplyRefused, type Generate } from "./generate-text";
@@ -10,28 +10,33 @@ import type { Score } from "./score-faithfulness";
 
 const MAX_WHO = 4;
 const MAX_UPDATES = 4;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+  "October", "November", "December"];
+const REPORT_REFERENCE = /\breports? \d+(?:(?:, ?| and )\d+)*/giu;
 
-function replySchema(reports: number) {
+// The caps sit well above the lengths the prompt asks for, so a reply is rarely cut by the grammar.
+function replySchema(reports: number, settings: TrackTopicsSettings["digests"]) {
   const text = (maxLength: number) => ({ type: "string", maxLength });
+  const detail = text(settings.detail_chars);
   const report = { type: "integer", enum: Array.from({ length: reports }, (_, index) => index + 1) };
   return {
     type: "object",
     additionalProperties: false,
     required: ["headline", "summary", "who", "where", "when", "why_how", "updates", "conflicts"],
     properties: {
-      headline: { ...text(90), minLength: 1 },
-      summary: { ...text(450), minLength: 1 },
-      who: { type: "array", maxItems: MAX_WHO, items: text(30) },
-      where: text(60),
-      when: text(40),
-      why_how: text(160),
+      headline: { ...text(settings.headline_chars), minLength: 1 },
+      summary: { ...text(settings.summary_chars), minLength: 1 },
+      who: { type: "array", maxItems: MAX_WHO, items: text(settings.name_chars) },
+      where: detail,
+      when: detail,
+      why_how: detail,
       updates: { type: "array", maxItems: MAX_UPDATES, items: {
         type: "object", additionalProperties: false, required: ["report", "adds"],
-        properties: { report, adds: text(120) },
+        properties: { report, adds: detail },
       } },
       conflicts: { type: "array", maxItems: 1, items: {
         type: "object", additionalProperties: false, required: ["reports", "point"],
-        properties: { reports: { type: "array", minItems: 2, maxItems: 4, items: report }, point: text(120) },
+        properties: { reports: { type: "array", minItems: 2, maxItems: 4, items: report }, point: detail },
       } },
     },
   };
@@ -52,6 +57,22 @@ export function numbersIn(text: string): string[] {
   return (text.match(/\d+(?:[.,]\d+)*/gu) ?? []).map(number => number.replaceAll(",", ""));
 }
 
+/** The ways a report's own date may be written, whose digits therefore add no fact. */
+function writtenDates(date: string): RegExp {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const name = `(?:${MONTHS[month - 1]}|${MONTHS[month - 1]!.slice(0, 3)}\\.?)`;
+  const dayOfMonth = `0?${day}(?:st|nd|rd|th)?`;
+  return new RegExp(`\\b(?:${date}|${name} ${dayOfMonth}(?:, ${year})?|${dayOfMonth} ${name}(?:,? ${year})?|${year})\\b`, "giu");
+}
+
+/** A check for figures that neither a report's words nor its date state. */
+function findsNewNumbers(facts: readonly string[], dates: readonly string[]) {
+  const known = new Set(facts.flatMap(numbersIn));
+  const forms = [...new Set(dates)].map(writtenDates);
+  return (text: string) => numbersIn(forms.reduce((rest, form) => rest.replace(form, " "), text.replace(REPORT_REFERENCE, " ")))
+    .some(number => !known.has(number));
+}
+
 const sentences = (text: string): string[] =>
   // compromise treats the "Rs." before an amount as the end of a sentence.
   nlp(text.replace(/\bRs\.(?=\s*\d)/gu, "Rs")).sentences().out("array");
@@ -67,11 +88,11 @@ async function scoreSummary(summary: string, premise: string, score: Score, sign
 }
 
 function fallbackDigest(
-  reports: readonly EventReport[], chars: number, faithfulness: number | null, reasons: string[], rejected: string | null,
+  reports: readonly EventReport[], faithfulness: number | null, reasons: string[], rejected: string | null,
 ): EventDigest {
   return {
     headline: cleanLine(reports[0]!.title),
-    summary: cleanLine(reports[0]!.summary).slice(0, chars),
+    summary: cleanLine(reports[0]!.summary),
     who: [], where: "", when: "", why_how: "", updates: [], conflicts: [],
     report_story_ids: reports.map(report => report.story_id),
     faithfulness,
@@ -91,60 +112,80 @@ export async function digestStoryEvent(input: {
 }): Promise<EventDigest> {
   const { settings, signal } = input;
   const reports = input.reports.slice(0, settings.max_reports);
-  // The date is part of what a report says, so a date the digest states is not an invented number.
-  const sources = reports.map(report => `(${report.date}) ${report.title}. ${report.summary}`.slice(0, settings.report_chars));
+  const facts = reports.map(report => `${report.title}. ${report.summary}`.slice(0, settings.report_chars));
+  const sources = reports.map((report, index) => `(${report.date}) ${facts[index]}`);
   const user = untrustedBlock(reports.map((report, index) => `[${index + 1}] ${report.source_name}: ${sources[index]}`).join("\n\n"));
   let reply: z.infer<typeof Reply>;
   try {
     reply = Reply.parse(JSON.parse(await input.generate({
-      system: input.system, user, name: "event_digest", schema: replySchema(reports.length),
+      system: input.system, user, name: "event_digest", schema: replySchema(reports.length, settings),
       maxTokens: settings.max_tokens, temperature: settings.temperature, signal,
     })));
   } catch (error) {
     if (!(error instanceof ReplyRefused || error instanceof SyntaxError || error instanceof z.ZodError)) throw error;
-    return fallbackDigest(reports, settings.report_chars, null, ["unusable_reply"], null);
+    return fallbackDigest(reports, null, ["unusable_reply"], null);
   }
-  const headline = cleanLine(reply.headline);
-  const summary = cleanLine(reply.summary);
-  let updates = reply.updates
-    .filter(update => update.report >= 1 && update.report <= reports.length)
-    .map(update => ({ report: update.report, adds: cleanLine(update.adds) }))
+  const headline = completeLine(reply.headline, settings.headline_chars);
+  const summary = completeLine(reply.summary, settings.summary_chars);
+  const invents = findsNewNumbers(facts, reports.map(report => report.date));
+  if (summary === "" || headline === "") return fallbackDigest(reports, null, ["empty_summary"], null);
+  if (invents(headline) || invents(summary)) return fallbackDigest(reports, null, ["unsupported_number"], summary);
+
+  const reasons = new Set<string>();
+  const supportedFigures = (value: string) => {
+    if (!invents(value)) return true;
+    reasons.add("unsupported_number_dropped");
+    return false;
+  };
+  const detail = (value: string) => {
+    const line = completeLine(value, settings.detail_chars);
+    return supportedFigures(line) ? line : "";
+  };
+  const known = (report: number) => report >= 1 && report <= reports.length;
+  const who = reply.who.filter(name => name.length < settings.name_chars).map(cleanLine)
+    .filter(name => name !== "" && supportedFigures(name)).slice(0, MAX_WHO);
+  const where = detail(reply.where);
+  const when = detail(reply.when);
+  let whyHow = detail(reply.why_how);
+  let updates = reply.updates.filter(update => known(update.report))
+    .map(update => ({ report: update.report, adds: detail(update.adds) }))
     .filter(update => update.adds !== "");
-  const known = new Set(sources.flatMap(numbersIn));
-  const invented = numbersIn([headline, summary, ...updates.map(update => update.adds)].join(" "))
-    .filter(number => !known.has(number));
-  if (summary === "" || headline === "") return fallbackDigest(reports, settings.report_chars, null, ["empty_summary"], null);
-  if (invented.length > 0) return fallbackDigest(reports, settings.report_chars, null, ["unsupported_number"], summary);
+  const conflicts = reply.conflicts
+    .map(conflict => ({ reports: conflict.reports.filter(known), point: detail(conflict.point) }))
+    .filter(conflict => conflict.reports.length >= 2 && conflict.point !== "");
+
   let faithfulness: number | null = null;
-  const reasons: string[] = [];
   if (input.score !== null) {
-    faithfulness = await scoreSummary(summary, sources.join("\n"), input.score, signal);
+    const premise = sources.join("\n");
+    faithfulness = await scoreSummary(summary, premise, input.score, signal);
     if (faithfulness !== null && faithfulness < settings.faithfulness_floor) {
-      return fallbackDigest(reports, settings.report_chars, faithfulness, ["unfaithful_summary"], summary);
+      return fallbackDigest(reports, faithfulness, ["unfaithful_summary"], summary);
+    }
+    if (whyHow !== "" && (await input.score(premise, whyHow, signal) ?? 1) < settings.faithfulness_floor) {
+      reasons.add("unsupported_detail_dropped");
+      whyHow = "";
     }
     const supported = [];
     for (const update of updates) {
       const value = await input.score(sources[update.report - 1]!, update.adds, signal);
       if (value === null || value >= settings.faithfulness_floor) supported.push(update);
     }
-    if (supported.length < updates.length) reasons.push("unsupported_update_dropped");
+    if (supported.length < updates.length) reasons.add("unsupported_update_dropped");
     updates = supported;
   }
   return {
     headline,
     summary,
-    who: reply.who.map(cleanLine).filter(Boolean).slice(0, MAX_WHO),
-    where: cleanLine(reply.where),
-    when: cleanLine(reply.when),
-    why_how: cleanLine(reply.why_how),
+    who,
+    where,
+    when,
+    why_how: whyHow,
     updates,
-    conflicts: reply.conflicts
-      .map(conflict => ({ reports: conflict.reports.filter(report => report >= 1 && report <= reports.length), point: cleanLine(conflict.point) }))
-      .filter(conflict => conflict.reports.length >= 2 && conflict.point !== ""),
+    conflicts,
     report_story_ids: reports.map(report => report.story_id),
     faithfulness,
     fallback: false,
-    reasons,
+    reasons: [...reasons],
     rejected_summary: null,
   };
 }

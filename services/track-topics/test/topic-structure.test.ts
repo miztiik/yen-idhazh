@@ -20,8 +20,8 @@ const anchors = (...named: string[]): EventAnchors => ({
   quantitiesByUnit: new Map(), explicitDates: new Set(),
 });
 
-const group = (id: string, vector: number[], hour: number, named: string[] = []): LinkableGroup => ({
-  group_id: id, vector, anchors: anchors(...named), first_at: hour * HOUR, last_at: hour * HOUR,
+const group = (id: string, vector: number[], hour: number, named: string[] = [], text = id): LinkableGroup => ({
+  group_id: id, text, vector, anchors: anchors(...named), first_at: hour * HOUR, last_at: hour * HOUR,
 });
 
 test("published links join same-day and earlier-day reports, and links outside the window are ignored", () => {
@@ -47,6 +47,12 @@ describe("events across days", async () => {
       .toHaveLength(1);
     expect(linkStoryEvents([group("a", [1, 0], 0, ["x", "y"]), group("b", loose, 1, ["z", "w"])], policy))
       .toHaveLength(2);
+    // One person named twice over is one shared name, not two.
+    const trump = ["donald", "trump"];
+    expect(linkStoryEvents([
+      group("a", [1, 0], 0, trump, "Donald Trump signs a drug order"),
+      group("b", loose, 1, trump, "Donald Trump threatens steel tariffs"),
+    ], policy)).toHaveLength(2);
   });
 });
 

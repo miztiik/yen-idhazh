@@ -53,10 +53,12 @@ export const TrackTopicsSettingsSchema = z.strictObject({
   labels: z.strictObject({
     prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, titles: positive,
     excerpt_chars: positive, max_tokens: positive, temperature: z.number().min(0),
+    title_chars: positive, summary_chars: positive,
   }),
   digests: z.strictObject({
     prompt_file: relativePath, max_events: z.int().nonnegative(), max_reports: z.int().min(2).max(10),
     report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
+    headline_chars: positive, summary_chars: positive, name_chars: positive, detail_chars: positive,
   }),
   limits: z.strictObject({
     max_stories: positive, max_body_bytes: positive, max_response_bytes: positive,

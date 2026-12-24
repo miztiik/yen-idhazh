@@ -41,16 +41,22 @@
     "titles": 3,
     "excerpt_chars": 250,
     "max_tokens": 65,
-    "temperature": 0.1
+    "temperature": 0.1,
+    "title_chars": 40,
+    "summary_chars": 180
   },
   "digests": {
     "prompt_file": "config/prompts/track-topics/digest-event.txt",
     "max_events": 25,
     "max_reports": 6,
     "report_chars": 600,
-    "max_tokens": 600,
+    "max_tokens": 1000,
     "temperature": 0.1,
-    "faithfulness_floor": 0.5
+    "faithfulness_floor": 0.5,
+    "headline_chars": 160,
+    "summary_chars": 1200,
+    "name_chars": 60,
+    "detail_chars": 300
   },
   "limits": {
     "max_stories": 20000,

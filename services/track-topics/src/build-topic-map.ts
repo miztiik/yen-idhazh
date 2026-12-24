@@ -118,6 +118,7 @@ export async function buildTopicMap(input: {
       const times = members[index]!.map(storyTime);
       return {
         group_id: group.group_id,
+        text: documentText(representatives[index]!),
         vector: eventVectors[index]!,
         anchors: extractArticleEventAnchors(representatives[index]!),
         first_at: Math.min(...times),

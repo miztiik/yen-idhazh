@@ -103,13 +103,11 @@ const GARDENER_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
-// The topic service, the listener host, contracts and sibling sources it imports, its settings and prompts, and this file.
+// The topic service, the listener host and contracts, the sibling sources it reaches, its settings and prompts, and this file.
 const TRACK_TOPICS_TEST_INPUTS = [
 	/^services\/(?:track-topics|serve-pipeline-apis)\//,
 	/^packages\/common-contracts\//,
-	/^services\/cluster-stories\/src\/(?:extract-event-anchors|compare-event-anchors|cache-story-vectors|read-cluster-encoder)\.ts$/,
-	/^services\/faithfulness-scorer\/src\/declare-faithfulness-api\.ts$/,
-	/^services\/llama-serving\/src\/(?:bind-serving-client|declare-serving-api|load-serving-settings|resolve-model-observation)\.ts$/,
+	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
 	/^config\/(?:(?:track-topics|hono-server)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/

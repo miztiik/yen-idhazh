@@ -30,7 +30,7 @@ A refusal body is `{"version", "code"}`.
 | `INVALID_REQUEST` | 400 | The body does not match its schema |
 | `BODY_TOO_LARGE` | 413 | Over `limits.max_body_bytes` |
 | `CAPABILITY_UNAVAILABLE` | 503 | The model this method needs was not provided at startup |
-| `OPERATION_FAILED` | 500 | The method failed; the server log names the error |
+| `OPERATION_FAILED` | 500 | The method failed; the failure event's `code` names the cause |
 
 ## Running it
 

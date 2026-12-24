@@ -100,9 +100,10 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
         finish("track_topics_operation_failed", 0, "CAPABILITY_UNAVAILABLE");
         return c.json(refuse("CAPABILITY_UNAVAILABLE"), 503, trace);
       }
-      finish("track_topics_operation_failed", 0, error instanceof Error ? error.name : "UNKNOWN");
-      // The message can name a model or file path, never story text.
-      console.error(error instanceof Error ? error.message : "Topic operation failed");
+      // The event carries a code, never a message: a message could quote story text.
+      const code = (error as { code?: unknown }).code;
+      finish("track_topics_operation_failed", 0,
+        (typeof code === "string" ? code : error instanceof Error ? error.name : "UNKNOWN").slice(0, 64));
       return c.json(refuse("OPERATION_FAILED"), 500, trace);
     }
   });

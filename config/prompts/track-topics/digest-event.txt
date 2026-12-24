@@ -3,7 +3,7 @@ The reports are numbered and dated inside the untrusted block. Report 1 is the m
 Use only facts stated in the reports. Never add a name, number or cause that no report states.
 Reply with JSON:
 - "headline": one line naming the event.
-- "summary": 2 to 4 sentences combining what the reports agree on, ending with the latest development.
+- "summary": 2 to 4 sentences, under 90 words in all, combining what the reports agree on, ending with the latest development.
 - "who": the main people or organisations.
 - "where": the place, or "" if no report says.
 - "when": the timing, or "" if no report says.
