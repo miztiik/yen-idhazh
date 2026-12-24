@@ -51,6 +51,7 @@
 		tintPicked = false,
 		plotBackground,
 		plotMarks,
+		plotOverlay,
 		roundStackTops = true,
 		markInspectedPoints = false,
 		markPickedPoints = false,
@@ -92,6 +93,8 @@
 		plotBackground?: Snippet<[SeriesGeometry]>;
 		/** Extra marks belonging to the same day columns and value axis. */
 		plotMarks?: Snippet<[SeriesGeometry]>;
+		/** Marks drawn over the bars, under the settings boundaries and the tracker. */
+		plotOverlay?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
 		/** Mark the inspected column on lines that otherwise have no dots. */
 		markInspectedPoints?: boolean;
@@ -535,6 +538,7 @@
 						data-stack-work={mark.date} data-work-value={mark.work} />
 				{/each}
 			{/if}
+			{@render plotOverlay?.(geometry)}
 
 			{#each guides as rule (rule.label)}
 				<line x1={box.left} x2={box.right} y1={rule.y} y2={rule.y} stroke="var(--chart-marker)" stroke-dasharray="3 3" data-series-guide={rule.at} />
