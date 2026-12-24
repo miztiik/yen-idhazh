@@ -1,5 +1,6 @@
 /** Does maintaining a planner period replace only validated local files? */
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
@@ -9,7 +10,8 @@ import { PLANNER_FILE_VALIDATION_VERSION, deriveUrlKey } from "@idhazh/common-co
 import type { PlannerLedgerName } from "@idhazh/common-contracts";
 import { LEDGER_DECLARATIONS, maintainLedgerPeriod, persistLedger, readPlannerParquet } from "../src";
 import type { CompactPeriodName, MaintainedSource, PlannerLedgerDeclaration } from "../src";
-import { readMaintenanceSource } from "../src/pack-planner-period";
+import { packPlannerPeriod, readMaintenanceSource } from "../src/pack-planner-period";
+import { compactPeriodFile } from "../src/read-planner-day-files";
 import { validatePlannerFiles } from "../src/validate-planner-files";
 import { COMPACTION, exists, registryOf, SETTINGS } from "./maintain-period-fixtures";
 import { plannerRecordings } from "./planner-recordings";
@@ -255,6 +257,35 @@ test("daily maintenance refuses a legacy JSON compact member", async () => {
       { stagingRoot: ".maintenance-refused" });
     expect(result).toMatchObject({ status: "refused", reason: "unsupported-member", path: legacy });
     expect(await exists(join(root, ".maintenance-refused", "state"))).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a staged planner file that does not read back as written is refused before any source can go", async () => {
+  const root = await fixtureRoot();
+  try {
+    const day = "2026-10-20";
+    const raw = await addRawDay(root, day);
+    const recording = plannerRecordings(day)[0]!;
+    const other = await persistLedger({
+      ledger: LEDGER, rowContract: recording.contract, outputRoot: join(root, "other"), registryEntry: registration,
+      ledgerSettings: SETTINGS, period: { tier: "compact", period: "monthly", covers: "2026-10", builtFrom: 1 },
+      rows: [{ ...recording.row, first_seen_at: `${day}T09:00:00.123Z` }],
+    });
+    const swapped = await readFile(join(root, "other", other.files[0]!.path));
+    const target = compactPeriodFile(registration, "monthly", "2026-10");
+    for (const damaged of [swapped, Buffer.from("not a Parquet file")]) {
+      const stagingRoot = `.maintenance-${randomUUID()}`;
+      await mkdir(join(root, stagingRoot));
+      const packed = packPlannerPeriod(root, {
+        ledger: LEDGER, period: "monthly", covers: "2026-10", registration, settings: SETTINGS, maxRawFiles: 100,
+        stagingRoot,
+      }, LEDGER_DECLARATIONS[LEDGER], { raw: new Map([[day, [raw]]]), compact: new Set() }, stage => {
+        if (stage === "verify-output") writeFileSync(join(root, stagingRoot, ...target.split("/")), damaged);
+      });
+      await expect(packed).rejects.toMatchObject({ reason: "read-back" });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
