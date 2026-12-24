@@ -175,6 +175,8 @@ test("the source rate stays eight out of ten when only three articles are select
   expect(rows[0]!.article_candidates).toBe(8);
   expect(rows[0]!.rejection_counts.reduce((total, reason) => total + reason.count, 0)).toBe(2);
   expect(summarize().article_pass_rate).toBe(0.8);
+  expect(summarize().article_captures).toBe(10);
   expect(summarize([], true).article_pass_rate).toBeNull();
   expect(summarize(rows, false).article_pass_rate).toBeNull();
+  expect(summarize(rows, false).article_captures).toBeNull();
 });
