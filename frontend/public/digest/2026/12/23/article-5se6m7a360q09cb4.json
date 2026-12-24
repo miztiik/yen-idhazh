@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "EV model",
+    "y": "Lease price (per month)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5se6m7a360q09cb4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Kia Niro EV","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Kia EV3","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Toyota bZ","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1485-1489","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "389"},
+    {"derived": null,"element_id": "quantity-2288-2292","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "448"},
+    {"derived": null,"element_id": "quantity-2772-2776","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "479"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Monthly lease prices for eight affordable EVs",
+  "type": "bar",
+  "version": "2026-11-25"
+}

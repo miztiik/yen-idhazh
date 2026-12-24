@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Teams (winner vs loser)",
+    "y": "Final score"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-vcpe4hwqv0c4hkbj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Madhya Pradesh 78 vs Rajasthan 69","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Kerala 83 vs Maharashtra 76","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Tamil Nadu 90 vs Delhi 58","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Punjab 96 vs Chhattisgarh 64","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Assam 87 vs Uttarakhand 31","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Karnataka 83 vs Gujarat 60","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "West Bengal 63 vs Odisha 44","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Telangana 85 vs Uttar Pradesh 68","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-113-115","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "78"},
+    {"derived": null,"element_id": "quantity-933-935","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "83"},
+    {"derived": null,"element_id": "quantity-1463-1465","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "83"},
+    {"derived": null,"element_id": "quantity-1528-1530","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "96"},
+    {"derived": null,"element_id": "quantity-1560-1562","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "87"},
+    {"derived": null,"element_id": "quantity-1592-1594","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "83"},
+    {"derived": null,"element_id": "quantity-1625-1627","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": null,"value": "63"},
+    {"derived": null,"element_id": "quantity-1663-1665","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "85"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "National Senior Basketball Championship Results",
+  "type": "bar",
+  "version": "2026-11-25"
+}
