@@ -14,7 +14,8 @@
 		onClearPin,
 		formatValue = (value: number) => String(value),
 		formatDay = (iso: string) => dayMonth(iso),
-		emptyText = '-'
+		emptyText = '-',
+		extraMeta = null
 	}: {
 		series: readonly DailySeriesPoint[];
 		index: number;
@@ -25,6 +26,8 @@
 		formatValue?: (value: number) => string;
 		formatDay?: (iso: string) => string;
 		emptyText?: string;
+		/** A further fact about the shown reading, after the comparison. */
+		extraMeta?: string | null;
 	} = $props();
 
 	const delta = $derived(computeDayDelta(series, index, polarity));
@@ -40,13 +43,16 @@
 		if (rounded === 0) return delta.deltaPct > 0 ? '+<1%' : '-<1%';
 		return `${rounded > 0 ? '+' : ''}${rounded}%`;
 	});
-	const vsText = $derived.by(() => {
-		if (delta.previousDay === null) return 'first day in window';
-		const priorDayLabel = formatDay(delta.previousDay);
-		if (delta.previous === null) return `vs ${priorDayLabel} (no reading)`;
-		return `vs ${priorDayLabel} (${formatValue(delta.previous)})`;
+	const labelOf = (at: number, day: string) => series[at]?.label ?? formatDay(day);
+	// The prior value is kept apart so a narrow screen cannot break it inside a unit.
+	const comparison = $derived.by(() => {
+		if (delta.previousDay === null) return { lead: 'first day in window', prior: null };
+		const priorLabel = labelOf(index - 1, delta.previousDay);
+		if (delta.previous === null) return { lead: `vs ${priorLabel} (no reading)`, prior: null };
+		return { lead: `vs ${priorLabel}`, prior: `(${formatValue(delta.previous)})` };
 	});
-	const currentDayLabel = $derived(delta.currentDay === null ? null : formatDay(delta.currentDay));
+	const currentDayLabel = $derived(delta.currentDay === null ? null :
+		series[index]?.label ?? `${formatDay(delta.currentDay)} UTC`);
 </script>
 
 <div class="headline-metric" data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
@@ -64,16 +70,17 @@
 			{badgeText}
 		</span>
 	</div>
+	{#snippet context(shownDay: string | null)}
+		<span class="delta-context">
+			{#if shownDay !== null}{shownDay} &middot;{' '}{/if}{comparison.lead}{#if comparison.prior !== null}{' '}<span class="delta-prior">{comparison.prior}</span>{/if}{#if extraMeta}{' \u00b7 '}{extraMeta}{/if}
+		</span>
+	{/snippet}
 	<div class="headline-meta" data-steady-slot>
 		{#if pinnedDay !== null && onClearPin !== undefined}
 			<PinChip label={pinnedLabel ?? formatDay(pinnedDay)} onClear={onClearPin} />
-			<span class="delta-context">
-				{#if currentDayLabel !== null && delta.currentDay !== pinnedDay}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
-			</span>
+			{@render context(delta.currentDay !== pinnedDay ? currentDayLabel : null)}
 		{:else}
-			<span class="delta-context">
-				{#if currentDayLabel !== null}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
-			</span>
+			{@render context(currentDayLabel)}
 		{/if}
 	</div>
 </div>
@@ -167,6 +174,9 @@
 		font-size: var(--console-small-size, var(--text-xs));
 		line-height: 1.2;
 		color: var(--color-text-tertiary);
+	}
+	.delta-prior {
+		white-space: nowrap;
 	}
 	@media (max-width: 639px) {
 		.headline-metric { grid-template-rows: minmax(var(--headline-value-row), auto) minmax(var(--headline-meta-row), auto); }

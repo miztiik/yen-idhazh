@@ -43,7 +43,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'ItemMeta.svelte',
 		'ItemVisual.svelte', 'KpiCard.svelte', 'LeadingStories.svelte', 'LensChips.svelte',
-		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelGroup.svelte', 'PayloadState.svelte', 'PinChip.svelte',
+		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelGroup.svelte', 'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
 		'ShapeSwitch.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
@@ -101,11 +101,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/machine': [
 		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte',
 		'LinkedModelPanels.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
-		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'SlowerOnSameWork.svelte', 'TaskResourcePanel.svelte',
+		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'TaskResourcePanel.svelte', 'TimePerUnitPanel.svelte',
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
-		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
+		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'process-roles.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
 		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
-		'shard-ram.ts', 'slower-on-same-work.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
+		'shard-ram.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',
