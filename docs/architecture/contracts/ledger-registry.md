@@ -4,7 +4,7 @@
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
-This page says what each edit holds, what that check refuses, what a new ledger owes before its first row, how a family is paused or retired, and which module of `backend/idhazh/ledger/` answers which question. What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
+This page says what each edit holds, what that check refuses, how a family is paused or retired, and which module of `backend/idhazh/ledger/` answers which question. Adding a ledger, from its row contract to its first read, is [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md). What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
 
 ## One typed name for one ledger
 
@@ -289,11 +289,9 @@ retention-size check still requires and validates every consented ledger's
 index cap. Other payload limits are unchanged.
 
 The TypeScript file-envelope vocabulary must name the same ledgers as Python.
-The council's import test reads only a named dependency list; registration adds
-the new row contracts to that list without relaxing the import boundary.
 
 Every task is named `compact-feed-ingest-plan-<ledger>` and enrolled in the
-gardener's explicit `task_names`. The declarations use the approved live
+gardener's explicit `task_names`. The declarations use the standard live
 retention chain: compact after 1 whole day, retain daily files until 45 whole
 days after the month ends, pack months into years 93 whole days after the year
 ends, and expire yearly files 36 calendar months after their UTC end.
@@ -362,37 +360,22 @@ yet, and the cleanup deletes nothing today.
 
 ## Onboarding and offboarding
 
-**What a new ledger owes.** A new ledger files through the ledger door from its first row. It owes every edit below, each in the file named beside it. The reader-side contract, binding and registration must be present before its writer emits rows. Maintainer approval on 2026-10-24 permits the D3 observation ledger to land those reader-side pieces before producer wiring; the later writer still uses the same registered door. The check at load time, or the test named beside an edit, refuses a change while one of its required pieces is missing.
-
-- **Lifecycle.**
-  - A family in `config/ledgers.json` with `lifecycle_status` `active`, a one-line `description` and the UTC day it is `onboarded`, holding the ledger's entry: grain `raw-and-compact`, explicit `publish_to_data_explorer` consent, and the `prefix` it files under inside `state/raw/` and `state/compact/`, which starts with the family's name and ends with the ledger's own value. A ledger that joins a family adds only its entry to that family's `ledgers`, and the family's status covers it from its first row.
-  - Its `LedgerName` member in `backend/idhazh/contracts/ledger_name.py`, spelled from its value and its family ([One typed name for one ledger](#one-typed-name-for-one-ledger)).
-  - Its value in `config/ledgers.json`, which the frontend catalog validates before a reader can use it. Do not add a second frontend name or folder list; `ledger-catalog.spec.ts` covers catalog membership and prefix-based path composition. The TypeScript file-envelope vocabulary, `LedgerNameSchema` in `packages/common-contracts/src/schemas/envelope.schema.ts`, names the same ledgers, and `test_native_typescript_bindings.py` holds the two lists in step.
-  - When the entry consents to the explorer, one key for its index folder in `page_weight.payload_ceilings_bytes` of `config/idhazh.json`: `state/compact/<prefix>/index/`, at least twice the heaviest index its compaction window can reach. `test_every_published_ledger_bounds_its_indexes_at_twice_their_longest` refuses a consented ledger with no key and a key for a ledger with no consent. A ledger with no packed file yet is reported as not weighed by the bundle gate, so the key costs nothing before the first compaction.
-- **Write and read.**
-  - Its key and row contract in `_DOOR_SHAPES` in `backend/idhazh/ledger/keys.py`, and a preference in `_PREFERENCES` where two of its repeated rows can disagree. A preference stays in code because it is a callable, and a callable is not JSON. A row contract the council's verbs would otherwise import - a judge's - goes in `_JUDGE_DOOR_SHAPES` in the same file instead, which imports it only when its ledger is first asked about. So the council's import closure does not grow, and a judge deleted from the tree leaves every council verb running.
-  - A writer that files its rows through `ledger.persist` and hands it a `WriterIdentity` (`backend/idhazh/contracts/file_envelope.py`): the run, attempt, job, shard, producer and commit. The ledger names every file from that identity ([persistence.md](persistence.md#the-door)), so a writer never builds a file name.
-  - Its row in `REGISTRY` in `backend/idhazh/ledger/staging.py`: what writes it, and which `digest.yml` commit job stages its files.
-  - Its TypeScript row contract, a `<Name>RowContract` exported by `packages/common-contracts`, and its entry in `ENTRIES` of `backend/tests/ledger/test_ledger_column_parity.py`, which holds the contract's columns and stamp to the Python model's. A ledger whose row TypeScript owns, as the planner's and the judges' are, goes in that test's `OWNED_IN_TYPESCRIPT` instead. `test_every_raw_and_compact_ledger_is_held_or_named_as_not_held` refuses a registered raw-and-compact ledger that no list names. See [what holds the copy in step](schemas.md#python-owned-ledger-rows).
-- **Retention and gardener.**
-  - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compaction_task` in `backend/idhazh/config.py` builds that name, and `test_a_compaction_and_a_door_ledger_come_together` refuses a door ledger without one.
-  - That task's name in `task_names` of `config/gardener/config/idhazh_gardener.json`. The gardener loads only the declarations named there.
-  - The standard [Parquet retention policy](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship): live daily, monthly and yearly packing with yearly expiry. The Gardener contract checks that every production Parquet ledger reaches it.
-  - No test entry: `test_every_production_parquet_ledger_packs_through_yearly_expiry` in `backend/tests/contracts/test_gardener_config.py` finds every raw-and-compact ledger in the registry and holds its compaction to that live policy.
+**Add a ledger.** A new ledger files through the ledger door from its first row. The reader-side contract, binding and registration must be present before its writer emits rows; a writer added later files through the same registered door. The steps, the file each one edits and the check that refuses a step left out are [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md).
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.
 
 **Remove a family's rows for good.** Retire the family first, so no run writes it again. Deleting what it holds is then a person's decision, made on purpose and never by a status change ([The three lifecycle statuses](#the-three-lifecycle-statuses-and-what-each-one-changes)).
 
-**Remove a ledger.** Reverse the steps above in one change, because the registry refuses a member with no entry and an entry with no member. Delete its writer and loaders, its row contract and fixtures, its key and row contract in `_DOOR_SHAPES`, its row in `REGISTRY`, its TypeScript row contract and its entry in the column parity test, its compaction declaration and its name in `task_names`, its `LedgerName` member, its entry in `config/ledgers.json`, its value in the TypeScript `LedgerNameSchema`, and its index ceiling in `page_weight.payload_ceilings_bytes` when it consented to the explorer. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
+**Remove a ledger.** Reverse every edit of [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md) in one change, its writer and loaders included: the registry load check, the type check and the tests refuse a name that one side holds and the other lacks. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
 
 ```mermaid
 %%{init: {"theme": "base", "htmlLabels": false, "themeVariables": {"background": "#ffffff", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f1f5f9", "clusterBorder": "#64748b", "titleColor": "#1f2937", "edgeLabelBackground": "#f8fafc", "fontSize": "14px"}}}%%
 flowchart TB
   subgraph ONBOARD["What a new ledger owes - one change makes every edit"]
     ENTRY["config/ledgers.json<br/>a family: lifecycle_status, description, onboarded<br/>its entry: grain raw-and-compact, prefix"]
-    MEMBER["contracts/ledger_name.py<br/>its LedgerName member"]
-    SHAPE["ledger/keys.py<br/>its key and row contract in _DOOR_SHAPES"]
+    MEMBER["its name<br/>LedgerName and LedgerNameSchema"]
+    CONTRACT["its row contract<br/>Pydantic model and TypeScript copy"]
+    SHAPE["its key and settle rule<br/>keys.py and LEDGER_DECLARATIONS"]
     STAGE["ledger/staging.py<br/>its writer in REGISTRY"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
   end
@@ -404,8 +387,8 @@ flowchart TB
     REG[("the registry, in memory")]
   end
 
-  subgraph WRITE["A run writes - idhazh/ledger/persist.py"]
-    PERSIST["ledger.persist<br/>rows and a writer identity"]
+  subgraph WRITE["A run writes - ledger.persist or persistLedger"]
+    PERSIST["the ledger door<br/>rows and a writer identity"]
     STATUS{"family active?"}
     SKIP["nothing written, one warning"]
   end
@@ -420,6 +403,7 @@ flowchart TB
   BIJ -->|"no"| REFUSE
   BIJ -->|"yes"| REG
   REG --> PERSIST
+  CONTRACT --> PERSIST
   SHAPE --> PERSIST
   STAGE --> PERSIST
   PERSIST --> STATUS
@@ -435,7 +419,7 @@ flowchart TB
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1f2937;
   classDef sysOps fill:#f1f5f9,stroke:#475569,stroke-width:1.5px,color:#475569;
 
-  class ENTRY,MEMBER,SHAPE,STAGE,TASK,READ,PERSIST,GARDEN stage;
+  class ENTRY,MEMBER,CONTRACT,SHAPE,STAGE,TASK,READ,PERSIST,GARDEN stage;
   class BIJ,STATUS decision;
   class REFUSE,SKIP no;
   class REG,RAW,COMPACT ledger;
@@ -519,7 +503,7 @@ family status nor the presence of files can safely stand in for that choice.
 
 **A root that tells one copy of a ledger from another is an argument to a builder, never a field on an entry.** The registry is one entry per name and the check above refuses a second, so a ledger that ends up sitting under two roots at once cannot express that as two entries - it would break the check on the first load. `prefix` is the nest a ledger sits in, and a builder that has to choose between two roots takes the choice from its caller and composes it with the same entry.
 
-CLAUDE.md section 11 does not apply to this file. It is a config file this project authors, nothing but this repository reads it, and a file a person edits in place has no older copy for a later build to read - so it carries no `version` and no `changelog`.
+CLAUDE.md section 10 does not apply to this file. It is a config file this project authors, nothing but this repository reads it, and a file a person edits in place has no older copy for a later build to read - so it carries no `version` and no `changelog`.
 
 **`Grain` is transitional and its declaring line says so.** [../../concepts/telemetry-intent.md](../../concepts/telemetry-intent.md) requires every tree under `state/` to reach one pattern, and `raw-and-compact` is that pattern. The other two grains are what that page has not yet removed: one JSON file a day (`day`) and one folder a day (`tree`). Neither holds CSV. They are recorded because both really are on disk: the registry is an honest map of today.
 
@@ -533,12 +517,12 @@ attempt until that reader selects one. The `document-observations` ledger also
 keeps every attempt: a partial retry cannot replace earlier immutable operation
 facts, and the later feedback reader needs both.
 
-**The candidate-model ledger and its files are removed, not retired.** Maintainer
-ruling, 2026-10-24. No writer or reader remains for its verdict rows. The maintainer
-chose to delete the 16 empty daily files and three indexes, remove the registry
-family and both language names, and advance the file-envelope contract. No
-historical decoder or compaction policy remains; the removed name is not
-migrated because its committed data was deleted.
+**The candidate-model ledger and its files are removed, not retired.** No writer
+or reader remains for its verdict rows. Its 16 empty daily files and three indexes
+were deleted, its registry family and both language names removed, and the
+file-envelope contract advanced. No historical decoder or compaction policy
+remains; the removed name is not migrated because its committed data was
+deleted.
 
 **The judge's pair verdicts and threshold history are two new ledgers, not new shapes under
 the old names.** A changed shape under an old name is a breaking change in place and needs a
@@ -548,14 +532,10 @@ holds, and the family folder says whose it is. One ledger with a row-type column
 rejected: each row would leave about half its columns empty, or repeat the night's numbers
 on every pair row.
 
-**Both consent to the explorer, and their loaders sit in the judge's package.** The numbers
-an operator reads to see where the two thresholds stand, and why they moved, are these
-ledgers' columns, so the site carries their compact indexes and each has an index cap in
-`page_weight.payload_ceilings_bytes`; the bundle gate is the alarm on how big those indexes
-grow. The loaders are in the judge's package rather than in `ledger/rows.py` because every
-council verb imports that module, and a judge deleted from the tree has to leave every
-council verb running: the council's import test holds the two new contracts to the
-judge-only list.
+**Both consent to the explorer.** The numbers an operator reads to see where the two
+thresholds stand, and why they moved, are these ledgers' columns, so the site carries their
+compact indexes and each has an index cap in `page_weight.payload_ceilings_bytes`; the
+bundle gate is the alarm on how big those indexes grow.
 
 **The hand marks consent too, so the explorer offers the whole family.** `holdout-pairs` files
 through the same door and packs under the same retention chain as the other two, so consent is
@@ -565,6 +545,7 @@ operator query the marks beside the verdicts and thresholds without opening Parq
 
 ## See also
 
+- [../../how-to/onboard-a-ledger.md](../../how-to/onboard-a-ledger.md) - the edits a new ledger needs, in order, and the check behind each.
 - [state-ledgers.md](state-ledgers.md) - what each ledger answers, and why it files at the grain it does.
 - [persistence.md](persistence.md) - the ledger door: parquet and JSON lines under `state/raw/` and `state/compact/`, and how the engine is swapped.
 - [ledger-lifecycle.md](ledger-lifecycle.md) - what a ledger's indexes record at each stage of its life, a paused or retired family's included.
@@ -573,6 +554,5 @@ operator query the marks beside the verdicts and thresholds without opening Parq
 - [../publishing/ledger-compaction.md](../publishing/ledger-compaction.md) - what a compaction declaration packs, keeps and expires.
 - [../publishing/llm-council.md](../publishing/llm-council.md) - the council's night, its steps, and the record it keeps of each.
 - [../../concepts/telemetry-intent.md](../../concepts/telemetry-intent.md) - the one pattern every tree under `state/` is moving to, and why `Grain` is transitional.
-- [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input, so no walk over `state/` decides which ledgers exist.
 - [../../concepts/glossary.md](../../concepts/glossary.md) - family and ledger, each in one line.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #12, sections 2, 4, 8 and 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #12 (every read has a fixed-size input, so no walk over `state/` decides which ledgers exist), and sections 2, 4, 7 and 10.
