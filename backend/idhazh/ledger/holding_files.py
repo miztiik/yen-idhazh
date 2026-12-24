@@ -1,41 +1,23 @@
-"""Which door files hold a range of days, and each one rebuilt without them.
+"""Which door files hold rows of some UTC days?
 
 A ledger the door files keeps one day's rows in one of four kinds of file as
 the day ages: the raw files its writers left under `state/raw/<ledger>/`, the
 day's compact file, its month's file, and - where the ledger packs years - its
-year's file (`ledger/ledger_files.py`). A day taken out of such a ledger is
-taken out of every file that holds a row of it, so this module answers the two
-questions a prune asks first, and writes nothing:
-
-- `find_holding_files` names every file that holds a row filed under one of
-  the days. A raw file holds its own day. A compact file holds the days its
-  index entry covers, and none at all when that entry counts no row.
-- `rebuild_without` builds one compact file again with those days' rows left
-  out. A file whose every row goes is built as an empty file rather than left
-  out, so the index that names it keeps no hole. A year file is built one
-  month a row group, as the compaction builds it, so a reader that filters on
-  a date still skips the other months.
-
-A raw file is never rebuilt: it holds one writer's rows of one day, so a day
-taken out takes it whole.
-
-**Every row knows the day it was first filed under.** Its `covers` identity
-cell is the day of the raw file that first held it, and a compact file keeps
-that cell as it was (`contracts/file_envelope.py`), so a month or a year file
-gives up exactly the rows of the days asked for and keeps every other row, its
-cells and its identity unchanged.
+year's file (`ledger/ledger_files.py`). `find_holding_files` names every file
+that holds a row filed under one of the days, and writes nothing. A raw file
+holds its own day. A compact file holds the days its index entry covers, and
+none at all when that entry counts no row.
 
 **An index or a file this build cannot read is refused, never read as absent.**
-A reader skips one and serves what it can (`ledger/ledger_files.py`). A prune
-that did the same would leave that period's rows behind while it reported the
-days gone, so here it is a `ValueError` naming the file, before anything is
-built.
+A reader skips one and serves what it can (`ledger/ledger_files.py`). A caller
+that asks which files hold a day would then miss that period's rows, so here it
+is a `ValueError` naming the file.
 
 **What it reads (Guardrail #12).** The three compact indexes, whole: they grow
 by one entry a packed day, month or year, and they are the read `held_days`
 makes and `docs/concepts/growing-reads.md` declares. Beside them, only what the
-days a caller names bound - their raw folders and the envelope of each raw
-file in them - and, in `rebuild_without`, the one file it rebuilds.
+days a caller names bound: their raw folders and the envelope of each raw file
+in them.
 
 Every day, month and year here is a UTC one (CLAUDE.md section 2).
 """
@@ -47,20 +29,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 from idhazh.contracts.base import StalePayloadError
-from idhazh.contracts.file_envelope import Period, Tier, WriterIdentity, covers_fits
+from idhazh.contracts.file_envelope import Period, Tier, covers_fits
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger import paths, raw_files
-from idhazh.ledger.keys import door_contract
 from idhazh.ledger.ledger_files import compact_file
-from idhazh.ledger.persist import (
-    LedgerStoredRow,
-    PeriodFile,
-    _read_footer,
-    load_registered_stored,
-    render_grouped_period,
-    render_period,
-)
 
 
 class HeldFile(NamedTuple):
@@ -150,62 +123,3 @@ def find_holding_files(
                 )
             )
     return held
-
-
-def rebuild_without(
-    state_dir: Path, held: HeldFile, days: Collection[str], *, identity: WriterIdentity
-) -> PeriodFile:
-    """One compact file built again without the rows filed under these days, and written nowhere.
-
-    Every other row keeps its cells, its identity and its order. `identity` goes
-    in the envelope and says who rebuilt the file, and `built_from` is one: the
-    file it was rebuilt from. A raw file is refused, because a day taken out
-    takes it whole.
-    """
-    if held.period is None:
-        raise ValueError(
-            f"{paths.shown(state_dir, held.path)} is a raw file: it holds one writer's "
-            "rows of one day, so a day taken out takes it whole rather than rebuilt"
-        )
-    envelope, _count = _read_footer(held.path)
-    if (envelope.tier, envelope.period, envelope.covers) != (
-        Tier.COMPACT,
-        held.period,
-        held.covers,
-    ):
-        raise ValueError(
-            f"{paths.shown(state_dir, held.path)} says it is a {envelope.tier.value} "
-            f"file covering {envelope.covers}, and it was asked for as the "
-            f"{held.period.value} file covering {held.covers}"
-        )
-    model = door_contract(envelope.ledger)
-    gone = set(days)
-    kept = [
-        stored
-        for stored in load_registered_stored([held.path], ledger=envelope.ledger, model=model)
-        if stored.day not in gone
-    ]
-    if held.period is Period.YEARLY:
-        months: dict[str, list[LedgerStoredRow]] = {}
-        for stored in kept:
-            months.setdefault(stored.day[:7], []).append(stored)
-        return render_grouped_period(
-            state_dir,
-            [months[month] for month in sorted(months)],
-            model=model,
-            ledger=envelope.ledger,
-            period=held.period,
-            covers=held.covers,
-            identity=identity,
-            built_from=1,
-        )
-    return render_period(
-        state_dir,
-        kept,
-        model=model,
-        ledger=envelope.ledger,
-        period=held.period,
-        covers=held.covers,
-        identity=identity,
-        built_from=1,
-    )

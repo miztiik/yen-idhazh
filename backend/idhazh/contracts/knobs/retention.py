@@ -44,8 +44,8 @@ class RetentionConfig(Model):
     The committed file is one step ahead of the defaults from 2026-09-13:
     `image_months` is 13 there and -1 here. What deletes is the gardener's
     `visual-prune` task, whose own declaration carries the window in days, its
-    fuse and its `dry_run`; `config.load_gardener` refuses a window that is not
-    this one, so the page never states a window the cleanup does not keep.
+    fuse and its `dry_run`; the Gardener refuses a window that is not this one,
+    so the page never states a window the cleanup does not keep.
     """
 
     image_months: int = Field(

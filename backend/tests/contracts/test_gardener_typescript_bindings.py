@@ -1,8 +1,8 @@
 """Do the Gardener's TypeScript contracts still answer exactly as the Pydantic models do?
 
 The collection-prune row, the corpus-squash checkpoint and the publication receipt are persisted shapes
-whose authority stays here. The config and task declarations are read on both sides. The window a
-declaration keeps is copied into `first_kept_day`, and TypeScript owns it.
+whose authority stays here. The window a declaration keeps is copied into `first_kept_day`, and
+TypeScript owns it.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import json
 import shutil
 import subprocess
 from collections.abc import Callable
-from typing import Any, Final, cast
+from typing import Any, Final, cast, get_args
 
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -20,19 +20,6 @@ from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason, stop_for
 from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
-from idhazh.contracts.knobs.gardener import (
-    DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
-    DEFAULT_MARK_LOOKBACK_DAYS,
-    DEFAULT_MAX_DOWNLOADED_MB,
-    DEFAULT_MAX_SHARD_MINUTES,
-    GITHUB_RERUN_DAYS,
-    JANUARY_DAYS,
-    GardenerConfig,
-    PrunableCollection,
-    TaskKind,
-    TaskLifecycleStatus,
-    TaskPolicy,
-)
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.publication_receipt import PublicationReceipt
 from idhazh.first_kept_day import Window
@@ -44,7 +31,7 @@ from .test_native_typescript_bindings import normalized_shape
 pytestmark = pytest.mark.contract
 
 #: A label, a payload, and whether both validators must accept it (None: only that they agree).
-Case = tuple[str, dict[str, Any], bool | None]
+Case = tuple[str, Any, bool | None]
 
 
 def varied(base: dict[str, Any], **changes: Any) -> dict[str, Any]:
@@ -56,182 +43,6 @@ def dropped(base: dict[str, Any], *keys: str) -> dict[str, Any]:
 
 
 # --- the cases both validators answer ------------------------------------------------------------
-
-CONFIG: Final[dict[str, Any]] = {
-    "version": "2026-10-06", "task_names": ["seen", "traces"], "attempts": 6, "shards": 5,
-    "first_ledger_year": "2026",
-}
-CONFIG_CASES: Final[list[Case]] = [
-    ("baseline", CONFIG, True),
-    ("no task named", varied(CONFIG, task_names=[]), True),
-    ("a larger download budget", varied(CONFIG, max_downloaded_mb=64), True),
-    ("a download budget of zero", varied(CONFIG, max_downloaded_mb=0), False),
-    ("a longer GitHub request timeout", varied(CONFIG, github_request_timeout_seconds=45), True),
-    ("a GitHub request timeout of one second", varied(CONFIG, github_request_timeout_seconds=1), True),
-    ("a GitHub request timeout of zero", varied(CONFIG, github_request_timeout_seconds=0), False),
-    ("a GitHub request timeout that is a word", varied(CONFIG, github_request_timeout_seconds="slow"), False),
-    ("a GitHub request timeout that is fractional", varied(CONFIG, github_request_timeout_seconds=30.5), False),
-    ("a longer shard time budget", varied(CONFIG, max_shard_minutes=30), True),
-    ("a shard time budget of one minute", varied(CONFIG, max_shard_minutes=1), True),
-    ("a shard time budget of zero", varied(CONFIG, max_shard_minutes=0), False),
-    ("a shard time budget that is a word", varied(CONFIG, max_shard_minutes="long"), False),
-    ("a shard time budget that is fractional", varied(CONFIG, max_shard_minutes=12.5), False),
-    ("attempts equal to shards", varied(CONFIG, attempts=5), False),
-    ("attempts below shards", varied(CONFIG, attempts=4), False),
-    ("attempts of zero", varied(CONFIG, attempts=0, shards=1), False),
-    ("shards of zero", varied(CONFIG, shards=0), False),
-    ("a task named twice", varied(CONFIG, task_names=["seen", "seen"]), False),
-    ("a name that starts with a digit", varied(CONFIG, task_names=["1seen"]), False),
-    ("a name with a capital", varied(CONFIG, task_names=["Seen"]), False),
-    ("a name that is not a slug", varied(CONFIG, task_names=["seen_two"]), False),
-    ("a name that ends in a dash", varied(CONFIG, task_names=["seen-"]), False),
-    ("an empty name", varied(CONFIG, task_names=[""]), False),
-    ("a name of 64 characters", varied(CONFIG, task_names=["a" * 64]), True),
-    ("a name of 65 characters", varied(CONFIG, task_names=["a" * 65]), False),
-    ("no first ledger year", dropped(CONFIG, "first_ledger_year"), False),
-    ("a two-digit year", varied(CONFIG, first_ledger_year="26"), False),
-    ("a year that is a number", varied(CONFIG, first_ledger_year=2026), False),
-    ("no version", dropped(CONFIG, "version"), False),
-    ("a version that is not a day", varied(CONFIG, version="2026-10-6"), False),
-    ("an unknown key", varied(CONFIG, spare=1), False),
-]
-
-RETENTION: Final[dict[str, Any]] = {
-    "kind": "retention", "lifecycle_status": "active", "window": {"unit": "days", "value": 7},
-    "dry_run": False, "max_deletes_per_run": 500, "owns": ["state/traces"],
-}
-COLLECTION: Final[dict[str, Any]] = {
-    "kind": "collection", "lifecycle_status": "active", "window": {"unit": "days", "value": 30},
-    "dry_run": True, "max_deletes_per_run": 50, "owns": [], "collection": "workflow-artifacts",
-}
-COMPACTION: Final[dict[str, Any]] = {
-    "kind": "compaction", "lifecycle_status": "active", "window": {"unit": "forever"},
-    "dry_run": False, "max_deletes_per_run": None,
-    "owns": ["state/raw/gardener", "state/compact/gardener"], "ledger": "gardener",
-    "daily_keep_days": 45, "monthly_window": {"unit": "months", "value": 14},
-    "month_deletes_dry_run": False, "monthly_keep_days": None, "max_periods_per_run": 8,
-    "max_raw_files_per_period": 2000, "compact_after_days": 1, "prune_refusal": None,
-}
-HISTORY: Final[dict[str, Any]] = {
-    "kind": "history", "lifecycle_status": "active", "window": {"unit": "days", "value": 7},
-    "dry_run": False, "max_deletes_per_run": None, "owns": ["corpus"], "every_days": 30,
-    "push_attempts": 3, "push_retry_delay_seconds": 60,
-}
-PACKING: Final[dict[str, Any]] = {"monthly_window": {"unit": "forever"}, "monthly_keep_days": 77}
-BASELINES: Final[dict[str, dict[str, Any]]] = {
-    "retention": RETENTION, "collection": COLLECTION, "compaction": COMPACTION, "history": HISTORY,
-}
-
-
-def _reads_cases() -> list[Case]:
-    cases: list[Case] = []
-    for kind, base in (("retention", RETENTION), ("compaction", COMPACTION), ("history", HISTORY)):
-        owned = base["owns"][0]
-        for how, read in (
-            ("equal", owned), ("inside", f"{owned}/2026"), ("around", owned.split("/")[0]),
-        ):
-            cases.append((f"{kind} reads a folder {how} its own", varied(base, reads=[read]), False))
-    return cases
-
-
-def _window_cases() -> list[Case]:
-    windows: list[tuple[str, Any, bool]] = [
-        ("zero days", {"unit": "days", "value": 0}, False),
-        ("zero months", {"unit": "months", "value": 0}, False),
-        ("a fractional day", {"unit": "days", "value": 1.5}, False),
-        ("forever with a number", {"unit": "forever", "value": 3}, False),
-        ("an unknown unit", {"unit": "weeks", "value": 1}, False),
-        ("a window that is not an object", "7 days", False),
-    ]
-    cases: list[Case] = [
-        (f"retention window of {name}", varied(RETENTION, window=window), accepted)
-        for name, window, accepted in windows
-    ]
-    cases += [
-        ("retention window of months", varied(RETENTION, window={"unit": "months", "value": 14}), True),
-        ("retention window of forever", varied(RETENTION, window={"unit": "forever"}), True),
-    ]
-    for kind, base in (("history", HISTORY), ("collection", COLLECTION)):
-        cases += [
-            (f"{kind} window of months", varied(base, window={"unit": "months", "value": 14}), False),
-            (f"{kind} window of forever", varied(base, window={"unit": "forever"}), False),
-        ]
-    cases.append(("compaction window of days", varied(COMPACTION, window={"unit": "days", "value": 9}), False))
-    return cases
-
-
-TASK_CASES: Final[list[Case]] = [
-    *((f"{kind} baseline", base, True) for kind, base in BASELINES.items()),
-    ("an unknown kind", varied(RETENTION, kind="traces"), False),
-    ("no kind", dropped(RETENTION, "kind"), False),
-    ("a key of another member", varied(RETENTION, every_days=30), False),
-    ("a retired fold key", varied(RETENTION, fold={"dry_run": False}), False),
-    ("the complement form of owning", varied(dropped(RETENTION, "owns"), owns_everything_else_under=["state"]), False),
-    ("a compaction with its old switch name", varied(dropped(COMPACTION, "month_deletes_dry_run"), monthly_window_dry_run=False), False),
-    ("a lifecycle status nobody declared", varied(RETENTION, lifecycle_status="stopped"), False),
-    ("a ceiling of zero", varied(RETENTION, max_deletes_per_run=0), True),
-    ("a negative ceiling", varied(RETENTION, max_deletes_per_run=-1), False),
-    *_reads_cases(),
-    ("a read that only shares letters with an owned folder", varied(RETENTION, reads=["state/traces-archive"]), True),
-    ("a read of another task's folder", varied(RETENTION, reads=["state/seen"]), True),
-    ("an owned folder that climbs out", varied(RETENTION, owns=["../x"]), False),
-    ("an absolute owned folder", varied(RETENTION, owns=["/abs"]), False),
-    ("a backslash owned folder", varied(RETENTION, owns=["a\\b"]), False),
-    ("a doubled slash owned folder", varied(RETENTION, owns=["a//b"]), False),
-    ("a drive-letter owned folder", varied(RETENTION, owns=["C:/x"]), False),
-    ("an empty owned folder", varied(RETENTION, owns=[""]), False),
-    ("an appended ledger that exists", varied(RETENTION, appends_to=["item-health-summary"]), True),
-    ("an appended ledger that does not", varied(RETENTION, appends_to=["nowhere"]), False),
-    *_window_cases(),
-    ("a retention lookback of zero", varied(RETENTION, lookback=0), False),
-    ("a retention lookback of 90", varied(RETENTION, lookback=90), True),
-    ("a retention lookback left null", varied(RETENTION, lookback=None), True),
-    ("a months retention with a lookback", varied(RETENTION, window={"unit": "months", "value": 14}, lookback=3), True),
-    ("a forever retention with a lookback", varied(RETENTION, window={"unit": "forever"}, lookback=5), True),
-    ("series named by slug", varied(RETENTION, series={"full-grain": {"unit": "months", "value": 14}}), True),
-    ("series named by a phrase", varied(RETENTION, series={"Full Grain": {"unit": "forever"}}), False),
-    ("no series at all", varied(RETENTION, series={}), True),
-    ("a series with a bad window", varied(RETENTION, series={"a": {"unit": "days", "value": 0}}), False),
-    ("a collection outside the vocabulary", varied(COLLECTION, collection="workflow-caches"), False),
-    ("the other collection", varied(COLLECTION, collection="workflow-runs"), True),
-    ("a mark lookback of zero", varied(COLLECTION, mark_lookback_days=0), False),
-    ("a mark lookback of one", varied(COLLECTION, mark_lookback_days=1), True),
-    ("a compaction with a ceiling", varied(COMPACTION, max_deletes_per_run=50), False),
-    ("a month a re-run can reach", varied(COMPACTION, daily_keep_days=30), False),
-    ("the first month a re-run cannot reach", varied(COMPACTION, daily_keep_days=31), True),
-    ("packing years", varied(COMPACTION, **PACKING), True),
-    ("packing years a day too soon", varied(COMPACTION, **{**PACKING, "monthly_keep_days": 76}), False),
-    ("packing years beside a month window", varied(COMPACTION, monthly_keep_days=77), False),
-    ("a zero wait to pack years", varied(COMPACTION, **{**PACKING, "monthly_keep_days": 0}), False),
-    ("yearly expiry without year packing", varied(COMPACTION, yearly_keep_months=36), False),
-    ("yearly expiry of zero months", varied(COMPACTION, **PACKING, yearly_keep_months=0), False),
-    ("yearly expiry with year packing", varied(COMPACTION, **PACKING, yearly_keep_months=36), True),
-    ("the prune switch with no wait", varied(COMPACTION, yearly_prune_enable=True), False),
-    ("the prune switch with a wait", varied(COMPACTION, **PACKING, yearly_keep_months=36, yearly_prune_enable=True), True),
-    ("a state root named twice", varied(COMPACTION, state_roots=["state/a", "state/a"]), False),
-    ("two different state roots", varied(COMPACTION, state_roots=["state/a", "state/b"]), True),
-    ("an empty prune refusal", varied(COMPACTION, prune_refusal=""), False),
-    ("a prune refusal sentence", varied(COMPACTION, prune_refusal="Trial data is not a prune target."), True),
-    ("an unregistered ledger", varied(COMPACTION, ledger="nowhere"), False),
-    ("a compaction lookback of zero", varied(COMPACTION, lookback=0), False),
-    ("a compaction lookback of one", varied(COMPACTION, lookback=1), True),
-    ("a compaction lookback of 5", varied(COMPACTION, lookback=5), True),
-    ("a compaction lookback left null", varied(COMPACTION, lookback=None), True),
-    ("a compaction ceiling of periods of zero", varied(COMPACTION, max_periods_per_run=0), False),
-    ("a compaction raw-file cap of zero", varied(COMPACTION, max_raw_files_per_period=0), False),
-    ("a compaction that waits zero days", varied(COMPACTION, compact_after_days=0), False),
-    ("no push attempts", varied(HISTORY, push_attempts=0), False),
-    ("one push attempt", varied(HISTORY, push_attempts=1), True),
-    ("a negative retry delay", varied(HISTORY, push_retry_delay_seconds=-1), False),
-    ("no retry delay", varied(HISTORY, push_retry_delay_seconds=0), True),
-    ("a history that never repeats", varied(HISTORY, every_days=0), False),
-    *(
-        (f"{kind} without {key}", dropped(base, key), False)
-        for kind, base in BASELINES.items()
-        for key in base
-    ),
-]
-
 
 def _sample(name: str) -> dict[str, Any]:
     return cast(
@@ -391,19 +202,14 @@ def _sweep(label: str, base: dict[str, Any], *, required_by_typescript: frozense
 
 
 CASES: Final[dict[str, list[Case]]] = {
-    "config": [*CONFIG_CASES, *_sweep("config", CONFIG)],
-    "task": [*TASK_CASES, *(case for kind, base in BASELINES.items() for case in _sweep(kind, base))],
     "row": [*ROW_CASES, *_sweep("row", ROW), *_sweep("folding row", FOLDING)],
     "checkpoint": [*CHECKPOINT_CASES, *_sweep("checkpoint", {"version": "2026-12-06", "last_run": "2026-12-06"})],
     "receipt": [*RECEIPT_CASES, *_sweep("receipt", RECEIPT, required_by_typescript=frozenset({"version"}))],
     "window": [*WINDOW_CASES, *(case for unit, window in WINDOWS.items() for case in _sweep(f"{unit} window", window))],
 }
 
-TASK_POLICY: Final[TypeAdapter[Any]] = TypeAdapter(TaskPolicy)
 WINDOW: Final[TypeAdapter[Any]] = TypeAdapter(Window)
 VALIDATORS: Final[dict[str, Callable[[Any], Any]]] = {
-    "config": GardenerConfig.model_validate,
-    "task": TASK_POLICY.validate_python,
     "row": CollectionPruneRow.model_validate,
     "checkpoint": CorpusSquashCheckpoint.model_validate,
     "receipt": PublicationReceipt.model_validate,
@@ -411,7 +217,7 @@ VALIDATORS: Final[dict[str, Callable[[Any], Any]]] = {
 }
 
 
-def python_answer(family: str, payload: dict[str, Any]) -> tuple[bool, Any]:
+def python_answer(family: str, payload: Any) -> tuple[bool, Any]:
     """Whether Pydantic accepts the payload, and the JSON it keeps."""
     try:
         kept = VALIDATORS[family](payload)
@@ -523,21 +329,21 @@ def _words(vocabulary: type[Any]) -> list[str]:
     return [member.value for member in vocabulary]
 
 
+def _window_units() -> list[str]:
+    return [
+        unit for member in get_args(get_args(Window)[0])
+        for unit in get_args(member.model_fields["unit"].annotation)
+    ]
+
+
 def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, Any]) -> None:
     words = typescript["vocabularies"]
     assert words == {
         "GardenerFault": _words(GardenerFault), "RecoveryNote": _words(RecoveryNote),
         "StopReason": _words(StopReason), "LedgerFault": _words(LedgerFault),
-        "TaskKind": _words(TaskKind), "TaskLifecycleStatus": _words(TaskLifecycleStatus),
-        "PrunableCollection": _words(PrunableCollection),
+        "WindowUnit": _window_units(),
     }
     assert typescript["stopFor"] == {fault.value: stop_for(fault).value for fault in GardenerFault}
-    assert typescript["constants"] == {
-        "DEFAULT_MAX_DOWNLOADED_MB": DEFAULT_MAX_DOWNLOADED_MB, "GITHUB_RERUN_DAYS": GITHUB_RERUN_DAYS,
-        "JANUARY_DAYS": JANUARY_DAYS, "DEFAULT_MARK_LOOKBACK_DAYS": DEFAULT_MARK_LOOKBACK_DAYS,
-        "DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS": DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
-        "DEFAULT_MAX_SHARD_MINUTES": DEFAULT_MAX_SHARD_MINUTES,
-    }
 
 
 # --- the physical shape the ledger writer gives the row --------------------------------------------

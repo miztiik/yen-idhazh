@@ -218,7 +218,7 @@ def test_named_historical_files_replay_through_production_native_route(
 
 
 @pytest.mark.parametrize(("which", "name"), CASES)
-def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
+def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
     tmp_path: Path, which: LedgerName, name: str,
 ) -> None:
     root = tmp_path / "checkout"
@@ -283,14 +283,6 @@ def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
     assert {row.day: row.row for row in selected} == {
         "2026-12-21": late, "2026-12-31": expected["2026-12-31"],
     }
-    [holding] = door.find_holding_files(state, which, ["2026-12-21"])
-    rebuilt = door.rebuild_without(
-        state, holding, ["2026-12-21"], identity=writers["2026-12-21"],
-    )
-    scratch = tmp_path / "rebuilt.parquet"
-    scratch.write_bytes(rebuilt.data)
-    kept = load_registered_stored([scratch], ledger=which, model=declaration)
-    assert len(kept) == 1 and kept[0].row == expected["2026-12-31"]
 
 
 @pytest.mark.parametrize("damage", ["digest", "identity", "unknown"])

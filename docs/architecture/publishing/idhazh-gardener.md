@@ -869,6 +869,7 @@ Each hand command is an entry file of the Gardener service, in
 | 1 | Lists every declared task | `list-gardener-tasks.ts` |
 | 2 | Shows how a wake splits into shards | `list-gardener-shards.ts [--json]` |
 | 3 | Runs one task, or one shard of the wake | `run-gardener-task.ts NAME` or `--shard N` |
+| 4 | Takes a range of days out of one ledger's files ([how](../../how-to/prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger)) | `prune-ledger-days.ts --target LEDGER --since D --until D` |
 
 Install the package first (`bun install --frozen-lockfile --cwd
 services/gardener`), then run an entry file from the checkout root:
