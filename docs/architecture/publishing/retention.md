@@ -59,7 +59,7 @@ not a measurement of the site's size.
 ## Unpublishing a day
 
 There is no implemented command to unpublish a day, range or month. Do not use
-visual pruning or telemetry pruning as a substitute. A removal must account for
+visual pruning or a ledger prune as a substitute. A removal must account for
 the day, its search entries and derived published data without deleting its
 neighbouring days. The `seen` ledger must not be cleared to make that removal:
 forgetting those addresses would let the next run rediscover them.
@@ -95,22 +95,22 @@ is computed from the rows when a chart draws it
 
 ## A named prune: one ledger, one range of days
 
-`idhazh telemetry prune` removes an explicitly selected range of days from one
-ledger the door files: the days' raw files, and their rows out of every packed
-file that holds them.
-The current supported targets are listed by `idhazh telemetry prune --help`; the
-target is a ledger name, never a path. This command does not unpublish a day or
-rebuild the site's derived payloads.
+`prune-ledger-days`, an operator command of the Gardener
+([local runs](idhazh-gardener.md#local-runs)), removes an explicitly selected
+range of days from one ledger the door files: the days' raw files, and their rows
+out of every packed file that holds them. The target is a ledger name, never a
+path, and a word the command does not take is answered with the ones it does.
+This command does not unpublish a day or rebuild the site's derived payloads.
 
 ```text
-idhazh telemetry prune --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-DD>
+bun run services/gardener/src/prune-ledger-days.ts --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-DD>
 ```
 
 - Both ends are inclusive. Equal endpoints select one day.
 - Dry run is the default and reports the selected paths. `--no-dry-run` permits deletion.
 - `--max-deletes` bounds a pass and reports where to resume. Without it, the supplied range sets the default bound.
 - `published` and `seen` are refused by their compaction declarations, which print their own reasons.
-- A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
+- A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal, or the planner owns its files. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
 - `summary-quality-evals` is refused by its declaration: only yearly expiry removes old eval rows.
 - Do not point the command at unsupported raw trees or file layouts. Their owning tasks decide retention.
 

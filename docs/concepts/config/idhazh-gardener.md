@@ -11,9 +11,10 @@ what a knob is at all is [../config.md](../config.md).
 
 `GardenerConfigSchema` and `TaskPolicySchema`
 (`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
-`gardener-task.schema.ts`) declare both inputs in TypeScript and admit what the
-tables below say; [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
-says how they are held to the Python models that `idhazh telemetry prune` reads.
+`gardener-task.schema.ts`) declare both inputs and admit what the tables below
+say. No Python model reads them.
+[Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
+says how the Gardener's persisted rows are held to their Python models.
 
 ## `config/gardener/config/idhazh_gardener.json`
 
@@ -151,7 +152,7 @@ declarations: no finite expiry and pruning disabled.
 | 6 | `max_periods_per_run` | The most days, and separately the most months and the most years, one pass packs; separately the most months past `monthly_window` it drops and the most indexed years it expires, oldest first |
 | 7 | `max_raw_files_per_period` | The most raw files one period is built from in one pass. A day holding more packs its oldest that many, and the rest wait in its folder for the next wake |
 | 8 | `compact_after_days` | How many whole days after a UTC day ends before it may be packed, counted from 00:00 UTC on the day after it |
-| 9 | `prune_refusal` | Whether `idhazh telemetry prune` may take a range of days out of the ledger. `null` lets it; a sentence refuses the ledger, and the command prints that sentence as the reason. This protects manual deletion, not the configured yearly expiry ([how the prune reads it](../../how-to/prune-a-collection.md)) |
+| 9 | `prune_refusal` | Whether the hand command `prune-ledger-days` may take a range of days out of the ledger. `null` lets it; a sentence refuses the ledger, and the command prints that sentence as the reason. This protects manual deletion, not the configured yearly expiry ([how the prune reads it](../../how-to/prune-a-collection.md)) |
 | 10 | `yearly_keep_months` | Calendar months after the UTC year-end instant before an indexed year expires. At least 1; `null` keeps years forever. A finite value requires `monthly_keep_days`. Older declarations default to `null` |
 | 11 | `yearly_prune_enable` | `true` deletes due indexed years; `false` keeps them. Requires finite `yearly_keep_months` when enabled. Older declarations default to `false`. The whole task's `dry_run` still prevents every change |
 | 12 | `state_roots` | Unique, safe repository-relative roots, default `["state"]`. A trial declaration names only trial roots; its ownership is exactly its ledger's raw and compact folders under each root |
@@ -346,8 +347,8 @@ folder** is refused by the shard's landing, where the deletions are known.
 This policy began with fourteen ledgers, including four tasks that had been
 report-only and now run live. Older published deduplication and evaluation
 history may be lost. A ledger moved onto the door since takes the same policy
-with it, because a moved ledger takes its retention and upkeep with it: a
-contract test in `backend/tests/contracts/test_gardener_config.py` holds every
+with it, because a moved ledger takes its retention and upkeep with it: a test
+in `services/gardener/test/bind-committed-declarations.test.ts` holds every
 ledger that files raw and compact rows to that policy. The owning
 [compaction rationale](../../architecture/publishing/ledger-compaction.md#design-rationale)
 records the safety design. The yearly boolean is a permanent operator choice,
@@ -357,8 +358,8 @@ not a second packing implementation.
 charts read only packed files, so they stop updating when packing does not run;
 `compact-summary-quality-evals` therefore packs live. That leaves the forever
 retention window, the 45-day daily retention and the 93-day year packing wait
-unchanged. A contract test checks that every console record packs finished
-days.
+unchanged. A test in the same file checks that every console record packs
+finished days.
 
 **A month is counted where it is hardest to pass.** A comparison of
 days against months cannot be answered once: fourteen months hold between 424

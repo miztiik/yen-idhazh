@@ -39,8 +39,8 @@ which evicting from it costs a reader anything.
 **2. Nothing goes while a live read can still select it.** A declaration that
 would delete what a reader still opens is refused, not obeyed.
 `readGardenerDeclarations` in `services/gardener` checks every declaration before
-a wake plans or runs a task, and `config.load_gardener` makes the same checks in
-Python. A window covers the knob that says how far back a reader opens a ledger,
+a wake plans or runs a task, and before an operator command acts on one.
+A window covers the knob that says how far back a reader opens a ledger,
 such as `collect.seen_window_days`. A ledger or series a console read opens keeps
 every month file the widest read can touch, counted in month files because a
 month is not thirty days. The picture and digest-fragment windows equal

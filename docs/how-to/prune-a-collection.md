@@ -1,12 +1,12 @@
 # Prune a collection
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How do I delete the old members of a collection, safely, without taking the
 whole backlog in one go?
 
-Two routes. `idhazh telemetry prune` takes a range of days out of a ledger
-the door files under `state/`. The gardener's two collection tasks take members
+Two routes. The Gardener's operator command `prune-ledger-days` takes a range of
+days out of a ledger the door files under `state/`. The gardener's two collection tasks take members
 out of a collection GitHub holds for us. A GitHub collection loses one member at
 a time; a ledger changes one file at a time, each written whole. Every route
 stops at a ceiling and says where the next pass resumes. What "atomic" means here and why a range is not one is in
@@ -91,22 +91,30 @@ leaves the exit code at 0, and either row says where the next pass starts.
 
 ## Prune a range of days out of a ledger
 
+Install the Gardener package first
+([local runs](../architecture/publishing/idhazh-gardener.md#local-runs)), then
+run the command from the checkout root:
+
 ```
-idhazh telemetry prune --target feed-health --since 2026-08-24 --until 2026-08-26
+bun run services/gardener/src/prune-ledger-days.ts --target feed-health --since 2026-08-24 --until 2026-08-26
 ```
 
 Both ends are named and both are inclusive, so `--since X --until X` is one day.
 `--dry-run` is on by default here too, and `--no-dry-run` is the second word.
+A live pass changes files in the checkout and pushes nothing, so commit what it
+changed.
 
 `--max-deletes` bounds a pass. Its default is every day the range names, so a
 range you typed is taken whole unless you ask for a smaller bite:
 
 ```
-idhazh telemetry prune --target content-similarity-judge-threshold-history \
+bun run services/gardener/src/prune-ledger-days.ts --target content-similarity-judge-threshold-history \
   --since 2025-01-01 --until 2025-12-31 --no-dry-run --max-deletes 30 \
   --run-id 2026-10-08-1 --commit <full sha of the checkout>
 ```
 
+The command exits 0 when it finishes, 1 when a delete or a write stopped it part
+way, and 2 when the line or the config is refused, with the reason on stderr.
 Which ledgers this may be pointed at, and which are refused and why, are in
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
@@ -120,8 +128,8 @@ that holds one of them without their rows, and rewrites the index beside it. A
 file whose every row goes stays as an empty file, so no index has a hole.
 
 ```
-idhazh telemetry prune --target item-health --since 2026-08-24 --until 2026-08-26
-idhazh telemetry prune --target item-health --since 2026-08-24 --until 2026-08-26 \
+bun run services/gardener/src/prune-ledger-days.ts --target item-health --since 2026-08-24 --until 2026-08-26
+bun run services/gardener/src/prune-ledger-days.ts --target item-health --since 2026-08-24 --until 2026-08-26 \
   --no-dry-run --run-id 2026-10-01-1 --commit <full sha of the checkout>
 ```
 
@@ -140,8 +148,10 @@ idhazh telemetry prune --target item-health --since 2026-08-24 --until 2026-08-2
   `null` lets it; a sentence refuses the ledger and is the reason printed.
   `summary-quality-evals` carries one to protect retained quality evidence from
   manual deletion. Its configured yearly policy may expire old evidence
-  36 calendar months after UTC year-end.
-- A pass that stopped, on its ceiling or on a failure, is finished by running
+  36 calendar months after UTC year-end. A ledger the planner owns is refused
+  too, because this command cannot rewrite its files.
+- A pass the ceiling stopped is finished by running it again with `--since` set
+  to the day the report names. A pass a failure stopped is finished by running
   the same command again. It takes only what is left.
 
 ## Failure modes
@@ -150,13 +160,14 @@ idhazh telemetry prune --target item-health --since 2026-08-24 --until 2026-08-2
 | --- | --- | --- |
 | a collection task ends `failed`, with `where` in `src/read-gh-response.ts` | `gh` could not make the call: it has no token (`error` is `Error`), or GitHub refused it, for example a token without `actions:write` (`error` is `GithubApiError`) | export `GITHUB_TOKEN` with `actions:write` for this repository, or `gh auth login`. Never put a token in a file |
 | a collection task ends `failed`, with `where` in `src/read-repository-slug.ts` | `GITHUB_REPOSITORY` is not exported, or is not `account/name` | export `GITHUB_REPOSITORY` as `account/name` |
-| `a prune takes the name of a ledger, not ...` | a path was passed where a name belongs | pass a name. There is no argument on either route a path can travel through |
+| `a prune takes the name of a ledger, not ...` | a path, or a word no ledger has, was passed where a name belongs | pass one of the words the message lists. There is no argument on either route a path can travel through |
 | `published is refused: ...` | you named a ledger that must not forget | read the reason in the message. It is a decision, not an oversight |
 | `summary-quality-evals is refused: ...` | the ledger's compaction declaration refuses it | read the reason. Changing it is a reviewed edit to that declaration's `prune_refusal` |
-| `--no-dry-run on a ledger on the door rewrites ...` | a live pass on a ledger the door files had no `--run-id` or no `--commit` | pass both: the run id as `YYYY-MM-DD-N` and the full forty-character sha |
-| `... cannot be read, so which files hold the days is not known` or `... names <period> and no file holds it` | an index of the ledger is damaged, or names a file that is gone. Nothing was changed | restore the index or the file from git, then run the command again |
-| `since is after until` | the two ends are swapped | the oldest day comes first |
-| the list, then exit 1 | a delete or a write failed part way; the files listed have already changed | fix the cause, then run the same command again |
+| `--no-dry-run rewrites the files ...` | a live pass had no `--run-id` or no `--commit` | pass both: the run id as `YYYY-MM-DD-N` and the full forty-character sha |
+| `... cannot be read` or `... names <period> and no file holds it` | an index or a data file of the ledger is damaged, or an index names a file that is gone. Nothing was changed | restore the file from git, then run the command again |
+| `... cannot be rebuilt, so nothing was changed` | a file holding the days cannot be written back without them; the message says why | fix that file, for example by restoring it from git, then run the command again |
+| `--since ... is after --until ...` | the two ends are swapped | the oldest day comes first |
+| the list, then `the pass stopped at ...` and exit 1 | a delete or a write failed part way; the files listed have already changed | fix the cause, then run the same command again |
 | a `gardener_page_out_of_order` event naming page N of `workflow-artifacts` | GitHub's pages no longer run from the oldest day to the newest. The pass read every page, held each artifact to the line, and kept its mark | nothing for one wake. If every wake says it, GitHub changed its order: each pass then reads every page, so tell the gardener's maintainer |
 | a `gardener_page_count_changed` event naming page N of `workflow-artifacts` | an artifact was made or removed while the pass read, so one may have been missed. The pass kept its mark | nothing; the next wake starts from the same mark and reads again |
 | a `gardener_list_end_missing` event naming page N of `workflow-artifacts` | GitHub's count no longer names the last page, so the pass may have started in the middle of the list. It kept its mark | nothing for one wake. If every wake says it, the count stops short of the list: tell the gardener's maintainer |

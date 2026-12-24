@@ -241,7 +241,7 @@ the ledger's folder, with each `/` written as `-`:
   "monthly_keep_days": 93,
   "monthly_window": { "unit": "forever" },
   "owns": ["state/raw/example-notes", "state/compact/example-notes"],
-  "prune_refusal": "TypeScript owns this row, and the hand prune cannot rebuild its packed files. Only the configured yearly expiry removes old rows.",
+  "prune_refusal": null,
   "window": { "unit": "forever" },
   "yearly_keep_months": 36,
   "yearly_prune_enable": true
@@ -250,14 +250,16 @@ the ledger's folder, with each `/` written as `-`:
 
 Then add `"compact-example-notes"` to `task_names` in
 `config/gardener/config/idhazh_gardener.json`. A declaration that is not listed
-there is not loaded, and `test_door_ledgers_keep_no_csv_path.py` then reports a
-ledger with no compaction. `test_gardener_config.py` requires the standard
+there is not loaded.
+`services/gardener/test/bind-committed-declarations.test.ts` refuses a
+raw-and-compact ledger without a loaded compaction, or one that departs from the
+standard
 [retention values](../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship).
 
-`prune_refusal` makes the hand prune (`idhazh telemetry prune`) refuse this
-ledger with your sentence. Without it, pruning a packed day fails with
-`has no key and no row contract in the door table`, because the prune rebuilds a
-packed file through a Python model. No check requires the sentence.
+With `prune_refusal` set to `null`, an operator may take days out of this ledger
+with [`prune-ledger-days`](prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger),
+which rebuilds its packed files through the declaration of step 3. A sentence
+makes the command refuse the ledger and print the sentence as the reason.
 
 ### 7. Offer the ledger to the Data explorer
 
@@ -453,8 +455,6 @@ hand copy, with the same field order, stamp, changelog and rules.
   `run_id`, in `ENVELOPE_NAMED_FIELDS` in
   `backend/tests/contracts/test_door_ledgers_keep_no_csv_path.py`:
   `LedgerName.EXAMPLE_NOTES: frozenset({"run_id"}),`.
-- In step 6, `prune_refusal` may be `null`, because the hand prune can rebuild
-  the packed files.
 
 If Python writes the rows, it calls `ledger.persist` instead of steps 8 and 9,
 and the writer row of step 5 names the function as `symbol`, plus `job_labels`

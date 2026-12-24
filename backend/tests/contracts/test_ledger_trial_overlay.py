@@ -52,7 +52,8 @@ def test_traces_segments_land_under_the_raw_root_not_inside_production_traces() 
     7-day window) walks all of `state/traces`. Nesting a trial's traces at
     `state/traces/<segments>` would put that task's claim and the trial's own
     longer-lived trace retention (`config/gardener/trials.json`) one inside
-    the other, which `config._refuse_overlapping_claims` exists to catch. Two
+    the other, which the Gardener's folder-claim check
+    (`services/gardener/src/check-folder-claims.ts`) exists to catch. Two
     folders that keep different retention windows cannot share or nest their
     claims, so a trial's traces sit at `state/raw/traces/<segments>`, while
     production traces remain at `state/traces`.

@@ -4,8 +4,7 @@ Through the door, never by hand. Rows are filed the way a run files them, throug
 `support.ledger.seed_item_health`, and each closed period's raw files are then
 packed by the door's own writer into the file a compaction would leave: a year
 file, a month file and daily files, each listed by its period's index, beside the
-raw days not packed yet. Two months in the year prove that removing all rows of
-one month removes one row group.
+raw days not packed yet.
 """
 
 from __future__ import annotations

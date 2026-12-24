@@ -75,13 +75,18 @@ test("a config names its first ledger year in four digits and refuses numbers, z
   expect(issuesOf(GardenerConfigSchema, { ...config, spare: 1 })).toEqual([{ code: "unrecognized_keys", path: [] }]);
 });
 
-test("a task name is a slug that starts with a letter", () => {
-  for (const name of ["seen", "compact-item-health", "a1"]) {
+test("a task name is a slug of at most 64 characters that starts with a letter", () => {
+  for (const name of ["seen", "compact-item-health", "a1", "a".repeat(64)]) {
     expect(issuesOf(GardenerConfigSchema, { ...config, task_names: [name] })).toEqual([]);
   }
-  for (const name of ["1seen", "Seen", "seen_two", "seen-", ""]) {
+  for (const name of ["1seen", "Seen", "seen_two", "seen-", "", "a".repeat(65)]) {
     expect(refusedUnder(GardenerConfigSchema, { ...config, task_names: [name] }, "task_names")).toBe(true);
   }
+});
+
+test("a config states the day its shape last changed", () => {
+  expect(issuesOf(GardenerConfigSchema, without(config, "version"))).toEqual([{ code: "invalid_type", path: ["version"] }]);
+  expect(issuesOf(GardenerConfigSchema, { ...config, version: "2026-10-6" })).toEqual([{ code: "invalid_format", path: ["version"] }]);
 });
 
 const retention = {

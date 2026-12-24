@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import date, timedelta
 from hashlib import sha256
-from typing import Final
+from typing import Any, Final
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter
 from support.paths import CONFIG_DIR, read_text
 
-from idhazh import config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.file_envelope import Period
-from idhazh.contracts.knobs.gardener import CompactionPolicy, DaysWindow, MonthsWindow
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.first_kept_day import DaysWindow, MonthsWindow, Window
 from idhazh.ledger import door_folders
 from idhazh.ledger.paths import is_planner_ledger
 
@@ -100,43 +100,21 @@ def gzipped(data: bytes) -> int:
     return int(result.stdout)
 
 
-def months_kept(policy: CompactionPolicy) -> int:
+def months_kept(policy: dict[str, Any]) -> int:
     """The most month files a monthly window keeps at once."""
-    window = policy.monthly_window
+    window: Window = TypeAdapter(Window).validate_python(policy["monthly_window"])
     if isinstance(window, MonthsWindow):
         return window.value
     if isinstance(window, DaysWindow):
         return months_a_window_can_touch(window.value)
-    if policy.monthly_keep_days is not None:
-        return 12 + months_a_window_can_touch(policy.monthly_keep_days)
+    if policy["monthly_keep_days"] is not None:
+        return 12 + months_a_window_can_touch(policy["monthly_keep_days"])
     raise AssertionError("a published ledger needs a finite month window or yearly packing")
 
 
-@pytest.mark.parametrize("keep_days", [93, 180, 367])
-def test_yearly_packing_bounds_month_files_while_every_row_is_kept(keep_days: int) -> None:
-    declared = CompactionPolicy.model_validate_json(
-        read_text(CONFIG_DIR / "gardener" / "compact-summary-quality-evals.json")
-    )
-    policy = CompactionPolicy.model_validate(
-        declared.model_dump() | {"monthly_keep_days": keep_days}
-    )
-    assert policy.monthly_keep_days == keep_days
-    assert months_a_window_can_touch(keep_days) == {93: 5, 180: 7, 367: 14}[keep_days]
-
-
-def test_yearly_packing_waits_until_the_next_january_is_absorbed_and_one_wake_passes() -> None:
-    declared = CompactionPolicy.model_validate_json(
-        read_text(CONFIG_DIR / "gardener" / "compact-summary-quality-evals.json")
-    ).model_dump()
-    payload = declared | {
-        "daily_keep_days": 45,
-        "monthly_window": {"unit": "forever"},
-        "monthly_keep_days": 76,
-    }
-    with pytest.raises(ValidationError, match="set at least 77"):
-        CompactionPolicy.model_validate(payload)
-    accepted = CompactionPolicy.model_validate(payload | {"monthly_keep_days": 77})
-    assert accepted.monthly_keep_days == 77
+@pytest.mark.parametrize(("within_days", "months"), [(93, 5), (180, 7), (367, 14)])
+def test_a_read_window_can_open_this_many_month_shards(within_days: int, months: int) -> None:
+    assert months_a_window_can_touch(within_days) == months
 
 
 def test_no_page_number_names_a_route_that_grows_when_a_run_publishes() -> None:
@@ -238,7 +216,6 @@ def test_every_published_ledger_bounds_its_indexes_at_twice_their_longest() -> N
     committed = AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json"))
     ledgers = LedgersConfig.from_json(read_text(CONFIG_DIR / "ledgers.json")).data_explorer_ledgers
     payloads = committed.page_weight.payload_ceilings_bytes
-    tasks = config.load_gardener(CONFIG_DIR).tasks
 
     bounded = sorted(path for path in payloads if path.startswith(LEDGERS))
     assert bounded == sorted(index_key(ledger) for ledger in ledgers), (
@@ -247,11 +224,14 @@ def test_every_published_ledger_bounds_its_indexes_at_twice_their_longest() -> N
         "a key for a ledger without consent names nothing in the build"
     )
     for ledger in ledgers:
-        policy = tasks.get(config.compaction_task(ledger))
-        assert isinstance(policy, CompactionPolicy), (
+        task = f"compact-{'-'.join(door_folders(ledger))}"
+        declaration = CONFIG_DIR / "gardener" / f"{task}.json"
+        assert declaration.is_file(), (
             f"{ledger.value} is enabled for the explorer and no compaction task writes its indexes"
         )
-        days = policy.daily_keep_days + LONGEST_MONTH_DAYS
+        policy = json.loads(read_text(declaration))
+        assert policy["kind"] == "compaction", f"{task} does not compact {ledger.value}"
+        days = policy["daily_keep_days"] + LONGEST_MONTH_DAYS
         months = months_kept(policy)
         heaviest = max(
             gzipped(an_index(ledger, period, size, include_coverage=mixed))
