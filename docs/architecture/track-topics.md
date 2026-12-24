@@ -97,6 +97,12 @@ different-event pairs; a 0.80 floor joined 14 and 13. Average linkage scored the
 same and costs more code. Templated daily reports, such as city gold prices,
 still join into one series.
 
+**The configured cluster size merges neighbouring subjects.** On 20 labelled
+story pairs from the same window, `min_cluster_size` 30 with `min_samples` 4
+put 6 of 9 unrelated pairs in one topic (renewables with US politics). 15 with 5
+merged none, at the cost of 93 narrower topics instead of 53. The report's
+clustering variants table shows both on every run.
+
 **A false event link is the main risk.** A digest of two different events can
 read well and still pass a faithfulness check, because each sentence has some
 supporting report. The controls are the anchor checks, the per-report
