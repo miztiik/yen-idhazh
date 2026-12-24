@@ -318,10 +318,10 @@ test.describe('Panel handoff', () => {
 	});
 
 	test('Hardware token history spans staged, bridged and live rows but withholds warnings after a file fails', async ({}, info) => {
-		const rowsForTokens = (date: string, input: number, run: number) => ({
+		const rowsForTokens = (date: string, input: number, run: number, visualAsked = false) => ({
 			date, run_id: `${date}-${run}`, input_tokens: input, output_tokens: 50, model_id: 'test-model',
 			model_quantisation: 'test-quantisation', n_ctx_configured: 2048, n_parallel: 1, n_threads: 2, n_batch: 8,
-			temperature: 0.25, label_budget_tokens: 32, summary_budget_tokens: 64, run_visual_decision: false
+			temperature: 0.25, label_budget_tokens: null, summary_budget_tokens: 64, run_visual_decision: visualAsked
 		});
 		const roots = rootsFor(info.outputPath('token-history'));
 		const tokens = 'item-health';
@@ -330,15 +330,16 @@ test.describe('Panel handoff', () => {
 			{ covers: stageDay, rows: [rowsForTokens(stageDay, 100, 1)] },
 			{ covers: archiveDay, rows: [rowsForTokens(archiveDay, 100, 1)] }
 		]);
-		const current = rowsForTokens(liveDay, 500, 1);
-		const live = await writeLiveDay(roots.live, tokens, liveDay, [current]);
+		// One run whose articles differ on whether the model was asked for a chart.
+		const current = [rowsForTokens(liveDay, 250, 1), rowsForTokens(liveDay, 250, 1, true)];
+		const live = await writeLiveDay(roots.live, tokens, liveDay, current);
 		writeLiveManifest(roots.live, {
 			generated_at_utc: generated, max_tail_days: 7,
 			ledgers: { [tokens]: { compact_through: archiveDay, days: [live] } }
 		});
 		const options = { historyRuns: 2, minimumRuns: 2, multiplier: 3, settingsFrom: stageDay, settingsThrough: liveDay, changeDays: [] };
 		const assess = (result: { rows: readonly Record<string, unknown>[] }) => result.rows.find((row) =>
-			row.run_id === current.run_id && row.metric === 'total' && row.trace === 'read');
+			row.run_id === current[0].run_id && row.metric === 'total' && row.trace === 'read');
 		const complete = bind(roots);
 		try {
 			expect(await complete.reader.reach(tokens)).toMatchObject({ state: 'ok', through: liveDay });

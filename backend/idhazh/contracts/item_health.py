@@ -251,7 +251,7 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "frontend/src/lib/data/token-deviation-query.ts": (
             "n_threads", "n_batch", "model_quantisation", "temperature",
-            "label_budget_tokens", "summary_budget_tokens", "run_visual_decision",
+            "summary_budget_tokens",
         ),
         "frontend/src/lib/console/model/work.ts": ("version",),
         "frontend/src/lib/server/payload.ts": ("detail",),
@@ -331,6 +331,10 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "which desk the article was filed under on the day the item ran": (
             "vertical",
+        ),
+        "what output budget the retired first call ran under, and who asked for a chart": (
+            "label_budget_tokens",
+            "run_visual_decision",
         ),
         "how many model calls an item made, and how long it waited on the server": (
             "model_calls",

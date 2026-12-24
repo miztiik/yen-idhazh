@@ -14,10 +14,11 @@ export interface TokenDeviationOptions extends TokenDeviationRules {
 	changeDays: readonly string[];
 }
 
+/** Setup columns every article of a run shares: a per-article value here leaves every run unmatched. */
 export const TOKEN_HISTORY_COLUMNS = [
 	'date', 'run_id', 'input_tokens', 'output_tokens', 'model_id', 'model_quantisation',
 	'n_ctx_configured', 'n_parallel', 'n_threads', 'n_batch',
-	'temperature', 'label_budget_tokens', 'summary_budget_tokens', 'run_visual_decision'
+	'temperature', 'summary_budget_tokens'
 ] as const;
 
 /** Sample variance is undefined below two readings, regardless of configuration. */
@@ -68,12 +69,11 @@ export function tokenDeviationStatement(
 				model_id IS NOT NULL AND model_id <> '' AND model_quantisation IS NOT NULL AND model_quantisation <> ''
 				AND n_ctx_configured > 0 AND n_parallel > 0
 				AND n_threads > 0 AND n_batch > 0 AND temperature >= 0 AND isfinite(temperature)
-				AND label_budget_tokens > 0 AND summary_budget_tokens > 0 AND run_visual_decision IS NOT NULL AS known_setup,
+				AND summary_budget_tokens > 0 AS known_setup,
 				struct_pack(model_id := model_id, quantisation := model_quantisation,
 					context := n_ctx_configured, slots := n_parallel,
 					threads := n_threads, batch := n_batch, temperature := temperature,
-					label_budget := label_budget_tokens, summary_budget := summary_budget_tokens,
-					visual := run_visual_decision) AS setup
+					summary_budget := summary_budget_tokens) AS setup
 			FROM raw
 		),
 		paired AS (
