@@ -4,6 +4,7 @@ import { lookbackPeriodsOf } from "@idhazh/common-contracts";
 import type { ItemHealthSummaryRow, RetentionPolicy } from "@idhazh/common-contracts";
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 import { LEDGER_DECLARATIONS } from "@idhazh/ledger-file-writer";
+import type { DoorLedgerDeclaration } from "@idhazh/ledger-file-writer";
 import { createLedgerDayReader } from "./create-ledger-day-reader";
 import type { LedgerDayReader } from "./create-ledger-day-reader";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
@@ -20,8 +21,9 @@ import type { LedgerFolders } from "./name-ledger-folders";
 import { daysInMonth, monthsBefore, monthsBetween } from "./name-utc-periods";
 import { planItemHealthSummaryFiles } from "./plan-item-health-summary-files";
 import { readDoorLedger } from "./read-door-ledger";
+import type { DoorLedger } from "./read-door-ledger";
 import { readLedgerIndexes } from "./read-ledger-indexes";
-import { compactFile, heldMonths, rawDays } from "./read-named-trees";
+import { compactFile, heldMonths } from "./read-named-trees";
 import { retentionPolicyOf } from "./read-retention-policy";
 import { firstDayOf, firstKeptMonth, takeFiles } from "./take-retention-files";
 
@@ -32,16 +34,18 @@ import { firstDayOf, firstKeptMonth, takeFiles } from "./take-retention-files";
 // through the ledger's own declaration, because a re-run files a second attempt beside the first, and folding both would
 // count an item twice.
 //
-// The declaration reads both item-health folders and the summary's raw folder, so their names are listed for this task
-// whichever shard it lands in, and a due month is found from those names alone. Only a due month's folders are fetched,
-// with the compact indexes, which say which file serves each day, and the month's own file and its year's: a census
-// that is a year file when the month falls due is read from that file, so it is fetched with the rest.
+// The declaration reads both folders of item-health and of the summary, so their names are listed for this task
+// whichever shard it lands in. Only the months past full grain that item-health holds are read. For each, its folders,
+// the compact indexes, which say which file serves each day, and the month's own file and its year's are fetched: a
+// ledger that holds a month in a year file is read from that file.
 //
-// A month already summarised is not folded again. The summary's raw folder need not be in the checkout yet: the first
-// summary a pass files is what creates it, so a due month never waits on it. A dry run folds every due month in memory
-// and files nothing, so its finished event names each summary file it would write.
+// A month the summary ledger holds a row for, in raw files or packed ones, is not folded again. The summary's folders
+// need not be in the checkout yet: the first summary a pass files is what creates them, so a due month never waits on
+// them. A dry run folds every due month in memory and files nothing, so its finished event names each summary file it
+// would write.
 
 const ITEM_HEALTH = LEDGER_DECLARATIONS["item-health"];
+const ITEM_HEALTH_SUMMARY = LEDGER_DECLARATIONS[ITEM_HEALTH_SUMMARY_LEDGER];
 
 /** The `YYYY-MM` months of the full-grain series that have expired: the scheduled lookback before the boundary, or the months a person named. */
 function expiredMonths(context: TaskContext, policy: RetentionPolicy, keepFrom: string | null): string[] {
@@ -57,19 +61,46 @@ function expiredMonths(context: TaskContext, policy: RetentionPolicy, keepFrom: 
 
 const daysOfMonth = (month: string): string[] => Array.from({ length: daysInMonth(month) }, (_unused, offset) => `${month}-${String(offset + 1).padStart(2, "0")}`);
 
-/** Bring a due month's names' files to the checkout: its folders and the compact indexes, and its own file and its year's beside them. */
-async function fetchDueMonths(context: TaskContext, itemHealth: LedgerFolders, due: readonly string[]): Promise<void> {
+/** Bring some months of a ledger to the checkout: their folders and the compact indexes, and each month's own file and its year's beside them. */
+async function fetchMonths(context: TaskContext, ledger: LedgerFolders, months: readonly string[]): Promise<void> {
   const { listing } = context;
-  const raw = rawRootOf(itemHealth);
+  const raw = rawRootOf(ledger);
   const folders = [
-    posix.dirname(compactIndexPathOf(itemHealth, "daily")),
-    ...due.map(month => `${raw}/${month.slice(0, 4)}/${month.slice(5, 7)}`),
-    ...due.map(month => posix.dirname(compactPathOf(itemHealth, "daily", `${month}-01`))),
+    posix.dirname(compactIndexPathOf(ledger, "daily")),
+    ...months.map(month => `${raw}/${month.slice(0, 4)}/${month.slice(5, 7)}`),
+    ...months.map(month => posix.dirname(compactPathOf(ledger, "daily", `${month}-01`))),
   ];
-  const packed = new Set(due.flatMap(month => [
-    compactFile(listing, itemHealth, "monthly", month), compactFile(listing, itemHealth, "yearly", month.slice(0, 4)),
+  const packed = new Set(months.flatMap(month => [
+    compactFile(listing, ledger, "monthly", month), compactFile(listing, ledger, "yearly", month.slice(0, 4)),
   ]).filter(path => path !== null));
   await listing.fetch(folders, { beside: [...packed] });
+}
+
+/** A reader of a fetched ledger's days, through its committed indexes. */
+async function openDayReader<Row extends object>(
+  context: TaskContext, { door, folders }: DoorLedger, declaration: Pick<DoorLedgerDeclaration<Row>, "ledger" | "admission" | "settle">,
+): Promise<LedgerDayReader<Row>> {
+  const { repo_root: repoRoot, listing } = context;
+  const indexes = await readLedgerIndexes({ repoRoot, listing, ledger: declaration.ledger, folders });
+  return createLedgerDayReader({ repoRoot, listing, folders, registration: door.registryEntry, declaration, indexes });
+}
+
+/** The months the summary ledger holds no row for, whichever of its files serve their days. */
+async function unsummarisedMonths(context: TaskContext, summary: DoorLedger, months: readonly string[]): Promise<string[]> {
+  if (months.length === 0) return [];
+  await fetchMonths(context, summary.folders, months);
+  const reader = await openDayReader(context, summary, ITEM_HEALTH_SUMMARY);
+  const holdsRows = async (month: string): Promise<boolean> => {
+    for (const day of daysOfMonth(month)) if ((await reader.readDay(day)).length > 0) return true;
+    return false;
+  };
+  const due: string[] = [];
+  try {
+    for (const month of months) if (!(await holdsRows(month))) due.push(month);
+  } finally {
+    reader.release();
+  }
+  return due;
 }
 
 /** One month of rows, read a day at a time and counted into the running totals, so no day's rows outlive it. */
@@ -94,8 +125,7 @@ export async function runTelemetryAggregate(context: TaskContext, emit: EmitGard
   let due: string[] = [];
   if (expired.length > 0) {
     const held = new Set(heldMonths(context.listing, itemHealth.folders, emit));
-    const summarised = new Set(rawDays(context.listing, summary.folders, emit, { months: expired }).map(day => day.slice(0, 7)));
-    due = expired.filter(month => held.has(month) && !summarised.has(month));
+    due = await unsummarisedMonths(context, summary, expired.filter(month => held.has(month)));
   }
   if (due.length > 0 && !policy.dry_run && summary.door.registryEntry.lifecycle_status !== "active") {
     throw new ManualActionError(
@@ -105,13 +135,8 @@ export async function runTelemetryAggregate(context: TaskContext, emit: EmitGard
 
   const summaries = new Map<string, ItemHealthSummaryRow[]>();
   if (due.length > 0) {
-    await fetchDueMonths(context, itemHealth.folders, due);
-    const reader = createLedgerDayReader({
-      repoRoot: context.repo_root, listing: context.listing, folders: itemHealth.folders, registration: itemHealth.door.registryEntry,
-      declaration: ITEM_HEALTH, indexes: await readLedgerIndexes({
-        repoRoot: context.repo_root, listing: context.listing, ledger: ITEM_HEALTH.ledger, folders: itemHealth.folders,
-      }),
-    });
+    await fetchMonths(context, itemHealth.folders, due);
+    const reader = await openDayReader(context, itemHealth, ITEM_HEALTH);
     // A refused month must not leave the file it was reading in memory for the tasks that run after this one in the shard.
     try {
       for (const month of due) summaries.set(month, await foldMonth(reader, month));

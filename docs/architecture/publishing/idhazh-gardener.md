@@ -212,16 +212,18 @@ counted into the running totals of its day and stage and let go, so a month cost
 its totals and never its rows. The task files one summary row for each day and
 stage through the ledger door, reads the files back before the pass reports
 them, and deletes nothing: the `item-health` compaction's monthly window takes
-the rows later. A month is found from the commit's names alone and is summarised
-once, because a raw summary file in the month is what stops a second fold. Only a
-due month's folders are fetched, with the compact indexes and the month's own file
-and its year's: a packed census is a year file by the time its month falls due. A
-file or an index of a due month that this build cannot read stops the pass with
-its path and one closed word, because a month is summarised once and a short
-summary is permanent. A dry run folds every due month in memory, files nothing
-and names each summary file it would write. A series that keeps every month folds
-nothing, and a family that takes no new rows stops a live pass before it reads a
-row. A month or day file is decoded whole, so all its rows are in memory at
+the rows later. A month is summarised once: a month the summary ledger holds a
+row for, in a raw file or a packed one, is not folded again. The months
+item-health holds are found from the commit's names. For each of those past the
+series the task fetches the summary ledger's files of the month, and for each
+month left to fold it fetches item-health's, both with the compact indexes and
+the month's own file and its year's: a packed census is a year file by the time
+its month falls due. A file or an index of such a month that this build cannot
+read stops the pass with its path and one closed word, because a month is
+summarised once and a short summary is permanent. A dry run folds every due month
+in memory, files nothing and names each summary file it would write. A series
+that keeps every month folds nothing, and a family that takes no new rows stops a
+live pass before it folds a row. A month or day file is decoded whole, so all its rows are in memory at
 once. A year file is not: the stored-row reader checks it once, one row group at
 a time, then decodes only the groups that hold the month asked. A pass writes
 one group a month, so a month costs about the same memory from a year file as

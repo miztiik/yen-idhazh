@@ -75,7 +75,7 @@ describe("the declaration the task serves", () => {
     expect(policy.kind === "retention" && policy.series?.[FULL_GRAIN_SERIES]).toEqual(policy.window);
     expect(policy.owns).toEqual([]);
     expect(policy.appends_to).toEqual(["item-health-summary"]);
-    expect(policy.reads).toEqual(["state/compact/item-health", "state/raw/item-health", "state/raw/item-health-summary"]);
+    expect(policy.reads).toEqual(["state/compact/item-health", "state/compact/item-health-summary", "state/raw/item-health", "state/raw/item-health-summary"]);
     expect(policy.max_deletes_per_run).toBeNull();
   });
 });
@@ -196,6 +196,20 @@ describe("a pass that folds", () => {
     expect(await bytesOf(root, first.pass.written)).toEqual(filed);
   });
 
+  test("does not summarise a month again after the summary ledger's compaction has packed its raw files", async () => {
+    const { root } = await aCensus();
+    const first = await run(root);
+    // A range a person named packs those months' raw summaries into day files.
+    await runCommittedTask("compact-item-health-summary", root, {
+      today: TODAY, periodRange: ["2025-04", "2025-06"], changes: { max_periods_per_run: 100 },
+    });
+    expect(first.pass.written.filter(path => existsSync(join(root, ...path.split("/"))))).toEqual([]);
+
+    const { pass } = await run(root);
+
+    expect(pass.written).toEqual([]);
+  });
+
   test("folds a month whose neighbour past the window has a summary already, and only that one", async () => {
     const { root } = await aCensus();
     await run(root, {}, { periodRange: ["2025-04", "2025-04"] });
@@ -310,7 +324,7 @@ describe("a month that cannot be read as the ledger holds it is not summarised, 
     expect(existsSync(join(root, SUMMARY_ROOT))).toBe(false);
   });
 
-  test("a family that takes no new rows stops a live pass before it reads anything, and a dry run still says what it would do", async () => {
+  test("a family that takes no new rows stops a live pass before it folds anything, and a dry run still says what it would do", async () => {
     const { root } = await aCensus();
     const registry = JSON.parse(await readFile(join(root, "config", "ledgers.json"), "utf8")) as { families: { name: string; lifecycle_status: string }[] };
     for (const family of registry.families) if (family.name === "item-health-summary") family.lifecycle_status = "paused";
