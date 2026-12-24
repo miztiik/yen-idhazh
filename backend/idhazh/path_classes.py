@@ -79,13 +79,12 @@ def is_written_once(relpath: str) -> bool:
 
 
 def refresh_paths(*, day_dir: str) -> str:
-    """The derived paths a job hands back, as one line for the commit step.
+    """The derived paths a job hands back, as one space-separated line.
 
-    The commit script word-splits what it is given, so the separator is a single
-    space and a path carrying one would be read as two. That rule used to be a
-    comment above a hand-written string; here it is checked before the line is
-    emitted, and a path that broke it fails in the job that wrote it rather than
-    in the rebase that could not find the file.
+    A caller reads the line by splitting on spaces, so a path carrying one would
+    be read as two. That is checked before the line is emitted, so a path that
+    breaks the rule fails in the job that wrote it rather than in a later step
+    that cannot find the file.
     """
     rendered = [entry.format(day_dir=day_dir) for entry in DERIVED]
     carries_a_space = [path for path in rendered if " " in path]

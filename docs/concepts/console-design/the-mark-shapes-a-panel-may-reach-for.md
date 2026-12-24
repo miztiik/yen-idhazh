@@ -301,11 +301,7 @@ and the notch stands at the named upper reading. A maximum is the worst one; a
 percentile must name its rank instead. The distance between them is the spread,
 read by eye rather than by subtracting two sentences.
 
-**No console panel draws a range mark today.** The CPU comparison that did,
-`Time for the same work by CPU`, is now a dated line in
-[SlowerOnSameWork.svelte](../../../frontend/src/lib/console/machine/SlowerOnSameWork.svelte):
-for each recorded day, the estimated seconds a typical article would take on the
-reference CPU.
+**No console panel draws a range mark today.**
 
 **What the reader loses, named.** A range mark says nothing about the shape
 between its two ends. Different distributions can share the same median and
