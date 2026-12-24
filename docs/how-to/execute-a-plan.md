@@ -1,6 +1,6 @@
 # How to execute a plan-doc (the execution contract)
 
-**Last Updated**: 2026-10-05
+**Last Updated**: 2026-12-24
 The mechanics for running a `TODO/<YYYYMMDD>-<slug>-plan.md` that [author-a-plan.md](author-a-plan.md) produced. Authoring writes the plan; this doc runs it, and owns the autonomy policy it runs under (section "Escalation").
 
 ASCII only in agent/customization Markdown: "-", "->", ">=", "section".
@@ -17,7 +17,7 @@ The agent that runs a plan **owns** it. It carries a row itself, or delegates th
 3. Keep `Parallel N` rows in flight, and refill a slot the moment one returns. A row is ready when every `Depends-on` is `DONE` and it shares no `Files touched` entry with a row already running. Dispatch the next ready row straight away - do not wait for the rest of a group, for a sibling's checks, or for a merge. None of those is a dependency.
 4. For a row you are delegating, or one that will run beside another, create an isolated git worktree off `origin/main` and a named branch. Never share a worktree between rows or with a parallel agent (worktree contamination silently sweeps one row's edits into another's change). Fill the Status Reckoner `Worktree`. A row you carry yourself, with nothing running beside it, needs no second checkout.
 5. Dispatch a worker subagent (`runSubagent`, default agent) with a self-contained brief (below) for each row delegation buys. Fill `Subagent`; mark `Status = IN-FLIGHT` under the condition below.
-6. Receive the worker's report. Verify its test records and the merge candidate's CI checks against the Definition of Done (CLAUDE.md section 9) and [ship-a-pr.md](ship-a-pr.md). Do not repeat an unchanged worker check. If a merge changes the tested inputs, select checks for those changed inputs. On green gates, remove the row's worktree and then AUTO-merge (`gh pr merge --squash --delete-branch`). **Merging is a step of a row, never a gate on the pool**: the slot freed when the worker returned, so the next ready row is already running while this one's checks, merge and deploy finish.
+6. Receive the worker's report. Verify its test records and the merge candidate's CI checks against the Definition of Done (CLAUDE.md section 8) and [ship-a-pr.md](ship-a-pr.md). Do not repeat an unchanged worker check. If a merge changes the tested inputs, select checks for those changed inputs. On green gates, remove the row's worktree and then AUTO-merge (`gh pr merge --squash --delete-branch`). **Merging is a step of a row, never a gate on the pool**: the slot freed when the worker returned, so the next ready row is already running while this one's checks, merge and deploy finish.
 7. Confirm the merged diff carried the row's own Reckoner line (below); unblock dependents.
 8. Repeat until every row is `DONE` or `COLLAPSED`; then close the plan.
 
@@ -43,7 +43,7 @@ release; it does not replace the current plan or certify later checks.
 
 1. **Every symbol the row names has to exist.** Search the tree for each identifier, path and command the row quotes. A row naming something renamed, moved or never written sends a worker looking for it, and the worker either invents a substitute or stops and asks. Correct the row before dispatching, and say what it was corrected from.
 
-2. **The row's check has to be able to fail for the reason the row exists.** Run it against the base tree first: in a copy of the base commit outside the working checkout, never by stashing or resetting the checkout (`CLAUDE.md` section 8), and confirm the run used the copy's code, because a copy that leaves out the test runner's settings can import the branch's code and pass. The project's gate guide names the command. An oracle that already passes measures something other than the row, so the work reports a green that proves nothing. **Where the row's whole value is that behaviour does not change** - a refactor, a move, a rename - the check passes at both ends by design, and what must be able to fail is the property the change could break. Say which of the two the row is, and do not invent a failing check to satisfy a rule.
+2. **The row's check has to be able to fail for the reason the row exists.** Run it against the base tree first: in a copy of the base commit outside the working checkout, never by stashing or resetting the checkout (`CLAUDE.md` section 7), and confirm the run used the copy's code, because a copy that leaves out the test runner's settings can import the branch's code and pass. The project's gate guide names the command. An oracle that already passes measures something other than the row, so the work reports a green that proves nothing. **Where the row's whole value is that behaviour does not change** - a refactor, a move, a rename - the check passes at both ends by design, and what must be able to fail is the property the change could break. Say which of the two the row is, and do not invent a failing check to satisfy a rule.
 
 	**For a request/response claim, check what the real client can send and observe what the server returns.** A fixture that sets a response header and then reads it back does not test the server, and a request header the client forbids page code from setting cannot be an acceptance condition.
 
@@ -64,7 +64,7 @@ Step 7 above verifies that update rather than performing it, and the project's p
 ### The worker subagent, when a row is delegated
 Dispatched with `runSubagent` (default agent). Its brief is the row verbatim (Scope, Files touched, Acceptance gates, Oracle, Decisions, Rejected alternatives), every section of the plan the row points at, plus the standing instruction: read the page that owns the surface, honor CLAUDE.md, stay in scope, consult personas on ambiguity, return a report. The worker:
 1. Reads the row, and the page that owns each surface it touches ([../agents/bootstrap.md](../agents/bootstrap.md) routes).
-2. Implements the row end-to-end: code + tests at the tier that matches the surface (CLAUDE.md section 13) + the docs update.
+2. Implements the row end-to-end: code + tests at the tier that matches the surface (CLAUDE.md section 12) + the docs update.
 3. Resolves ambiguity by consulting personas (below), baking the ruling into the code.
 4. Runs the row's Oracle and the local checks selected by the project's gate guide. Leaves full-suite checks assigned to CI there; a list of acceptance gates is not an instruction to repeat every CI job locally. Records the tested inputs, selection, result and test counts. An active check is followed to completion, never launched again because its output is quiet.
 5. Turns every defect discovered during execution into explicit work: fix it in the row if it is in scope, or record a follow-up row / scope-change item. Do not bury defects in a footnote.
@@ -73,7 +73,7 @@ Dispatched with `runSubagent` (default agent). Its brief is the row verbatim (Sc
 8. Does NOT merge, does NOT edit another row's line, does NOT start another row. Merge and closure are the maintainer's.
 
 ### Persona custom agents resolve ambiguity (they are not an approval gate)
-When a row is genuinely ambiguous - a design fork, a contested decision, a fact-finding sweep - the worker dispatches the relevant persona custom agent(s) **by their exact name as listed in CLAUDE.md section 14** (plus "Explore" for read-only breadth) via `runSubagent`. A persona returns a WRITTEN ruling the worker bakes into the row; it is an input to the worker's action, never a request-for-approval surface (section "Escalation"). A contested decision runs the relevant personas in DEBATE to ONE ruling (author-a-plan.md step 3).
+When a row is genuinely ambiguous - a design fork, a contested decision, a fact-finding sweep - the worker dispatches the relevant persona custom agent(s) **by their exact name as listed in CLAUDE.md section 13** (plus "Explore" for read-only breadth) via `runSubagent`. A persona returns a WRITTEN ruling the worker bakes into the row; it is an input to the worker's action, never a request-for-approval surface (section "Escalation"). A contested decision runs the relevant personas in DEBATE to ONE ruling (author-a-plan.md step 3).
 
 If the harness does not permit a worker to dispatch a nested subagent, the worker surfaces the ambiguity in its report; the maintainer runs the consult and re-dispatches the row with the ruling appended to the brief. Reading a persona's file is not a consultation. What the harness needs configured first is in [shell-and-tools.md](../reference/agent-notes/shell-and-tools.md).
 
@@ -151,4 +151,4 @@ When every row is `DONE` / `COLLAPSED`: confirm the Status Reckoner is fully res
 - [distill-a-plan.md](distill-a-plan.md) - where a finding goes when no page owns it yet.
 - [handle-scope-change.md](handle-scope-change.md) - STOP-AND-SURFACE when scope shifts mid-row.
 - [ship-a-pr.md](ship-a-pr.md) - the PR lifecycle the maintainer runs at merge.
-- [../../CLAUDE.md](../../CLAUDE.md) - correction levels (section 6), Definition of Done (section 9), agent roster (section 14).
+- [../../CLAUDE.md](../../CLAUDE.md) - correction levels (section 6), Definition of Done (section 8), agent roster (section 13).

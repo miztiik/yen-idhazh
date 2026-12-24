@@ -1,8 +1,8 @@
 # How to handle a scope change
 
-**Last Updated**: 2026-08-20
+**Last Updated**: 2026-12-24
 
-What to do when work in flight turns out to be different work. This is the STOP-AND-SURFACE procedure that [CLAUDE.md](../../CLAUDE.md) section 10 names as its first anti-pattern, and the escape hatch that [execute-a-plan.md](execute-a-plan.md) and [author-a-plan.md](author-a-plan.md) hand off to.
+What to do when work in flight turns out to be different work. This is the STOP-AND-SURFACE procedure that [CLAUDE.md](../../CLAUDE.md) section 9 names as its first anti-pattern, and the escape hatch that [execute-a-plan.md](execute-a-plan.md) and [author-a-plan.md](author-a-plan.md) hand off to.
 
 This runbook is **domain-neutral** so it can be copied between projects unchanged (CLAUDE.md section 5).
 
@@ -33,7 +33,7 @@ Finish the current file edit so nothing is left half-written. Do not start the n
 
 ### 2. Leave the work recoverable
 
-Commit what is complete and coherent on its branch, or leave it uncommitted but intact. Never discard, reset, stash-and-forget, or clean the tree to "start fresh" (CLAUDE.md section 8). The half-done work is the evidence for the conversation you are about to have.
+Commit what is complete and coherent on its branch, or leave it uncommitted but intact. Never discard, reset, stash-and-forget, or clean the tree to "start fresh" (CLAUDE.md section 7). The half-done work is the evidence for the conversation you are about to have.
 
 ### 3. Write the surface
 
@@ -75,4 +75,4 @@ Once the user rules:
 - [execute-a-plan.md](execute-a-plan.md) - the orchestrator contract that hands off to this.
 - [author-a-plan.md](author-a-plan.md) - where ESCALATE triggers are written down in advance.
 - [../agents/bootstrap.md](../agents/bootstrap.md) - the autonomy policy and what ESCALATE means.
-- [../../CLAUDE.md](../../CLAUDE.md) - section 6 (correction levels), section 8 (git hygiene), section 10 (anti-patterns).
+- [../../CLAUDE.md](../../CLAUDE.md) - section 6 (correction levels), section 7 (git hygiene), section 9 (anti-patterns).

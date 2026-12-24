@@ -1,6 +1,6 @@
 # Taxonomy
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-24
 
 A section says what a story is mainly about; tags identify other subjects that
 matter to the story. The source catalog decides neither. Source tiers and
@@ -44,10 +44,10 @@ the schema would make adding a word a schema change and a release, which is the
 state this vocabulary spent weeks in.
 
 `Taxonomy.definition_block()` renders the desk, lens, and event sentences.
-[Digest classification](../architecture/summarize/prompt.md#two-prefix-cached-turns-separate-summary-prose-from-visual-planning)
+[Digest classification](../architecture/summarize/prompt.md#one-summary-request-with-a-separate-visual-request-when-needed)
 uses this file for the allowed labels and the short stance questions.
-`Taxonomy.stance_gate_opens(article_kind)` reads `opens_stance_gate` on the
-active entry in `article_kinds`. No feed or publisher label participates.
+The worker opens the stance gate only when the active entry in `article_kinds`
+sets `opens_stance_gate`. No feed or publisher label participates.
 
 **Two bounds, and both have a reason rather than a taste behind them.**
 
@@ -268,4 +268,4 @@ and every watched entity to carry an alias.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - how a contract becomes the committed schema.
 - [../../config/taxonomy.json](../../config/taxonomy.json) - the vocabulary itself.
 - [../../backend/idhazh/contracts/taxonomy.py](../../backend/idhazh/contracts/taxonomy.py) - the shape it has to fit.
-- [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #6 (no hardcoding) and section 11 (schema versioning).
+- [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #6 (no hardcoding) and section 10 (schema versioning).

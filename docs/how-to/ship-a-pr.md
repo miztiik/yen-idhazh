@@ -1,8 +1,8 @@
 # How to ship a PR
 
-**Last Updated**: 2026-10-02
+**Last Updated**: 2026-12-24
 
-The end-to-end runbook for taking a worker branch from "ready to commit" to "merged + cleaned up". Procedural counterpart to [CLAUDE.md](../../CLAUDE.md) section 8 (Git Hygiene) + section 9 (Definition of Done) + section 12 (published-surface verification).
+The end-to-end runbook for taking a worker branch from "ready to commit" to "merged + cleaned up". Procedural counterpart to [CLAUDE.md](../../CLAUDE.md) section 7 (Git Hygiene) + section 8 (Definition of Done) + section 11 (published-surface verification).
 
 This runbook is written to be **domain-neutral and stack-agnostic**, so it can be copied between projects unchanged (CLAUDE.md section 5). It cites the contract by section number rather than restating a project-specific rule, and it names gate *categories* rather than gate commands. Fill the commands in per project.
 
@@ -81,15 +81,15 @@ Do not record an architecture decision as a routine stamp either. Update the liv
 
 ## The Definition-of-Done gates
 
-Run the gates appropriate to the surface before merge. Reference: [CLAUDE.md](../../CLAUDE.md) section 9 (DoD) + section 12 (published-surface verification) + section 13 (Test Coverage Policy).
+Run the gates appropriate to the surface before merge. Reference: [CLAUDE.md](../../CLAUDE.md) section 8 (DoD) + section 11 (published-surface verification) + section 12 (Test Coverage Policy).
 
 The gate *commands* are project-specific (build tool, test runner, type-checker, linter). The gate *categories* are stable across projects:
 
 1. **Schema / contract validation** - every persisted shape validates against its schema, and any generated artifact regenerates byte-identical to what is committed (the drift gate).
-2. **Unit + contract tests** - per CLAUDE.md section 13. Real fixtures, no mocks.
+2. **Unit + contract tests** - per CLAUDE.md section 12. Real fixtures, no mocks.
 3. **Integration + end-to-end tests** - when the change composes two or more units, or touches a surface a user sees.
 4. **Lint + type-check** - zero-warning policy.
-5. **Published-surface smoke** - per CLAUDE.md section 12, when the change touches anything a user renders.
+5. **Published-surface smoke** - per CLAUDE.md section 11, when the change touches anything a user renders.
 
 Record the project's actual commands under each category the first time you run them.
 
@@ -105,7 +105,7 @@ git merge origin/main
 git push
 ```
 
-**Do not rebase a branch you have already pushed and force the result.** A rebase gives every commit on the branch a new identity, so the push has to overwrite what the remote already holds - which [CLAUDE.md](../../CLAUDE.md) section 8 rules out. The merge above ends in the same place and needs no exception to get there.
+**Do not rebase a branch you have already pushed and force the result.** A rebase gives every commit on the branch a new identity, so the push has to overwrite what the remote already holds - which [CLAUDE.md](../../CLAUDE.md) section 7 rules out. The merge above ends in the same place and needs no exception to get there.
 
 **Update the branch when something asks for it, not because it is behind.** A conflict, a gate that went red because of a change on the target branch rather than yours, or a reviewer asking are each a reason to merge. A branch that is merely behind, conflict-free and green is not - a squash merge resolves against the target branch as it stands at merge time, so being behind costs nothing on its own.
 
@@ -194,6 +194,6 @@ Normally there is nothing to do here, because the change already updated the pag
 
 ## See also
 
-- [CLAUDE.md](../../CLAUDE.md) section 8 (Git Hygiene), section 9 (Definition of Done), section 12 (UI Verification), section 13 (Test Coverage Policy)
+- [CLAUDE.md](../../CLAUDE.md) section 7 (Git Hygiene), section 8 (Definition of Done), section 11 (UI Verification), section 12 (Test Coverage Policy)
 - [distill-a-plan.md](distill-a-plan.md) - where a finding goes when no page owns it yet
 - [../reference/documentation-structure.md](../reference/documentation-structure.md) - which doc tier the distilled content belongs in

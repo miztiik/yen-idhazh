@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-24
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -301,13 +301,11 @@ and the notch stands at the named upper reading. A maximum is the worst one; a
 percentile must name its rank instead. The distance between them is the spread,
 read by eye rather than by subtracting two sentences.
 
-**The native caller compares machine kinds, not retired shard-board cells.**
-`Time for the same work by CPU` has separate prefill and decode lists.
-`slowerMachines` in `frontend/src/lib/console/machine/records.ts` supplies each
-kind's middle time and 90th-percentile marker over its comparable article readings.
-`MachineCharts.svelte` passes those rows to `rankedList`, with the reference
-CPU's median for the same token workload as a named rule in seconds, and the
-configured article floor.
+**No console panel draws a range mark today.** The CPU comparison that did,
+`Time for the same work by CPU`, is now a dated line in
+[SlowerOnSameWork.svelte](../../../frontend/src/lib/console/machine/SlowerOnSameWork.svelte):
+for each recorded day, the estimated seconds a typical article would take on the
+reference CPU.
 
 **What the reader loses, named.** A range mark says nothing about the shape
 between its two ends. Different distributions can share the same median and
@@ -333,7 +331,7 @@ a ranked-list row, not a tenth chart type.
 `RankedList.svelte` takes `RankedGeometry`. `rankedGeometry` preserves a kept
 caller's keys, formatted values and tie order. Its `rangeTrack` and `endsTrack`
 snippets draw the native ranked rows. `rangeMark` lives in `d3/rankedList.ts`;
-the native record helper supplies the readings, not a second drawing rule.
+a caller supplies readings, never a second drawing rule.
 
 ## A mark with two named ends is not a range mark, and it says which end is which
 
@@ -414,8 +412,8 @@ receive the same domain so the same value has the same position. The kept
 `TimeHistogram` accepts an optional positive domain in seconds. A pooled window
 that crosses a setting change says so in the panel note rather than drawing a
 date on a value axis.
-Its optional `barToken` sets both the bars and their readout swatch. Omitting
-it keeps `--chart-1`; the cumulative line keeps its separate established colour.
+Its bars and their readout swatch take `--chart-measure`; the cumulative line
+keeps its separate colour.
 
 The kept `StageTimings` accepts an optional structured `rule` with the same
 declaration, boundary, note and readout-event meaning. A declined comparison
@@ -770,16 +768,15 @@ recorded" and a hatch on grey would read the same. Authority: Fowler, Susan and
 Carmack, 2026-09-27.
 
 **d3-sankey lays the flow out, and the funnel's own rules are put back on it.**
-Guardrail #8 prefers a library to arithmetic this project writes itself, and
-writing our own is a person's call; on 2026-09-28 the maintainer took the library.
+Guardrail #8 prefers a library to arithmetic this project writes itself.
 d3-sankey 0.12.3 is its newest release, from 2019. It depends on `d3-array` 1 to 2
 and `d3-shape` 1, so it installs a second, older copy of each beside the ones this
 console pins - measured 2026-09-27 in a scratch install, `d3-array` 2.12.1,
 `d3-shape` 1.3.7 and `d3-path` 1.0.9, 445,686 bytes of `node_modules`. The flow
 imports the layout and not the link generator, whose stroked lines the filled
-ribbons replace, so a route that draws a flow ships about 2 KB gzipped more - the
-maintainer's estimate, taken without a new measurement, beside the 2,825 bytes measured
-for both generators on 2026-09-27. **Two rules are the funnel's and not the
+ribbons replace, so a route that draws a flow ships about 2 KB gzipped more, an
+estimate taken without a new measurement, beside the 2,825 bytes measured for
+both generators on 2026-09-27. **Two rules are the funnel's and not the
 library's, and the flow applies them after the library runs.** Every node sits in
 the column of its own depth, because the library's default sends a node with
 nothing leaving it to the last column and would put every drop at the far edge.
@@ -789,9 +786,7 @@ off the edge the funnel is read along. `frontend/tests/chart-vocabulary.spec.ts`
 asserts both. The funnel's own cases - a drop of zero, a stage that lets more
 through than the next one counts, a narrow column, a short one - stay ours to
 handle before the library is called. The bundle gate weighs pages and data files
-and not scripts, so it cannot see a package either way. Authority: maintainer,
-2026-09-28, overturning Fowler, Susan and Carmack's ruling of 2026-09-27 that the
-layout be written here.
+and not scripts, so it cannot see a package either way.
 
 **A floor missed is "too few", never "refused".** `unreachable` means a fetch that did not come back, and `refused` means a question the page or the engine would not run, and a floor missed is not a failure:
 the rows are real and there are too few of them for the shape to mean anything.
@@ -817,8 +812,8 @@ module of one function, and a series that draws a band must also name its edges.
 
 ## Design rationale
 
-Maintainer, 2026-10-08: these three charts carry only the shared changes they need,
-through optional props. Existing callers retain their drawing. The explorer
+These three charts carry only the shared changes they need, through optional
+props. Existing callers retain their drawing. The explorer
 supplies the common readout API, so pointer, keyboard and touch read the same
 values. Native title tooltips are not a second readout; legacy callers without
 a supplied readout keep the explicit printed-facts exception stated above.
