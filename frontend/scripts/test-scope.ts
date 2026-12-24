@@ -98,7 +98,7 @@ const UNIEVAL_TEST_INPUTS = [
 const GARDENER_TEST_INPUTS = [
 	/^services\/(?:gardener|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
 	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
-	/^config\/(?:gardener\/|(?:gardener-service|hono-server|host-fingerprints|host-probes|idhazh|ledgers|data-delivery|push-retry)\.json$)/,
+	/^config\/(?:gardener\/|(?:appearance|gardener-service|hono-server|host-fingerprints|host-probes|idhazh|ledgers|data-delivery|pipeline-tests|push-retry)\.json$)/,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
