@@ -169,9 +169,8 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
   }
   // Read once, after the last check: every row of the record says the same instant its work ended.
   const workEndedAt = instantOf(clock.now());
-  // `cone_bytes` stays empty: no shard weighs the folders its tasks own.
   const rows = done.map(each => rowOfPass(each.ran.pass, {
-    task: each.held.name, context: each.context, durationMs: each.ran.durationMs, workEndedAt, coneBytes: null,
+    task: each.held.name, context: each.context, durationMs: each.ran.durationMs, workEndedAt,
     downloadedBytes: budget.downloaded_bytes,
   }));
   const filing = checkRecordFiled(await recordGardenerShard({ repoRoot, door, identity, rows }), declareGardenerRecord(catalog).folders, identity.today);
