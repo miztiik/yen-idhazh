@@ -16,7 +16,7 @@ import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-healt
 import { VisualAttemptRowSchema } from "@idhazh/common-contracts/schemas/visual-attempt-row";
 import {
   appendIdentityColumns, COUNCIL_RUN_RECORD_WRITTEN_VERSIONS, councilRunRecordsAdmission, describeObjectSchema,
-  hostFingerprintAdmission, itemHealthAdmission, readStoredLedgerFile, StoredLedgerFileRefused,
+  hostFingerprintAdmission, itemHealthAdmission, readAcceptedStoryClusters, readStoredLedgerFile, StoredLedgerFileRefused,
   storyClustersAdmission, summaryQualityEvalsAdmission, taskPerformanceAdmission, visualDesignAttemptsAdmission,
 } from "../src";
 import type { ArrowColumn } from "../src/parquet/arrow-builder";
@@ -318,7 +318,7 @@ describe("ledgers that read through their own schema's migration", () => {
 describe("story-clusters files Python refuses", () => {
   const registration = registrationOf("story-clusters");
   const rollups: readonly string[] = STORY_CLUSTERS_ROLLUP_KEYS;
-  async function read(rows: readonly object[], {
+  async function write(rows: readonly object[], {
     covers = STORY_DAY, period = "daily" as "daily" | null, stamp = "2026-12-07",
     columns = columnsOf(StoryClustersRowSchema, rollups),
   } = {}) {
@@ -327,6 +327,10 @@ describe("story-clusters files Python refuses", () => {
       root, registration, covers, period, rowSchemaVersion: stamp, columns,
       rows: rows.map(row => ({ ...identityCellsOf(registration, covers), ...without(row, rollups) })),
     });
+    return { root, path };
+  }
+  async function read(rows: readonly object[], options?: Parameters<typeof write>[1]) {
+    const { root, path } = await write(rows, options);
     return readStoredLedgerFile({ root, path, registration, admission: storyClustersAdmission });
   }
 
@@ -334,10 +338,14 @@ describe("story-clusters files Python refuses", () => {
     const unversioned = columnsOf(StoryClustersRowSchema, rollups).map(column => column.name !== "active" ? column : {
       ...column, type: { ...column.type, fields: column.type.fields!.filter(({ name }) => name !== "version") },
     });
-    const { active, ...row } = storyRow();
+    const { active, ...row } = storyRow(WRITER.git_sha);
     const stored = { ...row, active: without(active, ["version"]) };
-    const refused = await refusal(() => read([stored], { columns: unversioned }));
+    const { root, path } = await write([stored], { columns: unversioned, period: null });
+    const refused = await refusal(() =>
+      readStoredLedgerFile({ root, path, registration, admission: storyClustersAdmission }));
     expect([refused.reason, ...refused.facts]).toEqual(["row-refused", "row 0", "cells: incomplete"]);
+    await expect(readAcceptedStoryClusters(root, STORY_DAY, join(REPOSITORY_ROOT, "config")))
+      .rejects.toThrow("stored active evidence must declare its version");
   });
 
   test("a row of another day, or one a raw file's writer did not assemble", async () => {

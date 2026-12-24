@@ -25,6 +25,7 @@ import { buildIdentityCells } from "./row-identity";
 import { appendIdentityColumns } from "./row-schema";
 import { readVerifiedLedgerJson } from "./read-verified-ledger-json";
 import { findEnvelopeMismatch } from "./find-envelope-mismatch";
+import { storyClustersAdmission } from "./admission/story-clusters";
 
 export class StoryClustersLedgerError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -391,6 +392,9 @@ function parseStoryClustersCellRow(
   rowDay: string,
   envelope: FileEnvelope,
 ): StoryClustersRow {
+  if (storyClustersAdmission.cellsComplete?.(cells) === false) {
+    fail("story-clusters: stored active evidence must declare its version");
+  }
   const row = StoryClustersRowSchema.parse(cells);
   if (row.date !== rowDay) fail("story-clusters: row date disagrees with covers");
   if (envelope.tier === "raw" && row.assembly_git_sha !== envelope.identity.git_sha) {

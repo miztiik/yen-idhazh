@@ -629,6 +629,7 @@ Table K - How an append ends, as the owner reports it
 | K3 | `stale`, `lost`, `refused` or `preparation-failure` | 1 | The reply. The evidence did not reach `main`, so the job can run again. |
 | K4 | A refusal: `INPUT`, `CONFIG_REFUSED`, `CHECK_REFUSED` or `CANCELLED` | 2 | Nothing on stdout. The last line on stderr is the refusal: `CHECK_REFUSED <job> <check>` (the check alone when it names no job), `CONFIG_REFUSED <file> <rule>`, or the code. |
 | K5 | A crash of the code itself | 1 | A `GARDENER_TASK_FAILED` line naming the type of what was thrown and the place, never its message. |
+| K6 | The child has not answered within the job's landing deadline in `config/push-retry.json` plus the machine listener's own waits | 2 | Nothing on stdout. The child is closed and the last line on stderr is `APPEND_TIMED_OUT`. A push may already have landed; the job can run again, because a file already on `main` is not added twice. |
 
 The owner also leaves
 the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner) in
