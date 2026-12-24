@@ -1,8 +1,9 @@
 """What makes two rows of one ledger the same record, and which contract reads one.
 
-A key is a fact about a ledger, so it is written once and read by every pass that
-settles one: the compaction, and the reader that settles a ledger's rows when a
-caller asks for them. A second copy of a key is how two readers start
+A key is a fact about a ledger, so it is written once here and read by every
+Python pass that settles one. The TypeScript compaction settles the same files by
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, and a test holds
+the two equal: an unchecked second copy of a key is how two readers start
 disagreeing about what one file holds.
 
 One table pairs a key with the contract that reads a row: the ledgers the door
@@ -216,7 +217,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     in the contract that owns what a feed result means. A row that no longer
     parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
-    would cost a run the whole read or compaction this pass was called from.
+    would cost a run the whole read this pass was called from.
     """
     try:
         return supersedes(FeedHealthRow.from_csv_row(later), FeedHealthRow.from_csv_row(kept))
@@ -290,9 +291,9 @@ _PREFERENCES: Final[dict[tuple[str, ...], Preference]] = {
 def preference_for(key: tuple[str, ...]) -> Preference | None:
     """How two rows holding one key settle, where the key declares it.
 
-    One vocabulary for the question, not two: the compaction reads this table and
-    so does the reader that settles a ledger's rows, so a key whose repeats can
-    disagree gives the same answer whichever pass reaches it first.
+    One vocabulary for the question, not two: every pass that settles a ledger's
+    rows reads this table, so a key whose repeats can disagree gives the same
+    answer whichever pass reaches it first.
     """
     return _PREFERENCES.get(key)
 
@@ -305,10 +306,10 @@ class _DoorShape(NamedTuple):
 
 
 #: What settles two rows of each ledger the door files under the two roots, and
-#: the contract that reads one. The compaction settles a period by it and the
-#: reader in `ledger/ledger_files.py` settles a whole ledger by it, so the two
-#: cannot disagree about which row of a key survives. A new door ledger gets its
-#: row here in the change that registers it.
+#: the contract that reads one. The reader in `ledger/ledger_files.py` settles a
+#: whole ledger by it, and the TypeScript compaction by its own copy, which a
+#: test holds equal. A new door ledger gets its row here in the change that
+#: registers it.
 _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: _DoorShape(
         ("date", "run_id", "item_id", "visual_id"), VisualAttemptRow

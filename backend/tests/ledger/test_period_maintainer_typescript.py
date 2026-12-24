@@ -1,13 +1,10 @@
-"""Does the TypeScript period maintainer pack one period as Python's single-period pack does, and does Python read the file?
+"""Does Python read what the TypeScript period maintainer packs, and settle its rows as Python does?
 
-The Python Gardener packs a day (`_take`), a month (`_close`), a reopened month (`reopen`) and a year (`_pack`) from the
-files its listing names. The TypeScript `maintainLedgerPeriod` is given those same files by name and returns the compact
-file it staged and the exact list of files that may go. This test runs both over one tree the real Python door wrote,
-and holds them to the same deletion set, written path, `content_sha256`, rows, columns, envelope keys (all but the wall
-clock and the engine) and row groups. It then reads the TypeScript file back through Python.
-
-It outlives the Python Gardener: Python readers read the TypeScript-packed files forever, and the two settlements must
-keep agreeing.
+The TypeScript `maintainLedgerPeriod` is given one period's source files by name and returns the compact file it staged
+and the exact list of files that may go. Python writes those sources through its own door, settles and renders the same
+period, and holds the two files to the same written path, deletion set, `content_sha256`, rows, columns, envelope keys
+(all but the wall clock and the engine) and row groups. It then reads the TypeScript file back through Python. Python
+readers read the TypeScript-packed files forever, so the two settlements must keep agreeing.
 """
 
 from __future__ import annotations
@@ -16,7 +13,7 @@ import io
 import json
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -24,11 +21,10 @@ from typing import Any, Final
 import pyarrow.parquet as pq
 import pytest
 from support.ledger import COMPACTION, writer_identity
-from support.paths import CONFIG_DIR, REPO_ROOT, read_text
+from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
-from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome
 from idhazh.contracts.file_envelope import (
     HOST_FINGERPRINT_PRODUCER,
@@ -45,16 +41,11 @@ from idhazh.contracts.host_fingerprint import (
     HostHardwareRow,
     LegacyHostFingerprintRow,
 )
-from idhazh.contracts.knobs.gardener import CompactionPolicy
-from idhazh.contracts.ledger_index import CompactEntry
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import SeenRow
 from idhazh.contracts.visual_prune import VisualPruneRow
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.tasks import _daily_period, _monthly_period, _reopened_month, _yearly_period
-from idhazh.gardener.tasks._compact_tree import CompactTree, Stop
 from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.persist import file_columns
 
@@ -77,11 +68,6 @@ SEEN: Final = LedgerName.SEEN
 HOST: Final = LedgerName.HOST_FINGERPRINT
 
 
-def policy_of(which: LedgerName, **changed: Any) -> CompactionPolicy:
-    held = CompactionPolicy.model_validate_json(read_text(CONFIG_DIR / "gardener" / f"compact-{which.value}.json"))
-    return held.model_copy(update=changed)
-
-
 def registry_entry(which: LedgerName) -> dict[str, Any]:
     registry = LedgersConfig.from_json((CONFIG_DIR / "ledgers.json").read_text(encoding="utf-8"))
     for family in registry.families:
@@ -94,65 +80,83 @@ def registry_entry(which: LedgerName) -> dict[str, Any]:
     raise LookupError(which)
 
 
-@dataclass
+def stored(which: LedgerName, path: Path) -> list[ledger.LedgerStoredRow]:
+    return ledger.load_registered_stored([path], ledger=which, model=ledger.door_contract(which))
+
+
+def settled_rows(which: LedgerName, compact: Sequence[Path], raw: Sequence[Path]) -> list[ledger.LedgerStoredRow]:
+    """The rows Python keeps: each day's raw files settle over that day's packed rows, and the days run in order."""
+    days: dict[str, list[ledger.LedgerStoredRow]] = {}
+    for path in compact:
+        for row in stored(which, path):
+            days.setdefault(row.day, []).append(row)
+    late: dict[str, list[list[ledger.LedgerStoredRow]]] = {}
+    for path in raw:
+        rows = stored(which, path)
+        late.setdefault(rows[0].day, []).append(rows)
+    for day, files in late.items():
+        days[day] = ledger.settle_registered_rows(
+            [days.get(day, []), *files], ledger.door_key(which), ledger=which, preserve_host_history=True,
+        )
+    return [row for day in sorted(days) for row in days[day]]
+
+
+def raw_files(root: Path, which: LedgerName, day: str) -> list[Path]:
+    """One day's raw files in the order the door reads them, oldest first."""
+    return [held.path for held in ledger.read_day_files(root / ledger.STATE_DIRNAME, which, day)]
+
+
+def file_packed(
+    root: Path, which: LedgerName, period: Period, covers: str, *,
+    compact: Sequence[Path] = (), raw: Sequence[Path] = (),
+) -> Path:
+    """A compact file the Python door packed from these sources, which go: what a later period is built from."""
+    path = ledger.persist_period(
+        root / ledger.STATE_DIRNAME, settled_rows(which, compact, raw), model=ledger.door_contract(which),
+        ledger=which, period=period, covers=covers, identity=COMPACTION, built_from=len(compact) + len(raw),
+    )
+    for source in (*compact, *raw):
+        if source != path:
+            source.unlink()
+    return path
+
+
+@dataclass(frozen=True)
 class Case:
-    """One period, its tree as the real Python door left it, and the Python pack that decides it."""
+    """One period and the source files both sides pack it from, the raw files oldest first."""
 
     which: LedgerName
     period: Period
     covers: str
     root: Path
-    tree: CompactTree
-    pack: Callable[[], object]
-    raw: list[Path]
+    raw: list[Path] = field(default_factory=list)
     compact: list[Path] = field(default_factory=list)
     most: int = 2000
-    carried: bool = False
 
     @property
     def state(self) -> Path:
         return self.root / ledger.STATE_DIRNAME
 
+    @property
+    def taken(self) -> list[Path]:
+        return self.raw[: self.most]
+
     def relative(self, path: Path) -> str:
         return path.relative_to(self.root).as_posix()
 
-
-def tree_of(
-    root: Path, which: LedgerName, held: list[Path], *,
-    daily: dict[str, CompactEntry] | None = None, monthly: dict[str, CompactEntry] | None = None,
-) -> CompactTree:
-    return CompactTree(
-        state_dir=root / ledger.STATE_DIRNAME, ledger=which,
-        listing=FileListing.from_disk(root, ["state"], paths=held),
-        daily=daily or {}, monthly=monthly or {}, yearly={}, raw_days=[],
-    )
-
-
-def entry_of(day_or_month: str, path: Path, rows: int) -> CompactEntry:
-    return CompactEntry(covers=day_or_month, rows=rows, bytes=path.stat().st_size)
-
-
-def land(tree: CompactTree, period: Period, covers: str) -> Path:
-    """What a pass does with the file its pack decided: it goes to its place and the sources go."""
-    tree.finish()
-    tree.apply()
-    path = ledger.compact_path(tree.state_dir, tree.ledger, period, covers)
-    assert path.is_file()
-    return path
-
-
-def pack_day(case_root: Path, which: LedgerName, raw: list[Path], day: str, *, most: int = 2000,
-             existing: list[Path] | None = None) -> Path:
-    """A day file as the Python packer makes it: the fixture every later period is built from."""
-    held = [*raw, *(existing or [])]
-    daily = {day: entry_of(day, existing[0], 1)} if existing else {}
-    tree = tree_of(case_root, which, held, daily=daily)
-    tree.name_days([day])
-    assert _daily_period._take(
-        tree, policy_of(which, max_raw_files_per_period=most), day, model=ledger.door_contract(which),
-        key=ledger.door_key(which), identity=COMPACTION,
-    ) is None
-    return land(tree, Period.DAILY, day)
+    def python_file(self) -> bytes:
+        """The period as Python renders it: a year one row group per month file, every other period settled whole."""
+        model = ledger.door_contract(self.which)
+        built_from = len(self.compact) + len(self.taken)
+        if self.period is Period.YEARLY:
+            return ledger.render_grouped_period(
+                self.state, [stored(self.which, path) for path in self.compact], model=model, ledger=self.which,
+                period=self.period, covers=self.covers, identity=COMPACTION, built_from=built_from,
+            ).data
+        return ledger.render_period(
+            self.state, settled_rows(self.which, self.compact, self.taken), model=model, ledger=self.which,
+            period=self.period, covers=self.covers, identity=COMPACTION, built_from=built_from,
+        ).data
 
 
 def prune(day: str, run: str, *, oldest_kept: str | None = None, size: int = 10) -> VisualPruneRow:
@@ -164,151 +168,99 @@ def prune(day: str, run: str, *, oldest_kept: str | None = None, size: int = 10)
     )
 
 
-def file_prunes(root: Path, rows: list[VisualPruneRow], run: str, *, attempt: int = 1, shard: int = 0) -> Path:
+def file_prunes(root: Path, rows: list[VisualPruneRow], run: str, *, attempt: int = 1, shard: int = 0) -> None:
     day = rows[0].date
     identity = writer_identity(f"{day}-{run}", attempt=attempt, shard=shard, job=ServerJob.PLAN)
-    (path,) = ledger.persist(root / ledger.STATE_DIRNAME, rows, ledger=PRUNES, covers=day, identity=identity)
-    return path
+    ledger.persist(root / ledger.STATE_DIRNAME, rows, ledger=PRUNES, covers=day, identity=identity)
 
 
 def raw_prunes_day(root: Path, day: str) -> list[Path]:
     """Four raw files: a first attempt, its re-run, another unit, and a duplicate key with a cell the kept row lacks."""
-    return [
-        file_prunes(root, [prune(day, "1", size=10)], "1"),
-        file_prunes(root, [prune(day, "1", size=20)], "1", attempt=2),
-        file_prunes(root, [prune(day, "2", size=30)], "2"),
-        file_prunes(root, [prune(day, "2", size=30, oldest_kept="2026-11-01")], "2", shard=1),
-    ]
+    file_prunes(root, [prune(day, "1", size=10)], "1")
+    file_prunes(root, [prune(day, "1", size=20)], "1", attempt=2)
+    file_prunes(root, [prune(day, "2", size=30)], "2")
+    file_prunes(root, [prune(day, "2", size=30, oldest_kept="2026-11-01")], "2", shard=1)
+    return raw_files(root, PRUNES, day)
 
 
 def case_day_first_wins(tmp: Path) -> Case:
-    raw = raw_prunes_day(tmp, DAY)
-    tree = tree_of(tmp, PRUNES, raw)
-    tree.name_days([DAY])
-    return Case(PRUNES, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(PRUNES), DAY, model=ledger.door_contract(PRUNES), key=ledger.door_key(PRUNES),
-        identity=COMPACTION), raw)
+    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_prunes_day(tmp, DAY))
 
 
 def case_day_cap(tmp: Path) -> Case:
-    raw = raw_prunes_day(tmp, DAY)
-    tree = tree_of(tmp, PRUNES, raw)
-    tree.name_days([DAY])
-    return Case(PRUNES, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(PRUNES, max_raw_files_per_period=2), DAY, model=ledger.door_contract(PRUNES),
-        key=ledger.door_key(PRUNES), identity=COMPACTION), raw, most=2, carried=True)
+    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_prunes_day(tmp, DAY), most=2)
 
 
 def case_day_with_existing_file(tmp: Path) -> Case:
-    existing = pack_day(tmp, PRUNES, [file_prunes(tmp, [prune(DAY, "1", size=10)], "1")], DAY)
-    late = [
-        file_prunes(tmp, [prune(DAY, "1", size=20)], "1", attempt=2),
-        file_prunes(tmp, [prune(DAY, "3", size=40)], "3"),
-    ]
-    tree = tree_of(tmp, PRUNES, [existing, *late], daily={DAY: entry_of(DAY, existing, 1)})
-    tree.name_days([DAY])
-    return Case(PRUNES, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(PRUNES), DAY, model=ledger.door_contract(PRUNES), key=ledger.door_key(PRUNES),
-        identity=COMPACTION), late, [existing])
+    file_prunes(tmp, [prune(DAY, "1", size=10)], "1")
+    existing = file_packed(tmp, PRUNES, Period.DAILY, DAY, raw=raw_files(tmp, PRUNES, DAY))
+    file_prunes(tmp, [prune(DAY, "1", size=20)], "1", attempt=2)
+    file_prunes(tmp, [prune(DAY, "3", size=40)], "3")
+    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_files(tmp, PRUNES, DAY), [existing])
 
 
 def case_day_preference(tmp: Path) -> Case:
-    def feed(outcome: FetchOutcome, at: str, shard: int) -> Path:
+    def feed(outcome: FetchOutcome, at: str, shard: int) -> None:
         row = FeedHealthRow(run_id=f"{DAY}-1", date=DAY, feed_id="feed-a", checked_at=at, outcome=outcome, items=3)
         identity = writer_identity(f"{DAY}-1", shard=shard, job=ServerJob.PLAN, producer="stages.plan")
-        (path,) = ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=FEEDS, covers=DAY, identity=identity)
-        return path
+        ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=FEEDS, covers=DAY, identity=identity)
 
-    raw = [
-        feed(FetchOutcome.TRANSIENT, f"{DAY}T01:00:00Z", 0), feed(FetchOutcome.OK, f"{DAY}T02:00:00Z", 1),
-        feed(FetchOutcome.OK, f"{DAY}T03:00:00Z", 2),
-    ]
-    tree = tree_of(tmp, FEEDS, raw)
-    tree.name_days([DAY])
-    return Case(FEEDS, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(FEEDS), DAY, model=ledger.door_contract(FEEDS), key=ledger.door_key(FEEDS),
-        identity=COMPACTION), raw)
+    feed(FetchOutcome.TRANSIENT, f"{DAY}T01:00:00Z", 0)
+    feed(FetchOutcome.OK, f"{DAY}T02:00:00Z", 1)
+    feed(FetchOutcome.OK, f"{DAY}T03:00:00Z", 2)
+    return Case(FEEDS, Period.DAILY, DAY, tmp, raw_files(tmp, FEEDS, DAY))
 
 
 def case_day_run_shards(tmp: Path) -> Case:
-    def counted(shards: int | None, shard: int) -> Path:
+    def counted(shards: int | None, shard: int) -> None:
         row = RunShards(version=RunShards.schema_version(), date=DAY, run_id=f"{DAY}-1", shards=shards)
         identity = writer_identity(f"{DAY}-1", shard=shard, job=ServerJob.PLAN)
-        (path,) = ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=SHARDS, covers=DAY, identity=identity)
-        return path
+        ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=SHARDS, covers=DAY, identity=identity)
 
-    raw = [counted(None, 0), counted(3, 1), counted(2, 2)]
-    tree = tree_of(tmp, SHARDS, raw)
-    tree.name_days([DAY])
-    return Case(SHARDS, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(SHARDS), DAY, model=ledger.door_contract(SHARDS), key=ledger.door_key(SHARDS),
-        identity=COMPACTION), raw)
+    counted(None, 0)
+    counted(3, 1)
+    counted(2, 2)
+    return Case(SHARDS, Period.DAILY, DAY, tmp, raw_files(tmp, SHARDS, DAY))
 
 
 def case_day_dateless(tmp: Path) -> Case:
-    def seen(key: str, at: str, shard: int) -> Path:
+    def seen(key: str, at: str, shard: int) -> None:
         row = SeenRow(version=SeenRow.schema_version(), url_key=key * 64, first_seen_at=at, first_seen_run=f"{DAY}-1")
         identity = writer_identity(f"{DAY}-1", shard=shard, job=ServerJob.PLAN, producer="stages.plan")
-        (path,) = ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=SEEN, covers=DAY, identity=identity)
-        return path
+        ledger.persist(tmp / ledger.STATE_DIRNAME, [row], ledger=SEEN, covers=DAY, identity=identity)
 
-    raw = [seen("a", f"{DAY}T01:00:00Z", 0), seen("b", f"{DAY}T01:00:00Z", 0), seen("a", f"{DAY}T02:00:00Z", 1)]
-    tree = tree_of(tmp, SEEN, raw)
-    tree.name_days([DAY])
-    return Case(SEEN, Period.DAILY, DAY, tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(SEEN), DAY, model=ledger.door_contract(SEEN), key=ledger.door_key(SEEN),
-        identity=COMPACTION), raw)
+    seen("a", f"{DAY}T01:00:00Z", 0)
+    seen("b", f"{DAY}T01:00:00Z", 0)
+    seen("a", f"{DAY}T02:00:00Z", 1)
+    return Case(SEEN, Period.DAILY, DAY, tmp, raw_files(tmp, SEEN, DAY))
 
 
-def two_day_files(tmp: Path) -> tuple[Path, Path]:
-    return (
-        pack_day(tmp, PRUNES, raw_prunes_day(tmp, DAY), DAY),
-        pack_day(tmp, PRUNES, [file_prunes(tmp, [prune(NEXT_DAY, "1")], "1")], NEXT_DAY),
-    )
+def two_day_files(tmp: Path) -> list[Path]:
+    days = [file_packed(tmp, PRUNES, Period.DAILY, DAY, raw=raw_prunes_day(tmp, DAY))]
+    file_prunes(tmp, [prune(NEXT_DAY, "1")], "1")
+    days.append(file_packed(tmp, PRUNES, Period.DAILY, NEXT_DAY, raw=raw_files(tmp, PRUNES, NEXT_DAY)))
+    return days
 
 
 def case_month(tmp: Path) -> Case:
-    one, two = two_day_files(tmp)
-    daily = {DAY: entry_of(DAY, one, 3), NEXT_DAY: entry_of(NEXT_DAY, two, 1)}
-    tree = tree_of(tmp, PRUNES, [one, two], daily=daily)
-    tree.name_months([MONTH])
-    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, tree, lambda: _monthly_period._close(
-        tree, MONTH, model=ledger.door_contract(PRUNES), identity=COMPACTION), [], [one, two])
+    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, compact=two_day_files(tmp))
 
 
 def case_reopened_month(tmp: Path) -> Case:
-    one, two = two_day_files(tmp)
-    daily = {DAY: entry_of(DAY, one, 3), NEXT_DAY: entry_of(NEXT_DAY, two, 1)}
-    closing = tree_of(tmp, PRUNES, [one, two], daily=daily)
-    closing.name_months([MONTH])
-    assert _monthly_period._close(closing, MONTH, model=ledger.door_contract(PRUNES), identity=COMPACTION) == ()
-    month = land(closing, Period.MONTHLY, MONTH)
-    late = [
-        file_prunes(tmp, [prune(NEXT_DAY, "1", size=50)], "1", attempt=2),
-        file_prunes(tmp, [prune(NEXT_DAY, "7", size=60)], "7"),
-    ]
-    tree = tree_of(tmp, PRUNES, [month, *late], monthly={MONTH: entry_of(MONTH, month, 4)})
-    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, tree, lambda: _reopened_month.reopen(
-        tree, MONTH, most=2000, model=ledger.door_contract(PRUNES), key=ledger.door_key(PRUNES),
-        identity=COMPACTION), late, [month])
+    month = file_packed(tmp, PRUNES, Period.MONTHLY, MONTH, compact=two_day_files(tmp))
+    file_prunes(tmp, [prune(NEXT_DAY, "1", size=50)], "1", attempt=2)
+    file_prunes(tmp, [prune(NEXT_DAY, "7", size=60)], "7")
+    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, raw_files(tmp, PRUNES, NEXT_DAY), [month])
 
 
 def case_year(tmp: Path) -> Case:
-    months: dict[str, Path] = {}
-    entries: dict[str, CompactEntry] = {}
+    months: list[Path] = []
     for number, day in ((1, "2026-01-05"), (2, "2026-02-11"), (3, "2026-03-30")):
-        month = day[:7]
-        daily = pack_day(tmp, PRUNES, [file_prunes(tmp, [prune(day, str(number))], str(number)),
-                                       file_prunes(tmp, [prune(day, str(number + 10))], str(number + 10))], day)
-        tree = tree_of(tmp, PRUNES, [daily], daily={day: entry_of(day, daily, 2)})
-        tree.name_months([month])
-        assert _monthly_period._close(tree, month, model=ledger.door_contract(PRUNES), identity=COMPACTION) == ()
-        months[month] = land(tree, Period.MONTHLY, month)
-        entries[month] = entry_of(month, months[month], 2)
-    tree = tree_of(tmp, PRUNES, list(months.values()), monthly=entries)
-    tree.name_years(["2026"])
-    return Case(PRUNES, Period.YEARLY, "2026", tmp, tree, lambda: _yearly_period._pack(
-        tree, "2026", identity=COMPACTION), [], list(months.values()))
+        file_prunes(tmp, [prune(day, str(number))], str(number))
+        file_prunes(tmp, [prune(day, str(number + 10))], str(number + 10))
+        daily = file_packed(tmp, PRUNES, Period.DAILY, day, raw=raw_files(tmp, PRUNES, day))
+        months.append(file_packed(tmp, PRUNES, Period.MONTHLY, day[:7], compact=[daily]))
+    return Case(PRUNES, Period.YEARLY, "2026", tmp, compact=months)
 
 
 # --- host fingerprints: every generation in one union layout ---
@@ -322,29 +274,27 @@ def host_writer(day: str, *, job: str | None, pipeline: str | None = None, task:
 
 
 def host_hardware(state: Path, day: str, *, pipeline: str = "digest", task: str = "work",
-                  job: str | None = "work") -> Path:
+                  job: str | None = "work") -> None:
     identity = host_writer(day, job=job, pipeline=pipeline, task=task)
     row = HostHardwareRow(
         version=HOST_HARDWARE_VERSION, date=day, run_id=identity.run_id, job=job, pipeline_name=pipeline,
         task_name=task, shard=0, measured_at=f"{day}T00:03:00Z", cpu_logical_processors=4,
         machine_memory_total_mib=16383.75,
     )
-    (path,) = ledger.persist(state, [row], ledger=HOST, covers=day, identity=identity)
-    return path
+    ledger.persist(state, [row], ledger=HOST, covers=day, identity=identity)
 
 
-def host_model(state: Path, day: str) -> Path:
+def host_model(state: Path, day: str) -> None:
     identity = host_writer(day, job="work")
     row = HostFingerprintRow(
         version="2026-10-26", date=day, run_id=identity.run_id, job=identity.job, shard=0,
         measured_at=f"{day}T00:01:00Z", model_load_ms=123.5, server_prompt_tokens=321,
         server_prompt_seconds=1.25,
     )
-    (path,) = ledger.persist(state, [row], ledger=HOST, covers=day, identity=identity)
-    return path
+    ledger.persist(state, [row], ledger=HOST, covers=day, identity=identity)
 
 
-def host_archived(state: Path, day: str) -> Path:
+def host_archived(state: Path, day: str) -> None:
     import hashlib
 
     identity = host_writer(day, job="assemble")
@@ -373,56 +323,35 @@ def host_archived(state: Path, day: str) -> Path:
         file_columns(LegacyHostFingerprintRow), [cells], envelope=envelope.as_metadata(),
         compression=envelope.compression,
     ))
-    return path
 
 
 def host_raw(tmp: Path, day: str, *, mixed: bool) -> list[Path]:
     state = tmp / ledger.STATE_DIRNAME
-    raw = [
-        host_hardware(state, day), host_hardware(state, day, pipeline="alternate", job=None),
-        host_hardware(state, day, task="inspect"),
-    ]
+    host_hardware(state, day)
+    host_hardware(state, day, pipeline="alternate", job=None)
+    host_hardware(state, day, task="inspect")
     if mixed:
-        raw.extend([host_model(state, day), host_archived(state, day)])
-    return raw
+        host_model(state, day)
+        host_archived(state, day)
+    return raw_files(tmp, HOST, day)
 
 
 def case_host_day(tmp: Path, *, mixed: bool) -> Case:
-    raw = host_raw(tmp, "2026-11-26", mixed=mixed)
-    tree = tree_of(tmp, HOST, raw)
-    tree.name_days(["2026-11-26"])
-    return Case(HOST, Period.DAILY, "2026-11-26", tmp, tree, lambda: _daily_period._take(
-        tree, policy_of(HOST), "2026-11-26", model=ledger.door_contract(HOST), key=ledger.door_key(HOST),
-        identity=COMPACTION), raw)
-
-
-def host_months(tmp: Path, *, mixed: bool) -> dict[str, Path]:
-    months: dict[str, Path] = {}
-    for day in ("2026-11-26", "2026-12-01"):
-        daily = pack_day(tmp, HOST, host_raw(tmp, day, mixed=mixed and day == "2026-11-26"), day)
-        tree = tree_of(tmp, HOST, [daily], daily={day: entry_of(day, daily, 3)})
-        tree.name_months([day[:7]])
-        assert _monthly_period._close(tree, day[:7], model=ledger.door_contract(HOST), identity=COMPACTION) == ()
-        months[day[:7]] = land(tree, Period.MONTHLY, day[:7])
-    return months
+    return Case(HOST, Period.DAILY, "2026-11-26", tmp, host_raw(tmp, "2026-11-26", mixed=mixed))
 
 
 def case_host_month(tmp: Path, *, mixed: bool) -> Case:
-    day = "2026-11-26"
-    daily = pack_day(tmp, HOST, host_raw(tmp, day, mixed=mixed), day)
-    tree = tree_of(tmp, HOST, [daily], daily={day: entry_of(day, daily, 3)})
-    tree.name_months([day[:7]])
-    return Case(HOST, Period.MONTHLY, day[:7], tmp, tree, lambda: _monthly_period._close(
-        tree, day[:7], model=ledger.door_contract(HOST), identity=COMPACTION), [], [daily])
+    daily = file_packed(tmp, HOST, Period.DAILY, "2026-11-26", raw=host_raw(tmp, "2026-11-26", mixed=mixed))
+    return Case(HOST, Period.MONTHLY, "2026-11", tmp, compact=[daily])
 
 
 def case_host_year(tmp: Path, *, mixed: bool) -> Case:
-    months = host_months(tmp, mixed=mixed)
-    entries = {month: entry_of(month, path, 3) for month, path in months.items()}
-    tree = tree_of(tmp, HOST, list(months.values()), monthly=entries)
-    tree.name_years(["2026"])
-    return Case(HOST, Period.YEARLY, "2026", tmp, tree, lambda: _yearly_period._pack(
-        tree, "2026", identity=COMPACTION), [], list(months.values()))
+    months: list[Path] = []
+    for day in ("2026-11-26", "2026-12-01"):
+        raw = host_raw(tmp, day, mixed=mixed and day == "2026-11-26")
+        daily = file_packed(tmp, HOST, Period.DAILY, day, raw=raw)
+        months.append(file_packed(tmp, HOST, Period.MONTHLY, day[:7], compact=[daily]))
+    return Case(HOST, Period.YEARLY, "2026", tmp, compact=months)
 
 
 CASES: Final[dict[str, Callable[[Path], Case]]] = {
@@ -498,21 +427,20 @@ def same_columns(left: Described, right: Described) -> bool:
 
 
 @pytest.mark.parametrize("make", list(CASES.values()), ids=list(CASES))
-def test_typescript_packs_a_period_as_python_does_and_python_reads_it(tmp_path: Path, make: Callable[[Path], Case]) -> None:
+def test_python_reads_what_typescript_packs_and_settles_it_alike(
+    tmp_path: Path, make: Callable[[Path], Case]
+) -> None:
     case = make(tmp_path)
-    stop = case.pack()
-    writes = {case.relative(change.path): change.data for change in case.tree.changes if change.data is not None}
-    deletes = {case.relative(change.path) for change in case.tree.changes if change.data is None}
-    carried = isinstance(stop, Stop) and stop.because is StopReason.CEILING
+    python_bytes = case.python_file()
 
     answer = run_typescript(case)
 
     assert answer["status"] == "written", answer
     target = answer["target_path"]
-    assert set(writes) == {target}
-    assert set(answer["delete_paths"]) == deletes
-    assert answer["carried_over"] is carried
-    python_file = describe(writes[target] or b"")
+    assert target == case.relative(ledger.compact_path(case.state, case.which, case.period, case.covers))
+    assert set(answer["delete_paths"]) == {case.relative(path) for path in [*case.compact, *case.taken]} - {target}
+    assert answer["carried_over"] is (len(case.raw) > case.most)
+    python_file = describe(python_bytes)
     typescript_bytes = (case.root / answer["output_path"]).read_bytes()
     typescript_file = describe(typescript_bytes)
     assert typescript_file.content_sha256 == python_file.content_sha256 == answer["content_sha256"]
@@ -532,6 +460,6 @@ def test_typescript_packs_a_period_as_python_does_and_python_reads_it(tmp_path: 
     model = ledger.door_contract(case.which)
     ours = ledger.load_registered_stored([place], ledger=case.which, model=model)
     (python_place := readback / "python" / target).parent.mkdir(parents=True)
-    python_place.write_bytes(writes[target] or b"")
+    python_place.write_bytes(python_bytes)
     theirs = ledger.load_registered_stored([python_place], ledger=case.which, model=model)
     assert [(held.identity, held.row) for held in ours] == [(held.identity, held.row) for held in theirs]

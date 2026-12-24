@@ -24,27 +24,12 @@ is a judgement, and a judgement taken at fold time can never be undone.
 
 from __future__ import annotations
 
-import math
 from typing import Any, ClassVar, Self
 
 from pydantic import Field, model_validator
 
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp
 from idhazh.contracts.item_health import ItemStage
-
-
-def percentile(sorted_values: list[int], quantile: float) -> int:
-    """Nearest-rank percentile over an already-sorted, non-empty list.
-
-    Nearest rank rather than interpolation, because the result has to be an
-    integer a reader can compare against a full-grain row that really occurred.
-    An interpolated p90 is a millisecond count no item ever took, and a fold that
-    invents a value cannot be checked against the shard it replaced.
-    """
-    if not sorted_values:
-        raise ValueError("a percentile needs at least one value")
-    rank = max(1, math.ceil(quantile * len(sorted_values)))
-    return sorted_values[rank - 1]
 
 
 class ItemHealthSummaryRow(Contract):

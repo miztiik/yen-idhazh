@@ -1,4 +1,4 @@
-/** Does each control-runner evidence file get the writer, artifact name and receipt path the Python runners give it? */
+/** Does each control-runner evidence file get its writer, artifact name and receipt path? */
 import { describe, expect, test } from "bun:test";
 import {
   CONTROL_JOBS, CONTROL_OPERATIONS, CONTROL_OPERATIONS_OF, nameControlArtifact, nameControlOpening, nameControlTask, nameRawScope,
@@ -8,8 +8,7 @@ import type { ControlJob, ControlOperation } from "../src/name-control-evidence"
 const REVISION = "0123456789abcdef0123456789abcdef01234567";
 const RUN = { run_id: "2026-12-22-17", attempt: 2, revision: REVISION };
 
-// Every job and operation with its names written out. `test_control_evidence_names_parity.py` holds the same
-// names to the Python runners' own, so this table is what the two languages agree on.
+// Every job and operation with its names written out, so a changed name is a visible change to this table.
 const NAMES: readonly { job: ControlJob; operation: ControlOperation; opening: string; task: string }[] = [
   { job: "plan", operation: "plan",
     opening: "machine-receipts/2026-12-22/plan-0-host-fingerprint.json",
@@ -26,7 +25,7 @@ const NAMES: readonly { job: ControlJob; operation: ControlOperation; opening: s
 ];
 
 describe("the names of every job's evidence", () => {
-  test.each(NAMES)("$job: the opening and the $operation reading are filed at the receipts Python names", ({ job, operation, opening, task }) => {
+  test.each(NAMES)("$job: the opening and the $operation reading are filed at these receipts", ({ job, operation, opening, task }) => {
     const named = nameControlOpening(job, RUN);
 
     expect(named.receipt).toBe(opening);
@@ -48,7 +47,7 @@ describe("the names of every job's evidence", () => {
   });
 
   test("an opening's receipt is named for its job alone, never for its pipeline as another tool's rule would", () => {
-    // The Council runner names every receipt `<pipeline>-<task>-...`; the Python verifier this one must satisfy does not.
+    // The Council runner names every receipt `<pipeline>-<task>-...`; a gardener opening is named by its job alone.
     expect(nameControlOpening("plan", RUN).receipt).not.toContain("gardener-plan-0-host-fingerprint");
     expect(nameControlOpening("plan", RUN).receipt).toBe("machine-receipts/2026-12-22/plan-0-host-fingerprint.json");
   });

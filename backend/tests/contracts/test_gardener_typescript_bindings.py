@@ -1,14 +1,12 @@
 """Do the Gardener's TypeScript contracts still answer exactly as the Pydantic models do?
 
-Permanent for the three persisted shapes - the collection-prune row, the corpus-squash checkpoint and
-the publication receipt, whose authority stays here. Temporary for the config, task declarations, plan
-and event payloads, which lose their Python twin when the Python Gardener is deleted.
+The collection-prune row, the corpus-squash checkpoint and the publication receipt are persisted shapes
+whose authority stays here. The config and task declarations are read on both sides.
 """
 
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -18,18 +16,14 @@ import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
-from idhazh.contracts import gardener_events
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason, stop_for
 from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
-from idhazh.contracts.gardener_plan import GardenerPlan
 from idhazh.contracts.knobs.gardener import (
-    DEFAULT_DAY_LOOKBACK_PERIODS,
     DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_MARK_LOOKBACK_DAYS,
     DEFAULT_MAX_DOWNLOADED_MB,
     DEFAULT_MAX_SHARD_MINUTES,
-    DEFAULT_MONTH_LOOKBACK_PERIODS,
     GITHUB_RERUN_DAYS,
     JANUARY_DAYS,
     GardenerConfig,
@@ -40,8 +34,6 @@ from idhazh.contracts.knobs.gardener import (
 )
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.publication_receipt import PublicationReceipt
-from idhazh.contracts.shard_landing import ShardLanding
-from idhazh.gardener import github_collections
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns
 
@@ -238,64 +230,6 @@ TASK_CASES: Final[list[Case]] = [
     ),
 ]
 
-#: Every way a declaration can say what a pass looks back over: its kind, its window's unit, and whether
-#: `lookback` is left out. The accepted task cases must reach each one, or "over every kind and window" is
-#: a claim the table no longer backs.
-LOOKBACK_READINGS: Final[frozenset[tuple[str, str, bool]]] = frozenset(
-    [("retention", unit, left_out) for unit in ("days", "months", "forever") for left_out in (True, False)]
-    + [("compaction", "forever", True), ("compaction", "forever", False)]
-    + [("collection", "days", True), ("history", "days", True)]
-)
-
-PLAN: Final[dict[str, Any]] = {
-    "any_active_task": True, "shard_count": 2,
-    "shards": [{"index": 0, "task_names": ["seen"]}, {"index": 1, "task_names": ["traces"]}],
-    "matrix": {"include": [{"shard": 0, "task_names": ["seen"]}, {"shard": 1, "task_names": ["traces"]}]},
-}
-EMPTY_PLAN: Final[dict[str, Any]] = {"any_active_task": False, "shard_count": 0, "shards": [], "matrix": {"include": []}}
-
-
-def _plan_with(shards: list[dict[str, Any]], legs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    return varied(PLAN, shard_count=len(shards), shards=shards, matrix={"include": legs if legs is not None else [
-        {"shard": shard["index"], "task_names": shard["task_names"]} for shard in shards
-    ]})
-
-
-PLAN_CASES: Final[list[Case]] = [
-    ("baseline", PLAN, True),
-    ("an empty wake", EMPTY_PLAN, True),
-    ("an empty wake that says a task is active", varied(EMPTY_PLAN, any_active_task=True), False),
-    ("a shard count that is wrong", varied(PLAN, shard_count=3), False),
-    ("no active task beside shards", varied(PLAN, any_active_task=False), False),
-    ("a gap in the shard numbers", _plan_with([
-        {"index": 0, "task_names": ["seen"]}, {"index": 2, "task_names": ["traces"]},
-    ]), False),
-    ("shards out of order", _plan_with([
-        {"index": 1, "task_names": ["traces"]}, {"index": 0, "task_names": ["seen"]},
-    ]), False),
-    ("a matrix with a leg missing", varied(PLAN, matrix={"include": [{"shard": 0, "task_names": ["seen"]}]}), False),
-    ("a leg for the wrong shard", varied(PLAN, matrix={"include": [
-        {"shard": 1, "task_names": ["seen"]}, {"shard": 0, "task_names": ["traces"]},
-    ]}), False),
-    ("a leg naming other tasks", varied(PLAN, matrix={"include": [
-        {"shard": 0, "task_names": ["seen"]}, {"shard": 1, "task_names": ["seen"]},
-    ]}), False),
-    ("a leg naming more tasks", varied(PLAN, matrix={"include": [
-        {"shard": 0, "task_names": ["seen", "traces"]}, {"shard": 1, "task_names": ["traces"]},
-    ]}), False),
-    ("a task in two shards", _plan_with([
-        {"index": 0, "task_names": ["seen"]}, {"index": 1, "task_names": ["seen"]},
-    ]), False),
-    ("a shard with no task", _plan_with([{"index": 0, "task_names": []}]), False),
-    ("a leg with its tasks out of order", _plan_with(
-        [{"index": 0, "task_names": ["traces", "seen"]}]), False),
-    ("a leg with its tasks in order", _plan_with([{"index": 0, "task_names": ["seen", "traces"]}]), True),
-    ("a negative shard index", _plan_with([{"index": -1, "task_names": ["seen"]}]), False),
-    ("a task name that is not a slug", _plan_with([{"index": 0, "task_names": ["Seen"]}]), False),
-    ("an unknown key beside the plan", varied(PLAN, history_allowed=True), False),
-    ("an unknown key in a shard", _plan_with([{"index": 0, "task_names": ["seen"], "spare": 1}]), False),
-]
-
 
 def _sample(name: str) -> dict[str, Any]:
     return cast(
@@ -443,119 +377,21 @@ def _sweep(label: str, base: dict[str, Any], *, required_by_typescript: frozense
     return cases
 
 
-def _event_models() -> dict[str, type[BaseModel]]:
-    return {
-        name: held for name, held in vars(gardener_events).items()
-        if isinstance(held, type) and issubclass(held, BaseModel) and held.__module__ == gardener_events.__name__
-    }
-
-
-PERIODS: Final[dict[str, Any]] = {
-    "days_packed": ["2026-09-20"], "days_retaken": [], "months_closed": [], "years_packed": [],
-    "years_expired": [], "months_dropped": [], "raw_days_dropped": [], "empty_periods": [],
-    "lost_days": [], "set_aside_paths": [], "daily_mark": "2026-09-20", "monthly_mark": None,
-    "yearly_mark": None,
-}
-STEP: Final[dict[str, Any]] = {
-    "start": "mark", "first": "2026-08", "last": "2026-08", "stopped_because": None, "resume_from": None,
-}
-FINISHED: Final[dict[str, Any]] = {
-    "task": "compact-gardener", "outcome": "done", "dry_run": False, "seen": 3, "selected": 3,
-    "collection": None, "taken": [], "written": ["state/compact/gardener/daily/2026/09/20.parquet"],
-    "bytes_freed": 0, "stopped_because": "exhausted", "resume_from": None, "handled_through": None,
-    "fault": None, "error": None, "where": None, "recovered": [{"note": "set-aside", "subject": "2026-09-22"}],
-    "next": "nothing is left for this wake", "pages_read": None, "duration_ms": 12, "periods": PERIODS,
-}
-CHOSEN: Final[dict[str, Any]] = {
-    "ledger": "gardener", "daily_mark": "2026-09-20", "monthly_mark": "2026-07", "yearly_mark": None,
-    "newest_eligible_day": "2026-10-06", "newest_closable_month": "2026-08", "keep_line": None,
-    "newest_packable_year": None, "cap": 8, "operator_range": None, "month_deletes_dry_run": False,
-    "drops": None, "years": None, "months": STEP,
-    "days": {"start": "mark", "first": "2026-09-21", "last": "2026-10-06", "stopped_because": None, "resume_from": None},
-    "rerun_span": None,
-}
-PUBLISHED: Final[dict[str, Any]] = {
-    "shard": 0, "run_id": "2026-10-08-18012345678", "attempt": 1, "tasks": ["old-days"], "failed_tasks": [],
-    "landing": "landed", "stopped_because": None, "push_try": 1, "push_tries": 6,
-    "record": "state/raw/gardener/2026/10/08/0b6f8a52.parquet", "stale_paths": [], "downloaded_bytes": None,
-    "over_budget": False, "max_downloaded_mb": 128, "exit_code": 0, "means": "every task ran and the commit landed",
-    "error": None, "where": None,
-}
-EVENT_BASELINES: Final[dict[str, dict[str, Any]]] = {
-    "TaskPlanned": {
-        "task": "old-days", "kind": "retention", "shard": 0, "run_id": "2026-10-07-1", "attempt": 1,
-        "today": "2026-10-07", "operator_range": None, "declared": {"dry_run": True, "max_deletes_per_run": None},
-        "absent": [],
-    },
-    "PeriodsChosen": CHOSEN,
-    "TaskFinished": FINISHED,
-    "ShardPublished": PUBLISHED,
-    "WindowChosen": {
-        "collection": "workflow-runs", "since": None, "until": "2026-08-28", "ceiling": 50, "dry_run": True,
-        "mark": "2026-08-24",
-    },
-    "MemberOutOfOrder": {"collection": "workflow-runs", "day": "2026-08-20", "after": "2026-08-24"},
-    "PageOutOfOrder": {"collection": "workflow-runs", "page": 2},
-    "PageCountChanged": {"collection": "workflow-runs", "page": 2, "counted": 140, "expected": 150},
-    "ListEndMissing": {"collection": "workflow-runs", "page": 3, "first_count": 214},
-    "ExpiredYearsChosen": {"ledger": "gardener", "years": ["2023", "2024"]},
-    "PeriodRefused": {
-        "ledger": "gardener", "step": "pack-days", "period": "2026-09-21", "fault": "packed-file-unreadable",
-        "ledger_fault": "file-missing", "error": None, "where": None,
-    },
-    "DownloadOverBudget": {
-        "ledger": "gardener", "resume_from": "2026-08", "needed_bytes": 900, "room_bytes": 100,
-        "max_downloaded_mb": 128, "stopped_because": "ceiling",
-    },
-    "LedgerFaultMet": {"ledger": "gardener", "step": "drop-months", "period": "2026-02", "ledger_fault": "file-missing"},
-    "RawFileSkipped": {"path": "state/raw/gardener/notes.txt"},
-}
-
-
-def _event(name: str, data: dict[str, Any]) -> dict[str, Any]:
-    return {"name": name, "data": data}
-
-
-def _event_cases() -> list[Case]:
-    """Each event's Python fields, then the two models that ride inside another event, swept the same way."""
-    cases: list[Case] = []
-    for name, base in EVENT_BASELINES.items():
-        cases.append((f"{name}: baseline", _event(name, base), True))
-        cases.extend((label, _event(name, payload), None) for label, payload, _ in _sweep(name, base))
-    cases.extend(
-        (label, _event("TaskFinished", varied(FINISHED, periods=payload)), None)
-        for label, payload, _ in _sweep("a compaction's periods", PERIODS)
-    )
-    cases.extend(
-        (label, _event("PeriodsChosen", varied(CHOSEN, months=payload)), None)
-        for label, payload, _ in _sweep("a step's choice", STEP)
-    )
-    return cases
-
-
-def _validate_event(payload: dict[str, Any]) -> BaseModel:
-    return _event_models()[payload["name"]].model_validate(payload["data"])
-
-
 CASES: Final[dict[str, list[Case]]] = {
     "config": [*CONFIG_CASES, *_sweep("config", CONFIG)],
     "task": [*TASK_CASES, *(case for kind, base in BASELINES.items() for case in _sweep(kind, base))],
-    "plan": [*PLAN_CASES, *_sweep("plan", PLAN)],
     "row": [*ROW_CASES, *_sweep("row", ROW), *_sweep("folding row", FOLDING)],
     "checkpoint": [*CHECKPOINT_CASES, *_sweep("checkpoint", {"version": "2026-12-06", "last_run": "2026-12-06"})],
     "receipt": [*RECEIPT_CASES, *_sweep("receipt", RECEIPT, required_by_typescript=frozenset({"version"}))],
-    "event": _event_cases(),
 }
 
 TASK_POLICY: Final[TypeAdapter[Any]] = TypeAdapter(TaskPolicy)
 VALIDATORS: Final[dict[str, Callable[[Any], Any]]] = {
     "config": GardenerConfig.model_validate,
     "task": TASK_POLICY.validate_python,
-    "plan": GardenerPlan.model_validate,
     "row": CollectionPruneRow.model_validate,
     "checkpoint": CorpusSquashCheckpoint.model_validate,
     "receipt": PublicationReceipt.model_validate,
-    "event": _validate_event,
 }
 
 
@@ -583,29 +419,17 @@ def typescript() -> dict[str, Any]:
 
 @pytest.mark.parametrize("family", list(CASES))
 def test_both_validators_give_every_case_one_answer(typescript: dict[str, Any], family: str) -> None:
-    """Same accept or refuse, and the same JSON kept with every default filled in.
-
-    A task also looks back over the same number of earlier periods on both sides: Pydantic derives it
-    as `lookback_periods` and the TypeScript contract answers it with `lookbackPeriodsOf`.
-    """
+    """Same accept or refuse, and the same JSON kept with every default filled in."""
     results = typescript["results"][family]
     assert len(results) == len(CASES[family])
     disagreements: list[str] = []
-    readings: set[tuple[str, str, bool]] = set()
     for (label, payload, expected), result in zip(CASES[family], results, strict=True):
         accepted, kept = python_answer(family, payload)
         if accepted != result["accepted"] or (expected is not None and accepted is not expected):
             disagreements.append(f"{label}: python {accepted}, typescript {result['accepted']}")
         elif accepted and kept != result["value"]:
             disagreements.append(f"{label}: kept {kept} against {result['value']}")
-        elif accepted and family == "task":
-            readings.add((payload["kind"], payload["window"]["unit"], payload.get("lookback") is None))
-            native = TASK_POLICY.validate_python(payload).lookback_periods
-            if native != result["lookback_periods"]:
-                disagreements.append(f"{label}: looks back {native} periods, typescript {result['lookback_periods']}")
     assert not disagreements, "\n".join(disagreements)
-    if family == "task":
-        assert LOOKBACK_READINGS <= readings, sorted(LOOKBACK_READINGS - readings)
 
 
 def test_the_checks_the_typescript_copies_make_stricter_are_the_ones_declared() -> None:
@@ -687,10 +511,7 @@ def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, 
     words = typescript["vocabularies"]
     assert words == {
         "GardenerFault": _words(GardenerFault), "RecoveryNote": _words(RecoveryNote),
-        "StopReason": _words(StopReason), "ShardLanding": _words(ShardLanding),
-        "ShardStop": _words(gardener_events.ShardStop), "TaskOutcome": _words(gardener_events.TaskOutcome),
-        "CompactionStep": _words(gardener_events.CompactionStep),
-        "StartReason": _words(gardener_events.StartReason), "LedgerFault": _words(LedgerFault),
+        "StopReason": _words(StopReason), "LedgerFault": _words(LedgerFault),
         "TaskKind": _words(TaskKind), "TaskLifecycleStatus": _words(TaskLifecycleStatus),
         "PrunableCollection": _words(PrunableCollection),
     }
@@ -698,46 +519,9 @@ def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, 
     assert typescript["constants"] == {
         "DEFAULT_MAX_DOWNLOADED_MB": DEFAULT_MAX_DOWNLOADED_MB, "GITHUB_RERUN_DAYS": GITHUB_RERUN_DAYS,
         "JANUARY_DAYS": JANUARY_DAYS, "DEFAULT_MARK_LOOKBACK_DAYS": DEFAULT_MARK_LOOKBACK_DAYS,
-        "DEFAULT_DAY_LOOKBACK_PERIODS": DEFAULT_DAY_LOOKBACK_PERIODS,
-        "DEFAULT_MONTH_LOOKBACK_PERIODS": DEFAULT_MONTH_LOOKBACK_PERIODS,
         "DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS": DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
         "DEFAULT_MAX_SHARD_MINUTES": DEFAULT_MAX_SHARD_MINUTES,
     }
-    # The Python collection driver does not read the knob, so only this holds its own literal to the default.
-    assert github_collections.REQUEST_TIMEOUT_SECONDS == DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS
-
-
-def _snake(name: str) -> str:
-    return re.sub(r"(?<!^)([A-Z])", r"_\1", name).lower()
-
-
-def test_each_python_event_has_one_gardener_type_and_the_fields_its_model_declares(
-    typescript: dict[str, Any],
-) -> None:
-    """The log level moves to `severity`; `PeriodsTaken` and `StepChoice` ride inside other events.
-
-    A TypeScript event may carry a field its Python line never had, and may say what Python printed as
-    plain text, but only one the binding script names; an added field is never one the Python model declares.
-    """
-    carried_inside_another_event = {"StepChoice", "PeriodsTaken"}
-    dropped_with_the_text_logger = {"LoggedText"}
-    models = _event_models()
-    events = set(models) - carried_inside_another_event - dropped_with_the_text_logger
-    typescript_only = typescript["events"]["typescriptOnly"]
-    typescript_only_events = set(typescript["events"]["typescriptOnlyEvents"])
-    assert not typescript_only_events & set(models)
-    assert set(typescript["events"]["types"]) == events | typescript_only_events
-    assert set(typescript_only) <= events
-    for name in typescript["events"]["types"]:
-        assert typescript["events"]["types"][name] == f"gardener_{_snake(name)}", name
-    for name in events:
-        extra = typescript_only.get(name, [])
-        declared = typescript["events"]["fields"][name]
-        assert not set(extra) & set(models[name].model_fields), name
-        assert set(extra) <= set(declared), name
-        assert [field for field in declared if field not in extra] == ["severity", *models[name].model_fields], name
-    for name in carried_inside_another_event:
-        assert typescript["events"]["nested"][name] == list(models[name].model_fields), name
 
 
 # --- the physical shape the ledger writer gives the row --------------------------------------------
