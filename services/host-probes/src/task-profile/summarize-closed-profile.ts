@@ -19,3 +19,10 @@ export function summarizeClosedTaskProfile(profile: TaskProfile) {
     task_cgroup: profile.task_cgroup,
   };
 }
+
+/** The same cells for a caller that files its own timing and outcome. */
+export function summarizeProfileCells(profile: TaskProfile) {
+  const { outcome: _outcome, started_at: _started, finished_at: _finished, elapsed_ms: _elapsed, ...cells }
+    = summarizeClosedTaskProfile(profile);
+  return cells;
+}
