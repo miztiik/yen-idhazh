@@ -513,10 +513,10 @@ The frontend's query-door readers accept a name only when their bound catalog re
 **Planning attempts settle together, not file by file.** A partial retry can
 contain fewer articles than the previous complete attempt. Discarding older
 rows during packing would remove the only complete answer before the later
-reader can verify completion. The six planning ledgers therefore keep each
-attempt until that reader selects one. The `document-observations` ledger also
-keeps every attempt: a partial retry cannot replace earlier immutable operation
-facts, and the later feedback reader needs both.
+reader can verify completion. Of the five planner ledgers,
+`selected-articles`, `rejected-articles`, `feed-health-state` and `plan-runs`
+therefore keep each attempt until that reader selects one;
+`discovered-articles` keeps one row per address, the earliest sighting.
 
 **The candidate-model ledger and its files are removed, not retired.** No writer
 or reader remains for its verdict rows. Its 16 empty daily files and three indexes

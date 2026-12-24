@@ -22,7 +22,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'search.ts', 'session.ts', 'weights.ts'
 	],
 	'src/lib/charts': [
-		'ChartCrosshair.svelte', 'day-slots.ts', 'fleet.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
+		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
 		'colour-scheme.ts', 'fleet-identity.ts', 'lock-readout-height.ts', 'machine-colour.ts', 'machine-name.ts',
 		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'ordered-matrix.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
@@ -40,6 +40,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
+		'DeviationIcon.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'ItemMeta.svelte',
 		'ItemVisual.svelte', 'KpiCard.svelte', 'LeadingStories.svelte', 'LensChips.svelte',
@@ -100,7 +101,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/machine': [
 		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte',
-		'LinkedModelPanels.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
+		'LinkedModelPanels.svelte', 'MeasuredWash.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
 		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'TaskResourcePanel.svelte', 'TimePerUnitPanel.svelte',
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
 		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'process-roles.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',

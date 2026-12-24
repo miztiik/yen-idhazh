@@ -73,7 +73,7 @@
     "prompt-used": "lower-is-better",
     "prompt-left": "higher-is-better",
     "prompt-reuse": "higher-is-better",
-    "tokens-read": "no-agreed-direction",
-    "tokens-written": "no-agreed-direction"
+    "tokens-read": "lower-is-better",
+    "tokens-written": "lower-is-better"
   }
 }

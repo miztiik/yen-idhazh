@@ -28,11 +28,14 @@ export function slotLabel(slots: readonly HardwareSlot[], index: number): string
 }
 
 /** A slot's name under a headline figure: the UTC day first, then the run inside it. */
-export function headlineLabel(slots: readonly HardwareSlot[], index: number): string {
+/** The names a headline gives one slot; a run also has a short one for its own day. */
+export function headlineNames(slots: readonly HardwareSlot[], index: number): { label: string; sameDayLabel?: string } {
 	const slot = slots[index];
-	if (slot === undefined) return '';
+	if (slot === undefined) return { label: '' };
 	const day = `${dayMonth(slot.date)} UTC`;
-	return slot.runId === null ? day : `${day} \u00b7 run ${runOrder(slots, index)}`;
+	if (slot.runId === null) return { label: day };
+	const run = `run ${runOrder(slots, index)}`;
+	return { label: `${day} \u00b7 ${run}`, sameDayLabel: run };
 }
 
 function runOrder(slots: readonly HardwareSlot[], index: number): number {

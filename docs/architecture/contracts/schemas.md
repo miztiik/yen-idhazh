@@ -670,7 +670,7 @@ parameter names. `request_timeout_minutes` is the client's deadline and never
 goes on the inference wire. The live request, reply and refusal declarations
 are described in the [serving API](../../reference/api-routing.md#current-llama-serving-family).
 
-**The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 11).
+**The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 10).
 
 ## Why the models, and not the schemas, are the source
 
@@ -754,7 +754,7 @@ receipts. They name completed source and target paths with separate permissions
 and no expected file checksum. Native ledger digests and Git object identities
 remain unchanged; [delivery](../publishing/committing.md) owns the handoff.
 
-That is not "pre-creating an empty module for later" (`CLAUDE.md` section 10). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
+That is not "pre-creating an empty module for later" (`CLAUDE.md` section 9). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
 
 `state/content-similarity-judge/holdout-pairs.csv` was committed as a header on 2026-09-18 and held marks from 2026-09-19, so a fresh clone got the marks rather than an empty file. Each harvest now files its marks through the ledger door under the day they were made, and the earlier marks were copied onto the door before the file was retired.
 
@@ -783,11 +783,14 @@ missing key or invalid date instead of guessing that cleanup is due.
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** The
-[Hardware publication contract](../publishing/console-machine.md#what-may-not-be-pooled)
-defines when the legacy prompt pair is read. New serving observations use the
-server's own `GET /metrics` body, decoded by `idhazh.llm.serving_metrics` before
-the caller records evidence through Host Probes.
+**Historical model readings remain readable.** `speedForHost` in
+`frontend/src/lib/console/machine/serving-speed.ts` defines when the legacy
+prompt pair (`server_prompt_tokens`, `server_prompt_seconds`) is read: only for
+a host record of an older version that carried it, and only when no serving row
+matches that host, run and attempt. New serving observations come from the
+server's own `GET /metrics` body, decoded by `readNativeServingCounters` in
+`services/llama-serving/src/read-native-model.ts` and recorded as
+`task-performance` rows.
 
 What would overturn it: a published surface that needs the raw readings, which would make them a published payload; or a run that stops being sharded, which would make job grain and run grain the same thing and the manifest the cheaper home.
 
@@ -1050,7 +1053,7 @@ A contract change that meant to add a field and also reworded a changelog entry 
 
 ## The persisted surfaces
 
-The shapes this subsystem owns. `CLAUDE.md` section 11 states the three rules that bind them; this is the list:
+The shapes this subsystem owns. `CLAUDE.md` section 10 states the three rules that bind them; this is the list:
 
 | Surface | Written by | Read by |
 | --- | --- | --- |
@@ -1108,13 +1111,12 @@ Making `version` a date-stamp rather than an integer is a small choice with a sp
 
 **What the replacement does not cover, stated rather than implied.** A generator held every shape in step whether or not anybody had thought about it; three tests hold the shapes somebody named. `frontend/src/lib/payload/types.ts` is the gap: it mirrors four contracts by hand and no test binds it. That was true before this change too - it was the one mirror the generator never replaced - but the generated tree beside it made it look like an exception rather than the rule. Binding it is a row nobody has written.
 
-**Each compact entry carries the exact Parquet-byte digest, added on
-2026-10-25.** `rows` and `bytes` cannot identify same-sized
-content changes, while hashing a whole compact index would reread unrelated
-days. One digest on the selected covering entry lets every day covered by a
-changed yearly file refresh, without changing identities for unrelated
-entries. Older indexes remain readable, but the feed-health updater treats a
-missing digest as unavailable evidence until compaction writes it.
+Each packed compact entry carries the SHA-256 of its file's exact Parquet bytes
+(`file_sha256`). `rows` and `bytes` cannot identify same-sized content changes,
+while hashing a whole compact index would reread unrelated days. One digest on
+the covering entry lets every day covered by a changed yearly file refresh,
+without changing identities for unrelated entries. Older indexes remain
+readable: a reader checks the digest only when the entry has one.
 
 ## Rejected alternatives
 
@@ -1204,4 +1206,4 @@ dual-format reader and change the console boundary.
 - [../../concepts/config.md](../../concepts/config.md) - config as a versioned contract like any other.
 - [../../concepts/telemetry.md](../../concepts/telemetry.md) - the event envelope, which is deliberately not one of these shapes.
 - [../../concepts/evaluation.md](../../concepts/evaluation.md) - the eval ledger row.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, section 1a, section 4, section 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, section 1a, section 4, section 10.
