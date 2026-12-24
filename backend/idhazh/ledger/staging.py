@@ -31,7 +31,7 @@ class LedgerStaging:
 
     `writer` is read by a person: what fills the ledger, in prose, and why if
     there is nothing to follow in Python. `symbol` is the same fact read by
-    `test_every_store_is_filled_by_a_writer_this_test_can_follow`, which
+    `test_every_store_is_registered_and_each_named_writer_resolves`, which
     resolves it with `importlib` - a renamed or deleted writer fails that test
     rather than going unchecked. `symbol` is `None` only where there is no
     single resolvable attribute to point at: a person's own run, a writer in
