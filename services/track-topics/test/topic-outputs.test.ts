@@ -1,0 +1,173 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { completeLine } from "../src/clean-model-line";
+import { createTopicApp } from "../src/create-topic-app";
+import {
+  HEALTH_PATH, LABEL_TOPIC_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type EventReport, type Story, type TopicMap,
+} from "../src/declare-topic-contracts";
+import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
+import { digestStoryEvent } from "../src/digest-story-event";
+import type { Generate } from "../src/generate-text";
+import { distinctKeywords } from "../src/label-story-topic";
+import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
+import { chooseReports } from "../src/run-topic-job";
+
+const root = join(import.meta.dir, "../../..");
+const settings = await loadTrackTopicsSettings(root);
+const signal = new AbortController().signal;
+
+const reports: EventReport[] = [
+  { story_id: "a", date: "2026-12-20", source_name: "Wire", title: "Dam fails", summary: "A dam failed and 40 homes flooded." },
+  { story_id: "b", date: "2026-12-21", source_name: "Daily", title: "Flood after dam break", summary: "Crews moved residents to safety." },
+];
+
+// The model is not under test here: a recorded reply stands at its boundary.
+const replying = (reply: object): Generate => async () => JSON.stringify(reply);
+const recorded = {
+  headline: "Dam failure floods homes", summary: "A dam failed and 40 homes flooded.", who: ["Crews"],
+  where: "", when: "", why_how: "", updates: [{ report: 2, adds: "Residents were moved to safety." }], conflicts: [],
+};
+
+const digest = (generate: Generate, score: Parameters<typeof digestStoryEvent>[0]["score"] = null) =>
+  digestStoryEvent({ reports, settings: settings.digests, system: "system", generate, score, signal });
+
+test("a supported reply is kept with its per-report additions", async () => {
+  const result = await digest(replying(recorded), async () => 0.9);
+  expect(result.fallback).toBe(false);
+  expect(result.faithfulness).toBe(0.9);
+  expect(result.updates).toEqual([{ report: 2, adds: "Residents were moved to safety." }]);
+});
+
+test("an invented number or an unsupported summary falls back to the central report and keeps the draft", async () => {
+  const draft = "A dam failed and 90 homes flooded.";
+  const invented = await digest(replying({ ...recorded, summary: draft }));
+  expect(invented.fallback).toBe(true);
+  expect(invented.reasons).toEqual(["unsupported_number"]);
+  expect(invented.rejected_summary).toBe(draft);
+  const unfaithful = await digest(replying(recorded), async () => 0.1);
+  expect(unfaithful.fallback).toBe(true);
+  expect(unfaithful.summary).toBe(reports[0]!.summary);
+  expect(unfaithful.rejected_summary).toBe(recorded.summary);
+});
+
+test("a new figure is refused in any field, and a report's date counts only when written as a date", async () => {
+  const result = await digest(replying({
+    ...recorded, when: "20 December", where: "3 valleys",
+    why_how: "Built in 1987.", who: ["Crews", "Unit 20"],
+    conflicts: [{ reports: [1, 2], point: "reports 1 and 2 give 40 and 7 homes" }],
+  }));
+  expect(result.fallback).toBe(false);
+  expect(result.when).toBe("20 December");
+  expect([result.where, result.why_how, result.who, result.conflicts]).toEqual(["", "", ["Crews"], []]);
+  expect(result.reasons).toEqual(["unsupported_number_dropped"]);
+  const headline = await digest(replying({ ...recorded, headline: "Dam kills 12" }));
+  expect(headline.reasons).toEqual(["unsupported_number"]);
+});
+
+test("report references are ignored only in conflicts, and any way of writing a report's day is allowed", async () => {
+  const conflicts = [{ reports: [1, 2], point: "Reports 1, and 2 differ on 40 homes" }];
+  const kept = await digest(replying({ ...recorded, when: "December 20-21", why_how: "Seen on 2026-12-21.", conflicts }));
+  expect([kept.when, kept.why_how, kept.conflicts.length]).toEqual(["December 20-21", "Seen on 2026-12-21.", 1]);
+  const verb = await digest(replying({ ...recorded, headline: "Officials report 90 dead" }));
+  expect(verb.reasons).toEqual(["unsupported_number"]);
+});
+
+test("a reply the schema cut ends at its last whole sentence or word", () => {
+  const cut = (value: string) => completeLine(value, value.length);
+  expect(cut("A dam failed. Crews moved people to saf")).toBe("A dam failed. Crews moved people to...");
+  expect(cut("Homes flooded across the valley. Then th")).toBe("Homes flooded across the valley.");
+  expect(completeLine("A short line.", 40)).toBe("A short line.");
+});
+
+test("each sentence is checked against every report it merged, and Rs. does not end one", async () => {
+  const claims: string[] = [];
+  const sources: string[] = [];
+  await digest(
+    replying({ ...recorded, summary: "The U.S. dam failed. Damage was Rs. 40 crore.", updates: [] }),
+    async (source, claim) => { sources.push(source); claims.push(claim); return 0.9; },
+  );
+  expect(claims).toEqual(["The U.S. dam failed.", "Damage was Rs 40 crore."]);
+  expect(sources[0]).toContain("Dam fails");
+  expect(sources[0]).toContain("Flood after dam break");
+});
+
+const hostile = "<script>alert(1)</script> [click](https://evil.test) www.evil.test";
+const map: TopicMap = TopicMapSchema.parse({
+  version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
+  recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
+    settings_version: "2026-12-23" },
+  topics: [{ topic_id: 0, label: hostile, summary: null, label_fallback: false, keywords: [{ term: hostile, score: 1 }],
+    story_count: 1, source_count: 1, central_story_ids: ["a"], centroid: Array.from({ length: 768 }, () => 0),
+    assign_threshold: 0.5 }],
+  story_groups: [{ group_id: "a", story_ids: ["a"], central_story_id: "a", topic_id: 0, probability: 1 }],
+  events: [{ event_id: "e", topic_id: 0, group_ids: ["a"], central_group_id: "a", story_ids: ["a"], source_count: 1,
+    first_published_at: null, last_published_at: null, digest: null }],
+  stories: [{ story_id: "a", date: "2026-12-20", published_at: null, source_id: "w", source_name: "W", title: hostile,
+    summary: "s", url: "javascript:alert(1)", same_story_as: null, ran_earlier: [] }],
+  metrics: { stories: 1, story_groups: 1, topics: 1, events: 1, multi_report_events: 0, outlier_share: 0,
+    largest_topic_share: 1, keyword_diversity: 1, relative_validity: null, skipped_stories: 0 },
+  sweep: [], timings_ms: {},
+});
+
+test("story text never becomes markup, a script link or a run-summary link", () => {
+  const page = renderTopicPage(map);
+  expect(page).not.toContain("<script>");
+  expect(page).not.toContain("javascript:");
+  expect(renderRunSummary(map)).not.toContain("](https://evil.test)");
+  expect(renderRunSummary(map)).not.toContain("www.evil");
+});
+
+test("a multi-report event with no topic still shows, as story clusters", () => {
+  const loose = TopicMapSchema.parse({
+    ...map,
+    stories: [...map.stories, { ...map.stories[0]!, story_id: "b", title: "Second report" }],
+    story_groups: [...map.story_groups, { group_id: "b", story_ids: ["b"], central_story_id: "b", topic_id: -1, probability: 0 }],
+    events: [{ ...map.events[0]!, topic_id: -1, group_ids: ["a", "b"], story_ids: ["a", "b"], source_count: 2, digest: {
+      headline: "h", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [],
+      conflicts: [{ reports: [1, 2], point: "Report 1 says eight days." }], report_story_ids: ["a", "b"],
+      faithfulness: 1, fallback: false, reasons: [], rejected_summary: null,
+    } }],
+  });
+  const page = renderTopicPage(loose);
+  expect(page).toContain('<article class="event" id="e">');
+  expect(page).toContain("Second report");
+  expect(page).toContain("1 = W, 2 = W");
+  expect(renderRunSummary(loose)).toContain("(2 sources)");
+});
+
+test("an event's digest reads the central report, the newest, and a spread of the timeline between", () => {
+  const story = (id: string, hour: number, source: string): Story => ({
+    story_id: id, date: "2026-12-20", published_at: `2026-12-20T${String(hour).padStart(2, "0")}:00:00.000Z`,
+    source_id: source, source_name: source, title: id, summary: id, url: "https://example.test/story",
+    same_story_as: null, ran_earlier: [],
+  });
+  const stories = new Map([
+    story("central", 1, "a"), story("early", 2, "b"), story("middle", 3, "c"),
+    story("late", 4, "d"), story("repeat", 5, "c"), story("newest", 6, "a"),
+  ].map(row => [row.story_id, row]));
+  const event = { ...map.events[0]!, story_ids: [...stories.keys()] };
+  expect(chooseReports(event, stories, 4).map(row => row.story_id)).toEqual(["central", "middle", "late", "newest"]);
+  expect(chooseReports(event, stories, 10).map(row => row.story_id)).toHaveLength(6);
+});
+
+test("a keyword that only repeats a higher-ranked one is dropped", () => {
+  const ranked = ["chief justice surya", "justice surya", "chief justice", "justice surya kant", "renewables", "renewable energy"];
+  expect(distinctKeywords(ranked.map(term => ({ term }))).map(keyword => keyword.term))
+    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy"]);
+});
+
+test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
+  const app = createTopicApp({
+    root, directory: "backend/var/track-topics/test", settings, prompts: { label: "", digest: "" },
+    encoder: null, generate: null, score: null, writeEvent: () => {},
+  });
+  const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
+  expect((await health.json() as { capabilities: object }).capabilities)
+    .toEqual({ embedding: false, generation: false, faithfulness: false });
+  const refused = await app.fetch(new Request(`http://127.0.0.1${LABEL_TOPIC_PATH}`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ version: TRACK_TOPICS_VERSION, keywords: ["dam"], titles: ["Dam fails"], excerpt: "" }),
+  }));
+  expect(refused.status).toBe(503);
+  await app.close();
+});

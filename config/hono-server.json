@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-23T15:30",
+  "version": "2026-12-23T23:00",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
@@ -39,6 +39,7 @@
     "gardener": { "hostname": "127.0.0.1", "port": 8800 },
     "pages-publication": { "hostname": "127.0.0.1", "port": 8802 },
     "live-telemetry": { "hostname": "127.0.0.1", "port": 8803 },
+    "track-topics": { "hostname": "127.0.0.1", "port": 8804 },
     "llama-serving": {
       "hostname": "127.0.0.1",
       "port": 8801,

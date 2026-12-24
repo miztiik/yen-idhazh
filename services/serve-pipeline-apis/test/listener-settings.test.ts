@@ -31,6 +31,7 @@ const configuration = {
       supervision: { readiness_timeout_ms: 600000, shutdown_timeout_ms: 15000, forced_exit_timeout_ms: 5000 } },
     "pages-publication": { hostname: "127.0.0.1", port: 8802 },
     "live-telemetry": { hostname: "127.0.0.1", port: 8803 },
+    "track-topics": { hostname: "127.0.0.1", port: 8804 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -74,7 +75,8 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("every older map still serves its own groups and cannot name a group added later", () => {
-  const { "live-telemetry": live, ...pagesListeners } = configuration.listeners;
+  const { "track-topics": trackTopics, ...liveListeners } = configuration.listeners;
+  const { "live-telemetry": live, ...pagesListeners } = liveListeners;
   const { "pages-publication": pages, ...llamaListeners } = pagesListeners;
   const { "llama-serving": llama, ...gardenerListeners } = llamaListeners;
   const { gardener, ...publisherListeners } = gardenerListeners;
@@ -101,6 +103,7 @@ test("every older map still serves its own groups and cannot name a group added 
   const gardenerMap = { ...configuration, version: "2026-12-21", listeners: gardenerListeners };
   const llamaMap = { ...configuration, version: "2026-12-23", listeners: llamaListeners };
   const pagesMap = { ...configuration, version: "2026-12-23T13:00", listeners: pagesListeners };
+  const liveMap = { ...configuration, version: "2026-12-23T15:30", listeners: liveListeners };
   for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ["top-stories", "digest-publisher"] as const) {
@@ -117,7 +120,7 @@ test("every older map still serves its own groups and cannot name a group added 
       ...older, listeners: { ...older.listeners, "search-encoder": search },
     }).success, older.version).toBe(false);
   }
-  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap, llamaMap, pagesMap]) {
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap, gardenerMap, llamaMap, pagesMap, liveMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ApiGroupSchema.options) {
       const label = `${older.version} ${group}`;
