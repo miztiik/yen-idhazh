@@ -28,6 +28,7 @@ Then read the one page that owns the thing you are changing.
 | Which jobs one digest run has, what each reads, calls and writes, and where its measurements live | [`../concepts/pipeline-loop.md`](../concepts/pipeline-loop.md#one-digest-run-job-by-job) |
 | What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
+| Serving a small LiteRT model beside llama.cpp | [`../architecture/serve-small-model.md`](../architecture/serve-small-model.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |

@@ -780,6 +780,16 @@ bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
 ```
 
+The small-model server checks its replies against llama-serving's contract, so
+install both:
+
+```powershell
+bun install --frozen-lockfile --cwd services/llama-serving
+bun install --frozen-lockfile --cwd services/serve-small-model
+bun run --cwd services/serve-small-model check
+bun run --cwd services/serve-small-model test
+```
+
 The existing saved-handoff check also requires its locked shared metadata and
 already declared root inference dependencies. Its TypeScript command stays in
 `ai-pipeline-tests.yml`; run that same named selection locally.

@@ -1,0 +1,11 @@
+{
+  "version": "2026-12-24",
+  "hostname": "127.0.0.1",
+  "port": 8805,
+  "engine_port": 8806,
+  "runtime_package": "litert-lm",
+  "startup_timeout_seconds": 900,
+  "request_timeout_seconds": 600,
+  "max_request_bytes": 1048576,
+  "max_reply_bytes": 4194304
+}

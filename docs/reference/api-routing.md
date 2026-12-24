@@ -558,6 +558,13 @@ An explicit refusal, native error marker or unexpected call marker is not
 stripped from an otherwise valid completion. Call arguments and native
 error details do not cross the adapter.
 
+## Current small-model family
+
+`services/serve-small-model` answers for one model on the job's loopback. Its
+paths and contracts are declared in
+`services/serve-small-model/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-small-model.md) lists the operations.
+
 ## Current pages publication family
 
 `services/pages-publication` decides whether a Pages run publishes and records

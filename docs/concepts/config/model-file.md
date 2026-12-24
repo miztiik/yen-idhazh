@@ -11,6 +11,10 @@ preset in their own settings. What a knob is, and what is not one, is
 
 ## `config/models/<name>.json` - one file per model, and a pointer
 
+A file with a `small_model` block is a preset for
+[the small-model server](../../architecture/serve-small-model.md), not for
+`models_file`, which refuses it.
+
 One preset names the source repository and filename, the server flags, the request settings and the one turn marker the template cannot supply. It does not select a commit, digest or size. The run observes and verifies the bytes separately. `config/idhazh.json` selects the preset through `models_file`; it can also set the digest's [`summarizer_reasoning`](#a-stages-reasoning-setting).
 
 **The swap is that one line, and so is the revert.** Point `models_file` at another committed file and the run opens another model; point it back and the previous model's settings are still in its file. Before 2026-09-14 a swap was eleven lines edited in place in the file every other knob lives in, and a revert had to reconstruct the previous model's settings out of a diff.
