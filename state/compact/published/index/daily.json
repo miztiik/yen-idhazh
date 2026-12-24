@@ -51,7 +51,8 @@
     {"bytes": 25049,"covers": "2026-12-18","rows": 397},
     {"bytes": 42777,"covers": "2026-12-19","rows": 772},
     {"bytes": 30310,"covers": "2026-12-20","rows": 510},
-    {"bytes": 39276,"covers": "2026-12-21","rows": 699}
+    {"bytes": 39276,"covers": "2026-12-21","rows": 699},
+    {"bytes": 47308,"covers": "2026-12-22","file_sha256": "50fa80b4058f9b0c584e0802deab9455cdff841b52c88c26ba4f09d601fa61ed","rows": 894}
   ],
   "ledger": "published",
   "period": "daily",
