@@ -18,15 +18,22 @@ import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
 import { machineGroupHref } from '../src/lib/console/machine/tabs';
 import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
 import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
-import { readyWork, readyWorkHosts } from '../src/lib/console/machine/ready-work';
+import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
-import { processorUse, unitCost } from '../src/lib/console/machine/task-resource-series';
+import { processorUse, timePerUnit } from '../src/lib/console/machine/task-resource-series';
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
 import type { FleetView } from '../src/lib/charts/fleet';
 import { hardwareReadingFault, settleHardwareReading } from '../src/lib/console/machine/retained-reading';
 import type { Answer } from '../src/lib/console/voices/record';
+
+test('Time per unit is the middle shard, and a shard that finished nothing is left out', () => {
+	const shard = (cpuSeconds: number, completed: number) =>
+		({ cpuSeconds, elapsedSeconds: cpuSeconds, modelSeconds: null, completed }) as ReadyWork;
+	expect(timePerUnit([shard(10, 10), shard(30, 10), shard(90, 10), shard(500, 0)]))
+		.toMatchObject({ cpu: 3, elapsed: 3, model: null });
+});
 
 test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {
 	const date = '2026-12-21';
@@ -58,7 +65,7 @@ test('Hardware tab read plans do not load another tab and keep the requested UTC
 		['host-fingerprint', widest.from, span.to], ['task-performance', span.from, span.to], ['task-performance', span.from, span.to]
 	]);
 	expect(machineReadPlan('resource-use', span, widest).map(({ query }) => query.name))
-		.toEqual(['readyTaskQuery', 'shardHostQuery', 'slowerOnSameWorkQuery', 'shardRamQuery']);
+		.toEqual(['readyTaskQuery', 'shardHostQuery', 'shardRamQuery']);
 	expect(machineReadPlan('model-performance', span, widest).every(({ query, range }) =>
 		query.ledger === 'item-health' && range.from === span.from && range.to === span.to)).toBe(true);
 });
@@ -130,7 +137,7 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	await buildRows(root, 'task-performance', [{ covers: date, rows: [{
 		date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'work', unit_id: 'task-a',
 		host_unit_id: 'host-a', shard: 0, task_kind: 'workflow-task', work_window: 'ready-work', elapsed_ms: 2000,
-		machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
+		model_seconds: 1.5, machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
 		task_cgroup: { reason: null, usage_usec: 3_000_000 },
 		machine_memory_total_kib: 8192, machine_memory_available_min_kib: 4096,
 		process_measurements: [
@@ -152,7 +159,7 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	expect([task.state, ram.state, process.state, host.state]).toEqual(['ok', 'ok', 'ok', 'ok']);
 	const hostFor = readyWorkHosts(host.rows);
 	const ready = readyWork(task.rows, hostFor);
-	expect(unitCost(ready)).toEqual({ cpu: 1.5, elapsed: 1, completed: 2, measured: 1 });
+	expect(timePerUnit(ready)).toEqual({ cpu: 1.5, low: 1.5, high: 1.5, elapsed: 1, model: 0.75 });
 	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
 	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
 	expect(measured.highest).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, used: 4096, available: 4096, inventory: 'partial',

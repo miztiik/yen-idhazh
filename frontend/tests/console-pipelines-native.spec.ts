@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as queries from '../src/lib/console/queries/pipelines';
-import { slowerOnSameWorkQuery } from '../src/lib/console/queries/machine';
 import { createQueryWindow, rangeFor, type PanelQuery } from '../src/lib/console/queries/window';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { consoleConfig } from '../src/lib/server/config';
@@ -19,7 +18,6 @@ import { nativeFailureMix } from '../src/lib/console/pipelines/failure-mix';
 import { failureRuleRows } from '../src/lib/console/failure-rules';
 import { siteCostPoints } from '../src/lib/console/pipelines/site-cost-per-item';
 import { articleAge } from '../src/lib/console/pipelines/article-age';
-import { slowerOnSameWork } from '../src/lib/console/machine/slower-on-same-work';
 import { nativeStageTimings } from '../src/lib/console/pipelines/stage-timings';
 import { nativeItemCost } from '../src/lib/console/model/item-cost';
 import { nativeTimeSplit, timeSplitReadout } from '../src/lib/console/pipelines/item-time-split';
@@ -30,7 +28,7 @@ import type { Row, SliceResult } from '../src/lib/data/ledger';
 import { numberFormat } from './support/number-format';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const ALL: readonly PanelQuery[] = [...PIPELINES_QUERY_GROUPS[0].queries, slowerOnSameWorkQuery];
+const ALL: readonly PanelQuery[] = PIPELINES_QUERY_GROUPS[0].queries;
 const answers = new Map<string, SliceResult>();
 let state: string;
 
@@ -201,23 +199,6 @@ test('failure stacks account for every failed native item, with the largest stag
 	const gap = nativeFailureMix([{ date: '2030-06-01', stage: 'fetch', outcome: 'ok' }],
 		['2030-06-01', '2030-06-02']);
 	expect(gap.series[0].points).toEqual([{ date: '2030-06-01', value: 0 }, { date: '2030-06-02', value: null }]);
-});
-
-test('one fixed reference prices the same typical work independently on every day', () => {
-	const own = rows(slowerOnSameWorkQuery);
-	const work = slowerOnSameWork(own);
-	const qualified = own.filter((row) => ['prefill_ms', 'input_tokens', 'cached_tokens', 'decode_ms', 'output_tokens']
-		.every((cell) => typeof row[cell] === 'number') && Number(row.input_tokens) > Number(row.cached_tokens) &&
-		Number(row.output_tokens) > 0 && Number(row.prefill_ms) >= 0 && Number(row.decode_ms) >= 0);
-	const upperMiddle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-	for (const day of work.days) {
-		const same = qualified.filter((row) => row.date === day.date && row.cpu_model === work.reference.cpuModel);
-		if (same.length === 0) { expect(day.seconds).toBeNull(); continue; }
-		const read = upperMiddle(same.map((row) => Number(row.prefill_ms) / (Number(row.input_tokens) - Number(row.cached_tokens))));
-		const write = upperMiddle(same.map((row) => Number(row.decode_ms) / Number(row.output_tokens)));
-		expect(day.seconds).toBe((read * work.reference.freshInput! + write * work.reference.output!) / 1000);
-	}
-	expect(work.reference.qualifying).toBe(qualified.length);
 });
 
 test('source-stated ages exclude inferred, invalid and future instants without losing zero', () => {

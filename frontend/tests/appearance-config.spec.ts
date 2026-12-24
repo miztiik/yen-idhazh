@@ -47,7 +47,7 @@ test.describe('route-owned console configuration', () => {
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
 			'platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
-			'slower-on-same-work', 'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
+			'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);

@@ -489,9 +489,7 @@ pieces of markup cannot disagree about the same reading.
 **What the reader loses, named.** A span track says nothing about the shape
 between its ends, and nothing about when in the window each end fell: a figure
 that drifted steadily and one that jumped once and held draw identically. That
-is a question for a series over runs, which is a different grain - `Whether the
-slowest articles are getting slower` on `/console/machine/` is the panel built
-for it, for a different figure.
+is a question for a series over runs, which is a different grain.
 
 **An absent span is said, never drawn.** Where no run in the window recorded the
 figure the panel says so in words and draws nothing, because a band of no length

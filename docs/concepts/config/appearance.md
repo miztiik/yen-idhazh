@@ -369,9 +369,12 @@ column types and info tints therefore do not change with the plot palette.
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
 `memory_room_guide_gib` in `config/console/machine.json` sets a display guide
-relative to each recorded capacity, not a limit. `memory_tightest_shards`
-caps the selectable shard details and `serving_processor_limit` sets how many
-processors start turned on in the serving comparison. `panels_per_row` (1) sets how
+relative to each recorded capacity, not a limit. `memory_plot_limit_gib` (16)
+draws the runner capacity line, and sampled processes below
+`memory_small_process_mib` (512) get their own scale. `memory_tightest_shards`
+caps the selectable shard details, `serving_processor_limit` sets how many
+processors start turned on in the serving comparison and `processor_limit_cores`
+(4) draws the processor limit line. `panels_per_row` (1) sets how
 many Hardware panels share a row on screens `1400px` and wider.
 `line_plot_height_px` (240) and `line_plot_height_phone_px` (180, below `640px`)
 set the height of Hardware line plots; bar charts keep `chart_height`.

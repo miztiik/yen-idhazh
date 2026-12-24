@@ -28,7 +28,7 @@
 
 	const noSettingsRule = { declined: 'This reading does not use a model settings baseline.' };
 	let {
-		name, label, chart, slots, series, selection, events, marks, names, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
+		name, label, chart, slots, series, selection, events, marks, overlay, names, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
 		stacked = false, overlaid = false, integerTicks = false, zero = true, log = false, omitMissing = false,
 		markPickedPoints = false, empty = 'Nothing recorded for this comparison.'
 	}: {
@@ -36,6 +36,8 @@
 		series: readonly SeriesInput[]; selection: HardwareSelection;
 		events?: readonly (readonly ReadoutLine[])[];
 		marks?: Snippet<[SeriesGeometry]>;
+		/** Marks drawn over the bars rather than behind them. */
+		overlay?: Snippet<[SeriesGeometry]>;
 		/** What the axis and readout call each slot instead of its date. */
 		names?: readonly string[];
 		valueFormat?: (value: number) => string; domain?: [number, number]; floor?: number; extent?: readonly number[];
@@ -70,7 +72,7 @@
 	<DateSeries {geometry} {readout} empty={emptyState('quiet', empty)} {name} {label}
 		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share}
 		picked={selection.picked} held={selection.held} inspected={selection.inspected} tintPicked
-		sharedReadout markInspectedPoints {markPickedPoints} footnote={false} plotMarks={marks}
+		sharedReadout markInspectedPoints {markPickedPoints} footnote={false} plotMarks={marks} plotOverlay={overlay}
 		onInspect={selection.inspect} onPick={selection.pin} onClear={selection.clear} />
 </div>
 

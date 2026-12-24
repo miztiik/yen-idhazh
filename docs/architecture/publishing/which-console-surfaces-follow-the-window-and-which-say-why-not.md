@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-23
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -117,7 +117,7 @@ so waiting, quiet and unavailable records still name the chosen span without
 inventing dates.
 
 [Hardware](console-machine.md#the-publication-boundary) keeps one requested UTC
-calendar across Runners, Resource use and Model performance. Each tab reads
+calendar across Runners, CPU/RAM Use and Model performance. Each tab reads
 only its mounted comparisons. Missing or older evidence does not move its
 calendar. The widest host read stabilizes L3 identities and the separate
 fixed item history supports run token warnings regardless of the preset.

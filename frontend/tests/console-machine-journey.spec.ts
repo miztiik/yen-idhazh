@@ -72,7 +72,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 
-	await page.getByRole('tab', { name: 'Resource use' }).click();
+	await page.getByRole('tab', { name: 'CPU/RAM Use' }).click();
 	await expect(page).toHaveURL(/\/console\/machine\/resource-use\/$/);
 	await expect(placements).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id]').last()).toHaveAttribute('data-console-panel-id', 'shard-memory');
@@ -160,7 +160,7 @@ test('A static Hardware deep link renders its panel shells without embedded ledg
 		const page = await context.newPage();
 		const response = await page.goto('/console/machine/resource-use/');
 		expect(response?.status()).toBe(200);
-		await expect(page.getByRole('tab', { name: 'Resource use' })).toHaveAttribute('aria-selected', 'true');
+		await expect(page.getByRole('tab', { name: 'CPU/RAM Use' })).toHaveAttribute('aria-selected', 'true');
 		await expect(panel(page, 'shard-memory')).toBeVisible();
 		await expect(panel(page, 'platform-mix')).toHaveCount(0);
 		expect(await response!.text()).not.toMatch(/"process_measurements"|"machine_memory_available_min_kib"|"rows":\[/);

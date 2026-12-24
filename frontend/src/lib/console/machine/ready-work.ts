@@ -94,11 +94,11 @@ export interface ReadyWork extends ShardIdentity {
 	job: string;
 	cpuSeconds: number | null;
 	elapsedSeconds: number | null;
+	modelSeconds: number | null;
 	taskCores: number | null;
 	runnerCores: number | null;
 	allowed: number | null;
 	runnerShare: number | null;
-	quota: number | null;
 	quotaState: 'finite' | 'unlimited' | null;
 	throttled: number | null;
 	steal: number | null;
@@ -119,14 +119,12 @@ export function readyWork(rows: readonly Row[], hostFor: MatchedHosts): ReadyWor
 		const taskCores = cpuSeconds !== null && elapsedSeconds !== null && elapsedSeconds > 0 ? cpuSeconds / elapsedSeconds : null;
 		const allowed = positive(finiteCell(host?.cpu_allowed_processors));
 		const busy = share(row.machine_cpu_busy_pct);
-		const quotaAmount = positive(verified?.cpu_quota_usec);
-		const quotaPeriod = positive(verified?.cpu_period_usec);
 		const quotaState = verified?.cpu_quota_state;
 		return [{
-			...shard, job: `${shard.pipeline}/${shard.task}`, cpuSeconds, elapsedSeconds, taskCores, allowed,
+			...shard, job: `${shard.pipeline}/${shard.task}`, cpuSeconds, elapsedSeconds,
+			modelSeconds: nonnegative(row.model_seconds), taskCores, allowed,
 			runnerCores: allowed !== null && busy !== null ? allowed * busy / 100 : null,
 			runnerShare: allowed !== null && taskCores !== null ? 100 * taskCores / allowed : null,
-			quota: quotaState === 'finite' && quotaAmount !== null && quotaPeriod !== null ? quotaAmount / quotaPeriod : null,
 			quotaState: quotaState === 'finite' || quotaState === 'unlimited' ? quotaState : null,
 			throttled: countCell(verified?.nr_throttled), steal: share(row.machine_cpu_steal_pct),
 			completed: row.outcome === 'success' ? countCell(row.completed_count) : null
