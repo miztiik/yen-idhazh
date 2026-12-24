@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readEngineRefusal } from "../src/call-engine";
 import { loadModelPreset, loadServingSettings } from "../src/load-serving-settings";
-import { readEngineStream } from "../src/read-engine-stream";
-import { CUT_REPLY, OVER_CONTEXT_REFUSAL, replay } from "./recorded-engine-replies";
+import { readEngineError, readEngineStream } from "../src/read-engine-stream";
+import { CUT_REPLY, OVER_CONTEXT_REFUSAL, replay, STREAM_FAILURE } from "./recorded-engine-replies";
 
 const read = (events: typeof CUT_REPLY) => {
   const { body, now } = replay(events);
@@ -23,11 +22,13 @@ describe("engine stream", () => {
 
   test("a stream that ends early or reports an error is refused", async () => {
     await expect(read(CUT_REPLY.slice(0, -1))).rejects.toThrow("BAD_REPLY");
-    await expect(read([[0, "event: response.error\ndata: {}"], ...CUT_REPLY])).rejects.toThrow("BAD_REPLY");
+    await expect(read([STREAM_FAILURE(OVER_CONTEXT_REFUSAL)])).rejects.toThrow("CONTEXT_EXCEEDED");
+    await expect(read([STREAM_FAILURE("out of memory")])).rejects.toThrow("BAD_REPLY");
   });
 
-  test("an input past the context window is named", () => {
-    expect(readEngineRefusal(400, OVER_CONTEXT_REFUSAL).code).toBe("CONTEXT_EXCEEDED");
+  test("a refused request is named by the runtime's error", () => {
+    expect(readEngineError(OVER_CONTEXT_REFUSAL, 400).code).toBe("CONTEXT_EXCEEDED");
+    expect(readEngineError("bad schema", 400).code).toBe("MODEL_REFUSED");
   });
 });
 

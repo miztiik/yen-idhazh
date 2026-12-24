@@ -41,6 +41,7 @@ describe("small-model API", () => {
     const refused = await post(app, { ...request, min_p: 0.05 });
     expect(refused.status).toBe(400);
     expect(ServingFailureSchema.parse(await refused.json()).code).toBe("INVALID_REQUEST");
+    expect((await post(app, { ...request, temperature: 0.8 })).status).toBe(400);
   });
 
   test("another model, a browser origin and an oversized body are refused", async () => {

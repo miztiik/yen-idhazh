@@ -6,7 +6,6 @@
     "repo": "litert-community/gemma-4-E2B-it-litert-lm",
     "file": "gemma-4-E2B-it.litertlm",
     "context_tokens": 8192,
-    "cpu_threads": 4,
-    "reasoning_effort": "none"
+    "cpu_threads": 4
   }
 }

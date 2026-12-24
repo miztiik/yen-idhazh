@@ -34,6 +34,10 @@ export async function startEngine(input: {
   model: SmallModel; home: string; port: number; startupMs: number; signal: AbortSignal;
 }) {
   const { model, home, port, startupMs, signal } = input;
+  // A listener already on the port would receive article text meant for our child.
+  const occupied = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } })
+    .then(socket => { socket.end(); return true; }, () => false);
+  if (occupied) throw new Error(`Port ${port} is already in use, so no engine was started`);
   await mkdir(home, { recursive: true });
   await writeFile(join(home, "config.json"), JSON.stringify({
     default: { backend: "cpu", cpu_thread_count: model.cpu_threads, max_num_tokens: model.context_tokens },
@@ -61,12 +65,14 @@ export async function startEngine(input: {
 
   const origin = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + startupMs;
+  // A child killed by a signal has no exit code.
+  const exited = () => child.exitCode !== null || child.signalCode !== null;
   try {
     while (true) {
       signal.throwIfAborted();
-      if (child.exitCode !== null) throw new Error(`litert-lm serve exited during startup:\n${tail}`);
+      if (exited()) throw new Error(`litert-lm serve exited during startup:\n${tail}`);
       const reply = await fetch(`${origin}/v1/models`, { signal: AbortSignal.timeout(2_000) }).catch(() => null);
-      if (reply?.ok) break;
+      if (reply?.ok && !exited()) break;
       if (Date.now() > deadline) throw new Error(`litert-lm serve did not answer in time:\n${tail}`);
       await Bun.sleep(500);
     }

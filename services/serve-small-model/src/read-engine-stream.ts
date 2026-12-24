@@ -24,6 +24,12 @@ function readChunk(data: string) {
   }
 }
 
+// A refused request's body and a stream's error event both quote the runtime's error.
+export function readEngineError(detail: string, status: number): ServingError {
+  if (detail.includes("ContextLimitReached")) return new ServingError("CONTEXT_EXCEEDED");
+  return new ServingError(status >= 400 && status < 500 ? "MODEL_REFUSED" : "BAD_REPLY");
+}
+
 export async function readEngineStream(body: ReadableStream<Uint8Array>, input: {
   model: string; maxTokens: number; maxReplyBytes: number; started: number; now: () => number;
 }): Promise<CompletionResponse> {
@@ -45,8 +51,8 @@ export async function readEngineStream(body: ReadableStream<Uint8Array>, input: 
     const events = pending.split("\n\n");
     pending = events.pop()!;
     for (const event of events) {
-      // The engine names only its error events.
-      if (event.startsWith("event:")) throw new ServingError("BAD_REPLY");
+      // The engine names only its error events, sent after it has already answered 200.
+      if (event.startsWith("event:")) throw readEngineError(event, 200);
       if (!event.startsWith("data: ")) continue;
       const data = event.slice("data: ".length);
       if (data === "[DONE]") {

@@ -24,6 +24,9 @@ export const OVER_CONTEXT_REFUSAL = JSON.stringify({ error: {
   type: "invalid_request_error", param: null, code: null,
 } });
 
+// A streamed request fails after the engine has answered 200, in an error event of its own.
+export const STREAM_FAILURE = (detail: string) => [0, `event: response.error\ndata: ${JSON.stringify({ error: detail })}`] as const;
+
 export function replay(events: readonly (readonly [number, string])[]) {
   const encoder = new TextEncoder();
   let next = 0;

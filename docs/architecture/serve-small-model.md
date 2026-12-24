@@ -30,7 +30,9 @@ The contracts live in
 A completion request takes `model`, `messages`, `max_tokens`, `temperature`,
 `top_p`, `top_k`, `seed` and a `json_schema` response format, with the same names
 llama-serving uses. Any other field is refused with `INVALID_REQUEST`, because
-the runtime would ignore it silently. Replies and failures parse with
+the runtime would ignore it silently. A sampling control other than a zero
+`temperature` needs `top_k`, because without it the runtime samples greedily.
+Replies and failures parse with
 llama-serving's reply and failure schemas, so a caller can move between the two.
 There is no lease, rendering, tokenizing or slot inspection.
 
@@ -42,10 +44,11 @@ reason is `length` when the output reached `max_tokens`.
 ## Choosing a model
 
 A preset under `config/models/` with a `small_model` block names the Hugging
-Face repository and `.litertlm` file, the context window, the CPU threads and
-the reasoning effort. Changing the preset changes the model; no source edit is
-needed. The weights are not pinned: the readiness reply records the SHA-256 and
-byte count of what was actually loaded.
+Face repository and `.litertlm` file, the context window and the CPU threads.
+Changing the preset changes the model; no source edit is needed. The weights are
+not pinned: the readiness reply records the SHA-256 and byte count of what was
+actually loaded. Thinking stays off: thinking tokens carry no text, so the
+timings would count them as prefill.
 
 [config/serve-small-model.json](../../config/serve-small-model.json) holds the
 ports, deadlines, size limits and the runtime package to install. The service

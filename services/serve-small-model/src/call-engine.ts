@@ -1,12 +1,7 @@
 /** How is one admitted completion asked of the engine? */
 import { ServingError } from "./declare-serving-contracts";
 import type { CompletionRequest, CompletionResponse, SmallModel } from "./declare-serving-contracts";
-import { readEngineStream } from "./read-engine-stream";
-
-export function readEngineRefusal(status: number, body: string): ServingError {
-  if (body.includes("ContextLimitReached")) return new ServingError("CONTEXT_EXCEEDED");
-  return new ServingError(status >= 500 ? "BAD_REPLY" : "MODEL_REFUSED");
-}
+import { readEngineError, readEngineStream } from "./read-engine-stream";
 
 export async function completeWithEngine(input: {
   origin: string; model: SmallModel; request: CompletionRequest; maxReplyBytes: number; signal: AbortSignal;
@@ -18,7 +13,8 @@ export async function completeWithEngine(input: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       ...request,
-      reasoning_effort: model.reasoning_effort,
+      // Thinking stays off: thinking tokens carry no text, so the timings would charge them to prefill.
+      reasoning_effort: "none",
       stream: true,
       stream_options: { include_usage: true },
     }),
@@ -32,7 +28,7 @@ export async function completeWithEngine(input: {
     signal.throwIfAborted();
     throw new ServingError("MODEL_UNREACHABLE");
   }
-  if (!response.ok || response.body === null) throw readEngineRefusal(response.status, await response.text());
+  if (!response.ok || response.body === null) throw readEngineError(await response.text(), response.status);
   return readEngineStream(response.body, {
     model: model.id, maxTokens: request.max_tokens, maxReplyBytes, started, now: () => performance.now(),
   });

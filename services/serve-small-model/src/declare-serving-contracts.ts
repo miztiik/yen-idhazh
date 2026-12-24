@@ -37,7 +37,6 @@ export const ModelPresetSchema = z.strictObject({
     file: z.string().regex(/^[A-Za-z0-9][\w.-]*\.litertlm$/),
     context_tokens: Positive,
     cpu_threads: Positive,
-    reasoning_effort: z.enum(["none", "low", "medium", "high"]),
   }),
 });
 export type SmallModel = z.infer<typeof ModelPresetSchema>["small_model"];
@@ -59,7 +58,12 @@ export const CompletionRequestSchema = z.strictObject({
       schema: z.record(z.string(), z.unknown()),
     }),
   }).optional(),
-});
+}).refine(
+  // Without top_k the runtime picks the likeliest token and drops the other sampling controls.
+  request => request.top_k !== undefined
+    || (request.top_p === undefined && request.seed === undefined && !request.temperature),
+  "Sampling controls need top_k",
+);
 export type CompletionRequest = z.infer<typeof CompletionRequestSchema>;
 
 export const CompletionResponseSchema = z.strictObject({
