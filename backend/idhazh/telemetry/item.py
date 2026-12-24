@@ -128,9 +128,9 @@ def report(
     if requested.isoformat() != date:
         raise ValueError("--date takes a YYYY-MM-DD UTC day")
     current = today if today is not None else datetime.now(UTC).date()
-    policy = config.load_gardener(config_dir).tasks[LedgerName.TRACES.value]
+    window = config.load_trace_window(config_dir)
     first_kept = first_kept_day(
-        policy.window, current, days_back=lambda days: current - timedelta(days=days - 1)
+        window, current, days_back=lambda days: current - timedelta(days=days - 1)
     )
     health = [
         row for row in ledger.load_days(state, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow)

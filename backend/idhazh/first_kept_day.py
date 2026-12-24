@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import date
 
 from idhazh import month_partition
-from idhazh.contracts.knobs.gardener import DaysWindow, ForeverWindow, Window
+from idhazh.contracts.knobs.retention_window import DaysWindow, ForeverWindow, Window
 
 
 def first_kept_day(

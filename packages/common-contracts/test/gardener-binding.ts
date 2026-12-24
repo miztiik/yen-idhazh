@@ -2,14 +2,12 @@
 import { z } from "zod";
 import {
   COLLECTION_PRUNE_ROW_VERSION, CORPUS_SQUASH_CHECKPOINT_VERSION, CollectionPruneRowSchema,
-  CorpusSquashCheckpointSchema, DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS, DEFAULT_MARK_LOOKBACK_DAYS,
-  DEFAULT_MAX_DOWNLOADED_MB, DEFAULT_MAX_SHARD_MINUTES, GITHUB_RERUN_DAYS, GardenerConfigSchema, GardenerFaultSchema,
-  JANUARY_DAYS, LedgerFaultSchema, PUBLICATION_RECEIPT_VERSION, PrunableCollectionSchema, PublicationReceiptSchema,
-  RecoveryNoteSchema, StopReasonSchema, TaskKindSchema, TaskLifecycleStatusSchema, TaskPolicySchema, stopFor,
+  CorpusSquashCheckpointSchema, GardenerFaultSchema, LedgerFaultSchema, PUBLICATION_RECEIPT_VERSION,
+  PublicationReceiptSchema, RecoveryNoteSchema, StopReasonSchema, WindowSchema, stopFor,
 } from "../src/index";
 
 const answered = {
-  config: GardenerConfigSchema, task: TaskPolicySchema, row: CollectionPruneRowSchema,
+  window: WindowSchema, row: CollectionPruneRowSchema,
   checkpoint: CorpusSquashCheckpointSchema, receipt: PublicationReceiptSchema,
 } as const;
 type Family = keyof typeof answered;
@@ -34,14 +32,9 @@ process.stdout.write(`${JSON.stringify({
   versions: {
     row: COLLECTION_PRUNE_ROW_VERSION, checkpoint: CORPUS_SQUASH_CHECKPOINT_VERSION, receipt: PUBLICATION_RECEIPT_VERSION,
   },
-  constants: {
-    DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, JANUARY_DAYS, DEFAULT_MARK_LOOKBACK_DAYS,
-    DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS, DEFAULT_MAX_SHARD_MINUTES,
-  },
   vocabularies: {
     GardenerFault: GardenerFaultSchema.options, RecoveryNote: RecoveryNoteSchema.options, StopReason: StopReasonSchema.options,
-    LedgerFault: LedgerFaultSchema.options, TaskKind: TaskKindSchema.options,
-    TaskLifecycleStatus: TaskLifecycleStatusSchema.options, PrunableCollection: PrunableCollectionSchema.options,
+    LedgerFault: LedgerFaultSchema.options, WindowUnit: WindowSchema.options.map(option => option.shape.unit.value),
   },
   stopFor: Object.fromEntries(GardenerFaultSchema.options.map(fault => [fault, stopFor(fault)])),
 })}\n`);

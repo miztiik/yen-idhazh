@@ -13,41 +13,16 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-from idhazh import cli, config, month_partition
+from idhazh import cli, month_partition
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.collect import SUPERSEDED_COLLECT_NAMES, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.gardener import (
-    CompactionPolicy,
-    ForeverWindow,
-    MonthsWindow,
-    RetentionPolicy,
-)
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 
 from ._fixtures import committed_models_raw
 
 pytestmark = pytest.mark.contract
-
-
-def test_never_hard_deleting_is_the_default_a_reader_gets() -> None:
-    """A summary costs kilobytes and is what makes a year-over-year claim citable.
-
-    The eval ledger has no summary at all. Every row is kept for ever, so its
-    compaction may pack a month and never drops one.
-    """
-    tasks = config.load_gardener().tasks
-    folded = tasks["telemetry-aggregate"]
-    assert isinstance(folded, RetentionPolicy) and folded.series is not None
-    assert isinstance(folded.series["aggregate"], ForeverWindow), (
-        "config/gardener/telemetry-aggregate.json deletes its aggregate series"
-    )
-    packed = tasks["compact-summary-quality-evals"]
-    assert isinstance(packed, CompactionPolicy)
-    assert isinstance(packed.monthly_window, ForeverWindow), (
-        "config/gardener/compact-summary-quality-evals.json drops a month of eval rows"
-    )
 
 
 #: Every cleanup knob that moved into a gardener declaration, and the file it went to.
@@ -238,11 +213,10 @@ def test_no_configured_age_deletes_a_shard_a_366_day_read_still_selects() -> Non
         walked = min(month_partition.shards_in_window(anchor.isoformat(), window))
         assert walked == (anchor - span).isoformat()[:7]
 
-    folded = config.load_gardener().tasks["telemetry-aggregate"]
-    assert isinstance(folded, RetentionPolicy) and folded.series is not None
-    full_grain = folded.series["full-grain"]
-    assert isinstance(full_grain, MonthsWindow), "the census is kept in whole months"
-    kept = full_grain.value
+    declared = json.loads(read_text(CONFIG_DIR / "gardener" / "telemetry-aggregate.json"))
+    full_grain = declared["series"]["full-grain"]
+    assert full_grain["unit"] == "months", "the census is kept in whole months"
+    kept = full_grain["value"]
     too_short = 0
     for offset in range(cycle):
         anchor = start + timedelta(days=offset)

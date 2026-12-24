@@ -44,8 +44,8 @@ class RetentionConfig(Model):
     The committed file is one step ahead of the defaults from 2026-09-13:
     `image_months` is 13 there and -1 here. What deletes is the gardener's
     `visual-prune` task, whose own declaration carries the window in days, its
-    fuse and its `dry_run`; `config.load_gardener` refuses a window that is not
-    this one, so the page never states a window the cleanup does not keep.
+    fuse and its `dry_run`; the Gardener refuses a window that is not this one,
+    so the page never states a window the cleanup does not keep.
     """
 
     image_months: int = Field(
@@ -65,10 +65,9 @@ class RetentionConfig(Model):
             "published day, so 390 days stands at 120.7 MiB for ever, 11.8 percent "
             "of the 1 GiB Pages ceiling, where 12 months would stand at 111.4 and "
             "14 at 130.0. Those are 18.6 MiB apart against a one-spread band of "
-            "47.6 MiB, so the byte budget cannot separate them and the maintainer's 13 "
-            "stands (Carmack, 2026-09-13). The derivation is "
-            "docs/reference/site-weight.md, 'What a published day adds in "
-            "rendered visuals'."
+            "47.6 MiB, so the byte budget cannot separate them and 13 stands. The "
+            "derivation is docs/reference/site-weight.md, 'What a published day adds "
+            "in rendered visuals'."
         ),
     )
     pages_hard_cap_mb: int = Field(

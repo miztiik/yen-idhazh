@@ -44,8 +44,6 @@ reporting or counting it, which deletes nothing.
 one**: what this pass took, or would have taken. `dry_run` is the cell that says
 whether it happened. Reading them as zero on a dry run would make the preview
 say nothing about the run it is previewing, which is the only job a preview has.
-That is the rule `idhazh.telemetry.prune.Outcome` already holds, and the two
-agree on purpose.
 
 **The run that wrote the row is on the row.** The run, its attempt, the job and
 the shard say which of a wake's records this is; `duration_ms` is this task's

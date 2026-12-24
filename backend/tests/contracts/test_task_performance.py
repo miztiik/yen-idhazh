@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from support.native_compaction import compact
 from support.paths import CONFIG_DIR, REPO_ROOT
 
-from idhazh import config, ledger
+from idhazh import ledger
 from idhazh.contracts import AppConfig
 from idhazh.contracts.file_envelope import Compression, Period
 from idhazh.contracts.ledger_index import CompactIndex
@@ -112,7 +112,7 @@ def test_raw_migration_reissues_receipts_without_changing_measured_cells(tmp_pat
 
 def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_path: Path) -> None:
     state = tmp_path / ledger.STATE_DIRNAME
-    task = config.compaction_task(LEDGER)
+    task = f"compact-{'-'.join(ledger.door_folders(LEDGER))}"
 
     def pack(today: date, *, month: str | None = None) -> None:
         # Retain the live age rules; catch up the intervening empty days in fewer passes.
