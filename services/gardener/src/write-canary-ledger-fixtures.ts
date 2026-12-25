@@ -188,9 +188,12 @@ async function readFixtureDay(
     indexes,
     rawDirectory: { root: state, path: belowState(rawDayFolderOf(folders, day)) },
   });
+  const admitted = new Set(held.rows);
+  // File positions choose duplicate-attempt winners, so filter rows without flattening the files.
+  const admittedByFile = held.files.map(file => file.rows.filter(row => admitted.has(row)));
   return {
     files: held.files,
-    rows: declaration.settle(held.files.map(file => file.rows)).rows,
+    rows: declaration.settle(admittedByFile).rows,
   };
 }
 
