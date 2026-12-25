@@ -3,11 +3,12 @@ import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
 export const LITERT_API_VERSION = "2026-12-25";
-export const LITERT_SETTINGS_VERSION = "2026-12-24";
+export const LITERT_SETTINGS_VERSION = "2026-12-25";
+export const LITERT_PRESET_VERSION = "2026-12-24";
 export const LITERT_CHANGELOG = [{
   version: "2026-12-25",
-  change: "Rename the API to serve-litert; its schema route is get-litert-schema.",
-  why: "Name the service for the runtime it serves.",
+  change: "Rename to serve-litert with route get-litert-schema; settings name a runtime release.",
+  why: "Name the service for its runtime, which TypeScript now loads without Python.",
 }, {
   version: "2026-12-24",
   change: "Add the small-model settings, preset and completion contracts.",
@@ -23,17 +24,21 @@ export const ServingSettingsSchema = z.strictObject({
   version: z.literal(LITERT_SETTINGS_VERSION),
   hostname: z.literal("127.0.0.1"),
   port: Port,
-  engine_port: Port,
-  runtime_package: z.string().regex(/^litert-lm(==[0-9.]+)?$/),
+  runtime: z.strictObject({
+    releases_url: z.url({ protocol: /^https$/u }).describe("Newest first; the first release with the zip is used."),
+    download_url: z.url({ protocol: /^https$/u }).describe("Releases' download base; the tag and zip name follow it."),
+    asset_prefix: z.string().regex(/^[A-Za-z0-9][\w-]*$/).describe("Start of the zip that holds the library."),
+    library: z.string().regex(/^(?:[\w-]+\/)*[\w-]+\.so$/).describe("The library's path inside that zip."),
+  }),
   startup_timeout_seconds: Positive,
   request_timeout_seconds: Positive,
   max_request_bytes: Positive,
   max_reply_bytes: Positive,
-}).refine(value => value.port !== value.engine_port, "The server and its engine need different ports");
+});
 export type ServingSettings = z.infer<typeof ServingSettingsSchema>;
 
 export const ModelPresetSchema = z.strictObject({
-  version: z.literal(LITERT_SETTINGS_VERSION),
+  version: z.literal(LITERT_PRESET_VERSION),
   small_model: z.strictObject({
     id: SlugSchema,
     runtime: z.literal("litert-lm"),
@@ -97,7 +102,7 @@ export const ReadinessSchema = z.strictObject({
   weights_bytes: Positive,
   context_tokens: Positive,
   cpu_threads: Positive,
-  load_ms: Nonnegative.describe("First one-token request, which loads the weights."),
+  load_ms: Nonnegative.describe("Engine start and a first one-token reply."),
 });
 export type Readiness = z.infer<typeof ReadinessSchema>;
 

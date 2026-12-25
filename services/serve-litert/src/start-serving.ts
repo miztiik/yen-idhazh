@@ -1,39 +1,34 @@
 /** How is one model prepared, proven and served until the caller stops it? */
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { completeWithEngine } from "./call-engine";
 import { createServingApp } from "./create-serving-app";
 import { ReadinessSchema } from "./declare-serving-contracts";
-import type { CompletionRequest } from "./declare-serving-contracts";
 import { loadModelPreset, loadServingSettings } from "./load-serving-settings";
-import { readRuntimeVersion, startEngine } from "./own-engine";
+import { startEngine } from "./own-engine";
 import { prepareModel } from "./prepare-model";
+import { prepareRuntime } from "./prepare-runtime";
 
 export async function startLitertServer(input: { root: string; preset: string; home: string; signal: AbortSignal }) {
   const { root, home, signal } = input;
   const settings = await loadServingSettings(root);
   const model = await loadModelPreset(root, input.preset);
-  const startupMs = settings.startup_timeout_seconds * 1000;
-  const runtime_version = await readRuntimeVersion(home);
-  const weights = await prepareModel({ model, home, signal: AbortSignal.any([signal, AbortSignal.timeout(startupMs)]) });
-  const engine = await startEngine({ model, home, port: settings.engine_port, startupMs, signal });
+  const startup = AbortSignal.any([signal, AbortSignal.timeout(settings.startup_timeout_seconds * 1000)]);
+  const runtime = await prepareRuntime({ runtime: settings.runtime, home, token: process.env.GITHUB_TOKEN, signal: startup });
+  const { path: weights, ...identity } = await prepareModel({ model, home, signal: startup });
+  const started = performance.now();
+  const engine = await startEngine({
+    model, library: runtime.library, weights, maxReplyBytes: settings.max_reply_bytes, signal: startup,
+  });
   try {
-    const complete = (request: CompletionRequest, requestSignal: AbortSignal) => completeWithEngine({
-      origin: engine.origin, model, request, maxReplyBytes: settings.max_reply_bytes, signal: requestSignal,
-    });
-    // The runtime loads weights on its first request, so one token proves the model and times the load.
-    const started = performance.now();
-    await complete(
-      { model: model.id, max_tokens: 1, messages: [{ role: "user", content: "ready" }] },
-      AbortSignal.any([signal, AbortSignal.timeout(startupMs)]),
-    );
+    // One token proves the model answers before the server says it is ready.
+    await engine.complete({ model: model.id, max_tokens: 1, messages: [{ role: "user", content: "ready" }] }, startup);
     const readiness = ReadinessSchema.parse({
-      model_id: model.id, runtime: model.runtime, runtime_version, ...weights,
+      model_id: model.id, runtime: model.runtime, runtime_version: runtime.version, ...identity,
       context_tokens: model.context_tokens, cpu_threads: model.cpu_threads, load_ms: performance.now() - started,
     });
     const host = `${settings.hostname}:${settings.port}`;
     const app = createServingApp({
-      host, readiness, complete,
+      host, readiness, complete: engine.complete,
       maxRequestBytes: settings.max_request_bytes,
       requestTimeoutMs: settings.request_timeout_seconds * 1000,
     });
