@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -32,7 +32,7 @@ question, and the four answers do not mix.
 | `config/` | The tunable knobs: `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, text-analysis settings under `config/text-analysis/`, and one whole model per file under `config/models/` | a person | only the slice the site is handed |
 | `config/prompts/` | Authored instruction text, one file per production, generator, caller, workflow or native UniEval task. Validated settings name exact files relative to the selected config root; readers never inventory the directory. [Prompt ownership](../architecture/summarize/prompt.md) | a person | no |
 | `corpus/` | The rolling training window: source text as training samples, its census and its holdout. **`corpus/reference-dataset-1/` is a second collection in the same directory and a different thing entirely**: a frozen, hand-labelled set for measuring the article classifier, written once by hand and never by a run. The two must not share an article, and `build_reference_dataset.py verify` is what says so. **`corpus/reference-dataset-2/` is a third**: a collection built from a URL list supplied by hand, for a later balanced classification sample, with its own settings in `config.json` and its own `scratch/` subtree ignored by git | a run, in CI; `reference-dataset-1/` and `reference-dataset-2/` by a person | **never** |
-| `backend/` | The build-time producer. Not a service, ever. `backend/idhazh/` is the package, `backend/idhazh/contracts/` the Pydantic models, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/idhazh/stages/` one module per pipeline stage, `backend/utilities/` the operator tooling, `backend/tests/` its tests | a person | no |
+| `backend/` | The build-time producer. Not a service, ever. `backend/idhazh/` is the package, `backend/idhazh/contracts/` the Pydantic models, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the operator tooling, `backend/tests/` its tests | a person | no |
 | `.github/workflows/` | CI, the daily pipeline, and the Pages deploy | a person | no |
 | `.github/scripts/` | Only the retained `ai-pipeline.ts` generation experiment, including its logical event-source declaration; no caller packages, tests or coverage helpers | a person | no |
 | `tools/` | Language-neutral homes for independent Python and TypeScript caller programs, their private contracts and their tests; not API implementation source or generated output | a person | no |
@@ -225,52 +225,6 @@ conflict on work nobody asked it to touch.
 answering the same question: what does a run leave behind for a later reader?
 One answer, one place.
 
-**`backend/idhazh/stages/` exists because the router had eaten the work.**
-`backend/idhazh/cli.py` held the argument parser, the verb table, and the body of
-all eighteen stages: 4,946 lines and 117 top-level names in one file. Nothing in
-it was wrong, and that is the point - a router grows a stage at a time, and no
-one commit is the one to refuse. What it cost was real. Every row of four active
-plans wrote that file, so the collision table on
-[`../../TODO/20260911-execution-order.md`](../../TODO/20260911-execution-order.md)
-named it the single busiest module in the project at 18 rows, and two rows that
-touched nothing in common still could not run in the same wave. Split on
-2026-09-13: one module a stage, `stages/common.py` for the 31 names two or more
-stages share, and `cli.py` down to 762 lines - the parser, the verb table, five
-routing helpers, and nothing a stage does (CLAUDE.md section 1a, "A router is
-the sharpest case").
-
-**The router imports stage modules and never the names inside them.** The split
-first shipped with `cli` re-exporting 51 of those names, so 168 call sites in 20
-files did not have to move. That bought a day and cost the thing the split was
-for. `cli` stayed the listed home of code it does not contain, so the next
-reader still looked for the work in the wrong file, and the re-export was an
-import path nobody had to declare. It also made one shape of redirect silent:
-`setattr(cli, "_picture_faults", ...)` rebinds the router's copy while the stage
-goes on calling the shipped rule out of its own module, so a test passes against
-the thing it meant to replace. The nine roots below were already exempt for
-exactly that reason, which left the rule true of nine names and false of 51.
-
-Retired on 2026-09-13, in the commit after the split. `cli.stage_work` does not
-resolve, every caller and every sentence names the module that defines what it
-means, and `cli.py` declares no `__all__` because it exports what it defines and
-nothing else. `test_the_router_exposes_no_name_a_stage_owns` in
-`backend/tests/contracts/` reads the imported router against every
-module-level name the stage modules declare and fails on any it can still see.
-
-**The nine roots the tests redirect are reached through `common`.** A stage
-reads `common.PUBLIC_ROOT` as an attribute rather than importing the value, so
-one `monkeypatch.setattr(common, "PUBLIC_ROOT", tmp)` reaches every reader. A
-redirect left on `cli` raises instead of binding a copy no stage reads - which
-is now true of every stage-owned name rather than these nine alone, so the
-suite-walking guard that policed the difference is gone with the difference.
-
-**A stage module is named for the work it does, never for the loop that runs
-it.** A prefix naming the single loop that happens to call a stage says which
-loop it is in and nothing about what the stage answers, so the directory listing
-tells a reader nothing, and a second judge writing the same steps could only
-repeat the prefix and lie or break the pattern. The test is the directory listing: read a
-filename and you know what the code inside answers, whoever calls it.
-
 ## Rejected alternatives
 
 | Option | Why rejected |
@@ -282,9 +236,6 @@ filename and you know what the code inside answers, whoever calls it.
 | A shared workflow step under `backend/utilities/` | `backend/` is the producer, and a step only GitHub Actions runs is not producer code. Filing it there puts a runner detail inside the installable package and hides it from the workflow that calls it. |
 | Leaving the step duplicated in both jobs | Two copies of a retry loop, neither executable by a test. The copies had already drifted in two log strings. |
 | A `decisions/` directory of ADR files | A decision filed away from the thing it governs is a decision the next reader does not find. |
-| Moving the stages out one at a time, as each plan row happened to touch one | The rows land over weeks and each one adds a module while the file it left keeps growing, so the collision stays and nobody can say when it ends. The whole file was mechanical to move and the suite proves it: one commit, one answer. |
-| A `stages/` module per plan rather than per stage | A plan is a schedule, not a shape. The stage is the unit the router dispatches and the unit a test drives, so it is the unit the file follows. |
-| Keeping a family prefix on the stage modules one loop calls | The prefix is what tied four stages to one caller, and the caller is the part most likely to change. It also hands the next loop that needs the same four steps a choice between a name that lies and a name that breaks the pattern. |
 
 ## See also
 

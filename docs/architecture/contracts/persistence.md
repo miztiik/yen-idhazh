@@ -443,9 +443,8 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 
 Each writer names the commit its run checked out. Digest Record and Digest
-Publisher bind that revision at trusted startup, `idhazh fingerprint` takes
-`--commit`, a scheduled Gardener shard reads `GITHUB_SHA`, and a Gardener hand
-run takes `--git-sha`. Python readers reach these
+Publisher bind that revision at trusted startup, a scheduled Gardener shard reads
+`GITHUB_SHA`, and a Gardener hand run takes `--git-sha`. Python readers reach these
 ledgers through pyarrow ([What it costs to install](#what-it-costs-to-install)).
 
 The [Council collector](../publishing/llm-council.md#units-judge-and-only-the-collecting-job-writes)

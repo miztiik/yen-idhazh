@@ -7,16 +7,9 @@ reader.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from idhazh import day_partition
-
-
-def test_a_published_day_is_addressed_by_its_date_alone() -> None:
-    root = Path("frontend", "public", "digest")
-    assert day_partition.day_dir(root, "2026-08-21") == root / "2026" / "08" / "21"
 
 
 @pytest.mark.parametrize(
