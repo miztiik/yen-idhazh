@@ -1,13 +1,12 @@
 /** Which settled evaluation and item-health rows belong to one UTC day? */
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
-import type { z } from "zod";
-import type { DayMetricsWarningSchema } from "./declare-publication-warnings";
 import type { EvalRow } from "@idhazh/common-contracts/schemas/eval-row";
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 import { readOperatorLedgerDays } from "./read-operator-ledger";
+import type { OperatorLedgerWarning } from "./read-operator-ledger";
 
 export type DayMetricsLedger = "summary-quality-evals" | "item-health";
-type Warning = Omit<z.infer<typeof DayMetricsWarningSchema>, "event">;
+type Warning = OperatorLedgerWarning & { ledger: DayMetricsLedger; date: string };
 export type DayMetricsLedgerRead<T> = { rows: T[]; complete: boolean; warnings: Warning[] };
 
 /** Reads only the two registered families, three named indexes and the requested day or its compact period. */
