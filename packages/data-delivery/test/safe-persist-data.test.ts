@@ -22,6 +22,7 @@ function retry(deadline = 4) {
     base_step_seconds: 0.01,
     ceiling_seconds: 0.02,
     ceiling_after: 2,
+    minimum_confirm_seconds: 30,
   };
 }
 
@@ -836,6 +837,24 @@ test.each(["lost", "push-refused"] as const)("verified delivery distinguishes %s
     await fixture.close();
   }
 }, 70_000);
+
+test("a rejected delivery is retried even when checking it takes longer than the minimum wait", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    await createSource(fixture.sourceRoot, new Uint8Array([1, 2, 3]));
+    const rejected = gitHookArgument(join(fixture.root, "rejected-once"));
+    await writeFile(join(fixture.origin, "hooks", "pre-receive"), [
+      "#!/bin/sh", "set -eu", `if test ! -f ${rejected}; then touch ${rejected}; exit 1; fi`, "",
+    ].join("\n"), { mode: 0o755 });
+    const slow = join(fixture.root, "slow-upload-pack.sh");
+    await writeFile(slow, '#!/bin/sh\nsleep 1\nexec git upload-pack "$@"\n', { mode: 0o755 });
+    await git(fixture.repository, ["config", "remote.origin.uploadpack", `sh ${gitHookArgument(slow)}`]);
+    const request = { ...gitInput(fixture), retry: { ...retry(120), minimum_confirm_seconds: 0.2 } };
+    expect(await safe_persist_data(request)).toMatchObject({ status: "landed" });
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
 
 test("a rejected push retries on fresh main without losing a concurrent file or changing completed bytes", async () => {
   const fixture = await repositoryFixture();
