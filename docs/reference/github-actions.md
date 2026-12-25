@@ -525,9 +525,9 @@ cause, before any runner starts a model. The planner script reads no test
 configuration: the draw and the planner meet only in the request file, whose shape
 the planner's package declares.
 Run the real production stages with a separate model server per runner. Let sibling
-runners finish after a failure. The report must fail for an enabled case with no
-summary or with an item outside the draw. This tests execution, not model quality
-or comparative speed across different runner machines.
+runners finish after a failure. The report reads each drawn article's files by
+name and fails an enabled case with no summary. This tests execution, not model
+quality or comparative speed across different runner machines.
 
 Give each case its own trial root named `<case>` to prevent filename
 collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and

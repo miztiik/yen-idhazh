@@ -143,10 +143,6 @@ class PipelineTestCase(Model):
         ),
     )
 
-    @property
-    def slots(self) -> int:
-        """How many shards share one of this test case's model servers at a time."""
-        return self.n_parallel or 1
 
 class PipelineTestsConfig(Contract):
     """`config/pipeline-tests.json` - the candidate addresses and the test cases."""
@@ -256,17 +252,3 @@ class PipelineTestsConfig(Contract):
         if self.articles_a_dispatch > len(self.candidates):
             raise ValueError("the draw asks for more addresses than the list holds")
         return self
-
-    def shard_count(self) -> int:
-        """How many shards a dispatch's articles split into, for every test case alike."""
-        return -(-self.articles_a_dispatch // self.articles_a_shard)
-
-    def shards_on(self, test_case: PipelineTestCase, runner: int) -> tuple[int, ...]:
-        """Which shards one runner of a test case works, all at once against its server.
-
-        Consecutive shard numbers, so a two-slot runner holds two shards. The
-        draw assigns its articles to shards round robin, so each of them has its
-        own. A runner past the last shard holds none.
-        """
-        first = runner * test_case.slots
-        return tuple(range(first, min(first + test_case.slots, self.shard_count())))
