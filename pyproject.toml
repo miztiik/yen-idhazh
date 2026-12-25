@@ -144,7 +144,6 @@ enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code"]
 # their own.
 [[tool.mypy.overrides]]
 module = [
-    "huggingface_hub.*",
     "sentence_transformers.*",
     "sklearn.*",
     "scipy.*",
