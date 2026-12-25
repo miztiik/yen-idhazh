@@ -1,19 +1,28 @@
 # Test a small model
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
-How do I compare small models on summaries, stances and tags on hosted runners?
+How do I compare small models with the production model on summaries, stances
+and tags on hosted runners?
 
 ## Run it
 
-Start the **Small model tests** workflow from the Actions page. Both fields are
-optional: without them it tests the two committed fictional articles.
+Start the **Small model tests** workflow from the Actions page. Every field is
+optional. Without them it tests the `digest_articles` articles closest to the
+median length in the latest successful [digest run](../concepts/pipeline-loop.md#one-digest-run-job-by-job),
+one per publisher, next to what the production model answered for each of them
+in that run.
 
 ```powershell
+gh workflow run small-model-tests.yml --ref main
+gh workflow run small-model-tests.yml --ref main -f digest_run=123456789
 gh workflow run small-model-tests.yml --ref main -f title="Harbour strike" -f text="Dock workers began a strike on Friday over pay."
 ```
 
-Your article is added after the examples. It must fit `input_max_chars` in
+`digest_run` names the digest run to take articles from, so a run can be
+repeated on the same articles while its artifacts last (article text 14 days,
+answers 7 days). A typed article is tested alone and has no production answer.
+It must fit `input_max_chars` in
 [config/small-model-tests.json](../../config/small-model-tests.json); a longer
 one fails the run rather than being cut. The run, its artifacts and the report
 page are public, so put in nothing private.
@@ -32,17 +41,22 @@ stages beside it. The artifact copy has no tokens and shows plain colours.
 
 ## What runs
 
-Each task (`summarize`, `stance`, `tags`) gets its own runner, which runs every
-preset in `presets` one after another, so models are compared on the same
-machine. Each shard records its host fingerprint and task timing through the
+The `plan` job picks the articles once. Each task (`summarize`, `stance`,
+`tags`) then gets its own runner, which runs every preset in `presets` one after
+another, so models are compared on the same machine. Each shard records its host
+fingerprint, and each reply's time, through the
 [machine APIs](../reference/host-metrics.md); those rows stay in the run and are
 not added to the committed ledgers.
 
 | Task | Prompt | Reply |
 | --- | --- | --- |
-| `summarize` | `config/prompts/generate-summary.txt`, the digest's summary prompt | title and summary |
+| `summarize` | `config/prompts/write-digest-summary.txt` and the digest's length line | title and summary |
 | `stance` | `config/prompts/small-model/judge-stance.txt` with the active stance axes from `config/taxonomy.json` | one pole or the decline value per axis |
 | `tags` | `config/prompts/small-model/pick-tags.txt` with the active tags | true or false per tag |
+
+The production model writes its summary and stances in one call that also labels
+the article, and tags come from its embedding matcher, not from a prompt. A typed
+article's summary request has no length line.
 
 The article goes only in the user turn, inside the same untrusted-text markers
 the digest uses. Each reply is held to the task's JSON schema by the runtime and
@@ -60,7 +74,8 @@ The run summary shows, per task and model:
 
 A schema-valid reply can still be wrong: read the replies before drawing a
 conclusion about quality. Speeds move with the runner's processor, which the
-table names.
+table names. The production model ran on the digest's own runners beside other
+work, so its times are not a like-for-like speed comparison.
 
 ## Change the models
 

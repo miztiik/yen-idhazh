@@ -62,14 +62,11 @@ function renderCard(task: TaskName, model: ModelResult, answer: Answer | undefin
   return `<section class="card"><h4>${escape(modelName(model))}</h4>${renderValue(task, answer)}<p class="muted">${meter}</p></section>`;
 }
 
-function renderTask(result: ShardResult, settings: TestSettings): string {
+function renderTask(result: ShardResult): string {
   const articles = new Map(result.models.flatMap(model => model.answers.map(answer => [answer.article_id, answer])));
-  const examples = new Map(settings.examples.map(example => [example.id, example.text]));
   const blocks = [...articles.values()].map(article => {
-    const text = article.source === "example" ? examples.get(article.article_id) : undefined;
-    const origin = article.source === "example" ? "Fictional test article" : `Your article, ${article.input_chars} characters`;
-    return `<article><h3>${escape(article.title)}</h3><p class="muted">${origin}</p>
-${text ? `<details><summary>Article text</summary><p>${escape(text)}</p></details>` : ""}
+    const origin = article.source === "operator" ? "Your article" : "From the digest";
+    return `<article><h3>${escape(article.title)}</h3><p class="muted">${origin}, ${article.input_chars} characters</p>
 <div class="models">${result.models.map(model =>
       renderCard(result.task, model, model.answers.find(answer => answer.article_id === article.article_id))).join("")}</div></article>`;
   });
@@ -114,7 +111,7 @@ ${missing.length ? `<p class="warn">No result from: ${escape(missing.join(", "))
 ${table("One row per task and model", ["Task", "Model", "Load s", "Peak GB", "Bench prefill tok/s", "Bench decode tok/s", "First text s", "Decode tok/s", "Valid"], speeds)}
 <p class="muted">First text is the wait for the first reply text (setup and prefill). Decode tok/s counts the tokens after the first. Valid is replies that matched the task's schema. The bench columns are the runtime's own benchmark${settings.engine_benchmark ? `, with ${settings.engine_benchmark.prefill_tokens} tokens in and ${settings.engine_benchmark.decode_tokens} out` : ""}.</p>
 <p class="muted">Runner processors: ${escape(runners)}.</p></section>
-${results.map(result => renderTask(result, settings)).join("")}
+${results.map(renderTask).join("")}
 <section aria-labelledby="models"><h2 id="models">Models</h2>
 ${table("Weights each run loaded", ["Model", "Runtime", "Weights GB", "SHA-256", "Context tokens", "CPU threads"], weights)}</section>
 </main></body></html>

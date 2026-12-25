@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -32,6 +33,8 @@ export type TimedTask<T> = {
   result: T | undefined;
   taskError: { cause: unknown } | undefined;
   performanceFiles: PersistedLedgerFile[];
+  /** The reading Task Performance recorded, or null when its ledger is not active. */
+  performanceRow: TaskPerformanceRow | null;
   profileStatus: ProcessProfileStatus;
 };
 
@@ -113,6 +116,7 @@ async function timeSessionTask<T>(listener: Listener, task: TimedTaskInput<T>): 
   let taskError: { cause: unknown } | undefined;
   let profileStatus: ProcessProfileStatus = "disabled";
   let performanceFiles: PersistedLedgerFile[] = [];
+  let performanceRow: TaskPerformanceRow | null = null;
 
   let closeProfile: CloseTaskProfile | undefined;
   if (task.profile !== undefined && process.platform === "linux" && !taskSignal.aborted) {
@@ -186,6 +190,7 @@ async function timeSessionTask<T>(listener: Listener, task: TimedTaskInput<T>): 
       }
       const recorded = RecordTaskPerformanceResponseSchema.parse(await response.json());
       performanceFiles = [...recorded.files];
+      performanceRow = recorded.row;
     } catch (error) {
       if (taskError !== undefined) {
         throw new AggregateError([taskError.cause, error], "Task execution and performance recording failed");
@@ -193,7 +198,7 @@ async function timeSessionTask<T>(listener: Listener, task: TimedTaskInput<T>): 
       throw error;
     }
   }
-  return { result, taskError, performanceFiles, profileStatus };
+  return { result, taskError, performanceFiles, performanceRow, profileStatus };
 }
 
 /** Start one machine listener, run `use` with a session on it and stop it, however `use` ends. */

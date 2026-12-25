@@ -2,20 +2,18 @@ import { expect, test } from "bun:test";
 import type { ShardResult, TestSettings } from "../src/declare-test-contracts";
 import { renderReportPage } from "../src/render-report-page";
 
-const settings = {
-  engine_benchmark: null, examples: [{ id: "example", title: "Example", text: "A short article." }],
-} as TestSettings;
+const settings = { engine_benchmark: null } as TestSettings;
 
 test("the report page shows every task's replies as text, never as markup", () => {
   const result: ShardResult = {
-    version: "2026-12-24", task: "summarize", run_id: "1", attempt: 1, git_sha: "0123456789", measured_at: "2026-12-24T10:00:00Z",
-    host: null,
+    version: "2026-12-25", task: "summarize", run_id: "1", attempt: 1, git_sha: "0123456789", measured_at: "2026-12-25T10:00:00Z",
+    system_prompt: "", host: null,
     models: [{
       preset: "models/x.json", readiness: null, engine_speed: null, peak_memory_bytes: null, error: null,
       answers: [{
         article_id: "operator-article", source: "operator", title: "<script>x</script>", input_chars: 20,
         reply: "{}", answer: { title: "<img src=x onerror=y>", summary: "First.\n\nSecond <b>bold</b>." },
-        wall_ms: 1_500, finish_reason: "length", usage: null, timings: null, error: null,
+        wall_ms: 1_500, elapsed_ms: null, finish_reason: "length", usage: null, timings: null, error: null,
       }],
     }],
   };
