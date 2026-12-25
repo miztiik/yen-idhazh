@@ -160,6 +160,18 @@ results; explicit cancellation of their enclosing task can stop both.
 Profile requests still name the measured PID and kernel start ticks. The
 machine API process is not substituted for that subject.
 
+## Run log
+
+The pipeline workflows set `IDHAZH_RUN_LOG` to a file that keeps every event of
+a job whole, one JSON object a line. Each job uploads it for 7 days as
+`run-log-<job>-<random>`
+([upload action](../../.github/actions/upload-run-log/action.yml)). A process
+that writes the console appends the event there and then prints it. A child
+whose lines its parent reads gets no run log: the parent records each line it
+relays, so each event is kept once. Without the variable, as in tests and local
+runs, no run log is written. The path is set by the job that uploads it, not by
+config, so a file nobody uploads is never written.
+
 ## Diagnostics and current-task evidence
 
 The supervisor streams brief accepted CloudEvents to stderr and the same

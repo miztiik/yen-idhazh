@@ -1,6 +1,7 @@
 /** How does a shard that answered end its job: its last event, its summary page, its closing line and its exit status? */
 import { appendFile } from "node:fs/promises";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { annotateGardenerEvent } from "./annotate-gardener-event";
 import { createShardClosingLine } from "./create-shard-closing-line";
 import { createShardPublishedData } from "./create-shard-published-data";
@@ -43,7 +44,8 @@ export async function finishGardenerShard(reply: RunGardenerShardResult, ending:
   const read = readGardenerEventLine(written);
   if (read.kind !== "event" || read.event.type !== "gardener_shard_published") throw new Error("The shard's last event does not read back");
   const commands = ending.annotate ? annotateGardenerEvent(read.event) : { before: [], after: [] };
-  write([...commands.before, written, ...commands.after].join("\n"));
+  const shown = ending.write === undefined ? recordEventLine(read.event, written) : written;
+  write([...commands.before, shown, ...commands.after].join("\n"));
   if (ending.summaryPath !== null) {
     try {
       await appendFile(ending.summaryPath, renderShardSummary(read.event.data, reply.finished), { encoding: "utf8" });

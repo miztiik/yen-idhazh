@@ -36,6 +36,10 @@ permissions:
 
 # Writer identities and commit retries handle overlapping runs.
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   plan-feed-ingestion:
     runs-on: ubuntu-latest
@@ -82,6 +86,7 @@ jobs:
           sparse-checkout: |
             /.mailmap
             /.github/actions/machine-apis/
+            /.github/actions/upload-run-log/
             /config/
             /packages/common-contracts/
             /packages/data-delivery/
@@ -201,6 +206,9 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   # The planner job may fail without failing the run, so a run with nothing to work says so.
   require-selected-articles:
     needs: plan-feed-ingestion
@@ -264,6 +272,9 @@ jobs:
         run: >-
           exec bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config --
           bun run --no-install services/model-guardrails/scripts/run-model-guardrails.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   # Plants this run's picked hostile pages through the digest's own planner entry and
   # native Work, then files one canary-runs row per page. The planner's file stays on
@@ -369,6 +380,9 @@ jobs:
           LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           COMMIT_CANARIES: 'true'
         run: bun run services/model-guardrails/scripts/persist-planted-canaries.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
 
 
@@ -521,6 +535,9 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   assemble:
     name: Assemble and publish digest
     needs: [plan-feed-ingestion, work]
@@ -623,3 +640,6 @@ jobs:
           path: backend/var/review/${{ needs.plan-feed-ingestion.outputs.date }}/
           retention-days: 7
           if-no-files-found: ignore
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
