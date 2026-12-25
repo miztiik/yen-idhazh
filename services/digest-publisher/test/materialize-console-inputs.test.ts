@@ -78,6 +78,12 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     const anchorMetrics = "state/day-metrics/records/2026/03/31.json";
     await put(candidateMetrics, "{}");
     await put(anchorMetrics, "{}");
+    const census = "state/raw/item-health/2026/03/20/census.parquet";
+    const history = "state/raw/feed-ingest-plan/feed-health-state/2026/03/25/history.parquet";
+    const refused = "state/raw/feed-ingest-plan/rejected-articles/2026/03/20/refused.parquet";
+    await put(census, "census rows");
+    await put(history, "planner history");
+    await put(refused, "refused addresses");
     git(repo, "add", "state", "digest");
     const oid = git(repo, "hash-object", "-w", "--stdin");
     git(repo, "update-index", "--add", "--cacheinfo", `120000,${oid},state/raw/host-fingerprint/2026/03/31/link.json`);
@@ -145,8 +151,11 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     const pending = await materializeConsoleInputs({
       snapshot: newDay, digestRoot: "digest", configRoot, today: "2026-04-02",
       windowDays: 1, candidateDayPending: true,
+      sourceHealthDays: { census: ["2026-03-20"], planner: ["2026-03-25"] },
     });
     expect(pending.anchor).toBe("2026-04-02");
+    expect(pending.selectedPaths).toEqual(expect.arrayContaining([census, history, refused]));
+    expect(result.selectedPaths).not.toContain(history);
 
     await put("state/raw/feed-health/2026/03/31/observation.json", "{}");
     git(repo, "add", "state/raw/feed-health");

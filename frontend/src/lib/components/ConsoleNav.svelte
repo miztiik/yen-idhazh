@@ -306,9 +306,6 @@
 			border-inline-end: 1px solid var(--color-rule);
 			background: var(--color-surface-sunken);
 		}
-		/* A workbench fills exactly the window, so its rail takes the row's
-		   height instead of adding its own and pushing the footer off. */
-		:global([data-console-chrome='workbench']) .console-rail { block-size: auto; }
 		.rail-menu {
 			padding: 0;
 			margin-block-end: 0.45rem;

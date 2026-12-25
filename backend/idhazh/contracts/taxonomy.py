@@ -73,10 +73,8 @@ gives about 268 characters, so 240 is inside it, and the longest committed
 definition is 233. Widening to 268 would buy 35 characters nobody is asking for;
 narrowing would refuse a definition the taxonomy already carries.
 
-**The reading is `idhazh.measured.DEFINITION_SENTENCE_TOKENS`.** It is cited
-rather than imported: this package is the bottom of the dependency graph and
-imports no other subpackage (`CLAUDE.md` section 4), so the bound stays a literal
-here and the record carries the provenance.
+**The reading is `definitions` in `tokenizer-budget-readings.json`,** which
+carries its provenance.
 `services/digest-worker/scripts/measure-digest-budgets.ts check` reports staleness;
 `read` is what retakes it.
 

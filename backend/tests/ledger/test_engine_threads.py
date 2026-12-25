@@ -12,7 +12,7 @@ import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh import config
-from idhazh.contracts.visual_prune import VisualPruneRow
+from idhazh.contracts.feed_health import FeedHealthRow
 from utilities import build_canary_day
 
 pytestmark = pytest.mark.contract
@@ -43,22 +43,22 @@ if operation == "ledger-read":
 elif operation == "persist-write":
     from idhazh import ledger
     from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.feed_health import FeedHealthRow
     from idhazh.contracts.file_envelope import Format, WriterIdentity
     from idhazh.contracts.ledger_name import LedgerName
-    from idhazh.contracts.visual_prune import VisualPruneRow
 
-    row = VisualPruneRow.model_validate_json(sys.argv[2])
+    row = FeedHealthRow.model_validate_json(sys.argv[2])
     paths = ledger.persist(
         Path(sys.argv[3]),
         [row],
-        ledger=LedgerName.VISUAL_PRUNES,
+        ledger=LedgerName.FEED_HEALTH,
         covers=row.date,
         identity=WriterIdentity(
             run_id=row.run_id,
             attempt=1,
             job=ServerJob.RUN_TASKS,
             shard=0,
-            producer="gardener.tasks.visual_prune",
+            producer="stages.plan",
             git_sha="a" * 40,
         ),
         fmt=Format.PARQUET,
@@ -68,6 +68,7 @@ elif operation == "persist-write":
 elif operation == "grouped-build":
     from idhazh import ledger
     from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.feed_health import FeedHealthRow
     from idhazh.contracts.file_envelope import (
         Format,
         Period,
@@ -75,11 +76,10 @@ elif operation == "grouped-build":
         WriterIdentity,
     )
     from idhazh.contracts.ledger_name import LedgerName
-    from idhazh.contracts.visual_prune import VisualPruneRow
 
-    row = VisualPruneRow.model_validate_json(sys.argv[2])
-    which = LedgerName.VISUAL_PRUNES
-    producer = "gardener.tasks.visual_prune"
+    row = FeedHealthRow.model_validate_json(sys.argv[2])
+    which = LedgerName.FEED_HEALTH
+    producer = "stages.plan"
     unit = ledger.unit_id(
         ledger=which,
         covers=row.date,
@@ -103,7 +103,7 @@ elif operation == "grouped-build":
     built = ledger.render_grouped_period(
         Path(sys.argv[3]),
         [[stored]],
-        model=VisualPruneRow,
+        model=FeedHealthRow,
         ledger=which,
         period=Period.MONTHLY,
         covers=row.date[:7],
@@ -164,8 +164,8 @@ def _probe(operation: str, *arguments: str) -> object:
     ),
 )
 def test_each_engine_call_keeps_its_threads_on_the_caller(tmp_path: Path, operation: str) -> None:
-    row = VisualPruneRow.from_json(
-        read_text(CONTRACT_FIXTURES_DIR / "visual-prune-row" / "fuse-tripped.json")
+    row = FeedHealthRow.from_json(
+        read_text(CONTRACT_FIXTURES_DIR / "feed-health-row" / "answered.json")
     )
 
     if operation == "ledger-read":

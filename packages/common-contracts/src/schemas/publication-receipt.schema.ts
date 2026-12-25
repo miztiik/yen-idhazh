@@ -3,9 +3,8 @@ import { z } from "zod";
 import { WriterIdentitySchema } from "./envelope.schema";
 import { RelPathSchema, Sha256Schema } from "./primitives";
 
-// The Pydantic `PublicationReceipt` is the authority for this persisted shape, and
-// `test_gardener_typescript_bindings.py` holds this copy to it. The producing job and the job that reads
-// the receipt are one run at one commit, so only the current stamp reads.
+// The producing job and the job that reads the receipt are one run at one commit, so only the current stamp
+// reads.
 export const PUBLICATION_RECEIPT_VERSION = "2026-10-09" as const;
 
 // Evidence of completed writes, never authority to publish their paths.

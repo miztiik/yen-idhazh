@@ -1,4 +1,4 @@
-/** Which job-local routes build topic maps, name topics, digest events and assign new stories? */
+/** Which job-local routes build topic maps, name topics, digest events and score maps? */
 import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,15 +6,15 @@ import { createChildContext, createRootContext, readTraceContext, writeTraceCont
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
-import { assignTopic } from "./assign-story-topics";
-import { buildTopicMap, documentText } from "./build-topic-map";
+import { buildTopicMap } from "./build-topic-map";
 import { createTrackTopicsEvent, type TrackTopicsEvent, type TrackTopicsEventData } from "./create-topic-event";
 import {
-  ASSIGN_STORY_TOPICS_PATH, AssignStoryTopicsRequestSchema, AssignStoryTopicsResponseSchema,
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
   DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
-  LabelTopicResponseSchema, SCHEMA_PATH, TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema,
-  type TrackTopicsRefusal,
+  LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
+  TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
+  WriteBriefingRequestSchema, WriteBriefingResponseSchema,
+  type GenerationRecipe, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { digestStoryEvent } from "./digest-story-event";
@@ -22,14 +22,18 @@ import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { labelStoryTopic } from "./label-story-topic";
 import type { Score } from "./score-faithfulness";
+import { scoreTopicMap } from "./score-topic-map";
+import { writeBriefing } from "./write-briefing";
 
 export type TopicAppInputs = {
   root: string;
   directory: string;
+  modelDirectory: string;
   settings: TrackTopicsSettings;
-  prompts: { label: string; digest: string };
+  prompts: { label: string; digest: string; briefing: string };
   encoder: StoryEncoder | null;
   generate: Generate | null;
+  generation: GenerationRecipe | null;
   score: Score | null;
   writeEvent?: (event: TrackTopicsEvent) => void;
 };
@@ -114,15 +118,17 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     capabilities: {
       embedding: input.encoder !== null, generation: input.generate !== null, faithfulness: input.score !== null,
     },
+    generation: input.generation,
   }), 200, headers));
   app.get(SCHEMA_PATH, c => c.json(describeTrackTopicsRoutes(), 200, headers));
 
   route(BUILD_TOPIC_MAP_PATH, "build-topic-map", BuildTopicMapRequestSchema, async (request, context, signal) => {
     const map = await buildTopicMap({
-      request, root: input.root, directory: join(input.root, input.directory), settings,
+      request, root: input.root, directory: join(input.root, input.directory),
+      modelDirectory: join(input.root, input.modelDirectory), settings,
       encoder: need(input.encoder), operation: context, signal,
-      onStage: (stage, items, elapsed) => writeEvent(createTrackTopicsEvent("track_topics_stage_completed", context, {
-        operation: "build-topic-map", stage, duration_ms: elapsed, items, code: null,
+      onStage: time => writeEvent(createTrackTopicsEvent("track_topics_stage_completed", context, {
+        operation: "build-topic-map", stage: time.stage, duration_ms: time.duration_ms, items: time.items, code: null,
       })),
     });
     return { body: map, items: request.stories.length };
@@ -146,20 +152,22 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     };
   });
 
-  route(ASSIGN_STORY_TOPICS_PATH, "assign-story-topics", AssignStoryTopicsRequestSchema, async (request, context, signal) => {
-    const encoder = need(input.encoder);
-    // Centroids mean nothing to another encoder's vectors.
-    if (request.preset_sha256 !== encoder.identity.preset_sha256) throw new Error("The topics were built by another encoder");
-    const vectors = await encoder.encode(
-      request.stories.map(story => settings.encoder.topic_prefix + documentText(story)), context, signal);
-    const assignments = request.stories.map((story, index) => ({
-      story_id: story.story_id,
-      ...(vectors[index] ? assignTopic(vectors[index]!, request.topics) : { topic_id: -1, similarity: -1 }),
-    }));
+  route(WRITE_BRIEFING_PATH, "write-briefing", WriteBriefingRequestSchema, async (request, _context, signal) => {
+    const briefing = await writeBriefing({
+      request, settings: settings.briefing, system: input.prompts.briefing, generate: need(input.generate),
+      score: input.score, signal,
+    });
     return {
-      body: AssignStoryTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, assignments }),
-      items: request.stories.length,
+      body: WriteBriefingResponseSchema.parse({ version: TRACK_TOPICS_VERSION, briefing }),
+      items: request.events.length,
     };
+  });
+
+  route(SCORE_TOPIC_MAP_PATH, "score-topic-map", ScoreTopicMapRequestSchema, async (request, context, signal) => {
+    const map = await scoreTopicMap({
+      map: request.map, settings, encoder: need(input.encoder), operation: context, signal,
+    });
+    return { body: TopicMapSchema.parse(map), items: map.topics.length };
   });
 
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, headers));

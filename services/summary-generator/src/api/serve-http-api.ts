@@ -5,6 +5,7 @@ import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
 import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
 import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
 import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { z } from "zod";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "../declare-event-source.js";
 import { GeneratorLoggingSchema, type GeneratorConfig } from "../config/load-generator-config.js";
@@ -78,7 +79,7 @@ export function createSummaryHandler(options: SummaryHandlerOptions) {
       if (Buffer.byteLength(line, "utf8") > options.config.logging.max_event_bytes) {
         throw new Error("The diagnostic envelope exceeds its configured allowance.");
       }
-      (options.writeEvent ?? (value => console.error(JSON.stringify(value))))(event);
+      (options.writeEvent ?? (value => console.error(recordEventLine(value))))(event);
     };
     const path = new URL(request.url).pathname;
     if (path === SUMMARY_GENERATOR_HEALTH_PATH && request.method !== "GET"

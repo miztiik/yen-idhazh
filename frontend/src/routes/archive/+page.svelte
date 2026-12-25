@@ -23,9 +23,6 @@
 	let range = $state<ArchiveRange>({ from: '', to: '' });
 	let initial = $state(true);
 	let attempt = 0;
-	let heading: HTMLHeadingElement;
-	let scrollY = $state(0);
-	let innerHeight = $state(0);
 	const earliest = $derived(data.months.length ? `${data.months[data.months.length - 1]}-01` : '');
 	const pageSize = $derived(data.ui.archive_page_size);
 	const browseRange = $derived(initial && data.latest
@@ -34,7 +31,6 @@
 	const browseMonths = $derived(monthsInRange(data.months, browseRange));
 	const rows = $derived(results === null ? entries.slice(0, shown) : results.hits.map((hit) => hit.entry));
 	const more = $derived(results === null && (shown < entries.length || nextMonth < browseMonths.length));
-	const showTop = $derived(innerHeight > 0 && scrollY > innerHeight * data.topViewports);
 	const rangeLabel = $derived(
 		range.from && range.to ? dayRange(range.from, range.to)
 			: range.from ? `From ${longDate(range.from)}`
@@ -90,24 +86,15 @@
 		}));
 	}
 
-	function goTop() {
-		heading.focus({ preventScroll: true });
-		window.scrollTo({
-			top: 0,
-			behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-		});
-	}
-
 	onMount(() => {
 		if (data.months.length > 0) void showMore();
 	});
 </script>
 
-<svelte:window bind:scrollY bind:innerHeight />
 <svelte:head><title>Search our archives &mdash; {data.ui.site_title}</title></svelte:head>
 
 <section class="archive" data-surface="archive">
-	<h1 bind:this={heading} tabindex="-1" class="text-3xl font-semibold text-text">Search our archives</h1>
+	<h1 class="text-3xl font-semibold text-text">Search our archives</h1>
 	<ArchiveSearch months={data.months} assist={data.assist} {earliest} latest={data.latest}
 		onResults={(outcome, selected) => void answer(outcome, selected)} onBrowse={browse} />
 
@@ -187,12 +174,6 @@
 	</section>
 </section>
 
-{#if showTop}
-	<button class="back-to-top" type="button" aria-label="Back to top" onclick={goTop} data-archive-top>
-		<span aria-hidden="true">^</span> Top
-	</button>
-{/if}
-
 <style>
 	.archive { padding-block: var(--space-6) var(--space-8); }
 	h1 { text-wrap: balance; }
@@ -246,22 +227,4 @@
 	}
 	.more:hover:not(:disabled) { text-decoration: underline; }
 	.more:disabled { color: var(--color-text-secondary); }
-	.back-to-top {
-		position: fixed;
-		inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
-		inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right));
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-block-size: var(--space-7);
-		padding-inline: var(--space-4);
-		border: 1px solid var(--color-rule-strong);
-		border-radius: var(--radius-full);
-		background: var(--color-surface-raised);
-		box-shadow: var(--shadow-md);
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-		line-height: var(--leading-sm);
-	}
-	.back-to-top:hover { border-color: var(--color-accent); color: var(--color-accent); }
 </style>

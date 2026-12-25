@@ -44,11 +44,12 @@
  * Node half.
  *
  * **The parquet reader is an add-on the engine downloads.** This build links
- * only DuckDB's core functions, so the first query over parquet makes the engine
- * fetch the parquet add-on from `ledger.engine_extension_repository` - DuckDB's
- * own host by default - and check its signature before loading it, which is
- * what DuckDB-Wasm does on any site. In a browser the page's `connect-src`
- * admits that one origin; in Node the engine keeps the file in a cache under the
+ * only DuckDB's core functions, so the engine fetches the parquet add-on from
+ * `ledger.engine_extension_repository` - DuckDB's own host by default - and
+ * checks its signature before loading it, which is what DuckDB-Wasm does on any
+ * site. In a browser it asks as soon as it starts, so the download overlaps the
+ * data files, and the page's `connect-src` admits that one origin. In Node the
+ * first query over parquet asks, and the file is kept in a cache under the
  * user's home directory, so only a machine's first query downloads it.
  */
 
@@ -127,6 +128,10 @@ async function startInBrowser(repository: string): Promise<QueryEngine> {
 		await db.open({ filesystem: { forceFullHTTPReads: false } });
 		const connection = await db.connect();
 		for (const statement of repositorySetting(repository)) await connection.query(statement);
+		// Not awaited: the worker answers in order, so a query over parquet waits for this anyway.
+		void connection.query('LOAD parquet').catch((error: unknown) => {
+			console.warn('[engine] The parquet add-on did not load early; a parquet query asks again.', error);
+		});
 		return {
 			tableNames: (sql) => connection.getTableNames(sql),
 			async register(bytes) {

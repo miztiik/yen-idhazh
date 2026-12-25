@@ -886,9 +886,9 @@ The
 separates isolated output proof from those downstream responsibilities.
 
 Python news-pipeline producer/consumer migration, console migration to the
-derived ledgers, and retirement of global `feed-health` and
-`frontend/public/source-health.json` remain deferred. Keep the legacy outputs
-until all named Python and console consumers are migrated and verified.
+derived ledgers, and retirement of global `feed-health` remain deferred. Keep
+the legacy outputs until all named Python and console consumers are migrated
+and verified.
 Planner storage validation and compaction do not complete that migration.
 
 Conditional feed requests, cached bodies and `304` recovery remain excluded;
@@ -929,11 +929,11 @@ writing them as a plan earlier states decisions nobody made.
 | Existing location | Where to continue |
 | --- | --- |
 | [packages/feed-probe](../../../packages/feed-probe/) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
-| [source_health.py](../../../backend/idhazh/telemetry/publish/source_health.py) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
+| [build-source-health-view.ts](../../../services/digest-publisher/src/build-source-health-view.ts) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
 | [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
 | [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
 | [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; Python matcher changes and identity-changing query cleanup are not authorized here. |
-| [test_discover.py](../../../backend/tests/test_discover.py) and [test_publish_source_health.py](../../../backend/tests/test_publish_source_health.py) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
+| [build-source-health-view.test.ts](../../../services/digest-publisher/test/build-source-health-view.test.ts) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
 
 Preserve the maintainer's ability to augment, replace and retire metrics. A metric
 definition names its meaning, unit, direction, range, evidence source, version

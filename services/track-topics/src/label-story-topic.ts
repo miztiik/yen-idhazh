@@ -1,8 +1,8 @@
-/** What short name and one-sentence summary does a topic's keywords and central stories support? */
+/** What short name and one-sentence summary do a topic's keywords and topic sentences support? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
 import { cleanLine, completeLine } from "./clean-model-line";
-import type { LabelTopicRequest } from "./declare-topic-contracts";
+import type { LabelReason, LabelTopicRequest } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { ReplyRefused, type Generate } from "./generate-text";
 
@@ -25,12 +25,13 @@ export function keywordTitle(keywords: readonly string[]): string {
 }
 
 const stems = (term: string) => term.toLowerCase().split(/\s+/u).map(word => word.replace(/s$/u, ""));
+const squash = (term: string) => term.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").replace(/s$/u, "");
 
-/** A term whose words all appear in a higher-ranked term adds nothing to a topic's name. */
+/** A term whose words, or spelling, a higher-ranked term already has adds nothing to a topic's name. */
 export function distinctKeywords<T extends { term: string }>(ranked: readonly T[]): T[] {
   return ranked.filter((keyword, index) => !ranked.slice(0, index).some(higher => {
     const seen = new Set(stems(higher.term));
-    return stems(keyword.term).every(word => seen.has(word));
+    return squash(higher.term) === squash(keyword.term) || stems(keyword.term).every(word => seen.has(word));
   }));
 }
 
@@ -40,13 +41,14 @@ export async function labelStoryTopic(input: {
   system: string;
   generate: Generate;
   signal: AbortSignal;
-}): Promise<{ title: string; summary: string | null; fallback: boolean }> {
+}): Promise<{ title: string; summary: string | null; reason: LabelReason | null }> {
   const { request, settings } = input;
   const user = untrustedBlock([
     `Keywords: ${request.keywords.slice(0, settings.keywords).join(", ")}`,
-    `Headlines: ${request.titles.slice(0, settings.titles).join(" | ")}`,
-    `Excerpt: ${request.excerpt.slice(0, settings.excerpt_chars)}`,
+    `Topic sentences: ${request.sentences.slice(0, settings.sentences)
+      .map(sentence => sentence.slice(0, settings.sentence_chars)).join(" | ")}`,
   ].join("\n"));
+  let reason: LabelReason = "unusable_reply";
   try {
     const content = await input.generate({
       system: input.system, user, name: "topic_label", schema: replySchema(settings),
@@ -56,11 +58,12 @@ export async function labelStoryTopic(input: {
     const title = cleanLine(reply.title);
     const words = title.split(" ").filter(Boolean).length;
     if (words >= 1 && words <= MAX_TITLE_WORDS && reply.title.length < settings.title_chars) {
-      return { title, summary: completeLine(reply.summary, settings.summary_chars), fallback: false };
+      return { title, summary: completeLine(reply.summary, settings.summary_chars), reason: null };
     }
+    reason = "refused_title";
   } catch (error) {
     // A bad reply names the topic from its keywords; a server that cannot answer still fails the method.
     if (!(error instanceof ReplyRefused || error instanceof SyntaxError || error instanceof z.ZodError)) throw error;
   }
-  return { title: keywordTitle(request.keywords), summary: null, fallback: true };
+  return { title: keywordTitle(request.keywords), summary: null, reason };
 }

@@ -49,11 +49,11 @@ const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-pipeline-apis|summary-generator|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-pipeline-apis|serve-small-model|summary-generator|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
-	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
 	/^\.github\/(?:actions\/(?:council-runtime|digest-work-runtime)\/|workflows\/(?:backfill\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
@@ -103,10 +103,11 @@ const GARDENER_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
-// The topic service, the listener host and contracts, the sibling sources it reaches, its settings and prompts, and this file.
+// The topic service, the listener host, telemetry and delivery packages it runs through, the sibling sources it reaches,
+// its settings and prompts, and this file.
 const TRACK_TOPICS_TEST_INPUTS = [
-	/^services\/(?:track-topics|serve-pipeline-apis)\//,
-	/^packages\/common-contracts\//,
+	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
+	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
 	/^config\/(?:(?:track-topics|hono-server)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
 	/^\.github\/workflows\/ci\.yml$/,
@@ -138,27 +139,10 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 // A value is a pytest target, so a package directory stands for every module
 // in it - which is what a split left behind where one module used to be.
 const MODULE_TESTS: Record<string, string[]> = {
-	discover: ['backend/tests/test_discover.py', 'backend/tests/pipeline/'],
-	rank: ['backend/tests/test_discover.py', 'backend/tests/pipeline/'],
-	extract: [
-		'backend/tests/test_extract.py',
-		'backend/tests/test_canaries.py',
-		'backend/tests/test_evals.py',
-		'backend/tests/pipeline/'
-	],
 	sanitize: [
-		'backend/tests/test_extract.py',
 		'backend/tests/test_source_text_client.py',
 		'backend/tests/contracts/test_source_text_binding.py'
-	],
-	ledger: [
-		'backend/tests/test_ledger.py',
-		'backend/tests/pipeline/',
-		'backend/tests/test_telemetry.py',
-		'backend/tests/test_publish_telemetry.py',
-		'backend/tests/test_publish_source_health.py'
-	],
-	telemetry: ['backend/tests/test_telemetry.py', 'backend/tests/test_publish_telemetry.py']
+	]
 };
 
 // A utility that no stage, build or workflow imports or runs, so a change to it
@@ -252,9 +236,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);
-			selected = ['backend'];
-			if (['extract', 'sanitize'].includes(module)) selected.push('logic', 'publishing');
-			if (['ledger', 'telemetry'].includes(module)) selected.push(...FRONTEND_GROUPS);
+			selected = ['backend', 'logic', 'publishing'];
 			reason = 'module tests and declared consumers';
 		} else if (Object.hasOwn(UTILITY_TESTS, path)) {
 			selected = ['backend'];

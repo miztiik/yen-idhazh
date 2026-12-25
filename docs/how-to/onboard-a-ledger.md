@@ -57,7 +57,6 @@ ledger:
 | The `LedgerName` member (step 2) | The registry refuses to load a name that has none |
 | A new family in one registry test (step 2) | The test names every folder the registry claims |
 | Three test lists (step 4) | Unless a list says TypeScript owns a ledger's row, the tests look for a Python model of it |
-| The writer row (step 5) | `test_ledger_staging.py` requires one for every ledger name |
 | A `row_columns()` entry, only when a console panel queries the ledger (step 7) | The panel test checks each query's columns against the row |
 
 There is no Pydantic model, and no entry in the Python door table in
@@ -202,22 +201,9 @@ native = door - planner - {LedgerName.PAGES_PUBLICATIONS, LedgerName.EXAMPLE_NOT
 
 ### 5. Name the writer
 
-Add a row to `REGISTRY` in `backend/idhazh/ledger/staging.py`:
-
-```python
-LedgerName.EXAMPLE_NOTES: LedgerStaging(
-    writer=(
-        "TypeScript services/<service> through packages/ledger-file-writer, "
-        "called by <workflow>.yml"
-    ),
-    symbol=None,
-    job_labels=frozenset(),
-),
-```
-
-`job_labels` names commit jobs in `digest.yml`, so a ledger written elsewhere
-leaves it empty. `test_ledger_staging.py` refuses a `LedgerName` without a row;
-no check proves that the writer you name exists.
+Add its row to [the ledgers on the door](../architecture/contracts/persistence.md#the-ledgers-on-the-door):
+the service and workflow that write it, who reads it and the day it files under.
+No check requires it.
 
 ### 6. Declare compaction
 
@@ -272,8 +258,7 @@ makes the command refuse the ledger and print the sentence as the reason.
 
   Most ledgers use 2200 bytes. `test_page_ceilings.py` requires at least twice
   the heaviest index the retention periods can produce. It also requires the
-  `config/ledgers.json` limit to be at least twice that file's compressed size,
-  so a new family can require raising it.
+  `config/ledgers.json` limit to be at least twice that file's compressed size.
 - In `tools/check-publication/src/published-ledger-contracts.ts`, import the
   contract from `@idhazh/common-contracts` and add
   `"example-notes": ExampleNoteRowContract,` to `nativeContracts`. Without it
@@ -429,9 +414,8 @@ export async function readExampleNotes(root: string, day: string) {
 
 ### 11. List the ledger in the reference pages
 
-Add it to [what each ledger answers](../architecture/contracts/state-ledgers.md#what-each-ledger-answers)
-and to [the ledgers on the door](../architecture/contracts/persistence.md#the-ledgers-on-the-door).
-No check requires either.
+Add it to [what each ledger answers](../architecture/contracts/state-ledgers.md#what-each-ledger-answers).
+No check requires it.
 
 ## When Python also reads or writes the rows
 
@@ -456,10 +440,8 @@ hand copy, with the same field order, stamp, changelog and rules.
   `backend/tests/contracts/test_door_ledgers_keep_no_csv_path.py`:
   `LedgerName.EXAMPLE_NOTES: frozenset({"run_id"}),`.
 
-If Python writes the rows, it calls `ledger.persist` instead of steps 8 and 9,
-and the writer row of step 5 names the function as `symbol`, plus `job_labels`
-when a `digest.yml` job commits it. `identity` is a `WriterIdentity` from
-`idhazh.contracts.file_envelope`:
+If Python writes the rows, it calls `ledger.persist` instead of steps 8 and 9.
+`identity` is a `WriterIdentity` from `idhazh.contracts.file_envelope`:
 
 ```python
 ledger.persist(state_dir, rows, ledger=LedgerName.EXAMPLE_NOTES, covers=day, identity=identity)
@@ -473,7 +455,7 @@ These commands run the checks named above:
 ```powershell
 ruff check .
 mypy
-pytest backend/tests/contracts backend/tests/ledger backend/tests/workflows/test_ledger_staging.py backend/tests/test_canary_packing.py
+pytest backend/tests/contracts backend/tests/ledger backend/tests/test_canary_packing.py
 bun run --cwd packages/common-contracts check
 bun run --cwd packages/common-contracts test
 bun run --cwd packages/ledger-file-writer check

@@ -14,7 +14,6 @@ from idhazh.publication import (
     PUBLICATION_FILENAME,
     initialize_from_paths,
     initialize_inventory,
-    read_inventory,
     upgrade_inventory,
 )
 from utilities.publication_inventory import main
@@ -22,6 +21,10 @@ from utilities.publication_inventory import main
 
 def paths(inventory: PublicationInventory, root: str) -> list[str]:
     return [entry.path for entry in inventory.entries if entry.root == root]
+
+
+def installed(public_root: Path) -> PublicationInventory:
+    return PublicationInventory.read(public_root / PUBLICATION_FILENAME)
 
 
 CONTRACT_FIXTURES_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "contracts"
@@ -77,11 +80,6 @@ def test_inventory_refuses_invalid_names_or_order(dates: list[str], files: list[
         )
 
 
-def test_missing_inventory_names_explicit_migration(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="--seed"):
-        read_inventory(tmp_path)
-
-
 def test_named_seed_keeps_existing_days_and_refuses_overwrite(tmp_path: Path) -> None:
     seed = PublicationInventory.read(
         CONTRACT_FIXTURES_DIR / "publication-inventory" / "published.json"
@@ -89,7 +87,7 @@ def test_named_seed_keeps_existing_days_and_refuses_overwrite(tmp_path: Path) ->
     for name in paths(seed, "public"):
         put(tmp_path, name)
     initialize_inventory(tmp_path, seed=seed)
-    assert read_inventory(tmp_path) == seed
+    assert installed(tmp_path) == seed
     with pytest.raises(FileExistsError):
         initialize_inventory(tmp_path, seed=seed)
 
@@ -114,13 +112,11 @@ def test_legacy_upgrade_measures_only_explicit_names(tmp_path: Path) -> None:
         "files": [name],
     }
     put(tmp_path, PUBLICATION_FILENAME, json.dumps(legacy))
-    with pytest.raises(ValueError, match="upgrade"):
-        read_inventory(tmp_path)
     inventory = upgrade_inventory(tmp_path)
     assert paths(inventory, "public") == [name]
     assert inventory.total_items == len(day.items)
     assert inventory.total_bytes == digest.stat().st_size
-    assert read_inventory(tmp_path) == inventory
+    assert installed(tmp_path) == inventory
 
 
 @pytest.mark.parametrize("total", ["total_bytes", "total_items"])
@@ -140,7 +136,7 @@ def test_initializer_cli_accepts_explicit_empty_tree(
         "sys.argv", ["publication_inventory", "--public-root", str(tmp_path), "--empty"]
     )
     assert main() == 0
-    assert read_inventory(tmp_path).dates == []
+    assert installed(tmp_path).dates == []
 
 
 def test_explicit_path_list_seeds_all_named_days_without_discovery(tmp_path: Path) -> None:
@@ -181,7 +177,7 @@ def test_initializer_cli_reads_only_its_named_path_list(
         ["publication_inventory", "--public-root", str(public_root), "--paths", str(names)],
     )
     assert main() == 0
-    assert paths(read_inventory(public_root), "public") == ["run-timeline/2026-08.csv"]
+    assert paths(installed(public_root), "public") == ["run-timeline/2026-08.csv"]
 
 
 def test_state_seed_reads_only_named_state_files(tmp_path: Path) -> None:
@@ -217,4 +213,4 @@ def test_measured_inventory_without_roots_upgrades_by_its_named_list(tmp_path: P
     assert inventory.entries[0].root == "public"
     assert inventory.total_items == len(day.items)
     assert paths(inventory, "state") == []
-    assert read_inventory(tmp_path) == inventory
+    assert installed(tmp_path) == inventory

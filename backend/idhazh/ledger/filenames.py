@@ -61,11 +61,7 @@ class SegmentName(NamedTuple):
 #: takes another script's numerals, and `int` takes them too - the name would
 #: then carry a digit no later glob matches.
 #:
-#: Private, because this pattern is the ledger's own. `idhazh.path_classes`
-#: answers whether a committed path has exactly one writer, and it has to ask
-#: this pattern rather than carry a copy - so it imports the private name
-#: directly, and ruff's PLC2701 (import-private-name) refuses a second module
-#: that does the same.
+#: Private, because this pattern is the ledger's own.
 _SEGMENT_NAME: Final = re.compile(
     rf"(?P<run_id>{RUN_ID_PATTERN[1:-1]})"
     r"-(?P<attempt>[0-9]+)"
@@ -183,12 +179,6 @@ def file_id(*, unit: uuid.UUID, attempt: int, written_at_ms: int) -> uuid.UUID:
         int.from_bytes(digest[0:2], "big") & ((1 << _RAND_A_BITS) - 1),
         int.from_bytes(digest[2:10], "big") & ((1 << _RAND_B_BITS) - 1),
     )
-
-
-def planner_file_id(*, written_at_ms: int) -> uuid.UUID:
-    """Mint a physical UUIDv8 without inventing a planner work-unit identity."""
-    random = uuid.uuid4().int
-    return _pack_v8(written_at_ms, random >> _RAND_B_BITS, random)
 
 
 def _pack_v8(unix_ms: int, rand_a: int, rand_b: int) -> uuid.UUID:

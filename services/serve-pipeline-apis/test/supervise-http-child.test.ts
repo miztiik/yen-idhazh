@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { readRequestFailureEvent } from "../src/create-request-failure-event";
+import { RequestCompletionEventSchema } from "../src/create-request-completion-event";
 import { z } from "zod";
 import { ApiHostStartupSchema, enabledModules } from "../src/api-startup";
 import { apiOrigin, loadHonoSettings, SupervisionSettingsSchema } from "../src/load-settings";
+import { RUN_LOG_ENV } from "../src/record-event-line";
 import { readApiReadiness } from "../src/read-api-readiness";
 import { readServerEvidence } from "../src/read-server-evidence";
 import { createServerEvidenceSchema, ServerEventDataSchema, serverEvidenceFilename } from "../src/server-evidence";
@@ -81,8 +83,10 @@ async function retained({ root, startup }: HostFixture) {
   const events = rawEvents.filter(event => event.type === "hono.server")
     .map(event => readCloudEvent(event, value => ServerEventDataSchema.parse(value)));
   const requestFailures = rawEvents.filter(event => event.type === "typescript_api_request_failed").map(readRequestFailureEvent);
-  expect(events.length + requestFailures.length).toBe(rawEvents.length);
-  return { evidence, log, events, requestFailures };
+  const requests = rawEvents.filter(event => event.type === "api_request_completed")
+    .map(event => RequestCompletionEventSchema.parse(event).data);
+  expect(events.length + requestFailures.length + requests.length).toBe(rawEvents.length);
+  return { evidence, log, events, requestFailures, requests };
 }
 
 async function assertReleased(fixture: HostFixture, pid: number | null) {
@@ -146,8 +150,10 @@ test("shared hosting awaits cancelled work, application close and the final diag
     });
     await pending?.catch(() => {});
     expect(result).toEqual({ body: "PRIVATE_REQUEST_BODY", origin: apiOrigin(fixture.startup.server) });
-    const { evidence, log, events, requestFailures } = await retained(fixture);
-    expect(requestFailures).toHaveLength(1);
+    const { evidence, log, events, requestFailures, requests } = await retained(fixture);
+    expect(requests.map(({ group, method, path, status }) => [group, method, path, status])).toEqual(expect.arrayContaining([
+      ["machine", "POST", "/", 200], ["machine", "GET", "/fail", 500],
+    ]));
     expect(requestFailures[0]).toMatchObject({
       source: "/services/serve-pipeline-apis", data: { code: "API_OPERATION_FAILED" },
     });
@@ -175,6 +181,24 @@ test("shared hosting awaits cancelled work, application close and the final diag
   });
 }, 25_000);
 
+test("the run log keeps each line of a supervised server once, as the server log keeps it", async () => {
+  await withHost({}, async fixture => {
+    const runLog = join(fixture.root, "run-log", "events.log");
+    process.env[RUN_LOG_ENV] = runLog;
+    try {
+      await superviseApiTask({
+        ...taskInput(fixture),
+        async request(origin, signal) {
+          return (await fetch(origin, { method: "POST", body: "x", signal })).status;
+        },
+      });
+    } finally { delete process.env[RUN_LOG_ENV]; }
+    const { log, requests } = await retained(fixture);
+    expect(requests.map(({ method }) => method)).toContain("POST");
+    expect(await readFile(runLog, "utf8")).toBe(log);
+  });
+}, 25_000);
+
 test("a readiness deadline retains failed-startup evidence and reaps the child", async () => {
   await withHost({ startup_delay_ms: 1000 }, async fixture => {
     await expect(superviseApiTask({
@@ -191,9 +215,10 @@ test("a readiness deadline retains failed-startup evidence and reaps the child",
 }, 25_000);
 
 test("a failed request retains both causes when its exact child needs forced cleanup", async () => {
-  await withHost({ close_delay_ms: 10_000 }, async fixture => {
-    const unrelated = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("unrelated") });
-    try {
+  // Already listening when the child's port is chosen, so the child is never given this port.
+  const unrelated = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("unrelated") });
+  try {
+    await withHost({ close_delay_ms: 10_000 }, async fixture => {
       const original = new HostFailure("HOST_TASK_FAILED", "Task request failed");
       const error: unknown = await superviseApiTask({
         ...taskInput(fixture), supervision: { ...fixture.startup.server.supervision, shutdown_timeout_ms: 300 },
@@ -217,7 +242,23 @@ test("a failed request retains both causes when its exact child needs forced cle
       expect(await (await fetch(`http://127.0.0.1:${unrelated.port}`, { signal: AbortSignal.timeout(5_000) })).text())
         .toBe("unrelated");
       await assertReleased(fixture, evidence.pid);
-    } finally { await unrelated.stop(true); }
+    });
+  } finally { await unrelated.stop(true); }
+}, 25_000);
+
+test("child lines written after the parent reads a file stream still arrive", async () => {
+  await withHost({}, async fixture => {
+    const diagnostics: string[] = [];
+    await superviseHttpChild({
+      ...childInput(fixture), diagnostics: line => diagnostics.push(line),
+      async request(origin, signal) {
+        for (const step of [1, 2, 3]) {
+          await fetch(new URL(`/log/${step}`, origin), { signal });
+          await new Response(Bun.file(serverEntry).stream()).text();
+        }
+      },
+    });
+    expect(diagnostics.filter(line => line.startsWith("STEP")).map(line => line.trim())).toEqual(["STEP 1", "STEP 2", "STEP 3"]);
   });
 }, 25_000);
 

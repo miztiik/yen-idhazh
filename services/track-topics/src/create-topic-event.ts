@@ -4,16 +4,20 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 
 export const TRACK_TOPICS_EVENT_SOURCE = "/services/track-topics" as const;
-export const TRACK_TOPICS_EVENT_VERSION = "2026-12-23" as const;
+export const TRACK_TOPICS_EVENT_VERSION = "2026-12-25" as const;
 
 const meta = {
   version: TRACK_TOPICS_EVENT_VERSION,
   readCompatibility: "current_only; diagnostic readers and writers change together",
-  changelog: [{ version: TRACK_TOPICS_EVENT_VERSION, change: "Declare stage, completion and failure events without story text." }],
+  changelog: [
+    { version: TRACK_TOPICS_EVENT_VERSION, change: "Remove the assign-story-topics operation and add write-briefing." },
+    { version: "2026-12-24", change: "Add the score-topic-map operation." },
+    { version: "2026-12-23", change: "Declare stage, completion and failure events without story text." },
+  ],
 };
 
 export const TrackTopicsEventDataSchema = z.strictObject({
-  operation: z.enum(["build-topic-map", "label-topic", "digest-event", "assign-story-topics"]),
+  operation: z.enum(["build-topic-map", "label-topic", "digest-event", "score-topic-map", "write-briefing"]),
   stage: z.string().max(32).nullable(),
   duration_ms: NonNegativeSchema,
   items: CountSchema,

@@ -219,8 +219,7 @@ Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled
 outline; additive joins stay flush, including when an end segment is narrower
 than the radius. Rounding never changes measured lengths, scales, markers or
-overflow. Range bands, job squares, background regions and icons are not
-comparison bars.
+overflow. Range bands, background regions and icons are not comparison bars.
 
 Draw against the actual content width in CSS pixels. Do not shrink a wide drawing until its labels are unreadable. Reserve the figure's dimensions to avoid layout shifts; choose a simpler layout when the available width cannot hold its labels.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)

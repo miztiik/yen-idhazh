@@ -362,7 +362,6 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
     """The reader a TypeScript service uses on a worker's saved item cannot drift from Python."""
     from idhazh.contracts.item_health import ItemHealthRow
     from idhazh.contracts.summary import Summary
-    from idhazh.telemetry.record import HEALTH_SUFFIX
 
     projections = typescript_schemas["__worker_output_inputs"]
     for name, native in {
@@ -378,7 +377,6 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
             assert normalized_shape(child, projected) == normalized_shape(
                 native["properties"][field], native
             ), f"{name}.{field} differs in type, default or vocabulary"
-    assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
 
 
 def test_native_site_limit_projection_matches_pydantic_fields(
@@ -415,7 +413,6 @@ def test_native_publication_inventory_projection_matches_pydantic_fields(
 def test_native_summary_input_settings_match_the_python_contracts() -> None:
     from idhazh.contracts.app_config import AppConfig
     from idhazh.contracts.sources import Sources
-    from idhazh.extract import words_at_token_cap
 
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the native summary-input contract binding"
@@ -423,7 +420,6 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     source_config = json.loads((REPO_ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
     sources = Sources.model_validate(source_config)
     app_config = json.loads((REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8"))
-    app = AppConfig.model_validate(app_config)
 
     minimal_source = {
         "feeds": [{
@@ -480,14 +476,11 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
                 "capTokens": validated_app.extract.truncation_cap_tokens,
             })
 
-    cap_tokens = [0, 1, 100, app.extract.truncation_cap_tokens - 1,
-                  app.extract.truncation_cap_tokens, app.extract.truncation_cap_tokens + 1, 100_000]
     completed = subprocess.run(
         [bun, "run", "test/summary-input-binding.ts"],
         cwd=REPO_ROOT / "packages" / "common-contracts",
         input=json.dumps({
             "appConfigs": app_cases,
-            "capTokens": cap_tokens,
             "sourceCases": source_cases,
             "sourceConfig": source_config,
         }),
@@ -502,7 +495,6 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     ]
     assert native["sourceResults"] == source_expected
     assert native["appResults"] == app_expected
-    assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
 
 
 def test_python_owned_publication_columns_match_pydantic_contracts(

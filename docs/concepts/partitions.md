@@ -1,6 +1,6 @@
 # Partitions
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 A **partition** is one file holding one period of a collection that grows. The
 directory is the collection and the name says the period - `<YYYY-MM>` for a month,
 `<YYYY>/<MM>/<DD>` for a day. A reader opens the periods its window names and skips
@@ -102,14 +102,12 @@ rather than a replacement: both grains are live, so both modules are.
 
 A partition says which period a file holds. **A class says who may write it, and
 how two runs writing at once end.** Both are properties of the layout, so both
-are on this page, and the classes are declared in
-[`backend/idhazh/path_classes.py`](../../backend/idhazh/path_classes.py) rather than in a
-workflow string, so there is one source for the path classes.
+are on this page.
 
 | Class | What the name means | How a race on it ends |
 | --- | --- | --- |
 | **written-once** | the filename carries `<run_id>-<attempt>-<job>-<shard>`, or is a `file_id` the ledger door mints for one writer, so it names exactly one writer. Nothing rewrites it or deletes it except retention and a compaction | two writers cannot name one file, so there is no race to settle |
-| **derived** | the content is a function of other jobs' output. It is handed back to the tip before the rebase and rebuilt against it | the rebuild wins. It is never text-merged and never settled by who wrote it |
+| **derived** | the content is a function of other jobs' output. The digest publisher rebuilds it from fresh named inputs before it delivers | the rebuild wins. It is never text-merged and never settled by who wrote it |
 
 **No committed path takes a union merge.** A union settled two appends to one
 shared file, and no writer appends to a shared file any more: the ledger door
@@ -118,8 +116,7 @@ gives each write a file of its own.
 **The two classes are closed, and that is what makes the layout survive the
 repository growing.** A path that appears after this page was written gets a
 class, not a redesign: it either names its writer, or it is rebuilt from the tip.
-There is no third thing a committed file can be, so a new path is one line in
-`idhazh.path_classes` and at most one migration.
+There is no third thing a committed file can be.
 
 **A derived path may never be declared owned**, and that rule is what keeps the
 other class honest. Settling one in favour of a single writer deletes the other
@@ -127,11 +124,6 @@ writer's rows and exits 0 - three written-once inputs all land intact while the
 file derived from them quietly loses half its content, and no gate can see it.
 What the push does with each class is
 [in committing.md](../architecture/publishing/committing.md#the-caller-owns-recovery-policy).
-
-`backend/tests/contracts/test_path_classes.py` holds the two classes disjoint and
-covering every path a production stage writes. It enumerates the writers from
-`idhazh.path_classes` itself and never from the tree, so its cost does not rise
-with what the pipeline has piled up (`CLAUDE.md` Guardrail #12).
 
 Authority: Fowler and Carmack, converged, 2026-09-22.
 
@@ -226,14 +218,13 @@ indexes. No derived summary changes what a later reader can recover.
 
 **A day tree's filenames are an index of which days the ledger holds, and a
 bridge reads that index instead of doing calendar arithmetic.**
-`telemetry.publish.source_health._recent_item_health` wants the newest
-`source_yield_min_complete_days` dates the ledger actually recorded, which is not
-the set a calendar window of the same width names - a gap in the record leaves
-the window short, and widening it until it is long enough reads back to the first
-run the project made. `ledger.held_days` reads that index from the two compact
-indexes and the raw day folders' names, so the newest `keep` days are the answer
-and no data file behind them is opened. A month name could not do this: it says
-only that the ledger holds records somewhere inside that month.
+`ledger.held_days` reads that index from the two compact indexes and the raw day
+folders' names, so a reader that wants the newest recorded dates takes them from
+the end of the list and no data file behind them is opened. A calendar window of
+the same width is not that set - a gap in the record leaves it short, and
+widening it until it is long enough reads back to the first run the project
+made. A month name could not do this either: it says only that the ledger holds
+records somewhere inside that month.
 
 What day grain buys is the two properties in the first bullet, and a
 windowed read that opens exactly the days it names - where a 90-day cover over
@@ -307,7 +298,7 @@ commitment to convert any of them.
 
 | Collection | Path | Writer | Why not |
 | --- | --- | --- | --- |
-| Source health view | `frontend/public/source-health.json` | `telemetry.publish.source_health`, run on demand | One document, written whole each time the fold runs. Assemble no longer runs it, so the committed copy is the fold of 2026-12-08 and nothing refreshes it. Its read is bounded to the recorded dates it needs, so it does not walk all history to write the same document. |
+| Source health view | `frontend/public/source-health.json` | Digest Publisher, at every publication | One document, written whole each time. Its read is bounded to named days, so it does not walk all history to write the same document. |
 | Clean article corpus | `<dataset_root>/corpus.meta.json` and its named `active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Location, capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `corpus-squash.meta.json` history checkpoint. |
 | Published days | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | Digest Publisher | Partitioned by **day**. The month partitions above are keyed off this tree, and so is the published ledger. |
 

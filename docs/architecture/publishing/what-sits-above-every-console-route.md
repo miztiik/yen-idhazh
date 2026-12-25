@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -33,8 +33,7 @@ window changes give immediate `0px`-height feedback. Reading routes (`/`,
   with zero second row and zero horizontal overflow down to `360px`: compact
   `Yen Idhazh` wordmark (`0.97rem`, weight 300) + `/` + `[<Route> v]` pill on
   the left; `[<N>D v]` pill (when not on Data explorer, tabular numerals) +
-  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right,
-  with the back-to-top button between them once the page scrolls.
+  `32px` circular `ThemeToggle` (`44px` hit areas via `::after`) on the right.
   The console footer keeps only `Back to digest` and `Source code`.
 
 The sticky bar's measured height sets `--console-toolbar-height` and supplies
@@ -48,8 +47,9 @@ From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail lists every
 Console destination plus the active route's named `panel_groups` anchors. It
 runs from the top bar to the bottom of the window against the left edge, with a
 rule on its right side only. Its height does not depend on the page, so it
-keeps one size while panels load. The Data explorer workbench is the exception:
-there the rail takes the workbench row's height, so the footer stays on screen.
+keeps one size while panels load. The footer sits in the same grid, under the
+content column only, so the rail stays in place to the end of the page,
+including on the Data explorer when its workbench is taller than the window.
 `content_gap_rem` (default `1rem`) sets the space between the rail and the first
 panel. Links pair existing `16px` glyphs with readable route labels, not
 metadata prose or health colors, and the current destination is a filled row
@@ -91,11 +91,12 @@ URLs.
   restores focus to the trigger.
 
 Group headings, where a route shows them, carry a neutral monochrome circular
-Back-to-Top link (`go-top`) pointing to `#console-top`. A matching `32px`
-Back-to-Top button joins the sticky top bar once the top scroll sentinel leaves
-the viewport, so it covers no panel. It focuses `#console-route-title` and
-scrolls to `y = 0`, without smooth motion when motion is disabled or reduced
-motion is requested.
+Back-to-Top link (`go-top`) pointing to `#console-top`. Every page, console or
+not, also has one `32px` floating Back-to-Top button at the lower right
+(`BackToTop.svelte`). It appears once the top marker leaves the window (the
+console's scroll sentinel, or the site header elsewhere), focuses the page
+heading and scrolls to `y = 0`, without smooth motion when motion is disabled
+or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 

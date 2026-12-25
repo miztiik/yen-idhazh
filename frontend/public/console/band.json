@@ -10,17 +10,17 @@
         "score_moved": true
       }
     ],
-    "compared_from": "2026-09-26"
+    "compared_from": "2026-09-27"
   },
   "compaction_lag_days": 0,
-  "covers_through": "2026-12-24",
-  "generated_at": "2026-12-24T20:58:37Z",
+  "covers_through": "2026-12-25",
+  "generated_at": "2026-12-25T09:52:48Z",
   "routes": [
-    {"carries": "The model spent 32 h 5 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 6 runs, 1.43x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "5 items failed"},
-    {"carries": "595 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 3071.0 MB"},
+    {"carries": "The model spent 8 h 55 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
+    {"carries": "This day ran in 2 runs, 1.08x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 1,"worst": "1 article read only in part"},
+    {"carries": "200 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 20.9 MB"},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
-    {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 0,"worst": null},
+    {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 2,"worst": "27 feeds discounted to the floor"},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
   ],
   "rows_uncompacted": 0,
@@ -293,31 +293,34 @@
         "inputs": [
           "runtime_build"
         ]
+      },
+      {
+        "date": "2026-12-25",
+        "inputs": [
+          "runtime_build",
+          "prompt_sha256"
+        ]
       }
     ],
-    "compared_from": "2026-09-26"
+    "compared_from": "2026-09-27"
   },
   "size": {
-    "articles_to_cap": 447938,
-    "bytes": 126779797,
-    "cap_fraction": 0.11807288695126772,
-    "left_mb": 903.0933637619019,
+    "articles_to_cap": 447467,
+    "bytes": 127777237,
+    "cap_fraction": 0.11900182534009218,
+    "left_mb": 902.1421308517456,
     "measured_days": 89,
-    "sentence": "120.9 MB of the 1 GB limit - room for about 448,000 more articles."
+    "sentence": "121.9 MB of the 1 GB limit - room for about 447,000 more articles."
   },
   "verdict": {
-    "date": "2026-12-24",
-    "health": "amber",
+    "date": "2026-12-25",
+    "health": "green",
     "more_runs": 0,
     "runs": [
-      {"health": "amber","label": "Run 1 is worth a look"},
-      {"health": "amber","label": "Run 2 is worth a look"},
-      {"health": "amber","label": "Run 3 is worth a look"},
-      {"health": "amber","label": "Run 4 is worth a look"},
-      {"health": "amber","label": "Run 5 is worth a look"},
-      {"health": "amber","label": "Run 6 is worth a look"}
+      {"health": "green","label": "Run 1 ran clean"},
+      {"health": "green","label": "Run 2 ran clean"}
     ],
-    "sentence": "2026-12-24 ran 6 runs and published 595 of 600 planned items. 5 items failed."
+    "sentence": "2026-12-25 ran 2 runs and published 200 of 200 planned items. Every run finished clean."
   },
   "version": "2026-10-11T21:00",
   "worst": {

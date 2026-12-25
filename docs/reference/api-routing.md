@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -557,6 +557,17 @@ missing probability window does not become a measured zero.
 An explicit refusal, native error marker or unexpected call marker is not
 stripped from an otherwise valid completion. Call arguments and native
 error details do not cross the adapter.
+
+While a completion (S4) runs, the listener reads the slot and logs a
+[progress event](ci-model-runtime.md#one-owner-spans-startup-inference-and-shutdown)
+with the tokens read and written.
+
+## Current small-model family
+
+`services/serve-small-model` answers for one model on the job's loopback. Its
+paths and contracts are declared in
+`services/serve-small-model/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-small-model.md) lists the operations.
 
 ## Current pages publication family
 

@@ -27,6 +27,10 @@ permissions:
   contents: write
   actions: read
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 concurrency:
   group: digest-recovery-${{ inputs.source == 'handoff' && 'handoff' || inputs.source_run }}
   cancel-in-progress: false
@@ -109,3 +113,5 @@ jobs:
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
           retention-days: 7
           if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()

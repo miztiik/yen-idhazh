@@ -15,11 +15,9 @@ from typing import Any, Final, cast
 import pytest
 from support.paths import REPO_ROOT, read_text
 
-from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep, ShardOutcome
 from idhazh.contracts.eval_row import RENAMED_CELLS, EvalRow
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
-from idhazh.contracts.gardener_fault import RecoveryNote
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import COLUMN_READERS as HOST_READERS
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
@@ -180,7 +178,6 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "platformMixQuery": (
         "version", "date", "run_id", "job", "pipeline_name", "task_name", "shard", "fingerprint", "fingerprint_version",
         "unit_id", "attempt", "cpu_model", "l3_cache_bytes", "cpu_logical_processors",
-        "server_prompt_tokens", "server_prompt_seconds",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
     "servingSpeedQuery": (
@@ -351,10 +348,22 @@ def typescript_columns(contract: str) -> tuple[str, ...]:
     return tuple(typescript_row_rules()[contract]["jsonSchema"]["properties"])
 
 
+@cache
+def writer_columns(contract: str) -> tuple[str, ...]:
+    """The columns the TypeScript writer puts in the file for one row contract, identity columns included."""
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the TypeScript row schemas"
+    completed = subprocess.run(
+        [bun, "run", "test/print-ledger-contract-columns.ts"], cwd=REPO_ROOT / "packages" / "ledger-file-writer",
+        input=json.dumps([contract]), capture_output=True, encoding="utf-8", check=True,
+    )
+    return tuple(column["name"] for column in json.loads(completed.stdout)[contract]["columns"])
+
+
 def row_columns() -> dict[str, tuple[str, ...]]:
     return {
         "council-run-records": tuple(dict.fromkeys((*CouncilRunRecord.model_fields, *RowIdentity.model_fields))),
-        "gardener": tuple(CollectionPruneRow.model_fields),
+        "gardener": writer_columns("CollectionPruneRowContract"),
         "pages-publications": typescript_columns("PagesPublicationRowContract"),
         "live-telemetry-runs": typescript_columns("LiveTelemetryRunRowContract"),
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
@@ -381,11 +390,8 @@ def ts_literal(path: str, key: str) -> tuple[str, ...]:
 
 def test_console_run_reports_use_the_producers_vocabulary() -> None:
     council = "frontend/src/lib/console/council-runs.ts"
-    gardener = "frontend/src/lib/console/operations/gardener-reports.ts"
     assert ts_literal(council, "COUNCIL_STEPS") == tuple(EvaluationStep)
     assert ts_literal(council, "COUNCIL_OUTCOMES") == tuple(ShardOutcome)
-    assert ts_literal(gardener, "GARDENER_STOPS") == tuple(StopReason)
-    assert ts_literal(gardener, "GARDENER_RECOVERIES") == tuple(RecoveryNote)
 
 
 def test_compact_write_projection_uses_native_fields() -> None:
@@ -480,16 +486,6 @@ def test_a_query_cannot_hide_its_columns_behind_an_expression(columns: str) -> N
     )
     with pytest.raises(AssertionError, match="brokenQuery"):
         declarations(text, "fixture")
-
-
-def test_platform_mix_names_exactly_the_shipped_fleet_columns() -> None:
-    text = read_text(REPO_ROOT / "frontend/src/lib/charts/fleet.ts")
-    match = re.search(r"export const FLEET_COLUMNS = \[([^\]]+)\]", text)
-    assert match is not None
-    expected = tuple(re.findall(r"'([^']+)'", match[1]))
-    query = next(query for query in load_queries() if query.name == "platformMixQuery")
-    assert set(query.columns) == {*expected, "cpu_logical_processors"}
-    assert query.ledger == "host-fingerprint"
 
 
 def test_word_and_machine_renames_are_the_actual_contract_mappings() -> None:

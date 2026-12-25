@@ -268,11 +268,11 @@ class RunRecord(Model):
         default=None,
         min_length=1,
         description=(
-            "The scoring shape this run published under, as `idhazh.rank.RANK_VERSION` "
-            "spells it. A published order that moved for a reason nobody recorded is a "
-            "published order nobody can defend, and until this field existed the "
-            "constant was read by nothing. Null on a manifest written before this was "
-            "recorded, which is unknown rather than a claim about which shape ran."
+            "The scoring shape this run published under: the selected-articles file "
+            "version its ranking came from. A published order that moved for a reason "
+            "nobody recorded is a published order nobody can defend. Null on a manifest "
+            "written before this was recorded, which is unknown rather than a claim "
+            "about which shape ran."
         ),
     )
 

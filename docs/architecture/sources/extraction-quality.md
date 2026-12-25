@@ -1,11 +1,11 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
-It uses the meanings in `backend/idhazh/extract.py` and
-`backend/idhazh/contracts/article.py`, not an additional article contract.
+It uses the meanings in `backend/idhazh/contracts/article.py`, not an
+additional article contract.
 
 ## Measurements and consequences
 
@@ -13,7 +13,7 @@ The existing diagnostic object carries optional `quality`, declared once as
 `ExtractionQualitySchema` in
 [`harvest-diagnostics.schema.ts`](../../../packages/common-contracts/src/schemas/harvest-diagnostics.schema.ts).
 No quality verdict is inferred from an author, a title, or source authority.
-Publisher access refusal precedes quality, as in Python: paywalled pages carry
+Publisher access refusal precedes quality: paywalled pages carry
 no quality verdict and retain the existing later paywall rejection.
 
 `source_word_count` counts the complete sanitized extracted body before any
@@ -40,7 +40,7 @@ count, the extraction thresholds or technical outcomes.
 article length: a news-article JSON-LD `articleBody`, microdata `articleBody`,
 or the first article container whose first heading matches `og:title`.
 The container is wrapped as an inert page and extracted on its own. Its raw
-body words are counted before sanitizer transformations, as in Python.
+body words are counted before sanitizer transformations.
 Script, style and noscript text do not enter the tree witnesses. Malformed
 JSON-LD records the existing warning and does not erase other witnesses.
 A witness below `corroboration_min_words` does not qualify.
@@ -55,8 +55,8 @@ qualifying witness, not a false claim of a clean page.
 line-count floor and proportion of prose lines. `too_short` compares full
 source words with `min_source_words`.
 
-`boilerplate` is null. Python receives no sibling-host lines and therefore
-cannot provide a meaningful positive reading either. Enabling
+`boilerplate` is null. The parser receives no sibling-host lines and therefore
+cannot provide a meaningful positive reading. Enabling
 `reject_boilerplate` cannot supply that missing measurement. There is no host
 history or additional state file.
 
@@ -66,8 +66,6 @@ text. Only that selected signal's rejection flag applies. This preserves the
 native case where short non-prose text remains admitted when
 `reject_not_prose` is false, even if `reject_too_short` is true.
 There is no form field or form-based exemption on this API.
-The [whole-piece exception](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
-belongs to the retained Python extractor; it does not change `POST /parse-document`.
 
 The loader requires the existing extraction controls from `config/idhazh.json`,
 and `min_source_words` is a plain number it reads as written; nothing is derived
@@ -185,9 +183,9 @@ A non-null newer measurement cannot be encoded as an older proof.
 Defuddle and Trafilatura are different extractors, not interchangeable version
 labels. The recorded contaminated-front-page fixture returns 1,378 full words
 and a 1,017-word container witness in TypeScript: about 1.36 times the witness,
-below the configured contamination ceiling of 2 times. The committed Python
-expectations are 3,818 words and a 1,034-word witness: about 3.69 times, above
-that ceiling. The native rule is the same; what the libraries extract differs.
+below the configured contamination ceiling of 2 times. The retired Python
+extractor read 3,818 words and a 1,034-word witness on it: about 3.69 times, above
+that ceiling. The rule is the same; what the libraries extract differs.
 The TypeScript fixture records the actual reading rather than manufacturing a
 positive signal or moving the threshold. Controlled markup variations on the
 recorded article prove both sides of the ratio and the configured consequence.

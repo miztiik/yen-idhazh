@@ -48,7 +48,7 @@ from typing import Any, Final, Literal, cast, overload
 
 from pydantic import ValidationError
 
-from idhazh import atomic_write, completed_writes, config
+from idhazh import atomic_write, config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.base import Contract, LedgerContract, PeriodStamp
 from idhazh.contracts.file_envelope import (
@@ -441,8 +441,7 @@ def persist(
 ) -> list[Path]:
     """File these new rows under `state/raw/` and return where they went, one path per day.
 
-    `state_dir` is the state root the caller writes under - `common.STATE_ROOT`
-    for a stage, which a trial run and the test suite both redirect. `covers` is
+    `state_dir` is the state root the caller writes under. `covers` is
     the day a row with no date cell of its own is filed under; a row that has one
     is filed under the day it names. `fmt` of `None` means `config/idhazh.json`'s
     `ledger.format`, and nothing else.
@@ -475,7 +474,7 @@ def persist(
         )
     ):
         raise ValueError("raw host writes require a declared hardware or compatibility row")
-    if not lifecycle.accepts_new_rows(ledger, len(rows), state_dir=state_dir, identity=identity):
+    if not lifecycle.accepts_new_rows(ledger, len(rows)):
         return []
     knobs = _knobs()
     chosen = knobs.format if fmt is None else fmt
@@ -543,7 +542,6 @@ def persist(
         if ledger is LedgerName.STORY_CLUSTERS and target.exists():
             if target.read_bytes() != data:
                 raise ValueError(f"{target.name}: cannot replace a cluster observation receipt")
-            completed_writes.record(target, data)
             continue
         atomic_write.write_atomic_bytes(target, data)
     return [target for target, _ in built]

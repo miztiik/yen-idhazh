@@ -173,26 +173,34 @@ export function linearAxis(
 	};
 }
 
+/** The first 1, 2 or 5 times a power of ten at or above a positive value. */
+function oneTwoFiveAbove(value: number): number {
+	const decade = 10 ** Math.floor(Math.log10(value));
+	return decade * [1, 2, 5, 10].find((step) => step * decade >= value)!;
+}
+
 /** Domain rule two: snapped to whole decades, and labelled at each one.
  *
  * Return decade anchors so the axis has interpretable landmarks. A caller can
  * fit the measured decades rather than reserve a decade above the smallest
- * actual reading.
+ * actual reading, or end at the first 1, 2 or 5 step above the largest one
+ * rather than at the next decade.
  *
  * Zero and negative values cannot sit on a log axis and are dropped from the
  * domain rather than clamped, because a clamped zero draws a point that is not
  * where the data is.
  */
 export function logAxis(
-	values: readonly number[], range: readonly [number, number], { fitDecades = false } = {}
+	values: readonly number[], range: readonly [number, number], { fitDecades = false, tightTop = false } = {}
 ): Axis {
 	const [low, high] = keptBounds(values, (value) => Number.isFinite(value) && value > 0);
 	const lower = 10 ** Math.floor(Math.log10(low ?? 1));
 	const decadeStart = fitDecades ? lower : low ?? 1;
-	const upper = 10 ** Math.ceil(Math.log10(Math.max(high ?? 10, decadeStart * 10)));
+	const top = Math.max(high ?? 10, decadeStart * 10);
+	const upper = tightTop ? oneTwoFiveAbove(top) : 10 ** Math.ceil(Math.log10(top));
 	const scale = scaleLog().domain([lower, upper]).range([...range]);
 	const decades: number[] = [];
-	for (let power = Math.log10(lower); power <= Math.log10(upper) + 0.5; power += 1) {
+	for (let power = Math.log10(lower); power <= Math.log10(upper) + 1e-9; power += 1) {
 		decades.push(10 ** Math.round(power));
 	}
 	return {
@@ -200,6 +208,15 @@ export function logAxis(
 		scale: (value: number) => scale(Math.max(lower, value)),
 		ticks: decades
 	};
+}
+
+/** Domain rule three: a percentage scale fitted close around its readings, or
+ * the whole scale when they span nothing. */
+export function shareDomain(values: readonly number[]): [number, number] {
+	const [low, high] = keptBounds(values, Number.isFinite);
+	return low !== undefined && high !== undefined && high > low
+		? linearAxis([low, high], [0, 1], { zero: false, tickCount: 10 }).domain
+		: [0, 100];
 }
 
 /** The width to draw at: the measured one, or the knob until there is one. */

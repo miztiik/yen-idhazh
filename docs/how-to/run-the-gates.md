@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -780,6 +780,17 @@ bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
 ```
 
+The small-model server checks its replies against llama-serving's contract, and
+the test tool links the machine APIs, so install each local package they reach:
+
+```powershell
+'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','services/serve-small-model','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
+bun run --cwd services/serve-small-model check
+bun run --cwd services/serve-small-model test
+bun run --cwd tools/small-model-tests check
+bun run --cwd tools/small-model-tests test
+```
+
 The existing saved-handoff check also requires its locked shared metadata and
 already declared root inference dependencies. Its TypeScript command stays in
 `ai-pipeline-tests.yml`; run that same named selection locally.
@@ -937,13 +948,13 @@ leased draw route, input refusal, foreign-listener rejection and verified
 cluster-before-encoder cleanup. Both use the same prepared native artifacts;
 ordinary similarity tests do not start a model.
 
-Council fixtures that write several listener ports into one configuration reserve
-them together (`tools/council-caller/test/reserve-loopback-ports.ts`): a port
-released before the next is chosen can come back as the same number, and the
-listener map refuses two groups at one address. A reserved port is still released
-before the code binds it; only code that binds port 0 and reports the port it got
-removes that last window. A listener the code only talks to, such as the model
-origin, stays open for the whole test instead of being released to read its number.
+Tests that need several listener ports at once reserve them together
+(`tools/council-caller/test/reserve-loopback-ports.ts`): a port released before
+the next is chosen can come back as the same number, and two listeners cannot
+share one. A reserved port is still released before the code binds it; only code
+that binds port 0 and reports the port it got removes that last window. A
+listener the code only talks to, such as the model origin, stays open for the
+whole test instead of being released to read its number.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
@@ -1299,10 +1310,9 @@ the suite whole, once per mark and once for the complement, then fails naming
 any module that no mark selects and that its own `UNMARKED_MODULES` set does not
 name - so a new test module has to be classified before it can merge.
 
-**Thirty-three modules carry no mark on purpose.** A developer working in one of
+**Some modules carry no mark on purpose.** A developer working in one of
 those areas already has something shorter to run than the whole suite: that
-module. And `-m "not slow"` still pays for the longest test outside the
-slow set, one in `test_extract.py` at 37 s.
+module.
 
 **Do not size a gate from one run on your own machine.** On a box several agents
 share, the same suite spans a factor of three depending on who else is working,
@@ -1637,9 +1647,9 @@ an injection canary in `canaries.spec.ts`
 
 **The canary day carries every ledger the console reads.** The run manifest, the
 feed-health rows and the score rows are all written by `build_canary_day.py`.
-The Pages and Live telemetry run records are filed through the services that own
-their rows (`write-fixture-records.ts` in `services/pages-publication` and
-`services/live-telemetry`).
+The Pages, Live telemetry and Gardener records are filed through the services
+that own their rows (`write-fixture-records.ts` in `services/pages-publication`,
+`services/live-telemetry` and `services/gardener`).
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then

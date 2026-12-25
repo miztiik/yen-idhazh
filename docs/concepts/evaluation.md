@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -197,7 +197,7 @@ see. **The mark-down wins, and it is not close.**
 **Measured 2026-08-29** over the 117 (premise, summary) pairs the 2026-08-28
 production run scored, each pair scored twice and nothing else varied - once at
 today's `900/150/anchored` geometry, once at a 1,923-word window that holds every
-premise whole. Taken by `backend/utilities/grader_length_bias.py`.
+premise whole. Taken by a one-off script, since removed.
 
 | Windows the article takes today | Items | Today's score minus the whole-article score |
 | --- | ---: | ---: |
@@ -234,7 +234,9 @@ needs to look at.
 **What it does settle is the cost.** A single 1,923-word pass costs **less** than
 today's two or three 900-word passes, not more: 4.278 s against 4.815 s a pass on
 the hardware in the reference page. Whichever way the label queue eventually
-points, a one-slice window is affordable.
+points, a one-slice window is affordable in time; check its
+[memory cost](../architecture/evaluation/digest-faithfulness.md#memory-grows-faster-than-the-word-count)
+as well.
 
 ## Two rules that are easy to break by accident
 
@@ -742,8 +744,8 @@ remove the retained HHEM evaluation or its provenance.
 
 | What it is | Why it took this shape | What section 1a changes |
 | --- | --- | --- |
-| [`../../backend/idhazh/visual_validator.py`](../../backend/idhazh/visual_validator.py) - nine checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check may call a model and a test reads the module's own imports to prove it | a model judge is permitted. The import guard is the module's own choice now, not a rule |
-| [`../../backend/idhazh/evals/hhem.py`](../../backend/idhazh/evals/hhem.py) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
+| [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
+| [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
 | the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../backend/idhazh/evals/labels.py`](../../backend/idhazh/evals/labels.py), [`../../backend/utilities/label_queue.py`](../../backend/utilities/label_queue.py) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and the CLI has no `--model`, no `--from-file` and no stdin path | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
 | [`../../backend/idhazh/contracts/review_queue.py`](../../backend/idhazh/contracts/review_queue.py) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 
@@ -790,7 +792,7 @@ consistent: a per-day figure is a complete measurement of that day or it is
 absent.
 
 **The draw is a digest of the run id**
-([`../../backend/idhazh/evals/sampling.py`](../../backend/idhazh/evals/sampling.py)).
+([`sample-digest-evaluation-run.ts`](../../packages/common-contracts/src/sample-digest-evaluation-run.ts)).
 The id is hashed, its first eight bytes are read as a position in `[0, 1)`, and
 the run is drawn when that position falls below the rate. Three things follow.
 It is reproducible from the committed manifest a year later with no state kept
@@ -898,9 +900,8 @@ Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
 **Every utility that needs an item-level row reaches every month.**
-`label_queue.py`, `reband_scores.py` and
-`grader_length_bias.py` read the rows through the ledger door, so none of them
-has a month it cannot see.
+`label_queue.py` and `reband_scores.py` read the rows through the ledger door,
+so neither has a month it cannot see.
 
 **It packs live.** The console reads the packed files, so the declaration says
 `dry_run: false`, and a live compaction deletes a raw file once its rows are

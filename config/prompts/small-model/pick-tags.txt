@@ -1,0 +1,3 @@
+For each tag, answer true only when the article turns on it. A passing mention is false.
+$tags
+Reply with only the JSON object.

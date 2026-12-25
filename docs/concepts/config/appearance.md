@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -400,18 +400,12 @@ stock scheme without its build tools fails rather than falling back.
 `theme.gradient_enabled` controls the Console wordmark independently of the
 plot palette. On uses the shared wordmark gradient; off uses the Console
 accent. It never shades categorical chart marks or their swatches.
-`machine_colour_floor_share` remains a setting of the ordered speed ramp, not
-of the capacity fills.
 
-`machine_colour_stops` still supplies the whole-record median-speed groups used
-by the compact legend groups and folds; it does not select category colours or
-stack positions. Each day's stack orders that day's machine counts descending,
-largest at the bottom; identity colours stay fixed as positions change.
-`absent_hatch_degrees` still controls retained absent-reading hatches, but
-missing machine speed no longer replaces an identified machine's fill.
-`fleet_dot_max_px` limits each job square when placements fall below
-`fleet_min_rows`
-([console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md](../console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md)).
+`machine_colour_stops`, `machine_colour_floor_share`, `fleet_top_kinds`,
+`fleet_dot_max_px` and `absent_hatch_degrees` pass validation, but no published
+page reads them. Runner stacks order each day's L3 groups by job count, largest
+at the bottom, and keep one colour per capacity
+([how the machines' work is drawn](../console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md)).
 
 ## Reader surface
 
@@ -451,8 +445,8 @@ no longer renders date rows or a calendar.
 `ui.archive_window_days` bounds the initial recent-story list, measured from the
 newest published UTC day. Existing validation against `console.window_presets`
 remains compatible. Dates are now selected with native From and To inputs,
-not a second window strip. `ui.archive_top_viewports` controls when the Top
-button appears, defaulting to one viewport of scrolling. Search has its own scope;
+not a second window strip. `ui.archive_top_viewports` controls when the
+back-to-top button appears, defaulting to one viewport of scrolling. Search has its own scope;
 [the archive behaviour](../../architecture/publishing/how-a-reader-finds-a-story.md#the-archive-lists-stories-and-fetches-them-a-month-at-a-time)
 defines both scopes.
 

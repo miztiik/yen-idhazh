@@ -1,11 +1,7 @@
 """What the runner says about this execution, as distinct from this machine.
 
-Two modules already read the runner's environment and neither answers this
-question. `fingerprint` answers what the determinism stamp needs - which
-llama.cpp build decoded the weights, which class of machine ran the work.
-`telemetry.host` answers which runner label the job drew. Which attempt is
-running is neither: it is a fact about the execution, and it is the one runner
-fact a filename depends on.
+Which attempt is running is a fact about the execution, not the machine, and it
+is the one runner fact a filename depends on.
 
 GitHub keeps `GITHUB_RUN_ID` stable across a re-run and increments
 `GITHUB_RUN_ATTEMPT`. A writer that ignores the attempt hands its second try the

@@ -31,14 +31,12 @@ from idhazh.contracts.file_envelope import (
     Period,
     RowIdentity,
     Tier,
-    WriterIdentity,
 )
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.seen import PublishedRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import filenames, ledger_files
 from idhazh.ledger.persist import _rendered
 from idhazh.telemetry.host_prompt_totals import read_recorded_prompt_totals
@@ -50,7 +48,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 STATE_FIXTURES = FIXTURES_DIR / "state"
 DATE = "2026-08-23"
 RUN_ID = "2026-08-23-1"
-STAMP = "2026-08-23T06:00:00Z"
 URL = "https://example.org/items/one"
 URL_KEY = derive_url_key(URL)
 #: The one committed run both instruments measured. Its four `runtime-log-*`
@@ -67,30 +64,6 @@ def published_row(*, url_key: str = URL_KEY, on: str = DATE) -> PublishedRow:
         url_key=url_key,
         published_on=on,
         item_id="ai-01",
-    )
-
-
-def prune_row(*, on: str = DATE, run: str = "1", before: int = 1000) -> VisualPruneRow:
-    """One reporting pass, which is the shape every row the pipeline has written has.
-
-    `policy_months` is -1 and `dry_run` is true because that is what ships: the
-    cleanup measures the backlog and deletes nothing.
-    """
-    return VisualPruneRow(
-        version=VisualPruneRow.schema_version(),
-        date=on,
-        run_id=f"{on}-{run}",
-        policy_months=-1,
-        max_deletes_per_run=200,
-        dry_run=True,
-        candidates_found=0,
-        deleted=0,
-        skipped_by_fuse=0,
-        fuse_tripped=False,
-        bytes_reclaimed=0,
-        oldest_kept=None,
-        payload_bytes_before=before,
-        payload_bytes_after=before,
     )
 
 
@@ -118,16 +91,16 @@ def fingerprint_row(*, on: str = DATE, shard: int = 0, cpu: str = "one") -> Host
     )
 
 
-def health_row() -> FeedHealthRow:
+def health_row(*, on: str = DATE, run: str = "1", items: int = 1) -> FeedHealthRow:
     return FeedHealthRow(
         version=FeedHealthRow.schema_version(),
-        run_id=RUN_ID,
-        date=DATE,
+        run_id=f"{on}-{run}",
+        date=on,
         feed_id="example-feed",
-        checked_at=STAMP,
+        checked_at=f"{on}T06:00:00Z",
         outcome=FetchOutcome.OK,
         status=200,
-        items=1,
+        items=items,
         detail=None,
     )
 
@@ -517,78 +490,69 @@ def test_the_hand_marks_file_inside_the_judges_folder_under_both_door_roots() ->
     )
 
 
-# --- The cleanup record, one file per pass ----------------------------------
+# --- One file per run of a writer --------------------------------------------
 
 
-def prune_identity(*, run_id: str = RUN_ID, attempt: int = 1) -> WriterIdentity:
-    """Who wrote one cleanup record: the assemble job's prune pass, as the stage names it."""
-    return WriterIdentity(
-        run_id=run_id,
-        attempt=attempt,
-        job=ServerJob.ASSEMBLE,
-        shard=0,
-        producer="gardener.tasks.visual_prune",
-        git_sha="a" * 40,
-    )
-
-
-def file_prune(state: Path, row: VisualPruneRow, *, attempt: int = 1) -> Path:
-    """One cleanup pass filed through the door, the way the prune step files it."""
+def file_reading(state: Path, row: FeedHealthRow) -> Path:
+    """One run's reading filed through the door, the way the plan stage filed it."""
     written = ledger.persist(
         state,
         [row],
-        ledger=LedgerName.VISUAL_PRUNES,
+        ledger=LedgerName.FEED_HEALTH,
         covers=row.date,
-        identity=prune_identity(run_id=row.run_id, attempt=attempt),
+        identity=writer_identity(row.run_id, job=ServerJob.PLAN, producer="stages.plan"),
     )
     assert len(written) == 1
     return written[0]
 
 
-def test_load_visual_prunes_reads_no_history_from_a_fresh_clone(tmp_path: Path) -> None:
-    """A missing raw folder means nothing has ever been cleaned, and it is not a fault.
+def every_reading(state: Path) -> list[FeedHealthRow]:
+    return ledger.load_ledger_rows(state, LedgerName.FEED_HEALTH, model=FeedHealthRow)
+
+
+def test_load_ledger_rows_reads_no_history_from_a_fresh_clone(tmp_path: Path) -> None:
+    """A missing raw folder means nothing has ever been filed, and it is not a fault.
 
     Every other reader here answers a fresh clone with an empty result, and this
-    one has to as well: the first run of a new checkout reports its own pass
-    before any file exists to read.
+    one has to as well: the first run of a new checkout reads before any file
+    exists.
     """
-    assert ledger.load_visual_prunes(tmp_path / "state") == []
+    assert every_reading(tmp_path / "state") == []
 
 
-def test_a_cleanup_pass_writes_only_its_own_file(tmp_path: Path) -> None:
-    """The layout oracle: a pass writes one new file, under the day its date names.
+def test_a_run_writes_only_its_own_file(tmp_path: Path) -> None:
+    """The layout oracle: a run writes one new file, under the day its date names.
 
-    The second pass crosses a month boundary on purpose, and the first file's
-    bytes are compared after it: a writer that shared a file between passes
-    would change them.
+    The second run crosses a month boundary on purpose, and the first file's
+    bytes are compared after it: a writer that shared a file between runs would
+    change them.
     """
     state = tmp_path / "state"
-    september = file_prune(state, prune_row(on="2026-09-07"))
+    september = file_reading(state, health_row(on="2026-09-07"))
     frozen = september.read_bytes()
 
-    file_prune(state, prune_row(on="2026-10-01"))
+    october = file_reading(state, health_row(on="2026-10-01"))
 
     assert september.read_bytes() == frozen
-    root = ledger.raw_root(state, LedgerName.VISUAL_PRUNES)
-    days = sorted(path.parent.relative_to(root).as_posix() for path in root.rglob("*.parquet"))
-    assert days == ["2026/09/07", "2026/10/01"]
+    root = ledger.raw_root(state, LedgerName.FEED_HEALTH)
+    assert september.parent.relative_to(root).as_posix() == "2026/09/07"
+    assert october.parent.relative_to(root).as_posix() == "2026/10/01"
 
 
-def test_load_visual_prunes_reports_every_day_the_tree_holds_oldest_first(
+def test_load_ledger_rows_reports_every_day_the_tree_holds_oldest_first(
     tmp_path: Path,
 ) -> None:
-    """The question is the whole series, so the read is every file and the order is time.
+    """A whole-series read takes every file, and the order is time.
 
-    Written out of order and across two months, because "oldest first" is what a
-    reader of this ledger uses to answer whether the backlog is shrinking. A walk
-    that returned whatever order the filesystem handed back would pass a
-    one-month case and mislead on a two-month one.
+    Written out of order and across two months: a walk that returned whatever
+    order the filesystem handed back would pass a one-month case and mislead on
+    a two-month one.
     """
     state = tmp_path / "state"
     for on in ("2026-10-01", "2026-09-07", "2026-09-06"):
-        file_prune(state, prune_row(on=on))
+        file_reading(state, health_row(on=on))
 
-    assert [row.date for row in ledger.load_visual_prunes(state)] == [
+    assert [row.date for row in every_reading(state)] == [
         "2026-09-06",
         "2026-09-07",
         "2026-10-01",
@@ -598,20 +562,22 @@ def test_load_visual_prunes_reports_every_day_the_tree_holds_oldest_first(
 def test_a_second_attempt_replaces_its_first_and_another_run_is_kept(
     tmp_path: Path,
 ) -> None:
-    """One row per pass: a re-run of one attempt replaces it, a second run adds its own.
+    """One file per work unit: a re-run of one attempt replaces it, a second run adds its own.
 
     GitHub re-runs a failed job into the same run id, so the second attempt's
     file carries the first attempt's work unit and only the higher attempt is
-    read. A second run of the same day is a different unit, and a different pass.
+    read. A second run of the same day is a different unit, and a different row.
     All stored files share one millisecond, so file hashes can put run 2 first.
     """
     state = tmp_path / "state"
     written_at_ms = 1_788_739_200_000
-    for run, attempt, before in (("1", 1, 100), ("1", 2, 200), ("2", 1, 300)):
-        row = prune_row(on="2026-09-07", run=run, before=before)
-        identity = prune_identity(run_id=row.run_id, attempt=attempt)
+    for run, attempt, items in (("1", 1, 100), ("1", 2, 200), ("2", 1, 300)):
+        row = health_row(on="2026-09-07", run=run, items=items)
+        identity = writer_identity(
+            row.run_id, attempt=attempt, job=ServerJob.PLAN, producer="stages.plan"
+        )
         unit = filenames.unit_id(
-            ledger=LedgerName.VISUAL_PRUNES,
+            ledger=LedgerName.FEED_HEALTH,
             covers=row.date,
             run_id=identity.run_id,
             job=identity.job,
@@ -619,7 +585,7 @@ def test_a_second_attempt_replaces_its_first_and_another_run_is_kept(
             producer=identity.producer,
         )
         stored = RowIdentity(
-            ledger=LedgerName.VISUAL_PRUNES,
+            ledger=LedgerName.FEED_HEALTH,
             covers=row.date,
             run_id=identity.run_id,
             attempt=identity.attempt,
@@ -629,8 +595,8 @@ def test_a_second_attempt_replaces_its_first_and_another_run_is_kept(
         ).model_dump(mode="json") | row.model_dump(mode="json")
         name, data = _rendered(
             [stored],
-            model=VisualPruneRow,
-            ledger=LedgerName.VISUAL_PRUNES,
+            model=FeedHealthRow,
+            ledger=LedgerName.FEED_HEALTH,
             covers=row.date,
             identity=identity,
             tier=Tier.RAW,
@@ -640,38 +606,38 @@ def test_a_second_attempt_replaces_its_first_and_another_run_is_kept(
             compression=Compression.NONE,
             written_at_ms=written_at_ms,
         )
-        target = ledger.raw_path(state, LedgerName.VISUAL_PRUNES, row.date, name, fmt=Format.JSON)
+        target = ledger.raw_path(state, LedgerName.FEED_HEALTH, row.date, name, fmt=Format.JSON)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
 
-    rows = ledger.load_visual_prunes(state)
+    rows = every_reading(state)
 
     assert len(rows) == 2
-    assert {row.run_id: row.payload_bytes_before for row in rows} == {
+    assert {row.run_id: row.items for row in rows} == {
         "2026-09-07-1": 200,
         "2026-09-07-2": 300,
     }
 
 
-def test_load_visual_prunes_skips_a_file_it_cannot_read_and_names_it(
+def test_load_ledger_rows_skips_a_file_it_cannot_read_and_names_it(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A report that stopped on one unreadable file would cost a reader the day.
+    """A read that stopped on one unreadable file would cost a reader the day.
 
     The file that is not a ledger file sits in a real day folder beside a real
-    pass, so the read has to both skip it and keep the pass - and the warning
-    has to name it, or a skipped day is a day nobody knows is missing.
+    reading, so the read has to both skip it and keep the reading - and the
+    warning has to name it, or a skipped day is a day nobody knows is missing.
     """
     state = tmp_path / "state"
-    kept = file_prune(state, prune_row(on="2026-09-07"))
+    kept = file_reading(state, health_row(on="2026-09-07"))
     stray = kept.parent / "not-a-ledger-file.parquet"
     stray.write_bytes(b"this is not a ledger file")
 
     with caplog.at_level("WARNING"):
-        rows = ledger.load_visual_prunes(state)
+        rows = every_reading(state)
 
     assert [row.date for row in rows] == ["2026-09-07"]
-    assert "state/raw/visual-prunes/2026/09/07/not-a-ledger-file.parquet" in caplog.text
+    assert "state/raw/feed-health/2026/09/07/not-a-ledger-file.parquet" in caplog.text
 
 
 # --- What settles two rows of one key ---------------------------------------

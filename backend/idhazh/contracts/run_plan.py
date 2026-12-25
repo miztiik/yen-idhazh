@@ -1,10 +1,7 @@
-"""The articles one run works on, as every digest stage reads them.
+"""The articles one run works on.
 
-The planner (TypeScript, `plan-feed-ingestion`) selects the day's articles and
-writes `selected-articles.json`. `idhazh.read_selected_articles` builds this plan
-from that file, and the stages read the plan it builds. Nothing writes it down:
-the planner's file is the only thing handed from the planner to the workers, and
-each job reads that file afresh.
+The planner (TypeScript, `plan-feed-ingestion`) selects them and writes
+`selected-articles.json`, the only thing handed from the planner to the workers.
 """
 
 from __future__ import annotations

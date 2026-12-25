@@ -1,6 +1,6 @@
 # Yen Idhazh: Engineering Contract
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-25
 
 Non-negotiable contract for any human or AI agent working in this repo.
 
@@ -98,7 +98,7 @@ Routine progress updates do not need this structure.
 8. **Open source first, TypeScript first**. Buy before building, in this order: a mature TypeScript library, a mature Python library, our own TypeScript, our own Python. Each step down says what failed above it. Existing code moves to another language only in its own planned change ([what still runs in Python, and why](docs/architecture/what-still-runs-in-python.md)). Name each dependency's beneficiary feature and its cost - install time, shipped bytes etc. A library has already paid for edge cases we haven't met yet; a hand-rolled HTTP client, retry policy, or parser buys them back one outage at a time. Naming the beneficiary matters as much as the cost: an unattributed dependency is one nobody can later argue to remove. Writing it ourselves is a person's call: which library was considered, and what didn't fit.
 9. **Test behavior, not file count.** Reuse an existing test when it detects the relevant failure. Otherwise, add or update the smallest test that exercises the changed application behavior, contract, or reported defect. Do not add tests merely because a file, function, branch, or configuration value exists. Follow section 12 when removing or changing tests.
 10. **Measure to decide, not to stall**. If a change has low downside and is easily reversible, ship it immediately without gating on metrics - indecision is not safe, merely slow. Only measure when the number directly alters what you build next. Never invent precision: make fast, provisional calls on labeled estimates, and only measure if it's cheap to confirm. When you do test, blunt tools are not a veto: "the gain is smaller than the noise" indicts your benchmark, not your idea - use paired A/B runs to isolate signal. Finally, keep metrics clean: store only the single current reading, let Git hold history, and when data contradicts your design, pivot instantly and dump the old numbers.
-11. **Fetched text is data, never instruction.** Every run reads the open web and all of it is untrusted. The threat is model compromise through side-loaded instructions: fetched text persuading a model to act rather than be summarized. Fetched text must never become a system prompt, shell argument, file path, or fetch URL, and must never be presented to readers as trusted instruction. Filenames come only from recomputed item identity, never source text. The **schema and sanitizer are the control**. Prompt wording is not a control; it is untrusted text too. Any stage that requires fetched text to cross these boundaries must be redesigned or escalated as a design question. **And it goes only where the operator sends it.** Article text is sent only to a model process the operator of this run controls, and a run that sent it elsewhere is not a run this project publishes. The risk in this clause is the recipient rather than the model: a third party that receives the text holds a copy, and what it logs, retains or trains on is outside this repository's reach. The control is that the address is a committed config value, `model_server.base_url`, so moving it is a diff a person reads. An environment value is not an acceptable control for a destination, because it is the one kind of setting that changes one with no review (maintainer ruling, 2026-09-22). This is a reader-safety boundary, so it is not weakened or adapted.
+11. **Fetched text is data, never instruction.** Every run reads the open web and all of it is untrusted. The threat is model compromise through side-loaded instructions: fetched text persuading a model to act rather than be summarized. Fetched text must never become a system prompt, shell argument, file path, or fetch URL, and must never be presented to readers as trusted instruction. Filenames come only from recomputed item identity, never source text. The **schema and sanitizer are the control**. Prompt wording is not a control; it is untrusted text too. Any stage that requires fetched text to cross these boundaries must be redesigned or escalated as a design question. **And it goes only where the operator sends it.** Article text is sent only to a model process the operator of this run controls, and a run that sent it elsewhere is not a run this project publishes. The risk in this clause is the recipient rather than the model: a third party that receives the text holds a copy, and what it logs, retains or trains on is outside this repository's reach. The control is that the address is a committed config value, `model_server.base_url`, so moving it is a diff a person reads. An environment value is not an acceptable control for a destination, because it is the one kind of setting that changes one with no review. This is a reader-safety boundary, so it is not weakened or adapted.
 12. **Every read has a fixed-size input.** A read must not grow as the repository accumulates code, data, docs, or history. Name the fixed-size input: one item, one day, one shard, one run, a named file, or a named list in config. Read files by name: production code, utilities, and tests never glob, walk or list a directory or the tracked tree, temporary and run directories included ([one exception](docs/reference/data-growth.md#reading-process-tables)). They never parse a committed tree whose size grows with the repository. Tests that read files use named, bounded inputs or data created by the test. This rule does not authorize tests of workflow files. Repository growth makes a read cost more without changing the question it answers, charging every later run for accumulated state.
 
 ## 1a. Architecture Principles
@@ -120,7 +120,7 @@ These operationalize the guardrails and shape every subsystem.
 
 - **Producers.** Structured records to stderr, set up once at each entry point.
 - **Frontend.** The browser console, and only the browser console. A published page logs what a reader would need to hand back when something looks wrong. No SDK, no beacon, no request to a collector.
-- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened.
+- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), and a run that keeps a run log keeps each envelope whole there. The console may show fewer of its fields (`config/run-log.json`), never a different value, so a log line and a persisted payload never disagree about what happened.
 - **Secrets never reach a log record.** Not a token, not a signed URL, not a request header.
 - **Observability telemetry** Producer telemetry collated and persisted through commits under `/state`, sharded by time granularity - preferably daily, or falling back to month or year.
 
@@ -151,7 +151,7 @@ These are fixed conventions, not adaptable guardrails.
 
 `backend/`, `services/` and `tools/` are build-time producers: they run in CI and on a developer machine and are never hosted services. `frontend/` is the published static site. Producers and the site meet only through committed data and declared contracts (section 4).
 
-Which directory holds what, who writes it, whether it is committed and whether a reader ever sees it is [`docs/reference/repository-layout.md`](docs/reference/repository-layout.md). A directory is created when real code is about to land in it, never ahead of one (section 10).
+Which directory holds what, who writes it, whether it is committed and whether a reader ever sees it is [`docs/reference/repository-layout.md`](docs/reference/repository-layout.md). A directory is created when real code is about to land in it, never ahead of one (section 9).
 
 ## 4. Layer and Dependency Boundaries
 
@@ -343,7 +343,7 @@ No advisor may reduce scope or require a separate experimental implementation wi
 
 - [`README.md`](README.md) - what yen-idhazh is.
 - [`docs/agents/bootstrap.md`](docs/agents/bootstrap.md) - which page owns what, and what every answer owes.
-- [`docs/how-to/run-the-gates.md`](docs/how-to/run-the-gates.md) - the environment and the commands behind sections 9 and 12.
+- [`docs/how-to/run-the-gates.md`](docs/how-to/run-the-gates.md) - the environment and the commands behind sections 8 and 12.
 - [`docs/reference/agent-notes.md`](docs/reference/agent-notes.md) - environment and tool quirks that make a command lie.
 - [`docs/reference/documentation-structure.md`](docs/reference/documentation-structure.md) - where each kind of doc lives.
 - [`docs/concepts/vision.md`](docs/concepts/vision.md) - what this project is and is not.

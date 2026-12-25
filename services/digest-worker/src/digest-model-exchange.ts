@@ -34,12 +34,14 @@ import {
 } from "./prepare-digest-visual-plan";
 
 const SummarizeSettingsSchema = z.strictObject({
+  max_prompt_tokens: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().nonnegative(),
   min_sentences_per_paragraph: z.int().positive(),
   min_summary_chars: z.int().positive(),
   summary_share_of_source: z.number().positive().max(1),
+  summary_words_ceiling: z.int().positive(),
   words_per_paragraph: z.int().positive(),
 });
 
@@ -250,6 +252,13 @@ function schemaJson(schema: z.ZodType): Record<string, unknown> {
 
 type DigestMessage = { role: "system" | "user"; content: string };
 
+type DigestPromptArticle = Pick<Article, "title" | "text"> & Partial<Pick<Article, "truncated">>;
+
+/** A shortened text can drop what the headline names, and the model then invents it. */
+function promptTitle(article: DigestPromptArticle): string {
+  return article.truncated ? "" : article.title ?? "";
+}
+
 function digestMessages(exchange: DigestModelExchange, title: string, text: string, addendum = ""): DigestMessage[] {
   return [
     { role: "system", content: exchange.summarySystem },
@@ -269,26 +278,31 @@ function visualAddendum(
   return `\n\n${instructions}${digestCandidateBlock(candidates)}`;
 }
 
-/** Ask for a share of the source's words, in paragraphs of a readable size. */
-function summaryLengthLine(exchange: DigestModelExchange, sourceWords: number): string {
-  const { summary_share_of_source, words_per_paragraph } = exchange.summarize;
-  const words = Math.max(1, Math.floor(summary_share_of_source * sourceWords + 0.5));
-  const paragraphs = Math.max(1, Math.floor(words / words_per_paragraph + 0.5));
+function renderLengthLine(exchange: DigestModelExchange, words: number): string {
+  const paragraphs = Math.max(1, Math.round(words / exchange.summarize.words_per_paragraph));
   return renderTemplate(exchange.summaryLengthTemplate, {
     ...exchange.summarize, summary_words: words, paragraphs,
   }).trim();
 }
 
-/** A source length no article reaches, so every length setting changes the stamped prompt. */
+/** About the configured share of a short source, tapering toward the ceiling and never past it. */
+function summaryLengthLine(exchange: DigestModelExchange, sourceWords: number): string {
+  const { summary_share_of_source: share, summary_words_ceiling: ceiling } = exchange.summarize;
+  const words = -ceiling * Math.expm1(-share * sourceWords / ceiling);
+  return renderLengthLine(exchange, Math.max(1, Math.round(words)));
+}
+
+/** A source length no article reaches, so the untapered share still shows in the stamp. */
 const STAMP_SOURCE_WORDS = 1_000_000;
 
 export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchange): {
   promptVariants: DigestMessage[][];
   schemas: Record<string, unknown>[];
 } {
-  const promptVariants = [
-    digestMessages(exchange, "", "", `\n\n${summaryLengthLine(exchange, STAMP_SOURCE_WORDS)}`),
-  ];
+  const { summary_share_of_source: share, summary_words_ceiling: ceiling } = exchange.summarize;
+  const stamp = [Math.round(share * STAMP_SOURCE_WORDS), ceiling]
+    .map(words => renderLengthLine(exchange, words)).join("\n");
+  const promptVariants = [digestMessages(exchange, "", "", `\n\n${stamp}`)];
   const schemas = [schemaJson(summaryReplySchema(exchange.taxonomy))];
   const forms = exchange.visuals.enabled_kinds.includes("chart")
     ? digestConfiguredVisualForms(exchange.visuals.enabled_types)
@@ -547,14 +561,14 @@ export function digestModelReplyLimit(exchange: DigestModelExchange): number {
 
 export function buildDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: Pick<Article, "title" | "text">;
+  article: DigestPromptArticle;
 }) {
   const schema = summaryReplySchema(input.exchange.taxonomy);
   const text = input.article.text ?? "";
   const length = summaryLengthLine(input.exchange, splitDigestSourceWords(text).length);
   return payloadFor(
     input.exchange.runtime,
-    digestMessages(input.exchange, input.article.title ?? "", text, `\n\n${length}`),
+    digestMessages(input.exchange, promptTitle(input.article), text, `\n\n${length}`),
     "digest_summary",
     schemaJson(schema),
     digestModelReplyLimit(input.exchange),
@@ -563,7 +577,7 @@ export function buildDigestSummaryRequest(input: {
 
 export async function countDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: Pick<Article, "title" | "text">;
+  article: DigestPromptArticle;
   signal: AbortSignal;
 }) {
   const window = input.exchange.contextWindowTokens;
@@ -676,7 +690,7 @@ export function buildDigestVisualRequest(input: {
     addendumBytes: Buffer.byteLength(addendum, "utf8"),
     payload: payloadFor(
       input.exchange.runtime,
-      digestMessages(input.exchange, input.article.title ?? "", input.article.text ?? "", addendum),
+      digestMessages(input.exchange, promptTitle(input.article), input.article.text ?? "", addendum),
       "digest_visual_plan",
       schemaJson(schema),
       digestModelReplyLimit(input.exchange),
