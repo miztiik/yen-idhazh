@@ -7,7 +7,7 @@ import { z } from "zod";
 export const TEST_VERSION = "2026-12-25";
 export const TEST_CHANGELOG = [{
   version: "2026-12-25",
-  change: "Test median-length digest articles against the production answers instead of committed examples; time each reply.",
+  change: "Test median-length digest articles against the production answers instead of committed examples; time each reply; name models and bound the published excerpt.",
   why: "Fictional examples said nothing about real articles, and nothing showed what production answered.",
 }, {
   version: "2026-12-24",
@@ -35,6 +35,8 @@ export const TestSettingsSchema = z.strictObject({
   presets: z.array(z.string().min(1)).min(1),
   input_max_chars: Positive,
   digest_articles: Positive.describe("How many median-length digest articles one run tests."),
+  excerpt_chars: Positive.describe("How much of each article the published page shows; the run's download holds all of it."),
+  model_names: z.record(z.string(), z.string().min(1)).describe("Model id to the name the report shows."),
   tasks: z.strictObject({ summarize: TaskSettingsSchema, stance: TaskSettingsSchema, tags: TaskSettingsSchema }),
   engine_benchmark: z.strictObject({ prefill_tokens: Positive, decode_tokens: Positive }).nullable(),
   artifact_retention_days: z.int().min(1).max(90),

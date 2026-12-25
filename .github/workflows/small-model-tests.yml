@@ -140,8 +140,12 @@ jobs:
           pattern: small-model-shard-*
           path: ${{ runner.temp }}/small-model-shards
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles
       - name: Merge the shards
-        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --out "$RUNNER_TEMP/small-model-report"
+        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-report"
       - uses: actions/upload-artifact@v7
         with:
           name: small-model-report-${{ github.run_attempt }}

@@ -84,11 +84,12 @@ export async function readProductionAnswer(dir: string, article: Selected, lengt
   if (answer.status !== "ok" || answer.title === null || answer.summary === null) return null;
   const row = ItemHealthRowSchema.parse(health);
   const { prompt } = CaptureSchema.parse(capture);
+  const stored = ArticleSchema.parse(record);
   return {
     length_line: readLengthLine(prompt, lengthTemplate),
     reference: {
       model_id: answer.model_id, title: answer.title, summary: answer.summary, stances: answer.stances,
-      tags: ArticleSchema.parse(record).tags, prompt: withoutArticleText(prompt),
+      tags: "tags" in stored ? stored.tags : stored.lenses, prompt: withoutArticleText(prompt),
       summary_ms: row.summary_ms, decode_tokens_per_s: row.summary_decode_tokens_per_s,
       cpu_model: row.cpu_model, peak_memory_bytes: row.llama_rss_peak_bytes,
     },

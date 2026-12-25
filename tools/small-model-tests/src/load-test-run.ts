@@ -33,6 +33,15 @@ export async function loadTaskPlan(root: string, settings: TestSettings, task: T
   });
 }
 
+/** How a stance axis and its values read in the report, by id; declining reads as "none". */
+export async function readStanceLabels(root: string): Promise<Record<string, string>> {
+  const { stance_axes } = TaxonomySchema.parse(await readJson(join(root, "config", "taxonomy.json")));
+  return Object.fromEntries(stance_axes.flatMap(axis => [
+    [axis.id, axis.display_name ?? axis.id], [axis.decline_id, "none"],
+    ...axis.poles.map(pole => [pole.id, pole.display_name ?? pole.id]),
+  ]));
+}
+
 export async function readArticleSet(path: string): Promise<ArticleSet> {
   return ArticleSetSchema.parse(await readJson(path));
 }

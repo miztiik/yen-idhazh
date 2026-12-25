@@ -1,30 +1,66 @@
-import { expect, test } from "bun:test";
-import type { ShardResult, TestSettings } from "../src/declare-test-contracts";
+import { describe, expect, test } from "bun:test";
+import type { Answer, ArticleSet, ShardResult, TestSettings } from "../src/declare-test-contracts";
 import { renderReportPage } from "../src/render-report-page";
 
-const settings = { engine_benchmark: null } as TestSettings;
+const settings = { engine_benchmark: null, excerpt_chars: 20, model_names: { small: "Small", prod: "Prod" } } as unknown as TestSettings;
 
-test("the report page shows every task's replies as text, never as markup", () => {
-  const result: ShardResult = {
-    version: "2026-12-25", task: "summarize", run_id: "1", attempt: 1, git_sha: "0123456789", measured_at: "2026-12-25T10:00:00Z",
-    system_prompt: "", host: null,
-    models: [{
-      preset: "models/x.json", readiness: null, engine_speed: null, peak_memory_bytes: null, error: null,
-      answers: [{
-        article_id: "operator-article", source: "operator", title: "<script>x</script>", input_chars: 20,
-        reply: "{}", answer: { title: "<img src=x onerror=y>", summary: "First.\n\nSecond <b>bold</b>." },
-        wall_ms: 1_500, elapsed_ms: null, finish_reason: "length", usage: null, timings: null, error: null,
-      }],
-    }],
-  };
-  const page = renderReportPage([result], { settings, missing: ["tags"], links: null });
-  expect(page).not.toContain("<script>");
-  expect(page).not.toContain("<img");
-  expect(page).toContain("<p>Second &lt;b&gt;bold&lt;/b&gt;.</p>");
-  expect(page).toContain("No result from: tags.");
-  expect(page).toContain("cut at the token limit");
-  expect(page).toContain("default-src 'none'");
-  // The site build stages the tokens one level up; the policy has to let that stylesheet load.
-  expect(page).toContain('<link rel="stylesheet" href="../tokens.css">');
-  expect(page).toContain("style-src 'self'");
+const answer = (value: Record<string, unknown> | null, reply = "{}"): Answer => ({
+  article_id: "a1", source: "digest", title: "<script>x</script>", input_chars: 20, reply, answer: value,
+  wall_ms: 1_500, elapsed_ms: 2_000, finish_reason: value ? "stop" : "length", usage: null, timings: null, error: null,
+});
+
+const shard = (task: ShardResult["task"], answered: Answer): ShardResult => ({
+  version: "2026-12-25", task, run_id: "1", attempt: 1, git_sha: "0123456789", measured_at: "2026-12-25T10:00:00Z",
+  system_prompt: "Be brief.", host: null,
+  models: [{
+    preset: "small", readiness: null, engine_speed: null, peak_memory_bytes: null, error: null, answers: [answered],
+  }],
+});
+
+const set: ArticleSet = {
+  version: "2026-12-25", digest_run_id: "9",
+  articles: [{
+    id: "a1", source: "digest", title: "<script>x</script>", text: "Opening words here.\nThe ending nobody may republish.",
+    url: "https://example.org/a", publisher: "example", published_at: "2026-12-25T08:00:00Z", length_line: null,
+    reference: {
+      model_id: "prod", title: "<b>Prod title</b>", summary: "Prod summary.", stances: { axis: "left" }, tags: [],
+      prompt: "[article text]", summary_ms: 80_000, decode_tokens_per_s: 6, cpu_model: "cpu", peak_memory_bytes: 6e9,
+    },
+  }],
+};
+
+const render = (results: ShardResult[], fullText = false) => renderReportPage({
+  results, set, settings, labels: { axis: "Direction", left: "Left", right: "Right" },
+  missing: ["tags"], links: null, fullText,
+});
+
+describe("report page", () => {
+  const results = [
+    shard("summarize", answer(null, `{"title":"T` + " ".repeat(30))),
+    shard("stance", answer({ stances: { axis: "right" } })),
+  ];
+
+  test("shows every reply as text, never as markup", () => {
+    const page = render(results);
+    expect(page).not.toContain("<script>");
+    expect(page).not.toContain("<b>Prod");
+    expect(page).toContain("default-src 'none'");
+    // The site build stages the tokens one level up; the policy has to let that stylesheet load.
+    expect(page).toContain('<link rel="stylesheet" href="../tokens.css">');
+    expect(page).toContain("style-src 'self'");
+  });
+
+  test("publishes an excerpt and keeps the whole article for the download", () => {
+    expect(render(results)).not.toContain("nobody may republish");
+    expect(render(results, true)).toContain("<p>The ending nobody may republish.</p>");
+  });
+
+  test("marks a stance unlike production's and explains a failed reply", () => {
+    const page = render(results);
+    expect(page).toContain('<td class="differs">Right <span class="mark">differs</span></td>');
+    expect(page).toContain("Small gives Prod's stance on 0 of 1 questions");
+    expect(page).toContain("cut off at the reply length limit");
+    expect(page).toContain("[30 blank characters]");
+    expect(page).toContain("No result for: Tags.");
+  });
 });

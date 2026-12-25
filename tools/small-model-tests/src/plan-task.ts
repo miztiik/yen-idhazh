@@ -7,9 +7,10 @@ import type { TaskName, TaskSettings } from "./declare-test-contracts";
 export const TaxonomySchema = z.object({
   stance_axes: z.array(z.object({
     id: z.string().min(1),
+    display_name: z.string().optional(),
     question: z.string(),
     decline_id: z.string().min(1),
-    poles: z.array(z.object({ id: z.string().min(1), definition: z.string() })).min(1),
+    poles: z.array(z.object({ id: z.string().min(1), display_name: z.string().optional(), definition: z.string() })).min(1),
     status: z.string(),
   })),
   tags: z.array(z.object({ id: z.string().min(1), definition: z.string(), status: z.string() })),

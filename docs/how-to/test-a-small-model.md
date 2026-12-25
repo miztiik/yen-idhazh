@@ -30,14 +30,20 @@ page are public, so put in nothing private.
 ## The report page
 
 A run on `main` replaces the page at `lab/small-model-tests/` on the published
-site with its own results: the speed table, the processors, and every model's
-reply beside the others. A run from another branch keeps its report as an
+site with its own results. A run from another branch keeps its report as an
 artifact only. A run with no shard result publishes nothing, so the page keeps
 the last one. The site picks the page up at its next scheduled publication.
 
+The page reads article by article: time, tokens per second and memory per task;
+then each article's summaries side by side and its stance and tags in tables,
+where an answer unlike the production model's is marked. The prompts each model
+got and the runner machines sit in collapsed blocks. The published page shows
+only `excerpt_chars` of each article and links to the original, because the text
+is the publisher's; `full.html` in the run's report download holds all of it.
+
 The page takes its colours, type and spacing from the site's
 [design tokens](../../frontend/src/styles/tokens.css), which the site build
-stages beside it. The artifact copy has no tokens and shows plain colours.
+stages beside it. The artifact copies have no tokens and show plain colours.
 
 ## What runs
 
@@ -64,7 +70,9 @@ checked again after it arrives.
 
 ## Read the results
 
-The run summary shows, per task and model:
+The report page shows each task's time (read from Task Performance) and tokens
+per second beside the production model's. The run summary adds, per task and
+model:
 
 - load time and peak memory of the model process
 - the runtime's own benchmark of prefill and decode tokens per second, only when
