@@ -218,9 +218,8 @@ alike, so `archive-search-quality` would have claimed half of what it measures.
 That mechanism is `_SEGMENT_NAME` in `backend/idhazh/ledger/filenames.py`:
 `<run_id>-<attempt>-<job>-<shard>`, where the run id matches the contract's own
 pattern, the attempt is what keeps a GitHub re-run from writing the path its
-first try took, and the shard is two digits. `idhazh.path_classes` is what checks that
-a committed path has exactly one writer. The mechanism may itself change later;
-whatever it becomes, this ledger follows it rather than inventing a second
+first try took, and the shard is two digits. The mechanism may itself change
+later; whatever it becomes, this ledger follows it rather than inventing a second
 scheme.
 
 **Who writes it.** The daily pipeline, after the index is built. Not a person's
@@ -290,7 +289,7 @@ shape already exist.
 | D1 | `packages/common-contracts/src/similarity-judge/threshold-row.ts` | A working autotuned-threshold row: the evidence read, the estimate, the gap, the capped move and the reason a night held |
 | D2 | [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) | An ignore range, capped steps, limits, and a judge that is already a council tenant |
 | D3 | [llm-council.md](llm-council.md) | The venue, three verbs, tenancy protocol, the 6 h arithmetic |
-| D4 | `backend/idhazh/ledger/filenames.py` | `_SEGMENT_NAME`, the one-writer-per-path filename; `idhazh.path_classes` checks it |
+| D4 | `backend/idhazh/ledger/filenames.py` | `_SEGMENT_NAME`, the one-writer-per-path filename |
 | D5 | `backend/utilities/measure_retrieval.py --quality` | Noise 95th percentile **0.2716** over **126,843** pairs, 2026-08-26; off-domain probes at 0.235, 0.295, 0.258, 0.194 |
 | D6 | `backend/idhazh/contracts/knobs/assist.py` | Floor 0.35, limit 10, months 1, min days 7 |
 | D7 | `tests/fixtures/search/retrieval-queries.json` | The 60 questions and 297 judgements, and their six-day span |

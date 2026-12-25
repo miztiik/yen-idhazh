@@ -19,18 +19,11 @@ from __future__ import annotations
 
 from datetime import date as date_type
 from datetime import timedelta
-from pathlib import Path
 from typing import Final
 
 #: A year is four digits; a month and a day are two.
 YEAR_WIDTH: Final = 4
 SEGMENT_WIDTH: Final = 2
-
-
-def day_dir(root: Path, date: str) -> Path:
-    """Address a named day as three date segments below its tree root."""
-    year, month, day = date.split("-")
-    return root / year / month / day
 
 
 def is_segment(name: str, width: int) -> bool:
