@@ -1,0 +1,31 @@
+{
+  "version": "2026-12-24",
+  "presets": ["models/gemma-4-e2b-it-litert.json", "models/qwen3-5-2b-int8-litert.json"],
+  "input_max_chars": 8000,
+  "tasks": {
+    "summarize": {
+      "prompt_file": "prompts/generate-summary.txt",
+      "max_tokens": 1024,
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "top_k": 40,
+      "seed": 0
+    },
+    "stance": { "prompt_file": "prompts/small-model/judge-stance.txt", "max_tokens": 256, "top_k": 1 },
+    "tags": { "prompt_file": "prompts/small-model/pick-tags.txt", "max_tokens": 128, "top_k": 1 }
+  },
+  "engine_benchmark": { "prefill_tokens": 1024, "decode_tokens": 256 },
+  "examples": [
+    {
+      "id": "chip-export-ban",
+      "title": "Veloria bars sales of advanced AI chips to four countries",
+      "text": "The government of Veloria announced new export controls on advanced AI chips on Tuesday, barring sales to four countries. The trade ministry said domestic industry and national security come first and that the country would no longer supply rivals with the hardware behind their most capable systems. Northwind Semiconductors, the largest chipmaker in Veloria, warned that the rule could cut its revenue by about a tenth next year and said the ministry had refused its request for a six-month transition. Two trading partners said they would challenge the measure at the World Trade Organization. Analysts at a local brokerage expect buyers in the affected countries to turn to older chips or to smuggling, and shares in Northwind fell 7 percent on the day. The ministry said it would review the list of countries every quarter."
+    },
+    {
+      "id": "court-tracking-ruling",
+      "title": "Court strikes down city's bulk phone-location tracking",
+      "text": "The appeals court of Marlow ruled on Monday that city police may not collect the location of every phone in the central district without a warrant. The program, running since 2024, stored the movements of about 40,000 people a day for 90 days. Writing for a unanimous panel, the presiding judge said that public safety does not give officials a blank cheque to watch where residents go, and that any such power must be granted by law and reviewed by a judge. The police chief said the data had helped solve 31 robberies last year and that the department would appeal. A digital rights group that brought the case called the ruling a victory for everyone who carries a phone. The mayor said she would ask the council to write a narrower law within six months."
+    }
+  ],
+  "artifact_retention_days": 30
+}
