@@ -1,5 +1,6 @@
 /** Admit contract-only judge ledger cells with historical and writer-context rules. */
 import { z } from "zod";
+import { writeEventLine } from "../write-event-line";
 import { readDiagnostic } from "./diagnostics";
 import { evidenceThrough, JudgeFeedback } from "./history";
 import { SimilarityPairRowSchema, type SimilarityPairRow } from "./pair-row";
@@ -40,10 +41,10 @@ function admitThreshold(value: unknown, context: SimilarityJudgeAdmissionContext
         checkedFeedback(cells.judge_feedback, cells, context);
       } catch (error) {
         if (context.mode === "write") throw error;
-        console.warn(JSON.stringify({
+        writeEventLine({
           stage: "review-thresholds", reason: "invalid_stored_judge_feedback",
           date: context.date, run_id: context.run_id, attempt: context.attempt,
-        }));
+        });
         raw = { ...cells, judge_feedback: null };
       }
     }

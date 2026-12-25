@@ -1,6 +1,7 @@
 /** What does the nightly threshold row persist, and how do older rows remain readable? */
 import { SlugSchema } from "../schemas/primitives";
 import { z } from "zod";
+import { writeEventLine } from "../write-event-line";
 import {
   CanaryAnswers, CanaryExpectations, DecisionStrataOutcomes, DiagnosticText, DriftStatus, JudgeProbabilityEvidence,
   ProbabilityStatus, readDiagnostic, returnedFromSlice, SampleStatus, ScoreDriftBaseline, SliceOutcomes, UpperFitEvidence,
@@ -207,7 +208,7 @@ export function readStoredThreshold(value: Record<string, unknown>, key: DrawAtt
         throw new Error("feedback names future evidence");
       }
     } catch {
-      console.warn(JSON.stringify({ stage: "review-thresholds", reason: "invalid_stored_judge_feedback", ...key }));
+      writeEventLine({ stage: "review-thresholds", reason: "invalid_stored_judge_feedback", ...key });
       raw = { ...value, judge_feedback: null };
     }
   }
