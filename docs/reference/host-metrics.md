@@ -518,16 +518,17 @@ of individual items. Work passes the model's verified process identity and
 stops its sampler in process before closing the serving task. An early model
 exit also closes the sampler. It reads available, total and committed RAM and records
 the visible Python process count and resident memory from the same census.
-`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
-per-process census without executable paths or arguments. Job logs report
-aggregates only. The same shard artifact and two-day retention apply; raw
-model counters remain a separate measurement in the artifact. None of these
-sample or census rows enters a ledger or an HTTP response. The sampler does
-not read runner-group charge or its lifetime peak.
+`rss-samples.jsonl` keeps only the aggregate census. Named process measurements
+for Task Performance stay with the verified work receipt; the sampler does not
+retain a private PID journal. Job logs report aggregate summaries. The same
+shard artifact and two-day retention apply; raw model counters remain a
+separate measurement in the artifact. None of the aggregate samples enters a
+ledger or an HTTP response. The sampler does not read runner-group charge or
+its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
-census unknown rather than partial; the 16 MiB combined JSONL limit stops
+census unknown rather than partial; the 16 MiB aggregate JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
 byte bound and safety expiry also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without

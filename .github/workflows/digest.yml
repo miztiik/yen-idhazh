@@ -502,7 +502,6 @@ jobs:
           name: host-measurements-${{ matrix.worker_assignment }}
           path: |
             rss-samples.jsonl
-            python-procs.jsonl
             llama-metrics.prom
           retention-days: 2
           if-no-files-found: ignore
