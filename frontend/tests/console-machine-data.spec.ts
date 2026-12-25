@@ -20,7 +20,8 @@ import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
 import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
 import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
-import { processorUse, timePerUnit } from '../src/lib/console/machine/task-resource-series';
+import { processorUse, timePerUnit, unitWork } from '../src/lib/console/machine/task-resource-series';
+import { slotWindow } from '../src/lib/console/machine/slot-window';
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
@@ -32,6 +33,20 @@ test('Time per unit is the middle shard, and a shard that finished nothing is le
 		({ cpuSeconds, elapsedSeconds: cpuSeconds, modelSeconds: null, completed }) as ReadyWork;
 	expect(timePerUnit([shard(10, 10), shard(30, 10), shard(90, 10), shard(500, 0)]))
 		.toMatchObject({ cpu: 3, elapsed: 3, model: null });
+});
+
+test('Time per unit counts only one kind of work that called the model and finished something', () => {
+	const shard = (id: string, pipeline: string, completed: number | null, modelCalls: number | null) =>
+		({ id, pipeline, completed, modelCalls }) as ReadyWork;
+	const rows = [shard('worked', 'digest', 5, 5), shard('no-model-call', 'digest', 1, null),
+		shard('nothing-finished', 'digest', 0, 2), shard('other-work', 'council', 3, 3)];
+	expect(unitWork(rows, 'digest').map((row) => row.id)).toEqual(['worked']);
+});
+
+test('A candle chart draws the newest runs that fit, or the page holding the pinned run', () => {
+	expect(slotWindow(125, 455, 7, null)).toEqual({ start: 60, end: 125 });
+	expect(slotWindow(125, 455, 7, 0)).toEqual({ start: 0, end: 65 });
+	expect(slotWindow(40, 455, 7, null)).toEqual({ start: 0, end: 40 });
 });
 
 test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {

@@ -9,7 +9,7 @@ import { loadModelPreset, loadServingSettings } from "./load-serving-settings";
 import { readRuntimeVersion, startEngine } from "./own-engine";
 import { prepareModel } from "./prepare-model";
 
-export async function startSmallModelServer(input: { root: string; preset: string; home: string; signal: AbortSignal }) {
+export async function startLitertServer(input: { root: string; preset: string; home: string; signal: AbortSignal }) {
   const { root, home, signal } = input;
   const settings = await loadServingSettings(root);
   const model = await loadModelPreset(root, input.preset);
@@ -62,8 +62,8 @@ if (import.meta.main) {
   const root = process.cwd();
   const stopping = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopping.abort());
-  const server = await startSmallModelServer({
-    root, preset: values.preset, home: resolve(values.home ?? join(root, "backend", "var", "serve-small-model")),
+  const server = await startLitertServer({
+    root, preset: values.preset, home: resolve(values.home ?? join(root, "backend", "var", "serve-litert")),
     signal: stopping.signal,
   });
   process.stdout.write(`${JSON.stringify({ origin: server.origin, readiness: server.readiness })}\n`);

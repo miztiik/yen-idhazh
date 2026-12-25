@@ -108,7 +108,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
 		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'process-roles.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
 		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
-		'serving-traces.ts', 'shard-ram.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
+		'serving-traces.ts', 'shard-ram.ts', 'slot-window.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',

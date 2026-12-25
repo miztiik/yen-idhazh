@@ -1,13 +1,12 @@
 {
-  "name": "@idhazh/serve-small-model",
-  "version": "2026.12.24",
+  "name": "@idhazh/serve-litert",
+  "version": "2026.12.25",
   "private": true,
   "type": "module",
-  "description": "Serve one small local model behind a llama-serving-shaped API. The job installs the LiteRT-LM runtime, which does inference; Hono routes and Zod validates. No browser bundle.",
+  "description": "Serve one LiteRT model behind a llama-serving-shaped API. The job installs the LiteRT-LM runtime, which does inference; Hono routes and Zod validates. No browser bundle.",
   "exports": {
     "./client": "./src/request-completion.ts",
     "./contracts": "./src/declare-serving-contracts.ts",
-    "./engine-speed": "./src/measure-engine-speed.ts",
     "./server": "./src/start-serving.ts",
     "./settings": "./src/load-serving-settings.ts"
   },
