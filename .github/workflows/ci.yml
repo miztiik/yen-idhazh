@@ -223,6 +223,7 @@ jobs:
             tools/article-illustrator
             tools/council-caller
             tools/select-runtime-release
+            tools/small-model-tests
             tools/summary-eval
             tools/summary-generator-caller
             tools/text-analysis-caller
