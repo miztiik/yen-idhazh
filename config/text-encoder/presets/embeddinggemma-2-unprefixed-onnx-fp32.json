@@ -1,10 +1,13 @@
 {
-  "version": "2026-12-08",
-  "changelog": [{"version": "2026-12-08", "change": "Serve the same pinned export with no prefix, so a caller prefixes each text for its task."}],
+  "version": "2026-12-25",
+  "changelog": [
+    {"version": "2026-12-25", "change": "Accept these runtime versions or newer."},
+    {"version": "2026-12-08", "change": "Serve the same pinned export with no prefix, so a caller prefixes each text for its task."}
+  ],
   "model_id": "onnx-community/embeddinggemma-2-ONNX",
   "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
   "runtime": "transformers-js-onnx-fp32",
-  "runtime_versions": {"bun": "1.5.0", "transformers_js": "4.3.2", "onnxruntime_node": "1.30.0"},
+  "runtime_versions": {"bun": ">=1.5.0", "transformers_js": ">=4.3.2", "onnxruntime_node": ">=1.30.0"},
   "prefix": "",
   "dimensions": 768,
   "max_tokens": 8192,

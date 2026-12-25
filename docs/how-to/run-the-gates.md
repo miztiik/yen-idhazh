@@ -405,7 +405,8 @@ npm run --prefix .\tools\check-log-writes check
 
 ### Independent TypeScript packages and services
 
-Use the Bun version the workflows pin. Internal packages are `link:`
+Use Bun 1.5.0 or newer; the workflows take the newest release. Internal
+packages are `link:`
 dependencies: Bun links the sibling's source folder and does not install the
 sibling's own dependencies, so install every package you run.
 `frontend` and `tools/check-publication` are installed with npm and keep
@@ -972,6 +973,16 @@ These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
 
 ## Design rationale
+
+### Runtime versions are minimums
+
+Workflows and encoder presets state the oldest Bun, Transformers.js and ONNX
+Runtime they accept, such as `>=1.5.0`, so a newer release needs no change here.
+The lockfiles decide the library releases an install runs. Bun has no lockfile,
+so a new release reaches a scheduled run before CI has tested it. For vectors,
+[the standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+is the check, not an exact version. Model revisions and file hashes stay exact:
+they name which bytes to load.
 
 ### Internal packages are linked, not copied
 
