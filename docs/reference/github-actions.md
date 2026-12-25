@@ -13,7 +13,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
-| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
+| `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
 | `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
@@ -444,12 +444,14 @@ ordinary required CI remains independent. See the
   holds the rule behind the `decide-pages-publication`
   [API](api-routing.md#current-pages-publication-family); the `decide` job starts
   it, and every publish builds the run's main commit:
-  - Automatic publication runs every 30 minutes and when `Content refresh` or
-    `CI` completes successfully on `main`. The completed workflow starts a new
-    decision; the 30-minute schedule remains the fallback if a completion
-    trigger is delayed or dropped. Generated data and documentation can advance
-    beyond the last successful deployment or a full passing CI run without
-    requiring CI on the generated commit.
+  - Automatic publication runs when `Content refresh` or `CI` completes
+    successfully on `main`, when a `Small model tests` run on `main` finishes
+    without being cancelled, and on a 30-minute schedule that GitHub often runs
+    hours apart. The completed workflow starts a new decision; the schedule
+    remains the fallback if a completion trigger is delayed or dropped.
+    Generated data and documentation can advance beyond the last successful
+    deployment or a full passing CI run without requiring CI on the generated
+    commit.
   - A pending or failed push CI blocks automatic publication unless a later
     full CI run passes. Changed code must match a full passing CI run;
     documentation-only CI runs do not establish that proof. The lookup reads
