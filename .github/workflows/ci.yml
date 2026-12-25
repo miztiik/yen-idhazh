@@ -339,6 +339,7 @@ jobs:
           persist-credentials: false
           filter: blob:none
           sparse-checkout: |
+            backend/digest-publication
             config
             packages/common-contracts
             packages/data-delivery
