@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -148,7 +148,7 @@ retain their own readiness and failure checks. Cancellation, stop signals and
 parent-pipe loss close the owned application. Shutdown aborts admitted requests, awaits module cleanup,
 closes profile workers and parser work, and reaps only the owned child.
 Original work failure and cleanup failure remain separate.
-The supervisor also drains the child diagnostic stream before closing its
+The supervisor also reads the child's remaining diagnostics before closing its
 mirror. A child already observed to exit, including by signal, keeps its
 original exit failure without a duplicate shutdown failure. A nonzero
 shutdown of a live ready child remains a cleanup failure even when the caller
@@ -180,6 +180,16 @@ The [identity contract](../architecture/contracts/identity.md#native-api-support
 defines which historical sources the readers accept.
 The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
+
+A child writes its diagnostics to a temporary file that the supervisor reads
+while the child runs and once more after it exits. A pipe is not used because
+Bun 1.3.13 can end a child's stderr stream early while the parent reads another
+stream, which drops every later line without a word.
+
+A server that runs other servers relays their events too. The writer passes a
+nested server's lifecycle events on unchanged, and the host's decoder adds the
+events its own nested servers emit: the Publisher admits those of the story,
+machine and delivery servers it runs.
 
 Server diagnostics contain startup, readiness, stop, safe error codes and
 observed lifecycle facts, but no process IDs. Private readiness, supervision,

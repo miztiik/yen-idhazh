@@ -5,7 +5,7 @@ import {
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { DIGEST_PUBLISH_VERSION, PublishDigestRefusalSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
-import { PublisherSiteBudgetDiagnosticSchema } from "./declare-publisher-diagnostics";
+import { PublisherSiteBudgetDiagnosticSchema, PublisherWarningDiagnosticSchema } from "./declare-publisher-diagnostics";
 
 const source = "/services/digest-publisher";
 const nonnegativeNumber = z.number().finite().nonnegative();
@@ -59,7 +59,31 @@ export const PublisherSiteBudgetEventSchema = z.strictObject({
   data: siteBudgetWarning,
 }).refine(value => CloudEventSchema.safeParse(value).success)
   .refine(traceMatches);
+const warningData = z.strictObject({
+  version: z.literal(DIGEST_PUBLISH_VERSION),
+  severity: z.literal("warning"),
+  context: OperationMetadataSchema,
+  diagnostic: PublisherWarningDiagnosticSchema,
+});
+const warningEvent = z.strictObject({
+  ...CloudEventSchema.shape,
+  source: z.literal(source),
+  type: z.literal("digest_publish_warning"),
+  data: warningData,
+}).refine(value => CloudEventSchema.safeParse(value).success)
+  .refine(traceMatches);
 export const PublisherEventSchema = z.union([completedEvent, failedEvent]);
+
+export function createPublisherWarningEvent(input: {
+  context: OperationMetadata;
+  diagnostic: z.infer<typeof PublisherWarningDiagnosticSchema>;
+}) {
+  return warningEvent.parse(createCloudEvent({
+    source, type: "digest_publish_warning", context: input.context,
+    data: { version: DIGEST_PUBLISH_VERSION, severity: "warning", context: input.context, diagnostic: input.diagnostic },
+    parseData: value => warningData.parse(value),
+  }));
+}
 
 export function createPublisherCompletedEvent(input: {
   context: OperationMetadata;

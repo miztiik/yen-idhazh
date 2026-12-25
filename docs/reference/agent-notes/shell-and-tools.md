@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -72,6 +72,9 @@ The tell: the client side has already failed or timed out, and the test then rep
 **On Linux, a child that reads piped stdin between heavy work can get a false end of file (seen 2026-12-23, Bun 1.3.13; not seen on Windows).**
 It came right after a later line, with the pipe unchanged: `process.stdin` with `readline` then exited mid-input, and `Bun.stdin.stream()` hung. A small echo probe with delays did not reproduce it.
 The tell: the child stops early with nothing on stderr. Give such a harness its input as a file instead. A listener that reads one startup line and then waits for end of file has not shown it.
+
+**A parent reading a child's stderr stream can get the same false end of file (seen 2026-12-25, Bun 1.3.13 on a runner).**
+The Gardener stopped receiving its measurement server's lines after the first one while it read its config files, and the server's later writes still succeeded. Bun 1.3.14 delivered them all ([release notes](https://bun.com/blog/bun-v1.3.14): concurrent streams could close each other). The shared supervisor therefore reads a child's diagnostics from a file.
 
 ## Nested subagents
 
