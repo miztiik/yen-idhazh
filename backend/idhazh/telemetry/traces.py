@@ -9,63 +9,20 @@ and a fold of it would invent a total nobody reads (`docs/concepts/telemetry.md`
 
 from __future__ import annotations
 
-import re
 from datetime import date
 from functools import cache
 from pathlib import Path
-from typing import Final, NamedTuple
+from typing import Final
 
-from idhazh.contracts.base import RUN_ID_PATTERN, ServerJob
+from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
+from idhazh.ledger.filenames import segment_name
 from idhazh.ledger_registry import STATE_DIRNAME, read_registry, registry_entries
 
 #: A trace is JSON lines, one file a writer inside a day folder, named for that
 #: writer rather than minted by the ledger door.
 TRACE_SUFFIX: Final = ".jsonl"
-
-PRE_IDENTITY_TRACE: Final = re.compile(r"[0-9]+-[0-9]{2}", re.ASCII)
-
-
-class TraceSegmentName(NamedTuple):
-    """One writer's filename, read back into its identity."""
-
-    run_id: str
-    attempt: int
-    job: ServerJob
-    shard: int
-
-
-_SEGMENT_NAME: Final = re.compile(
-    rf"(?P<run_id>{RUN_ID_PATTERN[1:-1]})"
-    r"-(?P<attempt>[0-9]+)"
-    rf"-(?P<job>{'|'.join(job.value for job in ServerJob)})"
-    r"-(?P<shard>[0-9]{2})",
-    re.ASCII,
-)
-
-
-def trace_segment_name(
-    *, run_id: str, attempt: int, job: ServerJob, shard: int
-) -> str:
-    """The one writer identity grammar used for a committed trace."""
-    return f"{run_id}-{attempt}-{job.value}-{shard:02d}{TRACE_SUFFIX}"
-
-
-def parse_trace_segment_name(path: Path) -> TraceSegmentName:
-    """Read one trace's writer identity, or name the malformed filename."""
-    match = _SEGMENT_NAME.fullmatch(path.stem) if path.suffix == TRACE_SUFFIX else None
-    if match is None:
-        raise ValueError(
-            f"{path.name} is not a writer's trace. A trace is "
-            f"<run_id>-<attempt>-<job>-<shard>{TRACE_SUFFIX}."
-        )
-    return TraceSegmentName(
-        run_id=match["run_id"],
-        attempt=int(match["attempt"]),
-        job=ServerJob(match["job"]),
-        shard=int(match["shard"]),
-    )
 
 
 def _trace_day(run_id: str) -> str:
@@ -112,11 +69,17 @@ def committed_trace_relpath(
     `state/traces/<YYYY>/<MM>/<DD>/<run_id>-<attempt>-<job>-<shard>.jsonl`
     (section 2: relative, POSIX, minimal). The day is a directory and the file
     carries the four elements that make it this writer's own -
-    `trace_segment_name` spells them, so every name written this way names one
+    `segment_name` spells them, so every name written this way names one
     writer one way. The day directory is the registry's `traces` entry.
     """
     day = _trace_day(run_id)
-    name = trace_segment_name(run_id=run_id, attempt=attempt, job=job, shard=shard)
+    name = segment_name(
+        run_id=run_id,
+        attempt=attempt,
+        job=job,
+        shard=shard,
+        suffix=TRACE_SUFFIX,
+    )
     return "/".join((STATE_DIRNAME, *_trace_prefix(), *day.split("-"), name))
 
 
@@ -124,5 +87,11 @@ def committed_trace_path(
     state_dir: Path, *, run_id: str, attempt: int, job: ServerJob, shard: int
 ) -> Path:
     """The file one writer's committed trace is written to and pruned from."""
-    name = trace_segment_name(run_id=run_id, attempt=attempt, job=job, shard=shard)
+    name = segment_name(
+        run_id=run_id,
+        attempt=attempt,
+        job=job,
+        shard=shard,
+        suffix=TRACE_SUFFIX,
+    )
     return committed_trace_day_path(state_dir, _trace_day(run_id)) / name
