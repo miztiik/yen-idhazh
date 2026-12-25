@@ -221,6 +221,22 @@ test("a failed request retains both causes when its exact child needs forced cle
   });
 }, 25_000);
 
+test("child lines written after the parent reads a file stream still arrive", async () => {
+  await withHost({}, async fixture => {
+    const diagnostics: string[] = [];
+    await superviseHttpChild({
+      ...childInput(fixture), diagnostics: line => diagnostics.push(line),
+      async request(origin, signal) {
+        for (const step of [1, 2, 3]) {
+          await fetch(new URL(`/log/${step}`, origin), { signal });
+          await new Response(Bun.file(serverEntry).stream()).text();
+        }
+      },
+    });
+    expect(diagnostics.filter(line => line.startsWith("STEP")).map(line => line.trim())).toEqual(["STEP 1", "STEP 2", "STEP 3"]);
+  });
+}, 25_000);
+
 test("caller cancellation aborts the real request and drains diagnostics before returning", async () => {
   await withHost({}, async fixture => {
     const cancellation = new AbortController();
