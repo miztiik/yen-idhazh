@@ -9,6 +9,7 @@ import { RequestCompletionEventSchema } from "../src/create-request-completion-e
 import { z } from "zod";
 import { ApiHostStartupSchema, enabledModules } from "../src/api-startup";
 import { apiOrigin, loadHonoSettings, SupervisionSettingsSchema } from "../src/load-settings";
+import { RUN_LOG_ENV } from "../src/record-event-line";
 import { readApiReadiness } from "../src/read-api-readiness";
 import { readServerEvidence } from "../src/read-server-evidence";
 import { createServerEvidenceSchema, ServerEventDataSchema, serverEvidenceFilename } from "../src/server-evidence";
@@ -177,6 +178,24 @@ test("shared hosting awaits cancelled work, application close and the final diag
       expect(log).not.toContain(secret);
     }
     await assertReleased(fixture, evidence.pid);
+  });
+}, 25_000);
+
+test("the run log keeps each line of a supervised server once, as the server log keeps it", async () => {
+  await withHost({}, async fixture => {
+    const runLog = join(fixture.root, "run-log", "events.log");
+    process.env[RUN_LOG_ENV] = runLog;
+    try {
+      await superviseApiTask({
+        ...taskInput(fixture),
+        async request(origin, signal) {
+          return (await fetch(origin, { method: "POST", body: "x", signal })).status;
+        },
+      });
+    } finally { delete process.env[RUN_LOG_ENV]; }
+    const { log, requests } = await retained(fixture);
+    expect(requests.map(({ method }) => method)).toContain("POST");
+    expect(await readFile(runLog, "utf8")).toBe(log);
   });
 }, 25_000);
 

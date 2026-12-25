@@ -28,6 +28,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   run-canaries:
     runs-on: ubuntu-latest
@@ -114,6 +118,9 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   judge-canaries:
     needs: run-canaries
     if: ${{ !cancelled() && needs.run-canaries.result == 'success' && needs.run-canaries.outputs.canaries_needed == 'true' && inputs.run_judge }}
@@ -181,3 +188,6 @@ jobs:
         with:
           name: model-guardrails-judge-log-${{ github.run_id }}-${{ github.run_attempt }}
           path: backend/var/model-guardrails-judge/hono-server_guardrails_*_${{ github.run_id }}_${{ github.run_attempt }}.log
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
