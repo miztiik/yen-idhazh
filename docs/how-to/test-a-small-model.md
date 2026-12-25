@@ -53,7 +53,8 @@ checked again after it arrives.
 The run summary shows, per task and model:
 
 - load time and peak memory of the model process
-- the runtime's own benchmark of prefill and decode tokens per second
+- the runtime's own benchmark of prefill and decode tokens per second, only when
+  `engine_benchmark` is set; it is off because it adds minutes to every run
 - median time to first reply text and decode tokens per second on the test articles
 - how many replies matched the schema, followed by every reply
 
