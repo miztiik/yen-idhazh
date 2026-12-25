@@ -3,6 +3,7 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
+import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { createClusterApp } from "./create-cluster-app";
 import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import { emitClusterEvent } from "./emit-cluster-event";
@@ -57,14 +58,19 @@ async function serveClusterApi() {
       cacheDir, root: realRoot, configDir, topStoriesOrigin,
     });
     const { host, port } = settings.host.listener;
-    const server = Bun.serve({
-      hostname: host, port, idleTimeout: 0,
-      // The streaming application limit emits the dated JSON refusal, not Bun's bare 413.
-      maxRequestBodySize: Number.MAX_SAFE_INTEGER,
-      fetch: app.fetch,
-    });
+    // Idle timeout 0: a clustering request answers once its own deadline passes.
+    const server = await serveApiApp({ hostname: host, port, idle_timeout_seconds: 0 }, createApiApp({
+      name: "cluster-stories",
+      create: () => ({
+        // The streaming application limit emits the dated JSON refusal, not Bun's bare 413.
+        maxRequestBodyBytes: Number.MAX_SAFE_INTEGER,
+        idleTimeoutMode: "bounded",
+        fetch: app.fetch,
+        close: app.close,
+      }),
+    }));
     stop = async () => {
-      await Promise.all([server.stop(), app.close()]);
+      await server.stop();
       emitClusterEvent(operation, { phase: "stopped" }, true);
     };
     await new Promise<void>(resolve => {

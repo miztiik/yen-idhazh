@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -28,7 +28,9 @@ reverse startup order on normal or exceptional exits. All listeners bind
 loopback, reject browser origins and foreign hosts, disable redirects and cache
 nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
 relationships, never text, vectors, input identities or leases. Downstream
-encoder and Top stories requests inherit the cluster operation's trace.
+encoder and Top stories requests inherit the cluster operation's trace. The
+cluster listener runs on the [shared server code](../reference/serve-pipeline-apis.md#diagnostics-and-current-task-evidence),
+which logs every request it answers.
 Native callers can import the same owner and its request contracts from the
 cluster package; they do not need a separate story-service client.
 
