@@ -10,7 +10,6 @@ import pytest
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from utilities import (
     build_reference_dataset,
-    index_sizing,
     pipeline_test_ledgers,
 )
 from utilities.named_inputs import day_files, named_files
@@ -32,10 +31,9 @@ def a_digest(root: Path, day: str, title: str = "A bridge opened") -> Path:
 
 def test_day_addresses_do_not_discover_neighbours(tmp_path: Path) -> None:
     root = tmp_path / "frontend/public/digest"
-    wanted = a_digest(root, "2026-09-01")
+    a_digest(root, "2026-09-01")
     unrelated = a_digest(root, "2026-09-02")
     unrelated.write_bytes(b"\xff")
-    assert index_sizing.digest_paths(tmp_path, ["2026-09-01"]) == [wanted]
     assert len(build_reference_dataset.archive_candidates(root, ["2026-09-01"])) == 1
 
 

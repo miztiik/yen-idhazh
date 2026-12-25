@@ -52,7 +52,7 @@ def _dotted_module_path(path: Path, repo_root: Path) -> str:
     """A test module's dotted, extension-free path, relative to `repo_root`.
 
     This is the same spelling pytest's own JUnit XML writes into `classname`
-    (`backend.tests.test_entity_gap`), because `rootdir` is `repo_root` and
+    (`backend.tests.test_named_utility_inputs`), because `rootdir` is `repo_root` and
     `classname` is dotted from the collected file's path.
     """
     return path.relative_to(repo_root).with_suffix("").as_posix().replace("/", ".")

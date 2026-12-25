@@ -21,8 +21,7 @@ rotted is found by the suite rather than by the next person to read it.
 - Whether a column is EMPTY on every committed row. That answer costs a walk of
   the whole archive, which section 12 forbids a test, and it has a fuse besides:
   an assertion that a column is empty goes red on the day it first fills, which
-  is a date on the calendar rather than an edit anybody made. It lives in
-  `backend/utilities/empty_column_census.py` instead.
+  is a date on the calendar rather than an edit anybody made.
 
 Every read here is over the declared list and is fixed in size: one file open per
 named reader, about twenty of them, whatever the archive has grown to.
