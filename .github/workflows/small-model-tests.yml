@@ -1,7 +1,8 @@
 name: Small model tests
 
-# Runs each task on every configured small model, one task per runner, over the
-# committed test articles and an optional article typed into the Run form.
+# Runs each task on every configured small model, one task per runner, over an
+# article typed into the Run form or, without one, the median-length articles of
+# a digest run beside what the production model answered for them.
 
 on:
   workflow_dispatch:
@@ -14,6 +15,10 @@ on:
         description: "Your article text (optional). The model replies about it are published on the site."
         required: false
         type: string
+      digest_run:
+        description: "Digest run id to take articles from (optional; default the latest successful one)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -21,31 +26,13 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tasks: ${{ steps.read.outputs.tasks }}
       retention_days: ${{ steps.read.outputs.retention_days }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout: config
-      - id: read
-        run: |
-          echo "tasks=$(jq -c '.tasks | keys' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
-          echo "retention_days=$(jq '.artifact_retention_days' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
-
-  shard:
-    name: ${{ matrix.task }}
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
-    strategy:
-      fail-fast: false
-      matrix:
-        task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -64,6 +51,43 @@ jobs:
             services/serve-small-model
             services/task-performance
             tools/small-model-tests
+      - id: read
+        run: |
+          echo "tasks=$(jq -c '.tasks | keys' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
+          echo "retention_days=$(jq '.artifact_retention_days' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/machine-apis
+      - name: Pick the articles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST_RUN: ${{ inputs.digest_run }}
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd tools/small-model-tests
+          bun run --no-install tools/small-model-tests/src/pick-articles.ts --digest-run "$DIGEST_RUN" --out "$RUNNER_TEMP/small-model-articles"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles/articles.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: ${{ steps.read.outputs.retention_days }}
+
+  shard:
+    name: ${{ matrix.task }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(needs.plan.outputs.tasks) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
       - uses: astral-sh/setup-uv@v7
       - name: Install the model runtime and the test tool
@@ -72,10 +96,14 @@ jobs:
           # Bun links each local package, so each needs its own install.
           bun install --frozen-lockfile --cwd services/serve-small-model
           bun install --frozen-lockfile --cwd tools/small-model-tests
+      - uses: actions/download-artifact@v8
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles
       - name: Test this task on each model
         env:
           TASK: ${{ matrix.task }}
-        run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --out "$RUNNER_TEMP/small-model-shard"
+        run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-shard"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -117,8 +145,12 @@ jobs:
           pattern: small-model-shard-*
           path: ${{ runner.temp }}/small-model-shards
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles
       - name: Merge the shards
-        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --out "$RUNNER_TEMP/small-model-report"
+        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-report"
       - uses: actions/upload-artifact@v7
         with:
           name: small-model-report-${{ github.run_attempt }}
