@@ -26,6 +26,10 @@ reply beside the others. A run from another branch keeps its report as an
 artifact only. A run with no shard result publishes nothing, so the page keeps
 the last one. The site picks the page up at its next scheduled publication.
 
+The page takes its colours, type and spacing from the site's
+[design tokens](../../frontend/src/styles/tokens.css), which the site build
+stages beside it. The artifact copy has no tokens and shows plain colours.
+
 ## What runs
 
 Each task (`summarize`, `stance`, `tags`) gets its own runner, which runs every
