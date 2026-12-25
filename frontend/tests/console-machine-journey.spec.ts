@@ -132,6 +132,22 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	expect(errors).toEqual([]);
 });
 
+test('Refresh does not wait for the token warnings, which read days older than the window', async ({ page }) => {
+	// The canary's item record is in August, inside the default window, plus one July day.
+	const olderDays = /\/state\/compact\/item-health\/(?:monthly\/2026\/07|daily\/2026\/07\/\d\d)\.parquet/;
+	let held = 0;
+	let release = () => {};
+	const released = new Promise<void>((resolve) => { release = resolve; });
+	await page.route(olderDays, async (route) => { held += 1; await released; await route.continue(); });
+	await page.goto('/console/machine/model-performance/');
+	const tokens = panel(page, 'read-against-written');
+	await expect(tokens.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+	await expect(tokens).toContainText('checking');
+	await expect.poll(() => held).toBeGreaterThan(0);
+	release();
+	await expect(tokens).not.toContainText('checking');
+});
+
 test('A missing Runners record leaves the selected view usable and legacy bookmarks open the canonical tab', async ({ page }) => {
 	await page.setViewportSize({ width: 1366, height: 900 });
 	await page.route(hostIndexes, (route) => route.fulfill({ status: 404, body: '' }));
