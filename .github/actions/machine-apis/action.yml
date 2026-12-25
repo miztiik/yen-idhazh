@@ -31,7 +31,7 @@ runs:
     - uses: oven-sh/setup-bun@v2
       if: inputs.publication_runtime_ready != 'true' && inputs.machine_runtime_ready != 'true'
       with:
-        bun-version: '1.5.0'
+        bun-version: '>=1.5.0'
 
     - name: Prepare the locked machine listener
       if: inputs.machine_runtime_ready != 'true'
