@@ -6,7 +6,6 @@ export interface ProcessPeak { role: string; slot: number; kib: number }
 export interface ShardRam extends ShardIdentity {
 	capacity: number;
 	available: number;
-	used: number;
 	cpu: string | null;
 	inventory: 'complete' | 'partial' | null;
 	processes: readonly ProcessPeak[];
@@ -29,7 +28,7 @@ export function shardRam(rows: readonly Row[], hostFor: MatchedHosts): ShardRam[
 		if (shard === null || capacity === null || capacity === 0 || available === null || available > capacity) return [];
 		const inventory = row.process_inventory_coverage;
 		return [{
-			...shard, capacity, available, used: capacity - available,
+			...shard, capacity, available,
 			cpu: hostFor(row, shard)?.cpu_model || null,
 			inventory: inventory === 'complete' || inventory === 'partial' ? inventory : null,
 			processes: processPeaks(row.process_measurements)
@@ -37,16 +36,9 @@ export function shardRam(rows: readonly Row[], hostFor: MatchedHosts): ShardRam[
 	});
 }
 
+/** The shards with the least RAM left, tightest first, and the most any one had left. */
 export function ramEnvelope(rows: readonly ShardRam[], limit: number) {
-	let highest: ShardRam | null = null;
-	let lowest: number | null = null;
-	const tight: ShardRam[] = [];
-	for (const row of rows) {
-		if (highest === null || row.used > highest.used || (row.used === highest.used && row.available < highest.available)) highest = row;
-		lowest = lowest === null ? row.used : Math.min(row.used, lowest);
-		tight.push(row);
-		tight.sort((a, b) => a.available - b.available || a.id.localeCompare(b.id));
-		if (tight.length > limit) tight.pop();
-	}
-	return { highest, lowest, tight };
+	const tight = [...rows].sort((a, b) => a.available - b.available || a.id.localeCompare(b.id)).slice(0, limit);
+	const most = rows.length === 0 ? null : Math.max(...rows.map((row) => row.available));
+	return { tight, most };
 }

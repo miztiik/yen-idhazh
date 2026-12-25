@@ -368,8 +368,8 @@ column types and info tints therefore do not change with the plot palette.
 `console_style.colors.{light,dark}.chart_measure` independently sets the clear
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
-`memory_room_guide_gib` in `config/console/machine.json` sets a display guide
-relative to each recorded capacity, not a limit. `memory_plot_limit_gib` (16)
+`memory_room_guide_gib` in `config/console/machine.json` draws a dashed line at
+that much RAM left; it is a guide, not a limit. `memory_plot_limit_gib` (16)
 draws the runner capacity line, and sampled processes below
 `memory_small_process_mib` (512) get their own scale. `memory_tightest_shards`
 caps the selectable shard details, `serving_processor_limit` sets how many
