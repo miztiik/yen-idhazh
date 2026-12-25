@@ -12,7 +12,7 @@
         "@idhazh/llama-serving": "link:../llama-serving",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
         "@idhazh/task-performance": "link:../task-performance",
-        "compromise": "14.19.0",
+        "compromise": ">=14.19.0",
         "hono": "^4.10.0",
         "zod": "^4.1.12",
       },

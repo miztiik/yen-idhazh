@@ -77,7 +77,7 @@ jobs:
       - name: Setup frozen evaluator tooling
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.9.7'
+          version: '>=0.9.7'
 
       - name: Install the locked serving and evaluator dependencies
         run: |

@@ -131,7 +131,7 @@ accepted only when startup and shutdown both completed without a lifespan error.
 
 The evaluator already installed FastAPI, Pydantic and Uvicorn. Reusing the
 standard W3C codec adds one 60,256-byte pure-Python
-`opentelemetry-api==1.45.1` wheel to that existing environment; it benefits
+`opentelemetry-api` 1.45.1 wheel to that existing environment; it benefits
 trace parsing and canonical state propagation without adding a tracing provider
 or telemetry exporter. The package has its own frozen lock, and consuming
 services also lock the local path dependency.

@@ -5,13 +5,13 @@
     "": {
       "name": "@idhazh/text-encoder",
       "dependencies": {
-        "@huggingface/transformers": "4.3.2",
+        "@huggingface/transformers": ">=4.3.2",
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/host-probes": "link:../host-probes",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
         "@idhazh/task-performance": "link:../task-performance",
         "hono": "^4.10.0",
-        "onnxruntime-node": "1.30.0",
+        "onnxruntime-node": ">=1.30.0",
         "zod": "^4.1.12",
       },
       "devDependencies": {

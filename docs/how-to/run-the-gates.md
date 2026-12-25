@@ -974,12 +974,13 @@ publication or compare model quality.
 
 ## Design rationale
 
-### Runtime versions are minimums
+### Versions are minimums
 
-Workflows and encoder presets state the oldest Bun, Transformers.js and ONNX
-Runtime they accept, such as `>=1.5.0`, so a newer release needs no change here.
-The lockfiles decide the library releases an install runs. Bun has no lockfile,
-so a new release reaches a scheduled run before CI has tested it. For vectors,
+Manifests, workflows and encoder presets state the oldest release they accept,
+such as `>=1.5.0`, so a newer release needs no change here. A `>=` range also
+lets a lockfile refresh take a new major release; CI is the check. The lockfiles
+decide the library releases an install runs. Bun and uv have no lockfile, so a
+new release reaches a scheduled run before CI has tested it. For vectors,
 [the standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
 is the check, not an exact version. Model revisions and file hashes stay exact:
 they name which bytes to load.

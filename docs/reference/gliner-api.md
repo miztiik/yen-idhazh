@@ -224,7 +224,7 @@ owns conservative model-warning refusal and operation isolation.
 
 The selected GLiNER2.5 base checkpoint supports native linked records. Its
 [checkpoint configuration](https://huggingface.co/fastino/gliner2.5-base-v1/blob/07d99c0ba5d15cb3b24e0a236fa99bdd4ef87a5c/config.json)
-enables records on the boundary architecture. The pinned `gliner2==2.1.0`
+enables records on the boundary architecture. The `gliner2` 2.1.0
 [record head](https://github.com/fastino-ai/GLiNER2/blob/b86d35c02f2c1a4d9840ea50197bd1b6d13b031e/gliner2/models/boundary/records.py#L715-L725)
 uses the declared anchor to form linked instances.
 
