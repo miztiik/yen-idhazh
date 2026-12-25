@@ -39,6 +39,7 @@ from idhazh.contracts.run_manifest import ConfigDigest
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
+from idhazh.ledger_registry import parse_registry
 from idhazh.model_budget import context_tokens, reply_tokens
 from idhazh.repo_paths import DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR
 from idhazh.repo_paths import REPO_ROOT as REPO_ROOT
@@ -147,19 +148,11 @@ def load_judge_declarations(
     return declarations
 
 
-def _read_ledgers(text: str) -> LedgersConfig:
-    """Validate the registry this config root supplies."""
-    try:
-        return LedgersConfig.from_json(text)
-    except ValidationError as error:
-        raise ValueError(f"config/ledgers.json is refused: {error}") from error
-
-
 def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     """A fresh clone runs on the committed defaults; a missing file is a failure, not a default."""
     read = {name: (config_dir / name).read_text(encoding="utf-8") for name in _FILES}
     app = AppConfig.from_json(read["idhazh.json"])
-    ledgers = _read_ledgers(read["ledgers.json"])
+    ledgers = parse_registry(read["ledgers.json"])
     council = CouncilConfig.model_validate_json(read["llm_council.json"])
     council.bind_declarations(load_judge_declarations(config_dir, council), config_dir=config_dir)
     for name in council.judge_names:
