@@ -475,7 +475,7 @@ def persist(
         )
     ):
         raise ValueError("raw host writes require a declared hardware or compatibility row")
-    if not lifecycle.accepts_new_rows(ledger, len(rows), state_dir=state_dir, identity=identity):
+    if not lifecycle.accepts_new_rows(ledger, len(rows)):
         return []
     knobs = _knobs()
     chosen = knobs.format if fmt is None else fmt

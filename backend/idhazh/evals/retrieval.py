@@ -54,7 +54,6 @@ import base64
 import json
 import math
 import statistics
-from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,7 +81,6 @@ class CorpusItem:
 
     date: str
     item_id: str
-    entities: tuple[str, ...]
     vector: tuple[float, ...] | None
 
     @property
@@ -306,7 +304,6 @@ def load_corpus(root: Path, days: Sequence[str]) -> Corpus:
                 CorpusItem(
                     date=payload["date"],
                     item_id=item["item_id"],
-                    entities=tuple(item.get("entities") or ()),
                     vector=(
                         tuple(dequantise(base64.b64decode(encoded)))
                         if encoded is not None
@@ -367,7 +364,6 @@ def load_index_corpus(root: Path, months: Sequence[str]) -> Corpus:
                 CorpusItem(
                     date=entry["date"],
                     item_id=entry["item_id"],
-                    entities=(),
                     vector=vector,
                 )
             )
@@ -392,41 +388,6 @@ def load_queries(root: Path) -> tuple[LabelledQuery, ...]:
         )
         for row in payload["queries"]
     )
-
-
-def entity_queries(corpus: Corpus, min_items: int) -> tuple[LabelledQuery, ...]:
-    """The free tier: one query per entity slug carried by enough items.
-
-    Nobody labels anything here. The relevant set is exactly the items that
-    already carry the slug, so the tier costs nothing, cannot be biased by a
-    labeller, and fires the moment the encoder or the vectors break.
-
-    It yields nothing today, and that is a finding rather than a bug in this
-    function: no published item carries an entity slug. `DigestItem.entities`
-    is copied from `Article.entities`, and nothing in the pipeline ever writes
-    that field. The tier is built to the specification so that it becomes the
-    instrument it was meant to be on the day entities are populated, and until
-    then the report says `n=0` instead of pretending.
-    """
-    counts: Counter[str] = Counter()
-    for item in corpus.items:
-        for slug in set(item.entities):
-            counts[slug] += 1
-
-    queries: list[LabelledQuery] = []
-    for slug, count in sorted(counts.items()):
-        if count < min_items:
-            continue
-        relevant = tuple(item.address for item in corpus.items if slug in item.entities)
-        queries.append(
-            LabelledQuery(
-                id=f"entity-{slug}",
-                query=slug.replace("-", " "),
-                intent=f"Every item tagged with the entity {slug}.",
-                relevant=relevant,
-            )
-        )
-    return tuple(queries)
 
 
 def rank(corpus: Corpus, query: list[float], limit: int, floor: float) -> list[Hit]:

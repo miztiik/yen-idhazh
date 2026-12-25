@@ -9,26 +9,17 @@ nothing, decides nothing, and removes nothing: the flags below are evidence for
 a person choosing what to sample, and the thresholds are inputs to one run
 rather than behaviour baked into the tool.
 
-**No new dependency.** Every check here is the standard library plus `numpy`,
-which the project already installs. A language detector (`py3langid`) would
-replace the coarse script check with a real
-verdict, and the fifth flag below is where it would go - it is named rather than
-installed, because one report does not justify a dependency the pipeline would
-then carry (Guardrail #8).
+**No new dependency.** Every check here is the standard library.
 
-The eight flags, and what each one is actually catching:
+The six flags, and what each one is actually catching:
 
 - `short` - a page that extracted to almost nothing. The real run produced a
   one-word "article", so this is not hypothetical.
-- `link_dump` - mostly short lines, which is a navigation page or a list of
-  headlines rather than prose.
-- `repetitive` - few distinct words for its length, measured over a fixed window
-  so that a long essay is not flagged for being long.
+- `fragmented` - mostly short lines, or few lines of prose, which is a
+  navigation page or a list of headlines rather than an article.
 - `promotional` - subscription and course-sale language, which is what a
   newsletter platform serves when the post is an advertisement for itself.
-- `not_latin` - mostly non-Latin letters. A coarse script test, not a language
-  verdict: it flags text a Latin-trained classifier would read badly, and says
-  nothing about what language it is.
+- `video_or_podcast` - the opening says the story is in a player.
 - `near_duplicate` - shares most of its five-word phrases with another article.
   Two syndications of one wire story are one story to a classifier.
 - `no_sentence` - no sentence long enough to be prose.
@@ -63,7 +54,6 @@ REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 _WIDTH: Final = 26
 
 _WORD: Final = re.compile(r"[^\W\d_]+", re.UNICODE)
-_SENTENCE_END: Final = ('.', '!', '?', '"', "'", ')', '\u201d')
 #: Phrases a newsletter platform serves when the post sells something. Matched
 #: case-folded against the whole text, so one hit is weak and several is not.
 _PROMO: Final = (
@@ -102,36 +92,13 @@ class Thresholds:
     words_min: int
     short_line_words: int
     link_dump_ratio: float
-    diversity_min: float
     promo_hits: int
-    latin_ratio_min: float
     sentence_words_min: int
     near_duplicate_jaccard: float
 
 
 def words_of(text: str) -> list[str]:
     return _WORD.findall(text.lower())
-
-
-def moving_diversity(tokens: Sequence[str], window: int = 200) -> float:
-    """Distinct words per window, averaged. A plain unique/total ratio falls as a
-    text gets longer, so it flags every long essay and nothing else.
-    """
-    if len(tokens) <= window:
-        return len(set(tokens)) / len(tokens) if tokens else 1.0
-    scores = [
-        len(set(tokens[start : start + window])) / window
-        for start in range(0, len(tokens) - window + 1, window // 2)
-    ]
-    return sum(scores) / len(scores)
-
-
-def body_lines(text: str) -> list[str]:
-    """The lines without the trailing furniture a page leaves after the article."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    while lines and len(lines[-1].split()) < 6:
-        lines.pop()
-    return lines
 
 
 def sketch(text: str) -> frozenset[int]:
@@ -276,9 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--words-min", type=int, default=120)
     parser.add_argument("--short-line-words", type=int, default=5)
     parser.add_argument("--link-dump-ratio", type=float, default=0.6)
-    parser.add_argument("--diversity-min", type=float, default=0.25)
     parser.add_argument("--promo-hits", type=int, default=2)
-    parser.add_argument("--latin-ratio-min", type=float, default=0.5)
     parser.add_argument("--sentence-words-min", type=int, default=8)
     parser.add_argument("--near-duplicate-jaccard", type=float, default=0.7)
     parser.add_argument("--examples", type=int, default=3)
@@ -288,9 +253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         words_min=args.words_min,
         short_line_words=args.short_line_words,
         link_dump_ratio=args.link_dump_ratio,
-        diversity_min=args.diversity_min,
         promo_hits=args.promo_hits,
-        latin_ratio_min=args.latin_ratio_min,
         sentence_words_min=args.sentence_words_min,
         near_duplicate_jaccard=args.near_duplicate_jaccard,
     )
