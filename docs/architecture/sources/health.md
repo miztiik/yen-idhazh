@@ -211,6 +211,8 @@ The Voices failure panel names only the feeds that failed. That is the right lis
 
 **No permission column.** No run reads `robots.txt`, so the column could only repeat an answer months old.
 
+**Each publication rereads its days.** On `ubuntu-latest` with 4 vCPU the read takes about 21 s, about 8 s of it item-health and the rest the planner's history, so nothing is kept between publications.
+
 ## See also
 
 - [discovery.md](discovery.md) - the source list this measures, and its curation rules.
