@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -67,7 +67,8 @@ into the digest's prompt files at render time. The prompt asks the summary to
 open with the most important fact the title leaves out, and for prose, not
 placeholders. The
 [length line](../../concepts/config/summary-length.md#what-the-prompt-states)
-asks each article for a share of its own words (15 percent by default) in
+asks each article for a share of its own words (20 percent for short ones,
+tapering toward 200 words for long ones, by default) in
 paragraphs of 2 to 3 sentences, without padding short sources. A reply that
 passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose
 word for word. Its whitespace is tidied as
