@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -462,7 +462,7 @@ One edge in that graph carries a reason rather than a preference. **`paths.py` i
 
 A producer hands the ledger its rows and the identity of the writer, and the ledger decides what the file is called. A caller that builds its own name is a caller that will disagree with the parser the next time either of them changes, and the two are a day apart in the same package.
 
-One module outside may ask, and none may carry a copy. `backend/idhazh/path_classes.py` answers whether a committed path was written by exactly one writer, which it can only do by reading the pattern that minted the name - so that pattern is public for it, and inlining a second copy of it is the thing being refused.
+The writer-name pattern is private to the package, so no module outside it can carry a second reading.
 
 ## Design rationale
 

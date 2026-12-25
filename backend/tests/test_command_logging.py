@@ -24,18 +24,13 @@ import logging
 import sys
 import time
 
-entrypoint, config_dir, state_root, fixed_epoch = sys.argv[1:]
-if entrypoint == "pipeline":
-    from idhazh.cli import main
-    result = main([
-        "derived-paths", "--config", config_dir, "--day-dir", state_root,
-    ])
-else:
-    from idhazh.cli import main
-    result = main([
-        "telemetry", "show", "--date", "2026-06-01", "--config", config_dir,
-        "--state-root", state_root,
-    ])
+config_dir, state_root, fixed_epoch = sys.argv[1:]
+from idhazh.cli import main
+
+result = main([
+    "telemetry", "show", "--date", "2026-06-01", "--config", config_dir,
+    "--state-root", state_root,
+])
 if result:
     raise SystemExit(result)
 
@@ -60,22 +55,16 @@ def _can_run_non_utc_oracle() -> bool:
     )[:6]
 
 
-@pytest.mark.parametrize(
-    ("entrypoint", "timezone_name"),
-    [("pipeline", "Pacific/Honolulu"), ("telemetry", "Europe/Paris")],
-)
 @pytest.mark.skipif(
     not _can_run_non_utc_oracle(),
     reason="this platform cannot set or provide a non-UTC process timezone",
 )
-def test_real_entrypoints_format_fixed_log_record_in_utc(
-    entrypoint: str, timezone_name: str, tmp_path: Path
-) -> None:
-    """Each real entry point keeps the record's instant, level and destination."""
+def test_the_command_formats_a_fixed_log_record_in_utc(tmp_path: Path) -> None:
+    """The real entry point keeps the record's instant, level and destination."""
     state_root = tmp_path / "state"
     state_root.mkdir()
     environment = os.environ.copy()
-    environment["TZ"] = timezone_name
+    environment["TZ"] = "Europe/Paris"
     environment["PYTHONPATH"] = os.pathsep.join(
         part for part in (str(REPO_ROOT / "backend"), environment.get("PYTHONPATH")) if part
     )
@@ -85,7 +74,6 @@ def test_real_entrypoints_format_fixed_log_record_in_utc(
             sys.executable,
             "-c",
             _DRIVER,
-            entrypoint,
             str(REPO_ROOT / "config"),
             str(state_root),
             str(FIXED_EPOCH),

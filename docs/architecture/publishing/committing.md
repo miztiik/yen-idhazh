@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -535,19 +535,12 @@ still validates its own output; runtime setup does not validate a site.
    raw-and-compact ledger and `tree_root` for any other, both in
    [`ledger/paths.py`](../../../backend/idhazh/ledger/paths.py). Do not grant
    blanket `state` permission.
-3. Observe the real producer inside
-   [`completed_writes.collect`](../../../backend/idhazh/completed_writes.py).
-   Keep completed writes even on failure. Record the executed `WriterIdentity`,
-   and check that each raw file's envelope names the executed run, attempt and
-   code revision before you build its `Write`, as
+3. Take the completed files from a named source, such as the paths the producer
+   returns or its artifact tree, even on failure. Record the executed
+   `WriterIdentity`, and check that each raw file's envelope names the executed
+   run, attempt and code revision before you build its `Write`, as
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py)
-   does. A receipt proves bytes, not permission.
-   Telemetry projections use the shared observed atomic-write helpers without
-   changing their paths, encoders or skip-if-unchanged rules. Direct file writes
-   bypass observation: a changed projection would be omitted from the receipt
-   and candidate, then refused as foreign local bytes by `published-inputs`.
-   A clean build checkout alone would hide that refusal without publishing the
-   update.
+   does. A hash proves bytes, not permission.
 4. Build
    [`PublicationRequest`](../../../backend/utilities/publication_request.py)
    with exact hashes, independent write/delete permissions and the actual

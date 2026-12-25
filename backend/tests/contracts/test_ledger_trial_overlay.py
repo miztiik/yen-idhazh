@@ -3,7 +3,7 @@
 A trial run writes the same ledgers production does, under a bench segment (and
 a case segment inside it) spliced into every address. `overlay_registry` builds
 the spliced registry and `use_registry` makes it the one every path builder
-falls back to for one block, as `idhazh.cli` does around a trial run.
+falls back to for one block, as the trial utilities do around a trial run.
 """
 
 from __future__ import annotations

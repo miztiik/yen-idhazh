@@ -14,7 +14,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
-from idhazh.telemetry import machine_api, machine_evidence
 
 
 def run_probe_script(script: str, request: object) -> list[str]:
@@ -51,16 +50,13 @@ def test_native_digest_work_and_serving_receipts_share_the_verified_opening(
         "request": {"date": day, "writer": job.model_dump(mode="json")},
         "tasks": [],
     }])
-    opening = machine_evidence.verify_capture(
-        private / "state",
-        machine_api.Captured.model_validate(json.loads(captured)["opening"]),
-        machine_evidence.ExpectedFile(job, day),
-    )
-    assert isinstance(opening.row, HostHardwareRow)
-    assert (opening.row.job, opening.row.pipeline_name, opening.row.task_name, opening.row.shard) == (
+    opening = json.loads(captured)["opening"]
+    (receipt,) = opening["files"]
+    (opened,) = ledger.load([private / "state" / receipt["path"]], model=HostHardwareRow)
+    assert (opened.job, opened.pipeline_name, opened.task_name, opened.shard) == (
         "work", "digest", "work", job.shard,
     )
-    host_unit = str(opening.envelope.unit_id)
+    host_unit = receipt["unit_id"]
 
     replies = run_probe_script("test/write-digest-performance.ts", {
         "private_root": str(private / "state"), "execution": {
