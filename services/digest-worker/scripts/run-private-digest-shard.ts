@@ -15,6 +15,7 @@ import {
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
 import { admitDigestServing } from "../src/admit-digest-serving";
 import { proveDigestServing } from "../src/prove-digest-serving";
+import { countDigestTrialShards, listDigestTrialShards } from "../src/derive-digest-trial-matrix";
 import { digestTrialCaseLayout, readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 import { classifyDigestConnectionFailure } from "../src/classify-digest-connection-failure";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
@@ -83,12 +84,12 @@ async function runPrivateShard(
     const policy = await readDigestTrialPolicy(root);
     const testCase = policy.test_cases.find(entry => entry.enabled && entry.id === trial);
     const runner = z.string().regex(/^(0|[1-9]\d*)$/u).transform(Number).pipe(z.int().nonnegative()).parse(values.runner);
-    const slots = testCase?.n_parallel ?? 1;
-    const first = slots * runner;
-    if (testCase === undefined || dispatchCount !== Math.ceil(policy.articles_a_dispatch / policy.articles_a_shard)
-      || first >= dispatchCount) throw new Error("The trial runner is outside the configured matrix");
+    const held = testCase === undefined ? [] : listDigestTrialShards(policy, testCase, runner);
+    if (held.length === 0 || dispatchCount !== countDigestTrialShards(policy)) {
+      throw new Error("The trial runner is outside the configured matrix");
+    }
     const hasItems = trusted.selection.articles.some(({ worker_assignment }) =>
-      worker_assignment !== null && worker_assignment >= first && worker_assignment < first + slots);
+      worker_assignment !== null && held.includes(worker_assignment));
     const { observability } = await readDigestWorkSettings(configDirectory);
     const effective = shouldScoreDigestRun(observability, writer.run_id, faithfulness);
     await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\nhas_items=${hasItems}\n`);
