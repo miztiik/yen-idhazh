@@ -72,7 +72,6 @@ from idhazh.ledger.paths import (
     path,
     raw_path,
     raw_root,
-    registry_entries,
     relpath,
     tree_root,
 )
@@ -116,6 +115,7 @@ from idhazh.ledger.rows import (
     load_published,
     load_retirements,
 )
+from idhazh.ledger_registry import registry_entries
 
 # Grouped by the module that holds each name, so this list reads as the index of
 # the package. A reader following `ledger.X` has one extra hop to make, and this
@@ -137,9 +137,10 @@ __all__ = [  # noqa: RUF022
     "paths",
     "raw_path",
     "raw_root",
-    "registry_entries",
     "relpath",
     "tree_root",
+    # ledger_registry.py: which validated registry rows name each ledger.
+    "registry_entries",
     # persist.py: the one door a contract payload takes to disk, and back.
     "FileFooter",
     "LedgerStoredRow",

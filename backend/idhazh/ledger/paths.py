@@ -42,12 +42,11 @@ from functools import cache
 from pathlib import Path, PurePath
 from typing import Final
 
-from pydantic import ValidationError
-
-from idhazh import config
 from idhazh.contracts.file_envelope import Format, Period, Tier, covers_fits
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgerFamily, LedgersConfig
+from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgerFamily
+from idhazh.ledger_registry import read_registry
+from idhazh.ledger_registry import registry_entries as _registry_entries
 
 STATE_DIRNAME: Final = "state"
 
@@ -76,24 +75,13 @@ _PERIOD: Final[dict[Grain, str]] = {
 }
 
 
-def _load(config_dir: Path) -> LedgersConfig:
-    """Read the registry, or refuse naming the file an operator has to edit."""
-    text = (config_dir / REGISTRY_FILENAME).read_text(encoding="utf-8")
-    try:
-        return LedgersConfig.from_json(text)
-    except ValidationError as error:
-        raise ValueError(f"config/{REGISTRY_FILENAME} is refused: {error}") from error
-
-
-_CONFIG: Final[LedgersConfig] = _load(config.DEFAULT_CONFIG_DIR)
+_CONFIG = read_registry()
 
 #: Every ledger in one table, whichever family lists it. An address is a fact
 #: about one ledger, so no builder here needs to know the family.
 DoorRegistry = Mapping[LedgerName, LedgerEntry]
 
-_REGISTRY: Final[dict[LedgerName, LedgerEntry]] = {
-    held.name: held for family in _CONFIG.families for held in family.ledgers
-}
+_REGISTRY: Final[dict[LedgerName, LedgerEntry]] = _registry_entries(_CONFIG)
 _FAMILY_BY_LEDGER = {
     entry.name: family for family in _CONFIG.families for entry in family.ledgers
 }
@@ -130,11 +118,6 @@ def is_judge_ledger(ledger: LedgerName) -> bool:
 def entry(ledger: LedgerName, *, registry: DoorRegistry | None = None) -> LedgerEntry:
     """One ledger's registry row: its grain and where it sits."""
     return _registry(registry)[ledger]
-
-
-def registry_entries(config: LedgersConfig) -> dict[LedgerName, LedgerEntry]:
-    """The lookup table path builders need, from any validated registry payload."""
-    return {held.name: held for family in config.families for held in family.ledgers}
 
 
 def _no_registry_address(held: LedgerEntry) -> ValueError:

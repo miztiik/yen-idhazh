@@ -11,17 +11,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
-from typing import Final
 
 from idhazh import native_ledger
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.evals.csv_file import read_header as _read_header
-
-#: What makes two rows the same measurement. The native ledger declaration
-#: and this operator identity use the same tuple.
-OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
+from idhazh.ledger.csv_file import read_header as _read_header
+from idhazh.ledger.keys import OBSERVATION_KEY
 
 
 def records(state_dir: Path) -> Iterator[dict[str, str]]:
