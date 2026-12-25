@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Minimum investment amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3xm8pfhhygren3hn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "\u20b91 crore to \u20b925 crore segment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Fintech platforms (below \u20b91 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Private banks (above \u20b925 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Accredited investor net worth above \u20b97.5 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Financial assets at least \u20b93.75 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "PMS ordinary minimum (\u20b950 lakh)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "AIF ordinary minimum (\u20b91 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "AIF accredited investor threshold (\u20b910 lakh)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-126-134","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000000"},
+    {"derived": null,"element_id": "quantity-623-631","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000000"},
+    {"derived": null,"element_id": "quantity-671-680","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "250000000"},
+    {"derived": null,"element_id": "quantity-1164-1172","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "20000000"},
+    {"derived": null,"element_id": "quantity-1218-1229","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "37500000"},
+    {"derived": null,"element_id": "quantity-1314-1322","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000000"},
+    {"derived": null,"element_id": "quantity-1327-1335","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000000"},
+    {"derived": null,"element_id": "quantity-1499-1507","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Investment thresholds across investor types and products",
+  "type": "bar",
+  "version": "2026-11-25"
+}
