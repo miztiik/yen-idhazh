@@ -84,10 +84,31 @@ test('the audit and the console band prefer one paired observation and keep host
 	}));
 	const expected = [[3362, 80 + 83.73, 2], [2160, 117.74 + 78.18, 2], [0, 0, 0], [0, 0, 0]];
 	expect(audit).toEqual([...expected, ...expected]);
-	const late = await sliceFromDisk(path.join(canary, 'state'), servingSpeedQuery.ledger, {
-		...servingSpeedQuery, from: EARLIER, to: EARLIER
-	});
-	expect(late.rows).toContainEqual(expect.objectContaining({ 'llamacpp:prompt_tokens_total': 5000 }));
+	const late = JSON.parse(execFileSync('bun', ['-e', [
+		'import { TaskPerformanceRawContracts } from "@idhazh/common-contracts";',
+		'import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";',
+		'import { readPrivateRawDay } from "@idhazh/ledger-file-writer";',
+		'const input = await Bun.stdin.json();',
+		'const catalog = parseLedgerCatalog(JSON.parse(await Bun.file(`${input.configRoot}/ledgers.json`).text()));',
+		'const entry = catalog.require("task-performance");',
+		'const family = catalog.families.find(candidate => candidate.ledgers.some(ledger => ledger.name === entry.name));',
+		'if (family === undefined) throw new Error("task-performance has no family");',
+		'const registration = { name: entry.name, family: family.name, grain: entry.grain, lifecycle_status: family.lifecycle_status, prefix: entry.prefix.split("/") };',
+		'const rows = [];',
+		'for await (const file of readPrivateRawDay(input.stateRoot, registration, input.day, TaskPerformanceRawContracts)) {',
+		'  rows.push(...file.rows.map(held => held.row));',
+		'}',
+		'console.log(JSON.stringify(rows));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify({
+			stateRoot: path.join(canary, 'state'),
+			configRoot: path.join(REPO, 'config'),
+			day: EARLIER
+		}),
+		encoding: 'utf8'
+	}));
+	expect(late).toContainEqual(expect.objectContaining({ 'llamacpp:prompt_tokens_total': 5000 }));
 
 	const band = JSON.parse(execFileSync('bun', ['-e', [
 		'import { consoleBandMachineFacts } from "./src/console-band-machine.ts";',
