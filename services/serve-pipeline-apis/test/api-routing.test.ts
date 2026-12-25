@@ -34,6 +34,22 @@ test("exported host and shared paths use the fixed HTTP protocol date", () => {
   });
 });
 
+test("a server under any plain name logs the requests it answers", async () => {
+  const events: unknown[] = [];
+  const app = createApiApp({
+    name: "new-server", writeEvent: event => { events.push(event); },
+    create: () => ({
+      maxRequestBodyBytes: 1, idleTimeoutMode: "bounded", fetch: () => new Response(), close: async () => {},
+    }),
+  });
+  try {
+    expect((await app.fetch(new Request("http://127.0.0.1/ready"))).status).toBe(200);
+    expect(events).toMatchObject([{ data: { group: "new-server", path: "/ready", status: 200 } }]);
+  } finally {
+    await app.close();
+  }
+});
+
 test("shared planning and delivery keep distinct native health and refuse every retired feed route", async () => {
   const recorded = await recordedPlan();
   const runtime = { ...createRootContext(), git_sha: recorded.runtime.git_sha, run_number: "700",

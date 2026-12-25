@@ -13,6 +13,19 @@ test("a run log that cannot be written leaves the whole line on the console", ()
   } finally { delete process.env[RUN_LOG_ENV]; }
 });
 
+test("a broken settings file leaves the line whole instead of stopping the process", async () => {
+  const root = await mkdtemp(join(tmpdir(), "run-log-"));
+  try {
+    await mkdir(join(root, "config"));
+    await writeFile(join(root, "config", "run-log.json"), "{");
+    process.env[RUN_LOG_ENV] = join(root, "events.log");
+    expect(recordEventLine({ type: "fixture" }, undefined, root)).toBe('{"type":"fixture"}');
+  } finally {
+    delete process.env[RUN_LOG_ENV];
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the console shows a short line only once the run log holds the event whole", async () => {
   const root = await mkdtemp(join(tmpdir(), "run-log-"));
   const event = {

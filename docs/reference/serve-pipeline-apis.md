@@ -163,23 +163,24 @@ machine API process is not substituted for that subject.
 ## Run log
 
 Every workflow that runs these APIs sets `IDHAZH_RUN_LOG` to a file that keeps
-every event of a job whole, one JSON object a line. Each job uploads it for 7
-days as `run-log-<job>-<random>`
-([upload action](../../.github/actions/upload-run-log/action.yml)). Every
-process logs through the shared functions in
+events whole, one JSON object a line. Each job uploads it for 7 days as
+`run-log-<job>-<random>`
+([upload action](../../.github/actions/upload-run-log/action.yml)). The shared
+logger is optional. It is the functions in
 [`write-event-line.ts`](../../packages/common-contracts/src/write-event-line.ts)
 and [`write-log-line.ts`](../../packages/common-contracts/src/write-log-line.ts):
 `writeEventLine` appends the event to the run log and then prints it,
-`writeLogLine` and `writeLogText` print plain text. CI refuses any other write to
-the log ([the check](../how-to/run-the-gates.md#log-calls-in-typescript)). A
-child whose lines its parent reads gets no run log: the parent records each line
-it relays, so each event is kept once. Without the variable, as in tests and
-local runs, no run log is written. The path is set by the job that uploads it,
-not by config, so a file nobody uploads is never written.
+`writeLogLine` and `writeLogText` print plain text. Code that logs another way
+works as before, and its lines stay out of the run log. A child whose lines its
+parent reads gets no run log: the parent records each line it relays, so each
+event is kept once. Without the variable, as in tests and local runs, no run log
+is written. The path is set by the job that uploads it, not by config, so a file
+nobody uploads is never written.
 
 Once the run log holds an event, the console shows the short form that
 `config/run-log.json` describes. `console` is `short` or `whole`;
 `short_omits` names the envelope fields, or `data.<name>` fields, to leave out.
+If the file is broken, the process warns once and prints whole lines.
 A short line holds the time, the type, the data and the rest of the envelope,
 without omitted or null fields:
 

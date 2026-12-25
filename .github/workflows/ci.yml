@@ -195,11 +195,6 @@ jobs:
           npm ci --ignore-scripts --prefix frontend
           npm ci --ignore-scripts --prefix tools/check-publication
 
-      - name: Check that logs use the shared log functions
-        run: |
-          npm ci --ignore-scripts --prefix tools/check-log-writes
-          npm run --prefix tools/check-log-writes check
-
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
