@@ -21,6 +21,7 @@ import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } fr
 import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
 import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
 import { processorUse, timePerUnit, unitWork } from '../src/lib/console/machine/task-resource-series';
+import { slotWindow } from '../src/lib/console/machine/slot-window';
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
@@ -40,6 +41,12 @@ test('Time per unit counts only one kind of work that called the model and finis
 	const rows = [shard('worked', 'digest', 5, 5), shard('no-model-call', 'digest', 1, null),
 		shard('nothing-finished', 'digest', 0, 2), shard('other-work', 'council', 3, 3)];
 	expect(unitWork(rows, 'digest').map((row) => row.id)).toEqual(['worked']);
+});
+
+test('A candle chart draws the newest runs that fit, or the page holding the pinned run', () => {
+	expect(slotWindow(125, 455, 7, null)).toEqual({ start: 60, end: 125 });
+	expect(slotWindow(125, 455, 7, 0)).toEqual({ start: 0, end: 65 });
+	expect(slotWindow(40, 455, 7, null)).toEqual({ start: 0, end: 40 });
 });
 
 test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {
