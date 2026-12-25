@@ -15,7 +15,6 @@ from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig
 from idhazh.contracts.base import Contract
 from idhazh.contracts.knobs.models import ModelsConfig
-from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
@@ -44,7 +43,6 @@ IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
 CONFIG_FILES: dict[str, type[Contract]] = {
     "appearance.json": AppearanceConfig,
     "idhazh.json": AppConfig,
-    "pipeline-tests.json": PipelineTestsConfig,
     "sources.json": Sources,
     "taxonomy.json": Taxonomy,
     "watchlist.json": Watchlist,
@@ -107,7 +105,6 @@ FIXTURE_FILES: Final = (
     "machine-panels/three-machines-one-run.json",
     "model-guardrails-canary-run/summarized.json",
     "model-guardrails-canary-verdict/clean.json",
-    "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
     "published-row/one-item.json",
     "raw-day-index/a-json-format-day.json",
