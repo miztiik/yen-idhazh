@@ -12,7 +12,8 @@ import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
   DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
   LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
-  TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema,
+  TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
+  WriteBriefingRequestSchema, WriteBriefingResponseSchema,
   type GenerationRecipe, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -22,13 +23,14 @@ import type { Generate } from "./generate-text";
 import { labelStoryTopic } from "./label-story-topic";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
+import { writeBriefing } from "./write-briefing";
 
 export type TopicAppInputs = {
   root: string;
   directory: string;
   modelDirectory: string;
   settings: TrackTopicsSettings;
-  prompts: { label: string; digest: string };
+  prompts: { label: string; digest: string; briefing: string };
   encoder: StoryEncoder | null;
   generate: Generate | null;
   generation: GenerationRecipe | null;
@@ -147,6 +149,17 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     return {
       body: DigestEventResponseSchema.parse({ version: TRACK_TOPICS_VERSION, digest }),
       items: request.reports.length,
+    };
+  });
+
+  route(WRITE_BRIEFING_PATH, "write-briefing", WriteBriefingRequestSchema, async (request, _context, signal) => {
+    const briefing = await writeBriefing({
+      request, settings: settings.briefing, system: input.prompts.briefing, generate: need(input.generate),
+      score: input.score, signal,
+    });
+    return {
+      body: WriteBriefingResponseSchema.parse({ version: TRACK_TOPICS_VERSION, briefing }),
+      items: request.events.length,
     };
   });
 

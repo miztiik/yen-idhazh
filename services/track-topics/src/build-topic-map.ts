@@ -181,6 +181,7 @@ export async function buildTopicMap(input: {
     fit_reason: fitReason,
     fitted_on: fitted.on,
     refit_due: refitDue,
+    briefing: null,
     topics,
     story_groups: groups,
     events,

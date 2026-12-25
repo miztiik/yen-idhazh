@@ -35,10 +35,11 @@ one digest, which also says what each report adds and where reports disagree.
 6. **Name** new topics (below) and **digest** new or changed multi-report events
    with the local summary model, and score digests with the
    [faithfulness scorer](evaluation/digest-faithfulness.md). After a fit, the
-   names are written back into the saved BERTopic model.
+   names are written back into the saved BERTopic model. The model then writes a
+   **briefing** of 3 to 5 sentences from the biggest events.
 7. **Score** the map: each name against its topic's centre, then every measure
    against its target.
-8. **Report** a self-contained HTML page and a run summary.
+8. **Report** ([what it shows](#the-report)).
 
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
 
@@ -84,6 +85,23 @@ example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
 Sentences from several stories keep the name about the topic rather than one
 article. A reply that does not parse, or a title that is a sentence, names the
 topic from its keywords and records why.
+
+## The report
+
+One HTML file with five tabs and no script, opened from the `topic-report`
+artifact. Its words come from the run: the briefing, topic names and event
+digests from the local model; keywords and topic sentences from BERTopic.
+
+| Tab | Shows |
+| --- | --- |
+| Overview | The briefing, counts, health, the biggest events with reports per day, stories per day, largest topics |
+| Events | Each digest with who, where, when and why, what each report adds, disagreements and a timeline |
+| Topics | Every topic's name, keywords, topic sentences, events and newest stories |
+| Health | Every measure against its target, digest faithfulness, refusals, clustering variants |
+| Run | Time per stage, the machine, the models and settings |
+
+The workflow's run page shows a Markdown summary: health, briefing, biggest
+events, a chart of minutes per stage and the checks.
 
 ## Where Python is, and why
 
@@ -181,7 +199,9 @@ additions and the source headlines shown beside every digest.
 **A digest is checked sentence by sentence against all its reports.** A merged
 sentence draws on several reports, so no single one need support it. The
 weakest sentence decides, and a refused draft stays in the map and the report.
-`compromise`, already used by feed planning, splits the sentences.
+`compromise`, already used by feed planning, splits the sentences. The briefing
+passes the same number and faithfulness checks against the digests it reads, or
+the report shows none.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

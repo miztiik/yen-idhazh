@@ -1,20 +1,15 @@
 /** What one consolidated summary do several reports of an event support, and does it stay true to them? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
+import { findsNewNumbers, weakestSupport } from "./check-generated-text";
 import { cleanLine, completeLine } from "./clean-model-line";
 import type { EventDigest, EventReport } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { ReplyRefused, type Generate } from "./generate-text";
 import type { Score } from "./score-faithfulness";
-import { splitSentences } from "./split-sentences";
 
 const MAX_WHO = 4;
 const MAX_UPDATES = 4;
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
-  "October", "November", "December"];
-const MONTH = `(?:${[...MONTHS, ...MONTHS.map(month => month.slice(0, 3))].join("|")})\\.?`;
-const MONTH_THEN_DAYS = new RegExp(`\\b(${MONTH}) (\\d{1,2}) ?[-\\u2013] ?(\\d{1,2})\\b`, "giu");
-const DAYS_THEN_MONTH = new RegExp(`\\b(\\d{1,2}) ?[-\\u2013] ?(\\d{1,2}) (${MONTH})`, "giu");
 // A conflict cites reports by their number, which the sources need not state.
 const REPORT_REFERENCE = /\breports? (?:10|[1-9])(?![\d%]|[.,]\d)(?:(?:, ?(?:and )?| and )(?:10|[1-9])(?![\d%]|[.,]\d))*/giu;
 
@@ -56,42 +51,6 @@ const Reply = z.strictObject({
   updates: z.array(z.strictObject({ report: z.int(), adds: z.string() })),
   conflicts: z.array(z.strictObject({ reports: z.array(z.int()), point: z.string() })),
 });
-
-export function numbersIn(text: string): string[] {
-  return (text.match(/\d+(?:[.,]\d+)*/gu) ?? []).map(number => number.replaceAll(",", ""));
-}
-
-/** The ways a report's own day may be written, whose digits therefore add no fact. */
-function writtenDay(date: string): RegExp {
-  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
-  const name = `(?:${MONTHS[month - 1]}|${MONTHS[month - 1]!.slice(0, 3)}\\.?)`;
-  const dayOfMonth = `0?${day}(?:st|nd|rd|th)?`;
-  return new RegExp(`\\b(?:${date}|${name} ${dayOfMonth}(?:, ${year})?|${dayOfMonth} ${name}(?:,? ${year})?)\\b`, "giu");
-}
-
-/** A check for figures that neither a report's words nor its date state. */
-function findsNewNumbers(facts: readonly string[], dates: readonly string[]) {
-  const known = new Set(facts.flatMap(numbersIn));
-  // Whole dates go before bare years, so no date is left half removed.
-  const forms = [
-    ...[...new Set(dates)].map(writtenDay),
-    ...[...new Set(dates.map(date => date.slice(0, 4)))].map(year => new RegExp(`\\b${year}\\b`, "gu")),
-  ];
-  return (text: string) => {
-    const spread = text.replace(MONTH_THEN_DAYS, "$1 $2 $1 $3").replace(DAYS_THEN_MONTH, "$1 $3 $2 $3");
-    return numbersIn(forms.reduce((rest, form) => rest.replace(form, " "), spread)).some(number => !known.has(number));
-  };
-}
-
-/** A summary is only as supported as its weakest sentence, read against every report it merged. */
-async function scoreSummary(summary: string, premise: string, score: Score, signal: AbortSignal) {
-  let weakest: number | null = null;
-  for (const sentence of splitSentences(summary)) {
-    const value = await score(premise, sentence, signal);
-    if (value !== null && (weakest === null || value < weakest)) weakest = value;
-  }
-  return weakest;
-}
 
 function fallbackDigest(
   reports: readonly EventReport[], faithfulness: number | null, reasons: string[], rejected: string | null,
@@ -166,7 +125,7 @@ export async function digestStoryEvent(input: {
   let faithfulness: number | null = null;
   if (input.score !== null) {
     const premise = sources.join("\n");
-    faithfulness = await scoreSummary(summary, premise, input.score, signal);
+    faithfulness = await weakestSupport(summary, premise, input.score, signal);
     if (faithfulness !== null && faithfulness < settings.faithfulness_floor) {
       return fallbackDigest(reports, faithfulness, ["unfaithful_summary"], summary);
     }

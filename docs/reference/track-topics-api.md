@@ -16,6 +16,7 @@ port 8804). Every request and response has a schema in
 | POST | `/api/2026-12-25/build-topic-map` | encoder | Stories, a mode and the saved map to topics, story groups, events and measures |
 | POST | `/api/2026-12-25/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
 | POST | `/api/2026-12-25/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-25/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-25/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a

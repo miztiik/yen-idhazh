@@ -61,6 +61,10 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
     headline_chars: positive, summary_chars: positive, name_chars: positive, detail_chars: positive,
   }),
+  briefing: z.strictObject({
+    prompt_file: relativePath, events: z.int().min(1).max(12), event_chars: positive, max_tokens: positive,
+    temperature: z.number().min(0), text_chars: positive, faithfulness_floor: ratio,
+  }),
   quality: z.strictObject({
     targets: z.partialRecord(MeasureIdSchema, z.strictObject({
       at_least: z.number().finite().optional(), at_most: z.number().finite().optional(),
