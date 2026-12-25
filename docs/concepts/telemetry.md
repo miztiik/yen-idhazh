@@ -154,14 +154,10 @@ owns identities and staging. The
 owns expiry. No aggregate ledger, permanent summary, retry feature or new
 publication rule is part of this record.
 
-Use the [visual-attempt report](../how-to/report-visual-attempts.md) to group
-these existing measurements for named UTC dates in an on-demand Parquet file.
-It adds no quality judgment and changes no setting.
-
 The visual measurement scope is closed. Additional human review modes,
 weight/prior fitting, automatic worked-example selection, comprehension
 studies and reviewer phases are abandoned. The delivered local review
-artifact and Parquet report remain available and unchanged.
+artifact remains available and unchanged.
 
 ## What the machine was doing
 

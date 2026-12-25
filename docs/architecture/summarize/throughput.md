@@ -42,9 +42,9 @@ digest path, Turn 1 (summary and editorial classification) writes to `summary_*`
 writes to `label_*` (`call_1`).
 
 **The five flat item cells equal the sum over recorded calls.** The contract
-enforces this identity so pooled readers (`day_metrics`, console aggregations
-and `reconcile_prefill.py`) stay consistent regardless of whether an item made
-one call or two.
+enforces this identity so pooled readers - day metrics and console
+aggregations - stay consistent regardless of whether an item made one call or
+two.
 
 **Per-call stopwatches isolate server wait.** `label_ms` and `summary_ms` are
 client wall-clock timers around each HTTP request; subtracting `prefill_ms +
@@ -60,10 +60,10 @@ also exposes cumulative counters on `/metrics` (`llamacpp:prompt_tokens_total`,
 `llamacpp:tokens_predicted_seconds_total`, `llamacpp:n_tokens_max`).
 
 Each `work` shard records its final serving counters as a `model-serving` row
-in `task-performance`. `backend/utilities/reconcile_prefill.py` reconciles
-pooled ledger totals against those server counters using the
-[Hardware attribution rule](../publishing/console-machine.md#what-may-not-be-pooled),
-keeping the client-side ledger verifiable by an independent instrument.
+in `task-performance`. The console's native reader uses those packed counters
+by the host identity and falls back to a historical host row only when no
+serving row exists, following the
+[hardware attribution rule](../publishing/console-machine.md#what-may-not-be-pooled).
 
 ### A reply the stage refused used to be missing from one side of this check
 
