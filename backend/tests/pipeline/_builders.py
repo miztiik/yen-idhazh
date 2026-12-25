@@ -6,30 +6,10 @@ from typing import Final
 
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh.contracts.article import Article
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
-from idhazh.contracts.summary import Summary
-from idhazh.evals.score import to_eval_row
-
-FULL_TEXT = (
-    "Example Lab released a smaller model on Friday, claiming a 34 percent lower cost per "
-    "million tokens and 2.1 times the throughput of the model it replaces on commodity "
-    "processors. The weights are published under a permissive licence. The company did not "
-    "say when the model being replaced will be retired."
-)
-
-
-def article() -> Article:
-    return Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "ok.json"))
-
-
-def summary() -> Summary:
-    return Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json"))
-
 
 _RECORDED_SELECTION: Final = (
     ("blog.example-lab.org/2026/08/model-release", "lab-blog", 1,
@@ -67,19 +47,6 @@ def plan(*, item_count: int | None = None) -> RunPlan:
 
 
 def row(**overrides: object) -> EvalRow:
-    item = plan().items[0]
-    built = to_eval_row(
-        item=item,
-        article=article(),
-        summary=summary(),
-        full_text=FULL_TEXT,
-        premise=FULL_TEXT,
-        hhem=0.91,
-        hhem_full=0.89,
-        config=EvaluationConfig(),
-        date="2026-08-21",
-        run_id="2026-08-21-1",
-        scorer_version="hhem-2.1-open@aaaaaaaa;weights-bbbbbbbb;metrics-1;bands=0.80/0.50",
-        scored_at="2026-08-21T06:18:02Z",
-    )
+    """The recorded eval row, with the cells a test needs changed."""
+    built = EvalRow.from_json(read_text(CONTRACT_FIXTURES_DIR / "eval-row" / "high.json"))
     return built.model_copy(update=overrides) if overrides else built

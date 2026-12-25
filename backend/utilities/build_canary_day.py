@@ -1096,12 +1096,6 @@ def _quiet_day_payloads(date: str) -> tuple[DigestDay, RunManifest]:
     return day, runs
 
 
-def quiet_day(target: Path, date: str) -> DigestDay:
-    day, runs = _quiet_day_payloads(date)
-    _write_fixture_days(target, days=[day], manifests=[runs])
-    return day
-
-
 def _health(
     date: str,
     n: int,
@@ -1326,9 +1320,8 @@ def _eval_row(item: DigestItem, measured: _Measured, evaluation: EvaluationConfi
         hhem_full=measured.hhem_full,
         hhem_delta=delta,
         truncation_flagged=was_cut(measured),
-        # Summary words over source words, which is the whole of what
-        # `metrics.compression` computes - done on the counts because a fixture
-        # day has counts and no article behind them.
+        # Summary words over source words, computed on the counts because a
+        # fixture day has no article behind them.
         compression=round(measured.summary_words / measured.source_words, _DELTA_PLACES),
         extraction_suspect=False,
         band=item.band,

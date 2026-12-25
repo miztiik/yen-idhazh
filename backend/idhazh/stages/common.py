@@ -23,16 +23,6 @@ STATE_ROOT: Path = config.REPO_ROOT / ledger.STATE_DIRNAME
 INPUTS_PAYLOAD: Final = "inputs.json"
 
 
-def state_root_of(settings: config.Settings, *, base: Path) -> Path:
-    """Keep trial evidence separate from production state, optionally by case."""
-    dirname = settings.app.run.trial_state_dirname
-    if dirname is None:
-        return base
-    root = base / dirname
-    case_dirname = settings.app.run.trial_case_dirname
-    return root / case_dirname if case_dirname is not None else root
-
-
 def _load_day(path: Path) -> DigestDay | None:
     return DigestDay.from_json(path.read_text(encoding="utf-8")) if path.exists() else None
 

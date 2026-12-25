@@ -17,7 +17,7 @@ from typing import Final
 from retention._trees import health_row
 from support.ledger import seed_item_health
 
-from idhazh import atomic_write, day_partition, ledger
+from idhazh import atomic_write, ledger
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.item_health import ItemHealthRow, ItemStage
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
@@ -96,5 +96,4 @@ def _packed(
     atomic_write.write_atomic_bytes(built.path, built.data)
     for raw in raws:
         raw.path.unlink()
-        day_partition.drop_empty_day_dirs(raw.path)
     return CompactEntry(covers=covers, rows=built.rows, bytes=len(built.data))

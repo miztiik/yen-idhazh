@@ -1,52 +1,10 @@
-"""How is a failure described, or a workflow command escaped, without quoting fetched text?"""
+"""How is a crash printed without quoting fetched text?"""
 
 from __future__ import annotations
 
 import sys
 from types import TracebackType
-from typing import Final, NamedTuple
-
-_PACKAGE: Final = __name__.partition(".")[0]
-_DATA_ESCAPES: Final = (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"))
-_PROPERTY_ESCAPES: Final = (*_DATA_ESCAPES, (":", "%3A"), (",", "%2C"))
-
-
-class Cause(NamedTuple):
-    """An exception's type and deepest place in this package, never its text."""
-
-    error: str | None
-    where: str | None
-
-
-def cause_of(failure: BaseException | None) -> Cause:
-    """Return an exception's type and deepest package frame without reading its message."""
-    if failure is None:
-        return Cause(None, None)
-    where: str | None = None
-    frame = failure.__traceback__
-    while frame is not None:
-        module = frame.tb_frame.f_globals.get("__name__", "")
-        if type(module) is str and (module == _PACKAGE or module.startswith(f"{_PACKAGE}.")):
-            where = f"{module}:{frame.tb_lineno}"
-        frame = frame.tb_next
-    return Cause(type(failure).__name__, where)
-
-
-def escaped_data(text: str) -> str:
-    """Escape workflow command data so it cannot start another command."""
-    return _replaced(text, _DATA_ESCAPES)
-
-
-def escaped_property(text: str) -> str:
-    """Escape workflow command properties, including their delimiters."""
-    return _replaced(text, _PROPERTY_ESCAPES)
-
-
-def _replaced(text: str, escapes: tuple[tuple[str, str], ...]) -> str:
-    for character, escape in escapes:
-        text = text.replace(character, escape)
-    return text
-
+from typing import Final
 
 _HEADER: Final = "Traceback (most recent call last):"
 _CAUSE: Final = "The above exception was the direct cause of the following exception:"

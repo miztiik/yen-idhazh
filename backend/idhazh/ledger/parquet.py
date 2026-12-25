@@ -194,11 +194,6 @@ def read_with_schema(data: bytes) -> tuple[dict[bytes, bytes], list[dict[str, An
         )
 
 
-def decompress_zstd_page(body: memoryview, size: int) -> memoryview:
-    """Decode one bounded Zstandard page into its admitted size."""
-    return memoryview(pyarrow.Codec("zstd").decompress(body, decompressed_size=size, asbytes=False))
-
-
 def read_footer(path: Path) -> tuple[dict[bytes, bytes], int]:
     """The envelope and how many rows the file holds, both read from its footer, not a row."""
     footer = pyarrow.parquet.read_metadata(path)

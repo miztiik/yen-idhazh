@@ -1,6 +1,6 @@
 # Autotuning search quality
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 **This page is research, not a description of what runs.** Nothing here is built.
 It records what search does today, what was measured about it, what was found
@@ -75,11 +75,11 @@ key cannot be the live instrument: it measures one fixed week, forever.
 
 ### The self-hydrating key: entity tags, no person
 
-`entity_queries` in `retrieval.py` builds a second key with nobody in the loop.
-The question is an entity name; the correct answers are exactly the stories
-carrying that tag. A tag is assigned by whole-word match against a curated alias
-list, so a fetched page cannot choose which question it answers - which is the
-property that lets this run on untrusted input at all (Guardrail #11).
+A second key needs nobody in the loop. The question is an entity name; the
+correct answers are exactly the stories carrying that tag, three or more of
+them. A tag is assigned by whole-word match against a curated alias list, so a
+fetched page cannot choose which question it answers - which is the property
+that lets this run on untrusted input at all (Guardrail #11).
 
 It hydrates itself. A new day adds stories to the questions that already exist.
 A new alias adds a question.
@@ -89,17 +89,11 @@ Measured 2026-09-23 over the 21 September days a reader searches: **2,874 of
 the 30 reaches three or more stories** - smallest 14, largest `openai` at 680.
 Archive-wide it is 3,584 of 11,130.
 
-**Two traps in it, both measured.**
+**One trap in it, measured.**
 
 The published month file carries no tags at all. Its entries are `date`,
-`item_id`, `title`, `vector` and `vertical`, so `load_index_corpus` hard-codes
-the tag set empty. Scored through the reader's own loader this key yields zero
-questions today and will tomorrow. **It has to read the day payloads.**
-
-And [search-quality.md](../../concepts/search-quality.md) still says this tier
-"stays at zero and climbs as new days land". That was true before the
-deterministic tagger landed on 2026-08-26. It is stale, and the measurement
-above is what replaces it.
+`item_id`, `title`, `vector` and `vertical`, so this key has to read the day
+payloads.
 
 ## What each key can see
 

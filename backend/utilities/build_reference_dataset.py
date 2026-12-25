@@ -1471,9 +1471,7 @@ def _limits(asked: ReferenceCleaningSettings) -> quality.Thresholds:
         words_min=asked.words_min,
         short_line_words=5,
         link_dump_ratio=0.6,
-        diversity_min=0.0,
         promo_hits=asked.promo_hits,
-        latin_ratio_min=0.5,
         sentence_words_min=asked.sentence_words_min,
         near_duplicate_jaccard=asked.near_duplicate_jaccard,
     )

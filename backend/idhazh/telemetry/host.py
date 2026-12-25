@@ -1,12 +1,9 @@
-"""Which native host facts reach an item, and how is its target process pinned?"""
+"""When did one named process start, so that its identity can be pinned?"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
-
-from idhazh.contracts.base import ServerJob
 
 PROC: Final = Path("/proc")
 _PROC_READ_LIMIT_BYTES: Final = 1 << 20
@@ -34,24 +31,3 @@ def process_start_ticks(pid: int | None) -> int | None:
         return None
     ticks = cells[_PROC_START_TIME_AFTER_COMM]
     return int(ticks) if ticks.isdigit() else None
-
-
-@dataclass(frozen=True)
-class HostFacts:
-    """Opening host facts shared by the items of one shard."""
-
-    cpu_model: str | None
-    runner_name: str | None
-    job: ServerJob | None = None
-    pipeline_name: str | None = None
-    task_name: str | None = None
-
-    def shard_cells(self) -> dict[str, str | None]:
-        return {
-            "cpu_model": self.cpu_model,
-            "machine_job": None if self.job is None else self.job.value,
-            **({
-                "machine_pipeline_name": self.pipeline_name,
-                "machine_task_name": self.task_name,
-            } if self.pipeline_name is not None else {}),
-        }

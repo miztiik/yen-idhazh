@@ -40,8 +40,6 @@ from idhazh.drift import (
     assess,
     compare,
     domain_of,
-    extraction_is_rotting,
-    failure_rate,
     issue_body,
     read_windows,
     report,
@@ -288,22 +286,6 @@ def test_a_domain_that_stopped_publishing_is_not_reported_here() -> None:
     """That is feed quarantine's job, not drift's."""
     before = rows(HEALTHY, words=1200, hhem=0.85)
     assert compare([], before) == []
-
-
-# --- Extraction failure rate -------------------------------------------------
-
-
-def test_a_host_that_keeps_failing_has_changed_shape() -> None:
-    assert extraction_is_rotting(succeeded=6, attempted=10)
-
-
-def test_an_occasional_failure_is_not_rot() -> None:
-    assert not extraction_is_rotting(succeeded=19, attempted=20)
-
-
-def test_nothing_attempted_is_not_a_failure() -> None:
-    assert failure_rate(0, 0) == 0.0
-    assert not extraction_is_rotting(succeeded=0, attempted=0)
 
 
 # --- A window nobody could compare ------------------------------------------

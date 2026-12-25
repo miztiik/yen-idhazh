@@ -9,25 +9,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pipeline._builders import plan
 from pydantic import ValidationError
 from support.ledger import seed_scores
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
-from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.summary import Summary
 from idhazh.evals import writer
-from idhazh.evals.metrics import (
-    compression,
-    scorer_version,
-    word_count,
-)
-from idhazh.evals.score import to_eval_row
+from idhazh.evals.metrics import scorer_version
 
 
 #: The writer every case below files as. `assemble` is the job that scores a
@@ -54,25 +46,9 @@ def put(
     )
 
 
-ARTICLE = (
-    "Example Grid ordered four small modular reactors from Northwind Atomics on Tuesday, "
-    "in a deal worth 4.2 billion dollars. The first unit is expected to reach the site in "
-    "2029, with commissioning slipping to 2031. Regulators in Ontario have not yet approved "
-    "the design.\n\n"
-    "The order is the largest placed by a Canadian utility since 1994. Northwind said the "
-    "reactors would deliver 1200 megawatts in total. A spokesperson declined to say whether "
-    "further orders were planned."
-)
-
-FAITHFUL = (
-    "Example Grid has ordered four small modular reactors from Northwind Atomics in a "
-    "4.2 billion dollar deal, with the first unit due at the site in 2029 and commissioning "
-    "in 2031. Ontario regulators have not approved the design."
-)
-
-
 _RETIRED_READINGS = {
     "coverage": 0.62,
+    "coherence": 0.41,
     "new_fact_rate": 0.5,
     "unsupported_numbers": 3,
     "hedge_dropped": True,
@@ -92,6 +68,7 @@ def test_historical_eval_json_discards_only_retired_cells() -> None:
     row = EvalRow.model_validate(wide)
 
     assert _RETIRED_READINGS.keys().isdisjoint(row.model_dump())
+    assert _RETIRED_READINGS.keys().isdisjoint(EvalRow.json_schema()["properties"])
     for key in ("version", "hhem", "hhem_full", "hhem_delta", "band", "scorer_version"):
         assert row.model_dump()[key] == payload[key]
     with pytest.raises(ValidationError, match="extra_forbidden"):
@@ -120,167 +97,6 @@ def test_a_committed_shard_under_the_wide_header_still_parses_row_by_row() -> No
     assert read_back == row
     assert read_back.csv_row().keys() == set(EvalRow.csv_columns())
     assert _RETIRED_READINGS.keys().isdisjoint(read_back.csv_row())
-
-# --- The article's length, before the cap and after it ------------------------
-
-
-def _row_for(article: Article) -> EvalRow:
-    """One ledger row for one article, with everything else held still."""
-    item = plan().items[0]
-    written = Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json"))
-    return to_eval_row(
-        item=item,
-        article=article,
-        summary=written,
-        full_text=article.text or "",
-        premise=article.text or "",
-        hhem=0.91,
-        hhem_full=0.91,
-        config=EvaluationConfig(),
-        date="2026-08-21",
-        run_id="2026-08-21-1",
-        scorer_version="hhem-2.1-open@aaaaaaaa;weights-bbbbbbbb;metrics-3;bands=0.80/0.50",
-        scored_at="2026-08-21T06:18:02Z",
-    )
-
-
-def test_a_truncated_article_files_two_different_lengths() -> None:
-    """The defect this pair exists to expose, and the assertion that was missing.
-
-    Until 2026-08-27 `source_word_count` was `metrics.word_count(full_text)` - a
-    regex over word shapes - while `source_seen_word_count` was
-    `len(article.text.split())`. Production handed the same truncated string to
-    both, so the pair was two counters over one text and the difference between
-    them was tokenisation noise, not truncation. On 610 of 2,346 committed rows
-    the seen count came out LARGER than the full count. Nothing compared the two
-    cells, which is why it survived for months.
-    """
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
-    text_words = len((article.text or "").split())
-    article = article.model_copy(update={"word_count": text_words})
-    row = _row_for(article)
-
-    assert article.truncated, "the fixture has to be an article that was actually cut"
-    assert row.source_words_before_cap is not None
-    assert row.source_words_before_cap == article.source_word_count
-    assert row.source_words is not None
-    assert row.source_words == text_words
-    assert row.source_words < row.source_words_before_cap, (
-        "some source words never reached the model"
-    )
-
-
-def test_an_untruncated_article_reads_the_same_length_twice() -> None:
-    """Equal is the truth here: the whole article IS the text the model saw."""
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "ok.json"))
-    expected_length = len((article.text or "").split())
-    article = article.model_copy(
-        update={"word_count": expected_length, "source_word_count": expected_length}
-    )
-    row = _row_for(article)
-
-    assert not article.truncated
-    assert row.source_words_before_cap == row.source_words == expected_length
-
-
-def test_the_lengths_do_not_move_when_the_scored_text_does() -> None:
-    """Both counts come off the `Article`, so no caller can make them disagree.
-
-    The three production callers pass `article.text` as `full_text`. Feeding a
-    different string used to change one cell of the pair and not the other,
-    which is exactly how the two ended up counting different things.
-    """
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
-    row = _row_for(article)
-    other = to_eval_row(
-        item=plan().items[0],
-        article=article,
-        summary=Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json")),
-        full_text=ARTICLE,
-        premise=article.text or "",
-        hhem=0.91,
-        hhem_full=0.91,
-        config=EvaluationConfig(),
-        date="2026-08-21",
-        run_id="2026-08-21-1",
-        scorer_version="hhem-2.1-open@aaaaaaaa;weights-bbbbbbbb;metrics-3;bands=0.80/0.50",
-        scored_at="2026-08-21T06:18:02Z",
-    )
-
-    assert other.source_words_before_cap == row.source_words_before_cap
-    assert other.source_words == row.source_words
-
-
-def test_an_old_payload_that_was_cut_cannot_say_how_long_the_article_was() -> None:
-    """None travels through rather than becoming a length nobody measured.
-
-    `Article.source_word_count` is None on a payload written before extract
-    recorded it. When that payload was truncated the pre-cap body is gone, so
-    the post-cap count would claim the article was exactly as long as the part
-    the model read.
-    """
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
-    text_words = len((article.text or "").split())
-    article = article.model_copy(update={"word_count": text_words, "source_word_count": None})
-    row = _row_for(article)
-
-    assert article.truncated
-    assert row.source_words_before_cap is None
-    assert row.source_words == text_words, (
-        "the seen count is still a measurement"
-    )
-
-
-def test_an_old_payload_that_was_never_cut_knows_its_own_length() -> None:
-    """The same recovery the ledger migration makes, at the writer.
-
-    Nothing was cut, so the article IS the text the model saw and the two counts
-    are equal by construction. Refusing to say so would throw away a fact.
-    """
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "ok.json"))
-    text_words = len((article.text or "").split())
-    article = article.model_copy(update={"word_count": text_words, "source_word_count": None})
-    row = _row_for(article)
-
-    assert not article.truncated
-    assert row.source_words_before_cap == row.source_words == text_words
-
-
-# --- The flag that says extract cut the body ---------------------------------
-
-
-def test_a_cut_article_is_flagged_whatever_the_two_scores_did() -> None:
-    """A cut, and no gap at all between the two faithfulness scores.
-
-    The rule this replaces needed a gap above 0.100 and this case hands it 0.000,
-    so the assertion cannot pass on the old rule.
-    """
-    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
-    row = _row_for(article)
-
-    assert row.hhem_delta == 0.0
-    assert row.truncation_flagged
-
-
-# --- Recorded, never flagged -------------------------------------------------
-
-
-def test_compression_is_a_ratio_of_lengths() -> None:
-    assert compression(FAITHFUL, ARTICLE) == pytest.approx(
-        word_count(FAITHFUL) / word_count(ARTICLE)
-    )
-
-
-def test_compression_of_an_empty_source_does_not_divide_by_zero() -> None:
-    assert compression(FAITHFUL, "") == 0.0
-
-
-def test_a_short_article_is_not_a_defect() -> None:
-    """The reason the 0.03-0.20 band was deleted: at a fixed output budget it
-    fires on every short article, for a reason that is never about quality."""
-    short_source = " ".join(["word"] * 400)
-    summary = " ".join(["word"] * 160)
-    assert compression(summary, short_source) > 0.20
 
 
 # --- The version a row is written under --------------------------------------
