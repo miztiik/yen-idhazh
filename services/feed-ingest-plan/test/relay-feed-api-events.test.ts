@@ -161,7 +161,7 @@ test("native history and planner stage causes stay separate from an actual Hono 
       identity: { event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: listeners.planning.port,
         group: "planning", modules: ["planning"], enabled: true },
       create: () => ({ fetch: request => routes.fetch(request), maxRequestBodyBytes: 1024, idleTimeoutMode: "bounded", async close() {} }),
-      writeEvent: event => { requestFailures.push(event); },
+      writeEvent: event => { if (event.type === "typescript_api_request_failed") requestFailures.push(event); },
     });
     try {
       const response = await app.fetch(new Request("http://127.0.0.1/PRIVATE_ROUTE?token=PRIVATE_QUERY", {
