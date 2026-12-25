@@ -15,8 +15,16 @@ gh workflow run small-model-tests.yml --ref main -f title="Harbour strike" -f te
 
 Your article is added after the examples. It must fit `input_max_chars` in
 [config/small-model-tests.json](../../config/small-model-tests.json); a longer
-one fails the run rather than being cut. The run and its artifacts are public,
-so put in nothing private.
+one fails the run rather than being cut. The run, its artifacts and the report
+page are public, so put in nothing private.
+
+## The report page
+
+A run on `main` replaces the page at `lab/small-model-tests/` on the published
+site with its own results: the speed table, the processors, and every model's
+reply beside the others. A run from another branch keeps its report as an
+artifact only. A run with no shard result publishes nothing, so the page keeps
+the last one. The site picks the page up at its next scheduled publication.
 
 ## What runs
 

@@ -32,7 +32,7 @@ const stateRoot = process.env.STATE_ROOT
 	? resolve(process.env.STATE_ROOT)
 	: resolve('..', 'state');
 const servedElsewhere = assetBaseUrl() !== '';
-const stagedTrees = ['digest', 'index', 'console', 'state'];
+const stagedTrees = ['digest', 'index', 'console', 'state', 'lab'];
 
 // These are this build's generated output directories, not the committed input.
 // Replacing them also removes files the producer no longer names, with no
@@ -109,6 +109,12 @@ const registrySource = REGISTRY;
 const registryTarget = join('static', 'config', 'ledgers.json');
 if (existsSync(registrySource)) stage(readFileSync(registrySource), registryTarget);
 else rmSync(registryTarget, { force: true });
+
+// Operator pages a workflow commits whole under public/, served at the same path.
+for (const page of ['lab/small-model-tests/index.html']) {
+	const source = join(publicRoot, ...page.split('/'));
+	if (existsSync(source)) stage(readFileSync(source), join('static', ...page.split('/')));
+}
 
 console.log(
 	`published visuals: staged ${copied} named file(s), projected ${projected} day payload(s), ` +
