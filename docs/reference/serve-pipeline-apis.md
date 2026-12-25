@@ -175,7 +175,7 @@ Local callers use their existing invocation identity and attempt one.
 Restarting a group in the same run appends a fresh start event. Different
 groups never share a current mirror.
 `src/declare-event-source.ts` supplies `/services/serve-pipeline-apis` for new
-listener lifecycle and request-failure events. Delivery has its own source.
+listener lifecycle, request and request-failure events. Delivery has its own source.
 The [identity contract](../architecture/contracts/identity.md#native-api-support)
 defines which historical sources the readers accept.
 The existing common-contracts helpers allocate and validate event and operation
@@ -257,7 +257,11 @@ declared failure code, never article text, a host row, profile, measurement or
 path. A handled command does not claim that a measurement was available.
 
 Shared hosting validates its own `typescript_api_request_failed` subtype,
-with only `API_OPERATION_FAILED` in its data. It imports no native package.
+with only `API_OPERATION_FAILED` in its data, and writes one
+`api_request_completed` event for every request it answers, health checks
+included: the group, method, path, status and duration, on the caller's trace.
+A path that is not plain route text is recorded as null, and no query, header or
+body is recorded. Shared hosting imports no native package.
 Accepted native envelopes are mirrored unchanged, including source, occurrence
 ID, UTC time, carrier and data. Invalid or unknown types produce
 `CHILD_DIAGNOSTIC_INVALID`, not a replacement event. Every API in the

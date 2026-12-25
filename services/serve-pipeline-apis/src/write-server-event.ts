@@ -7,6 +7,13 @@ import type { CloudEvent, OperationMetadata } from "@idhazh/common-contracts";
 import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema, ServerLifecycleEventSchema, serverLogFilename } from "./server-evidence";
 import type { ApiGroup, ServerRun } from "./server-evidence";
 import { RequestFailureEventSchema } from "./create-request-failure-event";
+import { REQUEST_COMPLETION_EVENT_TYPE, RequestCompletionEventSchema } from "./create-request-completion-event";
+
+const HOSTING_EVENTS = new Map<string, z.ZodType<CloudEvent<unknown>>>([
+  ["typescript_api_request_failed", RequestFailureEventSchema],
+  [REQUEST_COMPLETION_EVENT_TYPE, RequestCompletionEventSchema],
+  [SERVER_LIFECYCLE_EVENT_TYPE, ServerLifecycleEventSchema],
+]);
 
 export type ServerEventInput = Pick<z.infer<typeof ServerEventDataSchema>, "phase">
   & Partial<Pick<z.infer<typeof ServerEventDataSchema>, "severity" | "duration_ms" | "exit_code" | "code">>;
@@ -76,16 +83,12 @@ export function createServerEventWriter<Profile, NativeData = never>(input: {
         invalidDiagnostic();
         return;
       }
-      if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
-        if ("type" in raw && raw.type === "typescript_api_request_failed") {
-          const event = RequestFailureEventSchema.safeParse(raw);
-          if (event.success) publish(event.data);
-          else invalidDiagnostic();
-          return;
-        }
-        // A server never writes its own lifecycle to stderr, so this line is from a server the child itself runs.
-        if ("type" in raw && raw.type === SERVER_LIFECYCLE_EVENT_TYPE) {
-          const event = ServerLifecycleEventSchema.safeParse(raw);
+      if (raw !== null && typeof raw === "object" && !Array.isArray(raw) && "type" in raw) {
+        // Events every group admits: the hosting layer's own, and those of a server the child itself runs, since a
+        // server never writes its own lifecycle to stderr.
+        const hosting = typeof raw.type === "string" ? HOSTING_EVENTS.get(raw.type) : undefined;
+        if (hosting !== undefined) {
+          const event = hosting.safeParse(raw);
           if (event.success) publish(event.data);
           else invalidDiagnostic();
           return;
