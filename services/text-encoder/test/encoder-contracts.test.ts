@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
-import { EncodeTextsRequestSchema, EncoderSettingsSchema } from "../src/declare-encoder-contracts";
+import { EncodeTextsRequestSchema, EncoderPresetSchema, EncoderSettingsSchema } from "../src/declare-encoder-contracts";
 import { loadEncoderConfig, readEncoderOptions } from "../src/load-encoder-config";
+import { loadEncoderModel } from "../src/load-encoder-model";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
+
+test("a preset accepts its minimum runtime or a newer one", async () => {
+  const { preset } = await loadEncoderConfig({ root });
+  const withBun = (bun: string) => ({ ...preset, runtime_versions: { ...preset.runtime_versions, bun } });
+  await expect(loadEncoderModel(withBun(">=999.0.0"), "missing-assets")).rejects.toThrow("Bun does not meet");
+  await expect(loadEncoderModel(withBun(">=1.0.0"), "missing-assets")).rejects.toThrow("have not been staged");
+  expect(EncoderPresetSchema.safeParse(withBun("^1.5.0")).success).toBe(false);
+});
 
 test("trusted flags select bounded files and separate the caller's arguments", async () => {
   const options = readEncoderOptions(["--root", root, "--", "bun", "consumer.ts", "--consumer-flag"], true);
