@@ -24,7 +24,8 @@
     {"bytes": 14548,"covers": "2026-12-19","rows": 55},
     {"bytes": 14440,"covers": "2026-12-20","rows": 56},
     {"bytes": 14865,"covers": "2026-12-21","rows": 61},
-    {"bytes": 15011,"covers": "2026-12-22","file_sha256": "91763d7836e2e784b406ef7303559ed1c6bbc5ef7ec3f62196f749be01ce88f7","rows": 79}
+    {"bytes": 15011,"covers": "2026-12-22","file_sha256": "91763d7836e2e784b406ef7303559ed1c6bbc5ef7ec3f62196f749be01ce88f7","rows": 79},
+    {"bytes": 15467,"covers": "2026-12-23","file_sha256": "65ace2eb12541bee03889d43b38320bbab7f4186d63affdf5299e8a9af8789c4","rows": 86}
   ],
   "ledger": "live-telemetry-runs",
   "period": "daily",
