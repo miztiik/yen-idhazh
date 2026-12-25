@@ -122,13 +122,7 @@ test("stratifies across accepted_merge, title_relaxed_merge, same_outlet_fold, a
       min_all_pairs_cosine: 0.70,
       min_all_title_pairs_cosine: 0.58,
     },
-    verification: {
-      mode: "shadow",
-      candidate_floor: 0.78,
-      auto_accept_ceiling: 0.92,
-      max_verified_pairs: 160,
-      max_verify_ms: 25000,
-    },
+    verification: { candidate_floor: 0.75 },
     group_identical_titles: true,
     window_hours: 36,
     inactivity_hours: 36,
@@ -143,6 +137,13 @@ test("stratifies across accepted_merge, title_relaxed_merge, same_outlet_fold, a
       thresholds_lookback_days: 14,
     },
   });
+  expect(richRecipe.draw_near_floor_min).toBe(0.75);
+  expect(() => Recipe.parse({
+    ...richRecipe,
+    version: "2026-12-21",
+    changelog: [{ version: "2026-12-21", change: "Current recipe rejects retired settings." }],
+    verification: { candidate_floor: 0.2 },
+  })).toThrow();
 
   const norm = (coords: number[]) => {
     const len = Math.hypot(...coords);
@@ -152,7 +153,7 @@ test("stratifies across accepted_merge, title_relaxed_merge, same_outlet_fold, a
   // Axis 0: accepted_merge (01+02 at cos 0.94) + title_relaxed_merge (03 joins {01,02} with cos(02,03)=0.76 < guard_member_min=0.80, centroid >= 0.85, strong titles)
   // Axis 1: same_outlet_fold (04+05 both Outlet Same at cos 0.93 >= 0.89)
   // Axis 2: anchor_vetoed (06 vs 07 at cos 0.88 with conflicting explicit dates "November 10" vs "November 14")
-  // Axis 3: near_floor_rejected (08 vs 09 at cos 0.81 in [0.78, 0.85))
+  // Axis 3: near_floor_rejected (08 vs 09 at cos 0.76 in [0.75, 0.85))
   const items: [Placement, number[], number[]][] = [
     [
       { day: date, article: { ...placement("01", "acc-1", "Outlet A").article, title: "Summit accord signed in Geneva", summary: "Ministers signed the Geneva trade accord on Monday." } },
@@ -196,7 +197,7 @@ test("stratifies across accepted_merge, title_relaxed_merge, same_outlet_fold, a
     ],
     [
       { day: date, article: { ...placement("09", "near-9", "Outlet G").article, title: "Coastal battery dispatch study", summary: "Planners reviewed coastal grid battery dispatch margins." } },
-      norm([0, 0.58643, 0, 0, 0.81]),
+      norm([0, 0.649923, 0, 0, 0.76]),
       norm([0, 0, 0, 0.85]),
     ],
   ];

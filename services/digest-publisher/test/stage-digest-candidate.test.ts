@@ -191,11 +191,13 @@ test("stages the real candidate, preserving base projections and leaving duplica
       settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
     });
     expect(runShards.writes).toHaveLength(1);
+    const landedEvidencePath = "raw/item-health/2026/12/18/0190b1c2-3d4e-8f5a-9b6c-7d8e9f0a1b2c.parquet";
     const { batch, receipt } = await prepareDigestDelivery({
       snapshot, candidate: stagedCandidate, observations, runShards, published,
       story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
       topStories,
-      console, writer: publisherWriter, signal,
+      console, sourceHealth: { rows: [], writes: [], permissions: { add: [], replace: [], delete: [] } },
+      writer: publisherWriter, signal, landedEvidence: { [landedEvidencePath]: 123 },
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";
@@ -222,6 +224,8 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
+    expect(inventory.entries.find((entry: { root: string; path: string }) =>
+      entry.root === "state" && entry.path === landedEvidencePath)).toMatchObject({ bytes: 123, items: 0 });
     for (const observation of [...observations.writes, ...runShards.writes, ...published.writes, ...topStories.writes]) {
       expect(inventory.entries.find((entry: { root: string; path: string }) =>
         entry.root === "state" && entry.path === observation.path.slice("state/".length))).toBeDefined();

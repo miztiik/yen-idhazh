@@ -13,7 +13,7 @@ export const judgeHistoryQuery = {
 		'sample_status', 'evaluated_cutoff', 'sample_precision', 'sample_recall', 'sample_average_precision', 'cutoff_brier_score',
 		'judge_probability_status', 'judge_probability_evidence', 'judge_probability_brier_score',
 		'judge_probability_baseline_brier_score', 'judge_probability_ece',
-		'canary_answers', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
+		'canary_answers', 'canary_reasons', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
 	],
 	span: 'window'
 } as const satisfies PanelQuery;

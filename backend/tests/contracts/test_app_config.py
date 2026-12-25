@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -12,10 +11,6 @@ import pytest
 from pydantic import StrictBool, ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-from idhazh import config
-from idhazh.classify import dag
-from idhazh.classify.calls import summary_system_prompt
-from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.contracts import app_config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig, ChartConfig
@@ -25,21 +20,18 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
+from idhazh.contracts.knobs.run import RunConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
-from idhazh.extract import TOKENS_PER_WORD
-from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
-from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
-from idhazh.measured import WORST_TOKENS_A_WORD as _WORST_TOKENS
+from idhazh.model_budget import context_tokens, reply_tokens
 
 from ._fixtures import (
     CONFIG_FILES,
     CONFIG_NOT_OWNED,
     MULTI_OUTLET_LEAD_KNOBS,
     committed_models,
-    copy_config,
 )
 
 pytestmark = pytest.mark.contract
@@ -140,8 +132,8 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     })
     defaults = SummarizeConfig()
     assert legacy.summarize.max_verbatim_words == 15
-    assert legacy.summarize.max_paragraphs == defaults.max_paragraphs
-    assert legacy.summarize.target_max_words == defaults.target_max_words
+    assert legacy.summarize.summary_share_of_source == defaults.summary_share_of_source
+    assert legacy.summarize.words_per_paragraph == defaults.words_per_paragraph
     assert legacy.summarize.min_sentences_per_paragraph == defaults.min_sentences_per_paragraph
     assert legacy.summarize.max_sentences_per_paragraph == defaults.max_sentences_per_paragraph
     assert legacy.summarize.max_title_words == defaults.max_title_words
@@ -150,29 +142,36 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
 
 
+def test_old_config_discards_fixed_length_guides_and_current_refuses_them() -> None:
+    raw: dict[str, object] = {
+        "version": "2026-12-22",
+        "models_file": "models/test.json",
+        "summarize": {"max_paragraphs": 3, "target_max_words": 180},
+    }
+    assert AppConfig.model_validate(raw).summarize == SummarizeConfig()
+    raw["version"] = "2026-12-23"
+    with pytest.raises(
+        ValidationError,
+        match=re.escape("summarize.target_max_words is now summarize.summary_share_of_source"),
+    ):
+        AppConfig.model_validate(raw)
+
+
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:
     with pytest.raises(ValidationError, match="models_file"):
         AppConfig.model_validate({})
 
 
-def test_a_trial_case_requires_a_trial_state_root() -> None:
-    with pytest.raises(ValidationError, match=r"run\.trial_case_dirname requires"):
-        AppConfig.model_validate(
-            {"models_file": "models/test.json", "run": {"trial_case_dirname": "one-case"}}
-        )
-
-
-def test_a_trial_case_may_not_reuse_a_ledger_root(tmp_path: Path) -> None:
-    """The case slug is checked against the state roots the ledger registry owns."""
-    copy_config(tmp_path)
-    path = tmp_path / "config" / "idhazh.json"
-    raw = json.loads(read_text(path))
-    raw["run"]["trial_state_dirname"] = "pipeline-tests"
-    raw["run"]["trial_case_dirname"] = "raw"
-    path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-    with pytest.raises(ValueError, match=r"run\.trial_case_dirname .*'raw'"):
-        config.load(path.parent)
+def test_old_config_discards_the_trial_folders_and_current_refuses_them() -> None:
+    raw: dict[str, object] = {
+        "version": "2026-12-25T02:00",
+        "models_file": "models/test.json",
+        "run": {"trial_state_dirname": "pipeline-tests", "trial_case_dirname": "one-case"},
+    }
+    assert AppConfig.model_validate(raw).run == RunConfig()
+    raw["version"] = "2026-12-25T18:00"
+    with pytest.raises(ValidationError, match=r"run\.trial_state_dirname is gone"):
+        AppConfig.model_validate(raw)
 
 
 def test_the_config_refuses_a_pages_cap_above_the_platforms_own() -> None:
@@ -220,7 +219,7 @@ def test_an_address_that_is_not_a_scheme_a_host_and_a_port_is_refused(
 
     Every string here is the test's own, never the committed value: a case read
     out of `config/idhazh.json` would stop testing the grammar on the day an
-    operator points the run at their own server (`CLAUDE.md` section 13).
+    operator points the run at their own server (`CLAUDE.md` section 12).
 
     The port is the one a reader would not expect to be required. It is, because
     the server command reads the port back out of this value to bind with, and
@@ -461,12 +460,21 @@ def test_a_service_label_becomes_an_entity_a_place_or_not_a_quantity_and_nothing
         ElementsConfig.model_validate({"label_kinds": {"PERSON": "person"}})
 
 
-#: What the summarize prompt costs before a word of the article reaches it, and
-#: the hardest any published item has tokenized. Both records, their method and
-#: what to do when either moves are in `idhazh.measured`.
-PROMPT_OVERHEAD_TOKENS: Final = int(_PROMPT_OVERHEAD.value)
+#: Tokens a word at the article cut, the reading the Work service truncates by.
+TOKENS_PER_WORD: Final = json.loads(
+    read_text(REPO_ROOT / "backend" / "idhazh" / "tokenizer-budget-readings.json")
+)["tokens_per_word"]["value"]
 
-WORST_TOKENS_A_WORD: Final = _WORST_TOKENS.value
+#: What the summarize prompt costs before a word of the article reaches it: a
+#: least-squares fit of input tokens against source words over 4,117 published
+#: items on Qwen3.5 9B Q4_K_M, 2026-09-09. Refit when the prompt text, fences or
+#: weights change.
+PROMPT_OVERHEAD_TOKENS: Final = 997
+
+#: The most tokens a word any published item reached on the same weights:
+#: (7,093 input tokens - 997) / 3,846 source words, 2026-09-09. Remeasure when a
+#: higher ratio is seen or the weights change.
+WORST_TOKENS_A_WORD: Final = 1.585
 
 
 def _worst_sequence_tokens(committed: AppConfig) -> tuple[int, int]:
@@ -484,7 +492,7 @@ def _worst_sequence_tokens(committed: AppConfig) -> tuple[int, int]:
     """
     cut_words = int(committed.extract.truncation_cap_tokens / TOKENS_PER_WORD)
     worst_prompt = PROMPT_OVERHEAD_TOKENS + int(cut_words * WORST_TOKENS_A_WORD)
-    return worst_prompt, worst_prompt + response_limit(committed_models().summarizer.sampling)
+    return worst_prompt, worst_prompt + reply_tokens(committed_models().summarizer.sampling)
 
 
 def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
@@ -495,9 +503,9 @@ def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
     """
     committed = AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json"))
     models = committed_models()
-    n_ctx = window(models.summarizer.server)
+    n_ctx = context_tokens(models.summarizer.server)
     worst_prompt, worst_sequence = _worst_sequence_tokens(committed)
-    answer = response_limit(models.summarizer.sampling)
+    answer = reply_tokens(models.summarizer.sampling)
 
     assert worst_sequence <= n_ctx, (
         f"the longest article extract.truncation_cap_tokens "
@@ -506,75 +514,6 @@ def test_the_longest_article_the_cap_allows_still_fits_the_window() -> None:
         f"puts the sequence at {worst_sequence} against a window of {n_ctx}. "
         "Raise --ctx-size in models.summarizer.server beside the cap, or lower the cap."
     )
-
-
-def test_the_call_fits_the_window_at_the_cap() -> None:
-    """Check nominal configuration offline, not the fit of any real article."""
-    loaded = config.load(CONFIG_DIR)
-    committed = loaded.app
-    model = committed_models().summarizer
-    cap = committed.extract.truncation_cap_tokens
-    reply_limit = response_limit(model.sampling)
-    n_ctx = window(model.server)
-    enabled_forms = chart_capabilities(committed.visuals)
-
-    from idhazh.classify.calls import visual_user_turn
-
-    summary_instructions = summary_system_prompt(
-        committed.summarize,
-        taxonomy=loaded.taxonomy,
-        prompt_files=committed.prompt_files,
-        config_dir=CONFIG_DIR,
-    )
-    variants = [("summary with classification", summary_instructions)]
-    if enabled_forms:
-        visual_instructions = visual_user_turn(
-            enabled_forms, (),
-            prompt_files=committed.prompt_files,
-            config_dir=CONFIG_DIR,
-        )
-        variants.append(("visual follow-up scaffold", summary_instructions + visual_instructions))
-
-    for variant, instructions in variants:
-        instruction_bytes = len(instructions.encode("utf-8"))
-        sequence_budget = cap + instruction_bytes + reply_limit
-        assert sequence_budget <= n_ctx, (
-            f"{variant}: the nominal {cap}-token article allowance, "
-            f"{instruction_bytes} UTF-8 bytes reserved at one token per byte for instructions, "
-            f"and {reply_limit} reply tokens exceed the {n_ctx}-token window "
-            f"by {sequence_budget - n_ctx} tokens in the offline budget."
-        )
-
-
-def test_the_gate_holds_room_for_the_whole_response_limit_the_model_file_names() -> None:
-    """The reply has no length bound, so its reserve is the limit itself."""
-
-    def held(sampling: dict[str, int]) -> int:
-        return dag.call_tokens(1000, addendum_bytes=10, sampling=sampling)
-
-    assert held({"max_tokens": 9000}) - held({"max_tokens": 8000}) == 1000
-    assert held({}) == held({"max_tokens": DEFAULT_MAX_TOKENS})
-
-
-def test_the_tables_are_held_at_a_token_a_byte_on_top_of_the_article() -> None:
-    """A token spans at least one byte, so the bytes shown are a ceiling."""
-    assert dag.prompt_tokens(1000, addendum_bytes=300) - dag.prompt_tokens(
-        1000
-    ) == 300
-
-
-def test_complete_request_accounting_uses_the_effective_response_limit() -> None:
-    request = {"max_tokens": 8192}
-    assert dag.response_tokens(request) == 8192
-    assert dag.request_tokens(request, prompt_tokens=100) == 8292
-
-
-def test_request_accounting_refuses_ambiguous_or_unbounded_response_limits() -> None:
-    for request in (
-        {}, {"n_predict": 4213}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1},
-    ):
-        with pytest.raises(ValueError, match="response-token limit"):
-            dag.response_tokens(request)
 
 
 def test_the_console_chart_size_is_a_knob_the_frontend_agrees_with() -> None:
@@ -876,11 +815,10 @@ def test_the_seed_the_shell_carries_is_a_knob_the_frontend_agrees_with() -> None
 def test_the_leading_block_is_a_knob_the_frontend_agrees_with() -> None:
     """The third digest knob a browser never sees, and the newest of the three.
 
-    A dated document's seed is the head of the day UNION its leads, because a
-    lead is chosen across the whole day and need not sit inside a prefix. So
-    this number is the second term of what that document may carry, and
-    `frontend/tests/payload-weight.spec.ts` reads it as the bound. A drift here
-    would bound a dated document at a count the contract never agreed to.
+    The home page's seed is the head of the day UNION its leads, because a lead
+    is chosen across the whole day and need not sit inside a prefix. So this
+    number is the second term of what that document may carry. A drift here
+    would seed it with a count the contract never agreed to.
     """
     reader = read_text(REPO_ROOT / "frontend" / "src" / "lib" / "server" / "config.ts")
     mirrored = re.search(r"const LEADING_STORIES = (\d+);", reader)

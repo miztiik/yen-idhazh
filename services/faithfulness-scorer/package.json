@@ -18,14 +18,14 @@
     "test:model": "bun test --timeout 120000 test/score-faithfulness.test.ts"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "onnxruntime-node": "^1.30.0",
     "tokenizers": "^1.0.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.0",
+    "@types/bun": ">=1.5.0",
     "typescript": "^5.9.3"
   }
 }

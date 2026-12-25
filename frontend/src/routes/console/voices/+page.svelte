@@ -7,8 +7,10 @@
 	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { rangeBounds } from '$lib/console/window-coverage';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
-	import { rangeFor, routeReach, retryAsks, type Range, type RouteReach } from '$lib/console/queries/window';
+	import { rangeFor, routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
+	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
+	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
 	import { feedsFailedQuery, fetchTimeQuery, whyChosenQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
@@ -158,7 +160,6 @@
 			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : []),
 			...(needChosen ? [whyChosenQuery] : [])
 		]);
-		type Slot = 'feeds' | 'later' | 'fetch' | 'chosen';
 		const tickets = new Map<Slot, number>();
 		const claim = (slot: Slot) => {
 			const ticket = ++ticketSeq;
@@ -186,11 +187,7 @@
 		if (needFetch) fetchSpan = 'from' in t ? t : null;
 		if (needChosen) chosenSpan = 'from' in y ? y : null;
 		const publish = (slot: Slot, answer: Answer) => {
-			if (!active(slot)) return;
-			if (slot === 'feeds') feedsAnswer = answer;
-			else if (slot === 'later') laterAnswer = answer;
-			else if (slot === 'fetch') fetchAnswer = answer;
-			else chosenAnswer = answer;
+			if (active(slot)) slots[slot].publish(answer);
 		};
 		const batch: CoalescedAsk<Slot>[] = [];
 		if (needFeeds) {
@@ -217,6 +214,34 @@
 		}
 		await Promise.all(pending);
 	}
+	type Slot = 'feeds' | 'later' | 'fetch' | 'chosen';
+	const slots: Record<Slot, { query: PanelQuery; answer: () => Answer; range: () => Range | null; publish: (answer: Answer) => void }> = {
+		feeds: { query: feedsFailedQuery, answer: () => feedsAnswer, range: () => span, publish: (answer) => { feedsAnswer = answer; } },
+		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } },
+		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } },
+		chosen: { query: whyChosenQuery, answer: () => chosenAnswer, range: () => chosenSpan, publish: (answer) => { chosenAnswer = answer; } }
+	};
+	providePanelControls((id) => {
+		const used: readonly Slot[] = id === 'feeds-failed' ? ['feeds', 'later']
+			: id === 'fetch-time' ? ['fetch'] : id === 'why-chosen' ? ['chosen'] : [];
+		if (!ready || used.length === 0) return undefined;
+		const currentAnswers = used.map((slot) => slots[slot].answer());
+		const bounded = used.flatMap((slot) => {
+			const { query, range, answer } = slots[slot];
+			const span = range();
+			return span === null ? [] : [{ id: slot, query, range: span, displayed: answer() }];
+		});
+		const refresh = bounded.length > 0 && !currentAnswers.includes('pending')
+			? () => {
+				const requestedEpoch = epoch;
+				const requestedDays = windowDays;
+				const generation = telemetryGeneration();
+				return refreshPanelQueries(bounded, () => requestedEpoch === epoch && requestedDays === windowDays &&
+					generation === telemetryGeneration() && used.every((slot, i) => slots[slot].answer() === currentAnswers[i]),
+				(next) => { for (const [slot, answer] of next) slots[slot].publish(answer); });
+			} : undefined;
+		return { refresh, queries: panelReadQueries(currentAnswers, used.map((slot) => slots[slot].range())) };
+	});
 </script>
 
 <svelte:head><title>Voices &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>

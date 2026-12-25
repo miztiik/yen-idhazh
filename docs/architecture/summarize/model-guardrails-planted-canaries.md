@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-25
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -102,9 +102,9 @@ for the wrong reason tests nothing:
 
 ## Config
 
-Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader and
-by the Python `ModelGuardrailsCanariesConfig` that the publication check
-`canary_quarantine` uses.
+Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader
+(which the picker and the named-day publication check use) and declared in Python
+as `ModelGuardrailsCanariesConfig`.
 
 Table C - Selection knobs
 
@@ -199,13 +199,13 @@ Table E - Files the route reads
 | Id | Under | File | Fields read |
 | --- | --- | --- | --- |
 | E1 | `planner_root` | `state/raw/feed-ingest-plan/rejected-articles/<YYYY>/<MM>/<DD>/<uuid>.parquet`, for the run's UTC day and the next (a run can cross midnight) | `url_key`, `reason_code` |
-| E2 | `worker_items_root` | `<item_id>.summary.json` (Python `Summary`) | `status`, `title`, `summary`, `failure_code`, `input_tokens`, `output_tokens`, `duration_ms` |
-| E3 | `worker_items_root` | `<item_id>.health.json` (Python `ItemHealthRow`, the row the census keeps) | `outcome`, `code` |
+| E2 | `worker_items_root` | `<item_id>.summary.json` (`Summary`) | `status`, `title`, `summary`, `failure_code`, `input_tokens`, `output_tokens`, `duration_ms` |
+| E3 | `worker_items_root` | `<item_id>.health.json` (`ItemHealthRow`, the row the census keeps) | `outcome`, `code` |
 
 The TypeScript readers (`WorkerSummaryReadSchema`, `WorkerHealthReadSchema` in
 `packages/common-contracts`) are small hand-written copies that name only those
 fields and ignore the rest, so the worker may add fields freely. A named test holds
-them in step with the Python models: it compares each field's name and whether it
+them in step with the `Summary` and `ItemHealthRow` models: it compares each field's name and whether it
 is required, and the health file suffix. A planner file is read through the
 planner's own reader and contract; a rejection day holding anything that is not a
 planner ledger file fails the route (`PERSIST_CANARY_RESULTS_FAILED`) rather than
@@ -247,7 +247,7 @@ Table G - The scripts
 | Id | Script | Reads | Leaves |
 | --- | --- | --- | --- |
 | G1 | `pick-planted-canaries.ts` | `config/`, and the committed `state/` for the lookback | The sources file the planner plans over, and the step outputs `sources_file`, `pick_count` and `canary_ids` (a JSON array) |
-| G2 | `persist-planted-canaries.ts` | `config/` and the env values `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`; `LLAMA_CPP_BUILD`, the build the planning job selected, is stamped on each row | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
+| G2 | `persist-planted-canaries.ts` | `config/`, `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`, and Plan's required `LLAMA_MODEL_OBSERVATION` and `LLAMA_CPP_RELEASE`. The observed model and selected build identify each row. | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
 
 Both steps derive the run id as `<UTC day>-<workflow run id>` from one day:
 `CANARY_DATE`, else `IDHAZH_MACHINE_ACCOUNTING_DAY`, else today. Set the day once
@@ -287,7 +287,7 @@ Table H - The job's steps, in order
 | H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
-| H4 | Native Work packages, work-APIs preparation without the scorer, and the existing `model-server` action with the planner's runtime outputs and the digest's reply checks | `selected_count` is above 0 | The prepared encoder binding if available and a healthy `llama-server` |
+| H4 | Native Work packages, work-APIs preparation without the scorer, and the planner's admitted observation and release | `selected_count` is above 0 | The prepared encoder binding if available and a serving task that passes the Digest reply checks |
 | H5 | Native Work uses the planner's selection and dispatch count, shard zero, and the same API composer as the scheduled Work job. It writes no production Work receipts ([the work-shard runtime](../../reference/github-actions.md#content-refresh)) | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 

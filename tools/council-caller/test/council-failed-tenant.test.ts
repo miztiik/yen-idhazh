@@ -103,6 +103,16 @@ test("a tenant that cannot be loaded is filed failed the same way and the other 
   expect(JSON.parse(oracle.matrix).map((cell: { tenant: string }) => cell.tenant)).toEqual([GUARDRAILS_JUDGE_ID]);
 }, 600_000);
 
+test("a missing observation keeps a named model out of the matrix without blocking a ready tenant", async () => {
+  const oracle = await prepareOracle({ ...directory, mode: "split", failure: "observation" });
+  const selection = CouncilSelectionSchema.parse(JSON.parse(oracle.reportEnv().COUNCIL_SELECTION!));
+  expect(selection.judges.find(judge => judge.tenant === SIMILARITY_JUDGE_ID)?.model).toMatchObject({
+    models_file: expect.stringMatching(/^models\//u), model_observation: null,
+  });
+  expect(await filedPreparation(oracle, SIMILARITY_JUDGE_ID)).toMatchObject({ state: "failed" });
+  expect(JSON.parse(oracle.matrix).map((cell: { tenant: string }) => cell.tenant)).toEqual([GUARDRAILS_JUDGE_ID]);
+});
+
 test("a failure whose own cleanup also failed cannot be confined to its tenant", () => {
   expect(containTenantFailure(new Error("plain"))).toBe("Error");
   expect(containTenantFailure(new DOMException("timed out", "TimeoutError"))).toBe("DOMException");

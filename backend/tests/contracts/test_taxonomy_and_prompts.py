@@ -9,23 +9,21 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh.classify.calls import summary_system_prompt, summary_turn_schema
+from idhazh import config
 from idhazh.contracts.item_health import (
     FAILURE_CODE_STAGES,
-    SOURCE_NEUTRAL_FAILURE_CODES,
     TERMINAL_STAGES,
     FailureCode,
     ItemHealthRow,
     ItemOutcome,
     ItemStage,
 )
-from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
+from idhazh.contracts.taxonomy import EventDef, LensDef, LifecycleStatus, Taxonomy
 
 from ._fixtures import (
     DOC_ITEM_HEALTH,
     DOC_ONE_URL,
     backticked,
-    paragraph_after,
     taxonomy_fixture,
 )
 
@@ -118,25 +116,8 @@ def test_an_offered_entry_without_a_definition_is_refused(collection: str) -> No
         Taxonomy.model_validate(payload)
 
 
-def test_classification_uses_compact_stance_questions_and_configured_choices() -> None:
-    """Keep authored label definitions out of the default prompt, not out of the taxonomy."""
+def test_classification_vocabulary_respects_configured_stance_gates() -> None:
     committed = Taxonomy.from_json(read_text(CONFIG_DIR / "taxonomy.json"))
-    block = summary_system_prompt(taxonomy=committed, config_dir=CONFIG_DIR)
-    for entry in (*committed.active_article_kinds(), *committed.active_sentiments()):
-        assert entry.definition not in block
-    for axis in committed.active_stance_axes():
-        assert f"{axis.id}: {axis.question} (else {axis.decline_id})" in block
-        assert all(pole.definition not in block for pole in axis.poles)
-    schema = summary_turn_schema(taxonomy=committed)
-    choices = schema["properties"]["classification"]
-    labels = choices["properties"]
-    assert "classification" in schema["required"]
-    assert "article_kind" in choices["required"]
-    assert labels["article_kind"] == {
-        "type": "string",
-        "enum": [entry.id for entry in committed.active_article_kinds()],
-    }
-    assert labels["sentiment"]["enum"] == ["positive", "negative", "neutral"]
 
     # Config-driven stance gate rules: all committed active article kinds open the gate.
     assert all(committed.stance_gate_opens(entry.id) for entry in committed.active_article_kinds())
@@ -148,27 +129,12 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
     closed_taxonomy = Taxonomy.model_validate(closed)
     assert not closed_taxonomy.stance_gate_opens("report")
 
-    # Substitution: the configured question moves the prompt, not the decoder's choices.
-    edited = json.loads(committed.to_json())
-    edited["stance_axes"][0]["question"] = "Keep the current rules or change them?"
-    edited_taxonomy = Taxonomy.model_validate(edited)
-    edited_block = summary_system_prompt(
-        taxonomy=edited_taxonomy, config_dir=CONFIG_DIR,
-    )
-    assert "Keep the current rules or change them?" in edited_block
-    assert summary_turn_schema(taxonomy=edited_taxonomy) == summary_turn_schema(taxonomy=committed)
-
     edited_status = json.loads(committed.to_json())
     edited_status["sentiments"][1]["status"] = LifecycleStatus.DRAFT.value
     edited_status["stance_axes"][0]["status"] = LifecycleStatus.DRAFT.value
     draft_taxonomy = Taxonomy.model_validate(edited_status)
-    draft_block = summary_system_prompt(
-        taxonomy=draft_taxonomy, config_dir=CONFIG_DIR,
-    )
-    draft_classification = summary_turn_schema(taxonomy=draft_taxonomy)["properties"]["classification"]
-    draft_labels = draft_classification["properties"]
-    assert "negative" not in draft_labels["sentiment"]["enum"]
-    assert committed.stance_axes[0].id not in draft_block
+    assert "negative" not in {entry.id for entry in draft_taxonomy.active_sentiments()}
+    assert committed.stance_axes[0].id not in {axis.id for axis in draft_taxonomy.active_stance_axes()}
 
     # Active classification entries with empty definitions or questions fail validation
     missing_def = json.loads(committed.to_json())
@@ -182,57 +148,11 @@ def test_classification_uses_compact_stance_questions_and_configured_choices() -
         Taxonomy.model_validate(missing_question)
 
 
-def test_recorded_item_health_codes_never_count_against_a_source() -> None:
-    assert FailureCode.NOT_ATTEMPTED in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.MODEL_UNREACHABLE in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.MODEL_REFUSED in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.NOT_PROSE in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.TOO_SHORT not in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.HTTP_CLIENT_ERROR not in SOURCE_NEUTRAL_FAILURE_CODES
-
-
-def test_a_signal_that_publishes_is_never_charged_to_a_source() -> None:
-    """`counts_against_source` reads the outcome before it reads the code.
-
-    A signal that records and still publishes would otherwise charge its feed for
-    every story the feed published. The three shape signals whose switch is off
-    ride on an `ok` row and are neutral twice over - by outcome and by the set.
-    `too_short` is the one whose switch the committed config turns on, so it is
-    free where the item published and charged where the item was rejected, which
-    is what spares a feed registered as publishing abstracts.
-    """
-    for code in (
-        FailureCode.NOT_PROSE,
-        FailureCode.BOILERPLATE,
-        FailureCode.CONTAMINATED,
-    ):
-        assert code in SOURCE_NEUTRAL_FAILURE_CODES, f"{code.value} rides on an ok row"
-
-    published = ItemHealthRow.from_json(
-        read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "published.json")
-    )
-    short_and_published = published.model_copy(
-        update={"outcome": ItemOutcome.OK, "code": FailureCode.TOO_SHORT}
-    )
-    short_and_rejected = published.model_copy(
-        update={"outcome": ItemOutcome.FAILED, "code": FailureCode.TOO_SHORT}
-    )
-    assert not short_and_published.counts_against_source
-    assert short_and_rejected.counts_against_source
-
-
 @pytest.mark.parametrize(
     "code", [FailureCode.COPIED_SOURCE, FailureCode.LEAKED_ADDRESS], ids=lambda c: c.value
 )
-def test_a_refused_reply_is_the_models_fault_and_never_the_feeds(code: FailureCode) -> None:
-    """A wire service publishing short briefs must not be quarantined for our model.
-
-    `collect.availability_strikes_before_rest` is 5, so leaving either code out
-    of the source-neutral set would take a working feed off the list on the fifth
-    copy.
-    """
+def test_a_refused_reply_stops_at_summarize(code: FailureCode) -> None:
     assert FAILURE_CODE_STAGES[code] == frozenset({ItemStage.SUMMARIZE})
-    assert code in SOURCE_NEUTRAL_FAILURE_CODES
 
 
 @pytest.mark.parametrize(
@@ -255,23 +175,20 @@ def test_a_refused_reply_survives_the_ledger_round_trip(code: FailureCode) -> No
     restored = ItemHealthRow.from_csv_row(row.csv_row())
     assert restored.code is code
     assert restored.summary_words == 44
-    assert restored.counts_against_source is False
     assert restored == row
 
 
-def test_a_prompt_that_did_not_fit_is_our_budget_and_not_the_sources_fault() -> None:
+def test_a_prompt_that_did_not_fit_stops_at_summarize() -> None:
     """The article was long. The context window and the truncation cap are ours."""
-    assert FailureCode.CONTEXT_EXCEEDED in SOURCE_NEUTRAL_FAILURE_CODES
     assert FAILURE_CODE_STAGES[FailureCode.CONTEXT_EXCEEDED] == frozenset({ItemStage.SUMMARIZE})
 
 
 def test_an_item_health_row_written_before_the_context_code_still_reads() -> None:
-    """Section 11's release blocker for an additive enum member.
+    """Section 10's release blocker for an additive enum member.
 
     A row this month's ledger already holds carries the previous schema stamp
-    and a code minted before today. It must still load, and it must still read
-    as source-neutral, or a committed ledger stops parsing on the day the
-    vocabulary grows.
+    and a code minted before today. It must still load, or a committed ledger
+    stops parsing on the day the vocabulary grows.
     """
     row = ItemHealthRow.from_json(
         read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "summarize-model-unreachable.json")
@@ -280,7 +197,6 @@ def test_an_item_health_row_written_before_the_context_code_still_reads() -> Non
     assert row.version == "2026-08-24T18:30"
     assert row.version != ItemHealthRow.schema_version()
     assert row.code is FailureCode.MODEL_UNREACHABLE
-    assert row.counts_against_source is False
     assert ItemHealthRow.from_csv_row(row.csv_row()) == row
 
 
@@ -352,13 +268,32 @@ def test_the_pages_that_name_the_summarize_codes_still_agree_with_the_enum() -> 
     assert len(listed) == len(summarize_only), "the one-URL page lists a code twice"
 
 
-def test_the_item_health_page_splits_the_codes_the_way_the_contract_does() -> None:
-    """The source-neutral split is a promise about which feed gets quarantined."""
-    text = read_text(DOC_ITEM_HEALTH)
-    neutral = {code.value for code in SOURCE_NEUTRAL_FAILURE_CODES}
+def test_every_offered_lens_and_event_carries_terms() -> None:
+    """An empty list is legal and silent. A tombstone or a draft is left out on purpose."""
+    taxonomy = config.load(CONFIG_DIR).taxonomy
+    withheld = (LifecycleStatus.RETIRED, LifecycleStatus.DRAFT)
+    lenses = [lens for lens in taxonomy.lenses if lens.status not in withheld]
+    events = [event for event in taxonomy.events if event.status not in withheld]
 
-    assert backticked(paragraph_after(text, "never count against a source:")) == neutral
-    assert (
-        backticked(paragraph_after(text, "can count against the source:"))
-        == {code.value for code in FailureCode} - neutral
-    )
+    assert lenses and events, "a taxonomy with no offered lens or event tags nothing"
+    assert [lens.id for lens in lenses if not lens.keywords] == []
+    assert [event.id for event in events if not event.keywords] == []
+
+
+@pytest.mark.parametrize("entry_type", (LensDef, EventDef), ids=("lens", "event"))
+def test_keyword_models_accept_curated_phrases(entry_type: type[LensDef] | type[EventDef]) -> None:
+    terms = ["AI", "ai-roi", "AI/ROI", "AI ROI", "R&D", "v2.0", "O'Reilly"]
+    entry = entry_type(id="example", display_name="Example", keywords=terms)
+    assert entry.keywords == terms
+
+
+@pytest.mark.parametrize("entry_type", (LensDef, EventDef), ids=("lens", "event"))
+@pytest.mark.parametrize(("keyword", "refusal"), [("--", "string_pattern_mismatch"), ("a", "string_too_short")])
+def test_keyword_models_refuse_a_term_that_would_match_anything(
+    entry_type: type[LensDef] | type[EventDef], keyword: str, refusal: str
+) -> None:
+    with pytest.raises(ValidationError) as refused:
+        entry_type(id="example", display_name="Example", keywords=[keyword])
+    assert [(error["loc"], error["type"]) for error in refused.value.errors()] == [
+        (("keywords", 0), refusal)
+    ]

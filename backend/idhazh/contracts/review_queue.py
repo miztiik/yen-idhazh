@@ -20,7 +20,7 @@ runner and read on a reviewer's laptop after a zip, which is the same test
 `EvidenceItem` already answered the same way. A reviewing tool has to be able to
 refuse a queue it cannot trust, and refusing needs a shape to check against.
 
-**It is a contract under Guardrail #3 and not a migration surface under section 11.**
+**It is a contract under Guardrail #3 and not a migration surface under section 10.**
 Nothing this payload was ever written into survives: the oldest copy that can
 exist is a workflow artifact a week old, and a re-run rebuilds it. So a shape
 change here owes a re-run, never a read-side migration.

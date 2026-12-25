@@ -144,8 +144,9 @@ test.describe('the icon set', () => {
             ['pin', 14],
             ['panel-left-close', 16],
             ['panel-left-open', 16],
-            ['go-top', 18],
-            ['workflow', 16],
+            ['go-top', 16],
+            ['pipelines', 16],
+            ['hardware', 16],
             ['activity', 16],
             ['zap', 15],
             ['layers', 15],
@@ -153,7 +154,12 @@ test.describe('the icon set', () => {
             ['shape-flow', 15],
             ['judgement', 15],
             ['history', 15],
-            ['gardener-compact', 15]
+            ['gardener-compact', 15],
+            ['runners', 15],
+            ['resource-use', 15],
+            ['model-performance', 15],
+            ['panel-query', 14],
+            ['panel-refresh', 14]
         ] as const) {
             const body = renderConfigured(icon, { props: { id, size } }).body;
             expect(body, `${id} must draw SVG geometry`).toMatch(/<(?:path|line|polyline|polygon|rect|circle|ellipse)\b/);
@@ -161,7 +167,7 @@ test.describe('the icon set', () => {
             expect(body).toContain(`height="${size}"`);
             expect(body).toContain(`stroke-width="${(strokePx * 24) / size}"`);
         }
-        expect(ROUTE_GLYPHS.pipelines).toBe('workflow');
+        expect(ROUTE_GLYPHS.pipelines).toBe('pipelines');
         expect(ROUTE_GLYPHS.operations).toBe('activity');
         expect(ICONS['gardener-compact']).not.toContain('<polygon');
         expect(ICONS['gardener-compact']).not.toContain('fill=');

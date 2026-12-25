@@ -330,41 +330,6 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         )
 
 
-def test_accepted_story_cluster_days_matches_typescript_retention() -> None:
-    from datetime import date
-
-    from idhazh.gardener.period_inputs import accepted_story_cluster_days
-
-    bun = shutil.which("bun")
-    assert bun, "Install Bun to run the native TypeScript contract binding gate"
-    script = """
-import { resolve } from "node:path";
-import { acceptedStoryClusterDays } from "./src/index.ts";
-
-const configDir = resolve("../../config");
-const probes = ["2026-12-06", "2026-12-15", "2029-12-31", "2030-01-01"];
-const out: Record<string, string[]> = {};
-for (const probe of probes) {
-  out[probe] = await acceptedStoryClusterDays(probe, configDir);
-}
-console.log(JSON.stringify(out));
-"""
-    completed = subprocess.run(
-        [bun, "--no-install", "--eval", script],
-        cwd=REPO_ROOT / "packages" / "ledger-file-writer",
-        text=True,
-        capture_output=True,
-        check=True,
-    )
-    ts_days: dict[str, list[str]] = json.loads(completed.stdout)
-    for stamp, expected in ts_days.items():
-        actual = list(
-            accepted_story_cluster_days(date.fromisoformat(stamp), config_dir=REPO_ROOT / "config")
-        )
-        assert actual == expected
-
-
-
 def test_council_record_fields_and_refusal_vocabulary_match(
     typescript_schemas: dict[str, Any],
 ) -> None:
@@ -397,7 +362,6 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
     """The reader a TypeScript service uses on a worker's saved item cannot drift from Python."""
     from idhazh.contracts.item_health import ItemHealthRow
     from idhazh.contracts.summary import Summary
-    from idhazh.telemetry.record import HEALTH_SUFFIX
 
     projections = typescript_schemas["__worker_output_inputs"]
     for name, native in {
@@ -413,7 +377,6 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
             assert normalized_shape(child, projected) == normalized_shape(
                 native["properties"][field], native
             ), f"{name}.{field} differs in type, default or vocabulary"
-    assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
 
 
 def test_native_site_limit_projection_matches_pydantic_fields(
@@ -450,7 +413,6 @@ def test_native_publication_inventory_projection_matches_pydantic_fields(
 def test_native_summary_input_settings_match_the_python_contracts() -> None:
     from idhazh.contracts.app_config import AppConfig
     from idhazh.contracts.sources import Sources
-    from idhazh.extract import words_at_token_cap
 
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the native summary-input contract binding"
@@ -458,7 +420,6 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     source_config = json.loads((REPO_ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
     sources = Sources.model_validate(source_config)
     app_config = json.loads((REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8"))
-    app = AppConfig.model_validate(app_config)
 
     minimal_source = {
         "feeds": [{
@@ -515,14 +476,11 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
                 "capTokens": validated_app.extract.truncation_cap_tokens,
             })
 
-    cap_tokens = [0, 1, 100, app.extract.truncation_cap_tokens - 1,
-                  app.extract.truncation_cap_tokens, app.extract.truncation_cap_tokens + 1, 100_000]
     completed = subprocess.run(
         [bun, "run", "test/summary-input-binding.ts"],
         cwd=REPO_ROOT / "packages" / "common-contracts",
         input=json.dumps({
             "appConfigs": app_cases,
-            "capTokens": cap_tokens,
             "sourceCases": source_cases,
             "sourceConfig": source_config,
         }),
@@ -537,7 +495,6 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     ]
     assert native["sourceResults"] == source_expected
     assert native["appResults"] == app_expected
-    assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
 
 
 def test_python_owned_publication_columns_match_pydantic_contracts(
@@ -547,6 +504,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
     from idhazh.contracts.ledgers import LedgersConfig
     from idhazh.ledger import keys
     from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
     from idhazh.ledger.persist import file_columns
 
     def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
@@ -601,6 +559,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
     assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
     for name, projection in projections.items():
         model = keys.door_contract(LedgerName(name))
+        assert not isinstance(model, JudgeLedgerDeclaration)
         assert projection["schemaVersion"] == model.schema_version(), name
         assert projection["fields"] == columns_shape(file_columns(model)), name
 

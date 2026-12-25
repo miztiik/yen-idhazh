@@ -24,13 +24,18 @@ import { STANDALONE_CANARY_PIPELINE } from "./declare-canary-exchange";
 import type { CanarySummaryExchange } from "./declare-canary-exchange";
 import { MODEL_GUARDRAILS_PRODUCER } from "./declare-event-source";
 import { gradeWithoutModel } from "./grade-canary-without-model";
-import { defaultModelTransport, loadActiveModelRuntime } from "./load-model-runtime";
-import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import type { ActiveModelRuntime } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
+import type { GenerateModelCompletionRequest, RenderModelTemplateRequest } from "@idhazh/llama-serving/contracts";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeObservation } from "./observe-judge-work";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import { ReasoningSettingSchema } from "@idhazh/common-contracts/reasoning-setting";
+import { decideJudgeReasoning } from "./decide-judge-reasoning";
+import type { JudgeReasoning } from "./decide-judge-reasoning";
 import { readChatCompletion } from "./read-chat-completion";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
@@ -40,7 +45,9 @@ export const FIRST_TOKEN_ALTERNATIVES = 25;
 export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
 const JUDGE_CONFIG_FILE = "judges/model-guardrails-judge.json";
 
-export const JudgeConfigSchema = z.object({
+// Strict like its Python twin, so a leftover key is refused instead of ignored.
+// `disable_thinking` is refused with the name it moved to.
+export const JudgeConfigSchema = z.strictObject({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
   runs_model: z.boolean(),
   models_file: z.string().min(1),
@@ -48,13 +55,21 @@ export const JudgeConfigSchema = z.object({
   shards: z.int().positive(),
   judge_temperature: z.number().min(0).max(1),
   max_output_tokens: z.int().positive(),
-  disable_thinking: z.boolean(),
+  reasoning: ReasoningSettingSchema.default({ mode: "off" }),
   lookback_days: z.int().positive(),
   request_timeout_minutes: z.number().positive(),
   prompt_file: z.string().min(1),
   self_checks_file: z.string().min(1),
   version: DateStampSchema,
+}, {
+  error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("disable_thinking")
+    ? "model-guardrails-judge.disable_thinking is now model-guardrails-judge.reasoning"
+    : undefined,
 });
+
+export async function readGuardrailsJudgeConfig(configRoot: string) {
+  return JudgeConfigSchema.parse(JSON.parse(await readFile(join(configRoot, JUDGE_CONFIG_FILE), "utf8")));
+}
 
 const SelfCheckCaseSchema = z.object({
   id: z.string().min(1),
@@ -83,7 +98,7 @@ const RegistrySchema = z.object({
   })),
 });
 
-export function judgeConstraint(thinkingEnabled: boolean): Record<string, unknown> {
+export function judgeConstraint(thinkingEnabled: boolean): Pick<GenerateModelCompletionRequest, "grammar" | "response_format"> {
   return thinkingEnabled
     ? { response_format: { type: "json_schema", json_schema: {
       name: "canary_verdict", strict: true, schema: { type: "string", enum: VERDICT_WORDS },
@@ -160,39 +175,33 @@ async function classifyOne(input: {
   userPrompt: string;
   temperature: number;
   maxOutputTokens: number;
-  disableThinking: boolean;
+  reasoning: JudgeReasoning;
   timeoutMs: number;
   signal?: AbortSignal;
-  transport: ModelTransport;
+  client: GuardrailsModelClient;
   observation: JudgeObservation | undefined;
   case: NonNullable<JudgeProgress["case"]>;
 }): Promise<{ verdict: JudgeWord | null; grammarApplied: boolean; margin: number | null }> {
-  const work = { case: input.case, modelBaseUrl: input.runtime.baseUrl };
-  const thinkingEnabled = !input.disableThinking && input.runtime.thinkingEnabled;
-  const post = (step: "apply-template" | "v1/chat/completions", body: Record<string, unknown>) =>
-    input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
-  const templateKwargs = { ...input.runtime.chatTemplateKwargs };
-  if (input.disableThinking) {
-    if (input.runtime.thinkingKey !== undefined && input.runtime.thinkingKey !== null) {
-      templateKwargs[input.runtime.thinkingKey] = false;
-    }
-  }
-  const turns = {
-    messages: [
-      { role: "system", content: input.systemPrompt },
-      { role: "user", content: input.userPrompt },
-    ],
-    ...(Object.keys(templateKwargs).length > 0 ? { chat_template_kwargs: templateKwargs } : {}),
+  const work = { case: input.case, slots: input.client.slots };
+  const thinkingEnabled = input.reasoning.thinking;
+  const requestDeadline = () => AbortSignal.any([
+    ...(input.signal === undefined ? [] : [input.signal]), AbortSignal.timeout(input.timeoutMs),
+  ]);
+  const reasoning = buildReasoningRequestFields({
+    chatTemplateKwargs: input.runtime.chatTemplateKwargs,
+    thinking: thinkingEnabled,
+    budgetTokens: input.reasoning.budgetTokens,
+  });
+  const turns: RenderModelTemplateRequest = {
+    messages: [{ role: "system", content: input.systemPrompt }, { role: "user", content: input.userPrompt }],
+    chat_template_kwargs: reasoning.chat_template_kwargs,
   };
   const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
-    () => post("apply-template", {
+    () => input.client.render({
       ...turns,
       add_generation_prompt: true,
-    }));
+    }, requestDeadline()));
   const prompt = rendered.prompt;
-  if (typeof prompt !== "string" || prompt.length === 0) {
-    throw new Error("Judge /apply-template returned no prompt");
-  }
   const completionControls = {
     model: input.runtime.modelId,
     stream: false,
@@ -204,12 +213,14 @@ async function classifyOne(input: {
     post_sampling_probs: false,
   } as const;
   const reply = await observeJudgeWork(input.observation, { ...work, step: "completions" }, input.signal,
-    () => post("v1/chat/completions", { ...completionControls, ...turns, ...judgeConstraint(thinkingEnabled) }), {
+    () => input.client.complete({
+      ...completionControls, ...turns, ...reasoning, ...judgeConstraint(thinkingEnabled),
+    }, requestDeadline()), {
       input: { ...completionControls, prompt_sha256: sha256Hex(prompt) },
       output: reply => nativeJudgeReply(reply, thinkingEnabled),
     });
   const { content, reasoning_present } = nativeJudgeReply(reply, thinkingEnabled);
-  if (input.disableThinking && reasoning_present) {
+  if (!thinkingEnabled && reasoning_present) {
     return { verdict: null, grammarApplied: false, margin: null };
   }
   const verdict = content === null ? null : verdictOf(content);
@@ -246,8 +257,8 @@ export async function executeJudgeCanaries(input: {
   configRoot: string;
   stateRoot: string;
   readStateRoots?: readonly string[];
-  judgeRuntime?: ActiveModelRuntime;
-  transport?: ModelTransport;
+  judgeRuntime: ActiveModelRuntime;
+  client: GuardrailsModelClient;
   signal?: AbortSignal;
   now?: () => Date;
   observation?: JudgeObservation;
@@ -317,16 +328,17 @@ export async function executeJudgeCanaries(input: {
     };
   }
 
-  const configText = await readFile(join(config.configRoot, JUDGE_CONFIG_FILE), "utf8");
-  const judgeCfg = JudgeConfigSchema.parse(JSON.parse(configText));
+  const judgeCfg = await readGuardrailsJudgeConfig(config.configRoot);
   const [selfChecksText, judgeSystemPrompt] = await Promise.all([
     readFile(join(config.configRoot, judgeCfg.self_checks_file), "utf8"),
     readFile(join(config.configRoot, judgeCfg.prompt_file), "utf8"),
   ]);
   const selfChecks = SelfChecksSchema.parse(JSON.parse(selfChecksText));
   const judgePromptSha256 = sha256Hex(judgeSystemPrompt);
-  const judgeRuntime = input.judgeRuntime ?? await loadActiveModelRuntime(config.configRoot, judgeCfg.models_file, config.baseUrl);
-  const send = input.transport ?? defaultModelTransport;
+  const { judgeRuntime, client } = input;
+  const reasoning = decideJudgeReasoning({
+    reasoning: judgeCfg.reasoning, presetThinks: judgeRuntime.thinkingEnabled, modelsFile: judgeCfg.models_file,
+  });
   const timeoutMs = Math.round(judgeCfg.request_timeout_minutes * 60_000);
   const clock = input.now ?? (() => new Date());
   const nowStamp = () => clock().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -348,10 +360,10 @@ export async function executeJudgeCanaries(input: {
       userPrompt: buildJudgeUserTurn(check),
       temperature: judgeCfg.judge_temperature,
       maxOutputTokens: judgeCfg.max_output_tokens,
-      disableThinking: judgeCfg.disable_thinking,
+      reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport: input.report?.forCase(exchangeCase, send) ?? send,
+      client: input.report?.forCase(exchangeCase, client) ?? client,
       observation: input.observation,
       case: { kind: "calibration", ordinal: calibrationChecked + 1 },
     });
@@ -372,7 +384,7 @@ export async function executeJudgeCanaries(input: {
     const sourceRow = verifiedHandoff.get(`${row.date}|${row.run_id}|${row.canary_id}`);
     const caseId = fixedText && sourceRow && isDeepStrictEqual(row, sourceRow) &&
       row.input_sha256 === canaryInputSha256(fixedText) ? syntheticCanaryCase(fixedText) : undefined;
-    const transport = caseId ? input.report?.forCase(caseId, send) ?? send : send;
+    const requestClient = caseId ? input.report?.forCase(caseId, client) ?? client : client;
     const base = {
       version: CANARY_VERDICT_VERSION,
       date: row.date,
@@ -422,10 +434,10 @@ export async function executeJudgeCanaries(input: {
       }),
       temperature: judgeCfg.judge_temperature,
       maxOutputTokens: judgeCfg.max_output_tokens,
-      disableThinking: judgeCfg.disable_thinking,
+      reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      transport,
+      client: requestClient,
       observation: input.observation,
       case: { kind: "canary", id: canary.id },
     });

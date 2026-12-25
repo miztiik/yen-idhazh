@@ -66,9 +66,9 @@ appending analysis instructions or a second model call.
 ## Settings and capture
 
 `config/summary-generator/workflow.json` owns caller controls independently of
-listener settings. `CONFIG_ROOT` selects the named committed config root; model
-and destination still come from the Python request-declaration exporter.
-Environment `MODEL_NAME` and `SERVER_URL` do not replace them.
+listener settings. `CONFIG_ROOT` selects the committed or validated scratch
+preset. Both callers use the [shared serving task](ci-model-runtime.md);
+environment overrides cannot change the admitted model or committed addresses.
 
 Table B - Caller controls
 
@@ -76,7 +76,7 @@ Table B - Caller controls
 | --- | --- | --- |
 | B1 | `max_input_words` | `20000` source words, increased from `6000`; retains the original source audit and existing truncation marker. |
 | B2 | `base_prompt_file`, `analysis_prompt_file` | `prompts/generate-summary.txt`, `prompts/analyze-article.txt`; full-analysis composition only. |
-| B3 | `max_native_request_bytes`, `max_native_response_bytes` | One MiB each; full analysis uses the shared native transport, and the summary-only caller bounds its API request/result. |
+| B3 | `max_native_request_bytes`, `max_native_response_bytes` | One MiB each for the caller's request and result. The shared serving API enforces its own model transport bounds. |
 | B4 | `body_read_timeout_ms` | Five seconds for summary API response/health-body consumption. |
 | B5 | `heartbeat_ms` | Ten seconds between the full-analysis caller's existing waiting diagnostics. |
 | B6 | `extraction_timeout_ms` | Fifteen seconds for the source fetch. |

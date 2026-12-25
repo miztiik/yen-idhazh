@@ -1,4 +1,5 @@
 /** How do sealed digest worker members identify the same selected work? */
+import { createHash } from "node:crypto";
 import type { Article } from "./schemas/article.schema";
 import type { EvalRow } from "./schemas/eval-row.schema";
 import type { ItemHealthRow } from "./schemas/item-health-row.schema";
@@ -9,6 +10,31 @@ import type { VisualDecision } from "./schemas/visual-decision.schema";
 
 type SelectedArticle = DigestSelectedArticlesArtifact["articles"][number];
 const degraded = new Set(["too_short", "not_prose", "boilerplate"]);
+
+function sourceWords(text: string): string[] {
+  return text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(Boolean);
+}
+
+function validateContextCrop(
+  article: Article, selected: SelectedArticle, summary: Summary | null, evalRow: EvalRow | null,
+): void {
+  if (article.text === null) throw new Error("Digest context crop has no saved text");
+  // Extraction can collapse whitespace, but it cannot replace or reorder words.
+  const retained = sourceWords(article.text);
+  const full = sourceWords(selected.article_text);
+  if (retained.length !== article.word_count || full.length !== article.source_word_count
+    || retained.some((word, index) => word !== full[index])) {
+    throw new Error("Digest context crop does not match the selected source prefix and word counts");
+  }
+  if (summary !== null && summary.source_truncated !== article.truncated) {
+    throw new Error("Digest summary truncation does not match its context-cropped article");
+  }
+  if (evalRow !== null && (evalRow.truncation_flagged !== article.truncated
+    || evalRow.source_words !== article.word_count || evalRow.source_words_before_cap !== article.source_word_count
+    || evalRow.source_digest !== createHash("sha256").update(article.text, "utf8").digest("hex"))) {
+    throw new Error("Digest evaluation source evidence does not match its context-cropped article");
+  }
+}
 
 export function validateDigestWorkerMembers(input: {
   selected: SelectedArticle;
@@ -36,6 +62,7 @@ export function validateDigestWorkerMembers(input: {
     || evalRow.model_id !== summary.model_id || evalRow.output_digest !== summary.output_digest)) {
     throw new Error("Digest evaluation identity does not match the selected work");
   }
+  if (article?.context_cropped === true) validateContextCrop(article, selected, summary, evalRow);
   if (visual !== null && (!matches(visual) || summary?.status !== "ok" || visual.model_id !== summary.model_id)) {
     throw new Error("Digest visual decision identity does not match its summary");
   }

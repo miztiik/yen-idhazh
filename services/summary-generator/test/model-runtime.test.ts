@@ -1,77 +1,110 @@
 /** Prove that model declarations and native answer parsing remain independent of model names. */
 import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { THINKING_SWITCH_KEY } from "@idhazh/common-contracts/reasoning-request-fields";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { stageCandidateConfig } from "../../llama-serving/src/stage-candidate-config.js";
 import { loadModelRuntime } from "../src/config/load-model-runtime.js";
-import { loadGeneratorConfig } from "../src/config/load-generator-config.js";
 import { buildModelRequest, readModelContent } from "../src/services/model-request.service.js";
-import { queryLlamaServer } from "../src/services/query-llama.service.js";
 import { SUMMARY_RESPONSE_FORMAT } from "../src/schemas/declare-summary-response-format.js";
-import { readJson, withConfig, writeEntry, type RecordedNativeReply } from "./model-recordings.js";
+import {
+  committedConfig, readJson, readRecordedBinding, readRecordedRuntime, withConfig, writeEntry, type RecordedNativeReply,
+} from "./model-recordings.js";
 
 test("a previously unseen declaration supplies all sampling and template values", { timeout: 120000 }, () =>
   withConfig(async (root, entry) => {
     entry.id = "independent-substitution";
     entry.arch = "previously-unseen-architecture";
-    entry.thinking_kwarg = "reasoning_mode";
     entry.thinking_close = "[/analysis]";
     entry.chat_template_kwargs = { response_style: "concise", nested_option: { level: 2 } };
     entry.reasoning_delimiters = ["[analysis]", "[/analysis]"];
     entry.request_timeout_minutes = 0.25;
-    entry.sampling = { temperature: 0.73, top_p: 0.61, max_tokens: 123, adaptive_p: 0.42 };
+    entry.sampling = { temperature: 0.73, top_p: 0.61, max_tokens: 123, xtc_probability: 0.42 };
     writeEntry(root, entry);
-    const runtime = loadModelRuntime(root);
+    const binding = await readRecordedBinding(root);
+    const runtime = await loadModelRuntime(binding, root);
     const request = buildModelRequest(runtime, "System instruction", "Article text", SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.model, entry.id);
     for (const [key, value] of Object.entries(entry.sampling)) {
       assert.deepEqual((request as Record<string, unknown>)[key], value);
     }
-    assert.deepEqual(request.chat_template_kwargs, { ...entry.chat_template_kwargs, reasoning_mode: true });
+    assert.equal(THINKING_SWITCH_KEY, "enable_thinking");
+    assert.deepEqual(request.chat_template_kwargs, { ...entry.chat_template_kwargs, enable_thinking: true });
     assert.deepEqual(runtime.reasoning_delimiters, entry.reasoning_delimiters);
-    assert.equal(runtime.timeout_seconds, 15);
-    assert.equal(runtime.base_url,
-      readJson<{ model_server: { base_url: string } }>("config/idhazh.json").model_server.base_url);
+    assert.equal(binding.timeout_ms, 15_000);
     assert.deepEqual(request.messages, [
       { role: "system", content: "System instruction" }, { role: "user", content: "Article text" },
     ]);
     assert.deepEqual(request.response_format, SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.stream, false);
-    let sent: unknown;
-    const recorded = readJson<RecordedNativeReply>("tests/fixtures/typescript-metadata/summarizer-model-response.json");
-    await queryLlamaServer(runtime, "System instruction", "Article text", loadGeneratorConfig(root).config,
-      undefined, async native => {
-        sent = JSON.parse(await native.text());
-        return new Response(JSON.stringify(recorded), { headers: { "Content-Type": "application/json" } });
-      });
-    assert.deepEqual(sent, request);
+    entry.sampling.temperature = 0.5;
+    writeEntry(root, entry);
+    await assert.rejects(() => loadModelRuntime(binding, root), /observation does not match/);
   }));
 
-test("a template with no reasoning switch accepts an empty or arbitrary keyword map", { timeout: 120000 }, () =>
-  withConfig((root, entry) => {
-    entry.thinking_kwarg = null;
-    entry.thinking_close = "[/analysis]";
+test("every template is asked for thinking through llama-server's own switch, and a file still naming one is refused", { timeout: 120000 }, () =>
+  withConfig(async (root, entry) => {
     entry.chat_template_kwargs = {};
     entry.reasoning_delimiters = null;
+    for (const [close, thinking] of [["[/analysis]", true], [null, false]] as const) {
+      entry.thinking_close = close;
+      writeEntry(root, entry);
+      assert.deepEqual((await readRecordedRuntime(root)).request.chat_template_kwargs, { enable_thinking: thinking });
+    }
+    entry.thinking_kwarg = "reasoning_mode";
     writeEntry(root, entry);
-    assert.equal("chat_template_kwargs" in loadModelRuntime(root).request, false);
-    entry.chat_template_kwargs = { output_style: "direct" };
-    writeEntry(root, entry);
-    assert.deepEqual(loadModelRuntime(root).request.chat_template_kwargs, entry.chat_template_kwargs);
-    delete entry.thinking_kwarg;
-    writeEntry(root, entry);
-    assert.throws(() => loadModelRuntime(root), /thinking_kwarg/);
+    await assert.rejects(() => readRecordedRuntime(root), /thinking_kwarg/);
   }));
 
 test("native controls cannot overwrite this caller's messages or decoding control", { timeout: 120000 }, () =>
-  withConfig((root, entry) => {
-    const runtime = loadModelRuntime(root);
-    for (const key of ["messages", "response_format"]) {
-      assert.throws(() => buildModelRequest({
-        ...runtime, request: { ...runtime.request, [key]: {} },
-      }, "system", "article", { type: "json_object" }), /sampling may not set/);
+  withConfig(async (root, entry) => {
+    for (const key of ["messages", "response_format", "model", "stream", "chat_template_kwargs"]) {
       entry.sampling = { [key]: {} };
       writeEntry(root, entry);
-      assert.throws(() => loadModelRuntime(root), new RegExp(key));
+      await assert.rejects(() => readRecordedRuntime(root), new RegExp(key));
     }
+    entry.sampling = { not_a_serving_control: 1 };
+    writeEntry(root, entry);
+    const runtime = await readRecordedRuntime(root);
+    assert.throws(() => buildModelRequest(runtime, "system", "article", { type: "json_object" }), /INVALID_REQUEST/);
+  }));
+
+test("the scratch candidate changes the pointer, not committed controls or preset bytes", () =>
+  withConfig(async root => {
+    const configRoot = join(root, "config");
+    const modelsFile = "models/independent-substitution.json";
+    mkdirSync(join(configRoot, "models"), { recursive: true });
+    const app = readJson<{ models_file: string }>("config/idhazh.json");
+    writeFileSync(join(configRoot, "idhazh.json"), JSON.stringify(app));
+    copyFileSync(join(committedConfig, "llama-serving.json"), join(configRoot, "llama-serving.json"));
+    copyFileSync(join(root, modelsFile), join(configRoot, modelsFile));
+    await stageCandidateConfig(root, modelsFile);
+    const scratch = join(root, "backend/var/candidate-config");
+    assert.deepEqual(JSON.parse(readFileSync(join(scratch, "idhazh.json"), "utf8")), { ...app, models_file: modelsFile });
+    assert.deepEqual(readFileSync(join(scratch, modelsFile)), readFileSync(join(configRoot, modelsFile)));
+    assert.equal(existsSync(join(scratch, "llama-serving.json")), false);
+    assert.equal(existsSync(join(scratch, app.models_file)), false);
+    assert.equal((await readServingPreset({ configRoot: scratch, authorityRoot: configRoot })).models_file, modelsFile);
+    assert.deepEqual(JSON.parse(readFileSync(join(configRoot, "idhazh.json"), "utf8")), app);
+  }));
+
+test("a scratch preset cannot change the committed native origin or application reasoning switch", () =>
+  withConfig(async (root, entry) => {
+    entry.thinking_close = "</think>";
+    writeEntry(root, entry);
+    const binding = await readRecordedBinding(root);
+    const app = JSON.parse(readFileSync(join(root, "idhazh.json"), "utf8"));
+    const authorityRoot = join(root, "authority");
+    mkdirSync(authorityRoot);
+    copyFileSync(join(committedConfig, "llama-serving.json"), join(authorityRoot, "llama-serving.json"));
+    writeFileSync(join(authorityRoot, "idhazh.json"), JSON.stringify({ ...app, summarizer_reasoning: { mode: "off" } }));
+    writeFileSync(join(root, "idhazh.json"), JSON.stringify({ ...app, summarizer_reasoning: { mode: "on" } }));
+    const runtime = await loadModelRuntime(binding, root, authorityRoot);
+    assert.equal(runtime.request.chat_template_kwargs?.enable_thinking, false);
+    writeFileSync(join(root, "idhazh.json"), JSON.stringify({ ...app, model_server: { base_url: "http://127.0.0.1:7654" } }));
+    await assert.rejects(() => loadModelRuntime(binding, root, authorityRoot), /cannot change the committed model server address/);
   }));
 
 test("recorded replies use the native reasoning channel before explicit inline delimiters", () => {

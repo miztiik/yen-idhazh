@@ -3,12 +3,14 @@ import {
   CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, COUNCIL_RUN_RECORD_VERSION,
   ROW_IDENTITY_COLUMN_VERSIONS, SIMILARITY_HOLDOUT_PAIR_VERSION,
   STORY_CLUSTERS_ROW_VERSION, STORY_GROUPING_ROW_VERSION, TASK_PERFORMANCE_VERSION,
-  CanaryRunRowSchema, CanaryVerdictRowSchema, CouncilRunRecordSchema,
-  SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  TaskPerformanceRawContracts,
+  CanaryRunRowSchema, CanaryVerdictRowSchema, CollectionPruneRowContract, CouncilRunRecordSchema,
+  LiveTelemetryRunRowContract, PagesPublicationRowContract, SimilarityHoldoutPairSchema, StoryClustersRowSchema,
+  StoryGroupingRowSchema, TaskPerformanceRawContracts, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
+import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
+import { SimilarityThresholdStoredRowContract } from "@idhazh/common-contracts/similarity-judge/threshold-row";
 import {
   PythonOwnedLedgerProjections,
   type PublishedContract, type PublishedField, type PublishedType,
@@ -17,12 +19,18 @@ import {
 type ContractSource = { schema: z.ZodType; schemaVersion: string };
 
 const nativeContracts: Readonly<Record<string, ContractSource>> = {
+  gardener: CollectionPruneRowContract,
+  "pair-verdicts": SimilarityPairRowContract,
+  "threshold-history": SimilarityThresholdStoredRowContract,
   "story-grouping": { schema: StoryGroupingRowSchema, schemaVersion: STORY_GROUPING_ROW_VERSION },
   "story-clusters": { schema: StoryClustersRowSchema, schemaVersion: STORY_CLUSTERS_ROW_VERSION },
   "holdout-pairs": { schema: SimilarityHoldoutPairSchema, schemaVersion: SIMILARITY_HOLDOUT_PAIR_VERSION },
   "council-run-records": { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_RUN_RECORD_VERSION },
   "canary-runs": { schema: CanaryRunRowSchema, schemaVersion: CANARY_RUN_VERSION },
   "canary-verdicts": { schema: CanaryVerdictRowSchema, schemaVersion: CANARY_VERDICT_VERSION },
+  "pages-publications": PagesPublicationRowContract,
+  "live-telemetry-runs": LiveTelemetryRunRowContract,
+  "visual-prunes": VisualPruneRowContract,
 };
 
 export function typeToLogical(type: PublishedType): LogicalType {
@@ -99,6 +107,8 @@ export function fieldsFromSchema(schema: z.ZodType, envelopeVersion?: string): P
 }
 
 export function publishedContractForLedger(ledger: string): PublishedContract | undefined {
+  const native = nativeContracts[ledger];
+  if (native) return { schemaVersion: native.schemaVersion, fields: fieldsFromSchema(native.schema) };
   const projection = PythonOwnedLedgerProjections[ledger];
   if (projection) return projection;
   if (ledger === "task-performance") {
@@ -108,9 +118,7 @@ export function publishedContractForLedger(ledger: string): PublishedContract | 
     if (!current) throw new TypeError("No current Task Performance row contract is declared");
     return { schemaVersion: TASK_PERFORMANCE_VERSION, fields: fieldsFromSchema(current.schema) };
   }
-  const native = nativeContracts[ledger];
-  if (!native) return undefined;
-  return { schemaVersion: native.schemaVersion, fields: fieldsFromSchema(native.schema) };
+  return undefined;
 }
 
 export function fieldsForEnvelope(contract: PublishedContract, envelopeVersion: string): PublishedField[] {

@@ -49,12 +49,15 @@ jobs:
   isolated-plan:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: true
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.github/actions/upload-run-log/
             /.mailmap
             /config/
             /packages/common-contracts/package.json
@@ -90,7 +93,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '>=1.5.0'
 
       - name: Install declared TypeScript dependencies
         run: |
@@ -211,3 +214,6 @@ jobs:
           SERVER_UPLOAD_OUTCOME: ${{ steps.upload-server-logs.outcome }}
           SERVER_UPLOAD_ARTIFACT_ID: ${{ steps.upload-server-logs.outputs.artifact-id }}
         run: bun run services/feed-ingest-plan/scripts/finish-run-output.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

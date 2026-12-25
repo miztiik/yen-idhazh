@@ -130,10 +130,13 @@ test("writes validated item members and seals them with health last", async () =
   try {
     await writeDigestPreparedArticle(itemsDirectory, article);
     const prefix = join(itemsDirectory, itemId);
-    expect(JSON.parse(await readFile(`${prefix}${ARTICLE_MEMBER_SUFFIX}`, "utf8"))).toMatchObject({
+    const savedArticle = JSON.parse(await readFile(`${prefix}${ARTICLE_MEMBER_SUFFIX}`, "utf8"));
+    expect(savedArticle).toMatchObject({
       item_id: itemId,
       status: "ok",
+      version: "2026-12-08",
     });
+    expect(savedArticle).not.toHaveProperty("context_cropped");
     await expect(readFile(`${prefix}${HEALTH_MEMBER_SUFFIX}`)).rejects.toMatchObject({ code: "ENOENT" });
     await writeDigestItemProgress({ itemsDirectory, article, summary, visual });
     expect(JSON.parse(await readFile(`${prefix}${SUMMARY_MEMBER_SUFFIX}`, "utf8"))).toMatchObject({

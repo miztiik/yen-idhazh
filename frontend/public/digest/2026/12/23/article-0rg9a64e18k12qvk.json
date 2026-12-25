@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Number of airlines shut down",
+    "y": "Count"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-0rg9a64e18k12qvk",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Airlines that went bankrupt in 10 years","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Airlines gone belly up (repeated)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2883-2894","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "airline","value": "11"},
+    {"derived": null,"element_id": "quantity-2927-2938","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "airline","value": "11"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Airlines That Failed in a Decade",
+  "type": "bar",
+  "version": "2026-11-25"
+}

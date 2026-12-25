@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import itertools
+import json
+import subprocess
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from idhazh import ledger
 from idhazh.contracts.base import Contract, ServerJob
@@ -13,6 +15,7 @@ from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import (
     HOST_FINGERPRINT_PRODUCER,
+    Format,
     Period,
     RowIdentity,
     WriterIdentity,
@@ -22,9 +25,52 @@ from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.evals import writer as eval_writer
+from idhazh.ledger import paths
+from support.paths import REPO_ROOT
 
 SEED_COMMIT: Final = "0" * 40
 _SEED_CALLS: Final = itertools.count(1)
+
+
+def seed_native_judge_raw(
+    state: Path, which: LedgerName, rows: Sequence[dict[str, Any]], *,
+    identity: WriterIdentity, registry: paths.DoorRegistry | None = None,
+) -> list[Path]:
+    """Write bounded judge fixture rows through their real native schema and Parquet writer."""
+    writer = (REPO_ROOT / "packages/ledger-file-writer/src/index.ts").as_uri()
+    common = REPO_ROOT / "packages/common-contracts/src/similarity-judge"
+    script = (
+        f"import {{ persistLedger }} from {json.dumps(writer)};\n"
+        f"import {{ SimilarityPairRowSchema, PAIR_ROW_VERSION }} from {json.dumps((common / 'pair-row.ts').as_uri())};\n"
+        f"import {{ SimilarityThresholdStoredRowSchema, THRESHOLD_ROW_VERSION }} from {json.dumps((common / 'threshold-row.ts').as_uri())};\n"
+        "const input = JSON.parse(await Bun.stdin.text());\n"
+        "input.rowContract = input.ledger === 'pair-verdicts'\n"
+        " ? { schema: SimilarityPairRowSchema, schemaVersion: PAIR_ROW_VERSION }\n"
+        " : { schema: SimilarityThresholdStoredRowSchema, schemaVersion: THRESHOLD_ROW_VERSION };\n"
+        "const result = await persistLedger(input);\n"
+        "if (result.status !== 'written') throw new Error('No judge fixture written');\n"
+        "console.log(JSON.stringify(result.files.map(file => file.path)));"
+    )
+    request = {
+        "ledger": which.value, "rows": list(rows), "outputRoot": str(state),
+        "writerContext": identity.model_dump(mode="json"),
+        "registryEntry": {
+            "name": which.value, "family": "content-similarity-judge",
+            "grain": "raw-and-compact", "lifecycle_status": "active",
+            "prefix": list(paths.door_folders(which, registry=registry)),
+        },
+        "ledgerSettings": {
+            "format": Format.PARQUET.value, "compression_raw": "snappy", "compression_compact": "zstd",
+        },
+        "period": {"tier": "raw", "covers": rows[0]["date"]},
+    }
+    completed = subprocess.run(
+        ["bun", "-e", script], cwd=REPO_ROOT, input=json.dumps(request),
+        capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    if completed.returncode:
+        raise ValueError(f"native judge fixture write refused: {completed.stderr}")
+    return [state / value for value in json.loads(completed.stdout)]
 
 #: The producer name saved first-sight and feed-health rows carry from the retired Python plan stage.
 PLAN_PRODUCER: Final = "stages.plan"
@@ -38,27 +84,6 @@ COMPACTION: Final = WriterIdentity(
     producer="gardener.tasks.compaction",
     git_sha=SEED_COMMIT,
 )
-
-
-def seed_publication_inventory(public_root: Path) -> None:
-    """Initialize a new publication fixture tree."""
-    from idhazh.contracts.publication_inventory import PublicationInventory
-    from idhazh.publication import initialize_inventory
-
-    initialize_inventory(
-        public_root,
-        seed=PublicationInventory(version=PublicationInventory.schema_version(), dates=[]),
-    )
-
-
-def record_fixture_day(public_root: Path, day: str, *, items: int = 0) -> None:
-    """Register a test-written digest day."""
-    from idhazh.publication import record_files
-
-    if not (public_root / "publication.json").exists():
-        seed_publication_inventory(public_root)
-    name = f"digest/{day.replace('-', '/')}/digest.json"
-    record_files(public_root, dates=[day], paths=[name], item_counts={name: items})
 
 
 def writer_identity(

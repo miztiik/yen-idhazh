@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-23
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -116,15 +116,11 @@ endpoint. Its selected-window label belongs to the persistent state frame,
 so waiting, quiet and unavailable records still name the chosen span without
 inventing dates.
 
-[Hardware's item readings](console-machine.md#the-publication-boundary)
-follow live-aware item-health, while host mix follows the host record. The
-run count alone uses the shared item, host and shard-count dates. Both memory
-timelines and their inspected readings follow the item window.
-Fixed-work settings markers use
-that panel's own clamped item window; the read/write assessment uses the
-widest configured item window regardless of the current preset. Optional
-host and serving evidence only enriches matching readings and does not
-choose an endpoint.
+[Hardware](console-machine.md#the-publication-boundary) keeps one requested UTC
+calendar across Runners, CPU/RAM Use and Model performance. Each tab reads
+only its mounted comparisons. Missing or older evidence does not move its
+calendar. The widest host read stabilizes L3 identities and the separate
+fixed item history supports run token warnings regardless of the preset.
 
 The Summaries load carries the article and score readers' existing typed
 coverage into the private cards. Empty cards are quiet only when both records
@@ -218,9 +214,9 @@ Each one says so on the page.
 
 | Surface | Route | What it does | Why |
 | --- | --- | --- | --- |
-| `Saved source health and yield` | Voices | Draws the saved source-health view: permission, reading and retirement as its run left them, and a publishing record over that run's `collect.source_yield_min_complete_days` complete days | One earlier run published the view and the control cannot recompute it, so the panel says so in type and names its run. The publishing record has a fixed span because that span is also its readability bar - one question, one number. |
-| `Saved source retirement evidence` | Voices | Draws the same view's daily squares over `collect.source_quality_dwell_days` days and its countdown as that run counted it | The countdown is a count over one run's own axis. Redrawing it over another span would print a number the saved run never computed, and the panel says nothing retires by it. |
-| `Saved feed ranking discounts` | Voices | Reads the saved factor, over the span that run reduced it on | The factor was reduced over `collect.reliability_window_days` when the saved run happened. Redrawing it over seven days would print a number no run ever computed. |
+| `Source health and yield` | Voices | Draws the source-health view: reading and retirement as its publication left them, and a publishing record over `collect.source_yield_min_complete_days` complete days | The publication built the view and the control cannot recompute it, so the panel says so in type and names its run. The publishing record has a fixed span because that span is also its readability bar - one question, one number. |
+| `Source retirement evidence` | Voices | Draws the same view's daily squares over `collect.source_quality_dwell_days` days and its countdown as that publication counted it | The countdown is a count over one view's own axis. Redrawing it over another span would print a number no publication computed, and the panel says nothing retires by it. |
+| `Feed ranking discounts` | Voices | Reads the published factor, over the span it was measured on | The factor was measured over `collect.reliability_window_days` at the publication. Redrawing it over seven days would print a number no run ever computed. |
 | `Minutes per visual` | Pipelines | Prints `The rule reads 14 days. Widen the window to see it.` under 14 days | The retirement rule is stated over 14 days. A median of the wrong span is the same figure with a different meaning and nothing on the page to say which one is being read. |
 | Shard bars in `Article timings by recorded shard`, and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health | The bars compare shards of one run, and the ranking uses that run's median work. Only the added daily rate comparison follows the preset. |
 

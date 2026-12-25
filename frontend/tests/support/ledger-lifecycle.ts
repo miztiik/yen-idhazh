@@ -47,7 +47,8 @@ export type BuiltDay =
 
 /** The one value a chosen column holds in every row of a built ledger. A whole number is written
  *  as `BIGINT`, any other number as `DOUBLE`, a text as `VARCHAR`, and true or false as `BOOLEAN`. */
-export type BuiltCell = number | string | boolean | null;
+export type BuiltCell = number | string | boolean | null | BuiltStruct | BuiltCell[];
+interface BuiltStruct { readonly [field: string]: BuiltCell }
 
 export interface BuiltLedger {
 	ledger: LedgerName;
@@ -98,6 +99,9 @@ function literal(value: BuiltCell): string {
 	if (value === null) return 'NULL';
 	if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
 	if (typeof value === 'string') return `'${value.replaceAll("'", "''")}'`;
+	if (Array.isArray(value)) return `[${value.map(literal).join(', ')}]`;
+	if (typeof value === 'object') return `struct_pack(${Object.entries(value).map(([key, cell]) =>
+		`${quoted(key)} := ${literal(cell)}`).join(', ')})`;
 	if (!Number.isFinite(value)) throw new Error(`${value} is not a number a file can hold`);
 	return `CAST(${value} AS ${Number.isInteger(value) ? 'BIGINT' : 'DOUBLE'})`;
 }

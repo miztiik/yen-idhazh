@@ -15,7 +15,8 @@ permissions:
 env:
   DIGEST_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   WORK_PLAN_REFERENCE: ${{ inputs.plan }}
-  MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
   resolve-plan:
@@ -28,6 +29,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       shard_timeout_minutes: ${{ steps.plan.outputs.shard_timeout_minutes }}
       faithfulness: ${{ steps.plan.outputs.faithfulness }}
+      has_items: ${{ steps.plan.outputs.has_items }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,9 +41,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: exec bun run --no-install services/digest-worker/scripts/prepare-digest-handoff.ts resolve-plan
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   work:
     needs: resolve-plan
+    if: needs.resolve-plan.outputs.has_items == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ fromJSON(needs.resolve-plan.outputs.shard_timeout_minutes) }}
     strategy:
@@ -57,13 +62,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install Python model bootstrap
-        run: python -m pip install -e .
       - uses: ./.github/actions/machine-apis
       - uses: ./.github/actions/digest-work-runtime
       - name: Bind the exact Plan to this runner
@@ -73,6 +71,9 @@ jobs:
         run: exec bun run --no-install services/digest-worker/scripts/prepare-digest-handoff.ts work
       - name: Verify this shard's selection before model startup
         id: selected-input
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.plan.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.plan.outputs.model_observation }}
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts prepare
       - name: Run the admitted Work shard
         if: always()
@@ -80,9 +81,9 @@ jobs:
         with:
           has_items: ${{ steps.selected-input.outputs.has_items }}
           faithfulness: ${{ steps.selected-input.outputs.faithfulness }}
-          llama_cpp_build: ${{ steps.plan.outputs.llama_cpp_build }}
-          llama_cpp_release: ${{ steps.plan.outputs.llama_cpp_release }}
-          model_probe: ${{ env.MODEL_SERVER_PROBE }}
+          llama_cpp_build: ${{ steps.selected-input.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.selected-input.outputs.llama_cpp_release }}
+          model_observation: ${{ steps.selected-input.outputs.model_observation }}
 
       # Upload completed items first, even if the shard failed.
       - uses: actions/upload-artifact@v7
@@ -95,8 +96,6 @@ jobs:
       - name: Record verified Work evidence locally
         if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true
-        env:
-          WORK_DELIVERY_ALLOWED: 'false'
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts record
       - name: Retire private work accounting
         if: always()
@@ -107,15 +106,15 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: work-receipts-${{ matrix.worker_assignment }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            backend/var/digest-work/performance/
-            backend/var/digest-work/state/
+          path: backend/var/digest-work/sealed-receipts/
           retention-days: 7
           if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   seal-work:
     needs: [resolve-plan, work]
-    if: ${{ !cancelled() && needs.resolve-plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.resolve-plan.result == 'success' && needs.resolve-plan.outputs.has_items == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,3 +133,5 @@ jobs:
           name: ${{ steps.index.outputs.artifact_name }}
           paths: ${{ steps.index.outputs.index_path }}
           retention_days: '7'
+      - uses: ./.github/actions/upload-run-log
+        if: always()

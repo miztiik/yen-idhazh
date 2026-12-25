@@ -4,16 +4,21 @@ import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
 import { StartItemWindowSchema } from "@idhazh/host-probes/profile-commands";
-import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
+import { createBoundServingClient } from "@idhazh/llama-serving/binding";
 import { z } from "zod";
 import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { DigestEvaluationPolicySchema, prepareDigestScoring } from "./build-digest-eval-row";
 import { digestItemStartCells } from "./build-digest-item-health-row";
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
+import { requireObservedDigestPlan, verifyDigestServingPlan } from "./admit-digest-serving";
+import type { DigestServing } from "./read-digest-serving-model";
 import { createDigestModelExchange } from "./digest-model-exchange";
+import { fitDigestSummaryArticle } from "./fit-digest-summary-article";
+import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
 import { prepareDigestShardWork } from "./prepare-digest-shard-work";
 import { prepareDigestVisualAttemptRecorder } from "./prepare-digest-visual-attempt-recorder";
@@ -72,8 +77,7 @@ export async function runDigestShard(input: {
   plan?: DigestSelectionEvidence;
   signal: AbortSignal;
   faithfulness: boolean;
-  modelTransport?: ModelTransport;
-  readModelProps?: Parameters<typeof buildDigestPipelineInputs>[0]["readProps"];
+  serving?: DigestServing;
   textAnalysisTransport?: DigestTextAnalysisTransport;
   searchBinding?: string | null;
   /** The caller owns a private directory bound to this exact launch and selection. */
@@ -98,6 +102,7 @@ export async function runDigestShard(input: {
   const writer = WriterIdentitySchema.parse(input.writer);
   const { plan } = input;
   const selection = await readDigestWorkSelection(input);
+  if (plan !== undefined) requireObservedDigestPlan(plan);
   if (writer.shard !== input.shard || (plan !== undefined && input.faithfulness !== plan.controls.faithfulness)) {
     throw new Error("Digest worker identity or controls differ from the selected shard");
   }
@@ -109,34 +114,36 @@ export async function runDigestShard(input: {
       || execution.git_sha !== writer.git_sha || execution.runner_job !== writer.job
       || recording.machine.date !== selection.date) {
       try { await recording.report({ error: new Error("Digest recording execution differs from the selected shard") }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       recording = undefined;
     }
   }
   const configDirectory = input.configDirectory ?? join(input.root, "config");
   const settings = await readDigestWorkSettings(configDirectory);
-  const prepared = prepareDigestShardArticles({
+  const extracted = prepareDigestShardArticles({
     selection, shard: input.shard, dispatchCount: input.dispatchCount,
     truncationCapTokens: settings.extract.truncation_cap_tokens,
     minimumSourceWords: settings.extract.min_source_words,
   });
-  if (prepared.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
+  if (extracted.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
   const deadline = started + Math.max(
     (plan?.controls.shard_timeout_minutes ?? settings.run.shard_timeout_minutes) - settings.run.shard_wrap_up_minutes, 0,
   ) * 60_000;
   if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
   input.signal.throwIfAborted();
-  const exchange = await createDigestModelExchange(input.root, input.modelTransport, configDirectory);
+  const serving = input.serving ?? createBoundServingClient({ root: input.root, signal: input.signal });
+  if (plan !== undefined) verifyDigestServingPlan(plan, serving.binding);
+  const exchange = await createDigestModelExchange(input.root, serving, configDirectory);
   const events = createDigestWorkEvents({ ...settings.logging, runId: writer.run_id, shard: writer.shard });
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
   });
-  const articles = prepared.map(item => ArticleSchema.parse({
+  const articles = extracted.map(item => ArticleSchema.parse({
     ...item.fields, section_id: null, tags: [],
   }));
   let runtimeFacts: DigestItemHealthMeasurements | undefined;
   const inputs = await buildDigestPipelineInputs({
-    root: input.root, configDirectory, exchange, articles, signal: input.signal, readProps: input.readModelProps,
+    root: input.root, configDirectory, exchange, articles, signal: input.signal,
     reportPromptBudget: input.reportPromptBudget,
     onRuntimeFacts: facts => { runtimeFacts = facts; },
     onTurnMarkers: markers => {
@@ -150,6 +157,10 @@ export async function runDigestShard(input: {
       }
     },
   });
+  const prepared: FittedDigestArticle[] = [];
+  for (const item of extracted) {
+    prepared.push(await fitDigestSummaryArticle({ item, exchange, shardDeadline: deadline, signal: input.signal }));
+  }
   const resumed = await resumeDigestShard({
     itemsDirectory: input.itemsDirectory, selection, writer, prepared, inputs,
     trustedScope: input.resumeTrustedScope === true,
@@ -165,7 +176,7 @@ export async function runDigestShard(input: {
         if (input.resumeTrustedScope !== true) throw new Error("Retained Work receipt requires a trusted same-launch scope");
         reuseWorkReceipt = true;
         try { await recording.report({ reused }); }
-        catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+        catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       }
       const operations: Awaited<ReturnType<typeof recordDigestOperationTotals>> = [];
       for (const taskName of ["encode-search-texts", "score-faithfulness-window", "run-ner-spacy"]) {
@@ -178,11 +189,11 @@ export async function runDigestShard(input: {
         try {
           await recording.report({ operations });
           for (const operation of operations) reportedOperations.add(operation.taskName);
-        } catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+        } catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       }
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
       recording = undefined;
     }
   }
@@ -193,8 +204,8 @@ export async function runDigestShard(input: {
   const trace = createDigestTrace({
     writer, parent: operation, directory: performanceDirectory,
     assignedItemIds: new Set(prepared.map(item => item.selected.item_id)),
-    enabled: await readDigestTracingEnabled(configDirectory, settings.observability.tracing_enabled),
-    reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
+    enabled: await readDigestTracingEnabled(join(input.root, "config"), settings.observability.tracing_enabled),
+    reportError: () => writeEventLine({ event: "digest_trace_unavailable" }),
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
   const scoring = await prepareDigestScoring({
@@ -206,13 +217,13 @@ export async function runDigestShard(input: {
   if (visualAttemptStateRoot !== undefined && input.onVisualAttempt !== undefined) {
     try {
       recordVisual = await prepareDigestVisualAttemptRecorder({
-        configDirectory, stateRoot: visualAttemptStateRoot,
+        configDirectory, registryPath: join(input.root, "config", "ledgers.json"), stateRoot: visualAttemptStateRoot,
         selection, writer, exchange, onCompleted: input.onVisualAttempt,
         ...(plan === undefined ? {} : { plan }),
       });
     } catch {
       input.signal.throwIfAborted();
-      console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "setup" }));
+      writeEventLine({ event: "digest_visual_attempt_unavailable", stage: "setup" });
     }
   }
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
@@ -220,7 +231,7 @@ export async function runDigestShard(input: {
     machine: recording.machine, target: recording.target,
     server: recording.inventory.processes.find(entry => entry.role === "model-server" && entry.slot === 0)?.pin ?? null,
     waitingHeartbeatSeconds: settings.logging.waiting_heartbeat_seconds,
-    warn: stage => console.error(JSON.stringify({ event: "digest_item_measurement_unavailable", stage })),
+    warn: stage => writeEventLine({ event: "digest_item_measurement_unavailable", stage }),
   });
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
@@ -228,9 +239,7 @@ export async function runDigestShard(input: {
   try {
     await writeDigestPipelineInputs(input.itemsDirectory, inputs);
     const work = await prepareDigestShardWork({
-      root: input.root, selection, shard: input.shard, dispatchCount: input.dispatchCount,
-      truncationCapTokens: settings.extract.truncation_cap_tokens,
-      minimumSourceWords: settings.extract.min_source_words,
+      root: input.root, prepared,
       itemsDirectory: input.itemsDirectory, signal: input.signal,
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,
@@ -248,14 +257,14 @@ export async function runDigestShard(input: {
         } catch (error) {
           if (input.signal.aborted) throw error;
           try { await recording.report({ error }); }
-          catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+          catch { writeEventLine({ event: "digest_performance_report_failed" }); }
         }
       },
     });
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       ...(plan === undefined ? {} : { plan }),
-      exchange, contextTokens: inputs.n_ctx, scoring, publishedMarks, deadline,
+      exchange, contextTokens: exchange.contextWindowTokens!, scoring, publishedMarks, deadline,
       signal: input.signal, evidenceDirectory, recordVisual,
       openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),
@@ -272,7 +281,7 @@ export async function runDigestShard(input: {
       await recording.report({ receipt });
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
     }
   }
   if (observations !== undefined && recording !== undefined) {
@@ -284,11 +293,11 @@ export async function runDigestShard(input: {
       if (unreported.length > 0) await recording.report({ operations: unreported });
     } catch (error) {
       try { await recording.report({ error }); }
-      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      catch { writeEventLine({ event: "digest_performance_report_failed" }); }
     }
   }
   try { await trace.seal(); }
-  catch { console.error(JSON.stringify({ event: "digest_trace_seal_unavailable" })); }
+  catch { writeEventLine({ event: "digest_trace_seal_unavailable" }); }
   if (failure !== undefined) throw failure.cause;
   if (result === undefined) throw new Error("Digest work ended without a shard result");
   if (!input.signal.aborted) events.shardDone();

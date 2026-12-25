@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Issuer type and region",
+    "y": "Bonds issued (billions USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6k5dztybwmdrhkeb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total global government and corporate bonds","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Prior year total (government + corporate)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Government bonds, excluding short-term bills","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Corporate bonds","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "US investment-grade corporate bonds (Goldman)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Hyperscaler US dollar bonds","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Net US government debt after redemptions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-288-300","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "22000000000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-431-443"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-21000000000000","version": "2026-11-25"},"element_id": null,"mark_id": "m8","source_text": "$21 trillion","text": null,"time": null,"unit": "$","value": "-21000000000000"},
+    {"derived": null,"element_id": "quantity-1177-1189","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "15000000000000"},
+    {"derived": null,"element_id": "quantity-1310-1321","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "$","value": "7000000000000"},
+    {"derived": null,"element_id": "quantity-2324-2337","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "$","value": "2400000000000"},
+    {"derived": null,"element_id": "quantity-2698-2710","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "$","value": "440000000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3352-3365"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-1100000000000","version": "2026-11-25"},"element_id": null,"mark_id": "m13","source_text": "$1.1 trillion","text": null,"time": null,"unit": "$","value": "-1100000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Global Bond Issuance for 2027",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -10,7 +10,8 @@ import { selectConsoleBandFeedDays } from "../../../backend/digest-publication/s
 import type { PublisherBaseSnapshot, PublisherNamedFile } from "./publisher-base-snapshot";
 
 type Period = CompactIndex["period"];
-type Ledger = "summary-quality-evals" | "item-health" | "feed-health" | "host-fingerprint" | "task-performance";
+type Ledger = "summary-quality-evals" | "item-health" | "feed-health" | "feed-health-state" | "rejected-articles"
+  | "host-fingerprint" | "task-performance";
 type Warning = { ledger: Ledger; kind: "raw"; path: string; date: string };
 const periods: readonly Period[] = ["yearly", "monthly", "daily"];
 
@@ -52,6 +53,10 @@ export async function materializeConsoleInputs(input: {
   candidateManifest?: unknown;
   /** The changed candidate's manifest will be staged after observation rows are read. */
   candidateDayPending?: boolean;
+  /** Admitted Work files that may not be on the base yet; only raw day directories the band reads take them. */
+  workFiles?: readonly { path: string; bytes: Uint8Array }[];
+  /** Named days the source view reads: the census rows and the planner's feed history. */
+  sourceHealthDays?: { census: readonly string[]; planner: readonly string[] };
 }) {
   const today = day(input.today);
   if (!Number.isSafeInteger(input.windowDays) || input.windowDays < 1) throw new Error("Invalid console window");
@@ -121,7 +126,9 @@ export async function materializeConsoleInputs(input: {
     if (held?.runs.some(run => run.inputs !== null)) break;
   }
   const indexes = new Map<Ledger, Map<Period, CompactIndex>>();
-  const ledgers: readonly Ledger[] = ["summary-quality-evals", "item-health", "feed-health", "host-fingerprint", "task-performance"];
+  const ledgers: readonly Ledger[] = ["summary-quality-evals", "item-health", "feed-health",
+    ...(input.sourceHealthDays === undefined ? [] : ["feed-health-state" as const, "rejected-articles" as const]),
+    "host-fingerprint", "task-performance"];
   const indexPath = (ledger: Ledger, period: Period) => `state/compact/${catalog.require(ledger).prefix}/index/${period}.json`;
   await prefetch(ledgers.flatMap(ledger => periods.map(period => indexPath(ledger, period))));
   for (const ledger of ledgers) {
@@ -162,7 +169,11 @@ export async function materializeConsoleInputs(input: {
     }
   }
   ledgerDays("summary-quality-evals", [...new Set([today, ...daysAscending(prior, anchor)])], true);
-  ledgerDays("item-health", [...new Set([today, anchor])], true);
+  ledgerDays("item-health", [...new Set([today, anchor, ...input.sourceHealthDays?.census ?? []])], true);
+  if (input.sourceHealthDays !== undefined) {
+    ledgerDays("feed-health-state", input.sourceHealthDays.planner, true);
+    ledgerDays("rejected-articles", input.sourceHealthDays.census, true);
+  }
   ledgerDays("host-fingerprint", daysAscending(offset(first, -1), anchor), true);
   ledgerDays("task-performance", daysAscending(offset(first, -1), anchor), false);
   ledgerDays("feed-health", feedSelected, false);
@@ -186,7 +197,18 @@ export async function materializeConsoleInputs(input: {
       else warnings.push({ ledger, kind: "raw", date, path: directory.replace(/^state\//, "") });
     }
   }
+  // The base wins any path it already holds, so a sealed file never contradicts what is committed.
+  const candidates = (input.workFiles ?? []).filter(file => rawDirectories.has(file.path.slice(0, file.path.lastIndexOf("/"))));
+  const held = new Set<string>();
+  for (const batch of batches(candidates.map(file => file.path))) {
+    for (const [path, entry] of await input.snapshot.git.entries(batch)) if (entry !== null) held.add(path);
+  }
+  const workOverlay = candidates.filter(file => !held.has(file.path));
   const selectedPaths = [...paths].sort();
   await input.snapshot.materializeNamed(selectedPaths);
-  return { baseCommit: input.snapshot.baseCommit, anchor, first, selectedPaths, warnings };
+  await input.snapshot.materializeFiles(workOverlay);
+  return {
+    baseCommit: input.snapshot.baseCommit, anchor, first, selectedPaths, warnings,
+    overlayPaths: workOverlay.map(file => file.path).sort(),
+  };
 }

@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -34,26 +34,16 @@ Checks before trusting command output or an editor operation. Keep instructions 
   python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();print(b.count(b'\r\n'));open(p,'wb').write(b.replace(b'\r\n',b'\n'))" <path>
   ```
 
-## Bun local file dependencies
+## Bun linked local packages
 
-**A current source export can read as missing from its installed file dependency.**
-Bun 1.3.13 on Windows can retain copied package files: an edited index is visible
-but a new exported file is absent. Refresh with the frozen install's `--force
---linker=isolated`; do not change source types or lockfiles to match the stale copy.
-A source-binding oracle also checks the resolved path, not only matching bytes.
-If the install still resolves a copied package, bind only the confirmed local
-junction to the manifest's exact `file:` target and verify `realpath` again.
-Never remove its target, edit package sources, or change shared package settings.
+Internal packages are `link:` dependencies: Bun links each to its source folder
+and does not install that package's own dependencies.
 
-**A first frozen install of a package with `file:` dependencies can fail with `EPERM: failed copying files from cache to destination` (seen 2026-12-18, Bun 1.3.13, Windows).**
-The registry dependencies install, the exit code is 1 and the dependency's directory under `node_modules/@idhazh/` is left empty. The same frozen install with `--force --linker=isolated` succeeds; run `git status` after it, because a lockfile it rewrote is not a result to keep.
-
-**`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19, Bun 1.3.13, Windows, a fresh worktree).**
-The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. With only the planner installed by `--frozen-lockfile --force --linker=isolated` the check printed 683 errors, 189 of them `Cannot find module` (104 for `zod`); a plain frozen install printed 1,695, because its `file:` copies failed first. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches the same way, then check again (it passed with no output in 244 s):
+**`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19).**
+The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches, then check again:
 ```powershell
-'services/feed-ingest-plan','packages/common-contracts','packages/data-delivery','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/summary-generator' | ForEach-Object { bun install --frozen-lockfile --force --linker=isolated --cwd $_ }
+'services/feed-ingest-plan','packages/common-contracts','packages/data-delivery','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/summary-generator' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
 ```
-`services/host-fingerprints` exited 1 on both of its installs (`EEXIST: File exists: failed to link package @idhazh/common-contracts`) with every package installed and the check passing, so judge by the check and not by that exit code.
 
 ## Bun request bodies
 
@@ -66,6 +56,15 @@ The tell: a test that posts a body over a handler's bound through a real listene
 **`server.stop(true)` waits for a handler that never settles, even after its client has gone (seen 2026-12-15, Bun 1.3.13, Windows; not tried on Linux).**
 A test listener whose handler awaits a promise nothing resolves leaves `stop(true)` pending, so the file hangs after its assertions have run.
 The tell: the client side has already failed or timed out, and the test then reports nothing until its own timeout. Hold the handler on a promise the test owns and settle it before `stop(true)`; stopping then takes no time. `services/content-similarity-judge/test/request-cluster-draw.test.ts` does this.
+
+## Bun piped stdin
+
+**On Linux, a child that reads piped stdin between heavy work can get a false end of file (seen 2026-12-23, Bun 1.3.13; not seen on Windows).**
+It came right after a later line, with the pipe unchanged: `process.stdin` with `readline` then exited mid-input, and `Bun.stdin.stream()` hung. A small echo probe with delays did not reproduce it.
+The tell: the child stops early with nothing on stderr. Give such a harness its input as a file instead. A listener that reads one startup line and then waits for end of file has not shown it.
+
+**A parent reading a child's stderr stream can get the same false end of file (seen 2026-12-25, Bun 1.3.13 on a runner).**
+The Gardener stopped receiving its measurement server's lines after the first one while it read its config files, and the server's later writes still succeeded. Bun 1.3.14 delivered them all ([release notes](https://bun.com/blog/bun-v1.3.14): concurrent streams could close each other). The shared supervisor therefore reads a child's diagnostics from a file.
 
 ## Nested subagents
 

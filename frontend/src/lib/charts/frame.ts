@@ -173,26 +173,34 @@ export function linearAxis(
 	};
 }
 
+/** The first 1, 2 or 5 times a power of ten at or above a positive value. */
+function oneTwoFiveAbove(value: number): number {
+	const decade = 10 ** Math.floor(Math.log10(value));
+	return decade * [1, 2, 5, 10].find((step) => step * decade >= value)!;
+}
+
 /** Domain rule two: snapped to whole decades, and labelled at each one.
  *
  * Return decade anchors so the axis has interpretable landmarks. A caller can
  * fit the measured decades rather than reserve a decade above the smallest
- * actual reading.
+ * actual reading, or end at the first 1, 2 or 5 step above the largest one
+ * rather than at the next decade.
  *
  * Zero and negative values cannot sit on a log axis and are dropped from the
  * domain rather than clamped, because a clamped zero draws a point that is not
  * where the data is.
  */
 export function logAxis(
-	values: readonly number[], range: readonly [number, number], { fitDecades = false } = {}
+	values: readonly number[], range: readonly [number, number], { fitDecades = false, tightTop = false } = {}
 ): Axis {
 	const [low, high] = keptBounds(values, (value) => Number.isFinite(value) && value > 0);
 	const lower = 10 ** Math.floor(Math.log10(low ?? 1));
 	const decadeStart = fitDecades ? lower : low ?? 1;
-	const upper = 10 ** Math.ceil(Math.log10(Math.max(high ?? 10, decadeStart * 10)));
+	const top = Math.max(high ?? 10, decadeStart * 10);
+	const upper = tightTop ? oneTwoFiveAbove(top) : 10 ** Math.ceil(Math.log10(top));
 	const scale = scaleLog().domain([lower, upper]).range([...range]);
 	const decades: number[] = [];
-	for (let power = Math.log10(lower); power <= Math.log10(upper) + 0.5; power += 1) {
+	for (let power = Math.log10(lower); power <= Math.log10(upper) + 1e-9; power += 1) {
 		decades.push(10 ** Math.round(power));
 	}
 	return {
@@ -200,6 +208,15 @@ export function logAxis(
 		scale: (value: number) => scale(Math.max(lower, value)),
 		ticks: decades
 	};
+}
+
+/** Domain rule three: a percentage scale fitted close around its readings, or
+ * the whole scale when they span nothing. */
+export function shareDomain(values: readonly number[]): [number, number] {
+	const [low, high] = keptBounds(values, Number.isFinite);
+	return low !== undefined && high !== undefined && high > low
+		? linearAxis([low, high], [0, 1], { zero: false, tickCount: 10 }).domain
+		: [0, 100];
 }
 
 /** The width to draw at: the measured one, or the knob until there is one. */
@@ -407,6 +424,9 @@ export interface DayAxisOptions {
 	fontSize?: number;
 	labels?: ChartLabels;
 	gap?: number;
+	/** What each column is called, where the date cannot tell two columns apart,
+	 * as with the runs of one day. One name per date, in the same order. */
+	names?: readonly string[];
 }
 
 /** Which columns of a day axis carry a date, and what each one says.
@@ -425,12 +445,14 @@ export interface DayAxisOptions {
 export function dayTicks(dates: readonly string[], options: DayAxisOptions): DayTick[] {
 	const days = dates.length;
 	if (days === 0) return [];
-	const { density, columns, gap = AXIS_LABEL_GAP_PX } = options;
+	const { density, columns, names, gap = AXIS_LABEL_GAP_PX } = options;
+	if (names !== undefined && names.length !== days) throw new Error('A day axis needs one name per column.');
 	const fontSize = options.labels ?? options.fontSize ?? AXIS_LABEL_PX;
-	const labelDate = (date: string) => /^\d{4}$/.test(date) ? date : shortDate(date);
+	const labelAt = (index: number) => names?.[index] ??
+		(/^\d{4}$/.test(dates[index]) ? dates[index] : shortDate(dates[index]));
 	const ceiling = Math.max(1, Math.min(days, Math.floor(density)));
 	if (ceiling === 1) {
-		return [{ index: 0, date: dates[0], text: labelDate(dates[0]), anchor: 'middle' }];
+		return [{ index: 0, date: dates[0], text: labelAt(0), anchor: 'middle' }];
 	}
 
 	// Every column the ceiling allows. These carry a tick mark whichever labels
@@ -441,7 +463,7 @@ export function dayTicks(dates: readonly string[], options: DayAxisOptions): Day
 	const xs = marks.map((index) => columns[index] ?? 0);
 	// The longest form of every label, so the fit is decided before the year rule
 	// shortens any of them. A shorter label can only ever help.
-	const widest = marks.map((index) => labelDate(dates[index]));
+	const widest = marks.map(labelAt);
 	const [left, right] = options.bounds ?? [xs[0], xs[xs.length - 1]];
 	const anchorOf = (at: number): TickAnchor => {
 		const width = labelWidth(widest[at], fontSize);
@@ -478,6 +500,7 @@ export function dayTicks(dates: readonly string[], options: DayAxisOptions): Day
 	return marks.map((index, at) => {
 		const date = dates[index];
 		if (!labelled.has(at)) return { index, date, text: '', anchor: anchorOf(at) };
+		if (names !== undefined) return { index, date, text: widest[at], anchor: anchorOf(at) };
 		const text = date.length === 4
 			? date
 			: date.slice(0, 4) === carried

@@ -1,21 +1,20 @@
 /** How does a prepared Council judge score one bounded chat reply before its deadline? */
+import { join } from "node:path";
 import { z } from "zod";
-import { readCouncilFile, measureBytes, PreparedWorkRefused } from "./read-prepared-canary-shard";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import type { GenerateModelCompletionRequest } from "@idhazh/llama-serving/contracts";
+import { readCouncilFile, PreparedWorkRefused } from "./read-prepared-canary-shard";
 import { GUARDRAILS_JUDGE_ID } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
+import { decideJudgeReasoning } from "./decide-judge-reasoning";
 import {
   FIRST_TOKEN_ALTERNATIVES, JudgeConfigSchema, SelfChecksSchema, judgeConstraint, marginOf, verdictOf,
 } from "./judge-canaries";
-import { GuardrailsModelFileSchema } from "./load-model-runtime";
-import type { ModelTransport } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { readChatCompletion } from "./read-chat-completion";
 import { isDeepStrictEqual } from "node:util";
 
-const NativeDestinationSchema = z.string().url().refine(value => {
-  const url = new URL(value);
-  return url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)
-    && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash;
-});
 const MAX_SELF_CHECK_CASES = 24; // The Council judge configuration caps its calibration suite here.
 const CouncilSelfChecksSchema = SelfChecksSchema.refine(({ cases }) =>
   cases.length <= MAX_SELF_CHECK_CASES && new Set(cases.map(check => check.id)).size === cases.length
@@ -36,19 +35,15 @@ export async function loadPreparedJudgeConfig(root: string, startup: PreparedJud
     || !/^judges\/[a-z0-9][a-z0-9._-]*\.json$/.test(judge.self_checks_file)) {
     throw new PreparedWorkRefused("Model or judge configuration differs from the admitted cell");
   }
-  const preset = await readCouncilFile(root, `config/${judge.models_file}`);
-  const model = GuardrailsModelFileSchema.parse(JSON.parse(preset.toString("utf8"))).summarizer;
-  if (measureBytes(preset).sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id
-    || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
-    throw new PreparedWorkRefused("Model preset or weights differ from the admitted pin");
+  const { entry: model, preset_sha256 } = await readServingPreset({ configRoot: join(root, "config"), modelsFile: judge.models_file });
+  if (preset_sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id) {
+    throw new PreparedWorkRefused("Model preset differs from the admitted selection");
   }
   const rawSystem = await text(judge.prompt_file);
   const system = rawSystem.replace(/\r\n?/g, "\n");
   if (!system.trim()) throw new PreparedWorkRefused("The configured judge rubric is empty");
   const selfChecks = CouncilSelfChecksSchema.parse(JSON.parse(await text(judge.self_checks_file)));
-  const app = z.object({ model_server: z.object({ base_url: NativeDestinationSchema }) })
-    .parse(JSON.parse(await text("idhazh.json")));
-  return { judge, model, system, selfChecks, origin: new URL(app.model_server.base_url).origin };
+  return { judge, model, system, selfChecks };
 }
 export type PreparedJudgeConfig = Awaited<ReturnType<typeof loadPreparedJudgeConfig>>;
 
@@ -58,22 +53,22 @@ export function createPreparedScorer(input: {
   config: PreparedJudgeConfig;
   signal: AbortSignal;
   deadline: number;
-  transport: ModelTransport;
+  complete: GuardrailsModelClient["complete"];
 }) {
-  const { judge, model, system, origin } = input.config;
+  const { judge, model, system } = input.config;
   const timeout = Math.round(judge.request_timeout_minutes * 60_000);
   const now = () => performance.now();
   const checkTime = () => {
     input.signal.throwIfAborted();
     if (now() >= input.deadline) throw new JudgeDeadlineReached();
   };
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: GenerateModelCompletionRequest) => {
     checkTime();
     const left = Math.max(1, Math.ceil(input.deadline - now()));
     const limit = AbortSignal.timeout(Math.min(timeout, left));
     const signal = AbortSignal.any([input.signal, limit]);
     try {
-      const reply = await input.transport(`${origin}/v1/chat/completions`, body, Math.min(timeout, left), signal);
+      const reply = await input.complete(body, signal);
       checkTime();
       signal.throwIfAborted();
       return reply;
@@ -85,14 +80,16 @@ export function createPreparedScorer(input: {
   };
   const sampling = Object.fromEntries(Object.entries(model.sampling).filter(([name]) => !EXCLUDED_SAMPLING.has(name)));
   const effectiveServer = { ...model.server, ...judge.server_overrides };
-  const thinkingEnabled = !judge.disable_thinking && model.thinking_close !== null;
+  const { thinking: thinkingEnabled, budgetTokens } = decideJudgeReasoning({
+    reasoning: judge.reasoning, presetThinks: model.thinking_close !== null, modelsFile: judge.models_file,
+  });
   const controls = {
     model: model.id,
     max_tokens: judge.max_output_tokens,
     logprobs: true,
     top_logprobs: FIRST_TOKEN_ALTERNATIVES,
     post_sampling_probs: false,
-    stream: false,
+    stream: false as const,
     cache_prompt: !Object.hasOwn(effectiveServer, "--no-cache-prompt"),
     ...judgeConstraint(thinkingEnabled),
   };
@@ -101,10 +98,11 @@ export function createPreparedScorer(input: {
     throw new Error("Selected sampling attempts to override a native judge control");
   }
 
-  const templateKwargs = { ...model.chat_template_kwargs };
-  if (model.thinking_kwarg !== null) {
-    templateKwargs[model.thinking_kwarg] = thinkingEnabled;
-  }
+  const reasoningFields = buildReasoningRequestFields({
+    chatTemplateKwargs: model.chat_template_kwargs,
+    thinking: thinkingEnabled,
+    budgetTokens,
+  });
   return {
     checkTime,
     async classify(user: string) {
@@ -112,7 +110,7 @@ export function createPreparedScorer(input: {
       const response = readChatCompletion(await send({
         ...sampling, temperature: judge.judge_temperature, ...controls,
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
-        ...(Object.keys(templateKwargs).length === 0 ? {} : { chat_template_kwargs: templateKwargs }),
+        ...reasoningFields,
       }));
       const seconds = (now() - started) / 1_000;
       let content = response.content;
@@ -127,7 +125,7 @@ export function createPreparedScorer(input: {
           content = remaining;
         }
       }
-      const verdict = judge.disable_thinking && reasoned ? null : verdictOf(content, thinkingEnabled);
+      const verdict = !thinkingEnabled && reasoned ? null : verdictOf(content, thinkingEnabled);
       return {
         verdict, margin: verdict === null || thinkingEnabled ? null : marginOf(response.alternatives),
         promptTokens: response.promptTokens ?? 0, generatedTokens: response.completionTokens ?? 0, seconds,

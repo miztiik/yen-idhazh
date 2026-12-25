@@ -1,5 +1,6 @@
 /** Retain the prepared shard's complete readings, costs and deadline partials. */
 import { stringify } from "csv-stringify/sync";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
   councilDestination, councilHostUptimeMs, measureBytes, PreparedWorkRefused,
@@ -11,11 +12,10 @@ import { DRAW_COLUMNS, readPreparedPairs } from "./read-prepared-pairs";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { loadSimilarityConfig } from "./read-similarity-config";
 import { readSimilaritySummaries } from "./read-similarity-summaries";
-import { RUNNER_COLUMNS } from "./verify-similarity-output";
+import { RUNNER_COLUMNS, RUNNER_VERSION } from "./declare-similarity-runner-row";
 import { IncompletePair, meter, chatPairReader, ChatDeadline } from "./score-chat-pair";
-import type { Meter } from "./score-chat-pair";
+import type { Meter, SimilarityChatTransport } from "./score-chat-pair";
 
-const RUNNER_VERSION = "2026-12-10";
 const csv = (columns: string[], rows: object[]) => Buffer.from(stringify(rows, {
   header: true, columns, cast: { boolean: value => value ? "True" : "False" },
 }));
@@ -31,7 +31,7 @@ function addCost(total: Meter, slice: Meter) {
   total.longest = Math.max(total.longest, slice.longest);
 }
 
-export async function prepareSimilarityJudge(root: string, input: SimilarityStartup) {
+export async function prepareSimilarityJudge(root: string, input: SimilarityStartup, transport: SimilarityChatTransport) {
   const startup = SimilarityStartupSchema.parse(input);
   const { identity, trial } = startup;
   const admittedDeadline = performance.now() + Math.max(0, startup.deadline_uptime_ms - councilHostUptimeMs() - 1_000);
@@ -52,10 +52,11 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
     async judge(remainingMs: number | undefined, signal: AbortSignal) {
       const deadline = remainingMs === undefined
         ? admittedDeadline : Math.min(admittedDeadline, performance.now() + remainingMs);
-      const reader = chatPairReader(config, deadline, signal);
+      const reader = chatPairReader(config, deadline, signal, transport);
       const stamp = reader.stamp;
       const judged: Array<Record<string, unknown>> = [];
       const canaries = new Map<string, unknown[]>();
+      const canaryReasons = new Map<string, [string | null, string | null]>();
       const drawnCost = meter();
       const canaryCost = meter();
       let valid = 0, agreed = 0, unclear = 0, unreadable = 0, refused = 0, timedOut = 0;
@@ -79,13 +80,16 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
             const { forward, swapped, spent } = await reader.readPair(pair.left.summary, pair.right.summary);
             addCost(canaryCost, spent);
             canaries.set(pair.id, [forward.verdict, swapped.verdict, null, null, forward.sent || null, shard]);
+            if (forward.reason !== null || swapped.reason !== null) {
+              canaryReasons.set(pair.id, [forward.reason, swapped.reason]);
+            }
             if (forward.verdict !== pair.expected || swapped.verdict !== pair.expected) {
-              console.warn(JSON.stringify({ event: "similarity_canary_disagreed" }));
+              writeEventLine({ event: "similarity_canary_disagreed" });
             }
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof ChatDeadline || error instanceof IncompletePair && error.deadline) throw new ChatDeadline();
-            console.warn(JSON.stringify({ event: "similarity_canary_failed" }));
+            writeEventLine({ event: "similarity_canary_failed" });
           }
         }
         for (const row of prep.rows) {
@@ -113,6 +117,7 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
           judged.push({
             ...row, version: row.version, ...stamp,
             verdict: forward.verdict, verdict_swapped: swapped.verdict,
+            verdict_reason: forward.reason, verdict_swapped_reason: swapped.reason,
             readings_agree: agrees, grammar_applied: held,
             first_token_margin: forward.margin, first_token_probabilities: forward.window,
             decode_seconds: spent.seconds, tokens_in: spent.usage ? spent.tokensIn : null,
@@ -140,6 +145,7 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
         decode_seconds_total: drawnCost.calls > 0 ? drawnCost.seconds : null,
         decode_seconds_max: drawnCost.calls > 0 ? drawnCost.longest : null,
         canary_answers: canaries.size === 0 ? null : canonicalSimilarityJson(Object.fromEntries(canaries), false),
+        canary_reasons: canaryReasons.size === 0 ? null : canonicalSimilarityJson(Object.fromEntries(canaryReasons), false),
       };
       const runner = csv([...RUNNER_COLUMNS], [report]);
       const slot = await councilDestination(root, runnerPath);

@@ -5,55 +5,32 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Final
+from functools import cache
+from typing import Any, Final, cast
 
 import pytest
 from support.paths import REPO_ROOT, read_text
 
-from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep, ShardOutcome
 from idhazh.contracts.eval_row import RENAMED_CELLS, EvalRow
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
-from idhazh.contracts.gardener_fault import RecoveryNote
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import COLUMN_READERS as HOST_READERS
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import COLUMN_READERS as ITEM_READERS
 from idhazh.contracts.item_health import MACHINE_CELLS_RENAMED, UNREAD_CELLS, ItemHealthRow
 from idhazh.contracts.ledgers import LedgersConfig
-from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
-from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
-from idhazh.contracts.story_similarity_diagnostics import (
-    JudgeProbabilityEvidence,
-    JudgeProbabilityStatus,
-    SampleStatus,
-    ScoreDriftBaseline,
-    ScoreDriftSource,
-    ScoreDriftStatus,
-    SliceOutcome,
-    SliceOutcomes,
-)
-from idhazh.contracts.story_similarity_draw_sampling import (
-    ContentSimilarityDrawSampling,
-    DrawAttempt,
-    DrawSlice,
-)
-from idhazh.contracts.story_similarity_pair_verdict import (
-    PairBucket,
-    SameStoryVerdict,
-    StorySimilarityPairVerdict,
-)
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    StorySimilarityThresholdHistoryRow,
-)
 from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS, TaskPerformanceRow
+from idhazh.ledger.judge_contract import describe_ledger
 
 pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
@@ -117,7 +94,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "queueWaitQuery": ("run_id", "item_id", "source_id", "machine_shard", "queue_wait_ms"),
     "runShardsQuery": ("date", "run_id", "shards"),
     "gardenerWakeQuery": (
-        "date", "run_id", "attempt", "job", "shard", "task", "work_ended_at", "dry_run",
+        "date", "run_id", "attempt", "job", "shard", "task", "work_ended_at", "duration_ms", "dry_run",
         "selected", "deleted", "bytes_freed", "stopped_because", "fault", "resume_from",
         "candidates_seen", "handled_through", "recovered",
     ),
@@ -201,7 +178,6 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "platformMixQuery": (
         "version", "date", "run_id", "job", "pipeline_name", "task_name", "shard", "fingerprint", "fingerprint_version",
         "unit_id", "attempt", "cpu_model", "l3_cache_bytes", "cpu_logical_processors",
-        "server_prompt_tokens", "server_prompt_seconds",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
     "servingSpeedQuery": (
@@ -355,12 +331,40 @@ def load_queries() -> tuple[QueryDeclaration, ...]:
     )
 
 
+@cache
+def typescript_row_rules() -> dict[str, Any]:
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the TypeScript row schemas"
+    completed = subprocess.run(
+        [bun, "run", "test/print-ledger-row-rules.ts"], cwd=REPO_ROOT / "packages" / "common-contracts",
+        capture_output=True, encoding="utf-8", check=True,
+    )
+    return cast(dict[str, Any], json.loads(completed.stdout))
+
+
+def typescript_columns(contract: str) -> tuple[str, ...]:
+    """TypeScript owns these rows, so their columns come from the schema TypeScript declares."""
+    return tuple(typescript_row_rules()[contract]["jsonSchema"]["properties"])
+
+
+@cache
+def writer_columns(contract: str) -> tuple[str, ...]:
+    """The columns the TypeScript writer puts in the file for one row contract, identity columns included."""
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the TypeScript row schemas"
+    completed = subprocess.run(
+        [bun, "run", "test/print-ledger-contract-columns.ts"], cwd=REPO_ROOT / "packages" / "ledger-file-writer",
+        input=json.dumps([contract]), capture_output=True, encoding="utf-8", check=True,
+    )
+    return tuple(column["name"] for column in json.loads(completed.stdout)[contract]["columns"])
+
+
 def row_columns() -> dict[str, tuple[str, ...]]:
     return {
         "council-run-records": tuple(dict.fromkeys((*CouncilRunRecord.model_fields, *RowIdentity.model_fields))),
-        "gardener": tuple(CollectionPruneRow.model_fields),
-        "pages-publications": tuple(PagesPublicationRow.model_fields),
-        "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
+        "gardener": writer_columns("CollectionPruneRowContract"),
+        "pages-publications": typescript_columns("PagesPublicationRowContract"),
+        "live-telemetry-runs": typescript_columns("LiveTelemetryRunRowContract"),
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-clusters": tuple(StoryClustersRow.model_fields),
@@ -372,8 +376,8 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
         "summary-quality-evals": EvalRow.csv_columns(),
         # The compact ledger keeps the winning writer's envelope attempt next to the row.
-        "threshold-history": (*StorySimilarityThresholdHistoryRow.model_fields, "attempt"),
-        "pair-verdicts": (*StorySimilarityPairVerdict.model_fields, "attempt"),
+        "threshold-history": (*describe_ledger("threshold-history").json_schema["properties"], "attempt"),
+        "pair-verdicts": (*describe_ledger("pair-verdicts").json_schema["properties"], "attempt"),
     }
 
 
@@ -385,11 +389,8 @@ def ts_literal(path: str, key: str) -> tuple[str, ...]:
 
 def test_console_run_reports_use_the_producers_vocabulary() -> None:
     council = "frontend/src/lib/console/council-runs.ts"
-    gardener = "frontend/src/lib/console/operations/gardener-reports.ts"
     assert ts_literal(council, "COUNCIL_STEPS") == tuple(EvaluationStep)
     assert ts_literal(council, "COUNCIL_OUTCOMES") == tuple(ShardOutcome)
-    assert ts_literal(gardener, "GARDENER_STOPS") == tuple(StopReason)
-    assert ts_literal(gardener, "GARDENER_RECOVERIES") == tuple(RecoveryNote)
 
 
 def test_compact_write_projection_uses_native_fields() -> None:
@@ -398,62 +399,6 @@ def test_compact_write_projection_uses_native_fields() -> None:
     assert identity <= set(WriterIdentity.model_fields)
     assert set(compact) == {"envelope_version", "tier", "ledger", "period", "covers", "written_at_ms", "built_from", "writer", *identity}
     assert set(compact) - identity - {"envelope_version"} <= set(FileEnvelope.model_fields)
-
-
-def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    parsed = re.search(r"interface SliceOutcome extends DrawSlice \{(.*?)\n\}", source, re.S)
-    geometry = re.search(r"interface DrawSlice \{(.*?)\n\}", source, re.S)
-    assert parsed is not None
-    assert geometry is not None
-    assert set(re.findall(r"\b(\w+):", geometry[1])) == DrawSlice.model_fields.keys()
-    assert set(re.findall(r"\b(\w+):", parsed[1])) == SliceOutcome.model_fields.keys() - {
-        "available",
-    } - DrawSlice.model_fields.keys()
-    fields = {
-        "judgeSlices": ({"slices"}, SliceOutcomes.model_fields.keys()),
-        "judgeDriftBaseline": (
-            {"sources", "required_days", "date"},
-            (ScoreDriftBaseline.model_fields.keys() - {"share_floor"})
-            | (ScoreDriftSource.model_fields.keys() - {"run_id", "histogram_sha256"}),
-        ),
-        "judgeProbabilityEvidence": (
-            {"source_date", "source_run_id", "pairs", "yes", "bins"},
-            JudgeProbabilityEvidence.model_fields.keys() - {"fit_sha256"},
-        ),
-    }
-    for name, (used, native) in fields.items():
-        assert used == native
-        body = source.split(f"export function {name}(", 1)[1].split("\n}", 1)[0]
-        for field in native:
-            assert re.search(rf"\b{field}\b", body), (name, field)
-
-
-def test_judgement_draw_sampling_reads_native_shape_and_version() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-draw.ts")
-    fields = re.search(r"const \{ ([^}]+) \} = saved;", source)
-    version = re.search(r"const DRAW_SAMPLING_VERSION = '([^']+)';", source)
-    assert fields is not None and version is not None
-    assert set(fields[1].split(", ")) == (
-        ContentSimilarityDrawSampling.model_fields.keys() - DrawAttempt.model_fields.keys()
-    )
-    assert version[1] == ContentSimilarityDrawSampling.schema_version()
-
-
-def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    for name, native in (
-        ("SAMPLE_STATUS", SampleStatus),
-        ("DRIFT_STATUS", ScoreDriftStatus),
-        ("PROBABILITY_STATUS", JudgeProbabilityStatus),
-    ):
-        found = re.search(rf"export const {name} = \{{(.*?)\n\}} as const;", source, re.S)
-        assert found is not None
-        assert set(re.findall(r"^\s*(\w+):", found[1], re.M)) == {entry.value for entry in native}
-    verdicts = re.search(r"const VERDICTS = \[(.*?)\] as const;", source)
-    assert verdicts is not None
-    assert set(re.findall(r"'([^']+)'", verdicts[1])) == {entry.value for entry in SameStoryVerdict}
-    assert ts_literal("frontend/src/lib/console/judge-observations.ts", "PAIR_BUCKETS") == tuple(PairBucket)
 
 
 def explorer_ledgers() -> tuple[str, ...]:
@@ -540,16 +485,6 @@ def test_a_query_cannot_hide_its_columns_behind_an_expression(columns: str) -> N
     )
     with pytest.raises(AssertionError, match="brokenQuery"):
         declarations(text, "fixture")
-
-
-def test_platform_mix_names_exactly_the_shipped_fleet_columns() -> None:
-    text = read_text(REPO_ROOT / "frontend/src/lib/charts/fleet.ts")
-    match = re.search(r"export const FLEET_COLUMNS = \[([^\]]+)\]", text)
-    assert match is not None
-    expected = tuple(re.findall(r"'([^']+)'", match[1]))
-    query = next(query for query in load_queries() if query.name == "platformMixQuery")
-    assert set(query.columns) == {*expected, "cpu_logical_processors"}
-    assert query.ledger == "host-fingerprint"
 
 
 def test_word_and_machine_renames_are_the_actual_contract_mappings() -> None:

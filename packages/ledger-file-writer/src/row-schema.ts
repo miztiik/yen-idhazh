@@ -1,5 +1,5 @@
 /** Derives the stored Arrow columns from a row contract's declared JSON Schema. */
-import { RowIdentitySchema, ROW_IDENTITY_COLUMN_VERSIONS } from "@idhazh/common-contracts";
+import { RowIdentitySchema, ROW_IDENTITY_COLUMN_VERSIONS, STORED_ITEMS_NULLABLE_KEY } from "@idhazh/common-contracts";
 import { z } from "zod";
 import type { ArrowColumn } from "./parquet/arrow-builder";
 import type { LogicalType } from "./parquet/row-digest";
@@ -81,7 +81,8 @@ function inferLogicalType(schema: JsonSchema, root: JsonSchema, fieldName: strin
   }
   if (node.type === "array") {
     if (!isObject(node.items)) throw new TypeError(`${fieldName} has no declared list item type`);
-    const itemType = inferLogicalType(node.items, root, `${fieldName}[]`);
+    const declared = inferLogicalType(node.items, root, `${fieldName}[]`);
+    const itemType = node[STORED_ITEMS_NULLABLE_KEY] === true ? { ...declared, nullable: true } : declared;
     return {
       kind: "list",
       nullable: normalized.nullable,

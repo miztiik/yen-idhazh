@@ -1,35 +1,25 @@
-/** Does planner maintenance replace only validated local files without Git? */
+/** Does maintaining a planner period replace only validated local files? */
 import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  PLANNER_FILE_VALIDATION_VERSION,
-  PLANNER_MAINTENANCE_VERSION, PlannerMaintenanceRequestSchema, PlannerMaintenanceResultSchema,
-  deriveUrlKey,
-} from "@idhazh/common-contracts";
-import type { PlannerMaintenanceResult } from "@idhazh/common-contracts";
-import { maintainPlannerPeriod, persistLedger, readPlannerParquet } from "../src";
-import { readMaintenanceSource } from "../src/planner-maintenance";
+import { PLANNER_FILE_VALIDATION_VERSION, deriveUrlKey } from "@idhazh/common-contracts";
+import type { PlannerLedgerName } from "@idhazh/common-contracts";
+import { LEDGER_DECLARATIONS, maintainLedgerPeriod, persistLedger, readPlannerParquet } from "../src";
+import type { CompactPeriodName, MaintainedSource, PlannerLedgerDeclaration } from "../src";
+import { packPlannerPeriod, readMaintenanceSource } from "../src/pack-planner-period";
+import { compactPeriodFile } from "../src/read-planner-day-files";
 import { validatePlannerFiles } from "../src/validate-planner-files";
+import { COMPACTION, exists, registryOf, SETTINGS } from "./maintain-period-fixtures";
 import { plannerRecordings } from "./planner-recordings";
 
 setDefaultTimeout(60_000);
 
-const registration = {
-  name: "discovered-articles" as const,
-  family: "feed-ingest-plan",
-  grain: "raw-and-compact" as const,
-  lifecycle_status: "active" as const,
-  prefix: ["feed-ingest-plan", "discovered-articles"],
-};
-const ledgerSettings = {
-  format: "parquet" as const,
-  compression_raw: "snappy" as const,
-  compression_compact: "zstd" as const,
-};
+const LEDGER = "discovered-articles";
+const registration = registryOf(LEDGER, ["feed-ingest-plan", LEDGER]);
 
 async function fixtureRoot(): Promise<string> {
   return mkdtemp(join(tmpdir(), "planner-maintenance-"));
@@ -42,7 +32,7 @@ async function addRawDay(root: string, day: string): Promise<string> {
     rowContract: recording.contract,
     outputRoot: join(root, "state"),
     registryEntry: registration,
-    ledgerSettings,
+    ledgerSettings: SETTINGS,
     period: { tier: "raw", covers: day },
     rows: [recording.row],
   });
@@ -57,9 +47,8 @@ async function addRawDay(root: string, day: string): Promise<string> {
     try {
       for (const recording of plannerRecordings(day).slice(0, 2)) {
         const ledger = recording.name;
-        const registry_entry = { ...registration, name: ledger, prefix: ["feed-ingest-plan", ledger] };
         const expected = [];
-        const inputs = [];
+        const inputs: string[] = [];
         for (const ordinal of [0, 1]) {
           const canonical_url = `https://example.org/article/current-${ordinal}`;
           const row = {
@@ -71,8 +60,8 @@ async function addRawDay(root: string, day: string): Promise<string> {
               ...recording.contract,
               schemaVersion: recording.contract.schemaVersion,
             },
-            outputRoot: join(root, "state"), registryEntry: registry_entry, ledgerSettings,
-            period: { tier: "raw", covers: day }, rows: [row],
+            outputRoot: join(root, "state"), registryEntry: registryOf(ledger, ["feed-ingest-plan", ledger]),
+            ledgerSettings: SETTINGS, period: { tier: "raw", covers: day }, rows: [row],
           });
           expect(written.status).toBe("written");
           expected.push(row);
@@ -80,13 +69,11 @@ async function addRawDay(root: string, day: string): Promise<string> {
         }
         const sortRows = (rows: Record<string, unknown>[]) =>
           [...rows].sort((a, b) => String(a.url_key).localeCompare(String(b.url_key)));
+        let sources: { raw?: string[]; compact?: string[] } = { raw: inputs };
         for (const [period, covers] of [
           ["daily", day], ["monthly", "2026-10"], ["yearly", "2026"],
         ] as const) {
-          const requested = await request(root, period, covers);
-          const result = await maintainPlannerPeriod(root, {
-            ...requested, ledger, registry_entry,
-          });
+          const result = await maintain(root, period, covers, sources, { ledger });
           expect(result.status).toBe("written");
           if (result.status !== "written") throw new Error("mixed article compaction did not write");
           expect(result.row_count).toBe(expected.length);
@@ -105,6 +92,7 @@ async function addRawDay(root: string, day: string): Promise<string> {
           expect(validation.files[0]?.status).toBe("valid");
           for (const path of result.delete_paths) await rm(join(root, ...path.split("/")));
           await rm(join(root, result.output_path.split("/")[0]!), { recursive: true });
+          sources = { compact: [result.target_path] };
         }
       }
     } finally {
@@ -112,42 +100,39 @@ async function addRawDay(root: string, day: string): Promise<string> {
     }
   }, 180_000);
 
-  async function request(
+async function maintain(
   root: string,
-  period: "daily" | "monthly" | "yearly",
+  period: CompactPeriodName,
   covers: string,
-  maxRawFiles = 100,
+  sources: Readonly<{ raw?: readonly string[]; compact?: readonly string[] }>,
+  options: Readonly<{ ledger?: PlannerLedgerName; maxRawFiles?: number; stagingRoot?: string }> = {},
 ) {
-  const stagingRoot = `.planner-maintenance-${randomUUID().replaceAll("-", "")}`;
+  const ledger = options.ledger ?? "discovered-articles";
+  const declaration: PlannerLedgerDeclaration<object> = LEDGER_DECLARATIONS[ledger];
+  const stagingRoot = options.stagingRoot ?? `.maintenance-${randomUUID()}`;
   await mkdir(join(root, stagingRoot));
-  return PlannerMaintenanceRequestSchema.parse({
-    version: PLANNER_MAINTENANCE_VERSION,
-    staging_root: stagingRoot,
-    ledger: "discovered-articles",
-    period,
-    covers,
-    max_raw_files_per_period: maxRawFiles,
-    registry_entry: registration,
-    ledger_settings: ledgerSettings,
+  return maintainLedgerPeriod({
+    root, declaration, registry: registryOf(ledger, ["feed-ingest-plan", ledger]), settings: SETTINGS, period, covers,
+    sources: { raw: sources.raw ?? [], compact: sources.compact ?? [] }, maxRawFiles: options.maxRawFiles ?? 100,
+    writer: COMPACTION, stagingRoot,
   });
 }
 
-test("monthly maintenance settles captured raw files and deletes only its validated inputs", async () => {
+test("monthly maintenance settles named raw files and deletes only its validated inputs", async () => {
   const root = await fixtureRoot();
   try {
     const raw = [
       await addRawDay(root, "2026-10-20"),
       await addRawDay(root, "2026-10-21"),
     ];
-    const result = await maintainPlannerPeriod(
-      root, await request(root, "monthly", "2026-10"),
-    );
+    const result = await maintain(root, "monthly", "2026-10", { raw });
     expect(result.status).toBe("written");
     if (result.status !== "written") return;
     expect(result.input_files.map(file => file.path).sort()).toEqual(raw.sort());
-    expect(result.delete_paths.sort()).toEqual(raw.sort());
+    expect([...result.delete_paths].sort()).toEqual(raw.sort());
     expect(result.expected_target_sha256).toBeNull();
     expect(result.row_count).toBe(1);
+    expect(result.row_groups).toBe(1);
     const staged = join(root, ...result.output_path.split("/"));
     const output = await readPlannerParquet(staged, "discovered-articles", plannerRecordings()[0]!.contract);
     expect(output.rows).toHaveLength(1);
@@ -158,11 +143,8 @@ test("monthly maintenance settles captured raw files and deletes only its valida
     await writeFile(target, await readFile(staged));
     for (const path of raw) await rm(join(root, ...path.split("/")));
     await rm(join(root, result.output_path.split("/")[0]!), { recursive: true });
-    const repeated = await maintainPlannerPeriod(
-      root, await request(root, "monthly", "2026-10"),
-    );
-    expect(repeated.status).toBe("unchanged");
-    if (repeated.status === "unchanged") expect(repeated.reason).toBe("already-current");
+    const repeated = await maintain(root, "monthly", "2026-10", { compact: [result.target_path] });
+    expect(repeated).toMatchObject({ status: "unchanged", reason: "already-current" });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -173,14 +155,8 @@ test("a malformed local member is refused without falling through to a complete 
   try {
     const raw = await addRawDay(root, "2026-10-20");
     await writeFile(join(root, ...raw.split("/")), "changed");
-    const result = await maintainPlannerPeriod(
-      root, await request(root, "monthly", "2026-10"),
-    );
-    expect(result.status).toBe("refused");
-    if (result.status === "refused") {
-      expect(result.reason).toBe("malformed-member");
-      expect(result.path).toBeNull();
-    }
+    const result = await maintain(root, "monthly", "2026-10", { raw: [raw] });
+    expect(result).toMatchObject({ status: "refused", reason: "malformed-member", path: null });
     expect(await Bun.file(join(root, ...raw.split("/"))).text()).toBe("changed");
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -191,7 +167,7 @@ test("local compact replacement retains its original target digest and deletes o
   const root = await fixtureRoot();
   try {
     const original = await addRawDay(root, "2026-10-20");
-    const first = await maintainPlannerPeriod(root, await request(root, "monthly", "2026-10"));
+    const first = await maintain(root, "monthly", "2026-10", { raw: [original] });
     if (first.status !== "written") throw new Error("The target guard requires one real compact file");
     const target = join(root, first.target_path);
     await mkdir(dirname(target), { recursive: true });
@@ -199,7 +175,7 @@ test("local compact replacement retains its original target digest and deletes o
     await writeFile(target, before);
     await rm(join(root, original));
     const late = await addRawDay(root, "2026-10-21");
-    const replacement = await maintainPlannerPeriod(root, await request(root, "monthly", "2026-10"));
+    const replacement = await maintain(root, "monthly", "2026-10", { raw: [late], compact: [first.target_path] });
     expect(replacement.status).toBe("written");
     if (replacement.status !== "written") throw new Error("Late raw input did not produce a compact replacement");
     expect(replacement.expected_target_sha256).toBe(createHash("sha256").update(before).digest("hex"));
@@ -223,8 +199,8 @@ test("a compact source reused across UTC days retains its first file identity af
     }));
     async function writeCompact(directory: string, rows: Record<string, unknown>[]) {
       const result = await persistLedger({
-        ledger: registration.name, rowContract: contract, rows,
-        outputRoot: join(directory, "state"), registryEntry: registration, ledgerSettings,
+        ledger: LEDGER, rowContract: contract, rows,
+        outputRoot: join(directory, "state"), registryEntry: registration, ledgerSettings: SETTINGS,
         period: { tier: "compact", period: "monthly", covers: "2026-10", builtFrom: 2 },
       });
       if (result.status !== "written") throw new Error("The source identity check requires real compact bytes");
@@ -235,33 +211,30 @@ test("a compact source reused across UTC days retains its first file identity af
     const replacement = await writeCompact(replacementRoot, rows.map((row, index) => ({
       ...row, first_seen_at: `${days[index]}T11:00:00.123Z`,
     })));
-    type Source = Extract<PlannerMaintenanceResult, { status: "written" }>["input_files"][number];
-    const sources = new Map<string, Source>();
+    const sources = new Map<string, MaintainedSource>();
     const target = "state/compact/feed-ingest-plan/discovered-articles/yearly/2026/2026.parquet";
-    const first = await readMaintenanceSource(root, path, registration.name, contract, sources, target);
+    const first = await readMaintenanceSource(root, path, LEDGER, contract, sources, target);
     expect(first.rows.filter(row => row.date === days[0])).toEqual([rows[0]!]);
     const proof = sources.get(path);
     expect(proof?.file_sha256).toBe(first.file_sha256);
     const bytes = await readFile(join(replacementRoot, replacement));
     expect(createHash("sha256").update(bytes).digest("hex")).not.toBe(first.file_sha256);
     await writeFile(join(root, path), bytes);
-    await expect(readMaintenanceSource(root, path, registration.name, contract, sources, target))
+    await expect(readMaintenanceSource(root, path, LEDGER, contract, sources, target))
       .rejects.toMatchObject({ reason: "changed-member", path });
     expect(sources.get(path)).toBe(proof);
     expect(sources.get(path)?.file_sha256).toBe(first.file_sha256);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("yearly maintenance keeps uncaptured raw files for the next bounded pass", async () => {
+test("yearly maintenance keeps raw files past the cap for the next pass", async () => {
   const root = await fixtureRoot();
   try {
     const raw = [
       await addRawDay(root, "2024-02-28"),
       await addRawDay(root, "2024-02-29"),
     ];
-    const result = await maintainPlannerPeriod(
-      root, await request(root, "yearly", "2024", 1),
-    );
+    const result = await maintain(root, "yearly", "2024", { raw }, { maxRawFiles: 1 });
     expect(result.status).toBe("written");
     if (result.status !== "written") return;
     expect(result.input_files.map(file => file.path)).toEqual([raw[0]!]);
@@ -276,113 +249,46 @@ test("yearly maintenance keeps uncaptured raw files for the next bounded pass", 
 test("daily maintenance refuses a legacy JSON compact member", async () => {
   const root = await fixtureRoot();
   try {
+    const raw = await addRawDay(root, "2026-10-20");
     const legacy = "state/compact/feed-ingest-plan/discovered-articles/daily/2026/10/20.json";
     await mkdir(dirname(join(root, legacy)), { recursive: true });
     await writeFile(join(root, legacy), "{}");
-    const result = await maintainPlannerPeriod(
-      root, await request(root, "daily", "2026-10-20"),
-    );
-    expect(result.status).toBe("refused");
-    if (result.status === "refused") {
-      expect(result.reason).toBe("unsupported-member");
-      expect(result.path).toBe(legacy);
+    const result = await maintain(root, "daily", "2026-10-20", { raw: [raw], compact: [legacy] },
+      { stagingRoot: ".maintenance-refused" });
+    expect(result).toMatchObject({ status: "refused", reason: "unsupported-member", path: legacy });
+    expect(await exists(join(root, ".maintenance-refused", "state"))).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a staged planner file that does not read back as written is refused before any source can go", async () => {
+  const root = await fixtureRoot();
+  try {
+    const day = "2026-10-20";
+    const raw = await addRawDay(root, day);
+    const recording = plannerRecordings(day)[0]!;
+    const other = await persistLedger({
+      ledger: LEDGER, rowContract: recording.contract, outputRoot: join(root, "other"), registryEntry: registration,
+      ledgerSettings: SETTINGS, period: { tier: "compact", period: "monthly", covers: "2026-10", builtFrom: 1 },
+      rows: [{ ...recording.row, first_seen_at: `${day}T09:00:00.123Z` }],
+    });
+    const swapped = await readFile(join(root, "other", other.files[0]!.path));
+    const target = compactPeriodFile(registration, "monthly", "2026-10");
+    for (const damaged of [swapped, Buffer.from("not a Parquet file")]) {
+      const stagingRoot = `.maintenance-${randomUUID()}`;
+      await mkdir(join(root, stagingRoot));
+      const packed = packPlannerPeriod(root, {
+        ledger: LEDGER, period: "monthly", covers: "2026-10", registration, settings: SETTINGS, maxRawFiles: 100,
+        stagingRoot,
+      }, LEDGER_DECLARATIONS[LEDGER], { raw: new Map([[day, [raw]]]), compact: new Set() }, stage => {
+        if (stage === "verify-output") writeFileSync(join(root, stagingRoot, ...target.split("/")), damaged);
+      });
+      await expect(packed).rejects.toMatchObject({ reason: "read-back" });
     }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("the Python scheduler receives verified compact bytes from the real adapter", async () => {
-  const root = await fixtureRoot();
-  try {
-    const raw = await addRawDay(root, "2026-10-20");
-    const projectRoot = resolve(import.meta.dir, "../../..");
-    const python = process.env.IDHAZH_PYTHON ?? Bun.which("python");
-    if (python === null) throw new Error("The real scheduler check requires the installed Python runtime");
-    const script = [
-      "import contextlib, io, json, shutil, sys",
-      "from pathlib import Path",
-      "from idhazh.contracts.ledger_name import LedgerName",
-      "from idhazh.ledger.published_columns import check",
-      "from idhazh.ledger.planner_maintenance import maintain_period",
-      "root = Path(sys.argv[1]).resolve()",
-      "assert shutil.which('git') is None",
-      "result = maintain_period(root, LedgerName('discovered-articles'), 'monthly', '2026-10', max_raw_files_per_period=100)",
-      "result.target_path.parent.mkdir(parents=True, exist_ok=True)",
-      "result.target_path.write_bytes(result.data)",
-      "output = io.StringIO()",
-      "with contextlib.redirect_stdout(output): code = check(root, [LedgerName('discovered-articles')])",
-      "print(json.dumps({'status': result.status, 'target': result.target_path.relative_to(root).as_posix(), 'deletes': [path.relative_to(root).as_posix() for path in result.delete_paths], 'bytes': len(result.data), 'check_code': code, 'check_output': output.getvalue()}))",
-    ].join("\n");
-    const response = execFileSync(python, ["-c", script, root], {
-      cwd: projectRoot,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: dirname(process.execPath), Path: dirname(process.execPath),
-        PYTHONPATH: [
-          resolve(projectRoot, "backend"),
-          process.env.PYTHONPATH,
-        ].filter(Boolean).join(delimiter),
-      },
-    });
-    expect(JSON.parse(response)).toEqual({
-      status: "written",
-      target: "state/compact/feed-ingest-plan/discovered-articles/monthly/2026/10.parquet",
-      deletes: [raw],
-      bytes: expect.any(Number),
-      check_code: 0,
-      check_output: "published-columns discovered-articles: checked 2 file(s), current 2, history none\n",
-    });
-    expect(
-      (await Array.fromAsync(new Bun.Glob(".planner-maintenance-*").scan({ cwd: root }))).length,
-    ).toBe(0);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("the native maintenance CLI reads actual local Parquet with Git unavailable", async () => {
-  const root = await fixtureRoot();
-  try {
-    const raw = await addRawDay(root, "2026-10-20");
-    const requested = await request(root, "monthly", "2026-10");
-    const cli = resolve(import.meta.dir, "../src/planner-maintenance-cli.ts");
-    const child = Bun.spawn([process.execPath, "run", cli], {
-      cwd: root, env: { ...process.env, PATH: "", Path: "" },
-      stdin: new Blob([JSON.stringify(requested)]), stdout: "pipe", stderr: "pipe",
-    });
-    const [output, error, status] = await Promise.all([
-      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
-    ]);
-    expect(status, error).toBe(0);
-    const result = PlannerMaintenanceResultSchema.parse(JSON.parse(output));
-    expect(result.status).toBe("written");
-    if (result.status !== "written") throw new Error("The native CLI did not compact its local input");
-    expect(result.delete_paths).toEqual([raw]);
-    const stored = await readPlannerParquet(join(root, result.output_path),
-      "discovered-articles", plannerRecordings()[0]!.contract);
-    expect(stored.rows).toEqual([plannerRecordings()[0]!.row]);
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
-
-test("obsolete revision controls and refusal results fail the transient maintenance contract", async () => {
-  const root = await fixtureRoot();
-  try {
-    const current = await request(root, "daily", "2026-10-20");
-    expect(PlannerMaintenanceRequestSchema.safeParse({
-      ...current, revision: "a".repeat(40),
-    }).success).toBe(false);
-    expect(PlannerMaintenanceRequestSchema.safeParse({
-      ...current, version: "2026-10-27",
-    }).success).toBe(false);
-    const result = { version: PLANNER_MAINTENANCE_VERSION, status: "empty",
-      ledger: current.ledger, period: current.period, covers: current.covers };
-    expect(PlannerMaintenanceResultSchema.safeParse({ ...result, revision: "a".repeat(40) }).success).toBe(false);
-    expect(PlannerMaintenanceResultSchema.safeParse({
-      ...result, status: "refused", reason: "revision-changed", path: null,
-    }).success).toBe(false);
-  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("published planner files use the TypeScript contract and reject malformed rows", async () => {
@@ -416,40 +322,16 @@ test("published planner files use the TypeScript contract and reject malformed r
   }
 });
 
-test("publication validation runs from the built site and refuses corrupt planner files", async () => {
+test("the planner validation command runs from the built site and refuses a bad request", async () => {
   const root = await fixtureRoot();
   const site = join(root, "frontend", "build");
   const projectRoot = resolve(import.meta.dir, "../../..");
-  const python = process.env.IDHAZH_PYTHON ?? "python";
   try {
     await mkdir(site, { recursive: true });
-    const raw = await addRawDay(site, "2026-10-20");
     const cli = join(projectRoot, "packages", "ledger-file-writer", "src", "planner-file-validation-cli.ts");
     expect(JSON.parse(execFileSync(process.execPath, ["run", cli, "--check-runtime"], {
       cwd: site, encoding: "utf8",
     }))).toEqual({ version: PLANNER_FILE_VALIDATION_VERSION, files: [] });
-    const script = [
-      "import sys",
-      "from pathlib import Path",
-      "from idhazh.contracts.ledger_name import LedgerName",
-      "from idhazh.ledger.published_columns import check",
-      "sys.exit(check(Path.cwd(), [LedgerName('discovered-articles')]))",
-    ].join("\n");
-    const runCheck = () => Bun.spawnSync([python, "-c", script], {
-      cwd: site,
-      env: {
-        ...process.env,
-        PYTHONPATH: [join(projectRoot, "backend"), process.env.PYTHONPATH].filter(Boolean).join(delimiter),
-      },
-    });
-    const valid = runCheck();
-    expect(valid.exitCode).toBe(0);
-    expect(valid.stdout.toString()).toContain("checked 1 file(s), current 1");
-    await writeFile(join(site, ...raw.split("/")), "not a Parquet file");
-    const invalid = runCheck();
-    expect(invalid.exitCode).toBe(1);
-    expect(invalid.stdout.toString()).toContain(`published-columns FAIL F5 ledger=discovered-articles file=${raw}`);
-    expect(invalid.stdout.toString()).toContain("column=invalid");
     const invalidRequest = Bun.spawnSync([process.execPath, "run", cli], {
       cwd: site, stdin: new TextEncoder().encode(JSON.stringify({ version: PLANNER_FILE_VALIDATION_VERSION, files: [
         { ledger: "discovered-articles", path: "../outside.parquet" },

@@ -8,8 +8,8 @@ and in the page footer.
 `site_bytes` and `site_files` are the committed payload tree, recorded on every
 run from the first one. They are **not** the published site and they are not
 what the 1 GB Pages cap is measured against: the site is built after this stage
-runs, and `idhazh site-weight` measures it there. Measured 2026-08-27, the two
-trees differed by eighteen times.
+runs, and the built-site check (`tools/check-publication`) measures it there.
+Measured 2026-08-27, the two trees differed by eighteen times.
 """
 
 from __future__ import annotations
@@ -46,11 +46,11 @@ class RunStatus(StrEnum):
 
 class ModelRole(StrEnum):
     #: The value stays `summarize` because 127 places across 35 published run
-    #: records carry it and this plan migrates no committed day (CLAUDE.md
-    #: section 11). Only the python name and the config key moved.
+    #: records carry it and no committed day is migrated (CLAUDE.md
+    #: section 10). Only the python name and the config key moved.
     SUMMARIZER = "summarize"
-    #: The value stays `route` because a published manifest may carry it and this
-    #: plan migrates no committed day (CLAUDE.md section 11).
+    #: The value stays `route` because a published manifest may carry it and no
+    #: committed day is migrated (CLAUDE.md section 10).
     VISUAL_PLANNER = "route"
 
 
@@ -268,11 +268,11 @@ class RunRecord(Model):
         default=None,
         min_length=1,
         description=(
-            "The scoring shape this run published under, as `idhazh.rank.RANK_VERSION` "
-            "spells it. A published order that moved for a reason nobody recorded is a "
-            "published order nobody can defend, and until this field existed the "
-            "constant was read by nothing. Null on a manifest written before this was "
-            "recorded, which is unknown rather than a claim about which shape ran."
+            "The scoring shape this run published under: the selected-articles file "
+            "version its ranking came from. A published order that moved for a reason "
+            "nobody recorded is a published order nobody can defend. Null on a manifest "
+            "written before this was recorded, which is unknown rather than a claim "
+            "about which shape ran."
         ),
     )
 
@@ -314,11 +314,16 @@ class RunManifest(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "discard historical run determinism_violations and pipeline_fingerprints; "
-                "preserve run counts, clocks, outcomes and input manifests"
+                "preserve pinned historical model references and leave missing observations unknown"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-23",
+            change="Preserve Work's verified model files and their tagged companion identities.",
+            why="A preset selects sources, not the bytes a run served.",
+        ),
         ChangelogEntry(
             version="2026-11-15",
             change="Remove run determinism_violations.",
@@ -333,11 +338,6 @@ class RunManifest(Contract):
             version="2026-10-10",
             change="Added chart_evidence totals for published numeric figures.",
             why="Weighted rates need exact totals and must preserve historical unknown evidence.",
-        ),
-        ChangelogEntry(
-            version="2026-09-23",
-            change="The recorded sampling block is every key sent, not the three read by name.",
-            why="Ten keys could move the decode with the record unchanged.",
         ),
         ChangelogEntry(
             version="2026-09-20",

@@ -3,25 +3,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import { readGeneratorConfig } from "../../../services/summary-generator/src/config/load-generator-config.js";
-import type { ModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
 import {
   BodyLimitError, readBoundedText,
-} from "../../../services/summary-generator/src/services/request-completion.service.js";
+} from "../../../services/summary-generator/src/api/read-http-body.js";
+import {
+  readRecordedBinding, readRecordedRuntime, replayServingReply,
+} from "../../../services/summary-generator/test/model-recordings.js";
 import { callSummaryApi } from "../call-summary-api.js";
 import { loadAnalysisConfig } from "../load-analysis-config.js";
 import { prepareApiInput } from "../prepare-api-input.js";
-import { queryLlamaServer } from "../query-analysis.js";
+import { generateFullAnalysis } from "../query-analysis.js";
 
 const config = loadAnalysisConfig();
 const generator = readGeneratorConfig();
-const runtime: ModelRuntime = {
-  base_url: "http://127.0.0.1:8080",
-  request: { model: "recorded-source-limit-model", stream: false },
-  reasoning_delimiters: null,
-  timeout_seconds: 1,
-  repo: "recorded-source-limit-model",
-  file: "recorded.gguf",
-};
 
 test("the committed caller allowance is 20000 source words", () => {
   assert.equal(config.max_input_words, 20000);
@@ -63,19 +57,20 @@ test("the same word ceiling applies to supplied fallback after a source failure"
 });
 
 test("raw HTML words do not consume the extracted article word allowance", async () => {
+  const narrow = { ...config, max_input_words: 64 };
   const text = "The city council published its complete decision after a public meeting. "
     + "Residents can read the report and its supporting documents before the next meeting.";
-  const markup = Array.from({ length: config.max_input_words + 1 }, () => "<!-- hidden word -->").join("\n");
+  const markup = Array.from({ length: narrow.max_input_words + 1 }, () => "<!-- hidden word -->").join("\n");
   const html = `<html><head><title>Council report</title></head><body>${markup}<article><p>${text}</p></article></body></html>`;
   const prepared = await prepareApiInput(
     { url: "https://source.example/article" }, createRootContext(), undefined,
-    async () => new Response(html), config,
+    async () => new Response(html), narrow,
   );
   assert.equal(prepared.source_audit.sourceType, "URL");
   assert.ok(prepared.input_text.includes(text));
   assert.equal(prepared.input_text, prepared.source_audit.extractedText);
   assert.equal(prepared.input_text.includes("Truncated"), false);
-  assert.ok(prepared.original_word_count < config.max_input_words);
+  assert.ok(prepared.original_word_count < narrow.max_input_words);
 });
 
 test("JSON overhead still exceeds both caller and native request limits below the word ceiling", async () => {
@@ -89,12 +84,15 @@ test("JSON overhead still exceeds both caller and native request limits below th
     requests += 1;
     throw new Error("An oversized request must not be sent.");
   };
+  const binding = await readRecordedBinding();
+  const runtime = await readRecordedRuntime();
+  const context = createRootContext();
   const isRequestLimit = (error: unknown) => error instanceof BodyLimitError && error.boundary === "request";
   await assert.rejects(() => callSummaryApi(
-    { input_text: prepared.input_text }, createRootContext(), generator, config, runtime, send,
+    { input_text: prepared.input_text }, context, generator, config, binding.timeout_ms, send,
   ), isRequestLimit);
-  await assert.rejects(() => queryLlamaServer(
-    runtime, "Summarize the source.", prepared.input_text, createRootContext(), undefined, send, config,
+  await assert.rejects(() => generateFullAnalysis(
+    replayServingReply(binding, send)(context), runtime, "Summarize the source.", prepared.input_text, context, undefined, config,
   ), isRequestLimit);
   assert.equal(requests, 0);
 });

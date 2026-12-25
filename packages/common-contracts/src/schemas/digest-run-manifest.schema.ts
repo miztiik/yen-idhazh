@@ -6,15 +6,25 @@ import {
   SlugSchema, TimestampSchema, reject,
 } from "./primitives";
 import { PipelineInputsSchema } from "./pipeline-inputs.schema";
-import { EvaluationModelRefSchema } from "./similarity-judge-evaluation.schema";
+import { EvaluationCompanionFileSchema, EvaluationModelRefSchema } from "./similarity-judge-evaluation.schema";
+import { LlamaCompanionSourceSchema, ObservedModelFileSchema } from "./llama-serving.schema";
 import { ChartEvidenceSchema } from "./visual-decision.schema";
 
-export const RUN_MANIFEST_VERSION = "2026-11-15";
+export const RUN_MANIFEST_VERSION = "2026-12-23";
+export const RUN_VERTICAL_RECOUNT_VERSION = "2026-11-15";
 export const RUN_VERTICAL_COUNT_OVERFLOW = "a vertical cannot publish more items than it planned";
+
+const DigestObservedCompanionSchema = ObservedModelFileSchema.extend({
+  flag: LlamaCompanionSourceSchema.shape.flag.default(null),
+});
+
+export const DigestRunModelRefSchema = EvaluationModelRefSchema.extend({
+  companion_files: z.array(z.union([DigestObservedCompanionSchema, EvaluationCompanionFileSchema])).default([]),
+});
 
 export const ModelUseSchema = z.strictObject({
   role: z.enum(["summarize", "route"]),
-  model_ref: EvaluationModelRefSchema,
+  model_ref: DigestRunModelRefSchema,
 });
 
 export const VerticalCountSchema = z.strictObject({
@@ -107,13 +117,13 @@ export const RunManifestSchema = z.strictObject({
 }).meta({
   version: RUN_MANIFEST_VERSION,
   changelog: [
-    { version: "2026-11-15", change: "Remove run determinism_violations.", why: "Historical counts are discarded without changing run provenance." },
+    { version: RUN_MANIFEST_VERSION, change: "Preserve Work's verified model files and their tagged companion identities.", why: "A preset selects sources, not the bytes a run served." },
+    { version: RUN_VERTICAL_RECOUNT_VERSION, change: "Remove run determinism_violations.", why: "Historical counts are discarded without changing run provenance." },
     { version: "2026-10-12", change: "shards holds the count the plan decided and the matrix dispatched.", why: "A recount at assembly missed an operator's dispatch count." },
     { version: "2026-10-10", change: "Added chart_evidence totals for published numeric figures.", why: "Weighted rates need exact totals and must preserve historical unknown evidence." },
-    { version: "2026-09-23", change: "The recorded sampling block is every key sent, not the three read by name.", why: "Ten keys could move the decode with the record unchanged." },
     { version: "2026-09-20", change: "Earlier changes are in this file's git history.", why: "A changelog says what moved lately; git is the archive." },
   ],
-  readCompatibility: "Discard retired run fields. When continuing a saved historical edition, recount legacy vertical publications per introducing run from its matching day.",
+  readCompatibility: "Keep legacy pinned model references and the absence of an observation. Discard retired run fields; recount legacy vertical publications from the matching day only for manifests older than 2026-11-15.",
 });
 
 export type RunRecord = z.infer<typeof RunRecordSchema>;

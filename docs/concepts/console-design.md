@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-25
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -14,6 +14,28 @@ Panels group evidence on neutral surfaces. Status words use the confidence
 roles, movements use their own pair, and plotted series use the categorical
 palette. Type and spacing distinguish route identity, panel questions and data.
 Readouts remain below plots, with exact counts and the existing number format.
+
+Eligible ledger-backed panels carry two round buttons in the panel header,
+**DuckDB Query** then **Refresh**, always in that order. Their icons are as small
+as the route tab icons (14px), smaller than the panel title; the tap target is
+`console_style.layout.panel_action_rem` (30px), or `panel_action_phone_rem`
+(32px) below 640px.
+
+| # | The header also holds | The buttons sit |
+| --- | --- | --- |
+| 1 | A grain toggle | At the right end of the toggle's row, below the title; filters or the headline figure share it on a wide screen and drop below it on a phone |
+| 2 | A headline figure or filters, no toggle | At the right of that line |
+| 3 | Nothing else | On the title row |
+
+Refresh rereads that panel without blanking the chart, circles the button's
+outline with a beam until it finishes (a still ring under reduced motion) and
+reports the outcome without moving the panel. DuckDB Query discloses the SQL
+reads that fed it, labels their filed UTC dates and shows the panel window when
+it differs. Copying or opening the query never runs it. Panels without a bounded
+reread or a portable query omit the corresponding button, and
+`console.show_panel_query: false` removes the query button and leaves its code
+out of the built site. The [query door](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
+owns the data and coverage rules.
 
 | Page | The question it answers |
 | --- | --- |
@@ -215,10 +237,9 @@ which days, why - in the record notes' own words for each fault - and that the
 chart shows every change on the other days: `This chart cannot show whether the
 setup changed on 8 Sep to 12 Sep 2026, because the score record has not been
 packed yet. That is a step not yet run. This chart shows every change on the
-other days.` Where the chart drew no rule, the line replaces `Nothing changed
-about how the summaries are written inside these 30 days.`, which would claim
-days the page cannot see. Reader chose the words, and Jony the place, on
-2026-10-07.
+other days.` Hardware charts never print that nothing changed: a missing dashed
+line already says so, and the sentence would claim days the page cannot see.
+Reader chose the words, and Jony the place, on 2026-10-07.
 
 ## A record that had not begun, a quiet day, and a record that was destroyed
 
@@ -402,7 +423,7 @@ linked subsystem document.
 | **`HorizonBeam`** | `frontend/src/lib/components/HorizonBeam.svelte`, wired in `Panel.svelte` (`loading` prop and `state="loading"`), `Reserved.svelte` (standalone waits with double-beam suppression), `GardenerActivity.svelte` (continuous partial-pack wait), and `console/+layout.svelte` (sticky topbar `2px` bottom edge) | Pure GPU-composited `@keyframes horizon-sweep` (`translate3d`) feathered wordmark-gradient beam, `120ms` appearance debounce, `180ms` opacity fade-out, `0px` layout shift, and calm full-width static bar under `prefers-reduced-motion: reduce`. | [how-a-console-chart-gets-its-data.md](console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens), [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot) |
 | **`SteadySlot`** | `.steady-slot` / `data-steady-slot` in `frontend/src/styles/app.css`, paired with `lockReadoutHeight` in `frontend/src/lib/charts/lock-readout-height.ts` | Fixed-height (`1.5rem`) reservation for dynamic pin chips, partial-load status counters (`GardenerActivity`), headline metrics, and high-water locked chart readouts so hovering, pinning, or settling produces `0px` vertical shift. | [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot), [the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities) |
 | **`StoneGroove`** | `frontend/src/lib/components/SlidingGroove.svelte`, tokens in `frontend/scripts/build-frame-css.mjs`, used by `WindowControl.svelte` and `CorpusRunsPanel.svelte` | Calm warm neutral recessed stone (light `#e2dfd6` / white thumb) and obsidian (dark `#11110f` / matte graphite thumb) capsule radio groove with one GPU-composited `translate3d` sliding thumb, high-contrast ink, and zero blue chroma. | [design-system.md](design-system.md#stonegroove-horizonbeam-and-steadyslot) |
-| **Console Typography, Elevation & Iconography** | `frontend/src/lib/console/console-style.ts`, `frontend/scripts/build-frame-css.mjs`, `BackToTop.svelte`, `ThemeToggle.svelte`, `PinChip.svelte`, `HeadlineMetric.svelte`, `frontend/src/lib/icons/generated.ts` | Dedicated `--font-wordmark` (Inter 300), monotonic Inter 400 H1-H4 scale (`1.75 / 1.25 / 1.0625 / 0.9375rem`), light/dark panel elevation, neutral circular `BackToTop`, Sun/Moon `ThemeToggle`, `workflow` / `activity` / `zap` / `layers` / `council` / `gardener-compact` icons, outline pillbox `PinChip`, and vibrant green/red `HeadlineMetric` `%` pills only. | [design-system.md](design-system.md#design-tokens) |
+| **Console Typography, Elevation & Iconography** | `frontend/src/lib/console/console-style.ts`, `frontend/scripts/build-frame-css.mjs`, `BackToTop.svelte`, `ThemeToggle.svelte`, `PinChip.svelte`, `HeadlineMetric.svelte`, `frontend/src/lib/icons/generated.ts` | Dedicated `--font-wordmark` (Inter 300), monotonic Inter 400 H1-H4 scale (`1.75 / 1.25 / 1.0625 / 0.9375rem`), light/dark panel elevation, neutral circular `BackToTop`, Sun/Moon `ThemeToggle`, `pipelines` / `hardware` / `activity` / `zap` / `layers` / `council` / `gardener-compact` icons, outline pillbox `PinChip`, and vibrant green/red `HeadlineMetric` `%` pills only. | [design-system.md](design-system.md#design-tokens) |
 | **Shared Chart & Inspection Kit** | `projectRunDaySeries`, `createDaySelection`, `PinChip.svelte`, `HeadlineMetric.svelte`, `computeDayDelta`, `roundBarTopPath`, `ChartCrosshair.svelte`, `ChartMethod.svelte`, `ChartTooltip.svelte`, `CorpusThermalMeter.svelte` | Per-run or UTC-daily series projection, synchronized hover/pin/step selection, `6px` clamped rounded stacked bar tops, vertical-only crosshair + green `--console-selected` band, `(i)` methodology popovers, and the floating light-stone circular knob on the 6-stop `THERMAL_STRIP`. | [the-rules-every-console-chart-obeys.md](console-design/the-rules-every-console-chart-obeys.md#shared-console-utilities), [what-operations-draws.md](../architecture/publishing/what-operations-draws.md) |
 
 ## Shared Console utilities
@@ -429,8 +450,8 @@ each measured point without inventing peaks or dips between neighbours. Two
 points or a flat stretch may still look straight. This changes how the line is
 drawn, not what was measured: marks, readouts, and gaps stay where they were.
 Held steps, dotted step guides, points-only marks, and reference lines keep
-their shapes. A trace inside a spread band follows the same interpolation as
-the edges so it cannot appear outside its own band.
+their shapes. A spread band's edges use the same curve as the trace inside it,
+so a band never changes a line's shape.
 
 The console needs evidence in its first viewport, not a second header above
 every route. Labelled rail navigation and a compact factual band leave room for

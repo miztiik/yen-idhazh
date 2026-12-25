@@ -10,10 +10,12 @@ import {
   type EvaluationDigestDay,
   type EvaluationDigestItem,
 } from "@idhazh/common-contracts";
+import { writeLogLine, writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   classifyChatReply,
-  createLoopbackChatTransport,
+  createEvaluationChatTransport,
   loadOfflineSimilarityRuntime,
+  openSimilarityEvaluationServing,
   type ClassifiedChatReply,
   type EvaluationChatTransport,
   type OfflineSimilarityRuntime,
@@ -21,6 +23,7 @@ import {
 import { compareText } from "./declare-similarity-preparation";
 import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { decodeUtf8 } from "./read-similarity-config";
+import type { ExplanationKnobs } from "./declare-similarity-settings";
 
 export const DEFAULT_CALLS = 100;
 export const DEFAULT_BUDGET_MINUTES = 185;
@@ -129,9 +132,10 @@ export function readingOfReply(
     order: CallOrder;
     wallMs: number;
     firstTokenMargin?: number | null;
+    explanation?: ExplanationKnobs;
   },
 ): CallReading {
-  const reply = classifyChatReply(rawText);
+  const reply = classifyChatReply(rawText, options.explanation);
   const timed = theReplyWasTimed(reply);
   return {
     index: options.index,
@@ -375,7 +379,7 @@ function buildConditions(
     Processor: cpuModel,
     Runner: options.runner,
     Weights: `\`${runtime.modelRef.file}\`, id \`${runtime.modelRef.id}\``,
-    "Declared for": runtime.model.declared_for ?? "unset",
+    "Observed weights SHA-256": runtime.modelRef.sha256 ?? "not recorded",
     "Judge prompt": `sha256 \`${runtime.stamp.prompt_digest.slice(0, 16)}\``,
     Grammar: `sha256 \`${runtime.stamp.grammar_digest.slice(0, 16)}\``,
     "Judge policy": runtime.stamp.judge_policy_version,
@@ -395,11 +399,12 @@ export async function runMeasureJudgeCallCli(
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
 
   if (argv.includes("--help") || argv.includes("-h")) {
     writeOut(
-      "Usage: measure-judge-call-cli [--day <digest.json>] [--config-dir <path>] [--calls <n>] [--budget-minutes <m>] [--readings <calls.jsonl>] [--page <out.md>] [--runner <label>] [--report]\n",
+      "Usage: measure-judge-call-cli [--day <digest.json>] [--config-dir <path>] [--calls <n>] [--budget-minutes <m>] [--readings <calls.jsonl>] [--page <out.md>] [--runner <label>] [--report]\n"
+      + "Live calls require the shared serving task prepared from the staged judge preset. --report does not open a model.\n",
     );
     return 0;
   }
@@ -439,23 +444,26 @@ export async function runMeasureJudgeCallCli(
   const dayPath = typeof values.day === "string" ? values.day : null;
   const reportOnly = values.report === true;
 
-  const runtime = await loadOfflineSimilarityRuntime(configDir);
+  if (!reportOnly && dayPath === null) {
+    writeErr("--day names the published day the pairs come from\n");
+    return 2;
+  }
+  const live = !reportOnly && io.transport === undefined
+    ? await openSimilarityEvaluationServing({ configDir, repoRoot: REPO_ROOT }) : undefined;
+  const runtime = live?.runtime ?? await loadOfflineSimilarityRuntime(configDir);
   let summary: CallBenchSummary;
 
   if (reportOnly) {
     summary = summariseReadings(await readCallReadings(readingsPath));
-  } else if (dayPath === null) {
-    writeErr("--day names the published day the pairs come from\n");
-    return 2;
   } else {
-    const day = EvaluationDigestDaySchema.parse(JSON.parse(decodeUtf8(await readFile(resolve(dayPath)))));
+    const day = EvaluationDigestDaySchema.parse(JSON.parse(decodeUtf8(await readFile(resolve(dayPath!)))));
     const wantedPairs = Math.ceil(calls / 2);
     const available = pairsFromDay(day, wantedPairs);
     const budgetMs = budgetMinutes * 60_000;
     await mkdir(dirname(readingsPath), { recursive: true });
     await writeFile(readingsPath, "", "utf8");
 
-    const transport = io.transport ?? createLoopbackChatTransport(runtime.origin, runtime.timeoutMs);
+    const transport = io.transport ?? createEvaluationChatTransport(live!.client, runtime.timeoutMs);
     const readings: CallReading[] = [];
     const startedRun = performance.now();
     let index = 0;
@@ -478,6 +486,7 @@ export async function runMeasureJudgeCallCli(
           pairKey: pair.pair_key,
           order,
           wallMs,
+          explanation: runtime.judge.explanation,
         });
         await appendFile(readingsPath, formatReadingJsonLine(reading), "utf8");
         readings.push(reading);
@@ -511,7 +520,7 @@ if (import.meta.main) {
   runMeasureJudgeCallCli(process.argv.slice(2)).then(
     code => process.exit(code),
     (error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      writeLogLine(error instanceof Error ? error.message : String(error));
       process.exit(1);
     },
   );

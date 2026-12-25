@@ -130,27 +130,19 @@ export type ClusterTopology = z.infer<typeof ClusterTopology>;
 export const DEFAULT_CLUSTER_DIAGNOSTICS = Object.freeze({
   encode_elapsed_ms: 0,
   cluster_elapsed_ms: 0,
-  verify_elapsed_ms: 0,
   vector_cache_hits: 0,
   vector_cache_misses: 0,
   merges_by_trigger: DEFAULT_MERGES_BY_TRIGGER,
   merges_vetoed_by_guard: DEFAULT_MERGES_VETOED_BY_GUARD,
-  merges_verified_same_event: 0,
-  merges_rejected_different_event: 0,
-  merges_deferred_stage2: 0,
   topology: DEFAULT_CLUSTER_TOPOLOGY,
 });
 export const ClusterDiagnostics = z.strictObject({
   encode_elapsed_ms: Duration.default(0),
   cluster_elapsed_ms: Duration.default(0),
-  verify_elapsed_ms: Duration.default(0),
   vector_cache_hits: Count.default(0),
   vector_cache_misses: Count.default(0),
   merges_by_trigger: MergesByTrigger.default(DEFAULT_MERGES_BY_TRIGGER),
   merges_vetoed_by_guard: MergesVetoedByGuard.default(DEFAULT_MERGES_VETOED_BY_GUARD),
-  merges_verified_same_event: Count.default(0),
-  merges_rejected_different_event: Count.default(0),
-  merges_deferred_stage2: Count.default(0),
   topology: ClusterTopology.default(DEFAULT_CLUSTER_TOPOLOGY),
 });
 export type ClusterDiagnostics = z.infer<typeof ClusterDiagnostics>;

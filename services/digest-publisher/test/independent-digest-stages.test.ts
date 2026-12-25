@@ -3,35 +3,43 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, readDigestSelection } from "@idhazh/common-contracts";
 import {
-  DIGEST_SELECTION_FILE, SELECTION_EVIDENCE_FILE, WORK_EVIDENCE_FILE, type DigestArtifactReference,
+  DIGEST_SELECTION_FILE, DIGEST_STAGE_EVIDENCE_VERSION, SELECTION_EVIDENCE_FILE, WORK_EVIDENCE_FILE,
+  DigestWorkEvidenceSchema, type DigestArtifactReference,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { ITEM_HEALTH_ROW_VERSION, ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
+import {
+  LLAMA_SERVING_CONTRACT_VERSION, type ModelObservation,
+} from "@idhazh/common-contracts/schemas/llama-serving";
 import { PublicationInventoryDefaults } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { apiOrigin } from "@idhazh/serve-pipeline-apis/settings";
 import { ZipFile } from "yazl";
-import { AT, DATE, selectedArticle, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
+import {
+  AT, DATE, pipelineInputs, selectedArticle, selection, workerPayloads,
+} from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { sealDigestPlan } from "../../feed-ingest-plan/scripts/seal-digest-plan";
 import { buildDigestSelectedArtifact } from "../../feed-ingest-plan/src/build-digest-selected-artifact";
 import { writeDigestWorkIndex } from "../../digest-worker/src/write-digest-work-index";
+import { admitDigestServing, requireObservedDigestPlan } from "../../digest-worker/src/admit-digest-serving";
+import { recordedDigestRelease, recordedDigestServing } from "../../digest-worker/test/recorded-digest-serving";
 import { createPublisherApp } from "../src/create-publisher-app";
 import {
   DIGEST_PUBLISH_PATH, PUBLISHER_LEASE_HEADER, PublishDigestReceiptSchema, PublishDigestReplySchema,
 } from "../src/declare-publisher-contracts";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import {
-  digestShardArtifactName, digestStageArtifactName, type DigestHandoffActions,
+  digestReceiptsArtifactName, digestShardArtifactName, digestStageArtifactName, type DigestHandoffActions,
 } from "../src/read-digest-handoff-actions";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 import { createDigestHandoffReader, DigestPlanMismatch } from "../src/resolve-digest-artifact-inputs";
+import { sealedMembers } from "./sealed-work-receipts";
 
 const ROOT = resolve(import.meta.dir, "../../..");
 const repository = "test/digest";
@@ -125,9 +133,10 @@ async function independentInputs(root: string, directory: string, revision: stri
     selectedArticle(1), selectedArticle(2, { worker: 1 }), selectedArticle(3, { worker: 1 }),
   ]), dispatchCount).articles;
   const config = await Bun.file(join(root, "config", "idhazh.json")).json();
+  const { binding } = await recordedDigestServing(root);
   const controls = { shard_timeout_minutes: config.run.shard_timeout_minutes, faithfulness: false,
-    llama_cpp_release: { build: "b123", asset: "llama-b123-bin-ubuntu-x64.tar.gz", sha256: null } };
-  async function plan(runId: string, substitute = false) {
+    llama_cpp_release: recordedDigestRelease, model_observation: binding.model_observation };
+  async function plan(runId: string, substitute = false, legacy = false) {
     const owner = { run_id: runId, attempt: 1 };
     const capture = buildDigestSelectedArtifact({
       header: { date: DATE, run_id: `${DATE}-${runId}`, attempt: owner.attempt, evaluated_at: AT },
@@ -139,12 +148,14 @@ async function independentInputs(root: string, directory: string, revision: stri
       configSha256: "a".repeat(64), producerSha: revision, rankOffset: 0,
     });
     const raw = bytes(capture);
-    const seal = sealDigestPlan({
+    const observed = sealDigestPlan({
       date: DATE, dispatch_count: dispatchCount, controls, trace: createRootContext(), bytes: raw,
       writer: { run_id: capture.run_id, attempt: owner.attempt, git_sha: revision,
         pipeline_name: "digest", job: "plan-feed-ingestion", task_name: "plan-feed-ingestion",
         shard: 0, producer: "feed-ingest-plan.runner" },
     });
+    const { model_observation, ...legacyControls } = observed.controls;
+    const seal = legacy ? { ...observed, version: DIGEST_STAGE_EVIDENCE_VERSION, controls: legacyControls } : observed;
     await store.attempt(owner, "plan", "completed", "success", [store.job(owner, "plan-feed-ingestion", "success")]);
     return store.upload(owner,     digestStageArtifactName("plan", owner), [
       { name: DIGEST_SELECTION_FILE, bytes: raw }, { name: SELECTION_EVIDENCE_FILE, bytes: bytes(seal) },
@@ -152,8 +163,21 @@ async function independentInputs(root: string, directory: string, revision: stri
   }
   const planRef = await plan("17");
   const replacement = await plan("18", true);
+  const historical = await plan("19", false, true);
   const reader = () => createDigestHandoffReader({ ...store, limits, signal: new AbortController().signal });
   const original = await reader().readPlan(planRef);
+  const servingEnv = {
+    LLAMA_CPP_RELEASE: JSON.stringify(controls.llama_cpp_release),
+    LLAMA_MODEL_OBSERVATION: JSON.stringify(controls.model_observation),
+  };
+  expect(admitDigestServing(servingEnv, original.seal)).toMatchObject({ observation: controls.model_observation });
+  expect(() => admitDigestServing({
+    ...servingEnv,
+    LLAMA_MODEL_OBSERVATION: JSON.stringify({ ...controls.model_observation, preset_sha256: "f".repeat(64) }),
+  }, original.seal)).toThrow("differs from the exact observed Plan");
+  const legacy = await reader().readPlan(historical);
+  expect(legacy.seal.version).toBe(DIGEST_STAGE_EVIDENCE_VERSION);
+  expect(() => requireObservedDigestPlan(legacy.seal)).toThrow("Run Digest Plan again");
   const substitute = await reader().readPlan(replacement);
   expect(substitute.selection.articles.map(({ item_id, worker_assignment }) => [item_id, worker_assignment]))
     .toEqual(original.selection.articles.map(({ item_id, worker_assignment }) => [item_id, worker_assignment]));
@@ -191,6 +215,9 @@ async function independentInputs(root: string, directory: string, revision: stri
     await store.upload(work, digestShardArtifactName(work, shard), await Promise.all(named.map(async name => ({
       name, bytes: await readFile(join(itemsDirectory, name)),
     }))));
+    await store.upload(work, digestReceiptsArtifactName(work, shard), sealedMembers({
+      shard, revision, run: { runId: workRunId, attempt: work.attempt }, date: DATE,
+    }));
     shardJobs.push(store.job(work, `work (${shard})`, outcome));
   }
   shardJobs.push(store.job(work, "work (2)", "success"));
@@ -205,20 +232,103 @@ async function independentInputs(root: string, directory: string, revision: stri
   await store.attempt(work, "work", "completed", "failure", [...shardJobs, store.job(work, "seal-work", "success")]);
   const matched = await reader().readHandoff({ plan: planRef, work: workRef });
   expect(matched.admission.workers).toMatchObject({ runId: workRunId, dispatchCount,
-    failedItemIds: [selected[2]!.item_id] });
+    failedItemIds: [selected[2]!.item_id], inputs: { model_observation: controls.model_observation } });
   expect(matched.admission.workers.items.map(item => item.health?.run_id ?? null)).toEqual([workRunId, workRunId, null]);
   expect(matched.links).toEqual([...index.trace.links, { traceId: index.trace.traceId, spanId: index.trace.spanId }]);
+  expect(index.shards.map(shard => shard.receipts !== null)).toEqual([true, true, false]);
+  expect(matched.workEvidence).toMatchObject({
+    run: { runId: workRunId, attempt: work.attempt, date: DATE }, revision,
+    receipts: { unavailable: false },
+  });
+  expect([...matched.workEvidence.receipts.archives.keys()]).toEqual([0, 1]);
+  const receiptsFile = join(archiveDirectory, `${index.shards[1]!.receipts!.artifact_id}.zip`);
+  const sealedReceipts = await readFile(receiptsFile);
+  await writeFile(receiptsFile, Buffer.from("not the sealed archive"));
+  const degraded = await reader().readHandoff({ plan: planRef, work: workRef });
+  expect([...degraded.workEvidence.receipts.archives.keys()]).toEqual([0]);
+  expect(degraded.workEvidence.receipts.unavailable).toBe(true);
+  expect(degraded.admission.workers.failedItemIds).toEqual(matched.admission.workers.failedItemIds);
+  await writeFile(receiptsFile, sealedReceipts);
   store.zipReads.clear();
   await expect(reader().readHandoff({ plan: replacement, work: workRef })).rejects.toBeInstanceOf(DigestPlanMismatch);
   expect([...store.zipReads]).toEqual([replacement.artifact_id, workRef.artifact_id]);
+
   return { store, planRef, workRef, replacement, workRunId };
 }
 
 test("independent Digest artifacts bind the old dispatch, settled partials and original captured text", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "independent-digest-artifacts-"));
+  const scratch = join(process.cwd(), `independent-digest-artifacts-${randomUUID()}`);
+  await mkdir(scratch);
   try { await independentInputs(ROOT, scratch, git(ROOT, "rev-parse", "HEAD")); }
   finally { await rm(scratch, { recursive: true, force: true }); }
 }, 120_000);
+
+test("independent publication accepts only companion evidence that matches its sealed Plan", async () => {
+  const scratch = join(process.cwd(), `independent-model-evidence-${randomUUID()}`);
+  await mkdir(scratch);
+  try {
+    const revision = "a".repeat(40);
+    const store = artifactStore(scratch, revision);
+    const plan = { run_id: "17", attempt: 1 };
+    const selected = selectedArticle(1);
+    const selectionBytes = bytes(selection([selected]));
+    const inputs = pipelineInputs();
+    const primary = {
+      repo: "fixture/model", file: "model.gguf", revision, byte_count: 100,
+      content_id: { kind: "sha256", digest: inputs.model_sha256 },
+    } as const;
+    const companion = {
+      repo: primary.repo, file: "chat_template.jinja", revision, byte_count: 10,
+      content_id: { kind: "git-blob", digest: "b".repeat(40) },
+    } as const;
+    const observation: ModelObservation = {
+      version: LLAMA_SERVING_CONTRACT_VERSION, models_file: "models/example.json",
+      model_id: "model", preset_sha256: "c".repeat(64), files: [primary, companion],
+    };
+    await store.attempt(plan, "plan", "completed", "success", [store.job(plan, "plan-feed-ingestion", "success")]);
+    await store.attempt(work, "work", "completed", "failure", [
+      store.job(work, "work (0)", "failure"), store.job(work, "seal-work", "success"),
+    ]);
+    async function read(planObservation: ModelObservation, workObservation?: ModelObservation) {
+      const seal = sealDigestPlan({
+        date: DATE, dispatch_count: 1, bytes: selectionBytes, trace: createRootContext(),
+        controls: { shard_timeout_minutes: 1, faithfulness: false,
+          llama_cpp_release: recordedDigestRelease, model_observation: planObservation },
+        writer: { run_id: `${DATE}-${plan.run_id}`, attempt: plan.attempt, git_sha: revision,
+          pipeline_name: "digest", job: "plan-feed-ingestion", task_name: "plan-feed-ingestion",
+          shard: 0, producer: "feed-ingest-plan.runner" },
+      });
+      const planRef = await store.upload(plan, digestStageArtifactName("plan", plan), [
+        { name: DIGEST_SELECTION_FILE, bytes: selectionBytes }, { name: SELECTION_EVIDENCE_FILE, bytes: bytes(seal) },
+      ]);
+      const artifact = await store.upload(work, digestShardArtifactName(work, 0), [
+        workerPayloads(selected).find(member => member.name.endsWith(".article.json"))!,
+        { name: "inputs.json", bytes: bytes({ ...inputs, model_observation: workObservation }) },
+      ]);
+      const index = DigestWorkEvidenceSchema.parse({
+        version: DIGEST_STAGE_EVIDENCE_VERSION, date: DATE, trace: createRootContext(),
+        plan: planRef, selection_sha256: seal.selection_sha256,
+        writer: { run_id: `${DATE}-${work.run_id}`, attempt: work.attempt, git_sha: revision,
+          pipeline_name: "digest", job: "seal-work", task_name: "seal-work", shard: 0, producer: "services.digest_worker" },
+        shards: [{ shard: 0, outcome: "failure", artifact, receipts: null }],
+      });
+      const workRef = await store.upload(work, digestStageArtifactName("work", work), [
+        { name: WORK_EVIDENCE_FILE, bytes: bytes(index) },
+      ]);
+      return createDigestHandoffReader({ ...store, limits, signal: new AbortController().signal })
+        .readHandoff({ plan: planRef, work: workRef });
+    }
+
+    expect((await read(observation, observation)).admission.workers.inputs?.model_observation).toEqual(observation);
+    expect((await read({ ...observation, files: [primary] })).admission.workers.inputs?.model_observation).toBeUndefined();
+    await expect(read(observation)).rejects.toBeInstanceOf(DigestPlanMismatch);
+    await expect(read(observation, { ...observation,
+      files: [primary, { ...companion, content_id: { kind: "git-blob", digest: "e".repeat(40) } }],
+    })).rejects.toBeInstanceOf(DigestPlanMismatch);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}, 60_000);
 
 async function seedOrigin(root: string, scratch: string, revision: string) {
   const bare = join(scratch, "origin.git");

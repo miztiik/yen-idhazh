@@ -1,0 +1,52 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "@idhazh/gardener",
+      "dependencies": {
+        "@idhazh/common-contracts": "link:../../packages/common-contracts",
+        "@idhazh/data-delivery": "link:../../packages/data-delivery",
+        "@idhazh/host-fingerprints": "link:../host-fingerprints",
+        "@idhazh/host-probes": "link:../host-probes",
+        "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+        "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+        "@idhazh/task-performance": "link:../task-performance",
+        "zod": "^4.1.12",
+      },
+      "devDependencies": {
+        "@types/bun": ">=1.5.0",
+        "typescript": "^5.9.3",
+      },
+    },
+  },
+  "packages": {
+    "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
+
+    "@idhazh/data-delivery": ["@idhazh/data-delivery@link:../../packages/data-delivery", {}],
+
+    "@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@link:../host-fingerprints", {}],
+
+    "@idhazh/host-probes": ["@idhazh/host-probes@link:../host-probes", {}],
+
+    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@link:../../packages/ledger-file-writer", {}],
+
+    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../serve-pipeline-apis", {}],
+
+    "@idhazh/task-performance": ["@idhazh/task-performance@link:../task-performance", {}],
+
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
+
+    "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
+
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
+
+    "typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "./bin/tsc", "tsserver": "./bin/tsserver" } }, "sha1-W09Z4VMQqxeiFvXWz1PuR27eZw8="],
+
+    "undici-types": ["undici-types@8.14.1", "", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
+
+    "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+
+    "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha1-4kDZfItdheU0fOc9JYZceQbB7J8="],
+  }
+}

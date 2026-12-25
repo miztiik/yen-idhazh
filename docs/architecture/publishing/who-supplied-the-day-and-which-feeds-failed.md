@@ -1,6 +1,6 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-25
 
 `/console/voices/` answers two questions in eight panels. The order, stable ids,
 judged inventory and route thresholds live in `config/console/voices.json`.
@@ -21,12 +21,12 @@ does not serialize another console configuration or an article ledger.
    did; feeds that delivered, were refused by robots.txt or were rested are the
    not-failing share, as the feed record's own rules count them. It reads the
    same saved build-time feed record as `feeds-failed`.
-3. **`source-health` - Saved source health and yield.** The saved source-health
-   view keeps permission, reading, retirement and yield separate, and the panel
-   says it holds no current planner requests: Data Explorer's `feed-health-state`
-   does. Every permission and reading state appears, including states containing
-   no sources. Held sources are named loudest-state first, with curated title,
-   stable id, what is withheld, offers and publications. A shared-scale
+3. **`source-health` - Source health and yield.** The source-health view,
+   rebuilt at every publication, keeps reading, retirement and yield separate,
+   and points to Data Explorer's `feed-health-state` for request-level detail.
+   Every reading state appears, including states containing no sources (an empty
+   `unavailable` aside). Held sources are named loudest-state first, with curated
+   title, stable id, what is withheld, offers and publications. A shared-scale
    ranked yield list compares each source against the best source. The view's
    complete-day floor decides whether it prints counts or rates; source-owned
    failures are never subtracted from both denominator and numerator.
@@ -73,7 +73,7 @@ does not serialize another console configuration or an article ledger.
    the whole, the breakdown is refused, not clamped. The whole can remain useful
    with an explicitly unknown split. The retry-count statement requires recorded
    retry evidence, not an empty list.
-6. **`retiring` - Saved source retirement evidence.** The saved view's target
+6. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
    `days_under_the_mark` and named `retires_on`; the browser does not make a
@@ -81,18 +81,18 @@ does not serialize another console configuration or an article ledger.
    says `This record does not retire sources for the current planner.`, and an
    `auto_retire` of false adds `This run did not retire sources based on yield.`
    Rows below either evidence floor retain their squares and counts but acquire
-   no countdown. Empty and missing snapshot readings have different sentences.
+   no countdown. Empty and missing view readings have different sentences.
 
 ## What the ranking did
 
-7. **`ranking-discount` - Saved feed ranking discounts.** This is the saved
-   source-health view's reliability, not an item ledger substitute: a failed
-   feed may have supplied no item row. The ranked value is `1 - reliability`,
-   heaviest discount first, with most reads breaking ties. The rule is
-   `1 - reliability_floor`, "the most the ranking takes." Only discounted, read
-   feeds get bars. Measured full-weight feeds and unread default-full-weight
-   feeds are separately counted in the tail. The panel names the saved run and
-   its fixed reliability span, and says the former planner applied the factors.
+7. **`ranking-discount` - Feed ranking discounts.** This is the source-health
+   view's reliability, not an item ledger substitute: a refused article may have
+   supplied no item row. The ranked value is `1 - reliability`, heaviest
+   discount first, with most article checks breaking ties. The rule is
+   `1 - reliability_floor`, "the most the ranking takes." Only discounted feeds
+   with article checks get bars. Measured full-weight feeds and unmeasured
+   default-full-weight feeds are separately counted in the tail. The panel names
+   the publication's run and the reliability span.
 8. **`why-chosen` - Why the newest day's articles were chosen.** Native
    `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
    the newest recorded day. Authority, recency, lens, watchlist and carriage,

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Direct investment (USD billion)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xxjs8hcn3z1eq0j4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "8.3 billion, 2022","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "17.89 billion, 2024","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "16.93 billion, 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1586-1597","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "8300000000"},
+    {"derived": null,"element_id": "quantity-1613-1626","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "17890000000"},
+    {"derived": null,"element_id": "quantity-1672-1685","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "16930000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chinese Investment in Singapore by Year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

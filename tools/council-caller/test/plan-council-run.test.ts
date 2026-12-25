@@ -2,13 +2,13 @@
 import { expect, test } from "bun:test";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { CouncilSelectionSchema } from "@idhazh/common-contracts";
+import { COUNCIL_OBSERVED_SELECTION_VERSION, CouncilSelectionSchema } from "@idhazh/common-contracts";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-apis/council-files";
 import { identifyCouncilRun } from "../src/council-invocation";
 import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
-import { DAY, localCouncil, oracleArchive, output, prepareOracle, RUN } from "./prepare-council-oracle";
+import { DAY, localCouncil, oracleArchive, output, planRecordedCouncil, prepareOracle, RUN } from "./prepare-council-oracle";
 
 test("scheduled catch-up and explicit selections name only the admitted dates and judges", async () => {
   const archive = await oracleArchive();
@@ -18,7 +18,7 @@ test("scheduled catch-up and explicit selections name only the admitted dates an
     const env = { ...oracle.reportEnv(), COUNCIL_EVENT_FILE: undefined };
     const anchor = "2026-12-06";
     expect(identifyCouncilRun("1000", Date.parse(`${anchor}T00:00:00Z`))).toBe(`${anchor}-1000`);
-    const scheduled = localCouncil(root, { ...env, EVENT_NAME: "schedule" }, "night-plan", ["--tonight", anchor]).stdout;
+    const scheduled = (await planRecordedCouncil(root, { ...env, EVENT_NAME: "schedule" }, { tonight: anchor })).stdout;
     const selected = CouncilSelectionSchema.parse(JSON.parse(output(scheduled, "selection")));
     expect(selected).toMatchObject({ run_id: RUN, attempt: 1, git_sha: sha, anchor_date: anchor, mode: "scheduled" });
     expect(selected.judges.find(judge => judge.tenant === GUARDRAILS_JUDGE_ID)?.dates).toEqual([DAY]);
@@ -27,22 +27,36 @@ test("scheduled catch-up and explicit selections name only the admitted dates an
       "2026-12-02", "2026-12-03", "2026-12-04", DAY]);
     const manual = { ...env, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY };
     const both = JSON.stringify([GUARDRAILS_JUDGE_ID, SIMILARITY_JUDGE_ID]);
-    const picked = localCouncil(root, { ...manual, DISPATCH_JUDGES: both }, "night-plan").stdout;
+    const picked = (await planRecordedCouncil(root, { ...manual, DISPATCH_JUDGES: both })).stdout;
     const explicit = CouncilSelectionSchema.parse(JSON.parse(output(picked, "selection")));
     expect(explicit).toMatchObject({ run_id: RUN, attempt: 1, git_sha: sha, mode: "manual", anchor_date: DAY, window: [DAY] });
     expect(explicit.judges.map(({ tenant, dates }) => [tenant, dates])).toEqual([
       [GUARDRAILS_JUDGE_ID, [DAY]], [SIMILARITY_JUDGE_ID, [DAY]],
     ]);
     for (const refused of [undefined, "[]", '["not-registered"]', JSON.stringify([GUARDRAILS_JUDGE_ID, GUARDRAILS_JUDGE_ID])]) {
-      expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: refused }, "night-plan", [], 2).stdout).toHaveLength(0);
+      expect((await planRecordedCouncil(root, { ...manual, DISPATCH_JUDGES: refused }, { expected: 2 })).stdout).toHaveLength(0);
     }
-    expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: both, DISPATCH_DATE: "2026-02-30" }, "night-plan", [], 2).stdout).toHaveLength(0);
+    expect((await planRecordedCouncil(root, { ...manual, DISPATCH_JUDGES: both, DISPATCH_DATE: "2026-02-30" }, { expected: 2 })).stdout).toHaveLength(0);
 
     const similarity = join(root, "config", "judges", `${SIMILARITY_JUDGE_ID}.json`);
+    const similarityBefore = JSON.parse(await readFile(similarity, "utf8"));
+    const guardrails = JSON.parse(await readFile(join(root, "config", "judges", `${GUARDRAILS_JUDGE_ID}.json`), "utf8"));
+    await writeFile(similarity, JSON.stringify({ ...similarityBefore, models_file: guardrails.models_file }));
+    const observed: string[] = [];
+    const paired = CouncilSelectionSchema.parse(JSON.parse(output((await planRecordedCouncil(
+      root, { ...manual, DISPATCH_JUDGES: both }, { onRead: file => observed.push(file) },
+    )).stdout, "selection")));
+    expect(observed).toHaveLength(1);
+    if (paired.version !== COUNCIL_OBSERVED_SELECTION_VERSION) throw new Error("Missing observed selection");
+    const [first, second] = paired.judges;
+    expect(first?.model?.model_observation).toMatchObject({ models_file: guardrails.models_file });
+    expect(second?.model?.model_observation).toEqual(first?.model?.model_observation);
+    expect(second?.model?.server_overrides).toEqual(similarityBefore.server_overrides);
+
     await writeFile(similarity, JSON.stringify({ lifecycle_status: "retired", runs_model: true, models_file: "../not-allowed" }));
-    expect(localCouncil(root, { ...manual, DISPATCH_JUDGES: both }, "night-plan", [], 2).stdout).toHaveLength(0);
+    expect((await planRecordedCouncil(root, { ...manual, DISPATCH_JUDGES: both }, { expected: 2 })).stdout).toHaveLength(0);
     const guardOnly = JSON.stringify([GUARDRAILS_JUDGE_ID]);
-    const single = localCouncil(root, { ...manual, DISPATCH_JUDGES: guardOnly }, "night-plan").stdout;
+    const single = (await planRecordedCouncil(root, { ...manual, DISPATCH_JUDGES: guardOnly })).stdout;
     const selection = output(single, "selection");
     expect(CouncilSelectionSchema.parse(JSON.parse(selection)).judges.map(({ tenant }) => tenant)).toEqual([GUARDRAILS_JUDGE_ID]);
     expect(localCouncil(root, { ...env, COUNCIL_SELECTION: selection }, "matrix").stdout.toString()).toContain("matrix=[]\n");
@@ -51,7 +65,7 @@ test("scheduled catch-up and explicit selections name only the admitted dates an
     const roster = join(root, "config", "llm_council.json");
     const raw = JSON.parse(await readFile(roster, "utf8"));
     await writeFile(roster, JSON.stringify({ ...raw, judge_names: [] }));
-    const empty = localCouncil(root, { ...env, EVENT_NAME: "schedule" }, "night-plan", ["--tonight", anchor]).stdout;
+    const empty = (await planRecordedCouncil(root, { ...env, EVENT_NAME: "schedule" }, { tonight: anchor })).stdout;
     expect(CouncilSelectionSchema.parse(JSON.parse(output(empty, "selection"))).judges).toEqual([]);
     const emptyEnv = { ...env, COUNCIL_SELECTION: output(empty, "selection") };
     expect(localCouncil(root, emptyEnv, "prepare").stdout.toString()).toBe("preparation_finished=true\n");
@@ -91,7 +105,8 @@ test("the shard importer cannot authorize another attempt, revision, owner, or m
     }
     await writeFile(original, bytes);
     const selection = CouncilSelectionSchema.parse(JSON.parse(env.COUNCIL_SELECTION!));
-    Object.assign(selection.judges[0]!.model!, { weights_sha256: "e".repeat(64) });
+    if (selection.version !== COUNCIL_OBSERVED_SELECTION_VERSION) throw new Error("Expected an observed selection");
+    selection.judges[0]!.model!.model_observation!.files[0].content_id.digest = "e".repeat(64);
     expect(localCouncil(root, { ...env, COUNCIL_SELECTION: JSON.stringify(selection) }, "verify-work", [], 2).stdout).toHaveLength(0);
     expect(oracle.verify().stdout.toString()).toMatch(/^models_file=models\/[a-z0-9.-]+\.json\n$/);
 

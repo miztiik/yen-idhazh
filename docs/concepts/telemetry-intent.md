@@ -1,6 +1,6 @@
 # Telemetry Intent
 
-**Last Updated**: 2026-10-12
+**Last Updated**: 2026-12-25
 
 What must be true about telemetry once this workstream is done - how a measurement is written, where it sits, how it reaches a browser, and how it is drawn. A thing that contradicts one of the eleven below is not a trade-off, it is a defect.
 
@@ -19,7 +19,7 @@ claim that every data input has moved or that N4 is complete.
 
 | # | Intent | What it replaces |
 | --- | --- | --- |
-| N1 | **Parquet is the telemetry format at rest. CSV is retired.** PyArrow writes it. | Every `.csv` under `state/`, and the `migrate_header` complex that existed only because a column moved |
+| N1 | **Parquet is the telemetry format at rest. CSV is retired.** | Every `.csv` under `state/`, and the header migration that existed only because a column moved |
 | N2 | **DuckDB-Wasm parses it in the browser**, and a panel queries the collection for the columns and days it draws rather than downloading it. **Every collection, at every size, with no carve-out.** The engine is fetched once and cached; a collection would be fetched on every view by every reader. One module owns the reader. | Node reading CSV at build time |
 | N3 | **The browser fetches its own data.** Every chart pulls the bytes it needs, at view time, over HTTP. | Data baked into HTML by the build |
 | N4 | **Prerendering is an anti-pattern here.** No new prerendered data page, and the existing ones come off it. | `export const prerender = true` on every console route |
@@ -41,7 +41,7 @@ Two things do not bend to this page. The 6 h job cap and the 1 GB published site
 
 ## What this page is not
 
-It is not a queue. It carries no row status beyond which intents are met, no maintainer and no order of work - a plan-doc under [`TODO/`](../../TODO/) carries those, in its own Status Reckoner, and a second list somebody retypes is a list that rots ([`AGENTS.md`](../../AGENTS.md)). This page says what has to be true; a plan says who does what next.
+It is not a queue. It carries no row status beyond which intents are met, no maintainer and no order of work - a plan-doc under [`TODO/`](../../TODO/) carries those, in its own Status Reckoner, and a second list somebody retypes is a list that rots ([`CLAUDE.md`](../../CLAUDE.md) section 5). This page says what has to be true; a plan says who does what next.
 
 It is not a measurement either. Every figure that prices one of these - what a Parquet shard weighs, what DuckDB-Wasm costs a reader, what a prerendered route costs today - belongs in the reference tier with its hardware and its date ([`CLAUDE.md`](../../CLAUDE.md) Guardrail #10).
 

@@ -1,6 +1,10 @@
 /** Start the native model-guardrails Hono application under the shared serve-pipeline-apis child lifetime. */
 import { resolve } from "node:path";
 import { z } from "zod";
+import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { createBoundServingClient, SERVING_BINDING_ENV, ServingBindingSchema } from "@idhazh/llama-serving/binding";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
@@ -11,6 +15,8 @@ import { CanarySummaryScopeSchema } from "../src/declare-canary-exchange";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { PreparedJudgeStartupSchema } from "../src/declare-prepared-judge-contracts";
 import { prepareCanaryJudge } from "../src/judge-prepared-canary-shard";
+import { readGuardrailsJudgeConfig } from "../src/judge-canaries";
+import { guardrailsModelReading, readBoundGuardrailsModel, requirePreparedServing } from "../src/read-bound-guardrails-model";
 import { readJudgeHeartbeatMs } from "../src/observe-judge-work";
 
 const CommonGuardrailsStartup = {
@@ -25,9 +31,17 @@ export const GuardrailsStartupSchema = z.union([z.strictObject({
   read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
   summary_scope: CanarySummaryScopeSchema.optional(),
   canary_results: CanaryResultsScopeSchema.optional(),
+  live: z.strictObject({
+    mode: z.enum(["run", "judge"]),
+    config_root: PrivatePathSchema,
+  }).optional(),
+  planted_model: z.strictObject({
+    observation: ModelObservationSchema, release: LlamaRuntimeReleaseSchema,
+  }).optional(),
 }), z.strictObject({
   ...CommonGuardrailsStartup,
   prepared: PreparedJudgeStartupSchema,
+  serving: ServingBindingSchema,
 })]);
 export type GuardrailsStartup = z.infer<typeof GuardrailsStartupSchema>;
 
@@ -95,10 +109,35 @@ export function runGuardrailsApiServer() {
       start: async signal => {
         const root = process.cwd();
         const config = await loadGuardrailsConfig(resolve(root, "prepared" in startup ? "config" : startup.config_root));
+        const binding = { root, signal, context: startup.run.context };
+        const live = "live" in startup && startup.live !== undefined ? await readBoundGuardrailsModel({
+          root, configRoot: resolve(root, startup.live.config_root),
+          modelsFile: startup.live.mode === "run" ? config.modelsFile : (await readGuardrailsJudgeConfig(config.configRoot)).models_file,
+          summarizerReasoning: startup.live.mode === "run" ? config.summarizerReasoning : undefined,
+          binding,
+        }) : undefined;
+        const planted = "planted_model" in startup && startup.planted_model !== undefined && startup.canary_results !== undefined
+          ? {
+              runtime: guardrailsModelReading(
+                await readServingPreset({ configRoot: config.configRoot, modelsFile: config.modelsFile }),
+                startup.planted_model.observation, config.summarizerReasoning,
+              ),
+              build: startup.planted_model.release.build,
+            } : undefined;
         const inputs = "prepared" in startup
-          ? { config, prepared: await prepareCanaryJudge({ root, startup: startup.prepared, canaries: config.knownCanaries }) }
+          ? { config, prepared: await prepareCanaryJudge({
+              root, startup: startup.prepared, canaries: config.knownCanaries,
+              complete: (await requirePreparedServing(root, startup.prepared.model, createBoundServingClient({
+                ...binding, env: { [SERVING_BINDING_ENV]: JSON.stringify(startup.serving) },
+              }))).complete,
+            }) }
           : {
-              config, stateRoot: resolve(root, startup.state_root),
+              config: { ...config, llamaCppBuild: live?.build ?? planted?.build ?? config.llamaCppBuild },
+              stateRoot: resolve(root, startup.state_root),
+              ...(live === undefined ? {} : {
+                client: live.client, ...(startup.live?.mode === "run" ? { runtime: live.runtime } : { judgeRuntime: live.runtime }),
+              }),
+              ...(planted === undefined ? {} : { runtime: planted.runtime }),
               ...(startup.read_state_roots === undefined ? {} : {
                 readStateRoots: startup.read_state_roots.map(rel => resolve(root, rel)),
               }),
@@ -122,7 +161,7 @@ export function runGuardrailsApiServer() {
               }),
               judgeDiagnostics: {
                 heartbeatMs: await readJudgeHeartbeatMs(config.configRoot),
-                emit: (event: unknown) => process.stderr.write(`${JSON.stringify(event)}\n`),
+                emit: writeEventLine,
               },
             };
         const identity = ApiReadySchema.parse({

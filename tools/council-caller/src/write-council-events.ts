@@ -1,5 +1,6 @@
 /** Record closed Council program and unit events without exception or input text. */
 import { appendFile } from "node:fs/promises";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { councilDestination } from "@idhazh/serve-pipeline-apis/council-files";
 
 export const councilExit = {
@@ -15,9 +16,10 @@ export const errorName = (error: unknown) => error instanceof Error && /^[A-Za-z
 
 export function councilEvents(root: string, path: string | undefined) {
   return async ({ event, ...fields }: { event: string; [key: string]: unknown }, level: "info" | "error" = "info") => {
-    const line = JSON.stringify({ event, at: new Date().toISOString(), level, ...fields }) + "\n";
-    if (path !== undefined) await appendFile(await councilDestination(root, path, true), line, "utf8");
-    process.stderr.write(line);
+    const record = { event, at: new Date().toISOString(), level, ...fields };
+    const line = JSON.stringify(record);
+    if (path !== undefined) await appendFile(await councilDestination(root, path, true), `${line}\n`, "utf8");
+    writeEventLine(record, line);
   };
 }
 export type CouncilEvents = ReturnType<typeof councilEvents>;

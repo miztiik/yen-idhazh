@@ -1,0 +1,50 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Installed solar capacity (GW)",
+    "y": "Year"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m4",
+      "m5"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-avfe9pd0h6e85ajc",
+  "marks": [
+    {"derived": null,"element_id": "quantity-42-48","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "gw","value": "100"},
+    {"derived": null,"element_id": "quantity-578-591","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "gigawatt","value": "100"},
+    {"derived": null,"element_id": "quantity-631-637","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "gw","value": "100"},
+    {"derived": null,"element_id": "quantity-139-145","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "gw","value": "100"},
+    {"derived": null,"element_id": "date-392-396","mark_id": "m4","source_text": null,"text": "2022","time": "2022","unit": null,"value": null},
+    {"derived": null,"element_id": "date-441-445","mark_id": "m5","source_text": null,"text": "2026","time": "2026","unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "2010 to 2025","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Next milestone","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's solar capacity growth",
+  "type": "slope",
+  "version": "2026-11-25"
+}

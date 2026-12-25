@@ -2,8 +2,8 @@
 
 Every test here is driven from `tests/fixtures/reference-dataset/` or from a set
 built in the test body. **None of them opens `corpus/reference-dataset-1/`, and
-none opens the rolling article corpus** - `CLAUDE.md` section 13 names the corpus as a
-collection a test may not walk, and a check that reads committed data to ask
+none opens the rolling article corpus** - Guardrail #12 forbids a test to walk a
+collection that grows with the repository, and a check that reads committed data to ask
 whether the data is well-formed is not a test whatever file it sits in. The
 committed set's own answer comes from `build_reference_dataset.py verify`, which
 is an operator surface pytest does not run.
@@ -48,6 +48,7 @@ from idhazh.contracts.reference_dataset import (
 from utilities import build_reference_dataset as builder
 
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "reference-dataset"
+READER: Final = "fixture-reader-1"
 
 
 def fixture_candidates() -> list[builder.Candidate]:
@@ -78,7 +79,9 @@ def built_split(
 
 @pytest.fixture
 def rows() -> list[ReferenceDatasetRow]:
-    return builder.build_rows(fixture_candidates(), FIXTURES, fetched_on="2026-09-13")
+    return builder.build_rows(
+        fixture_candidates(), FIXTURES, fetched_on="2026-09-13", extractor_version=READER
+    )
 
 
 @pytest.fixture
@@ -275,7 +278,12 @@ def test_a_missing_article_file_is_caught(tmp_path: Path, rows: list[ReferenceDa
 
 
 def test_a_row_is_only_built_for_an_article_that_is_on_disk(tmp_path: Path) -> None:
-    assert builder.build_rows(fixture_candidates(), tmp_path, fetched_on="2026-09-13") == []
+    assert (
+        builder.build_rows(
+            fixture_candidates(), tmp_path, fetched_on="2026-09-13", extractor_version=READER
+        )
+        == []
+    )
 
 
 # --- the contract -----------------------------------------------------------
@@ -832,6 +840,17 @@ def test_the_export_counts_come_from_reading_the_file_back(tmp_path: Path) -> No
     assert meta["extraction_totals"]["rows_succeeded"] + meta["extraction_totals"][
         "rows_failed"
     ] == len(rows)
+    assert meta["extraction_totals"]["extractor_version"] == "trafilatura-2.0.0-idhazh-2"
+
+
+def test_the_export_refuses_when_no_article_was_read(tmp_path: Path) -> None:
+    dataset = saved_run(tmp_path, readable=0)
+    local = ReferenceDatasetLocalConfig(
+        version=ReferenceDatasetLocalConfig.schema_version(),
+        input_file="reference-dataset-2/urls.txt",
+    )
+    assert builder.export_extraction(dataset, local, run_id=RUN_ID, root=tmp_path) == 1
+    assert not (dataset / builder.EXTRACTIONS_DIRNAME).exists()
 
 
 def test_a_failure_is_exported_as_a_row_with_no_text(tmp_path: Path) -> None:
@@ -1316,12 +1335,18 @@ def prepared(tmp_path: Path) -> tuple[Path, Path]:
 def test_the_builder_writes_nothing_when_a_floor_would_be_missed(tmp_path: Path) -> None:
     dataset, work = prepared(tmp_path)
     code = builder.split(
-        dataset, work, floors(rows_per_split_min=5), fetched_on="2026-09-13"
+        dataset,
+        work,
+        floors(rows_per_split_min=5),
+        fetched_on="2026-09-13",
+        extractor_version=READER,
     )
     assert code == 1
     assert not (dataset / builder.DATASET_FILENAME).exists()
 
-    code = builder.split(dataset, work, floors(), fetched_on="2026-09-13")
+    code = builder.split(
+        dataset, work, floors(), fetched_on="2026-09-13", extractor_version=READER
+    )
     assert code == 0
     assert (dataset / builder.DATASET_FILENAME).is_file()
     assert len(builder.read_dataset(dataset)) == 6

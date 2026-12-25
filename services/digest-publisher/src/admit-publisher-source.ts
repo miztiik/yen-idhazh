@@ -33,9 +33,9 @@ export async function admitPublisherSource(input: {
       }
       const limits = input.limits.retained;
       const binding = await prepared.openHandoffArtifacts(request.work.run_id, limits, { ...input.control, signal });
-      const { admission, links } = await createDigestHandoffReader({ ...binding, limits, signal }).readHandoff(request);
+      const { admission, links, workEvidence } = await createDigestHandoffReader({ ...binding, limits, signal }).readHandoff(request);
       checkControl(input.control);
-      return { admission, links, writer: prepared.authority.authorize(request, admission), dispose: undefined };
+      return { admission, links, workEvidence, writer: prepared.authority.authorize(request, admission), dispose: undefined };
     }
     const admitted = await admitCurrentPublisherSource({
       prepared: input.prepared, limits: input.limits.work, archiveLimits: input.limits.retained,

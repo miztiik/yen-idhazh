@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { ARTICLE_VERSION } from "@idhazh/common-contracts/schemas/article";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
 import {
   DATE, selectedArticle, selection, shard, workerPayloads, jsonBytes, pipelineInputs,
@@ -175,5 +177,44 @@ describe("digest worker item admission", () => {
     expect(() => readDigestWorkerItems({
       ...input, completedShards: [{ ...complete, members: complete.members.filter(member => member.name !== "inputs.json") }],
     })).toThrow("requires its article and pipeline inputs");
+  });
+
+  test("admits saved context crops and refuses inconsistent source evidence", () => {
+    const item = { ...selectedArticle(1), article_text: "Retained\n\nsource words then more." };
+    const text = "Retained source words";
+    const members = workerPayloads(item, { evaluation: 0.8 });
+    const article = {
+      version: ARTICLE_VERSION, context_cropped: true, text, word_count: 3,
+      source_word_count: 5, truncated: true, truncated_at_tokens: 5,
+    };
+    const evaluation = {
+      truncation_flagged: true, source_words: 3, source_words_before_cap: 5,
+      source_digest: createHash("sha256").update(text).digest("hex"),
+    };
+    const admit = (changes: Record<string, Record<string, unknown>> = {}) => {
+      const updates: Record<string, Record<string, unknown>> = {
+        ".article.json": article, ".summary.json": { source_truncated: true }, ".eval.json": evaluation,
+      };
+      const saved = members.map(member => {
+        const suffix = member.name.slice(item.item_id.length);
+        if (!updates[suffix]) return member;
+        const payload = JSON.parse(new TextDecoder().decode(member.bytes));
+        return { ...member, bytes: jsonBytes({ ...payload, ...updates[suffix], ...changes[suffix] }) };
+      });
+      return readDigestWorkerItems({
+        selection: selection([item]), dispatchCount: 1, accountingDate: DATE, completedShards: [shard(0, saved)],
+      }).items[0];
+    };
+
+    expect(admit()?.article).toMatchObject(article);
+    expect(() => admit({ ".article.json": { text: "Retained words source" } })).toThrow("selected source prefix");
+    expect(() => admit({ ".article.json": { source_word_count: 6 } })).toThrow("selected source prefix");
+    expect(() => admit({ ".summary.json": { source_truncated: false } })).toThrow("summary truncation");
+    for (const change of [
+      { truncation_flagged: false }, { source_words: 2 }, { source_words_before_cap: 4 },
+      { source_digest: createHash("sha256").update(item.article_text).digest("hex") },
+    ]) {
+      expect(() => admit({ ".eval.json": change })).toThrow("evaluation source evidence");
+    }
   });
 });

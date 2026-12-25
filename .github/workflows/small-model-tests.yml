@@ -1,0 +1,168 @@
+name: Small model tests
+
+# Runs each task on every configured small model, one task per runner, over an
+# article typed into the Run form or, without one, the median-length articles of
+# a digest run beside what the production model answered for them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Title for your article (optional)"
+        required: false
+        type: string
+      text:
+        description: "Your article text (optional). The model replies about it are published on the site."
+        required: false
+        type: string
+      digest_run:
+        description: "Digest run id to take articles from (optional; default the latest successful one)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tasks: ${{ steps.read.outputs.tasks }}
+      retention_days: ${{ steps.read.outputs.retention_days }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: &small_model_sources |
+            .github/actions/machine-apis
+            .github/actions/upload-run-log
+            config
+            frontend/src/styles
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/data-delivery
+            services/host-fingerprints
+            services/host-probes
+            services/serve-litert
+            services/serve-pipeline-apis
+            services/task-performance
+            tools/small-model-tests
+      - id: read
+        run: |
+          echo "tasks=$(jq -c '.tasks | keys' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
+          echo "retention_days=$(jq '.artifact_retention_days' config/small-model-tests.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/machine-apis
+      - name: Pick the articles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST_RUN: ${{ inputs.digest_run }}
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-litert
+          bun install --frozen-lockfile --cwd tools/small-model-tests
+          bun run --no-install tools/small-model-tests/src/pick-articles.ts --digest-run "$DIGEST_RUN" --out "$RUNNER_TEMP/small-model-articles"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles/articles.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: ${{ steps.read.outputs.retention_days }}
+
+  shard:
+    name: ${{ matrix.task }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(needs.plan.outputs.tasks) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: *small_model_sources
+      - uses: ./.github/actions/machine-apis
+      - name: Install the model server and the test tool
+        run: |
+          # Bun links each local package, so each needs its own install.
+          bun install --frozen-lockfile --cwd services/serve-litert
+          bun install --frozen-lockfile --cwd tools/small-model-tests
+      - uses: actions/download-artifact@v8
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles
+      - name: Test this task on each model
+        env:
+          TASK: ${{ matrix.task }}
+          # The server lists the runtime's releases with it; its engine process never receives it.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-shard"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          # No run attempt in the name, so "Re-run failed jobs" keeps the shards that passed.
+          name: small-model-shard-${{ matrix.task }}
+          path: ${{ runner.temp }}/small-model-shard/shard-${{ matrix.task }}.json
+          overwrite: true
+          if-no-files-found: warn
+          retention-days: ${{ needs.plan.outputs.retention_days }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  report:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One publish at a time: numbers the report and replaces the newest copy.
+    concurrency:
+      group: small-model-report
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: ${{ github.ref == 'refs/heads/main' }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: *small_model_sources
+      - uses: ./.github/actions/machine-apis
+      - run: |
+          bun install --frozen-lockfile --cwd services/serve-litert
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd tools/small-model-tests
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: small-model-shard-*
+          path: ${{ runner.temp }}/small-model-shards
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: small-model-articles
+          path: ${{ runner.temp }}/small-model-articles
+      - id: name
+        name: Number the report
+        run: bun run --no-install tools/small-model-tests/src/name-report.ts
+      - name: Merge the shards
+        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --report-id "${{ steps.name.outputs.report_id }}" --out "$RUNNER_TEMP/small-model-report"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: small-model-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/small-model-report
+          if-no-files-found: error
+          retention-days: ${{ needs.plan.outputs.retention_days }}
+      # Replacing the newest copy, Git over HTTPS packs thin and needs the old page's blob, which
+      # this blobless checkout lacks; so lazy fetching stays on.
+      - name: Publish the report page
+        if: ${{ github.ref == 'refs/heads/main' }}
+        run: bun run --no-install tools/small-model-tests/src/publish-report.ts --page "$RUNNER_TEMP/small-model-report/index.html" --report-id "${{ steps.name.outputs.report_id }}"

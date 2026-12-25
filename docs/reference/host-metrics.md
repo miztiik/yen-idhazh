@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -34,7 +34,7 @@ operator console, not on the news-reading pages.
 | Schema | `HostHardwareRow` for captures; `HostFingerprintRow` for supported retained hardware and model readings |
 | Ledger | The caller's state root, then `raw/host-fingerprint/<YYYY>/<MM>/<DD>/`; compaction uses the matching `compact/host-fingerprint/` path |
 | Files | one immutable `<file_id>.parquet` per completed write in the day directory. The reader settles the later whole row of the same work unit; neither file is edited. |
-| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. Python callers request captures and retain verified original files rather than collecting or rewriting them. |
+| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. |
 | Read by | `/console/machine/`, through the browser questions in `frontend/src/lib/console/queries/machine.ts` and shared helpers in `frontend/src/lib/console/machine/records.ts` |
 | Key | `date`, `run_id`, `pipeline_name`, `task_name`, `shard`; legacy rows use `job` instead. The current `job` is the actual workflow job, not a substitute for a pipeline task. |
 | Switches | `host_fingerprint` for host-row writes; `host_fingerprint_placement_enabled` for placement metadata; `memory_profiling_enabled` for memory/page-fault observations only |
@@ -80,7 +80,7 @@ hardware hash do not change. The independent copy/cache proof remains in CI and
 its temporary host files are removed rather than published as real-run
 observations. See the
 [commit policy](../architecture/publishing/committing.md#design-rationale)
-for validation, retries and the four planner-only day indexes.
+for validation and retries.
 
 Whole-instrument off and memory-only off are different controls. Their exact
 configuration, overrides and effects are in [Controls and precedence](#controls-and-precedence).
@@ -99,8 +99,9 @@ inputs stay null. A missing frequency entry does not reduce the CPU count.
 Item CPU shares are unknown when the aggregate line lacks its four required
 counters, any counter resets, or the resulting shares are impossible.
 
-The work stage receives the server PID from the model-server maintainer and
-does not search for a model process. See
+The work stage receives the owned server's PID and kernel start ticks from
+the serving task, without looking up a process by name or reading a PID
+file. See
 [Digest item windows](#digest-item-windows-and-shard-memory) for the item and
 shard readings and how the collector handles an exited or reused PID.
 
@@ -180,8 +181,6 @@ bun run src/index.ts --serve --state-root generated-state
 `pipeline_name` and `task_name` identify the work independently. Producer
 `telemetry.silicon` preserves the existing host work-unit identity; attempts
 remain separate immutable writes and normal settlement chooses the later whole row.
-For `idhazh fingerprint`, an explicit `--job` names the runner; without it the
-native caller uses `GITHUB_JOB` if present.
 Dates and timestamps are UTC. Integer inputs must be exactly representable
 JavaScript safe integers; values outside that range fail rather than round.
 
@@ -345,8 +344,7 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest profiles the Python `assemble` command on its own
-runner. For Digest shard `work` and the two Council judges, profiling instead
+For Digest shard `work` and the two Council judges, profiling
 brackets [admitted work through local output](task-performance-api.md#time-a-task),
 not the enclosing command. The closed profile is recorded with its declared
 accounting day, run, attempt, shard and revision. Checkout, dependency
@@ -457,10 +455,10 @@ Copying measures median read-plus-write throughput with two cache-sized
 buffers; it does not measure L3 hit or miss counts and runs outside fetch/parse
 CPU windows.
 
-The HHEM workflow helper keeps Python's startup UUIDs and `startup_id` handshake
-unchanged. It passes only pipeline, task and run into the native host identity,
+The HHEM workflow helper identifies each start by a `startup_id` UUID in its
+handshake. It passes only pipeline, task and run into the native host identity,
 then starts a local profile operation. Its existing machine projection contains
-measurements, not a tracing link to uninstrumented Python work. The evaluator's
+measurements, not a tracing link to uninstrumented work. The evaluator's
 separate UUID correlation field and server telemetry response remain unchanged.
 
 The separate default-off [cache probes](host-cache-probes.md) measure exact
@@ -516,8 +514,9 @@ now from the native Work process. CPU and load remain active when memory
 profiling is off.
 
 The private shard sampler starts after model readiness and runs independently
-of individual items, until the pinned server is gone or the workflow closes
-it. The sampler reads available, total and committed machine RAM and records
+of individual items. Work passes the model's verified process identity and
+stops its sampler in process before closing the serving task. An early model
+exit also closes the sampler. It reads available, total and committed RAM and records
 the visible Python process count and resident memory from the same census.
 `rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
 per-process census without executable paths or arguments. Job logs report
@@ -530,7 +529,7 @@ not read runner-group charge or its lifetime peak.
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
 census unknown rather than partial; the 16 MiB combined JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
-byte bound, safety expiry and shutdown deadline also apply. Missing inputs
+byte bound and safety expiry also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without
 rereading or scanning the artifact files. Memory off starts no shard sampler
 and writes no memory artifacts.
@@ -587,9 +586,8 @@ for its own fields. An older file can lack the added writer columns without a
 rewrite; a current file cannot.
 
 The Hardware page keeps generic host identity separate from the legacy job
-field. Its fleet list combines pipeline and task only for display. A generic
-host row covers a reported shard only when an item row matches its date, run,
-pipeline, task and shard; otherwise the item-backed placement remains visible.
+field. Its runner panel counts host rows alone, so a shard with no host row
+adds no placement.
 
 **It files by day, and that is the shape the read wants.** A host record only
 earns its keep when somebody counts across many days, and a day tree is the
@@ -770,8 +768,7 @@ next says something is wrong. It goes down in every shard. **Almost all of that
 is the rows being read in an order the mark was never taken in, and the small
 remainder is the kernel's own rule for what `VmHWM` prints.**
 
-Measured 2026-09-20 over the whole committed `state/item-health/` tree by
-[`backend/utilities/server_memory_mark.py`](../../backend/utilities/server_memory_mark.py)
+Measured 2026-09-20 over the whole committed `state/item-health/` tree
 - 1,250 rows carrying the mark, over 28 day files and 68 jobs. Exact counts over
 committed files, so no spread.
 
@@ -923,9 +920,7 @@ seconds. For a selected run, attempt and model, sum the tokens and seconds
 over the usable shards and divide total tokens by total seconds. Do not
 average shard rates, take cells from different captures, or add retries.
 
-The [Hardware publication contract](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-defines when a prompt pair with positive seconds can supply Speed. The old
-broad startup interval is not an exact weights-load value; see the
+The old broad startup interval is not an exact weights-load value; see the
 [model boundary](../architecture/summarize/model-boundary.md#what-proves-the-two-sides-agree).
 
 ### Council judging throughput and throttling

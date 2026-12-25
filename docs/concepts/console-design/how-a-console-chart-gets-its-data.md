@@ -1,6 +1,6 @@
 # How a console chart gets its data
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-24
 
 Seven rules about where a panel's bytes come from, and what a panel may never do to
 get them. **They are settled by what the formats do, not by a benchmark**, and none
@@ -109,9 +109,10 @@ still owns fetched files, index validation and the signed engine add-on.
 An unavailable reach names no invented day and starts no slice.
 Declaring readers changes registry ownership, not the persisted row's schema
 version. The public item and host shapes retain their existing stamps.
-Explicit Refresh starts a new opaque read session. The panel memo drops its
-answers on the next ask, even when the selected days have not changed; an older
-reply cannot discard or replace the new session's answer.
+Full Console refresh starts a new opaque read session. The panel memo drops
+its answers on the next ask, even when the selected days have not changed.
+[Panel Refresh](../../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
+keeps the selected bounds and does not reset every panel.
 
 When one route asks several panels for compatible slices of the same ledger
 (matching ledger name, effective UTC `[from, to]` bounds, and structured `where`
@@ -139,7 +140,7 @@ A missing file, an empty file and a file whose day has been pruned are all norma
 The panel says what is not there, in a reader's words, and the rest of the route
 draws.
 
-This is [`CLAUDE.md`](../../../CLAUDE.md) section 12's fifth check applied per
+This is [`CLAUDE.md`](../../../CLAUDE.md) section 11's fifth check applied per
 panel rather than per page, and it matters more once a panel fetches its own bytes:
 a build-time read fails the build, where a view-time read fails in front of a
 person.
@@ -199,8 +200,7 @@ choice that has one correct side.
 holds.** The first pass picked the small plain parser on the grounds that one panel
 reading one small collection does not need SQL, and it was right about that panel and
 wrong about the console. Rule 1 is why: designing the reader around the smallest
-panel guarantees a second reader arrives with the first large one. Maintainer ruling,
-2026-09-24.
+panel guarantees a second reader arrives with the first large one.
 
 ## See also
 

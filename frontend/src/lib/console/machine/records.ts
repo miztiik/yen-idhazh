@@ -6,18 +6,24 @@ import { machineCounters } from './counters';
 import { finiteCell, nearestRank, qualifyingWork, referenceWork, typicalSeconds } from '../rates';
 import type { RankedInput } from '../../charts/d3/rankedList';
 import * as queries from '../queries/machine';
+import * as tabs from '../queries/hardware-tabs';
 import type { PanelQuery, Range } from '../queries/window';
 import type { Answer } from '../voices/record';
 
 export const PANEL_QUERIES: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'slower-machines': [queries.slowerMachinesQuery],
 	'platform-mix': [queries.platformMixQuery],
-	'slower-on-same-work': [queries.slowerOnSameWorkQuery],
+	'serving-throughput': [queries.platformMixQuery, tabs.servingCohortsQuery, tabs.servingProcessQuery],
+	'task-cpu': [tabs.readyTaskQuery],
+	'shard-elapsed': [tabs.readyTaskQuery],
+	'processor-use': [tabs.readyTaskQuery, tabs.shardHostQuery],
+	'shard-memory': [tabs.shardRamQuery, tabs.shardHostQuery],
 	'closest-to-memory': [queries.closestToMemoryQuery],
 	'memory-held': [queries.memoryHeldQuery],
-	'context-headroom': [queries.contextHeadroomQuery],
-	'article-cost': [queries.articleCostQuery, queries.articleCostHostsQuery],
-	'prompt-reuse': [queries.promptReuseQuery],
+	'context-headroom': [tabs.promptSlotsQuery],
+	'prompt-length-extremes': [tabs.promptSlotsQuery],
+	'article-cost': [tabs.readyTaskQuery],
+	'prompt-reuse': [tabs.promptReuseBySlotQuery],
 	'read-against-written': [queries.readAgainstWrittenQuery]
 };
 

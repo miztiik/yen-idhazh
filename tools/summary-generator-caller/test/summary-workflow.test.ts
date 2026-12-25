@@ -5,16 +5,17 @@ import path from "node:path";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
 import { readTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
+import { servingPath } from "@idhazh/llama-serving/contracts";
 import { createSummaryHandler } from "../../../services/summary-generator/src/api/serve-http-api.js";
 import {
   GENERATE_SUMMARY_PATH, SUMMARY_GENERATOR_HEALTH_PATH, summaryGeneratorUrl,
 } from "../../../services/summary-generator/src/api/api-paths.js";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "../../../services/summary-generator/src/declare-event-source.js";
 import { loadGeneratorConfig } from "../../../services/summary-generator/src/config/load-generator-config.js";
-import { loadModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
 import { SummaryResultSchema } from "../../../services/summary-generator/src/schemas/summary-result.schema.js";
 import {
-  readJson, repositoryRoot, withConfig, type RecordedNativeReply,
+  readJson, readRecordedBinding, readRecordedRuntime, replayServingReply, repositoryRoot,
+  servingEnvironment, withConfig, type RecordedNativeReply,
 } from "../../../services/summary-generator/test/model-recordings.js";
 import { loadAnalysisConfig } from "../load-analysis-config.js";
 import { readSummaryWorkflowEvent } from "../contracts/summary-workflow.schema.js";
@@ -23,7 +24,9 @@ import { runSummaryApi } from "../run-summary-api.js";
 import { renderSummaryReport } from "../render-summary-report.js";
 import { waitSummaryApi } from "../wait-summary-api.js";
 
-const configuredRuntime = loadModelRuntime();
+const configuredRuntime = await readRecordedRuntime();
+const binding = await readRecordedBinding();
+const environment = servingEnvironment(binding);
 const recorded = readFileSync(path.join(repositoryRoot, "tests/fixtures/typescript-metadata/summarizer-model-response.json"));
 const digest = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 function configureOutput(root: string, name = "summary-output") {
@@ -42,17 +45,17 @@ test("the summary-only workflow saves the actual API response and its own report
     const api = createSummaryHandler({
       ...loadGeneratorConfig(root), runtime: configuredRuntime,
       writeEvent: event => { diagnostics.push(event); },
-      send: async request => {
+      connectModel: replayServingReply(binding, async request => {
         nativeCalls.push(request);
         return new Response(recorded, { headers: { "Content-Type": "application/json" } });
-      },
+      }),
     });
     const summaryFile = path.join(root, "step-summary.md");
     const outputFile = path.join(root, "step-output.txt");
     writeFileSync(summaryFile, "Earlier step.\n");
     const event = await runSummaryApi({
-      configRoot: root, input: { input_text: "Prepared source input." },
-      environment: { SYSTEM_PROMPT: "", GITHUB_OUTPUT: outputFile },
+      domainConfigRoot: root, input: { input_text: "Prepared source input." },
+      environment: { ...environment, SYSTEM_PROMPT: "", GITHUB_OUTPUT: outputFile },
       stepSummaryPath: summaryFile, send: api,
     });
     const result = SummaryResultSchema.parse(JSON.parse(readFileSync(path.join(directory, "summary-response.json"), "utf8")));
@@ -65,7 +68,8 @@ test("the summary-only workflow saves the actual API response and its own report
     assert.deepEqual(event.data.result.usage, { prompt_tokens: 703, completion_tokens: 340 });
     assert.equal(event.data.input_sha256, digest(event.data.request.input_text));
     assert.equal(nativeCalls.length, 1);
-    assert.equal(new URL(nativeCalls[0].url).pathname, "/v1/chat/completions");
+    assert.equal(new URL(nativeCalls[0].url).pathname, servingPath("complete"));
+    assert.equal(event.data.model_name, binding.model_observation.model_id);
     const diagnostic = diagnostics[0] as { source: string; traceparent: string };
     assert.equal(diagnostic.source, SUMMARY_GENERATOR_EVENT_SOURCE);
     assert.equal(diagnostic.traceparent, event.data.api_traceparent);
@@ -94,13 +98,13 @@ test("failed URL fallback and caller-owned shortening precede an exact complete 
     let nativeBody: unknown, sourceHeaders: Headers | undefined;
     const api = createSummaryHandler({
       ...selected, runtime: configuredRuntime, writeEvent: () => {},
-      send: async request => {
+      connectModel: replayServingReply(binding, async request => {
         nativeBody = JSON.parse(await request.text());
         return new Response(recorded, { headers: { "Content-Type": "application/json" } });
-      },
+      }),
     });
     const event = await runSummaryApi({
-      configRoot: root, environment: {}, input: { url: "https://source.example/unavailable", input_text: "one two three" },
+      domainConfigRoot: root, environment, input: { url: "https://source.example/unavailable", input_text: "one two three" },
       systemPrompt: prompt,
       send: async request => {
         if (new URL(request.url).pathname === GENERATE_SUMMARY_PATH) return api(request);
@@ -131,9 +135,10 @@ test("absent native counts remain absent readings while actual zeroes remain act
       else delete reply.usage;
       const api = createSummaryHandler({
         ...loadGeneratorConfig(root), runtime: configuredRuntime, writeEvent: () => {},
-        send: async () => new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json" } }),
+        connectModel: replayServingReply(binding,
+          async () => new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json" } })),
       });
-      const event = await runSummaryApi({ configRoot: root, environment: {}, input: { input_text: "source" }, send: api });
+      const event = await runSummaryApi({ domainConfigRoot: root, environment, input: { input_text: "source" }, send: api });
       assert.deepEqual(event.data.result.usage, {
         prompt_tokens: withZero ? 0 : null, completion_tokens: withZero ? 0 : null,
       });
@@ -151,10 +156,10 @@ test("the caller refuses invalid API results and unrelated carriers without writ
       writeFileSync(reportFile, "Earlier step.");
       const api = createSummaryHandler({
         ...loadGeneratorConfig(root), runtime: configuredRuntime, writeEvent: () => {},
-        send: async () => new Response(recorded, { headers: { "Content-Type": "application/json" } }),
+        connectModel: replayServingReply(binding, async () => new Response(recorded, { headers: { "Content-Type": "application/json" } })),
       });
       await assert.rejects(() => runSummaryApi({
-        configRoot: root, environment: {}, input: { input_text: "source" }, stepSummaryPath: reportFile,
+        domainConfigRoot: root, environment, input: { input_text: "source" }, stepSummaryPath: reportFile,
         send: async request => {
           const response = await api(request);
           const value = SummaryResultSchema.parse(await response.json());
@@ -180,14 +185,15 @@ test("readiness uses the configured listener and current health contract without
     }));
     const config = loadAnalysisConfig(root);
     writeFileSync(path.join(root, "summary-generator/workflow.json"), JSON.stringify({
-      ...config, api_poll_interval_ms: 1, api_startup_timeout_ms: 200, body_read_timeout_ms: 20,
+      ...config, api_poll_interval_ms: 1,
     }));
     const changed = loadGeneratorConfig(root);
     const api = createSummaryHandler({
-      ...changed, runtime: configuredRuntime, writeEvent: () => {}, send: async () => { throw new Error("No model probe."); },
+      ...changed, runtime: configuredRuntime, writeEvent: () => {},
+      connectModel: () => { throw new Error("Configuration health must not probe serving."); },
     });
     const requested: string[] = [];
-    await waitSummaryApi(root, process.pid, async request => {
+    await waitSummaryApi(root, undefined, async request => {
       requested.push(request.url);
       return requested.length === 1 ? new Response("", { status: 503 }) : api(request);
     });

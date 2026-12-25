@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-24
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -9,7 +9,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 ## Typography is the interface
 
 - Home, dated, topic and archive pages share one full-window reading shell with configured gutters. Story prose fills the card's content width, including search results and fragment-linked stories.
-- The console fills the available window by default, after its labelled rail and configured gutters. A configured numeric console maximum remains available; every mounted drawing measures its own content width.
+- The console alone releases the outer reading-frame gutters so its desktop rail meets the viewport edge. The sticky bar and chart content retain their configured gutters. A configured numeric console maximum still caps the rail-and-content grid; collapsing the rail returns its space to the plots, which redraw at their measured widths.
 - The site footer's background and top rule reach both viewport edges. Its links and controls stay aligned to the same content frame as the rest of the page.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
@@ -58,11 +58,11 @@ Chart drawing flow and daily chart-type fills, not whether a run succeeded.
 and the At a glance cards share a clear blue publication role, distinct from
 both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
-The [Hardware memory timelines](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#the-two-memory-timelines-answer-different-questions)
-and [summary prompt chart](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-share a configured blue-to-red gradient for a measured share. Hardware reuses
-selected Run Health colors, but labels the RAM categories and the green
-remaining-room line as measurements, not verdicts.
+The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
+draws RAM left in measurement blue, shaded from the tightest shard to the
+roomiest. The
+[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
 retain their own roles.
@@ -98,6 +98,8 @@ Use status fill tokens for solid marks and band tokens for text. The fill's cont
 ### Movement colour reads the measure, not the sign
 
 Declare polarity with the measure: lower-is-better, higher-is-better or no-agreed-direction. Zero and directionless changes are neutral. Print the sign and explain a neutral direction where needed. Movement colours are distinct from confidence colours: slower does not mean invalid.
+
+Headline directions live in each route's `config/console/<route>.json` under `polarity`, keyed by panel or measure, so changing which way is green needs no source edit. A route that asks for a direction it does not name stops the build; a headline that asks for none stays neutral.
 
 `HeadlineMetric` percentage delta pills use dedicated high-legibility operator tokens (`console_style.colors.{light,dark}.headline_delta_good` and `headline_delta_bad`, emitting `--headline-delta-good*` and `--headline-delta-bad*`) so small day-over-day pills read clearly on both themes while preserving `lower-is-better` polarity (fewer failures down-arrow is green). These tokens are scoped strictly to `HeadlineMetric` delta pills and never repaint chart bars, series lines, or ordinary movement text.
 
@@ -218,8 +220,7 @@ Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled
 outline; additive joins stay flush, including when an end segment is narrower
 than the radius. Rounding never changes measured lengths, scales, markers or
-overflow. Range bands, job squares, background regions and icons are not
-comparison bars.
+overflow. Range bands, background regions and icons are not comparison bars.
 
 Draw against the actual content width in CSS pixels. Do not shrink a wide drawing until its labels are unreadable. Reserve the figure's dimensions to avoid layout shifts; choose a simpler layout when the available width cannot hold its labels.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)
@@ -281,7 +282,7 @@ Histograms show every recorded range from low to high, with a count bar and its
 number at the bar's end. The heading says "Number of values", and the accessible
 name repeats all ranges and counts; no bin or count is carried by colour alone.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)
-owns the dated maintainer rulings and the cost of refusing old or ambiguous charts.
+explains why old or ambiguous charts are refused and what that costs.
 
 ### A control that needs a script is not left on the page without one
 
@@ -346,7 +347,7 @@ Use the existing Lucide-derived icon system by id. Keep glyphs monochrome and in
 The Voices glyph uses paired speech bubbles to represent multiple publication
 sources, not a radio signal or a network connection.
 
-Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations sub-tabs pair labels with `15px` icons (`zap`, `layers`, `council`, `gardener-compact`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info and compact controls, `15 px` for route tabs, `16 px` for rail and standard buttons). The `pin` glyph applies per-path viewBox stroke weights (`1.5` handle, `2.8` needle, zero fill) inside its rotated 45-degree group so the needle stays visibly heavier than the outline handle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
+Icons belong in controls, chrome and declared classifications. Do not invent a story type with a decorative headline icon. The archive link and empty-day panel use the calendar-check glyph (`archive`) to match the Archive page's date control; story timestamps print plain UTC text without an inline warning glyph. Console destinations in the left navigation rail select generated `IconId` values (`workflow` for Pipelines, `activity` for Operations, `console` for Hardware, `summaries` for Summaries, `judgement` for Judgement, `voices` for Voices, `ledgers` for Data explorer), while Operations and Runners sub-tabs pair labels with `14px` icons (`zap`, `layers`, `council`, `gardener-compact`; `runners`, `resource-use`, `model-performance`). `icons.spec.ts` checks that each destination and tab glyph renders SVG geometry. `icons.stroke_px` sets the line width in screen pixels (`1.5 px`), and `Icon.svelte` converts it to Lucide's 24-unit grid for each icon size (`14 px` for inline info, compact controls, panel header buttons and route tabs, `16 px` for rail and standard buttons). The `pin` glyph applies per-path viewBox stroke weights (`1.5` handle, `2.8` needle, zero fill) inside its rotated 45-degree group so the needle stays visibly heavier than the outline handle. Pass the target `size` prop to `Icon` instead of CSS-stretching a `16 px` SVG so stroke thickness stays constant across all sizes. Inline help triggers (`ChartMethod`) use `<Icon id="info" size={14} />` inside an `inline-flex` button so the mark sits vertically centered beside panel titles. At density 3, a 1.5 px icon line is 1.50 px beside a weight-600 label stroke of 1.68 px, so the icon does not outweigh its label.
 
 ## Charts render in the browser
 

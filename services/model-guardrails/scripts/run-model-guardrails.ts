@@ -1,9 +1,14 @@
 /** Run or judge model-guardrails canaries over loopback HTTP APIs (guardrails:8791, machine:8788, delivery:8789). */
 import { appendFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { z } from "zod";
-import { createCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
+import { createChildContext, createCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
+import { readServingBinding } from "@idhazh/llama-serving/binding";
 import { serverLogFilename } from "@idhazh/serve-pipeline-apis/evidence";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
+import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { JUDGE_MODEL_CANARIES_PATH, RUN_MODEL_CANARIES_PATH } from "../src/api-paths";
 import { CanaryExchangeEventDataSchema, CanarySummaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
 import type { CanaryExchange, CanarySummaryExchange } from "../src/declare-canary-exchange";
@@ -25,10 +30,6 @@ const STATE_ROOT = "state";
 type GuardrailsResponse = (
   { mode: "judge"; result: JudgeCanariesResponse } | { mode: "run"; result: RunCanariesResponse }
 ) & { exchanges: CanarySummaryExchange[] | undefined };
-
-function resolveMode(argv: readonly string[]): GuardrailsMode {
-  return argv.includes("--mode=judge") ? "judge" : "run";
-}
 
 async function checkShouldRun(root: string, date: string, force: boolean): Promise<boolean> {
   const config = await loadGuardrailsConfig(join(root, "config"));
@@ -60,22 +61,30 @@ function deliveryCommitMessage(mode: GuardrailsMode, date: string, hasGuardrails
 async function main(workflowSignal: AbortSignal): Promise<void> {
   const root = resolve(process.cwd());
   const force = process.env.FORCE_CANARIES === "true";
+  const { values } = parseArgs({
+    options: {
+      "check-needed": { type: "boolean" }, mode: { type: "string", default: "run" },
+      "serving-config-root": { type: "string", default: "config" },
+    },
+  });
 
-  if (process.argv.includes("--check-needed")) {
+  if (values["check-needed"]) {
     const date = readGuardrailsDate(process.env);
     const needed = await checkShouldRun(root, date, force);
     const outPath = process.env.GITHUB_OUTPUT;
     if (outPath) {
       await appendFile(outPath, `needed=${needed ? "true" : "false"}\n`, "utf8");
     }
-    console.log(JSON.stringify({ event: "model_guardrails_check", date, needed, force }));
+    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force })}\n`);
     return;
   }
 
-  const mode = resolveMode(process.argv);
+  const mode = z.enum(["run", "judge"]).parse(values.mode);
+  const servingConfigRoot = PrivatePathSchema.parse(values["serving-config-root"]);
   const identity = readGuardrailsRun(process.env);
-  const { date, runId, attempt, run } = identity;
-  const { context } = run;
+  const { date, runId, attempt } = identity;
+  const context = createChildContext(readServingBinding().context);
+  const run = { ...identity.run, context };
   const execution = readGuardrailsExecution(process.env, identity, {
     taskName: mode === "judge" ? "judge-model-canaries" : "run-model-canaries",
     defaultPipeline: mode === "judge" ? "model-guardrails" : "digest",
@@ -106,6 +115,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
       run,
       signal,
       readStateRoots,
+      live: { mode, config_root: servingConfigRoot },
       ...(reportExchanges ? { summaryScope: {
         run_id: runId, attempt, git_sha: gitSha,
         ...(mode === "judge" && incomingStateRoot ? { handoff_root: incomingStateRoot } : {}),
@@ -168,9 +178,9 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
         parseData: value => CanaryExchangeEventDataSchema.parse(value),
       });
       // Keep legacy Actions workflow commands inert inside the JSON line.
-      const line = `${JSON.stringify(event).replaceAll("#", "\\u0023")}\n`;
-      process.stderr.write(line);
-      await appendFile(join(directory, serverLogFilename("guardrails", run)), line, "utf8");
+      const line = JSON.stringify(event).replaceAll("#", "\\u0023");
+      writeLogLine(recordEventLine(event, line).replaceAll("#", "\\u0023"));
+      await appendFile(join(directory, serverLogFilename("guardrails", run)), `${line}\n`, "utf8");
     }
   }
 
@@ -190,7 +200,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     message: deliveryCommitMessage(mode, date, guardrailsFiles.length > 0),
   });
 
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_finished",
     mode,
     status: apiResult?.status ?? "error",
@@ -199,7 +209,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
 }
 
 if (import.meta.main) {

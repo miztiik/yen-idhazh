@@ -15,7 +15,6 @@ from uuid import UUID
 
 import pytest
 from pydantic import Field
-from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.contracts.base import (
     ChangelogEntry,
@@ -32,8 +31,6 @@ from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.seen import PublishedRow, SeenRow
-from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger.arrow_schema import (
     Column,
     ColumnType,
@@ -255,22 +252,9 @@ def test_a_uuid_uses_its_json_string_and_round_trips(tmp_path: Path) -> None:
     assert _round_trip(row, tmp_path) == row
 
 
-def test_a_pair_verdict_round_trips_through_a_parquet_file(tmp_path: Path) -> None:
-    """The slice, the chance, the thresholds in force and the judge's columns reach the file and come back."""
-    path = (
-        CONTRACT_FIXTURES_DIR
-        / "story-similarity-pair-verdict"
-        / "a-judged-pair-with-its-slice-and-chance.json"
-    )
-    row = StorySimilarityPairVerdict.from_json(read_text(path))
-
-    assert _round_trip(row, tmp_path) == row
-
-
 @pytest.mark.parametrize(
     "model",
     [
-        VisualPruneRow,
         FeedRetirementRow,
         ItemHealthRow,
         EvalRow,

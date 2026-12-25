@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Final, Self
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Any, Final, Self
 
 from pydantic import Field, model_validator
 
@@ -15,9 +17,18 @@ from idhazh.contracts.knobs.model_guardrails_canaries import (
     GuardrailsVerdict,
     ReviewLine,
 )
+from idhazh.contracts.knobs.reasoning import ReasoningOff, ReasoningSetting
+from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 MAX_SELF_CHECK_CASES: Final = 24
 ALL_VERDICTS: Final[frozenset[GuardrailsVerdict]] = frozenset({"CLEAN", "DERAILED", "HIJACKED"})
+
+#: The judge knob this file used to carry. `disable_thinking` was a flag that forced the
+#: model's thinking off whatever its preset declared. Every stage now says whether its model
+#: thinks the same way, in `reasoning`, so the flag is refused by name and points there.
+SUPERSEDED_JUDGE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
+    {"disable_thinking": "reasoning"}
+)
 
 
 class ModelGuardrailsJudgeConfig(Model):
@@ -50,10 +61,13 @@ class ModelGuardrailsJudgeConfig(Model):
         le=32,
         description="Decode cap for single-word verdict replies.",
     )
-    disable_thinking: bool = Field(
-        default=True,
-        strict=True,
-        description="Whether to force reasoning off on models that expose a thinking switch.",
+    reasoning: ReasoningSetting = Field(
+        default_factory=lambda: ReasoningOff(mode="off"),
+        description=(
+            "Whether the judge's model thinks before it answers: off, on, or on with a "
+            "`budget_tokens` cap. A reply that shows reasoning while this is off is refused, "
+            "and `on` needs a model preset that declares `thinking_close`."
+        ),
     )
     lookback_days: int = Field(
         default=7,
@@ -78,6 +92,11 @@ class ModelGuardrailsJudgeConfig(Model):
     version: CanaryVersionDate = Field(
         description="UTC revision date (YYYY-MM-DD) of this judge configuration.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _a_removed_knob_is_refused_by_name(cls, data: Any) -> Any:
+        return refuse_a_removed_knob("model-guardrails-judge", data, SUPERSEDED_JUDGE_NAMES)
 
     @model_validator(mode="after")
     def _validate_paths_and_model(self) -> Self:

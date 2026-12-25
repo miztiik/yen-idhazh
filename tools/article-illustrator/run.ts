@@ -2,6 +2,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { collectPairs, compareBatch, hasSamplingOverlap } from "./compare-batch";
 import { IllustratorError, runIdSchema } from "./declare-batch";
 import type { FrozenBatch } from "./declare-batch";
@@ -95,7 +96,7 @@ if (import.meta.main) {
   try {
     process.exitCode = await run(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write(`${error instanceof IllustratorError ? error.message : "Article illustration run failed; check local input and report storage."}\n`);
+    writeLogLine(error instanceof IllustratorError ? error.message : "Article illustration run failed; check local input and report storage.");
     process.exitCode = 2;
   }
 }

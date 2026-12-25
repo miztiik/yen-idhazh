@@ -4,7 +4,7 @@ This module is the bottom of the dependency graph: it imports nothing from
 `idhazh` outside `idhazh.contracts` (CLAUDE.md section 4). It owns the
 `version` date-stamp, the in-schema `changelog`, the invariant that the two
 cannot fall out of step, the canonical JSON serialization, and the JSON Schema a
-contract computes for itself on demand (CLAUDE.md section 11).
+contract computes for itself on demand (CLAUDE.md section 10).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from pydantic.fields import FieldInfo
 JSON_SCHEMA_DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 
 # A schema version is a date-stamp, extended to the minute or second when more
-# than one revision lands on the same day (CLAUDE.md section 11).
+# than one revision lands on the same day (CLAUDE.md section 10).
 SCHEMA_VERSION_PATTERN: Final = r"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?$"
 DATE_PATTERN: Final = r"^\d{4}-\d{2}-\d{2}$"
 # `<YYYY>-<MM>`: a native compact period or a search-index month.
@@ -183,7 +183,7 @@ class ServerJob(StrEnum):
 #: one step in the repository ran `idhazh counters`, and it is in the `work` job,
 #: so every row committed before that date came from `work` - 293 of them when
 #: this was written. That is what lets the column be additive and defaulted
-#: (`CLAUDE.md` section 11) instead of inventing a value for rows nobody can go
+#: (`CLAUDE.md` section 10) instead of inventing a value for rows nobody can go
 #: back and ask. The property is what the default rests on; the count moves every
 #: run.
 WORK_JOB: Final = ServerJob.WORK
@@ -273,7 +273,7 @@ def _published_prose(value: Any) -> Any:
     """Fold a stored block into the canonical shape, and refuse nothing.
 
     This is the read-side migration the paragraph break needs (CLAUDE.md section
-    11), and it is a fold rather than a check because a check would have been a
+    10), and it is a fold rather than a check because a check would have been a
     release blocker. Measured 2026-09-17 over the 9,989 summaries in
     `frontend/public/digest`: none holds a control character, but **three end on
     a space and six carry a lone newline** a run published before anything asked
@@ -314,8 +314,6 @@ def derive_text_digest(text: str) -> str:
     It lives here because a contract may not import the rest of `idhazh`
     (CLAUDE.md section 4), and a payload that rebuilds a text digest on read
     needs the same arithmetic the pipeline used to write it.
-    `idhazh.fingerprint.text_digest` is this function under the name the stages
-    already call, so the two can never drift into two conventions.
     """
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -644,7 +642,7 @@ def derive_output_digest(summary: str | None, *, title: str | None = None) -> st
     A null title is left out of the payload rather than digested as null, which
     is what keeps this additive: every digest written before the model wrote
     titles still recomputes to the same value, so no committed payload had to be
-    restamped (CLAUDE.md section 11).
+    restamped (CLAUDE.md section 10).
 
     **Key points were in this payload until 2026-09-24 and their removal is not
     additive.** Every digest taken before then was taken over a different
@@ -670,7 +668,7 @@ class Model(BaseModel):
 def without_retired_keys(data: Any, *keys: str) -> Any:
     """Drop named retired keys from an incoming payload, and nothing else.
 
-    The read-side migration `CLAUDE.md` section 11 owes when a field leaves a
+    The read-side migration `CLAUDE.md` section 10 owes when a field leaves a
     shape whose older payloads are never rewritten. `extra="forbid"` above is
     what makes it necessary: a key the model no longer declares is refused
     rather than ignored, so a frozen published day stops parsing the day the
@@ -699,7 +697,7 @@ def without_retired_keys(data: Any, *keys: str) -> Any:
 def renamed_keys[V](data: V, renames: Mapping[str, str]) -> V:
     """Read each renamed key of an incoming payload under its new name, and nothing else.
 
-    The read-side migration `CLAUDE.md` section 11 owes when a field changes
+    The read-side migration `CLAUDE.md` section 10 owes when a field changes
     name in a shape whose older payloads are never rewritten - a sealed per-item
     payload, or a committed ledger file whose column still spells the old name. The old
     key is moved to the new one only when the new one is absent, so a payload
@@ -739,7 +737,7 @@ class StalePayloadError(Exception):
 
     It happens because a run's per-item payloads live for hours. One job writes
     them, later jobs read them, and a contract change can merge in between. They
-    are not committed files, so the read-side migration `CLAUDE.md` section 11
+    are not committed files, so the read-side migration `CLAUDE.md` section 10
     requires does not reach them - see
     `docs/reference/github-actions.md`.
 
@@ -782,8 +780,8 @@ class Contract(Model):
     rename of the Python class. The document's `version` defaults to the newest
     changelog entry but accepts an older date-stamp, so a payload written by an
     earlier run still validates and a read-side migration has something to
-    branch on. A contract can require an explicit version when an unstamped
-    input has never been part of its format.
+    branch on. A contract can keep an older default when expanding readers
+    ahead of writers, or require a version when unstamped input never existed.
     """
 
     __schema_stem__: ClassVar[str] = ""
@@ -806,12 +804,16 @@ class Contract(Model):
 
     @model_validator(mode="before")
     @classmethod
-    def _stamp_current_version(cls, data: Any) -> Any:
+    def _stamp_missing_version(cls, data: Any) -> Any:
         if cls.__require_explicit_version__:
             return data
         if isinstance(data, dict) and "version" not in data:
-            return {**data, "version": cls.schema_version()}
+            return {**data, "version": cls._unstamped_version()}
         return data
+
+    @classmethod
+    def _unstamped_version(cls) -> str:
+        return cls.schema_version()
 
     @classmethod
     def schema_version(cls) -> str:
@@ -832,7 +834,7 @@ class Contract(Model):
         schema = cls.model_json_schema()
         if not cls.__require_explicit_version__:
             # The validator supplies the stamp on read, so the schema declares its default.
-            schema["properties"]["version"]["default"] = cls.schema_version()
+            schema["properties"]["version"]["default"] = cls._unstamped_version()
             required = [name for name in schema.get("required", []) if name != "version"]
             if required:
                 schema["required"] = required

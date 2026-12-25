@@ -6,6 +6,7 @@ import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contrac
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { VisualType } from "@idhazh/visuals";
 import { buildDigestEvalRow } from "./build-digest-eval-row";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
@@ -29,6 +30,7 @@ type Scoring = {
   evaluation: DigestEvaluationSettings;
   bandThresholds: { band_high_min: number; band_medium_min: number };
 };
+type ItemSealed = Parameters<typeof writeDigestItemMembers>[0];
 
 function utcNow(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/u, "Z");
@@ -71,12 +73,14 @@ export async function processDigestShardWork(input: {
   signal: AbortSignal;
   onFinalized?: () => void;
   onModelCall?: (observation: DigestModelCallObservation) => void;
+  retainCompletedItem?: (item: ItemSealed) => Promise<void>;
 }): Promise<{ completed: number; abandoned: number }> {
   if (!Number.isFinite(input.deadline)) throw new Error("Digest shard requires a monotonic deadline");
   const ordered = [...input.work].sort((a, b) =>
     (a.article.source_word_count ?? a.article.word_count)
       - (b.article.source_word_count ?? b.article.word_count) || a.index - b.index
   );
+  const writeProgress = input.retainCompletedItem === undefined ? writeDigestItemProgress : undefined;
   let slowest = 0;
   let completed = 0;
   let abandoned = 0;
@@ -85,7 +89,8 @@ export async function processDigestShardWork(input: {
     const started = performance.now();
     const parked = started - work.ready;
     const address = { item_id: work.article.item_id, item_index: work.index };
-    const outOfTime = input.deadline - started < slowest;
+    const refusedBeforeGeneration = work.summaryAdmission !== undefined && "error" in work.summaryAdmission;
+    const outOfTime = !refusedBeforeGeneration && input.deadline - started < slowest;
     let summary: Summary;
     let visual: Awaited<ReturnType<typeof buildDigestVisualDecision>>["decision"] | undefined;
     let evalRow: Awaited<ReturnType<typeof buildDigestEvalRow>>;
@@ -106,17 +111,18 @@ export async function processDigestShardWork(input: {
         startModelCall: call => input.events?.startCall(address, call, input.signal),
         reportModelCall: (observation, capture) => input.events?.callDone(address, observation, capture),
       };
-      const window = await input.openItemWindow?.(input.signal);
+      const window = refusedBeforeGeneration ? undefined : await input.openItemWindow?.(input.signal);
       let completedModelWork = false;
       const modelStarted = performance.now();
       try {
         const result = await buildDigestSummary({
           article: work.article, exchange, attempt: input.writer.attempt,
           generatedAt: utcNow(), signal: input.signal,
+          admission: work.summaryAdmission,
         });
         let modelElapsed = performance.now() - modelStarted;
         summary = result.summary;
-        await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary });
+        await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary });
         if (summary.status === "ok") {
           if (result.reply === undefined) throw new Error("A successful digest summary has no model reply");
           const visualStarted = performance.now();
@@ -135,9 +141,9 @@ export async function processDigestShardWork(input: {
             await input.recordVisual?.({ article: work.article, summary, visual });
           } catch {
             input.signal.throwIfAborted();
-            console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
+            writeEventLine({ event: "digest_visual_attempt_unavailable", stage: "write" });
           }
-          await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
+          await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
           if (input.scoring !== undefined) {
             const scoreStarted = performance.now();
             evalRow = await buildDigestEvalRow({
@@ -156,12 +162,10 @@ export async function processDigestShardWork(input: {
                   });
                 } catch {
                   input.signal.throwIfAborted();
-                  console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
+                  writeEventLine({ event: "digest_private_evidence_unavailable" });
                 }
               }
-              await writeDigestItemProgress({
-                itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow,
-              });
+              await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow });
             }
           }
         } else {
@@ -195,7 +199,7 @@ export async function processDigestShardWork(input: {
         }),
       },
     });
-    await writeDigestItemMembers({
+    await (input.retainCompletedItem ?? writeDigestItemMembers)({
       itemsDirectory: input.itemsDirectory, writer: input.writer,
       article: work.article, summary, visual, evalRow, health,
     });

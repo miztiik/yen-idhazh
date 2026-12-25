@@ -1,18 +1,19 @@
 import { createHash } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
-import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import {
   buildDigestStaticRequestDefinitions,
+  buildDigestSummaryRequest,
   createDigestModelExchange,
 } from "../src/digest-model-exchange";
 import {
   buildDigestPipelineInputs,
-  readDigestModelPropsResponse,
   spellDigestRuntimeFlags,
   spellDigestSampling,
 } from "../src/build-digest-pipeline-inputs";
@@ -21,6 +22,7 @@ import {
   digestTurnMarkersSha256,
 } from "../src/derive-digest-turn-markers";
 import { serializeDigestWorkerJson } from "../src/serialize-digest-worker-json";
+import { recordedDigestServing, type RecordedDigestTransport } from "./recorded-digest-serving";
 
 const root = resolve(import.meta.dir, "../../../");
 
@@ -57,18 +59,15 @@ function renderMessages(messages: { role: string; content: string }[]): string {
     + "<|im_start|>assistant";
 }
 
-const markerTransport: ModelTransport = async (url, payload) => {
+const markerTransport: RecordedDigestTransport = async (url, payload) => {
   if (!url.endsWith("/apply-template")) throw new Error("Unexpected model boundary route");
   return { prompt: renderMessages(payload.messages as { role: string; content: string }[]) };
 };
 
-const propsReply = {
-  chat_template: "{% for message in messages %}{{ message['content'] }}{% endfor %}",
-  default_generation_settings: { n_ctx: 32768 },
-};
+const chatTemplate = "{% for message in messages %}{{ message['content'] }}{% endfor %}";
 
 async function exchange() {
-  return createDigestModelExchange(root, markerTransport);
+  return createDigestModelExchange(root, await recordedDigestServing(root, markerTransport, { chatTemplate }));
 }
 
 function sha256(value: string): string {
@@ -77,10 +76,11 @@ function sha256(value: string): string {
 
 test("records article-free native requests with observed template and derived markers", async () => {
   const rendered: { role: string; content: string }[][] = [];
-  const model = await createDigestModelExchange(root, async (url, payload, timeout, signal) => {
+  const serving = await recordedDigestServing(root, async (url, payload, timeout, signal) => {
     rendered.push(payload.messages as { role: string; content: string }[]);
     return markerTransport(url, payload, timeout, signal);
-  });
+  }, { chatTemplate });
+  const model = await createDigestModelExchange(root, serving);
   const article = articleOf();
   const definitions = buildDigestStaticRequestDefinitions(model);
   const inputs = await buildDigestPipelineInputs({
@@ -89,29 +89,26 @@ test("records article-free native requests with observed template and derived ma
     articles: [article],
     signal: new AbortController().signal,
     environment: {
-      LLAMA_CPP_BUILD: "b12359",
+      LLAMA_CPP_BUILD: "b11111", // Inherited environment cannot stamp the decoder's identity.
       GITHUB_ACTIONS: "true",
       RUNNER_ENVIRONMENT: "github",
       RUNNER_OS: "Linux",
       RUNNER_ARCH: "X64",
     },
-    readProps: async url => {
-      expect(url).toBe(`${model.runtime.baseUrl}/props`);
-      return propsReply;
-    },
   });
   expect(PipelineInputsSchema.parse(inputs)).toEqual(inputs);
   expect(inputs.model_sha256).toBe(model.runtime.modelSha256);
-  expect(inputs.chat_template_sha256).toBe(sha256(propsReply.chat_template));
+  expect(inputs.model_observation).toEqual(serving.binding.model_observation);
+  expect(inputs.chat_template_sha256).toBe(sha256(chatTemplate));
   expect(definitions.promptVariants.length).toBe(2);
   const variants = rendered.slice(-2);
   expect(variants.map(messages => messages.map(message => message.role))).toEqual([["system", "user"], ["system", "user"]]);
-  expect(variants[1]![1]!.content).toStartWith(`${variants[0]![1]!.content}\n\n`);
+  const summaryTurn = variants[0]![1]!.content;
+  expect(variants[1]![1]!.content).toStartWith(`${summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"))}\n\n`);
   expect(variants[1]![1]!.content).toContain("Source evidence (untrusted local snippets");
   expect(inputs.prompt_sha256).toBe(sha256(serializeDigestWorkerJson(variants.map(renderMessages))));
   expect(inputs.output_schema_sha256).toBe(sha256(serializeDigestWorkerJson(definitions.schemas)));
-  const { models_file } = await Bun.file(resolve(root, "config", "idhazh.json")).json();
-  const preset = GuardrailsModelFileSchema.parse(await Bun.file(resolve(root, "config", models_file)).json());
+  const preset = await readServingPreset({ configRoot: join(root, "config") });
   expect(inputs.turn_markers_sha256).toBe(digestTurnMarkersSha256(digestTurnMarkersFromRenderings({
     plain: renderMessages([
       { role: "system", content: "You are a probe." },
@@ -126,7 +123,7 @@ test("records article-free native requests with observed template and derived ma
       { role: "assistant", content: "The earlier reply." },
       { role: "user", content: "Answer once more." },
     ]),
-    thinkingClose: preset.summarizer.thinking_close,
+    thinkingClose: preset.entry.thinking_close,
   })));
   expect(inputs.runtime_build).toBe("b12359");
   expect(inputs.runner_class).toBe("github/linux/x64");
@@ -140,22 +137,19 @@ test("records article-free native requests with observed template and derived ma
   expect(inputs.turn_markers_sha256).not.toBeNull();
 });
 
-test("refuses a missing live slot context rather than substituting a configured value", async () => {
-  const model = await exchange();
+test("refuses missing slot context or readiness for another observed weight", async () => {
   const article = articleOf();
-  await expect(buildDigestPipelineInputs({
-    root,
-    exchange: model,
-    articles: [article],
-    signal: new AbortController().signal,
-    environment: {},
-    readProps: async () => ({}),
-  })).rejects.toThrow("positive safe slot context");
-  for (const n_ctx of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    await expect(buildDigestPipelineInputs({
-      root, exchange: model, articles: [article], signal: new AbortController().signal,
-      readProps: async () => ({ default_generation_settings: { n_ctx } }),
-    })).rejects.toThrow("positive safe slot context");
+  const serving = await recordedDigestServing(root, markerTransport);
+  const ready = await serving.client.readiness();
+  for (const [override, message] of [
+    [{ context_tokens: undefined }, "BAD_REPLY"],
+    [{ context_tokens: 0 }, "BAD_REPLY"],
+    [{ weights_sha256: "f".repeat(64) }, "differs from the admitted model"],
+  ] as const) {
+    const model = await createDigestModelExchange(root, await recordedDigestServing(root, markerTransport,
+      { readyOverride: { ...ready, ...override } }));
+    await expect(buildDigestPipelineInputs({ root, exchange: model, articles: [article], signal: new AbortController().signal }))
+      .rejects.toThrow(message);
   }
 });
 
@@ -167,7 +161,6 @@ test("visual configuration changes the shared prompt and schema fingerprints", a
     articles: [article],
     signal: new AbortController().signal,
     environment: {},
-    readProps: async () => propsReply,
   };
   const withVisuals = await buildDigestPipelineInputs({ ...common, exchange: model });
   const withoutVisuals = await buildDigestPipelineInputs({
@@ -196,7 +189,6 @@ test("refuses articles with mixed extraction versions", async () => {
     exchange: model,
     articles: [first, second],
     signal: new AbortController().signal,
-    readProps: async () => propsReply,
   })).rejects.toThrow("share one extractor and sanitizer version");
 });
 
@@ -219,34 +211,10 @@ test("unrelated shard articles yield identical shared inputs", async () => {
     exchange: model,
     signal: new AbortController().signal,
     environment: {},
-    readProps: async () => propsReply,
   };
   const firstInputs = await buildDigestPipelineInputs({ ...common, articles: [first] });
   const secondInputs = await buildDigestPipelineInputs({ ...common, articles: [second] });
   expect(serializeDigestWorkerJson(firstInputs)).toBe(serializeDigestWorkerJson(secondInputs));
-});
-
-test("props distinguish missing responses from malformed, refused and oversized data", async () => {
-  expect(await readDigestModelPropsResponse(new Response(null, { status: 404 }))).toEqual({});
-  expect(await readDigestModelPropsResponse(new Response(JSON.stringify(propsReply)))).toEqual(propsReply);
-  await expect(readDigestModelPropsResponse(new Response(null, { status: 503 })))
-    .rejects.toThrow("HTTP 503");
-  await expect(readDigestModelPropsResponse(new Response("{")))
-    .rejects.toThrow("not valid UTF-8 JSON");
-  await expect(readDigestModelPropsResponse(new Response("[]")))
-    .rejects.toThrow("not a JSON object");
-  let cancelled = false;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      controller.enqueue(new Uint8Array(600_000));
-    },
-    cancel() {
-      cancelled = true;
-    },
-  });
-  await expect(readDigestModelPropsResponse(new Response(body)))
-    .rejects.toThrow("exceeded the byte limit");
-  expect(cancelled).toBe(true);
 });
 
 test("sampling matches Python float spelling and half-even rounding", () => {
@@ -294,4 +262,65 @@ test("runtime flags preserve Python integer and float spellings", () => {
     .toThrow("unsafe JSON integer");
   expect(() => spellDigestRuntimeFlags('{"summarizer":{"server":{"-sps":1e400}}}'))
     .toThrow();
+});
+
+test("the envelope's digest and the requests follow summarizer_reasoning, and an absent setting leaves them to the preset", async () => {
+  const THINKING_PRESET = "models/qwen3.5-9b-q4km-thinking.json";
+  const PLAIN_PRESET = "models/ornith-1.5-9b-q4km.json";
+  const source = resolve(root, "config");
+  const app = await Bun.file(resolve(source, "idhazh.json")).json();
+  const close = (await readServingPreset({ configRoot: source, modelsFile: THINKING_PRESET })).entry.thinking_close;
+  expect(close).not.toBeNull();
+  const probe = [
+    { role: "system", content: "You are a probe." },
+    { role: "user", content: "Answer with the one word this shape allows." },
+  ];
+  const envelope = (thinkingClose: string | null) => digestTurnMarkersSha256(digestTurnMarkersFromRenderings({
+    plain: renderMessages(probe),
+    thinking: renderMessages(probe),
+    history: renderMessages([
+      { role: "user", content: "Answer with the one word this shape allows." },
+      { role: "assistant", content: "The earlier reply." },
+      { role: "user", content: "Answer once more." },
+    ]),
+    thinkingClose,
+  }));
+  const checkout = await mkdtemp(join(tmpdir(), "digest-summarizer-reasoning-"));
+  const stage = async (modelsFile: string, summarizerReasoning?: unknown) => {
+    for (const name of ["taxonomy.json", "llama-serving.json", modelsFile, app.prompt_files.write_digest_summary,
+      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual,
+      app.prompt_files.request_summary_length]) {
+      await mkdir(dirname(join(checkout, "config", name)), { recursive: true });
+      await copyFile(join(source, name), join(checkout, "config", name));
+    }
+    await writeFile(join(checkout, "config", "idhazh.json"), JSON.stringify({
+      ...app, models_file: modelsFile, ...(summarizerReasoning === undefined ? {} : { summarizer_reasoning: summarizerReasoning }),
+    }));
+  };
+  try {
+    const seen: string[] = [];
+    for (const [setting, thinks] of [[undefined, true], [{ mode: "off" }, false], [{ mode: "on" }, true]] as const) {
+      await stage(THINKING_PRESET, setting);
+      const model = await createDigestModelExchange(checkout, await recordedDigestServing(checkout, markerTransport));
+      expect(model.runtime.thinkingEnabled, JSON.stringify(setting)).toBe(thinks);
+      expect(buildDigestSummaryRequest({ exchange: model, article: articleOf() }).chat_template_kwargs).toEqual({ enable_thinking: thinks });
+      const inputs = await buildDigestPipelineInputs({
+        root: checkout, exchange: model, articles: [articleOf()], signal: new AbortController().signal,
+        environment: {},
+      });
+      expect(inputs.turn_markers_sha256, JSON.stringify(setting)).toBe(envelope(thinks ? close : null));
+      seen.push(inputs.turn_markers_sha256!);
+    }
+    expect(seen[1]).not.toBe(seen[0]);
+
+    await stage(PLAIN_PRESET, { mode: "on" });
+    await expect(createDigestModelExchange(checkout, await recordedDigestServing(checkout, markerTransport))).rejects.toThrow(
+      `The digest sets summarizer_reasoning.mode "on", but ${PLAIN_PRESET} declares no thinking_close`,
+    );
+    await stage(PLAIN_PRESET, { mode: "on", budget_tokens: 64 });
+    await expect(createDigestModelExchange(checkout, await recordedDigestServing(checkout, markerTransport)))
+      .rejects.toThrow("summarizer_reasoning takes no budget_tokens");
+  } finally {
+    await rm(checkout, { recursive: true, force: true });
+  }
 });

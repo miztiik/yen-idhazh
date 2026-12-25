@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { PreparedDeliveryBatchSchema } from "@idhazh/data-delivery";
 import { createPublisherReceipt } from "./create-publisher-receipt";
-import { upsertPublicationStateEntries } from "./deliver-work-receipts";
+import { upsertPublicationStateEntries } from "./upsert-publication-state-entries";
 import { namedPath } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
 import type { DigestCandidateStaging } from "./stage-digest-candidate";
@@ -12,11 +12,13 @@ import type { CorpusStage } from "./stage-digest-corpus";
 import type { stageDigestConsole } from "./stage-digest-console";
 import type { stageDigestObservations } from "./stage-digest-observations";
 import type { stageDigestRunShards } from "./stage-digest-run-shards";
+import type { stageDigestSourceHealth } from "./stage-digest-source-health";
 import type { stagePublishedEvidence } from "./stage-published-evidence";
 import type { stageStoryClustersEvidence } from "./stage-story-clusters-evidence";
 import type { stageTopStoriesObservations } from "./stage-top-stories-observations";
 
 type ConsoleStage = Awaited<ReturnType<typeof stageDigestConsole>>;
+type SourceHealthStage = Awaited<ReturnType<typeof stageDigestSourceHealth>>;
 type ObservationStage = Awaited<ReturnType<typeof stageDigestObservations>>;
 type RunShardsStage = Awaited<ReturnType<typeof stageDigestRunShards>>;
 type PublishedStage = Awaited<ReturnType<typeof stagePublishedEvidence>>;
@@ -32,8 +34,11 @@ export async function prepareDigestDelivery(input: {
   story: StoryStage;
   topStories: TopStoriesStage;
   console: ConsoleStage;
+  sourceHealth: SourceHealthStage;
   corpus?: CorpusStage | null;
   writer: WriterIdentity;
+  /** Work evidence already confirmed on main, by state-relative path to byte count. */
+  landedEvidence?: Readonly<Record<string, number>>;
   signal: AbortSignal;
 }) {
   const { snapshot, candidate, observations, runShards, published, story, topStories, signal } = input;
@@ -63,21 +68,24 @@ export async function prepareDigestDelivery(input: {
     }
     sizes[write.path.slice("state/".length)] = info.size;
   }
+  Object.assign(sizes, input.landedEvidence);
   const path = join(snapshot.outputRoot, ...inventory.path.split("/"));
   const inventoryBytes = upsertPublicationStateEntries(await readFile(path, "utf8"), sizes);
   await writeFile(path, inventoryBytes, { signal });
   const writes: PublisherWrite[] = [
     ...candidate.writes.filter(write => write.path !== inventory.path),
     ...ledgerWrites,
+    ...input.sourceHealth.writes,
     ...input.console.writes,
   ];
   if (!inventoryBytes.equals(inventory.baseline.bytes)) {
     writes.push({ kind: "replace", path: inventory.path, sourcePath: inventory.path });
   }
+  const outputStages = [candidate, ...ledgerStages, input.sourceHealth, input.console];
   const permissions = {
-    add: [...candidate.permissions.add, ...ledgerStages.flatMap(stage => stage.permissions.add), ...input.console.permissions.add],
-    replace: [...candidate.permissions.replace, ...ledgerStages.flatMap(stage => stage.permissions.replace), ...input.console.permissions.replace],
-    delete: [...candidate.permissions.delete, ...ledgerStages.flatMap(stage => stage.permissions.delete), ...input.console.permissions.delete],
+    add: outputStages.flatMap(stage => stage.permissions.add),
+    replace: outputStages.flatMap(stage => stage.permissions.replace),
+    delete: outputStages.flatMap(stage => stage.permissions.delete),
   };
   const required = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
   const confirmationPaths = required.operations.map(operation => operation.path);

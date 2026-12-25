@@ -26,7 +26,7 @@ import type { DigestViewVisual } from '../src/lib/payload/types';
  * counted.
  *
  * **It is driven from two fixture days rather than from the committed tree**
- * (`CLAUDE.md` section 13). Walking the archive cost 93 s and grew with every
+ * (`CLAUDE.md` section 12). Walking the archive cost 93 s and grew with every
  * publish, and what it bought was one shape repeated: the older days are all
  * the same older shape. Worse, it was self-expiring - its own non-vacuity guard
  * demanded a committed item still missing the five, and that set only shrinks
@@ -368,7 +368,7 @@ test('a field the shell does not know does not throw and disturbs nothing beside
  * Nothing here reads a committed day. Every case is a shape the archive has never
  * produced - four outlets on one story, one outlet running it twice, a story
  * naming an anchor the day does not hold - and building it is the only way to
- * reach it (`CLAUDE.md` section 13).
+ * reach it (`CLAUDE.md` section 12).
  */
 
 /** A day of stories, some of them one story. Each member is

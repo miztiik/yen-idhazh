@@ -1,6 +1,6 @@
 # How the digest scores faithfulness locally
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 How a digest worker and standalone evaluation callers use the same faithfulness
 checkpoint without loading the Python Transformers stack. The
@@ -37,15 +37,30 @@ trace context in W3C headers. Callers can match the response trace ID to the
 request and distinguish the receiver span from the request span without
 reading service logs.
 
-The Python digest caller keeps its existing confidence cuts and calls the
-window route unchanged. When scoring cannot start or fails for an item, the
+The digest worker keeps its own confidence cuts and calls the
+window route. When scoring cannot start or fails for an item, the
 digest can still publish the item as not scored. No older scorer is loaded as a
 fallback.
 
+## Memory grows faster than the word count
+
+The digest cuts windows by words (`evaluation.chunk_words`), not by tokens, and
+the scorer reads each window whole. Attention memory grows roughly with the
+square of the token count, so a word limit does not bound memory: dense text puts
+far more tokens into the same words.
+
+One reading, on a 4 vCPU, 16 GB runner (Intel Xeon Platinum 8573C) with 900-word
+windows: a 1,755-word article with 3.3 input tokens per word (other articles over
+1,000 words in the same run: 1.5 to 1.9, all counted by the summary model's
+tokenizer) took 59 s to score against their 3 to 6 s, and the runner's available
+memory fell to 0.21 GiB while every other work shard kept at least 2.7 GiB. The
+scorer's own memory is not recorded, so this cause is likely, not proven. Check
+memory, not only time, before widening the window.
+
 ## Design rationale
 
-Running the existing graph directly removes PyTorch, Transformers, `onnx`,
-`safetensors` and `huggingface-hub` from Python without changing the model or
+Running the existing graph directly needs no PyTorch, Transformers, `onnx`,
+`safetensors` or `huggingface-hub`, and changes neither the model nor the
 thresholds. Verification uses a fail-closed ONNX `ModelProto` wire scanner,
 bounded `safetensors` header/FP32 reader and `onnxruntime-node` session check
 rather than `onnx-proto` (which predates `ModelProto.functions`, `training_info`

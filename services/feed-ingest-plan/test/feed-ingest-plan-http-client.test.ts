@@ -31,6 +31,26 @@ test("a disabled listener fails before planning and remains under its caller's c
   } finally { await server.stop(true); await fixture.close(); }
 });
 
+test("an incomplete planner health reply fails before any plan request", async () => {
+  const fixture = await recordedPlan();
+  let planRequests = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1", port: 0, idleTimeout: 0,
+    fetch(request) {
+      if (new URL(request.url).pathname.endsWith(PLANNER_API_PATHS.plan)) planRequests++;
+      return Response.json({ planner_enabled: true });
+    },
+  });
+  try {
+    const directory = join(fixture.directory, "evidence");
+    await mkdir(directory);
+    const base = `http://127.0.0.1:${server.port}${PLANNER_API_PREFIX}`;
+    await expect(requestPlannerHttp(base, fixture.inputs, {}, directory))
+      .rejects.toThrow("Planner listener is not enabled and responsive");
+    expect(planRequests).toBe(0);
+  } finally { await server.stop(true); await fixture.close(); }
+});
+
 test("the complete HTTP result contains its report and releases work before client-side saving", async () => {
   const fixture = await recordedPlan();
   fixture.inputs.settings.listener.port = 0;

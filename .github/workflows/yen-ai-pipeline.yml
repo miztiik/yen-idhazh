@@ -25,9 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     name: LLM Inference API Pipeline
     env:
-      CONFIG_ROOT: ${{ inputs.models_file != '' && 'backend/var/candidate-config' || 'config' }}
-      PYTHONPATH: backend
-
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -45,25 +43,22 @@ jobs:
       - name: Setup frozen evaluator tooling
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.9.7'
+          version: '>=0.9.7'
 
-      - name: Install
+      - name: Install the locked serving and evaluator dependencies
         run: |
-          python -m pip install 'pydantic>=2.12'
-          python -m pip install -e . --no-deps
-
-      - name: Point scratch config at the selected declaration
-        if: inputs.models_file != ''
-        uses: ./.github/actions/candidate-config
-        with:
-          models_file: ${{ inputs.models_file }}
-
-      - name: Validate the selected request
-        id: request
-        run: |
-          set -euo pipefail
-          DECLARED=$(python backend/utilities/model_runtime.py describe-request --config-root "$CONFIG_ROOT")
-          echo "probe_url=$(echo "$DECLARED" | jq -r .base_url)" >> "$GITHUB_OUTPUT"
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
+          bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd tools/select-runtime-release
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          bun install --frozen-lockfile --cwd services/summary-generator
+          bun install --frozen-lockfile --cwd tools/summary-generator-caller
+          bun install --frozen-lockfile --cwd tools/summary-eval
+          uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Read pinned runtime build
         id: runtime
@@ -81,58 +76,33 @@ jobs:
           sudo mkswap /swapfile
           sudo swapon /swapfile
 
-      - name: Install Dependencies
-        run: |
-          bun install --frozen-lockfile --cwd packages/common-contracts
-          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
-          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
-          bun install --frozen-lockfile --cwd services/summary-generator
-          bun install --frozen-lockfile --cwd tools/summary-generator-caller
-          bun install --frozen-lockfile --cwd tools/summary-eval
-          uv sync --project services/summary_evaluator --frozen --extra model --no-dev
-
-      - name: Start selected model
+      - name: Prepare the selected model
         id: model
-        uses: ./.github/actions/model-server
+        uses: ./.github/actions/llama-serving
         with:
-          probe_url: ${{ steps.request.outputs.probe_url }}
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
-          config_root: ${{ env.CONFIG_ROOT }}
+          models_file: ${{ inputs.models_file }}
 
-      - name: Start summary-generator API
-        env:
-          CONFIG_ROOT: ${{ github.workspace }}/${{ env.CONFIG_ROOT }}
-        run: |
-          set -euo pipefail
-          bun run services/summary-generator/src/start-api-server.ts \
-            > services/summary-generator/backend_ts_server_log.log 2>&1 &
-          API_PID=$!
-          echo "$API_PID" > services/summary-generator/.summary-generator.pid
-          bun run tools/summary-generator-caller/wait-summary-api.ts "$API_PID"
-
-      - name: Prepare input, call summary API and publish its report
+      - name: Generate the summary, save its report, and close both listeners
         id: summary
         env:
+          MODELS_FILE: ${{ inputs.models_file }}
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.model.outputs.model_observation }}
           URL: ${{ inputs.url }}
           INPUT_TEXT: ${{ inputs.input_text }}
           SYSTEM_PROMPT: ${{ inputs.prompt }}
         run: |
           set -euo pipefail
-          bun run tools/summary-generator-caller/run-summary-api.ts \
-            | jq '{success, prompt_source, prompt_sha256, usage}'
-
-      - name: Confirm generation processes have stopped
-        id: stop
-        if: ${{ always() && steps.model.outcome != 'skipped' && steps.model.outcome != '' }}
-        run: >-
-          bun run --no-install tools/summary-eval/src/run-score-saved.ts
-          --root . stop-generation
-          --pid-file services/summary-generator/.summary-generator.pid
-          --pid-file llama-server.pid
+          args=(--config-root config)
+          if [[ -n "$MODELS_FILE" ]]; then args+=(--models-file="$MODELS_FILE"); fi
+          bun run --no-install services/llama-serving/src/run-serving-job.ts run "${args[@]}" -- \
+            bun run --no-install tools/summary-generator-caller/run-owned-summary-api.ts \
+            2> >(tee llama-server.log >&2)
 
       - name: Prepare the saved summary for native evaluation
-        if: ${{ !cancelled() && steps.summary.outcome == 'success' && steps.stop.outcome == 'success' }}
+        if: ${{ steps.summary.outcome == 'success' }}
         run: >-
           bun run --no-install tools/summary-eval/src/export-saved-summaries.ts
           --format summary-api
@@ -141,7 +111,7 @@ jobs:
 
       - name: Score the saved summary with native HHEM and UniEval
         id: scores
-        if: ${{ !cancelled() && steps.summary.outcome == 'success' && steps.stop.outcome == 'success' }}
+        if: ${{ steps.summary.outcome == 'success' }}
         run: >-
           bun run --no-install tools/summary-eval/src/run-score-saved.ts
           --root . evaluate
@@ -159,3 +129,6 @@ jobs:
             saved-summary-requests.jsonl
             ${{ steps.scores.outputs.output_directory }}
             ${{ steps.scores.outputs.log_directory }}
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

@@ -4,15 +4,15 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createRootContext, readCloudEvent } from "@idhazh/common-contracts";
+import { createCloudEvent, createRootContext, readCloudEvent } from "@idhazh/common-contracts";
 import { ServerEventDataSchema, serverLogFilename } from "../src/server-evidence";
 import type { ServerRun } from "../src/server-evidence";
 import { createRequestFailureEvent, readRequestFailureEvent } from "../src/create-request-failure-event";
 
-async function writeEvents(directory: string, run: ServerRun, moduleLine?: string) {
+async function writeEvents(directory: string, run: ServerRun, moduleLine?: string, annotate = false) {
   const child = Bun.spawn([process.execPath, fileURLToPath(new URL("./write-server-events.ts", import.meta.url))], {
     stdin: new Blob([JSON.stringify({ directory, run, source: "/fixtures/typescript-api",
-      ...(moduleLine === undefined ? {} : { module_line: moduleLine }) })]),
+      ...(moduleLine === undefined ? {} : { module_line: moduleLine }), ...(annotate ? { annotate } : {}) })]),
     stdout: "pipe", stderr: "pipe",
   });
   const [output, error, code] = await Promise.all([
@@ -67,6 +67,52 @@ test("invalid diagnostic JSON remains a safe warning", async () => {
     expect(events.find(event => event.data.phase === "module_failed")?.data)
       .toMatchObject({ severity: "warning", code: "CHILD_DIAGNOSTIC_INVALID" });
     expect(error).not.toContain("PRIVATE_INVALID_JSON");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a lifecycle event from a server the child runs is relayed as it stands", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "api-nested-"));
+  const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
+  const nested = createCloudEvent({
+    source: "/services/serve-pipeline-apis", type: "hono.server", context: createRootContext(),
+    data: {
+      server_name: "hono-server", group: "text-encoder", run_id: "700", attempt: 3,
+      severity: "info", phase: "ready", duration_ms: 1, exit_code: null, code: null,
+    },
+    parseData: value => ServerEventDataSchema.parse(value),
+  });
+  try {
+    const { error } = await writeEvents(directory, run, JSON.stringify(nested));
+    expect(error.trim().split("\n").map(line => JSON.parse(line))[1]).toEqual(nested);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("an opted-in writer puts its caller's lines around a native event, only around one, and never into the log file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "api-annotated-"));
+  const run = { run_id: "700", attempt: 3, started_at: "2026-11-04T00:00:00Z", context: createRootContext() };
+  try {
+    const { error } = await writeEvents(directory, run, JSON.stringify({ native: "old-days" }), true);
+    const lines = error.trim().split("\n");
+    const at = lines.findIndex(line => line.startsWith("{") && JSON.parse(line).type === "fixture_native");
+    expect(at).toBeGreaterThan(0);
+    expect([lines[at - 1], lines[at + 1]]).toEqual(["::group::old-days", "::endgroup::"]);
+    // The lifecycle events around it carry no line of the caller's.
+    expect(lines.filter(line => line.startsWith("::"))).toEqual(["::group::old-days", "::endgroup::"]);
+    const log = await readFile(join(directory, serverLogFilename("machine", run)), "utf8");
+    expect(log).not.toContain("::");
+    expect(log.trim().split("\n").map(line => JSON.parse(line).type)).toContain("fixture_native");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a writer that does not opt in writes a native event alone, as every group did before the hook existed", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "api-plain-"));
+  const run = { run_id: "700", attempt: 3, started_at: "2026-11-04T00:00:00Z", context: createRootContext() };
+  try {
+    const { error } = await writeEvents(directory, run, JSON.stringify({ native: "old-days" }));
+    const lines = error.trim().split("\n");
+    expect(lines.filter(line => line.startsWith("::"))).toEqual([]);
+    expect(lines.filter(line => JSON.parse(line).type === "fixture_native")).toHaveLength(1);
+    expect(await readFile(join(directory, serverLogFilename("machine", run)), "utf8")).toBe(`${error}`);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

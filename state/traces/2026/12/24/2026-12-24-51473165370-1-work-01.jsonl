@@ -1,0 +1,2 @@
+{"trace_id":"22f76126ead910464658bc80fda73616","span_id":"e05df80206896bd4","parent_id":"110867b6c22396a0","name":"analyze","kind":"span","started_at":"2026-12-24T00:55:00.169Z","duration_ms":153,"attributes":{"run_id":"2026-12-24-51473165370","shard":1,"outcome":"ok"}}
+{"trace_id":"22f76126ead910464658bc80fda73616","span_id":"fbf6db8210d745f9","parent_id":"110867b6c22396a0","name":"analyze","kind":"span","started_at":"2026-12-24T00:55:00.575Z","duration_ms":6170,"attributes":{"run_id":"2026-12-24-51473165370","shard":1,"item_id":"article-zf2aqghpxxprsets","outcome":"ok"}}

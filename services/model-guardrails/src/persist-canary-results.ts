@@ -13,7 +13,6 @@ import { buildPlantedCanaryRow } from "./evaluate-planted-canary";
 import type { PlantedEvidence } from "./evaluate-planted-canary";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import { plantedCanaryAddresses, plantedCanaryPaths } from "./load-canary-manifest";
-import { loadActiveModelRuntime } from "./load-model-runtime";
 import type { ActiveModelRuntime } from "./load-model-runtime";
 import { readLedgerRegistration } from "./read-ledger-registration";
 import { readPlannerRejections } from "./read-planner-rejections";
@@ -59,7 +58,8 @@ export async function executePersistCanaryResults(input: {
     return { status: "skipped", reason: "ledger_not_active", run_id: request.run_id, outcomes, files: [] };
   }
 
-  const runtime = input.runtime ?? await loadActiveModelRuntime(config.configRoot, config.modelsFile, config.baseUrl);
+  const runtime = input.runtime;
+  if (runtime === undefined) throw new Error("Planted-canary persistence requires the model observed by Plan");
   const date = request.run_id.slice(0, 10);
   const addresses = new Map(entries.map(entry => [
     entry.canary_id,

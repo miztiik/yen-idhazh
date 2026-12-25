@@ -1,0 +1,72 @@
+name: Prepare llama serving
+description: Restore and verify the admitted model files and runtime archive without starting a server.
+
+inputs:
+  llama_cpp_build:
+    description: Build selected once by the caller.
+    required: true
+  llama_cpp_release:
+    description: Release envelope for that build.
+    required: true
+  model_observation:
+    description: Observation already admitted upstream; empty only when this job is the selector.
+    required: false
+    default: ''
+  config_root:
+    description: Named config root inside the workspace.
+    required: false
+    default: config
+  models_file:
+    description: Config-relative preset; empty follows the root's pointer.
+    required: false
+    default: ''
+
+outputs:
+  model_observation:
+    description: Complete observation bound to the selected preset.
+    value: ${{ steps.describe.outputs.model_observation }}
+  model_id:
+    description: Alias admitted for the task.
+    value: ${{ steps.describe.outputs.model_id }}
+  cache_key:
+    description: Identity of the ordered model files and archive.
+    value: ${{ steps.describe.outputs.cache_key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install serving package
+      shell: bash
+      run: bun install --frozen-lockfile --cwd services/llama-serving
+    - name: Admit the selection before cache restore
+      id: describe
+      shell: bash
+      env:
+        CONFIG_ROOT: ${{ inputs.config_root }}
+        MODELS_FILE: ${{ inputs.models_file }}
+        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
+        LLAMA_CPP_RELEASE: ${{ inputs.llama_cpp_release }}
+        LLAMA_MODEL_OBSERVATION: ${{ inputs.model_observation }}
+      run: |
+        set -euo pipefail
+        args=(--config-root "$CONFIG_ROOT")
+        if [[ -n "$MODELS_FILE" ]]; then args+=(--models-file="$MODELS_FILE"); fi
+        bun run --no-install services/llama-serving/src/run-serving-job.ts describe "${args[@]}"
+    - name: Restore only the named model assets
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.describe.outputs.cache_paths }}
+        key: ${{ steps.describe.outputs.cache_key }}
+    - name: Prepare and verify the admitted assets
+      shell: bash
+      env:
+        CONFIG_ROOT: ${{ inputs.config_root }}
+        MODELS_FILE: ${{ inputs.models_file }}
+        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
+        LLAMA_CPP_RELEASE: ${{ inputs.llama_cpp_release }}
+        LLAMA_MODEL_OBSERVATION: ${{ steps.describe.outputs.model_observation }}
+      run: |
+        set -euo pipefail
+        args=(--config-root "$CONFIG_ROOT")
+        if [[ -n "$MODELS_FILE" ]]; then args+=(--models-file="$MODELS_FILE"); fi
+        bun run --no-install services/llama-serving/src/run-serving-job.ts prepare "${args[@]}"

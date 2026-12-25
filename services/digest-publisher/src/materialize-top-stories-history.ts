@@ -3,7 +3,7 @@ import {
   HistoricalSelectedTopStoryRowSchema, InitialSelectedTopStoryRowSchema,
   SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
   SelectedTopStoryRowSchema, SelectionRunRowSchema,
-} from "../../../backend/digest-publication/src/top-stories-ledger-rows";
+} from "@idhazh/common-contracts";
 import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 import { materializeVerifiedLedgerDay } from "./materialize-verified-ledger-day";
 

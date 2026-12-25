@@ -20,12 +20,12 @@ pytestmark = pytest.mark.contract
 
 
 #
-# Row 21 ships the shape, not the producer or the reader. The generic oracle
+# The shape, not the producer or the reader. The generic oracle
 # above already round-trips the committed fixture; these build a record in code
-# instead of walking committed days (`CLAUDE.md` section 13), so they can carry
+# instead of walking committed days (`CLAUDE.md` section 12), so they can carry
 # the awkward case a real archive may never produce - a timed-nothing stage
 # beside timed ones, an empty instrument beside a populated one - and prove the
-# two halves of Andre's additive/non-additive split read back the way a later
+# two halves of the additive/non-additive split read back the way a later
 # reducer needs.
 
 
@@ -95,7 +95,7 @@ def test_day_metrics_round_trips_and_a_built_record_reads_back_identically() -> 
     # Non-additive: the day's own value the reader must recombine, not add.
     assert reloaded.sources_present == 2
     assert hhem.stat.p50 == 0.88
-    # Decision 4: the revision stamp survives, so a later run can spot a stale record.
+    # The revision stamp survives, so a later run can spot a stale record.
     assert reloaded.revision == 5
 
     historical = DayMetrics.from_json(

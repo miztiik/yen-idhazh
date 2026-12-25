@@ -1,59 +1,79 @@
 {
   "panel_groups": [
     {
-      "id": "what-the-machine-was-doing",
+      "id": "runner-placements",
       "panels": [
-        "slower-machines",
-        "platform-mix"
+        "platform-mix",
+        "serving-throughput"
       ],
-      "title": "What the machine was doing"
+      "title": "Runner placements"
     },
     {
-      "id": "where-the-time-went",
+      "id": "task-resources",
       "panels": [
-        "slower-on-same-work"
-      ],
-      "title": "Where the time went"
-    },
-    {
-      "id": "how-close-to-the-limits",
-      "panels": [
-        "memory-held",
-        "closest-to-memory",
-        "context-headroom"
-      ],
-      "title": "How close we are to the limits"
-    },
-    {
-      "id": "what-the-model-spends",
-      "panels": [
+        "task-cpu",
+        "shard-elapsed",
+        "processor-use",
         "article-cost",
+        "shard-memory"
+      ],
+      "title": "Task resources"
+    },
+    {
+      "id": "model-usage",
+      "panels": [
+        "context-headroom",
+        "prompt-length-extremes",
         "prompt-reuse",
         "read-against-written"
       ],
-      "title": "What the model spends"
+      "title": "Model usage"
     }
   ],
   "judged": [
-    "slower-machines",
     "platform-mix",
-    "slower-on-same-work",
-    "memory-held",
-    "closest-to-memory",
-    "context-headroom",
+    "serving-throughput",
+    "task-cpu",
+    "shard-elapsed",
+    "processor-use",
     "article-cost",
+    "shard-memory",
+    "context-headroom",
+    "prompt-length-extremes",
     "prompt-reuse",
     "read-against-written"
   ],
   "knobs": {
+    "serving_processor_limit": 4,
+    "processor_limit_cores": 4,
+    "memory_tightest_shards": 3,
+    "memory_room_guide_gib": 2,
     "slower_machines_min_articles": 10,
     "slowest_articles_rows": 20,
     "memory_plot_limit_gib": 16,
-    "memory_bar_gap_share": 0.42,
+    "memory_small_process_mib": 512,
     "context_min_values": 2,
-    "read_write_default_metric": 0,
     "read_write_history_runs": 30,
     "read_write_min_prior_runs": 10,
-    "read_write_stddev_multiplier": 3
+    "read_write_stddev_multiplier": 3,
+    "panels_per_row": 1,
+    "line_plot_height_px": 240,
+    "line_plot_height_phone_px": 180,
+    "candle_min_slot_px": 7
+  },
+  "polarity": {
+    "platform-mix": "higher-is-better",
+    "serving-throughput": "higher-is-better",
+    "task-cpu": "lower-is-better",
+    "shard-elapsed": "lower-is-better",
+    "processor-use": "lower-is-better",
+    "article-cost": "lower-is-better",
+    "shard-memory": "higher-is-better",
+    "context-headroom": "lower-is-better",
+    "prompt-used": "lower-is-better",
+    "prompt-left": "higher-is-better",
+    "prompt-reuse": "higher-is-better",
+    "tokens-read": "lower-is-better",
+    "tokens-written": "lower-is-better"
   }
 }

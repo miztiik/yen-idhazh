@@ -7,7 +7,8 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "bun:test";
 import {
-  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, readDigestSelection, StoryClustersRowContract,
+  COMPACT_INDEX_VERSION, CompactIndexSchema, corpusReceiptContract, createRootContext, readDigestSelection,
+  StoryClustersRowContract,
 } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import {
@@ -42,7 +43,7 @@ import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
 import { readDigestIntakeSettings } from "../src/read-digest-intake-settings";
 import { resolvePublishedSiteStateInputs } from "../src/resolve-published-site-state-inputs";
 import { supervisePublisherTask } from "../src/supervise-publisher-task";
-import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
+import { CORPUS_LEDGER } from "../src/digest-corpus-receipt-row";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, env: { ...process.env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -244,7 +245,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
           .replaceAll(`${DATE}-17`, `${day}-${id}`).replaceAll(AT, when)
           .replaceAll(DATE, day).replaceAll(DATE.replaceAll("-", "/"), day.replaceAll("-", "/"))),
       })));
-      const inputs = { ...pipelineInputs(), model_sha256: model.sha256, quantisation: model.quantisation };
+      const inputs = { ...pipelineInputs(), quantisation: model.quantisation };
       members.push({ name: "inputs.json", bytes: Buffer.from(JSON.stringify(inputs)) });
       let admission: ReturnType<typeof admitDigestInput>;
       if (retained) {
@@ -527,9 +528,15 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     const [winningPath] = winningClusterPaths;
     const [settledPath] = settledClusterPaths;
     if (winningPath) {
+      const winningRow = await readClusterRow(winner.observed_tip, winningPath);
+      expect(winningRow).toMatchObject({
+        merges_verified_same_event: 0,
+        merges_rejected_different_event: 0,
+        merges_deferred_stage2: 0,
+        verify_elapsed_ms: 0,
+      });
       expect(blob(root, retried.observed_tip, winningPath)).toEqual(blob(root, winner.observed_tip, winningPath));
       if (settledPath) {
-        const winningRow = await readClusterRow(winner.observed_tip, winningPath);
         const finalRow = await readClusterRow(retried.observed_tip, settledPath);
         const sharedCluster = (row: typeof winningRow) => row.active.clusters.find(cluster =>
           cluster.keys.some(key => key.canonical_key === shared.url_key));

@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-23
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -112,8 +112,8 @@ breakdowns and source doubt rankings have no panel, query or private aggregate.
 
 ### Each route owns its config, expectations and gate drivers
 
-`config/console/<route>.json` owns that route's panel groups, judged ids and
-route-only numeric knobs. Shared knobs remain in `config/appearance.json`.
+`config/console/<route>.json` owns that route's panel groups, judged ids,
+route-only numeric knobs and headline directions. Shared knobs remain in `config/appearance.json`.
 The [appearance config page](../../concepts/config/appearance.md#console-surface)
 defines the keys, validation and the single `__CONSOLE__` build-time value.
 Only route files and the server config loader import its reader; shared panels
@@ -180,27 +180,29 @@ observations:
   between-to-within variance ratio and grouped median summary length in words.
 - **Crowding & Guardrails (`guardrails`):** Plots 10-nearest-neighbor crowding
   skewness (`1.5` watch and `3.0` ceiling guides), paired with separate
-  non-overlapping tracks for Stage-1 accepted merges vs candidate pairs vetoed
-  by compatibility guards, plus Stage-2 event verification outcomes in
-  categorical tokens (`same_event`, `deferred`, `different_event`, or a concise
-  empty state when inactive).
+  non-overlapping tracks for accepted merges vs candidate pairs vetoed by
+  compatibility guards. Historical verifier outcomes remain readable; new
+  rows carry compatibility zeros rather than live verifier results.
 - **Judge & Purity (`purity`):** Lazily slices `threshold-history` when opened,
   resting its lede and readout on the newest judged night in the window with
   that night's explicit UTC date, to plot inverse-probability-weighted
   false-merge and missed-merge rates (`<= 5%` ceiling), Judge precision, recall
   and precision-weighted score, and decision-stratum verdicts.
-- **Lifecycle & Runtime (`runtime`):** Plots stacked encoding, clustering and
-  Stage-2 verification seconds against the 45 s Stage-2 gate and 15 min
-  conflict-retry budget, paired with cached vectors vs fresh encodings and
-  36-hour active, merged and expired group counts.
+- **Lifecycle & Runtime (`runtime`):** Plots encoding and clustering seconds
+  against the 15 min conflict-retry budget, paired with cached vectors vs fresh
+  encodings and 36-hour active, merged and expired group counts. Its legacy
+  verifier series stays available for historical rows; new rows use a
+  compatibility zero.
 
 The browser slices `story-clusters` through the shared reader and adds one lead
 per group to the recorded folds; the largest group already includes its lead.
 The window share divides grouped articles by assessed articles on observed
 dates. Historical `2026-12-07` rows read back with `null` on unrecorded rollup
-columns rather than invented zeros. A gap never moves the requested dates or
-becomes a zero; a zero requires an assessment with no groups. Older digests are
-not replayed. See
+columns rather than invented zeros. New `story-clusters` rows retain the four
+legacy verifier columns as compatibility zeros for the existing ledger schema,
+historical queries and compaction; they are not current measurements. A gap
+never moves the requested dates or becomes a zero; a zero requires an assessment
+with no groups. Older digests are not replayed. See
 [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
 
 ### Top stories

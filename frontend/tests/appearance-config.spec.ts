@@ -21,7 +21,7 @@ import type { RouteId } from '../src/lib/console/band';
 import { consoleDestinationIds } from '../src/lib/console/console-destinations';
 import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console/console-style';
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
-import { renderFrameCss } from '../scripts/build-frame-css.mjs';
+import { CONSOLE_SCOPE, renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
 import { frameCssInputSchema } from '../scripts/validate-frame-css';
 import { READER_PALETTE_DEFAULTS } from '../scripts/reader-palette';
@@ -46,9 +46,8 @@ test.describe('route-owned console configuration', () => {
 		const routes = routeConsoles();
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
-			'slower-machines', 'platform-mix',
-			'slower-on-same-work', 'memory-held', 'closest-to-memory', 'context-headroom',
-			'article-cost', 'prompt-reuse', 'read-against-written'
+			'platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
+			'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);
@@ -101,13 +100,6 @@ test.describe('route-owned console configuration', () => {
 		expect(routeConsolesFrom(files)).toEqual(files);
 	});
 
-	test('keeps Run total as the shipped token metric and refuses unsupported configured modes', () => {
-		expect(routeConsoles().machine.knobs.read_write_default_metric).toBe(0);
-		const files = routeFiles();
-		files.machine.knobs.read_write_default_metric = 2;
-		expect(() => routeConsolesFrom(files)).toThrow('knobs.read_write_default_metric must be 0 (Run total) or 1 (Median per article)');
-	});
-
 	test('requires increasing PSI guides and a whole thin-sample limit for observations', () => {
 		const files = routeFiles();
 		files.judgement.panel_groups[0].panels.push('pair-score-drift');
@@ -141,6 +133,15 @@ test.describe('route-owned console configuration', () => {
 			expect(() => routeConsolesFrom(files)).toThrow(`config/console/machine.json names no ${key}`);
 		});
 	}
+
+	test('keeps authored directions and refuses an unknown one', () => {
+		const files: Record<string, unknown> = routeFiles();
+		const machine = files.machine as Record<string, unknown>;
+		files.machine = { ...machine, polarity: { floor: 'lower-is-better' } };
+		expect(routeConsolesFrom(files).machine.polarity).toEqual({ floor: 'lower-is-better' });
+		files.machine = { ...machine, polarity: { floor: 'sideways' } };
+		expect(() => routeConsolesFrom(files)).toThrow('config/console/machine.json polarity.floor must be one of');
+	});
 
 	test('refuses an unknown route key', () => {
 		const files = routeFiles();
@@ -344,7 +345,6 @@ test.describe('the committed appearance file', () => {
 		const original = await renderFrameCss({ console_style: style });
 		const originalWithoutPositions = withoutPositions(original);
 		const before = structuredClone(style);
-		const scope = ":root:has([data-surface='operator'])";
 		const bindings = [
 			[SERIES_TOKENS.fetch, 0], [SERIES_TOKENS.summarize, 2],
 			[SERIES_TOKENS.analyze, 3], [SERIES_TOKENS.checking, 6],
@@ -365,7 +365,7 @@ test.describe('the committed appearance file', () => {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });
 			expect(withoutPositions(generated), palette).toBe(originalWithoutPositions);
 			expect(generated).not.toContain('--gradient-wordmark:');
-			const [reader, dark, light] = generated.split(scope);
+			const [reader, dark, light] = generated.split(CONSOLE_SCOPE);
 			for (const role of namedRoles) expect(reader).not.toContain(`--${role.replaceAll('_', '-')}:`);
 			for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
 				const colors = style.colors[mode];
@@ -385,7 +385,7 @@ test.describe('the committed appearance file', () => {
 		expect(original).toContain('--color-focus: #7d2359;');
 		expect(original).toContain('--console-selected: #e5eee7;');
 		const solid = await renderFrameCss({ chart: { palette: 'sequential' }, console_style: style, theme: { gradient_enabled: false } });
-		const [reader, dark, light] = solid.split(scope);
+		const [reader, dark, light] = solid.split(CONSOLE_SCOPE);
 		expect(reader).not.toContain('--gradient-wordmark:');
 		for (const [mode, css] of [['light', light], ['dark', dark]] as const) {
 			const accent = style.colors[mode].accent;

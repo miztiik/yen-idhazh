@@ -1,8 +1,9 @@
 """What makes two rows of one ledger the same record, and which contract reads one.
 
-A key is a fact about a ledger, so it is written once and read by every pass that
-settles one: the compaction, and the reader that settles a ledger's rows when a
-caller asks for them. A second copy of a key is how two readers start
+A key is a fact about a ledger, so it is written once here and read by every
+Python pass that settles one. The TypeScript compaction settles the same files by
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, and a test holds
+the two equal: an unchecked second copy of a key is how two readers start
 disagreeing about what one file holds.
 
 One table pairs a key with the contract that reads a row: the ledgers the door
@@ -10,8 +11,8 @@ in `ledger/persist.py` files under `state/raw/` and `state/compact/`. A judge's
 ledgers sit in a second part of the table, whose contracts are imported on
 first use, for the reason beside `_JUDGE_DOOR_SHAPES`.
 
-Where a ledger's file lives is a different question with its own home, which is
-why `paths` imports nothing from here and this module imports nothing from it.
+Native judge declarations supply their own settle keys through the fixed bridge.
+The per-ledger route is separate from the planner family's maintenance route.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ from collections.abc import Callable
 from typing import Final, NamedTuple
 
 from idhazh.contracts.base import Contract, LedgerContract
-from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.eval_row import EvalRow
@@ -29,10 +29,7 @@ from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRow
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
-from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -40,8 +37,11 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
+from idhazh.ledger.paths import is_judge_ledger
+
+type DoorContract = type[LedgerContract] | JudgeLedgerDeclaration
 
 #: The column the door files a dated row under, read out of the row's own cells.
 #: Named once here because a second spelling of it would file a row under a day
@@ -69,11 +69,6 @@ FEED_HEALTH_KEY: Final = ("run_id", "feed_id")
 ITEM_HEALTH_KEY: Final = ("date", "run_id", "item_id")
 
 
-#: What makes two item-health summary rows the same record. One folded month
-#: keeps one total for one UTC day and one pipeline stage.
-ITEM_HEALTH_SUMMARY_KEY: Final = ("date", "stage")
-
-
 #: Kept for job-only readers. Generic host records are keyed by host_record_key.
 HOST_FINGERPRINT_KEY: Final = ("date", "run_id", "job", "shard")
 
@@ -85,14 +80,6 @@ def host_record_key(row: HostFingerprintRow | HostHardwareRow) -> tuple[str, ...
     if row.job is None or row.pipeline_name is not None or row.task_name is not None:
         raise ValueError("host row has incomplete task identity")
     return (row.date, row.run_id, str(row.job), str(row.shard))
-
-
-#: What makes two cleanup rows the same record. One cleanup pass per run, so a
-#: second row under one run id is a second attempt at one execution rather than
-#: a second cleanup. Both attempts walked the same tree and would report the
-#: same counts, so the first row wins and there is nothing for a preference rule
-#: to choose between.
-VISUAL_PRUNE_KEY: Final = ("date", "run_id")
 
 
 #: What makes two counterfactual rows the same record. One run scores one
@@ -117,30 +104,6 @@ COUNTERFACTUAL_SCORE_KEY: Final = ("date", "run_id", "vertical", "url_key")
 HOLDOUT_PAIR_KEY: Final = ("left_url", "right_url")
 
 
-#: What makes two pair-verdict rows the same record: one pair, put to the judge by
-#: one part of one council run. `run_id` is in the key because two runs of one
-#: night judge the same pair twice and both readings are facts worth keeping, and
-#: `work_part_index` follows it because a row about one part of the split is keyed
-#: on its part, so two parts of one run never settle into one record.
-#:
-#: The shape these cells name is `idhazh.contracts.story_similarity_pair_verdict`,
-#: and the door table below imports it only when its ledger is asked about, for
-#: the reason beside `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_PAIR_VERDICT_KEY: Final = ("date", "run_id", "work_part_index", "pair_key")
-
-
-#: What makes two threshold-history rows the same record. One run reads both
-#: thresholds for one date once, so a second row under those two cells is a second
-#: attempt at one execution rather than a second answer. Both attempts read the
-#: same pair verdicts and reach the same numbers, so the first row wins and there
-#: is nothing for a preference rule to choose between.
-#:
-#: The shape these cells name is
-#: `idhazh.contracts.story_similarity_threshold_history_row`, and the door table
-#: below imports it only when its ledger is asked about, for the reason beside
-#: `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_THRESHOLD_HISTORY_KEY: Final = ("date", "run_id")
-
 #: One canary run per canary ID per digest execution on a UTC day.
 MODEL_GUARDRAILS_CANARY_RUN_KEY: Final = ("date", "run_id", "canary_id")
 
@@ -156,14 +119,7 @@ MODEL_GUARDRAILS_CANARY_VERDICT_KEY: Final = ("date", "canary_run_id", "canary_i
 FEED_RETIREMENT_KEY: Final = ("endpoint_key",)
 
 
-#: What makes two gardener rows the same record. One task, one wake, one row: in
-#: one run a task runs in exactly one job and one shard, so neither cell is in
-#: the key - with them, a shard split that ran one task twice would keep both
-#: rows. A re-run's first attempt is already gone by then, through its work unit.
-COLLECTION_PRUNE_KEY: Final = ("date", "run_id", "task")
-
-
-# What makes two rows of one council step the same record. A once-a-date step
+#: What makes two rows of one council step the same record. A once-a-date step
 # has an empty part index; a repeated attempt at the same key is settled by the
 # door's writer identity, which keeps the highest attempt.
 COUNCIL_RUN_RECORD_KEY: Final = (
@@ -174,12 +130,6 @@ COUNCIL_RUN_RECORD_KEY: Final = (
     "work_part_index",
 )
 
-
-#: One Pages publication record per workflow run attempt on its recorded UTC day.
-PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
-
-#: One Live telemetry snapshot record per workflow run attempt on its execution UTC day.
-LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
 STORY_GROUPING_KEY: Final = ("date",)
 
@@ -236,7 +186,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     in the contract that owns what a feed result means. A row that no longer
     parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
-    would cost a run the whole read or compaction this pass was called from.
+    would cost a run the whole read this pass was called from.
     """
     try:
         return supersedes(FeedHealthRow.from_csv_row(later), FeedHealthRow.from_csv_row(kept))
@@ -250,7 +200,7 @@ def _item_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     `ITEM_HEALTH_KEY` carries no machine cell, and two jobs write a row for the
     same item: a work shard when it finishes, and assemble over the whole day
     afterwards. For an item a shard sealed a record for the two rows agree cell
-    for cell (`telemetry.census_row` prefers the sealed row on both sides), so
+    for cell (assemble prefers the sealed row on both sides), so
     this decides nothing. For an item no shard sealed one, the shard's rebuild
     carries `machine_job` and `machine_shard` - the one moment either is known -
     and assemble's rebuild leaves both empty, because it runs once for the whole
@@ -310,9 +260,9 @@ _PREFERENCES: Final[dict[tuple[str, ...], Preference]] = {
 def preference_for(key: tuple[str, ...]) -> Preference | None:
     """How two rows holding one key settle, where the key declares it.
 
-    One vocabulary for the question, not two: the compaction reads this table and
-    so does the reader that settles a ledger's rows, so a key whose repeats can
-    disagree gives the same answer whichever pass reaches it first.
+    One vocabulary for the question, not two: every pass that settles a ledger's
+    rows reads this table, so a key whose repeats can disagree gives the same
+    answer whichever pass reaches it first.
     """
     return _PREFERENCES.get(key)
 
@@ -325,19 +275,16 @@ class _DoorShape(NamedTuple):
 
 
 #: What settles two rows of each ledger the door files under the two roots, and
-#: the contract that reads one. The compaction settles a period by it and the
-#: reader in `ledger/ledger_files.py` settles a whole ledger by it, so the two
-#: cannot disagree about which row of a key survives. A new door ledger gets its
-#: row here in the change that registers it.
+#: the contract that reads one. The reader in `ledger/ledger_files.py` settles a
+#: whole ledger by it, and the TypeScript compaction by its own copy, which a
+#: test holds equal. A new door ledger gets its row here in the change that
+#: registers it.
 _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: _DoorShape(
         ("date", "run_id", "item_id", "visual_id"), VisualAttemptRow
     ),
-    LedgerName.GARDENER: _DoorShape(COLLECTION_PRUNE_KEY, CollectionPruneRow),
-    LedgerName.VISUAL_PRUNES: _DoorShape(VISUAL_PRUNE_KEY, VisualPruneRow),
     LedgerName.FEED_RETIREMENTS: _DoorShape(FEED_RETIREMENT_KEY, FeedRetirementRow),
     LedgerName.ITEM_HEALTH: _DoorShape(ITEM_HEALTH_KEY, ItemHealthRow),
-    LedgerName.ITEM_HEALTH_SUMMARY: _DoorShape(ITEM_HEALTH_SUMMARY_KEY, ItemHealthSummaryRow),
     LedgerName.SUMMARY_QUALITY_EVALS: _DoorShape(OBSERVATION_KEY, EvalRow),
     LedgerName.HOST_FINGERPRINT: _DoorShape(HOST_FINGERPRINT_KEY, HostFingerprintRow),
     LedgerName.TASK_PERFORMANCE: _DoorShape(
@@ -353,12 +300,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord
-    ),
-    LedgerName.PAGES_PUBLICATIONS: _DoorShape(
-        PAGES_PUBLICATIONS_KEY, PagesPublicationRow
-    ),
-    LedgerName.LIVE_TELEMETRY_RUNS: _DoorShape(
-        LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
     LedgerName.STORY_CLUSTERS: _DoorShape(STORY_CLUSTERS_KEY, StoryClustersRow),
@@ -378,22 +319,6 @@ def _similarity_holdout_pair() -> type[Contract]:
     return SimilarityHoldoutPair
 
 
-def _story_similarity_pair_verdict() -> type[Contract]:
-    """The pair verdict's row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-
-    return StorySimilarityPairVerdict
-
-
-def _story_similarity_threshold_history_row() -> type[Contract]:
-    """The night's threshold row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_threshold_history_row import (
-        StorySimilarityThresholdHistoryRow,
-    )
-
-    return StorySimilarityThresholdHistoryRow
-
-
 def _model_guardrails_canary_run_row() -> type[Contract]:
     """The canary run row contract, imported when its ledger is first asked about."""
     from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
@@ -411,24 +336,14 @@ def _model_guardrails_canary_verdict_row() -> type[Contract]:
 #: The door ledgers a judge writes, each with its key and the function that
 #: imports the contract one of its rows is read by. The rest of the door table
 #: imports its contracts as this module loads. A judge's waits for the first
-#: question about its ledger, because the council imports this module for its
-#: own row types, and the maintainer ruled on 2026-09-21 that no further judge
-#: contract may join a council verb's imports: a judge deleted from the tree has
-#: to leave every council verb running.
+#: question about its ledger, so importing this module imports no judge's
+#: contract: a judge deleted from the tree leaves every other ledger readable.
 _JUDGE_DOOR_SHAPES: Final[
     dict[LedgerName, tuple[tuple[str, ...], Callable[[], type[Contract]]]]
 ] = {
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: (
         HOLDOUT_PAIR_KEY,
         _similarity_holdout_pair,
-    ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: (
-        STORY_SIMILARITY_PAIR_VERDICT_KEY,
-        _story_similarity_pair_verdict,
-    ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: (
-        STORY_SIMILARITY_THRESHOLD_HISTORY_KEY,
-        _story_similarity_threshold_history_row,
     ),
     LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (
         MODEL_GUARDRAILS_CANARY_RUN_KEY,
@@ -443,7 +358,9 @@ _JUDGE_DOOR_SHAPES: Final[
 
 def door_table_ledgers() -> frozenset[LedgerName]:
     """Every ledger the door table holds a key and a row contract for."""
-    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES)
+    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES) | frozenset(
+        which for which in LedgerName if is_judge_ledger(which)
+    )
 
 
 def _door_shape(ledger: LedgerName) -> _DoorShape:
@@ -460,11 +377,15 @@ def _door_shape(ledger: LedgerName) -> _DoorShape:
     return held
 
 
-def door_contract(ledger: LedgerName) -> type[LedgerContract]:
+def door_contract(ledger: LedgerName) -> DoorContract:
     """The contract one row of this door ledger is read by."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger)
     return _door_shape(ledger).model
 
 
 def door_key(ledger: LedgerName) -> tuple[str, ...]:
     """What makes two rows of this door ledger the same record."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger).settle_key
     return _door_shape(ledger).key

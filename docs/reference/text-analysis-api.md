@@ -1,6 +1,6 @@
 # Text-analysis API reference
 
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-12-25
 
 The exact routes, settings, request/result fields, errors and diagnostic
 vocabularies exposed by the local multilingual text-analysis service.
@@ -181,14 +181,14 @@ capabilities declare `null`. Disabled language defaults are empty.
 
 | Setting | Initial value or rule |
 | --- | --- |
-| `version` | `2026-11-09` with newest-first changelog |
+| `version` | `2026-12-25` with newest-first changelog |
 | `enabled` | `true` |
 | listener | `127.0.0.1:3020` |
 | maximum body | `1,048,576` bytes |
 | body-read deadline | `5,000` milliseconds |
 | graceful shutdown | `15,000` milliseconds |
 | `max_concurrent_requests` | `2`; schema permits one or two |
-| `spacy_version` | `3.8.18` |
+| `spacy_version` | `>=3.8.18`; the service reports the installed release |
 | model versions | `3.8.0` |
 | logging | `INFO`, maximum event size `4,096` bytes |
 
@@ -226,10 +226,10 @@ Settings versions `2026-11-07`, `2026-11-08` and `2026-11-09` remain readable. M
 options receive the declared defaults, while a missing language override
 preserves the file's recorded global feature order and version.
 
-New live health must contain complete current capabilities. The separate
-`read_retained_native_evidence` reader accepts exact current or initial health
-shapes. Initial health uses its recorded global defaults; its absent term
-limits stay unknown rather than being filled from current settings. Mixed or
+New live health must contain complete current capabilities.
+`LegacyTextAnalysisHealth` reads the exact initial health shape with its
+recorded global defaults; its absent term limits stay unknown rather than being
+filled from current settings. Mixed or
 partial new fields are rejected. Existing request/result/event payloads remain
 readable and retained files are not rewritten. The verification receipt has
 its own unchanged version and changelog.

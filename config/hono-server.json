@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-19",
+  "version": "2026-12-23T23:00",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
@@ -34,6 +34,19 @@
         "readiness_timeout_ms": 180000,
         "shutdown_timeout_ms": 10000,
         "forced_exit_timeout_ms": 10000
+      }
+    },
+    "gardener": { "hostname": "127.0.0.1", "port": 8800 },
+    "pages-publication": { "hostname": "127.0.0.1", "port": 8802 },
+    "live-telemetry": { "hostname": "127.0.0.1", "port": 8803 },
+    "track-topics": { "hostname": "127.0.0.1", "port": 8804 },
+    "llama-serving": {
+      "hostname": "127.0.0.1",
+      "port": 8801,
+      "supervision": {
+        "readiness_timeout_ms": 600000,
+        "shutdown_timeout_ms": 15000,
+        "forced_exit_timeout_ms": 5000
       }
     }
   },

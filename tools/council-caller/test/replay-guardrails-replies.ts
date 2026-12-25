@@ -1,5 +1,6 @@
 /** Exercise chat transport contracts using historical verdict values, not live chat captures. */
 import { z } from "zod";
+import { GenerateModelCompletionResponseSchema, type GenerateModelCompletionRequest } from "@idhazh/llama-serving/contracts";
 
 const Recording = z.strictObject({
   build: z.string(),
@@ -37,23 +38,21 @@ export function replayGuardrailsReplies(recording: NativeRecording) {
   let position = 0;
   return {
     get count() { return position; },
-    async transport(url: string, payload: Record<string, unknown>, _timeout: number, signal?: AbortSignal) {
+    async complete(payload: GenerateModelCompletionRequest, signal?: AbortSignal) {
       signal?.throwIfAborted();
-      const address = new URL(url);
       ChatRequest.parse(payload);
       const exchange = recording.exchanges[position++];
-      if (address.origin !== "http://127.0.0.1:8080" || address.pathname !== "/v1/chat/completions" || !exchange
-        || ["prompt", "n_predict", "n_probs", "json_schema", "response_format"].some(key => key in payload)) {
+      if (!exchange || ["prompt", "n_predict", "n_probs", "json_schema", "response_format"].some(key => key in payload)) {
         throw new Error(`Judge request ${position} differs from the chat boundary`);
       }
       const historical = structuredClone(exchange.response);
-      return {
+      return GenerateModelCompletionResponseSchema.parse({
         choices: [{
           message: { content: historical.content },
           logprobs: { content: historical.completion_probabilities },
         }],
         usage: { prompt_tokens: historical.tokens_evaluated, completion_tokens: historical.tokens_predicted },
-      };
+      });
     },
   };
 }

@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -17,6 +17,10 @@ packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest 
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
 
+packages/common-contracts/src/similarity-judge/*.ts <- shared judge row, settings and canary declarations.
+ |
+ +--> services/content-similarity-judge/src/declare-similarity-*.ts <- adapters; runner report stays service-owned.
+
 frontend modules <- small hand copies of named payloads, each held in step by tests.
 ```
 
@@ -26,41 +30,56 @@ in the same commit and run the two binding tests.
 
 **A contract produces its own schema.** `Contract.json_schema()` is `model_json_schema()` plus this project's canonicalisation - the `$id`, the `$schema` dialect, the version stamp and the changelog. A reader outside Python is handed one when it asks.
 
-The planner TypeScript contracts are the named exception in `CLAUDE.md`
-Guardrail #3. Zod schemas under `packages/common-contracts/src/schemas/` own
+Zod schemas under `packages/common-contracts/src/schemas/` own
 planner configuration, events, requests, private receipts, stage payloads and
 the five planner ledgers. They produce JSON Schema, versions and changelogs on
 demand. Python neither reads planner ledgers nor declares their types. The
-gardener delegates planner file validation and compaction to TypeScript;
-generic compact-index and non-planner ledger contracts retain their Pydantic
-owners.
+Gardener validates and compacts planner files with the TypeScript ledger writer;
+generic compact-index contracts retain their Pydantic declarations. The two
+judge ledgers use the native declarations and historical bridge described
+[below](#similarity-reason-compatibility), without planner current-only rules.
 
-The digest worker handoffs for article, summary, evaluation, item health,
-visual decision and pipeline inputs, and the published day, served view and
-console band, also belong to Zod in `packages/common-contracts/src/schemas/`.
-The worker and publisher validate the same handoff contracts, including
-retained artifacts. Existing evaluation and item-health ledger layouts retain
-their separate owners; their fields are bound to the corresponding handoffs.
-This changes neither the saved wire shapes nor historical read rules.
+The digest worker handoffs - `Article`, `Summary`, `EvalRow`, `ItemHealthRow`,
+`VisualDecision` and `PipelineInputs` - and the published payloads `DigestDay`,
+`DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`,
+`DayMetrics` and `VisualData` also belong to Zod in
+`packages/common-contracts/src/schemas/`. The worker and publisher validate the
+same handoff contracts, including retained artifacts. Existing evaluation and
+item-health ledger layouts retain their separate owners; their fields are bound
+to the corresponding handoffs. This changes neither the saved wire shapes nor
+historical read rules.
 
 Independent Digest runs add two private, current-only Zod contracts, stamped
-`2026-12-20` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
+`2026-12-21` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
 `selection-evidence.json`: selection SHA-256, dispatch count, UTC day, resolved
 Work controls and actual Plan writer and trace. The Work finalizer writes
 `work-evidence.json`: the exact Plan reference and selection SHA-256, its own
-writer and linked trace, and an ordered list of shard outcomes and archive
-references or explicit absence. Authentication comes from Actions metadata and
-exact archive and member bytes, not trace IDs. The original selection and
-worker member formats do not change.
+writer and linked trace, and an ordered list of shard outcomes, each with its
+items archive reference and its sealed receipts archive reference, or explicit
+absence of either. The receipts reference is bound to the same Work attempt
+and terminal job as the items archive; an unbound or ambiguous receipts archive
+is recorded as absent, because receipts are evidence and never gate an edition.
+Authentication comes from Actions metadata and
+exact archive and member bytes, not trace IDs. These seals do not replace the
+original selection or worker members.
 
-For Content refresh, Python reads the planner's selected-articles file through
-a small hand-written copy of its declared shape
-(`backend/idhazh/contracts/selected_articles_file.py`), which names only the
-fields Python uses, and two tests hold the copy in step with the TypeScript
-schema. The reader builds the `RunPlan` every stage uses in memory; nothing
-persists it, and no job compares the file with another job's record of it. The
-TypeScript ledger retains signed scores; the reader adds the file's
-`rank_offset` for the native nonnegative score without changing selected order.
+Each Work shard also seals a private, current-only `work-receipts-manifest.json`,
+stamped `2026-12-21` in `work-receipts-manifest.schema.ts`: the UTC day, the
+shard's job identity, and one entry per verified file giving its scope name, its
+ledger file id (none for the trace file) and its SHA-256. The manifest has no
+path, permission or instruction. One derivation shared by Work and the Publisher
+(`derive-work-receipt-scopes.ts`) turns an entry plus `config/ledgers.json`, the
+day and the shard identity into the file's directory, writer, target path and
+flat archive member name, so no reader takes a path from the artifact.
+
+For Content refresh, the digest workers read the planner's selected-articles
+file against `DigestSelectedArticlesArtifactSchema`
+(`packages/common-contracts/src/schemas/selected-article.schema.ts`); nothing
+persists a second plan from it. The TypeScript ledger retains signed scores;
+publication adds the file's `rank_offset` to each article's base score for a
+nonnegative published score without changing selected order.
+`backend/idhazh/contracts/selected_articles_file.py` keeps a hand copy of the
+fields, held in step by two tests; no production code reads it.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from
@@ -125,8 +144,8 @@ analysis compatibility and private reports.
 
 ## Council invocation and retained-record compatibility
 
-`backend/idhazh/contracts/council_invocation.py` owns the versioned
-`Selection`, `PreparationReceipt` and `ShardFiles` documents. Each is bound
+`packages/common-contracts/src/schemas/council-worker.schema.ts` owns the
+versioned selection, preparation receipt and shard file documents. Each is bound
 to one run ID, positive attempt and Git revision; consumers require exact
 same-invocation identity, current schema and selected cell/width agreement.
 Old invocation artifacts are not resumed or migrated. Opaque file declarations
@@ -136,7 +155,7 @@ owns receipt states and safe transport; the
 [selection page](../publishing/llm-council-dates.md) owns date authorization.
 
 Retained council evidence has a different compatibility rule.
-`CouncilRunRecord` and `UnitFinished` permit zero parts for preparation and
+`CouncilRunRecord` and the `unit-finished` report event permit zero parts for preparation and
 settlement; shard evidence still requires a positive count and an index below
 that count. Ready work records its admitted width; no-work and failed
 preparation record zero. Historical positive-count no-work records remain
@@ -156,8 +175,8 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
-`backend/idhazh/contracts/content_similarity_judge_evaluation.py` declares
-`EvaluationSet`, `EvaluationLabels`, `EvaluationRun` and `EvaluationReport`,
+`packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
+`EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
 initially versioned `2026-11-05`. They are private documents, not production
 ledgers or frontend payloads. Each has one named, minimal schema example;
 empty examples are not annotation evidence or recordings. Nested selection
@@ -175,7 +194,7 @@ Labels bind the canonical set and exact rubric; reports bind the canonical set,
 labels and run, including their recorded versions. Omitted labels are identified
 by the canonical JSON null hash and an explicit `missing_labels` blocker.
 Every report requires `report_settings`, using the native
-`ContentSimilarityEvaluationConfig` for the actual scoring values, including
+`ContentSimilarityEvaluationConfigSchema` from that same module for the actual scoring values, including
 the input ceiling. These values participate in canonical report identity even
 when interval bounds coincide. Readers never reconstruct them from inference
 configuration or current defaults.
@@ -186,6 +205,10 @@ The bounded-thinking policy records one request per order and whether the
 server reported both token counts. A reasoning span no longer implies an
 extra request. Older captures keep their original request counts and are
 read under their recorded policy; the usage flag is absent on those captures.
+Verdict-only chat policy `2026-12-10` and explained chat policy `2026-12-21`
+share the `2026-12-10` capture envelope: one request, a usage flag and no native
+token diagnostics. Reasons remain in the private raw response, not a new
+evaluation field. The different policy stamp preserves request identity.
 
 Readers retain versions and evidence as recorded. Compatible shape-preserving
 documents continue to validate; a breaking shape change requires its read-side
@@ -229,7 +252,7 @@ per canary id, so a seventh cell would need a new version that reads six or seve
 frontend readers accept those values before new writers emit them.
 
 Threshold history has nullable sampled agreement, drift, calibration, known-answer,
-draw provenance, merge-floor support and feedback columns. Its key remains `(date,
+draw provenance and feedback columns. Its key remains `(date,
 run_id)`. The original attempt is in the raw writer envelope and is copied onto
 each compact row, not replaced by the compactor's attempt. Old files can omit
 diagnostic columns. Bounded reads and compaction preserve the row version and
@@ -243,16 +266,17 @@ scores. A known-answer kappa score needs the saved expectations and both observe
 for every expected pair, with a nonzero chance denominator.
 
 `slice_outcomes`, `score_pool_histogram`, `score_drift_baseline`, `upper_fit_evidence`,
-`judge_probability_evidence`, `canary_expectations`, `draw_sampling`,
-`merge_floor_support` and `judge_feedback` are typed objects encoded as
+`judge_probability_evidence`, `canary_expectations`, `draw_sampling`
+and `judge_feedback` are typed objects encoded as
 canonical compact JSON text, rather than nested Parquet columns. They carry no article
-text. `ContentSimilarityScorePool` uses the same native histogram in a separate,
-versioned document for one digest date, run and attempt. It is for a named opaque file
+text. `ScorePoolSchema`
+(`services/content-similarity-judge/src/declare-similarity-preparation.ts`) uses the
+same histogram in a separate, versioned document for one digest date, run and attempt. It is for a named opaque file
 in the existing preparation receipt, not a ledger or a change to receipt authorization.
 The judge's `diagnostics` settings have validated defaults for older configurations;
 they do not change sampling, threshold movement or publication.
 
-`draw_sampling` is the versioned `ContentSimilarityDrawSampling` document without a
+`draw_sampling` is the versioned `DrawSamplingSchema` document without a
 change in shape: `date` (UTC), `run_id`, positive `attempt`, exact `merge_floor`,
 unrounded `lower_threshold`, `lower_anchor` used for the grid, `half_width`, `pair_budget`
 and ordered `slices` of `bucket`, `low`, `high`. The contiguous grid covers -1 to 1:
@@ -260,12 +284,8 @@ an interior edge belongs to the slice to its right, and 1 belongs to the last sl
 The cap is the pair budget plus one fallback interval per bucket: funded slices
 cannot outnumber the pairs that could fund them. `feedback_source` is absent or the
 exact prior digest, run and attempt whose hint actually changed the allocation.
-`merge_floor_support` is `MergeFloorSupport`: `width`, nullable `first_date` (first
-contributing UTC digest), `nights_used`, `usable_below` and `usable_at_or_above`.
-Its center and identity come from the matched draw declaration; its window cannot
-extend beyond the row's UTC digest. No support record is null; measured no support
-has null first date and zero counts. Every positive measured slice matches the
-declared interval and bucket and the counts close across all drawn and returned pairs.
+Every positive measured slice matches the declared interval and bucket and the
+counts close across all drawn and returned pairs.
 
 `judge_feedback` is a separately versioned `JudgeFeedback` document. It has `lower`
 and `upper` results under one optional `meaning_stamp` and `judge_temperature` with
@@ -285,13 +305,25 @@ use the original raw or compact-row identity and log and discard only the bad hi
 Malformed or mismatched draw provenance is rejected, not treated as legacy. See the
 [Judge producer and reader boundary](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback).
 
-`StorySimilarityRunnerReport` lives for one run: each runner ships one in its upload and
+`SimilarityRunnerRowSchema` in
+`services/content-similarity-judge/src/declare-similarity-runner-row.ts` lives for one run: each runner ships one in its upload and
 the collecting job reads them to build the night's threshold-history row, so it is in no
 ledger. Its `canary_answers` holds the answers on the known-answer pairs that runner judged,
 and it refuses an answer whose runner is not the report's own work part. A report shipped
 without the column reads as no known-answer pair judged. The
 [judge page](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md) owns
 the meaning of these columns.
+
+The runner schema retains stem `story-similarity-runner-report` and stamp
+`2026-12-10`; its ordered columns drive both the writer and CSV admission.
+The judge settings and canaries are declared once in
+`declare-similarity-settings.ts` and `declare-similarity-canaries.ts` in the
+same service. Preparation, shards and review read those declarations.
+Their JSON Schema ids keep the config file stems; their `version` fields
+remain config revision dates, not new persisted schema stamps.
+Historical runner fixtures and refusal cases are covered by the service's
+native contract tests. Private evaluation fixtures and refusals use the
+existing common-contracts tests.
 
 The ledger layer reads a field annotation as a recursive tree: scalar (`string`, `int64`, `float64`, `bool`), list (`list[T]` and `tuple[T, ...]`), or struct (nested Pydantic model). A closed set of unions and wrapped aliases is reduced before the conversion, and unsupported shapes fail with the full nested field path. `backend/idhazh/ledger/arrow_schema.py` is the single entry point; `backend/idhazh/ledger/parquet.py` renders that tree to Arrow; `backend/idhazh/ledger/json_lines.py` stays format-generic and never adds contract-specific branches.
 
@@ -305,7 +337,8 @@ to tell a hardware-only file from a declared mixed pack.
 
 When a Python-owned ledger becomes queryable, add its column projection to
 the native publication gate. The binding test checks that projection against
-the Python writer's actual field types, nullability and schema version.
+the Python writer's actual field types, nullability and schema version. A
+TypeScript-owned ledger names its row contract there instead.
 
 `HostHardwareRow` requires the dated `2026-11-26` stamp and generic pipeline and
 task. An actual workflow job may differ from its task, or be null when unknown.
@@ -374,7 +407,7 @@ normalizing declared legacy host fields and removing the retired job clock.
 
 **An optional field is copied optional.** Pydantic marks a field with a default as not required, so `cpu_model?: string | null` is what the contract says: the key may be absent, and present-but-null is the reading nobody took. A reader that fills every key says so by deriving from the copied type - `Required<HostFingerprintRow>` - rather than by declaring a second interface.
 
-**The query door carries copies of the compact and live indexes.** `frontend/src/lib/data/compact-index.ts` mirrors the compact index, file and coverage shapes, and `frontend/src/lib/data/live-index.ts` mirrors `LiveIndex`, `LiveLedgerRecord` and `LiveDayEntry`, because the browser cannot import Pydantic. `backend/tests/contracts/test_frontend_index_shapes.py` holds both copies and their stamps in step with the Pydantic originals. The planner uses the copies in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. Consumers validate the current stamped shape rather than guessing. See [What an index entry says](persistence.md#what-an-index-entry-says) for the compact contract, [live telemetry snapshots](../publishing/live-telemetry.md) for the live contract, and [the door's read rules](../publishing/how-the-query-door-answers-a-panel.md) for its effect.
+**The query door carries copies of the compact and live indexes.** `frontend/src/lib/data/compact-index.ts` mirrors the compact index, file and coverage shapes, and `backend/tests/contracts/test_frontend_index_shapes.py` holds that copy and its stamp in step with the Pydantic originals. `frontend/src/lib/data/live-index.ts` mirrors `LiveIndexSchema` in `packages/common-contracts/src/schemas/live-index.schema.ts`, which the live telemetry publisher writes, and `frontend/tests/live-telemetry.spec.ts` holds that copy and stamp in step. The planner uses the copies in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. Consumers validate the current stamped shape rather than guessing. See [What an index entry says](persistence.md#what-an-index-entry-says) for the compact contract, [live telemetry snapshots](../publishing/live-telemetry.md) for the live contract, and [the door's read rules](../publishing/how-the-query-door-answers-a-panel.md) for its effect.
 
 **The census row's column names are spelled once, in `frontend/src/lib/server/ledger-rows.ts`.** The door answers only the columns a read asks for, so `ITEM_HEALTH_COLUMNS` names every column `ItemHealthRow` declares, in its order, and `backend/tests/contracts/test_frontend_console_lists.py` fails when the contract gains, loses or renames one. `FEED_HEALTH_COLUMNS` beside it names only the `FeedHealthRow` columns the Voices page reads, in the contract's order, and the same test fails when the contract renames or drops one of them. `SCORE_COLUMNS` is built from the keys of `frontend/src/lib/console/eval-instruments.ts`, which the same test already holds to `EvalRow`. The host questions in `console/queries/machine.ts` name only the cells each panel needs, plus its finite legacy migration inputs.
 
@@ -396,8 +429,7 @@ add fields without breaking it. `WorkerSummaryReadSchema` and `WorkerHealthReadS
 (`packages/common-contracts/src/schemas/worker-item-output.schema.ts`) read the
 worker's `<item_id>.summary.json` and `<item_id>.health.json`. The binding test
 `test_worker_output_projections_name_only_fields_the_python_contracts_declare` holds each
-named field to the Python model's name, requiredness, type and vocabulary, and the
-health file suffix to `HEALTH_SUFFIX`.
+named field to the Python model's name, requiredness, type and vocabulary.
 
 ### Task Performance
 
@@ -473,12 +505,46 @@ for the pairing rule. Values are finite and nonnegative, percentages are at
 most 100, and counts are exact safe integers. Unknown measurements are null,
 not zero. No process details, text or individual samples are filed.
 
+### Python-owned ledger rows
+
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
+
+Three ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+
+| Ledger | File | Pydantic model and stamp |
+| --- | --- | --- |
+| `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
+| `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
+| `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
+
+Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract`, which is `{ schemaVersion, schema }`, the shape `LedgerRowContract` in `packages/ledger-file-writer` takes. The copies follow one set of rules:
+
+- **Strict.** An unknown key is refused, as the model refuses it.
+- **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
+- **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the three models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+
+The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
+
+| Test | What it holds |
+| --- | --- |
+| `backend/tests/ledger/test_ledger_column_parity.py` | For each ledger in its `ENTRIES` table, the columns the TypeScript writer derives equal `file_columns`: names, order, logical type and nullability. The stamp is the model's. For each new copy, the changelog, the JSON Schema shape and every row of one shared accept/reject case table agree between Pydantic and Zod, because a cross-field rule cannot be seen in a JSON Schema. Every registered raw-and-compact ledger must be an entry, be named TypeScript-owned, or be named not yet copied |
+| `packages/common-contracts/test/ledger-row-contracts.test.ts` | The same case table, stamp, changelog and field order, checked in TypeScript alone so the TypeScript gate needs no Python. The table is `packages/common-contracts/test/ledger-row-cases.ts`, which the Python test also reads |
+| `packages/common-contracts/test/ledger-row-fixtures.test.ts` | The named examples the Python tests record under `tests/fixtures/contracts/`, some under an older stamp, parse through the copies with every cell and their own stamp kept |
+| `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-written files list the same columns, in the same order, as the copies |
+
+Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written, and the Python binding test compares it with `file_columns`.
+
+**A flat string list keeps Python's nullable items.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists, which Python files with items that may be null. The copy marks both fields with `STORED_ITEMS_NULLABLE_KEY`, so the writer files the same column type as Python and its strict reader reads Python's files; the row itself still refuses a null item.
+
+**The copies are stricter than Pydantic's default mode, and the shared case table holds no case that depends on it.** Pydantic accepts `"5"` for an `int` and `1` for a `bool`; Zod refuses both. Pydantic accepts `NaN` and infinity in a `float` its bounds allow, as `counterfactual-scores` has; `z.number()` refuses them. A Pydantic pattern's `\d` matches any Unicode decimal digit; a copy's matches ASCII digits only. Python 3.14's `datetime.fromisoformat` accepts hour 24 in `recorded_at_utc`, which Python 3.12 and the copy refuse. Rows read back from typed Parquet that an ASCII-spelling producer wrote never reach any of these.
+
 ### Planner-owned rows
 
 The current planner family has five strict native payloads:
 `DiscoveredArticleRow`, `SelectedArticleRow`, `FeedHealthStateRow` and
-`PlanRunRow`, plus `RejectedArticleRow`. Their `PlannerRow` declaration uses the current schema stamp
-once in file metadata, not a repeated row version or generic identity.
+`PlanRunRow`, plus `RejectedArticleRow`. A planner file carries the current row schema stamp
+once in its metadata, not a repeated row version or generic identity.
 `SelectedArticlesArtifact` carries the same declared selected content plus
 text, with one stamped header. The exact fields and review IDs are
 [the planner reference](../../reference/feed-planner-ledgers.md).
@@ -487,15 +553,14 @@ The TypeScript `PlannerFileEnvelope` is distinct from the unchanged generic
 Python `FileEnvelope`. TypeScript validates planner footer keys, row schema and
 content before reading or writing planner Parquet. Planner files have no
 generic `unit_id`, writer identity tree or Git SHA. Python refuses planner rows
-at its native ledger boundary; the gardener receives verified bytes and exact
-source paths from the TypeScript maintenance adapter.
+at its native ledger boundary; the Gardener packs them with `packPlannerPeriod`
+and gets back the written file and the exact deletion paths.
 
 TypeScript tests exercise current rows, nested values, artifacts, private
 receipts and stage payloads against their Zod schemas, including required
 keys, defaults and vocabularies. Integration tests read real writer output
-through daily, monthly, reopened-month and yearly maintenance. Python planner
-model comparisons are retired, not skipped or replaced with compatible copies;
-native Python binding tests remain for payloads Python still owns.
+through daily, monthly, reopened-month and yearly maintenance. Python binding
+tests cover only the payloads Python owns.
 Contract input bindings use `Contract.json_schema()`, which declares a version
 default only when the reader supplies one; nested models use `model_json_schema()`.
 
@@ -523,17 +588,14 @@ Candidate identity is SHA-256 over validated run ID, source ID, and zero-based
 parsed-entry ordinal, separated by newline characters with no final newline.
 This is a protocol encoding, not a tunable selection rule. It exists before
 article validation and distinguishes two offered entries with the same URL.
-Article URL identity uses the existing `derive_url_key` function.
+Article URL identity uses the existing `deriveUrlKey` function.
 Transient exclusions require the deciding stage's reason and measurements;
 feed failures have no article identity. Only grouped counts persist in health.
-Media MIME types stay in the current parsed offer, not a committed ledger.
-The existing stage binding compares this additive field and its empty-list
-default; older current offers without it still validate. Authored filter
-settings bind through the existing global configuration comparison.
+Media MIME types stay in the current parsed offer, not a committed ledger;
+an older current offer without them reads as an empty list and still validates.
 Current harvest observations also carry optional `ArticleContentEvidence`:
 Markdown and linked-label character counts, rounded density, list count,
-opening-sample length and nullable marker index. The existing recursive stage
-binding compares this numeric-only Pydantic/Zod copy. Older observations omit
+opening-sample length and nullable marker index. Older observations omit
 it rather than inventing clean evidence. Candidates, selected content and the
 four committed ledger shapes are unchanged; no persisted stamp or migration
 is needed for these memory-only observations. Exclusion details hold the
@@ -552,22 +614,53 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 | `test_frontend_console_lists.py` | console lists still name what their contracts declare - the eval panel's current column map, the census row's and feed record's column lists in `ledger-rows.ts`, settings vocabulary, historical reason tokens, bandwidth margin, prompt-reuse column grammar and strip routes |
 | `test_frontend_index_shapes.py` | the query door's `CompactEntry` and `CompactIndex` copy each field with the contract's type in its order, by the same kind of narrow mapper; `COMPACT_INDEX_STAMP` is `CompactIndex.schema_version()`; `COMPACT_PERIODS` is `Period`; `ENTRY_STATES` is `EntryState`; every ledger the door may query is a `LedgerName`; and `LEDGER_FAULTS` in `slice-shapes.ts` names `LedgerFault`'s members in order |
 | `test_chart_evidence_binding.py` | `ChartEvidence` in `frontend/src/lib/chart-evidence.ts` has the shared model's exact fields and numeric/null types; the visual decision, run manifest and public run-day embed the same model, and the existing manifest reader exposes it |
+| `test_reasoning_setting.py` | The Pydantic `ReasoningSetting` accepts and refuses the same cases, under the same test names, as `ReasoningSettingSchema` in `packages/common-contracts/test/declare-reasoning-setting.test.ts` |
+| `test_summarizer_reasoning.py` | `AppConfig.summarizer_reasoning` accepts and refuses the same cases, under the same test names, as `SummarizerReasoningSchema` in `packages/common-contracts/test/declare-summarizer-reasoning.test.ts`, and both spell the budget refusal in the same words. The module also holds the Python half of the thinking decision: the cross-check in `config.load` and `choose_digest_thinking_close`, with the refusal for `on` against a preset that declares no `thinking_close` spelled as in `services/model-guardrails/test/digest-reasoning.test.ts` |
 
 `test_no_generated_layer.py` refuses the generated trees coming back one file at a time.
+
+### Gardener contracts
+
+The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event is a CloudEvents envelope: its `type` comes from that table, its data carries `severity`, and a field with no value is `null`. `period-refused` carries `reason`, the packing maintainer's closed refusal word or null. The shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names. `gardener_shard_over_download_budget` names the three folders a shard over `max_downloaded_mb` downloaded most under. An event is a log line with no persisted copy, so none has a migration. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window.
+
+TypeScript is the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`, with its stop reasons, recovery notes and fault words in `gardener-fault.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). None has a Pydantic model, and a receipt with no stamp or another stamp is refused. Python keeps copies of two word lists only, a declaration's retention window (`Window` in `idhazh.first_kept_day`) and the ledger-fault words (`LedgerFault`), and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds both to TypeScript.
 
 ## What is still hand-written elsewhere
 
 `frontend/src/lib/payload/types.ts` mirrors `DigestDay`, `DigestView`, `SearchIndex` and `VisualData` by hand, and the published reading surface is typed from it. Several of its types narrow the contract on purpose (`DigestViewItem` is a `Pick`, and `markup` is a build-time field that is deliberately not in the shape), so it is a design change to the reading path rather than a rename. **No test binds it to its contracts**, which is the largest hand copy in the repository with nothing holding it in step. The chart view models under `frontend/src/lib/charts/` that share a name with a `machine-panels` definition are the same kind of case.
 
-## The model file has no declared shape
+## Model selection and observation are separate contracts
 
-`config/models/<name>.json` is validated by `ModelsConfig`, which is deliberately absent from `contracts.CONTRACTS`. **A configuration file this project authors needs no declared shape** (`CLAUDE.md` Guardrail #3, maintainer ruling 2026-09-21): nothing but this repository writes one and nothing but this repository reads one, so a schema of it restates a model that is already its only reader.
+The [native serving declaration](../../../packages/common-contracts/src/schemas/llama-serving.schema.ts)
+accepts a source repository, named weights and companions, and the settings
+for loading and calling them. A serving preset does not select a commit, hash,
+size, or `declared_for` value. One run records the upstream revision, content
+identity and byte count for each declared file in order. The observation
+binds the preset and alias but is not input to a later run's model selection.
 
-What the entry still declares is what this project's own code names: the weights, the architecture, the two turn-envelope strings no template can answer, how long one request may wait, and the digest the settings were derived against. **What it does not declare is the settings themselves.** The `server` block is llama-server's own flags, spelled as the binary spells them and emitted verbatim, and the `sampling` block is every value that decides which token is drawn, spelled as the request body spells it. A typed field for a value this project hands straight to another program is a second spelling somebody has to keep in step - and llama-server refuses a flag it does not accept at every server start, which names it and does not start.
+Digest Plan, Council admission and standalone Summary Eval write their
+observed handoff versions. The readers still verify prior versions for
+completed work and recovery; a new model launch requires a current
+observation. A Council model-free selection remains different from a model
+selected but not observed. Neither admits a model launch. Work receipts,
+item and performance rows, and prepared-judge startup payloads are unchanged.
 
-Two values are required. `server["--ctx-size"]` is refused by name at configuration load, in `idhazh.config.refuse_a_model_nothing_could_run`, because this project does real arithmetic on the window and the published site reads it at build time. `request_timeout_minutes` is a typed field of the entry, so the contract refuses a missing or non-numeric one first and names the role doing it; it sits outside the sampling block because it is how long the client waits and never goes on the wire. Everything else is optional, and absent means the server's own default.
+The Digest `PipelineInputs` schema and `RunManifest` envelope move to
+`2026-12-23`. The additive `inputs.json` field `model_observation` carries the
+serving owner's existing `2026-12-22` observation unchanged into the run
+record. Absence is historical unknown, not an empty companion list. `model_sha256` still means
+the primary weights alone. Published companion references carry the observed
+size, revision and tagged content identity, with the flag from the selected
+preset. A Git blob identity is not a SHA-256. Legacy pinned references retain
+their original fields, and historical inputs are not backfilled.
 
-**The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 11).
+The `server` block uses native flag spellings; launch controls belong to the
+serving owner, not to the preset. The `sampling` block uses request
+parameter names. `request_timeout_minutes` is the client's deadline and never
+goes on the inference wire. The live request, reply and refusal declarations
+are described in the [serving API](../../reference/api-routing.md#current-llama-serving-family).
+
+**The recorded shape keeps the old key.** `ModelRef.inference` is a plain mapping so a `run.json` an earlier run wrote - carrying a weights digest, a decode cap and option names no build declares now - still reads (section 10).
 
 ## Why the models, and not the schemas, are the source
 
@@ -587,7 +680,7 @@ producer and consumers use that model directly, not a generated file.
 | `frontend/src/lib/console/machine/host-types.ts` | The hand copy of `HostFingerprintRow`, `ServerJob` and `WatchedFlag`, and the arrays the vocabulary tests bind. |
 | `frontend/src/lib/server/ledger-rows.ts` | `ITEM_HEALTH_COLUMNS` and `FEED_HEALTH_COLUMNS`, the column names of `ItemHealthRow` and `FeedHealthRow` a console route asks the door for. |
 | `frontend/src/lib/data/compact-index.ts` | The hand copy of `CompactEntry` and `CompactIndex`, the entry states, and the stamp the query door reads. |
-| `frontend/src/lib/data/live-index.ts` | The hand copy of `LiveDayEntry`, `LiveLedgerRecord` and `LiveIndex`, and the stamp the Data explorer live overlay reads. |
+| `frontend/src/lib/data/live-index.ts` | The hand copy of the TypeScript `LiveIndexSchema` shapes, and the stamp the Data explorer live overlay reads. |
 | `frontend/src/lib/console/band.ts` | The hand copy of `RouteId` and `ROUTE_IDS`, the routes the console strip draws, in the order the band producer writes them. |
 | `frontend/src/lib/payload/types.ts` | The published payload's TypeScript shapes, mirroring `DigestDay`. Hand-written, and bound by nothing. |
 
@@ -611,27 +704,24 @@ The shapes, and where each one lives once written:
 | `FeedHealthRow` | `feed-health-row` | one row of `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, in a raw file already filed through the ledger door and packed later under `state/compact/feed-health/`; no job files a new one |
 | `FeedRetirementRow` | `feed-retirement-row` | one row of `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/`, in a raw file filed through the ledger door under the day the address was retired and packed later under `state/compact/feed-retirements/`; no job files a new one |
 | `ItemHealthRow` | `item-health-row` | one row of `state/raw/item-health/<YYYY>/<MM>/<DD>/`, in the raw file its writer files through the ledger door, packed later under `state/compact/item-health/` |
-| `ItemHealthSummaryRow` | `item-health-summary-row` | one row of `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, filed through the ledger door and packed later under `state/compact/item-health-summary/` |
 | `DayMetrics` | `day-metrics` | `state/day-metrics/<YYYY>/<MM>/<DD>.json`, one whole document per published day, rewritten when that day is corrected |
 | `SimilarityHoldoutPair` | `similarity-holdout-pair` | one row under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, filed by a person's harvest through the ledger door under the day it was marked and packed under `state/compact/content-similarity-judge/holdout-pairs/` - two addresses, two headlines, and whether they are one story |
 | `CouncilRunRecord` | `council-run-record` | one row of `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, later packed under `state/compact/council-run-records/` - which council step ran for one tenant, how it ended, how long it took, and what it cost. A missing part row against `work_part_count` shows a part that did not report |
-| `StorySimilarityRunnerReport` | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
-| `StorySimilarityPairVerdict` | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. TypeScript Similarity settlement files it |
-| `ContentSimilarityScorePool` | `story-similarity-score-pool` | Council preparation files the cluster API's histogram beside the draw. The preparation receipt carries it to settlement for the same digest date, run and attempt. |
-| `ContentSimilarityDrawSampling` | `story-similarity-draw-sampling` | Required `.draw-sampling.json` beside a ready merge-floor draw; absent on legacy draws. Settlement verifies the receipt, original rows and exact attempt before saving it in `threshold-history`. |
-| `JudgeFeedback` | `story-similarity-judge-feedback` | Nullable canonical JSON in `threshold-history`, for reconstructing saved Judge proposals and later checks. Assembly does not read it. |
-| `StorySimilarityThresholdHistoryRow` | `story-similarity-threshold-history-row` | one row of `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/threshold-history/` - one run's reading of both thresholds: for each, the evidence read, the fitted curve, the estimate, the gap, the move and the reason it held, and then the night's counts, rates and clocks. It describes a whole run and names no part. TypeScript Similarity settlement files it |
+| `SimilarityRunnerRowSchema` (TypeScript) | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
+| `SimilarityPairRowSchema` (TypeScript) | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. TypeScript Similarity settlement files it |
+| `ScorePoolSchema` (TypeScript) | `story-similarity-score-pool` | Council preparation files the cluster API's histogram beside the draw. The preparation receipt carries it to settlement for the same digest date, run and attempt. |
+| `DrawSamplingSchema` (TypeScript) | `story-similarity-draw-sampling` | Required `.draw-sampling.json` beside a ready merge-floor draw; absent on legacy draws. Settlement verifies the receipt, original rows and exact attempt before saving it in `threshold-history`. |
+| `JudgeFeedback` (TypeScript) | `story-similarity-judge-feedback` | Nullable canonical JSON in `threshold-history`, for reconstructing saved Judge proposals and later checks. Assembly does not read it. |
+| `SimilarityThresholdStoredRowSchema` (TypeScript) | `story-similarity-threshold-history-row` | one row of `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/threshold-history/` - one run's reading of both thresholds: for each, the evidence read, the fitted curve, the estimate, the gap and the reason it held, and then the night's counts and rates. It describes a whole run and names no part. TypeScript Similarity settlement files it |
 | `RunManifest` | `run-manifest` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
 | `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `<dataset_root>/corpus.meta.json` |
-| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
-| `LiveIndex` | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
+| `CorpusSquashCheckpointSchema` (TypeScript) | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
+| `LiveIndexSchema` (TypeScript) | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
-
-`ItemHealthSummaryRow` describes a derived row. The row is derived from the item-health month it replaces, and it is filed through the ledger door under the row's own date. What decides when a month is folded is the `full-grain` series of `config/gardener/telemetry-aggregate.json`, and a raw file of this ledger in that month is what stops a second fold.
 
 `DayMetrics` is a document rather than a row: it is a whole-day fact, not a per-row one. A run writes one `state/day-metrics/<YYYY>/<MM>/<DD>.json` per published day - the day's counts and sums stored directly, and each median, distinct count or ranked list stored as the day's own value plus whatever lets a reader combine days in a defined way, because a percentile cannot be re-added into a window's percentile. It nests by year and month to mirror the published digest-day layout, and it is never a running total: a correction rewrites the whole record for that day. The console reads it back instead of walking every score, item-health, feed-health and published-day row for a figure that never changes once the day is frozen (Guardrail #12). It was authored as a contract in row 21 of the constant-cost-reads plan (#486), written by the producer in row 22 (#489), and read by the console reducers in rows 23 and 24 (#500, #501).
 
@@ -651,7 +741,7 @@ receipts. They name completed source and target paths with separate permissions
 and no expected file checksum. Native ledger digests and Git object identities
 remain unchanged; [delivery](../publishing/committing.md) owns the handoff.
 
-That is not "pre-creating an empty module for later" (`CLAUDE.md` section 10). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
+That is not "pre-creating an empty module for later" (`CLAUDE.md` section 9). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
 
 `state/content-similarity-judge/holdout-pairs.csv` was committed as a header on 2026-09-18 and held marks from 2026-09-19, so a fresh clone got the marks rather than an empty file. Each harvest now files its marks through the ledger door under the day they were made, and the earlier marks were copied onto the door before the file was retired.
 
@@ -672,19 +762,23 @@ this migration only while a committed band still carries `months`.
 fresh run. Clean article rows and snapshots are committed contracts:
 incompatible changes require a read-side migration. The retired Python
 training format is not an accepted article format. History cadence belongs
-only to `CorpusSquashCheckpoint`, whose UTC `last_run` is read both by its
-native contract and the standard-library due check. The latter refuses a
+only to `CorpusSquashCheckpoint`, whose UTC `last_run` the Gardener's due check
+reads (`services/gardener/src/get-corpus-squash-due.ts`). The check refuses a
 missing key or invalid date instead of guessing that cleanup is due.
 
 ### A shard-grain fact is its own contract, not a field on the run manifest
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** The
-[Hardware publication contract](../publishing/console-machine.md#what-may-not-be-pooled)
-defines when the legacy prompt pair is read. New serving observations use the
-server's own `GET /metrics` body, decoded by `idhazh.llm.serving_metrics` before
-the caller records evidence through Host Probes.
+**Historical model readings remain readable.** `read_host_prompt_totals` in
+`backend/idhazh/telemetry/host_prompt_totals.py` and the Data explorer example
+`Prompt throughput by machine kind` read the legacy prompt pair
+(`server_prompt_tokens`, `server_prompt_seconds`) only from an older host record
+that carried it, and only when no serving row matches that host, run and
+attempt. New serving observations come from the server's own `GET /metrics`
+body, decoded by `readNativeServingCounters` in
+`services/llama-serving/src/read-native-model.ts` and recorded as
+`task-performance` rows.
 
 What would overturn it: a published surface that needs the raw readings, which would make them a published payload; or a run that stops being sharded, which would make job grain and run grain the same thing and the manifest the cheaper home.
 
@@ -698,18 +792,17 @@ mirrors the digest tree its rows are derived from.
 
 | Ledger | Layout | The question it answers | Windowed on read |
 | --- | --- | --- | --- |
-| `state/raw/seen/` and `state/compact/seen/` | a raw file per write by day, packed into day, month and year files | when did the Python plan first see this address? | no run reads it. `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input ([state-ledgers.md](state-ledgers.md#what-each-ledger-answers)); the gardener loader refuses a compaction that keeps fewer ([the loader's refusals](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)) |
-| `state/raw/feed-health/` and `state/compact/feed-health/` | a raw file per write by day, packed into day and month files | is this source still working? | yes, `ledger.HEALTH_WINDOW_DAYS`, and `ledger.load_days` opens only the newest days it names |
-| `state/raw/item-health/` and `state/compact/item-health/` | a raw file per write by day, packed into day and month files | what did every planned item do? | yes - the console pans a window (`default_window_days` 14), and `ledger.load_days` opens only the days it names |
-| `state/raw/item-health-summary/` and `state/compact/item-health-summary/` | a raw file per write by day, packed into day and month files | what did a month past the `full-grain` series of `config/gardener/telemetry-aggregate.json` do, in totals? | it is filed under each summary row's date, while the month remains the fold decision |
-| `state/raw/published/` and `state/compact/published/` | a raw file per write by day, packed into day, month and year files | have we already published this? | yes, `collect.published_window_days` - committed at 730, or two years, so `ledger.load_days` opens only the days it names; `-1` would open one month at a time |
+| `state/raw/seen/` and `state/compact/seen/` | a raw file per write by day, packed into day, month and year files | when did the plan first see this address? | no run reads it. `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input ([state-ledgers.md](state-ledgers.md#what-each-ledger-answers)); the gardener loader refuses a compaction that keeps fewer ([the loader's refusals](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)) |
+| `state/raw/feed-health/` and `state/compact/feed-health/` | a raw file per write by day, packed into day and month files | is this source still working? | yes - the console band reads a window of the newest days and opens only those |
+| `state/raw/item-health/` and `state/compact/item-health/` | a raw file per write by day, packed into day and month files | what did every planned item do? | yes - the console pans a window (`default_window_days` 14), and the read opens only the days it names |
+| `state/raw/published/` and `state/compact/published/` | a raw file per write by day, packed into day, month and year files | have we already published this? | yes, `collect.published_window_days` - committed at 730, or two years, so the planner opens only the days it names |
 | `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` | a raw file per write by day, packed into day and month files | how did every scored item do? | no - filed by **day** since 2026-09-13 and through the ledger door since it moved; every row is kept for ever and nothing summarises a month ([persistence.md](persistence.md#the-ledgers-on-the-door)) |
-| `state/raw/feed-retirements/` | a raw file per write by day, packed into day, month and year files | is this address gone for good? | no - a retirement is permanent for one endpoint, so `ledger.load_retirements` opens the whole ledger |
+| `state/raw/feed-retirements/` | a raw file per write by day, packed into day, month and year files | is this address gone for good? | no - a retirement is permanent for one endpoint, so a reader opens the whole ledger |
 | `state/day-metrics/` | day files | what did one published day do, in totals? | it is addressed by day: the site opens the dates a page names and walks nothing |
 | `state/raw/visual-prunes/` | a file per writer, by day | is the picture backlog shrinking? | no, and the layout saves this read nothing - see below |
 | `state/raw/content-similarity-judge/holdout-pairs/` and `state/compact/content-similarity-judge/holdout-pairs/` | a raw file per harvest by the day the marks were made, packed into day, month and year files | how were the saved pairs labelled? | `similarity.holdout_reach_days` is a retention floor; Data explorer chooses its own bounded read |
-| `state/raw/content-similarity-judge/pair-verdicts/` and `state/compact/content-similarity-judge/pair-verdicts/` | a raw file per write by day, packed into day, month and year files | what did the judge say about each pair the draw took, and how likely was the draw to take it? | yes - a reader names the days it wants, and `load_pair_verdicts` opens only those through `ledger.load_days` |
-| `state/raw/content-similarity-judge/threshold-history/` and `state/compact/content-similarity-judge/threshold-history/` | a raw file per write by day, packed into day, month and year files | where did the two thresholds stand each night, and why did they move or hold? | yes - a reader names the nights it wants, and `load_threshold_history` opens only those through `ledger.load_days` |
+| `state/raw/content-similarity-judge/pair-verdicts/` and `state/compact/content-similarity-judge/pair-verdicts/` | a raw file per write by day, packed into day, month and year files | what did the judge say about each pair the draw took, and how likely was the draw to take it? | yes - a reader names the days it wants, and `openCouncilLedgerReader` opens only those |
+| `state/raw/content-similarity-judge/threshold-history/` and `state/compact/content-similarity-judge/threshold-history/` | a raw file per write by day, packed into day, month and year files | where did the two thresholds stand each night, and why did they move or hold? | yes - a reader names the nights it wants, and `openCouncilLedgerReader` opens only those |
 
 A window turns a partition into a skipped file open. `day_partition.days_in_window`
 names both ends of a day cover, so a windowed read opens the days it names and no
@@ -717,10 +810,9 @@ others. It is exact where the month rule it replaced was generous: a 90-day cove
 opens 91 days and reads 90 days of rows, where four month shards could hold up to
 120 days of them.
 
-`month_partition.shards_in_window` is that rule one grain up, and **no ledger is read with
-it any more** - `drift.read_windows` was the last and moved on 2026-09-13 with
-the eval ledger's month files. What it still answers is how many month-shaped buckets a
-day-counted window reaches, which is what sizes the `keep_months` knobs.
+**No ledger is read by month any more** - `drift.read_windows` was the last and
+moved on 2026-09-13 with the eval ledger's month files. How many month files a
+day-counted window can open still sizes the month-counted windows.
 
 **Native write grain and read grain may differ.** Item health files each
 write by day; compact indexes select the packed files for a window. Its former
@@ -801,7 +893,7 @@ A new field is nullable, and every row written before it reads that field as abs
 
 ## Every contract carries version and changelog
 
-Inherited from the base model, per `CLAUDE.md` section 10:
+Inherited from the base model. `CLAUDE.md` section 10 sets the version stamp and breaking-change rules; this page sets the changelog format:
 
 - New `version` and changelog stamps are **date-only** (`YYYY-MM-DD`), never an integer, epoch or time-bearing release stamp. Changes on the same UTC day share one entry; amend that entry rather than invent a second version or a future date. The stamp says when the shape last moved. Retained legacy stamps remain readable under their existing compatibility rules.
 - `changelog` is newest-first, each entry `{ version, change, why }`. `change` says what moved: a field added, removed or retyped, or a meaning shifted. `why` says what the change was for. A `changelog` entry that only restates the field name tells a later reader nothing they could not read off the diff.
@@ -809,19 +901,19 @@ Inherited from the base model, per `CLAUDE.md` section 10:
 
 ### One line, five entries, and git holds the rest
 
-`CLAUDE.md` section 10 bounds the changelog, and `backend/tests/contracts/test_changelog_shape.py` is the gate.
+`backend/tests/contracts/test_changelog_shape.py` is the gate.
 
 **One line per field.** `change` and `why` are each a single sentence on a single source line. A string long enough to wrap is over budget, which is the whole mechanism: the line length is the editor, and it is the same 100 columns ruff already enforces.
 
 **Five entries at most** - the four newest changes, then one pointer entry saying the rest is in git. The pointer carries the oldest stamp the contract still names, so it also marks how far back the retained history reaches. A contract that has never had five changes carries no pointer; there is nothing to point at.
 
-**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a persona's name or a maintainer ruling. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
+**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a person's or persona's name, or who decided it. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
 
 **The line is the test.** An entry that will not fit one line is asking a question rather than failing a limit: is the reason worth a `## Design rationale` section on the page that owns the subsystem? If yes, write it there and leave one line here pointing at the page. If no, it was never worth keeping. Those are the only two answers - a wrapped entry is neither.
 
-**Old entries are deleted, not archived.** Every entry is copied verbatim into the schema a contract computes, so an unbounded changelog is a list nobody reads carried by every reader that asks for the shape. Git already holds every word, so a fifth entry pointing a reader at the file's history costs one line and loses nothing. A commit hash is not the pointer: hashes do not survive the scheduled history prune (`CLAUDE.md` section 8), and a hash that no longer resolves is worse than no pointer at all.
+**Old entries are deleted, not archived.** Every entry is copied verbatim into the schema a contract computes, so an unbounded changelog is a list nobody reads carried by every reader that asks for the shape. Git already holds every word, so a fifth entry pointing a reader at the file's history costs one line and loses nothing. A commit hash is not the pointer: hashes do not survive the scheduled history prune (`CLAUDE.md` section 7), and a hash that no longer resolves is worse than no pointer at all.
 
-**Dropping an entry does not stamp a new `version`.** The stamp answers how old the *shape* is, and deleting history moves no field, no type, no default and no validator - a payload that validated before the trim validates after it. A version bump here would announce a shape change that did not happen. Trimming is the one edit to a contract module that is exempt, and the rule that made it is dated once in `CLAUDE.md` rather than restamped across every contract.
+**Dropping an entry does not stamp a new `version`.** The stamp answers how old the *shape* is, and deleting history moves no field, no type, no default and no validator - a payload that validated before the trim validates after it. A version bump here would announce a shape change that did not happen. Trimming is the one edit to a contract module that is exempt.
 
 **Moving where rows live stamps nothing either.** A change of address or file format that moves no field - a ledger moving onto the ledger door, say - takes no changelog entry and no version stamp: where rows live is `config/ledgers.json`'s fact, and its git history dates the move. The door writes the stamp into every file and refuses a file stamped newer than the build that reads it, so a stamp that moved with no field moving would tell that reader something false.
 
@@ -849,10 +941,10 @@ The section above rules on *when* a name may move. This one rules on *which word
 
 Two more clauses, and each one has already cost a day:
 
-- **A model's size, vendor or revision never appears in an identifier.** `models.summarizer` names the role; which weights fill it is a value in `config/`, and a knob called `models.qwen9b` would have to be renamed the day the weights change. A **filename** under `config/models/` is not an identifier - it names one set of weights and is meant to, which is why `models_file` is the whole swap and no code may compare against what it says (`backend/tests/test_summarize.py::test_no_module_that_opens_a_model_branches_on_which_model_it_is`).
+- **A model's size, vendor or revision never appears in an identifier for a role or knob.** `summarizer` names the role. The `models_file` pointer chooses a [preset](../../concepts/config/model-file.md); serving code does not branch on its filename.
 - **A word that is wrong is renamed early, not when it is convenient.** `route` named a dispatch decision and the stage makes a planning decision. It reached a module, a contract, a schema stem, two config keys, a workflow job, an enum member, two TypeScript fields and about two hundred sentences before anybody paid it off. Every plan written against the wrong word writes more of it, so the bill grows with the calendar and never with the difficulty.
 
-Two names in this repository do not take the word a glossary would give them, recorded here so they are not argued twice. **`visual_planner.py`** is the module filename, decided ahead of any glossary because a glossary names steps and not files; the stage it was named for retired on 2026-09-13 and the file kept the name, because what it still holds is the gate and the ladder that decide a picture. **`density_floor`** was chosen over the more formal term outright, by the maintainer.
+One name in this repository does not take the word a glossary would give it, recorded here so it is not argued twice. **`density_floor`** was chosen over the more formal term outright.
 
 **A definition that turns out to be false does not stop the term binding.** `Ledger` is defined as "never edited in place" and the corpus window rewrites at its edge. The word is still the identifier; the narrowed definition on the page that owns it governs what it means. Narrow the definition there rather than minting a second word.
 
@@ -880,7 +972,7 @@ Existing helper callers keep their layout. These producers preserve fields, valu
 older layouts load normally and take the new layout when rewritten.
 
 The retired public run-days encoder is gone; native manifest layout is unchanged.
-`SourceHealthView` puts each source, including its nested history,
+`SourceHealthViewSchema`'s writer puts each source, including its nested history,
 on one line. `ConsoleBand` puts routes and runs on one line each.
 `PublicationInventory` puts file entries and changelog records on one line
 each. `VisualData` puts chart marks on one line each and keeps the encoding
@@ -912,7 +1004,7 @@ Where a field is a function of other fields on the same payload, the model recom
 - `hhem_delta` is `hhem - hhem_full`. The truncation signal cannot be silently wrong.
 - `output_digest` is the sha256 of the summary and the title - the published words only, so a re-run that produced the same text in a different wall-clock does not read as drift. Key points were in that payload until 2026-09-24, so a digest taken before then cannot recompute; the one place that recomputes against committed data is the corpus join, which stops matching rather than failing.
 - `pipeline_fingerprint` was the sha256 of the `PipelineInputs` model's own serialization. Nothing has written it since 2026-09-12, and on 2026-09-13 it was removed from every shape except `EvalRow`, which keeps it because the console still reads that column for days committed before the cutover. The same inputs are recorded by name on the run record. See [determinism.md](determinism.md).
-- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, `move` is `threshold_after` minus `threshold_before`, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
+- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
 
 The alternative - trusting the stored value - makes a stale derived field indistinguishable from a correct one, and the mismatch surfaces months later as a dedupe that quietly stopped working.
 
@@ -933,8 +1025,8 @@ The shapes carry rules a JSON Schema cannot express, and each one is a defect cl
 
 - **Adding or removing a field - even an optional one with a default - breaks every fixture of that model.** The serializer emits exactly the model's keys, so the round-trip test fails on every committed fixture at once, and a removed field additionally fails validation because the models forbid unknown keys. Update them in the same commit, respecting sorted key order. A run of fixture failures right after a field change is the expected signal, not a regression to hunt.- **A same-day second revision stamps `version` to the minute**, `YYYY-MM-DDTHH:MM`. That string sorts *after* the bare `YYYY-MM-DD` of the same day, which is exactly what the newest-first `changelog` needs - the revision lands at the top rather than under the entry it supersedes. The base model enforces newest-first **and distinct** at class definition, so two branches that both stamp today's bare date on one contract produce a module that raises `TypeError` on import and takes the whole suite with it. When several branches will touch one contract, stamp to the minute from the first of them.
 - **pydantic-core's regex engine has no look-around.** It is the Rust engine, not Python's `re`. A `StringConstraints(pattern=...)` containing `(?!` or `(?<=` raises `SchemaError` when the class is built, so the failure arrives at import time rather than at validation. Spell an explicit segment grammar instead of a negative lookahead.
-- **A pattern on a shape the decoder sees must bound its own length.** `llama.cpp`'s schema-to-grammar converter honours a `pattern` **or** a length bound, never both, and the pattern wins. So `maxLength: 22` beside `^[a-z]+-...$` is dropped on the way to the grammar, and the decoder is handed a state with no exit it will ever choose - `[a-z]+` admits no space and no capital, so a model writing an English phrase cannot leave it. One reply on 2026-09-14 wrote 15,472 characters into that 22-character field and burned 15.8 minutes of a 4 vCPU runner, on an item that had already decided it wanted no picture. That makes a loose quantifier an availability surface reachable from any fetched page ([../sources/trust-boundary.md](../sources/trust-boundary.md)), so `backend/tests/contracts/test_decoder_grammar.py` builds every schema the pipeline sends a decoder, walks every string, and fails on any `pattern` holding `+`, `*` or `{n,}`. Write `{1,8}` rather than `+`, and derive the number from whatever really bounds it.
-- **Generate the schema in validation mode, not serialization mode.** `model_json_schema(mode="serialization")` marks every field required, which would make "a config file may omit a knob" a lie in the published schema. The exporter uses validation mode and post-processes only `version`.
+- **A pattern on a shape the decoder sees must bound its own length.** The native schema-to-grammar converter can ignore `maxLength` when it uses a `pattern`. Put the limit in the pattern and check the emitted schema with the [native converter](../summarize/model-boundary.md#what-proves-the-two-sides-agree), not just the application validator. The decoder's startup proof checks a small constrained reply, not every field of the full schema.
+- **Generate the schema in validation mode, not serialization mode.** `model_json_schema(mode="serialization")` marks every field required, which would make "a config file may omit a knob" a lie in the published schema. `Contract.json_schema()` uses validation mode and post-processes only `version`.
 - **`DateStamp` counts digits and nothing else.** `DATE_PATTERN` in `backend/idhazh/contracts/base.py` is `^\d{4}-\d{2}-\d{2}$`, so `2026-13-45` is a valid `DateStamp` everywhere in this repository, and the caller that reaches for `date.fromisoformat` is where it finally fails - with a bare `ValueError` naming neither the field nor the payload. The pattern cannot bound a month or a day without look-around, which pydantic-core's engine does not have, so the check belongs to whichever function turns the string into a date. **A field typed `DateStamp` is not a field that has been checked**; bound it where you use it, and say so on the line.
 
 ## `$id` is relative, on purpose
@@ -947,14 +1039,14 @@ A contract change that meant to add a field and also reworded a changelog entry 
 
 ## The persisted surfaces
 
-The shapes this subsystem owns. `CLAUDE.md` section 11 states the three rules that bind them; this is the list:
+The shapes this subsystem owns. `CLAUDE.md` section 10 states the three rules that bind them; this is the list:
 
 | Surface | Written by | Read by |
 | --- | --- | --- |
 | **Stage payloads** | Each pipeline stage | The next stage, and any re-run |
 | **The eval ledger** | The record and assemble stages, through the ledger door | The dashboard, and any trend query |
 | **The fingerprint ledger** | Nothing since 2026-09-12 | Anyone reading the ten rows it already holds |
-| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console, reading the saved feed-health rows; the source-health fold, when run on demand, reading the saved feed-health and retirement rows |
+| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console and its band, reading the saved feed-health rows |
 | **The run manifest** | The assemble stage | A later run, and anyone auditing what produced what |
 | **Config** | A human | Both `backend/` and, where a surface needs it, `frontend/` |
 | **Published payloads** | The assemble stage | The published site |
@@ -991,7 +1083,7 @@ candidate prepared against the new base.
 
 ## Design rationale
 
-Keep the TypeScript planner and the Python reader of its selected-articles file
+Keep the planner and the digest readers of its selected-articles file
 independently valid so recovery can read the file a run's workers read without
 the live planner. This is the best
 design we know today, not a permanent limit. Evaluate a proposed improvement
@@ -999,19 +1091,18 @@ by what it changes and costs. When it holds up, update behavior, contracts,
 docs and compatibility together. Supported API versions remain binding, and
 platform and trust limits still apply.
 
-**The generated layer went on 2026-09-23, and the hand copy plus two tests replaced it.** Until that date `python -m idhazh.contracts.export` wrote 66 JSON Schemas and 66 TypeScript modules, and CI regenerated both and failed on any diff. What it bought was real - a Python model, a JSON Schema and a TypeScript interface cannot be kept in step by hand, and the failure is always the same one: two of the three agree and the third was edited in a hurry. What it cost was the reviewer's attention: one commit in ten touched those two trees, so about one review in ten opened on 1,573,101 bytes of regenerated diff, and six names in two frontend modules were the whole of what any of it served. Sixty-one of the sixty-six schemas were read by nothing but the gate that checked they had been generated. The replacement is narrower and says the same thing: the copy is small, it is hand-written, and three named tests fail when it falls behind. Authority: Fowler.
+**The generated layer went on 2026-09-23, and the hand copy plus two tests replaced it.** Until that date a generator wrote 66 JSON Schemas and 66 TypeScript modules from the Python models, and CI regenerated both and failed on any diff. What it bought was real - a Python model, a JSON Schema and a TypeScript interface cannot be kept in step by hand, and the failure is always the same one: two of the three agree and the third was edited in a hurry. What it cost was the reviewer's attention: one commit in ten touched those two trees, so about one review in ten opened on 1,573,101 bytes of regenerated diff, and six names in two frontend modules were the whole of what any of it served. Sixty-one of the sixty-six schemas were read by nothing but the gate that checked they had been generated. The replacement is narrower and says the same thing: the copy is small, it is hand-written, and three named tests fail when it falls behind. Authority: Fowler.
 
 Making `version` a date-stamp rather than an integer is a small choice with a specific payoff: when an old payload turns up, the question is always "how old is this shape?", and an integer cannot answer it without consulting a table. Authority: Fowler.
 
 **What the replacement does not cover, stated rather than implied.** A generator held every shape in step whether or not anybody had thought about it; three tests hold the shapes somebody named. `frontend/src/lib/payload/types.ts` is the gap: it mirrors four contracts by hand and no test binds it. That was true before this change too - it was the one mirror the generator never replaced - but the generated tree beside it made it look like an exception rather than the rule. Binding it is a row nobody has written.
 
-Maintainer ruling, 2026-10-25: add the exact Parquet-byte
-digest to each compact entry. `rows` and `bytes` cannot identify same-sized
-content changes, while hashing a whole compact index would reread unrelated
-days. One digest on the selected covering entry lets every day covered by a
-changed yearly file refresh, without changing identities for unrelated
-entries. Older indexes remain readable, but the feed-health updater treats a
-missing digest as unavailable evidence until compaction writes it.
+Each packed compact entry carries the SHA-256 of its file's exact Parquet bytes
+(`file_sha256`). `rows` and `bytes` cannot identify same-sized content changes,
+while hashing a whole compact index would reread unrelated days. One digest on
+the covering entry lets every day covered by a changed yearly file refresh,
+without changing identities for unrelated entries. Older indexes remain
+readable: a reader checks the digest only when the entry has one.
 
 ## Rejected alternatives
 
@@ -1030,6 +1121,64 @@ fixture's legacy shape and digest. The compact-only explorer has no frontend
 `RawDayIndex` copy, and the site build no longer writes or stages raw-day
 listings.
 
+## Similarity reason compatibility
+
+`pair-verdicts` and `threshold-history` use native declarations under
+`packages/common-contracts/src/similarity-judge/`; service modules reexport
+them and retain CSV parsing and config I/O. The runner report stays
+service-owned. The [ledger bridge](persistence.md#the-door) derives columns
+from concrete native Zod objects, with historical preprocessing separate.
+Native contract tests cover pair coherence, threshold decisions, diagnostic
+evidence and historical admission. Native panel bindings retain frontend
+field-set and vocabulary checks, including nested JSON diagnostics. The existing
+five named contract fixtures now belong to native tests and remain unchanged.
+`backend/tests/ledger/test_judge_contract.py` retains original-digest and identity
+refusals, whole-row settlement and real daily/monthly/yearly lifecycle checks;
+`test_threshold_history.py` retains mixed historical layouts and contextual
+feedback/draw compaction checks. There are no Python row declarations or
+hand-kept publication column projections for these ledgers.
+Their current schema stamp is `2026-12-21`; older stamps remain readable.
+
+Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells
+default to null. Historical files need no rewrite. Known pre-reason CSV headers
+are expanded with empty reason cells at intake; unknown headers still fail.
+The native publication schema includes the nullable text columns.
+
+Current threshold-history declarations omit the unused tail totals, move deltas,
+pull spreads, timeout and decode-clock copies, and merge-floor support. The
+native reader removes only the explicitly
+named retired keys before strict validation, accepting absent, null and populated
+historical cells while refusing misspelled or other unknown keys. Held decisions
+use the before and after thresholds. The runner report retains its clocks and
+timeout count. Historical file bytes and row stamps are not rewritten on read.
+Publication checks accept only the named retired extra columns, including
+files sharing the current UTC schema stamp. Ordinary compaction writes the
+current column set and removes the retired values from replacement files;
+their previous bytes remain in git. Browser queries continue to read older
+physical layouts until those files are repacked.
+
+Reasons are unchecked display-only model text. Each non-null reason needs a
+recorded NO or UNCLEAR in that order. `canary_reasons` is canonical compact JSON
+text mapping an existing canary ID to exactly `[forward_reason, swapped_reason]`;
+each cell may be null. It does not alter the six-cell `canary_answers`.
+
+### Design rationale
+
+Read-time contracts cannot depend on today's decoding configuration: a later
+run must still read a note produced under an earlier operational cap. The fixed
+format ceiling is 1,024 characters per reason, restricted to ASCII U+0020
+through U+007E (space through tilde). Empty text, controls and non-ASCII fail.
+The JSON cell is bounded to 65,536 characters before parsing, at most twelve
+IDs of at most 128 characters, and exactly two notes per ID. This accommodates
+the full bounded set even when every quote or backslash needs JSON escaping.
+These ceilings bound persisted input; they are not tunable decode budgets.
+
+The [judge's `explanation.max_chars`](../../concepts/config/content-similarity-judge.md) is the smaller operational cap enforced
+by the request grammar and reply validator, within the format ceiling. No reason
+generation is enabled by default. A separate nullable
+column preserves old positional answers; a seventh answer cell would require a
+dual-format reader and change the console boundary.
+
 ## See also
 
 - [determinism.md](determinism.md) - what a run records about its own inputs, and the one alarm built on it.
@@ -1043,4 +1192,4 @@ listings.
 - [../../concepts/config.md](../../concepts/config.md) - config as a versioned contract like any other.
 - [../../concepts/telemetry.md](../../concepts/telemetry.md) - the event envelope, which is deliberately not one of these shapes.
 - [../../concepts/evaluation.md](../../concepts/evaluation.md) - the eval ledger row.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, section 1a, section 4, section 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, section 1a, section 4, section 10.

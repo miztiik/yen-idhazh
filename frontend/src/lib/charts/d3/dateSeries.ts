@@ -12,7 +12,7 @@
  * **The dates on the axis come from `dayTicks`**, the one rule this console has
  * for a date axis, and never from an axis generator.
  */
-import { area, curveLinear, curveStepAfter, line, stack, stackOrderAscending, stackOrderDescending } from 'd3-shape';
+import { area, curveMonotoneX, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
 
 import { dayTicks, type DayTick, type Frame } from '../frame';
 import { measuredTrendPath, measuredTrendPoints } from '../measured-trend';
@@ -34,8 +34,10 @@ export interface SeriesPoint {
 	/** Observations within one date column, without a single aggregate value. */
 	samples?: readonly { value: number; offset: number; paint?: string }[];
 	paint?: string;
+	/** The words the readout prints for this reading in place of its number. */
+	shown?: string;
 	/** The band drawn behind the line on this day, from `low` to `high`. The
-	 * series must name both edges in `spreadLabels`. */
+	 * series must say in `spreadLabels` how the readout gives its edges. */
 	spread?: { low: number; high: number };
 }
 
@@ -54,6 +56,10 @@ export interface SeriesInput {
 	points: readonly SeriesPoint[];
 	/** Held readings step; measured lines may be dotted to distinguish overlapping series. */
 	lineStyle?: SeriesLineStyle;
+	/** A stroke dash list of the series' own, so lines that share a paint stay apart. */
+	dash?: string;
+	/** Drawn at the axis width, for a companion line read against a main one. */
+	thin?: boolean;
 	/** Measured line points are filled unless the series calls for an outline. */
 	marker?: SeriesMarker;
 	/** A paint of the series' own in place of its token: a step of an ordered
@@ -63,14 +69,18 @@ export interface SeriesInput {
 	hatched?: boolean;
 	/** Draw bar marks as open-bottom hollow frames instead of solid fills. */
 	outline?: boolean;
+	/** On a line plot, set the axis and the readout but draw nothing, because
+	 * other marks draw these readings. */
+	tooltipOnly?: boolean;
 	/** Printed after each of this series' readings in the readout, so a share
 	 * reads `92%` and not `92`, and after each tick of the value axis when every
 	 * series on that axis names the same unit. */
 	unit?: string;
-	/** Required wherever a point carries a spread. The readout prints one row
-	 * for each edge, keyed by the band's own paint, so a band is never drawn
-	 * without the figures that bound it. */
-	spreadLabels?: SpreadLabels;
+	/** Required wherever a point carries a spread, so a band is never drawn
+	 * without the figures that bound it. Edge names give the readout one row per
+	 * edge; `in-reading` gives none, and each banded point's `shown` states the
+	 * range, for plots where two rows per series would bury the reading. */
+	spreadLabels?: SpreadLabels | 'in-reading';
 }
 
 export interface DateSeriesOptions {
@@ -79,7 +89,7 @@ export interface DateSeriesOptions {
 	/** Draw non-additive series from the same zero baseline instead of stacking. */
 	overlaid?: boolean;
 	/** Rank each day's parts independently; other charts retain their declared series order. */
-	stackOrder?: 'series' | 'ascending' | 'descending';
+	stackOrder?: 'series' | 'descending';
 	/** Keep the declared series order when two ranked daily parts have equal size. */
 	stackTies?: 'series';
 	/** Discrete counts may mark a true baseline zero without drawing missing days. */
@@ -88,16 +98,24 @@ export interface DateSeriesOptions {
 	allowEmptyColumns?: boolean;
 	/** Keep whole-number count bounds and ticks on the value axis. */
 	integerTicks?: boolean;
+	/** Off for a line whose values sit far from zero, so the axis fits them with air. */
+	zero?: boolean;
 	/** `chart.tick_density` - the most dates the axis may carry. */
 	density: number;
+	/** Axis labels for columns that share a date, one per column in drawn order. */
+	names?: readonly string[];
 	/** How many ticks the value axis aims for. */
 	valueTicks: number;
 	/** Keep the scale above a guide even when no reading crosses it. */
 	minimumCeiling?: number;
 	/** Positive values of extra marks sharing a log word or duration axis. */
 	logExtent?: readonly number[];
+	/** Readings other plots draw on the same linear axis, so their scales match. */
+	extent?: readonly number[];
 	/** Draw an adaptive log line axis with recorded zeros marked separately. */
 	logZeroLane?: boolean;
+	/** End a log axis at the first 1, 2 or 5 step above the data, not the next decade. */
+	logTightTop?: boolean;
 	/** Fit a strictly positive log domain without extending past this upper bound. */
 	logCeiling?: number;
 	/** How the value axis writes a tick, for a caller whose ticks need more than
@@ -120,8 +138,8 @@ export interface DateSeriesOptions {
 }
 
 /** Old callers keep their drawing; new chart options require a declared rule. */
-export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks'> & {
-	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never;
+export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' | 'domain' | 'reconciliation' | 'valueFormat' | 'overlaid' | 'integerTicks' | 'zero' | 'names'> & {
+	rule?: never; rules?: never; domain?: never; reconciliation?: never; valueFormat?: never; overlaid?: never; integerTicks?: never; zero?: never; names?: never;
 };
 
 export interface PlacedPoint {
@@ -144,6 +162,8 @@ export interface SeriesLine {
 	spread: string;
 	dotted?: boolean;
 	guide?: boolean;
+	dash?: string;
+	thin?: boolean;
 	marker?: SeriesMarker;
 	strokeStops?: readonly { x: number; paint: string }[];
 }
@@ -276,6 +296,16 @@ function withUnit(numberFormat: NumberFormatConfig, unit: string | undefined): (
 	return (value) => `${formatNumber(value, numberFormat)}${unit ?? ''}`;
 }
 
+/** Half a tick of air either side, so a fitted line does not ride the frame. */
+function withAir(values: readonly number[], ticks: number): number[] {
+	const finite = values.filter(Number.isFinite);
+	if (finite.length === 0) return [];
+	const low = Math.min(...finite);
+	const high = Math.max(...finite);
+	const air = (high - low || Math.abs(high) || 1) / (2 * ticks);
+	return [low >= 0 ? Math.max(0, low - air) : low - air, high + air];
+}
+
 /** The unit every series on one axis names, or undefined where they differ or
  * none names one: a suffix on the axis would be wrong for a series that
  * measures something else. */
@@ -291,7 +321,7 @@ function spreadRows(
 	format: (value: number) => string
 ): ReadoutInputSeries[] {
 	const labels = entry.spreadLabels;
-	if (labels === undefined) return [];
+	if (labels === undefined || labels === 'in-reading') return [];
 	const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point.spread]));
 	return (['low', 'high'] as const).map((edge) => ({
 		label: labels[edge],
@@ -361,8 +391,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 
 	const band = bandScale(slotKeys, box, 'x', opts.padding);
 	const columns = slotKeys.map((slotKey) => (band(slotKey) ?? 0) + band.bandwidth() / 2);
-	const rawTicks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels });
-	const ticks = !hasRunKeys
+	const rawTicks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels, names: opts.names });
+	const ticks = !hasRunKeys || opts.names !== undefined
 		? rawTicks
 		: (() => {
 				const deduped = [...rawTicks];
@@ -382,6 +412,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		if (point.spread === undefined) return [];
 		if (barsMode) throw new Error(`"${entry.label}" carries a spread, and a bar chart draws none.`);
 		if (entry.spreadLabels === undefined) throw new Error(`"${entry.label}" draws a spread on ${point.date} and does not name its two edges.`);
+		if (entry.spreadLabels === 'in-reading' && point.shown === undefined) throw new Error(`"${entry.label}" draws a spread on ${point.date} and its reading does not give the range.`);
 		const { low, high } = point.spread;
 		if (point.value === null || !Number.isFinite(low) || !Number.isFinite(high) || low > point.value || high < point.value) throw new Error(`"${entry.label}" has an invalid spread on ${point.date}.`);
 		return [low, high];
@@ -398,11 +429,16 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			columns: slotKeys,
 			series: [...series, ...extra].flatMap((entry, index) => {
 				const format = withUnit(opts.number_format, entry.unit);
+				const worded = new Map(entry.points.flatMap((point) =>
+					point.shown === undefined ? [] : [[point.key ?? point.date, point.shown] as const]));
 				return [{
 					label: entry.label,
 					swatch: entry.fill ?? `var(${entry.token})`,
 					...(entry.outline || entry.marker === 'open' ? { swatchStyle: 'outline' as const } : {}),
-					values: slotKeys.map((slotKey) => allReadings[index].get(slotKey) ?? null),
+					values: slotKeys.map((slotKey) => {
+						const value = allReadings[index].get(slotKey) ?? null;
+						return value === null ? null : worded.get(slotKey) ?? value;
+					}),
 					format
 				}, ...spreadRows(entry, slotKeys, format)];
 			}),
@@ -418,16 +454,18 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				throw new Error('A log date axis cannot draw zero or negative guides or bands.');
 			}
 			return logValueAxis([...readings, ...spreads, ...(opts.logExtent ?? []), ...rules.map((named) => named.at)], box, {
-				zeroLane: logZeroLane, format: tickFormat, number_format: opts.number_format,
+				zeroLane: logZeroLane, tightTop: opts.logTightTop, format: tickFormat, number_format: opts.number_format,
 				fit: logCeiling === undefined ? undefined : { ceiling: logCeiling, tickCount: opts.valueTicks }
 			});
 		}
-		const axis = valueAxis([
-			...readings, ...spreads, ...rules.map((named) => named.at),
+		const bounds = [
+			...readings, ...spreads, ...rules.map((named) => named.at), ...(opts.extent ?? []),
 			...(opts.minimumCeiling === undefined ? [] : [opts.minimumCeiling])
-		], box, {
+		];
+		const axis = valueAxis(opts.zero === false ? withAir(bounds, opts.valueTicks) : bounds, box, {
 			along: 'y',
 			ticks: opts.valueTicks,
+			zero: opts.zero,
 			format: tickFormat,
 			integer: opts.integerTicks,
 			number_format: opts.number_format
@@ -454,10 +492,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	}
 
 	function placeLines(entries: readonly SeriesInput[], cells: readonly Map<string, number | null>[], axis: ValueAxis): SeriesLine[] {
-		return entries.map((entry, index) => {
+		return entries.flatMap((entry, index) => {
+			if (entry.tooltipOnly) return [];
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
-			const curve = stepped ? curveStepAfter : curveLinear;
+			// The band's edges take the trace's curve, so the two bend together between dates.
+			const curve = stepped ? curveStepAfter : curveMonotoneX;
 			const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point]));
 			const slots = slotKeys.flatMap((slotKey, at) => {
 				const date = dates[at]!;
@@ -472,9 +512,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				.x((_, at) => columns[at])
 				.y0((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.low ?? 0))
 				.y1((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.high ?? 0))(slotKeys) ?? '';
-			// A trace with a band follows its edges' interpolation so it cannot leave the band between dates.
 			const connected = logZeroLane ? slots.map((point) => point?.value === 0 ? null : point) : slots;
-			const path = pointsOnly ? '' : stepped || spread
+			const path = pointsOnly ? '' : stepped
 				? line<(typeof slots)[number]>().curve(curve)
 					.defined((point) => point !== null)
 					.x((point) => point!.x).y((point) => point!.y)(connected) ?? ''
@@ -485,7 +524,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				? [...positivePoints, ...slots.flatMap((point) => point?.value === 0 ? [{ ...point, alone: true }] : [])].sort((a, b) => a.x - b.x)
 				: positivePoints).map((point) => pointsOnly ? { ...point, alone: true } : point);
 			return { label: entry.label, token: entry.token, path, points,
-				spread, marker: entry.marker,
+				spread, marker: entry.marker, dash: entry.dash, thin: entry.thin,
 				...(entry.lineStyle === 'step-guide' ? { dotted: true, guide: true }
 					: entry.lineStyle === 'dotted' ? { dotted: true } : {}) };
 		});
@@ -581,12 +620,10 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		.keys(keys)
 		.value((day, key) => day[key] ?? 0)(table);
 	const rankedStack = stack<Record<string, number | null>, string>()
-		.keys(opts.stackTies === 'series'
-			? opts.stackOrder === 'ascending' ? [...keys] : [...keys].reverse()
-			: opts.stackOrder === 'ascending' ? [...keys].sort() : [...keys].sort().reverse())
+		.keys(opts.stackTies === 'series' ? [...keys].reverse() : [...keys].sort().reverse())
 		.value((day, key) => day[key] ?? 0)
-		.order(opts.stackOrder === 'ascending' ? stackOrderAscending : stackOrderDescending);
-	const ranked = opts.stackOrder === 'ascending' || opts.stackOrder === 'descending'
+		.order(stackOrderDescending);
+	const ranked = opts.stackOrder === 'descending'
 		? table.map((day) => new Map(rankedStack([day]).map((layer) => [layer.key, layer[0]])))
 		: null;
 	const totals = layers.length === 0 ? [] : layers[layers.length - 1].map((span) => span[1]);

@@ -178,6 +178,7 @@
     "processor_lost_pct_marked": 2.0,
     "processor_lost_pct_named": 25.0,
     "shimmer_after_ms": 400,
+    "show_panel_query": false,
     "source_rows": 4,
     "tile_min_px": 10,
     "timeline_bars": 60,
@@ -322,21 +323,21 @@
   "run": {
     "shard_timeout_minutes": 90,
     "shard_wrap_up_minutes": 7,
-    "success_floor_pct": 80,
-    "trial_case_dirname": "a-case-nobody-runs",
-    "trial_state_dirname": "a-trial-nobody-runs"
+    "success_floor_pct": 80
   },
   "similarity": {
     "holdout_reach_days": 365
   },
   "summarize": {
-    "max_paragraphs": 2,
+    "max_prompt_tokens": 12000,
     "max_sentences_per_paragraph": 5,
     "max_title_words": 12,
     "max_verbatim_words": 15,
     "min_sentences_per_paragraph": 3,
     "min_summary_chars": 42,
-    "target_max_words": 140
+    "summary_share_of_source": 0.3,
+    "summary_words_ceiling": 320,
+    "words_per_paragraph": 80
   },
   "text_analysis": {
     "base_url": "http://localhost:3999",

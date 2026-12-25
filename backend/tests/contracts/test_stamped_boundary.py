@@ -185,17 +185,17 @@ def test_every_console_read_resolves_to_exactly_one_declared_shape() -> None:
         assert entry.contract in CONTRACTS, f"{stem} is not a registered contract ({entry.reader})"
 
     stems = payloads_by_stem()
-    assert set(stems) == {"console-band", "source-health-view"}
+    assert set(stems) == {"console-band"}
     assert set(stems) == {entry.contract.__schema_stem__ for entry in CONSOLE_PAYLOADS}
 
 
 def test_a_console_payload_says_where_it_is_written_and_why_it_crosses() -> None:
     """An inventory row with no destination is a note, not an instruction.
 
-    Row 9 writes these payloads off this list, so a blank `published_to` would
-    be a producer with nowhere to put its file. The path is checked for the form
-    CLAUDE.md section 2 allows out of a process, because it is copied into a
-    workflow's `REFRESH_PATHS` verbatim.
+    The list is where each payload's destination is written down, so a blank
+    `published_to` would leave a producer with nowhere to put its file. The path
+    is checked for the relative POSIX form CLAUDE.md section 2 requires of a
+    path that leaves a process.
     """
     for entry in CONSOLE_PAYLOADS:
         assert entry.published_to.startswith("frontend/public/"), entry.reader

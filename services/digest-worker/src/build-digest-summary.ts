@@ -9,7 +9,8 @@ import {
 import { leakedAddress } from "@idhazh/common-contracts/source-text";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
-import type { DigestModelExchange, DigestModelReply } from "./digest-model-exchange";
+import { cleanDigestClassificationProse } from "./clean-digest-classification-prose";
+import type { DigestModelExchange, DigestModelReply, DigestSummaryAdmission } from "./digest-model-exchange";
 import {
   DigestModelExchangeError,
   requestDigestSummary,
@@ -124,6 +125,7 @@ export async function buildDigestSummary(input: {
   attempt: number;
   generatedAt: string;
   signal: AbortSignal;
+  admission?: DigestSummaryAdmission;
 }): Promise<{ summary: Summary; reply?: DigestModelReply }> {
   const started = performance.now();
   let result: Awaited<ReturnType<typeof requestDigestSummary>>;
@@ -132,6 +134,7 @@ export async function buildDigestSummary(input: {
       exchange: input.exchange,
       article: input.article,
       signal: input.signal,
+      admission: input.admission,
     });
   } catch (error) {
     input.signal.throwIfAborted();
@@ -154,7 +157,10 @@ export async function buildDigestSummary(input: {
 
   const draft = DraftSchema.parse(result.draft);
   const summarizeMs = Math.trunc(performance.now() - started);
-  const summaryText = normalizeSummaryProse(draft.summary);
+  const prose = cleanDigestClassificationProse(
+    draft, input.exchange.taxonomy.stance_axes.map(axis => axis.id),
+  );
+  const summaryText = prose === null ? null : normalizeSummaryProse(prose);
   if (!summaryText || !/[A-Za-z0-9\p{L}\p{N}]/u.test(summaryText)) {
     return {
       summary: failedSummary({
@@ -164,7 +170,9 @@ export async function buildDigestSummary(input: {
         generatedAt: input.generatedAt,
         summarizeMs,
         failureCode: "bad_shape",
-        detail: "The summary has no publishable prose after normalization.",
+        detail: prose === null
+          ? "The title or summary contains classification metadata."
+          : "The summary has no publishable prose after normalization.",
         reply: result.reply,
       }),
       reply: result.reply,

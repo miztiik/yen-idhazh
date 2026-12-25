@@ -24,7 +24,7 @@ pytestmark = pytest.mark.contract
 def test_a_payload_carrying_the_retired_key_parses_and_comes_back_without_it(
     name: str, key: str
 ) -> None:
-    """The read-side migration `CLAUDE.md` section 11 owes for a breaking removal.
+    """The read-side migration `CLAUDE.md` section 10 owes for a breaking removal.
 
     Driven from a payload a real run wrote - `state/day-metrics/2026/09/11.json`
     and `frontend/public/digest/2026/09/11/run.json`, copied into

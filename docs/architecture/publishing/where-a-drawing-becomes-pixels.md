@@ -1,19 +1,18 @@
 # Where a drawing becomes pixels
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
-This page holds that ruling, what it cost and what it
+This page holds that rule, what it cost and what it
 bought, where visual data is published, the contracts it travels in, the one
 place a chart renderer version is stated, and the compilers that turn validated
 plans into visual data. Who decides a visual at all is
 [visuals.md](visuals.md); what the browser then does with the file is
 [how-a-story-chart-is-drawn-and-what-refuses-one.md](how-a-story-chart-is-drawn-and-what-refuses-one.md).
 
-## Where a drawing becomes pixels, ruled
+## Where a drawing becomes pixels
 
-**The reader's browser draws the chart. The pipeline never draws one.** Maintainer ruling,
-2026-09-13, under `CLAUDE.md` section 0.
+**The reader's browser draws the chart. The pipeline never draws one.**
 
 **The chain, end to end.** The model chooses the readings and writes the
 chart's wording. Code links the numbers to their source spans and prepares
@@ -98,8 +97,8 @@ at `origin/main` against this branch, same machine and same toolchain: the readi
 first load goes from **60,544 to 62,577 bytes at gzip -5**, over 24 modules either way. That
 is **2,033 bytes, 3.4 percent**, and it covers the scale arithmetic, the geometry module and
 the component rewrite together, net of the inlining code they replaced. Raw, it is 144,500 to
-149,955. **There is no `page_weight` entry to re-baseline**: the maintainer ruled on 2026-09-10
-that a route may be named in `page_weight.ceilings_bytes` only if its weight does not move
+149,955. **There is no `page_weight` entry to re-baseline**:
+a route may be named in `page_weight.ceilings_bytes` only if its weight does not move
 when a run publishes, and a reading route's document carries the day. The gate measures and
 prints it rather than guarding it.
 
@@ -147,7 +146,7 @@ letting labels collide with bars. The heading states "Number of values"; the
 accessible name repeats every range and count in the same order. The final
 range includes its upper edge, so the largest cited value is counted once.
 
-**What this ruling does NOT change, because each has been read as following from it.** The
+**What this rule does NOT change, because each has been read as following from it.** The
 pages stay prerendered; prerendering a route and prerendering a chart are different acts and
 only the second one ends. The model still never writes a number - it chooses a form and a row and
 words a title, and code cuts every character a reader sees. The validator, the downgrade ladder
@@ -156,7 +155,7 @@ console keeps its own chart engine and is not migrated.
 
 ## Where the data lives, and why it is not in the day payload
 
-**Published location, ruled 2026-09-13.** One visual is one file, in the day's own directory, beside
+**Published location.** One visual is one file, in the day's own directory, beside
 the payload that points at it:
 
 ```
@@ -182,7 +181,7 @@ further up against the 1 GB site cap.
 
 ## The contract, and the one field the day payload gains
 
-`VisualData` in `backend/idhazh/contracts/visual_data.py` is the shape of that file.
+`VisualDataSchema` in `packages/common-contracts/src/schemas/visual-data.schema.ts` is the shape of that file.
 The data and framing travel together.
 
 | Part | What it is |
@@ -190,8 +189,8 @@ The data and framing travel together.
 | `item_id`, `type` | Which story, and which of the declarable forms. A new type costs an enum member, never a new document format. |
 | `declared_whole_element_id`, `declared_whole` | The independently cited source quantity and wording for a pie, or the source quantity named by a stacked bar's category mark. Other chart types carry nulls. |
 | `histogram_unit`, `histogram_unit_table_version` | The unit used for histogram edges, and the unit-table stamp when mixed units needed normalization. Other chart types carry nulls. |
-| `marks` | **A flat pool, not a list of rows.** Each mark carries what it says (`text`), what it measures (`value` with its `unit`), and where that came from - `element_id` for a slice of the article, or `derived` for a chain through the four-function allow-list. Histogram counts carry their recorded edges and every source quantity they counted. Exactly one provenance form is checked. |
-| `encoding` | Which marks fill which channel, by id, mirroring `PlanEncodings` role for role. Every role is a key and an unused one is empty. |
+| `marks` | **A flat pool, not a list of rows.** Each mark carries what it says (`text`), what it measures (`value` with its `unit`), and where that came from - `element_id` for a slice of the article, or `derived` for a chain through the closed function list. Histogram counts carry their recorded edges and every source quantity they counted. Exactly one provenance form is checked. |
+| `encoding` | Which marks fill which channel, by id, mirroring `PlanEncodingsSchema` role for role. Every role is a key and an unused one is empty. |
 | `title`, `caption` | Nullable, sanitized plan prose. The browser writes text nodes, never markup. |
 | `emphasized_mark_id` | One measured mark for an explicit selection, or null in the optional-emphasis document version. Older data keeps its selection. The renderer version is unchanged. |
 
@@ -209,10 +208,9 @@ the flow diagram's node table says it is - a pointer - and the chart data never 
 `VisualData.renderer_version` is the one place a drawing contract's version is stated. Not on a
 mark, not on the decision, not in the day payload.
 
-**Two homes is a failure this subsystem has already had.** `spec_format` carried the same idea in a
-second place, the two disagreed on 2026-09-05T18:00, and what disagreeing looks like from a reader's
-seat is a page drawing yesterday's numbers under today's rules. A version in one place can be wrong.
-A version in two places can be *inconsistent*, and nothing downstream can tell which one to believe.
+**Two homes is how a page draws yesterday's numbers under today's rules.** A version in one place
+can be wrong. A version in two places can be *inconsistent*, and nothing downstream can tell which
+one to believe.
 
 The reader's page accepts only the current renderer and refuses anything else. That is what lets
 the shape move at all: a later build publishes a later stamp, an older cached page does not draw it,
@@ -241,34 +239,25 @@ own oracle, and a function that also wrote to a document could only be checked b
 
 ## Two things that moved with the drawing, and where they went
 
-**`retention.py` reads identity rather than extension.** `_visuals_in` selected a day's
-prunable files by image suffix, and a visual is a `.json` document now - the same extension
-`digest.json` and `run.json` carry. Adding `.json` to a suffix set would have made the record
-that a day happened a deletion candidate, which is a much worse failure than an orphan. So a
-visual is **a file named for an item**, the same rule the Publisher uses to name it.
-It needs no list of names to skip, and a list is
-what rots: the one that named `digest.json` was written before `run.json` existed, and
-`run.json` walked straight through it. `retention.image_months` is 13, so nothing prunes
-before 2027 either way.
+**The picture prune reads identity rather than extension.** `visualsIn` in
+`services/gardener/src/read-named-trees.ts` selects a day's prunable files: a file whose name
+without its extension is an item id. A visual is a `.json` document, the same extension
+`digest.json` and `run.json` carry, so adding `.json` to a suffix set would make the record that
+a day happened a deletion candidate, which is a much worse failure than an orphan. So a visual is
+**a file named for an item**, the same rule the Publisher uses to name it.
+It needs no list of names to skip, and a list is what rots as soon as a day gains a new file.
+`retention.image_months` is 13, so nothing prunes before 2027 either way.
 
 **`frontend/scripts/stage-publication.mjs` stages by the same rule.** It selected by image suffix
 and now selects a per-item `.json`, because the file the browser fetches has to be in the
 bundle. `visuals.asset_base_url` still switches both halves together - where a visual is asked
 for and whether it also ships cannot disagree.
 
-## One plan becomes one set of marks, and `compile_chart` is the only thing that makes them
+## One plan becomes one set of marks, and `compileVisualChart` is the only thing that makes them
 
-`backend/idhazh/render/chart.py` holds the compiler the plan contract was written for. It takes one
-validated `VisualPlan` and one article's `ElementTable`, resolves every mark through
-`resolve_displayed_values`, and returns the alt text and the published `VisualData` together.
-
-**The file kept its name and the package kept its name.** `chart.py` says what it produces rather
-than how, and it still produces a chart - as data now rather than as pixels. Stripping it in place
-is also the diff a reviewer can read: the resolution path, which is the whole safety argument,
-shows as untouched lines rather than as a file that arrived from nowhere. Renaming `render/` would
-move 23 importers and a dozen doc references for no behaviour, and the moment that is worth an hour
-is the one where plans 15 to 18 add the second visual vocabulary and somebody has to name a new
-module anyway (Fowler, 2026-09-13).
+`backend/visuals/src/compile-visual-chart.ts` takes one validated plan and one article's element
+table, resolves every mark through `resolveDisplayedValues`, and returns the alt text and the
+published `VisualData` together.
 
 **One resolution, two outputs.** The sentence a screen reader hears and the data a browser draws
 are built from the same resolved marks in one pass, so the picture a reader sees and the sentence
@@ -287,7 +276,7 @@ plan reaches this compiler.
 
 **Only a supported type is compiled.** This build compiles `bar`, `dot`, `slope`,
 `line`, `scatter`, `bubble`, `stacked_bar`, `pie` and `histogram`; a plan for any
-other declared chart type raises `CompileError` naming it rather than publishing
+other declared chart type is refused by name rather than publishing
 a picture nobody planned. The [request](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings)
 offers the forms enabled in config that this compiler supports.
 
@@ -331,8 +320,7 @@ is never evidence that the article stated the total. A pie downgrade re-enters
 this check; failure of the stricter pie whole check cannot be laundered by the
 replacement.
 
-The maintainer confirmed "A1 - Confirm one-row delivery" on 2026-10-26 UTC:
-one stacked row represents the whole and its parts. In a stacked-bar downgrade,
+One stacked row represents the whole and its parts. In a stacked-bar downgrade,
 the source whole labels the row and the pie categories name its parts. Multiple
 category rows are refused in this phase.
 
@@ -373,23 +361,20 @@ sanitized-empty framing stays null and takes no space. No framing becomes markup
 or a URL. Appearance stays with the site's tokens.
 
 **A plan this build cannot compile leaves the item decided to nothing, and that is the contract's
-ruling rather than a shortcut.** `render_failed` means marks were compiled and their file did not
+rule rather than a shortcut.** `render_failed` means marks were compiled and their file did not
 land, and `VisualDecision` refuses a `render_failed` that carries no spec - so a plan that never
-compiled has nothing to record there. `render_planned_visual` in `render/write.py` is the whole path
-in one call for exactly that reason: the decision arrives as the `none` it is, a successful compile
-promotes it to a `chart` through the contract's own validation, and a caller never has to remember a
-`try`.
+compiled has nothing to record there. `services/digest-worker/src/build-digest-visual-decision.ts`
+is the whole path: the decision arrives as `none`, and only a successful compile promotes it to a
+`chart` through the contract's own validation.
 
-**The oracle is the published figure against the element table.** `backend/tests/test_render.py`
-compiles the committed `bar` plan and asserts every published figure equals the one its element
-states, in the plan's own channel order; a second case doubles one element's figure and requires that
-one mark to double with the other three untouched, which is what an equality on a single table
-cannot say. The browser's half is `frontend/tests/visual-legibility.spec.ts`, which checks that
-source-backed marks, visible readings and the accessible description reach the reader together.
+**The oracle is the published figure against the element table.**
+`backend/visuals/test/compile-visual-chart.test.ts` compiles committed plans and checks the
+published figures against the ones their elements state. The browser's half is
+`frontend/tests/visual-legibility.spec.ts`, which checks that source-backed marks, visible readings
+and the accessible description reach the reader together.
 
-**The canary day carries three compiled visuals and one written by hand**, built by
-`backend/utilities/build_canary_day.py` from committed plans and tables, so the browser suite
-reads back the marks the backend oracle compiled. Driven from the canary and never from
+**The canary day carries three compiled visuals and one written by hand**, so the browser suite
+reads back compiled marks. Driven from the canary and never from
 `frontend/public/digest/`, because a test may not cost more as the archive grows (Guardrail #12).
 The hand-written one carries the case a compiled plan cannot - bars with no unit on their axis - and
 another story is planned with no file, which is what keeps a visual that is not a published chart on
@@ -397,13 +382,13 @@ the day.
 
 ## Design rationale
 
-Maintainer ruling, 2026-10-24 UTC: replace the chart payload and renderer
-without backward compatibility. The renderer stamp is `2026-10-24`; the page
+The chart payload and renderer were replaced without backward compatibility,
+at the renderer stamp `2026-10-24`; the page
 has one reader, not two styles. This supersedes the earlier no-bump policy.
 Older incompatible chart data is refused and those stories remain without
 charts; their text remains. The old SVG read, inlining and markup checks are
 removed. No historical corpus is deleted or rewritten. This is the named
-exception to `CLAUDE.md` section 11, not a general migration policy.
+exception to `CLAUDE.md` section 10, not a general migration policy.
 
 The current renderer stamp is `2026-10-27T05:00`. Stacked bars name their whole
 with the source quantity on the category mark. Pies carry a separately cited
@@ -414,11 +399,10 @@ without replacing what the article wrote. The reader refuses older or malformed
 chart data rather than guessing.
 
 `visuals.max_label_characters` defaults to 40 displayed characters, including
-the three dots. For a longer source span, the shared
-`idhazh.text_fit.fit_source_span` helper keeps the opening source characters
+the three dots. For a longer source span, `visualMarkText` in
+`backend/visuals/src/compile-visual-labels.ts` keeps the opening source characters
 that fit and appends `...`; shorter spans pass through unchanged. It does not
-rewrite source wording, and it has no dependency on chart code so other visual
-compilers can reuse it. Stacked-bar labels remain uncapped.
+rewrite source wording. Stacked-bar labels remain uncapped.
 
 If different source labels become identical after shortening, the chart is
 refused before its data is written. The item still publishes without a picture,
@@ -451,15 +435,15 @@ otherwise valid eight-part chart would contradict the configured chart limit.
 Repeating hues with a visible segment boundary preserves the ordered labels and
 readout as the reader's identity cues without giving an absence colour to data.
 
-Maintainer ruling, 2026-10-24 UTC: omit a chart unless the plan selects
-exactly one distinct displayed bar. Resolve every annotation through category,
+A chart is omitted unless the plan selects exactly one distinct displayed bar.
+Resolve every annotation through category,
 quantity or a derived quantity's source inputs, then deduplicate references
 to the same bar. Zero selected bars, several distinct selected bars or a
 reference with no displayed bar explicitly refuse compilation. Story text
 still publishes. No largest-value or first-bar fallback invents a priority.
 The general plan vocabulary remains zero to four element references; the
 current bar compiler requires one resolved bar. This may reduce chart count
-for otherwise valid plans, which the maintainer accepted instead of invented emphasis.
+for otherwise valid plans, which is the price of not inventing emphasis.
 The model's answer therefore names the row the item turns on, and code cites that row's figure
 as the one annotation.
 
@@ -479,7 +463,7 @@ or null path remains the same chartless payload older days already carry.
 | --- | --- |
 | Fold the chart data into `digest.json` | The day payload is never deleted, so chart data inside it would be undeletable and `retention.image_months` would have nothing to act on. It would also make every reader download data for charts 94.7 percent of stories do not have. |
 | A list of rows in `VisualData` instead of a flat mark pool | A row is a geometry decision, so the contract grows a case per type and stops being data - and a row list cannot express four names against three figures, which is the mis-shaped payload the reader's page has to refuse. |
-| State `renderer_version` in a second place | `spec_format` carried the same idea twice, the two disagreed on 2026-09-05T18:00, and nothing downstream can tell which of two versions to believe. |
+| State `renderer_version` in a second place | Two copies can disagree, and nothing downstream can tell which of two versions to believe. |
 | A visual placeholder when a drawing refuses | It makes "we correctly decided this needed no picture" look identical to a failed image, and 94.7 percent of stories already have no visual. |
 | Install `d3-selection` or `d3-axis` for the reading page | Nothing here joins, enters or exits; `d3-axis` writes a 10px font that would be imported in order to be undone. A package absent from the lockfile cannot be imported onto a reading page. |
 | Keep the name beside its bar at every width | A name column can occupy most of a phone card. Moving the name above its own mark preserves both readable type and the length of the numeric axis. |
@@ -491,7 +475,7 @@ or null path remains the same chartless payload older days already carry.
 - [what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md) - the plan this compiler is the only reader of.
 - [where-every-drawn-figure-came-from.md](where-every-drawn-figure-came-from.md) - the resolution the compiler runs before it writes a mark.
 - [one-visual-one-file-and-the-race-between-two-runs.md](one-visual-one-file-and-the-race-between-two-runs.md) - what the file is called, and what happens when two runs write it.
-- [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md) - the three renderers this ruling replaced, and what each cost.
+- [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md) - the three renderers this rule replaced, and what each cost.
 - [how-a-story-chart-is-drawn-and-what-refuses-one.md](how-a-story-chart-is-drawn-and-what-refuses-one.md) - what the browser does with the file.
 - [../contracts/schemas.md](../contracts/schemas.md) - `VisualData`, and where a persisted shape lives.
 - [layout.md](layout.md) - the published tree this file lands in.

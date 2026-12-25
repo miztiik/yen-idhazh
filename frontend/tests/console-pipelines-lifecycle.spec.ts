@@ -169,6 +169,35 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await expect(page.locator('[data-contract-blocked]')).toHaveCount(0);
 	await expect(page.locator('[data-console-band], [data-console-route-issue], [data-console-carry]')).toHaveCount(0);
 	await expect(page.locator('[data-console-data-dates]')).not.toHaveAttribute('open', '');
+	const rail = page.locator('[data-console-rail]');
+	expect((await rail.boundingBox())?.x).toBe(0);
+	const articles = page.locator('[data-published-measure="articles"]');
+	const expandedWidth = (await articles.boundingBox())!.width;
+	await page.getByRole('button', { name: 'Collapse navigation rail' }).click();
+	await rail.evaluate((node) => Promise.allSettled(node.parentElement!.getAnimations().map((animation) => animation.finished)));
+	await expect.poll(() => articles.evaluate((node) => {
+		const width = node.getBoundingClientRect().width;
+		return Math.abs(width - Number(node.getAttribute('width'))) < 1 ? width : 0;
+	})).toBeGreaterThan(expandedWidth);
+
+	const publishing = page.locator('[data-chart="published-counts"]');
+	const pins = publishing.locator('[data-chart-selection-cap]');
+	const visuals = page.locator('[data-published-measure="visuals"]');
+	const articleReadout = page.locator('[data-readout="published-articles"] [data-readout-day]');
+	const first = (await articles.locator('[data-published-bar]').first().getAttribute('data-published-bar'))!;
+	await expect(pins).toHaveCount(0);
+	await articles.press('Home');
+	await articles.press('Enter');
+	await expect(pins).toHaveCount(2);
+	await expect(page.locator('[data-readout="published-visuals"] [data-readout-day]')).toHaveText(shortDate(first));
+	const capPosition = (await articles.locator('[data-chart-selection-cap]').getAttribute('transform'))!;
+	await visuals.locator('[data-published-bar]').last().hover();
+	await expect(articleReadout).not.toHaveText(shortDate(first));
+	await expect(articles.locator('[data-chart-selection-cap]')).toHaveAttribute('transform', capPosition);
+	await expect(articles.locator('[data-chart-crosshair]')).toHaveCount(1);
+	await articles.press('Escape');
+	await expect(pins).toHaveCount(0);
+
 	const health = page.locator('[data-run-health-figures]');
 	const publishedBar = health.locator('[data-run-bar="published"]').first();
 	await expect(publishedBar).toHaveAttribute('fill', 'var(--chart-run-published)');
@@ -266,6 +295,8 @@ test('integrated actual canary smoke: narrow viewport, with cross-page navigatio
 	await page.reload();
 	await hydrated(page);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', String(defaultDays()));
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(rail).toHaveAttribute('data-rail-collapsed', 'true');
 	expect(errors).toEqual([]);
 	expect(missing).toEqual([]);
 });

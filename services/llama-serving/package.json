@@ -1,0 +1,33 @@
+{
+  "name": "@idhazh/llama-serving",
+  "version": "2026.12.22",
+  "private": true,
+  "type": "module",
+  "description": "Prepare and own the native llama.cpp model for a pipeline task.",
+  "exports": {
+    "./binding": "./src/bind-serving-client.ts",
+    "./build-native-model-command": "./src/build-native-model-command.ts",
+    "./contracts": "./src/declare-serving-api.ts",
+    "./client": "./src/create-serving-client.ts",
+    "./model-observation": "./src/resolve-model-observation.ts",
+    "./prepare-native-assets": "./src/prepare-native-assets.ts",
+    "./prove-model-entry": "./src/prove-model-entry.ts",
+    "./admitted-task": "./src/run-admitted-serving.ts",
+    "./settings": "./src/load-serving-settings.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/host-probes": "link:../host-probes",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

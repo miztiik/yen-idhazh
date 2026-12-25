@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { EvaluationSplitSchema, type EvaluationSplit } from "@idhazh/common-contracts";
-import { captureSimilarityEvaluationFile, emitEvaluationEvent, type EvaluationEventSink } from "./capture-similarity-evaluation";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
+import { captureSimilarityEvaluationFile, emitEvaluationEvent, type EvaluationChatTransport, type EvaluationEventSink } from "./capture-similarity-evaluation";
 import { DEFAULT_CONFIG_DIR, freezeSimilarityEvaluationFiles, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { scoreSimilarityEvaluationFiles } from "./score-similarity-evaluation";
 
@@ -12,6 +13,7 @@ const USAGE = [
   "  freeze  --selection <path> --source-root <path> --split <development|confirmation> --output-root <path> [--config-dir <path>]",
   "  capture --set <path> --split <development|confirmation> --host <path> --output-root <path> [--config-dir <path>]",
   "  score   --set <path> [--labels <path>] --run <path> --output-root <path> [--config-dir <path>]",
+  "Capture requires the shared serving task prepared from the staged judge preset. Freeze and score do not open a model.",
 ].join("\n");
 
 class CliUsageError extends Error {}
@@ -47,10 +49,11 @@ export async function runEvaluateSimilarityJudgeCli(
     eventSink?: EvaluationEventSink;
     repoRoot?: string;
     gitSha?: string;
+    captureTransport?: EvaluationChatTransport;
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
   const repoRoot = io.repoRoot ?? REPO_ROOT;
 
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
@@ -114,6 +117,7 @@ export async function runEvaluateSimilarityJudgeCli(
         configDir: typeof values["config-dir"] === "string" ? values["config-dir"] : DEFAULT_CONFIG_DIR,
         gitSha,
         repoRoot,
+        ...(io.captureTransport === undefined ? {} : { transport: io.captureTransport }),
         ...(io.eventSink ? { eventSink: io.eventSink } : {}),
       });
       writeOut(`state=${run.state}\nrun=${basename(path)}\n`);

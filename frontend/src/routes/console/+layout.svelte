@@ -11,9 +11,10 @@
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
-	import BackToTop from '$lib/components/BackToTop.svelte';
+	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
+	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
@@ -42,9 +43,13 @@
 		}) ?? routes[0]
 	);
 	const active = $derived(route.id);
-	// "On this page" links are in-page anchors, so only the page that holds those groups lists them; a tab route has its own content.
+	// "On this page" links are in-page anchors, so only the page that holds those groups lists them; Hardware links each group to its own tab.
 	const onOwnPage = $derived(page.route.id === route.href.replace(/\/$/, ''));
-	const contents = $derived(onOwnPage ? routeConsole(active).panel_groups.filter((group) => group.title !== '') : []);
+	const contents = $derived.by(() => {
+		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
+		if (active === 'machine') return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
+		return onOwnPage ? groups : [];
+	});
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');
 
@@ -179,7 +184,6 @@
 	let labels = $state.raw<ChartLabels | null>(null);
 	provideChartLabels(() => labels);
 
-	let heading = $state<HTMLHeadingElement | null>(null);
 	let toolbar = $state<HTMLElement | null>(null);
 	onMount(() => {
 		try {
@@ -248,7 +252,7 @@
 		<div class="topbar-left">
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-sep" aria-hidden="true">/</span>
-			<h1 id="console-route-title" class="route-heading" tabindex="-1" bind:this={heading}>
+			<h1 id="console-route-title" class="route-heading" tabindex="-1">
 				<span class="route-title-text">{route.label}</span>
 			</h1>
 			<button
@@ -358,9 +362,12 @@
 				liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
 				error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 		</div>
+		<!-- Inside the menu's grid, so the menu stays put to the end of the page. -->
+		{#if data.ui}
+			<SiteFooter operator repoUrl={data.ui.repo_url} />
+		{/if}
 		<ChartTooltip enabled={hoverEnabled} />
 	</section>
-	<BackToTop {heading} />
 </div>
 
 <style>
@@ -380,7 +387,6 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		min-block-size: var(--console-header-min-height);
-		margin-inline: calc(-1 * var(--gutter));
 		padding: 0.4rem var(--gutter);
 		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
@@ -533,12 +539,14 @@
 	}
 	.console-shell {
 		display: grid;
-		gap: var(--console-content-gap);
-		padding-block: var(--console-panel-gap) var(--console-group-gap);
+		column-gap: var(--console-content-gap);
+		max-inline-size: var(--frame-content-width);
+		padding-block-start: var(--console-panel-gap);
 		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
 	}
 	.console-main, .console-route-content { min-inline-size: 0; }
 	.console-main, .console-route-content { isolation: isolate; }
+	.console-main { padding-inline: var(--gutter); padding-block-end: var(--console-group-gap); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -559,8 +567,8 @@
 		letter-spacing: var(--console-small-tracking);
 	}
 	@media (max-width: 1023px) {
-		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-shell :global([data-console-rail]) { display: none; }
+		.console-shell { padding-block-start: var(--console-control-gap); }
+		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); margin-block-end: var(--console-control-gap); }
 		.route-heading {
 			position: absolute;
 			width: 1px;
@@ -588,12 +596,26 @@
 		.window-pill { display: inline-flex; }
 	}
 	@media (min-width: 1024px) {
+		/* The rail runs from the toolbar to the window edge, so the page's
+		   block padding belongs to the column beside it, and the footer sits
+		   under that column only. */
 		.console-shell {
 			grid-template-columns: var(--console-rail-width) minmax(0, 1fr);
+			grid-template-rows: 1fr auto;
 			align-items: start;
+			padding-block-start: 0;
 		}
 		.console-shell[data-rail-collapsed='true'] {
 			grid-template-columns: var(--console-rail-collapsed-width) minmax(0, 1fr);
+		}
+		.console-shell :global([data-console-rail]) { grid-row: 1 / -1; }
+		.console-shell :global([data-site-footer]) {
+			grid-column: 2;
+			margin-inline-start: calc(-1 * var(--console-content-gap));
+		}
+		.console-main {
+			padding-block-start: var(--console-panel-gap);
+			padding-inline: 0 var(--console-content-gap);
 		}
 		.console-frame[data-console-chrome='workbench'] {
 			display: flex;

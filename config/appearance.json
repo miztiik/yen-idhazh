@@ -85,6 +85,7 @@
     "processor_lost_pct_marked": 1.0,
     "processor_lost_pct_named": 10.0,
     "shimmer_after_ms": 400,
+    "show_panel_query": true,
     "source_rows": 10,
     "timeline_bars": 120,
     "today_anchor": "right",
@@ -232,7 +233,7 @@
         "operation_written": "#258e64",
         "operation_partial": "#e2b019",
         "operation_deferred": "#d97f14",
-        "operation_limit": "#3b769c",
+        "operation_limit": "#086bd1",
         "operation_failed": "#dc3626",
         "operation_no_run": "#c9522b",
         "chart_crosshair": "#1f6f4a",
@@ -300,7 +301,7 @@
         "operation_written": "#48c99b",
         "operation_partial": "#f7ce46",
         "operation_deferred": "#f2b54b",
-        "operation_limit": "#74b6de",
+        "operation_limit": "#086bd1",
         "operation_failed": "#ff5a52",
         "operation_no_run": "#f0836c",
         "chart_crosshair": "#48c99b",
@@ -392,16 +393,18 @@
       }
     },
     "layout": {
-      "rail_width_rem": 12.75,
+      "rail_width_rem": 13.25,
       "rail_collapsed_width_rem": 3.35,
       "header_min_height_rem": 3.25,
       "rail_padding_rem": 1,
       "rail_gap_rem": 0.5,
-      "content_gap_rem": 1.5,
+      "content_gap_rem": 1,
       "control_min_height_rem": 2.75,
       "control_padding_inline_rem": 0.75,
       "control_padding_block_rem": 0.25,
       "control_gap_rem": 0.5,
+      "panel_action_rem": 1.875,
+      "panel_action_phone_rem": 2,
       "panel_padding_rem": 1,
       "panel_gap_rem": 1,
       "group_gap_rem": 1.5,
@@ -743,5 +746,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-15"
+  "version": "2026-12-22"
 }

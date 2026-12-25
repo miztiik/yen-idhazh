@@ -162,20 +162,30 @@ export class PublisherBaseSnapshot {
     const files = await this.readNamed(paths);
     for (const [path, file] of files) {
       if (file === null) continue;
-      checkControl(this.control);
-      const target = join(this.inputRoot, ...path.split("/"));
-      let parent = this.inputRoot;
-      for (const part of path.split("/").slice(0, -1)) {
-        parent = join(parent, part);
-        try { await mkdir(parent, { mode: 0o700 }); } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        }
-        const info = await lstat(parent);
-        if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("Input parent is not a directory");
-      }
-      await writeFile(target, file.bytes, { flag: "wx", mode: 0o600, signal: this.control.signal });
+      await this.writeInput(path, file.bytes);
     }
     return files;
+  }
+
+  /** Writes files the base does not hold into the input tree, beside its named files. */
+  async materializeFiles(files: readonly { path: string; bytes: Uint8Array }[]): Promise<void> {
+    checkNamedCount(files.map(file => file.path), this.git.limits);
+    for (const file of files) await this.writeInput(file.path, file.bytes);
+  }
+
+  private async writeInput(path: string, bytes: Uint8Array): Promise<void> {
+    checkControl(this.control);
+    const target = join(this.inputRoot, ...namedPath(path).split("/"));
+    let parent = this.inputRoot;
+    for (const part of path.split("/").slice(0, -1)) {
+      parent = join(parent, part);
+      try { await mkdir(parent, { mode: 0o700 }); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      const info = await lstat(parent);
+      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("Input parent is not a directory");
+    }
+    await writeFile(target, bytes, { flag: "wx", mode: 0o600, signal: this.control.signal });
   }
 
   async prepare(input: {

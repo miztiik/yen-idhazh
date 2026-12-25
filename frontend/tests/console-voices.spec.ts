@@ -1,14 +1,16 @@
+import { writeFileSync } from 'node:fs';
 import { test, expect } from './support/door-page';
-import { reliabilityPublished, type SourceHealthView } from '../src/lib/server/payload';
+import { reliabilityPublished, sourceHealthView, type SourceHealthView } from '../src/lib/server/payload';
 /** A view the way the producer writes it today, built rather than read.
  *
  * Built, because the question is what the reader does with a shape no committed
  * file has to keep having. A fixture taken off the archive answers it until the
  * day the archive stops carrying that shape, and then it answers nothing while
- * still passing (`CLAUDE.md` section 13).
+ * still passing (`CLAUDE.md` section 12).
  */
 function view(): SourceHealthView {
     return {
+        version: '2026-12-24',
         generated_at: '2026-09-14T06:00:00Z',
         run_id: '2026-09-14-1',
         headline_sentence: 'Nothing on this page is outside its bound.',
@@ -19,12 +21,15 @@ function view(): SourceHealthView {
         yield_readable: false,
         first_date: '2026-09-05',
         last_date: '2026-09-13',
+        yield_alarm_point: 0.5,
+        yield_alarm_min_decisions: 30,
+        dwell_days: 14,
+        auto_retire: false,
+        dwell_dates: [],
         sources: [
             {
                 source_id: 'canary-one',
                 title: 'Canary One',
-                vertical: 'ai',
-                permission: 'allowed',
                 availability: 'answering',
                 retired: false,
                 retired_on: null,
@@ -32,17 +37,25 @@ function view(): SourceHealthView {
                 publications: 9,
                 source_failures: 1,
                 reliability: 0.75,
-                reliability_reads: 8
+                reliability_articles: 8,
+                recent_days: [],
+                days_under_the_mark: 0,
+                retires_on: null
             }
         ]
     };
 }
+test('a view published before the factor counted articles keeps its count', ({}, testInfo) => {
+    const [{ reliability_articles, ...row }] = view().sources;
+    const path = testInfo.outputPath('source-health.json');
+    writeFileSync(path, JSON.stringify({ ...view(), sources: [{ ...row, reliability_reads: reliability_articles }] }));
+    expect(sourceHealthView(path)?.sources[0]?.reliability_articles).toBe(8);
+});
 test('a view written before the ranking factor existed draws an absence, not a crash', () => {
-    // The five reliability fields landed on 2026-09-14 and the committed view was
-    // written by a run older than that, so on the day this row merged the file on
-    // disk had none of them. A page that read `row.reliability.toFixed(3)` without
-    // asking threw during prerender and took the whole route out of the build -
-    // the census and the failure list with it, neither of which needs the field.
+    // The reliability fields landed on 2026-09-14, and a page that read
+    // `row.reliability.toFixed(3)` off an older view without asking threw during
+    // prerender and took the whole route out of the build - the census and the
+    // failure list with it, neither of which needs the field.
     //
     // The key is removed from a built view rather than counted in the committed
     // tree. A test that asserted "some committed view still lacks the field" goes
@@ -55,7 +68,7 @@ test('a view written before the ranking factor existed draws an absence, not a c
     delete old.headline_sentence;
     for (const row of old.sources ?? []) {
         delete (row as Partial<(typeof row)>).reliability;
-        delete (row as Partial<(typeof row)>).reliability_reads;
+        delete (row as Partial<(typeof row)>).reliability_articles;
     }
     expect(reliabilityPublished(old as SourceHealthView), 'a view from before the field reads as carrying it, so the page would draw a bar over nothing').toBe(false);
     // And the two states either side of the guard are distinguishable from

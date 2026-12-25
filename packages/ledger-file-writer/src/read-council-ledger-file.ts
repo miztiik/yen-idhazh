@@ -13,6 +13,8 @@ import { buildIdentityCells } from "./row-identity";
 import { appendIdentityColumns } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
+import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
+import { checkSimilarityJudgeFields, readSimilarityJudgeRows } from "./read-similarity-judge-rows";
 
 export const CouncilDaySchema = z.iso.date().refine(day => !day.startsWith("0000-"));
 
@@ -44,6 +46,13 @@ function verifyEnvelope(envelope: FileEnvelope, spec: CouncilLedgerSpec, file: C
 function verifyRows(
   rows: Record<string, unknown>[], envelope: FileEnvelope, spec: CouncilLedgerSpec,
 ): VerifiedCouncilRow[] {
+  const judge = similarityJudgeLedgerContract(spec.name);
+  if (judge !== undefined) {
+    return readSimilarityJudgeRows(rows, envelope, judge).map(({ identity, row }) => ({
+      value: { date: identity.covers, run_id: identity.run_id, attempt: identity.attempt, row },
+      unitId: identity.unit_id, key: JSON.stringify(judge.settleKey.map(field => row[field])),
+    }));
+  }
   const rawIdentity = envelope.tier === "raw"
     ? buildIdentityCells(spec.name, envelope.covers, envelope.identity, envelope.unit_id) : undefined;
   return rows.map(cells => {
@@ -79,6 +88,8 @@ function verifyFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFil
     envelope = readLedgerParquetEnvelope(bytes, failure);
     verifyEnvelope(envelope, spec, file);
     const table = readVerifiedParquetRows(bytes, envelope.content_sha256, failure);
+    const judge = similarityJudgeLedgerContract(spec.name);
+    if (judge !== undefined) checkSimilarityJudgeFields(table.fields, envelope, judge);
     checkParquetFields(table.fields.filter(field => IdentityNames.has(field.name)),
       appendIdentityColumns([], envelope.version), failure);
     rows = table.rows;

@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -35,9 +35,9 @@ which shape a panel reaches for is
     than from the limit it is measured against.
   - **A share or a cumulative percentage runs 0 to 100**, because a curve that
     stops short of its own top reads as a curve that has not finished. Shipped in
-    `TimeHistogram.svelte`, and in `PromptReusePanel.svelte` on
-    `/console/machine/`, whose stacked bars run 0 to 100 percent of each day's
-    prompt tokens. Native failure mix draws stage counts, not rate lines. Its
+    `TimeHistogram.svelte`, and in `CacheDistributionChart.svelte` on
+    `/console/machine/`, whose cached share of the prompt runs 0 to 100 percent.
+    Native failure mix draws stage counts, not rate lines. Its
     failed-row share stays in words with its recorded-row divisor.
   - **A ratio against a baseline is symmetric about that baseline and carries a
     minimum width**, or a two percent change fills the plot and reads as a rout.
@@ -255,12 +255,6 @@ column - four series or one - and the rules are not negotiable per chart:
 - **Every series at the hovered column, at once.** Comparing four series must
  not cost four hovers. The strip is the legend as well, so the four numbers a
  reader compares are printed once rather than twice.
- Machine placement is the explicit compact projection: its actual mark key
- selects only that qualified machine's count out of the selected UTC day's
- recorded jobs. Day space shows the day and total only. The short standing
- summary is supplemented by complete per-machine counts, known zeros, speed
- context and job details on keyboard/touch day selection. Other charts keep
- their full-column defaults.
 - **As wide as the plot, with its entries side by side.** `chart.readout_max_share`
  is 1: the strip may take the whole width of the plot above it, and its entries
  lie along one line and wrap only when the next one does not fit. Each value
@@ -295,9 +289,13 @@ column - four series or one - and the rules are not negotiable per chart:
  dots. Hover, keyboard and completed tap select the same column without
  requiring a hit on a dot, using `ChartCrosshair` for a strictly vertical-only
  `1px` inspection hairline (never a horizontal crosshair) paired with the
- Operations botanical green column selection band (`--console-selected`
- translucent whisper on hover; fuller `--console-selected` band and
- `--color-accent` hairline on pin) and `cursor: crosshair`. Show its measured
+ soft inspection tint and `cursor: crosshair`. An explicitly held date adds
+ a stronger band behind the marks and left/right rules with a pushpin at the
+ top. The rules and pin stay at the held date while the separate inspection
+ guide follows hover or keyboard inspection. Selecting the held date again
+ releases it. Use the shared selection's
+ `pinned` value for `DateSeries.held`; `DateSeries.picked` is a resting column
+ and never draws pin marks. Show the inspected day's measured
  points in their series colours and keep coincident values at their true
  coordinates. The standing readout lists every series and does not activate a
  dot on its own. Related plots can mark the one day they highlight together.
@@ -401,9 +399,11 @@ When a series is drawn as an open-bottom hollow outline bar, its key uses a
 matching outline swatch (`swatchStyle: 'outline'`) in both the standing readout
 and the hover tooltip so key and mark agree one to one.
 
-**A shaded band is keyed by the rows for its two edges.** A band has no mark of
-its own to name, so each edge is a row in the strip and the tooltip, wearing the
-band's tint, and no separate band key is drawn beside the strip.
+**A shaded band is keyed by the rows for its two edges, or by the range in its
+own row.** A band has no mark of its own to name, so each edge is a row in the
+strip and the tooltip, wearing the band's tint, and no separate band key is
+drawn beside the strip. A plot with many banded series, where two rows each
+would bury the readings, gives the range in the series' own row instead.
 
 **A chart of separate records reads one record at a time, in the same strip.** A
 square per run, a bar per shard, a tile per feed-day: these marks share no

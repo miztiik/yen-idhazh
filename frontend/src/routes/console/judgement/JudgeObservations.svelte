@@ -14,6 +14,8 @@
 		judgeDayQuery, judgeDrawTrialQuery, judgeHistoryQuery, precedingJudgeDraw, reachJudgeHistory
 	} from '$lib/console/queries/judgement';
 	import { provideJudgeSourceStatus, registerJudgeSource, useJudgeTrialAnswer } from '$lib/console/judge-trial-read.svelte';
+	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
+	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
 	import { retryAsks, sliceOnce, type Range } from '$lib/console/queries/window';
 	import { useTelemetryGeneration } from '$lib/console/window-slot';
 	import type { ConsolePanelGroup, judgeObservationRules } from '$lib/console/route-console';
@@ -180,6 +182,57 @@
 			detailRetry++;
 		}
 	}
+	providePanelControls((id) => {
+		if (id === 'judge-cutoff-trend' || id === 'judge-calibration-trend') {
+			const displayed = current;
+			if (displayed?.range == null) return undefined;
+			const visibleRange = displayed.range;
+			return {
+				queries: panelReadQueries([displayed.answer]),
+				refresh: () => {
+					const revision = historyRetry;
+					return refreshPanelQueries([{ id, query: judgeHistoryQuery, range: visibleRange, displayed: displayed.answer }],
+						() => displayed === current && revision === historyRetry,
+						(next) => {
+							const answer = next.get(id);
+							if (answer === undefined) return false;
+							const readings = new Map(latestJudgeReadings(rowsOf(answer)));
+							for (const [date, reading] of readings) {
+								const prior = displayed.readings.get(date)?.identity;
+								if (prior !== undefined && matchesJudgeAttempt(reading.cells, prior)) {
+									readings.set(date, { ...reading, identity: prior });
+								}
+							}
+							history = { ...displayed, answer, readings };
+						});
+				}
+			};
+		}
+		if (id === 'judge-score-ranges') {
+			const picked = identity;
+			const displayed = day;
+			if (picked === null || displayed?.identity !== picked) return undefined;
+			const { date } = picked;
+			return {
+				queries: displayed.row === null ? [] : panelReadQueries([displayed.answer]),
+				refresh: () => {
+					const revision = detailRetry;
+					return refreshPanelQueries([{
+						id, query: judgeDayQuery, range: { from: date, to: date, days: 1, asked: 1 }, displayed: displayed.answer
+					}],
+						() => picked === identity && displayed === day && revision === detailRetry,
+						(next) => {
+							const answer = next.get(id);
+							if (answer === undefined) return false;
+							const row = exactJudgeDay(rowsOf(answer), picked);
+							if (row === null) return false;
+							day = { identity: picked, answer, row };
+						});
+				}
+			};
+		}
+		return undefined;
+	});
 </script>
 
 <ConsoleRouteFrame route="judgement" days={windowDays} {presets} {ready} busy={answers.includes('pending')}

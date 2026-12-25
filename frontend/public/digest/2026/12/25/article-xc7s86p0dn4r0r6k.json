@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category of vehicle",
+    "y": "Number of vehicles"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-xc7s86p0dn4r0r6k",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "7,64,259 total vehicles scrapped","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "5,48,320 private vehicles","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "2,15,939 government vehicles","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "22,054 in 2023-24","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "62,848 in 2024-25","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "2,14,454 in 2025-26","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "2,48,964 in 2026-27 (to Dec 14)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-933-934","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "7"},
+    {"derived": null,"element_id": "quantity-995-996","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "2"},
+    {"derived": null,"element_id": "quantity-997-1003","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "15939"},
+    {"derived": null,"element_id": "quantity-1104-1110","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "22054"},
+    {"derived": null,"element_id": "quantity-1131-1137","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "62848"},
+    {"derived": null,"element_id": "quantity-1158-1159","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "2"},
+    {"derived": null,"element_id": "quantity-1187-1188","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Vehicles scrapped under Vehicle Scrap Policy",
+  "type": "bar",
+  "version": "2026-11-25"
+}

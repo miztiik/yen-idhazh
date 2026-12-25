@@ -27,7 +27,6 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             .github/actions
-            backend/idhazh/llm
             config
             packages/common-contracts
             packages/data-delivery
@@ -36,6 +35,7 @@ jobs:
             services/host-fingerprints
             services/task-performance
             services/host-probes
+            services/llama-serving
             services/data-delivery
             services/model-guardrails
             services/content-similarity-judge
@@ -63,6 +63,8 @@ jobs:
       text_encoder: ${{ steps.select.outputs.text_encoder }}
       faithfulness: ${{ steps.select.outputs.faithfulness }}
       unieval: ${{ steps.select.outputs.unieval }}
+      gardener: ${{ steps.select.outputs.gardener }}
+      track_topics: ${{ steps.select.outputs.track_topics }}
       workflow_files: ${{ steps.select.outputs.workflow_files }}
     steps:
       - uses: actions/checkout@v6
@@ -124,7 +126,9 @@ jobs:
     needs: scope
     if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The Python suite and every Bun package run in this one job. A healthy run
+    # takes 12 to 15 minutes, so a 15 minute cap cancelled runs that had not failed.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -165,12 +169,25 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
+      # Some backend tests, the canary packing tests among them, compact with the real Gardener, so this installs it and
+      # the packages it imports. The package's own check and tests run in the `gardener` job, so this adds no package
+      # to the list below. The canary files its Pages and Live telemetry records through their services.
+      - name: Install the Gardener and record services for Python tests that use them
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/gardener
+          bun install --frozen-lockfile --cwd services/pages-publication
+          bun install --frozen-lockfile --cwd services/live-telemetry
+
       - name: Install native digest packages for Python tests
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
         run: |
           bun install --frozen-lockfile --cwd backend/visuals
           bun install --frozen-lockfile --cwd services/digest-worker
+          bun install --frozen-lockfile --cwd services/digest-publisher
           bun install --frozen-lockfile --cwd backend/digest-publication
 
       - name: Install publication and CSS binding dependencies
@@ -195,13 +212,18 @@ jobs:
             services/content-similarity-judge
             services/data-delivery
             services/digest-publisher
+            services/live-telemetry
+            services/llama-serving
             services/model-guardrails
+            services/pages-publication
+            services/serve-litert
             services/summary-generator
             services/top-stories
             services/harvest-corpus
             tools/article-illustrator
             tools/council-caller
             tools/select-runtime-release
+            tools/small-model-tests
             tools/summary-eval
             tools/summary-generator-caller
             tools/text-analysis-caller
@@ -246,7 +268,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '>=1.5.0'
       - name: Install and verify the faithfulness runtime
         run: |
           python -m pip install -e .
@@ -279,14 +301,15 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@v7
         with:
-          version: '0.9.7'
+          version: '>=0.9.7'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '>=1.5.0'
       - name: Install the saved-score caller and both scorer environments
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/llama-serving
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun install --frozen-lockfile --cwd tools/summary-eval
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
@@ -299,6 +322,42 @@ jobs:
           uv run --no-sync ruff check src tests scripts
           uv run --no-sync mypy src tests
           uv run --no-sync pytest
+
+  gardener:
+    needs: scope
+    if: needs.scope.outputs.gardener == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            config
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/gardener
+            services/host-fingerprints
+            services/host-probes
+            services/serve-pipeline-apis
+            services/task-performance
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Check and test the Gardener package
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
+          bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd services/gardener
+          bun run --cwd services/gardener check
+          bun run --cwd services/gardener test
 
   text-encoder:
     needs: scope
@@ -344,6 +403,43 @@ jobs:
         run: |
           bun run --cwd services/content-similarity-judge test:owned
           bun run --cwd tools/council-caller test:owned
+
+  track-topics:
+    needs: scope
+    if: needs.scope.outputs.track_topics == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/track-topics/worker/requirements.txt
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the topic service, the packages it imports and its worker
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
+                         services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
+                         services/cluster-stories services/host-fingerprints services/host-probes \
+                         services/task-performance services/text-encoder services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+          python -m pip install -r services/track-topics/worker/requirements.txt
+          python -m pip install --no-deps "bertopic>=0.17.4"
+      - name: Check and test the topic service and its worker
+        env:
+          TRACK_TOPICS_WORKER_TEST: '1'
+        run: |
+          bun run --cwd services/track-topics check
+          bun run --cwd services/track-topics test
 
   site:
     needs: scope
@@ -398,6 +494,13 @@ jobs:
           bun install --frozen-lockfile --cwd ../services/text-encoder
           bun install --frozen-lockfile --cwd ../backend/visuals
           bun install --frozen-lockfile --cwd ../backend/digest-publication
+          # The canary's fixture ledgers are packed by the Gardener's compaction,
+          # and its Pages and Live telemetry records are filed through their services.
+          bun install --frozen-lockfile --cwd ../services/gardener
+          bun install --frozen-lockfile --cwd ../services/pages-publication
+          bun install --frozen-lockfile --cwd ../services/live-telemetry
+          # The canary's source view is folded by the publisher.
+          bun install --frozen-lockfile --cwd ../services/digest-publisher
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'

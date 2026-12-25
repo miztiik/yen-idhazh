@@ -1,22 +1,13 @@
-/** Check actual weight hashes, launch arguments and the reusable cache layout. */
+/** Check the Council preset and release handed to the native serving owner. */
 import { expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { access, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { buildNativeModelCommand } from "@idhazh/llama-serving/build-native-model-command";
 import { bindCouncilModel, verifyCouncilModel } from "../src/bind-council-model";
-import { councilNativeCommand } from "../src/own-council-native-model";
-import {
-  councilModelCacheKey, councilModelFiles, installCouncilRuntimeCache, verifyCouncilWeights,
-  withVerifiedCouncilRuntime,
-} from "../src/prepare-council-model-assets";
 import { readCouncilRuntimeRelease } from "../src/read-council-runtime-release";
 import { readCouncilRoster } from "../src/read-council-roster";
 
 const repo = resolve(import.meta.dir, "../../..");
-const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
-const signal = new AbortController().signal;
 const tenant = "content-similarity-judge";
 
 test("native installers validate the draw selection rather than a checkout pin", () => {
@@ -36,20 +27,22 @@ test("native installers validate the draw selection rather than a checkout pin",
 });
 
 async function withRoot(run: (root: string) => Promise<void>) {
-  const root = await mkdtemp(join(tmpdir(), "council-model-"));
+  const root = await mkdtemp(join(process.cwd(), ".council-model-test-"));
   try { await run(root); }
   finally { await rm(root, { recursive: true, force: true }); }
 }
 
-test("the selected preset has the same cache key and native overrides as the shared installer", async () => {
+test("the selected preset replaces native flag aliases before the verified owner launches it", async () => {
   const config = join(repo, "config");
   const roster = await readCouncilRoster(config);
   const declared = roster.declaration(tenant);
-  const model = await bindCouncilModel(repo, config, declared);
+  const bound = await bindCouncilModel(config, declared);
+  const model = bound === null ? null : { ...bound.selected, model_observation: null };
   const judge = { tenant, model, status: "active" as const, dates: ["2026-12-05"], shards: 8 };
-  const preset = await verifyCouncilModel(repo, config, roster, judge);
-  if (preset === null) throw new Error("Fixture must have a model");
-  const argv = councilNativeCommand("/verified/llama-server", ["/verified/weights.gguf"], preset, {
+  const verified = await verifyCouncilModel(config, roster, judge);
+  if (verified === null) throw new Error("Fixture must have a model");
+  const preset = { ...verified.preset.entry, server: verified.server };
+  const argv = buildNativeModelCommand("/verified/llama-server", ["/verified/weights.gguf"], preset, {
     url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080,
   });
   expect(argv.slice(0, 8)).toEqual([
@@ -60,88 +53,41 @@ test("the selected preset has the same cache key and native overrides as the sha
   expect(argv[argv.indexOf("--metrics") + 1]).toStartWith("--");
   expect(argv).not.toContain("--props");
   const companion = { ...preset, file: "draft/head.gguf", flag: "--model-draft" };
-  expect(councilNativeCommand("/verified/llama-server", ["/verified/weights.gguf", "/verified/draft/head.gguf"],
+  expect(buildNativeModelCommand("/verified/llama-server", ["/verified/weights.gguf", "/verified/draft/head.gguf"],
     { ...preset, companion_files: [companion] }, { url: "http://127.0.0.1:8080", host: "127.0.0.1", port: 8080 })
     .slice(-4)).toEqual(["--model-draft", "/verified/draft/head.gguf", "--host", "127.0.0.1"]);
-  expect(councilModelCacheKey(councilModelFiles(preset), "b12359"))
-    .toBe("llm-8d7131420eb5fcbb0ace67e2f006cb5c9192ad7d1a2316324876c32b87d80173-b12359-v5");
-  expect(councilModelCacheKey(councilModelFiles(preset), "b99999"))
-    .not.toBe(councilModelCacheKey(councilModelFiles(preset), "b12359"));
 });
 
 test("retired presets and preset flags that move the owned listener are refused", async () => {
   const config = join(repo, "config");
   const declaration = (await readCouncilRoster(config)).declaration(tenant);
-  const selected = await bindCouncilModel(repo, config, declaration);
-  if (selected === null) throw new Error("Fixture must run a model");
+  const bound = await bindCouncilModel(config, declaration);
+  if (bound === null) throw new Error("Fixture must run a model");
+  const { selected } = bound;
   const raw = await Bun.file(join(config, selected.models_file)).json();
   await withRoot(async root => {
     await mkdir(join(root, "models"));
+    for (const name of ["idhazh.json", "llama-serving.json"]) await copyFile(join(config, name), join(root, name));
     const target = join(root, selected.models_file);
-    await writeFile(target, JSON.stringify({ summarizer: { ...raw.summarizer, status: "retired" } }));
-    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("preset is retired");
+    await writeFile(target, JSON.stringify({ ...raw, summarizer: { ...raw.summarizer, status: "retired" } }));
+    await expect(bindCouncilModel(root, declaration)).rejects.toThrow("preset is retired");
     await writeFile(target, JSON.stringify({
-      summarizer: { ...raw.summarizer, server: { ...raw.summarizer.server, "--host": "0.0.0.0" } },
+      ...raw, summarizer: { ...raw.summarizer, server: { ...raw.summarizer.server, "--host": "0.0.0.0" } },
     }));
-    await expect(bindCouncilModel(repo, root, declaration)).rejects.toThrow("owned native launch field");
+    await expect(bindCouncilModel(root, declaration)).rejects.toThrow("owned native launch field");
   });
 });
 
-test("corrupt or wrong-sized cached companions are refused before their path can reach argv", async () => {
-  await withRoot(async root => {
-    const refs = [
-      { repo: "fixtures/model", revision: "a".repeat(40), file: "model.gguf", sha256: digest("weights"), byte_count: 7 },
-      { repo: "fixtures/companion", revision: "b".repeat(40), file: "nested/head.gguf", sha256: digest("head"), byte_count: 4 },
-    ];
-    const directory = join(root, "backend", "models");
-    const head = join(directory, "nested", "head.gguf");
-    await mkdir(join(directory, "nested"), { recursive: true });
-    await writeFile(join(directory, "model.gguf"), "weights");
-    await writeFile(head, "HEAD");
-    await expect(verifyCouncilWeights(root, refs, signal, true)).rejects.toThrow("declared SHA-256");
-    await writeFile(head, "head!");
-    await expect(verifyCouncilWeights(root, refs, signal)).rejects.toThrow("declared size");
-    await writeFile(head, "head");
-    const paths = await verifyCouncilWeights(root, refs, signal);
-    const parent = await realpath(directory);
-    expect(paths.map(path => relative(parent, path).replaceAll("\\", "/"))).toEqual(["model.gguf", "nested/head.gguf"]);
-    expect(councilModelCacheKey(refs, "b1")).toBe("llm-4aa8a941bc547a9b2c9018adc7dbb2f9159647ee5b4d7f65a3f001da619027cf-b1-v5");
-    expect(councilModelCacheKey([...refs].reverse(), "b1")).not.toBe(councilModelCacheKey(refs, "b1"));
-  });
-});
-
-test("a restored executable is never selected instead of the verified private extraction", async () => {
-  await withRoot(async root => {
-    const release = join(root, "distribution");
-    await mkdir(release);
-    await writeFile(join(release, "llama-server"), "verified executable");
-    await writeFile(join(release, "libllama.so.1"), "verified library");
-    if (process.platform === "linux") await symlink("libllama.so.1", join(release, "libllama.so"));
-    const archive = join(root, "llama.tar.gz");
-    const tar = Bun.spawnSync(["tar", "-czf", archive, "-C", root, "distribution"]);
-    expect(tar.exitCode).toBe(0);
-    const pin = { build: "b1", asset: "llama.tar.gz", sha256: digest(await readFile(archive)) };
-    const input = { root, archive, pin, scratch: root, signal };
-    await installCouncilRuntimeCache(input);
-    const cache = join(root, "backend", "bin", "llama-server");
-    expect(await readFile(cache, "utf8")).toBe("verified executable");
-    if (process.platform === "linux") {
-      await access(cache, constants.X_OK);
-      expect(await readlink(join(root, "backend", "bin", "libllama.so"))).toBe("libllama.so.1");
-      expect(await readFile(join(root, "backend", "bin", "libllama.so"), "utf8")).toBe("verified library");
-    }
-    await writeFile(cache, "foreign executable");
-    const used = await withVerifiedCouncilRuntime({
-      ...input, use: async binary => {
-        expect(binary).not.toBe(cache);
-        return readFile(binary, "utf8");
-      },
-    });
-    expect(used).toBe("verified executable");
-    const bad = join(root, "bad.tar.gz");
-    await writeFile(bad, "not the pinned archive");
-    await expect(withVerifiedCouncilRuntime({
-      ...input, archive: bad, use: async () => { throw new Error("Unverified runtime reached the launch"); },
-    })).rejects.toThrow("declared SHA-256");
-  });
+test("historical model evidence does not depend on the rewritten preset bytes", async () => {
+  const config = join(repo, "config");
+  const roster = await readCouncilRoster(config);
+  const selected = (await bindCouncilModel(config, roster.declaration(tenant)))!.selected;
+  const judge = {
+    tenant, status: "active" as const, dates: ["2026-12-05"], shards: 8,
+    model: { ...selected, preset_sha256: "a".repeat(64), weights_sha256: "b".repeat(64) },
+  };
+  expect(await verifyCouncilModel(config, roster, judge)).toBeNull();
+  await expect(verifyCouncilModel(config, roster, {
+    ...judge, model: { ...judge.model, models_file: "models/other-preset.json" },
+  })).rejects.toThrow("Historical model selection differs");
 });

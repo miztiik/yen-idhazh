@@ -22,6 +22,7 @@ import { bandScale, linearScale, timeScale } from '../src/lib/charts/d3/scale';
 import { tileStrip } from '../src/lib/charts/d3/tileStrip';
 import { timingBubbles, timingDateStrips } from '../src/lib/charts/d3/timingBubbles';
 import { runSeries, type RunSeriesOptions } from '../src/lib/charts/d3/runSeries';
+import { measuredTrendArea, measuredTrendPath } from '../src/lib/charts/measured-trend';
 import { PALETTE } from '../src/lib/charts/theme';
 import { CHART_VOCABULARY_PAGE } from '../scripts/doc-test-inputs';
 import { inZone } from './support/in-zone';
@@ -38,9 +39,6 @@ import {
 } from './support/number-format';
 import { serverCompiler } from './support/server-render';
 import { drawnSourceFiles, readSource, resolveSource, scriptTree } from './support/console-sources';
-import { chartConfig, routeConsoles, routeConsolesFrom } from '../src/lib/server/config';
-import { readWriteMetricDefault, tokenDeviationRules } from '../src/lib/console/route-console';
-import { BAND_UNREAD } from '../src/lib/console/band';
 
 /**
  * The behavior checks for the documented chart vocabulary.
@@ -336,7 +334,7 @@ test('gate 10 names every console slice and checks the declared query at each sl
 
 test('the query-column guard resolves static arrays and keeps wildcard and unknown expressions visible', () => {
 	const tree = ts.createSourceFile(path.join(frontend, 'guard.ts'), `
-		import { FLEET_COLUMNS as imported } from '$lib/charts/fleet';
+		import { CORRECTED_HOST_COLUMNS as imported } from '$lib/data/host-fingerprint';
 		const literal = ['date', 'job'] as const;
 		const wildcard = [...literal, '*'];
 		const dynamic = chooseColumns();
@@ -566,6 +564,14 @@ test.describe('the nine types', () => {
 			valueTicks: 4,
 			padding: 0.2
 		})).toBeNull();
+	});
+
+	test('a fill under a measured line follows the line through every unbroken run', () => {
+		const slots = [30, 10, 25, null, 5, 15].map((y, index) => (y === null ? null : { x: index * 10, y }));
+		const fill = measuredTrendArea(slots, 100);
+		const runs = measuredTrendPath(slots).split('M').filter(Boolean);
+		expect(runs).toHaveLength(2);
+		for (const run of runs) expect(fill).toContain(`M${run}`);
 	});
 
 	test('dateSeries stacks a day into one bar and draws no segment for a missing reading', () => {
@@ -826,9 +832,6 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 		await compiled('src/lib/icons/Icon.svelte', 'Icon', [
 			['./generated', '$lib/icons/generated']
 		]);
-		await compiled('src/lib/components/ChoiceTiles.svelte', 'ChoiceTiles', [
-			['$lib/icons/Icon.svelte', './Icon.server.mjs']
-		]);
 		for (const name of ['EmptyState', 'DateSeries', 'RunSeries', 'Distribution', 'PartsOfOne', 'TileStrip', 'Flow', 'PairedScatter', 'CutoffBubbles']) {
 			const module =
 				name === 'EmptyState'
@@ -840,40 +843,9 @@ test.describe('drawn by Svelte, rendered on the server', () => {
 			const loaded = await import(pathToFileURL(module).href);
 			draw[name] = (props) => render(loaded.default, { props }).body;
 		}
-		const panel = await compiled('src/lib/console/machine/ReadWritePanel.svelte', 'ReadWritePanel', [
-			['$lib/components/Panel.svelte', './Panel.server.mjs'],
-			['$lib/components/ChoiceTiles.svelte', './ChoiceTiles.server.mjs'],
-			['$lib/charts/d3/RunSeries.svelte', './RunSeries.server.mjs']
-		]);
-		const loaded = await import(pathToFileURL(panel).href);
-		draw.ReadWritePanel = (props) => render(loaded.default, { props }).body;
 	});
 
 	const sized = { name: 'test-chart', label: 'A chart under test', width: 400, height: 220 };
-
-	test('a substituted route knob changes the token panel initial mode without changing its cohort', () => {
-		const configured = routeConsoles();
-		for (const [knob, metric, read, written] of [
-			[0, 'total', 103, 204], [1, 'median', 2, 3]
-		] as const) {
-			const routes = routeConsolesFrom({ ...configured, machine: {
-				...configured.machine, knobs: { ...configured.machine.knobs, read_write_default_metric: knob }
-			} });
-			const body = draw.ReadWritePanel({
-				rows: [[1, 1], [2, 3], [100, 200]].map(([input_tokens, output_tokens], index) => ({
-					date: '2026-09-01', run_id: '2026-09-01-1', item_id: `article-${index}`, input_tokens, output_tokens
-				})),
-				chart: chartConfig(), shell: BAND_UNREAD, start: '2026-09-01', end: '2026-09-01',
-				windowDays: 1, initialMetric: readWriteMetricDefault(routes.machine.knobs.read_write_default_metric),
-				history: null, historyRange: null, deviationRules: tokenDeviationRules(routes.machine.knobs)
-			});
-			expect(body).toContain(`data-token-metric="${metric}"`);
-			expect(body).toContain(`data-token-measure="${metric}" data-selected="true"`);
-			expect(body).toMatch(new RegExp(`data-run-marker="Read"[^>]*data-run-value="${read}"`));
-			expect(body).toMatch(new RegExp(`data-run-marker="Written"[^>]*data-run-value="${written}"`));
-			expect(body).toContain('3 of 3 recorded');
-		}
-	});
 
 	test('the empty state keeps the chart height, and a wait is the only one with no words', () => {
 		const waiting = draw.EmptyState({ ...sized, drawing: emptyState('loading') });

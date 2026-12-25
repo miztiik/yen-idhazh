@@ -1,11 +1,10 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-25
 
-Start here when a workflow delivers generated files. Python producers
-validate the completed work and send it to the native `main` transaction.
-TypeScript callers use
-[`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
+Start here when a workflow delivers generated files. Producers validate the
+completed work and send it to the native `main` transaction. TypeScript callers
+use [`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
 they need Git or local artifact-directory output. The workflows are described
 in [GitHub Actions](../../reference/github-actions.md).
 
@@ -35,9 +34,11 @@ their build-time compact copies and still wait for compaction.
 
 ## Evidence is not permission
 
-An internal `PublicationRequest` carries the existing `WriterIdentity`, the
-actual source data revision, independent write/delete declarations, confirmed
-write hashes and modes, and source entries for completed deletions.
+A delivery to `main` carries the actual source data revision, independent write
+and delete declarations, confirmed write hashes and modes, and the original
+baseline of each completed deletion
+(`MainDeliveryInputSchema` in
+[`main-delivery-contract.ts`](../../../packages/data-delivery/src/main-delivery-contract.ts)).
 Declarations come from tasks, the ledger registry or registered tenants.
 `state`, `state/raw` and `state/compact` are refused as permissions.
 Gardener task ownership and its explicitly declared `appends_to` ledgers are
@@ -52,7 +53,7 @@ identify the run, attempt, job, shard and code revision that actually executed.
 The [Host Probes recorder](../../reference/host-probe-api.md#record) returns
 the exact completed Task Performance file in its job-local state root. It does
 not stage or commit that file. For delivery or recovery, retain those bytes
-and verify the file and writer identity under the approved raw prefix.
+and verify the file and writer identity under the declared raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 
@@ -153,14 +154,14 @@ dropped by the existing merge; the gate checks published URL keys only for the
 remaining items. With no remaining items it does not
 read the published ledger. A run present without its retained fragment, or a
 retained fragment whose run is absent, refuses delivery. A day can
-hold both Python-planned and TypeScript-planned runs: each keeps its rank
+hold runs planned under different rank versions: each keeps its rank
 version, and the published items keep their IDs. If a fragment finished
 before a run that published first, the manifest follows the rebuilt day's
 run IDs, not the old block positions. A safe retry only regenerates derived
 files. Retained assembly can reuse a byte-equal fragment when every fragment
 item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
-replace the legacy global source-health view.
+rebuild the source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
 plan its planner's selected-articles file makes, read in memory; no plan file is
@@ -202,14 +203,9 @@ the digest version and embeddings, keeping historical story bytes intact
 without adding anything to the site bundle. Both candidate checks read the
 canary list from the exact execution revision. On a newer base it preserves the prepared
 bytes, refuses a competing change to a target, and refreshes the inventory
-over the winning base. The pipeline-test
-publisher checks downloaded artifacts, executed raw identities and declared
-case roots before invoking the same publisher. A file whose bytes are already
-the committed plain blob at its path is left out before the identity check: a
-runner's checkout holds the day's earlier dispatches, so its artifact carries
-their files beside its own. Empty artifacts, and artifacts holding only such
-files, publish nothing; a different committed blob at an existing path and
-foreign local bytes are refused.
+over the winning base. The pipeline-test commit job admits each sealed trial
+shard, reads its rows back and then invokes the same transaction; a refused shard
+is left out and the others land.
 
 ## The deadline bounds retries
 
@@ -218,15 +214,22 @@ Normal digest publication and recovery both use the `assemble` writer key:
 their retry budget is 30 minutes within a 60-minute job. That budget covers
 rebuilding against the winner, candidate creation, push and verification.
 A candidate is valid only for the exact tip of `main` it was built on, so any
-commit that lands while one is prepared, such as a Work shard's delivery, sends
+commit that lands while one is prepared, such as the publisher's own
+performance commit, sends
 it back for another rebuild. A longer budget allows more rebuilds; it does not
 make one cheaper.
 Other writers keep their existing deadlines.
+After a push, checking whether it reached `main` may wait until the same
+deadline, and always at least `minimum_confirm_seconds`, so one slow fetch on a
+busy `main` does not end a job that still has time to retry. A push whose
+outcome still cannot be checked is never repeated.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Pushes name
-the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+the candidate SHA and main explicitly, with `--no-thin`. Git over HTTPS packs
+thin regardless, so replacing a file from a blobless checkout needs that file's
+old blob: such a caller must leave lazy fetching on. Exact-base delivery
 also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.
@@ -235,9 +238,9 @@ set returns `no-changes`; operations already present return `already-on-main`.
 Neither creates an empty commit or spends a push attempt.
 
 The invoking checkout's [data delivery config](../../../config/data-delivery.json)
-is the single source of the Git `name` and `email` for Python publishers and
-TypeScript planner delivery. Both set the author and committer explicitly and
-keep that identity across retries, even when the candidate's base changes.
+is the single source of the Git `name` and `email` every delivery commits with.
+Each sets the author and committer explicitly and
+keeps that identity across retries, even when the candidate's base changes.
 A missing or invalid file stops candidate creation without falling back to
 local Git settings or inherited identity variables. A completed batch already
 on `main` does not need a new commit identity. Live telemetry snapshots, new
@@ -328,18 +331,16 @@ trace. A success must match the confirmed commit and complete target set.
 An absent, foreign or ambiguous outcome provides no count and cannot
 authorize replay. The HTTP status and body are unchanged.
 
-### Deliver completed Python output to main
+### Deliver completed files to main
 
-Pages outcomes, verified trials, Live telemetry run records, Gardener control
-evidence and Gardener shards keep their admission and writer identity in Python.
-Each producer starts one Bun child with the checkout and source root, sends the exact
-named writes and their original Git evidence over stdin, and reads one
-validated result from stdout. The child's write permissions come from the
-ledger registry or declared task scopes, not from paths in the batch. Neither
-the request nor the result is retained as a new artifact. Each caller still
-reports its own terminal outcome.
+A caller hands `landCompletedMainBatch` from `@idhazh/data-delivery` its
+checkout, a source root holding the completed files, and the exact named writes
+and their original Git evidence. The write permissions come from config and the
+ledger registry, not from paths in the batch. Neither the request nor the result
+is retained as a new artifact. Each caller still reports its own terminal
+outcome.
 
-The child uses the exact-base transaction on each inspected tip. Immutable
+The writer uses the exact-base transaction on each inspected tip. Immutable
 files already present with identical bytes are not staged again. A different
 blob, unsafe parent, or clean filter that changes confirmed bytes refuses
 delivery. Replacements and deletions must match their original plain-file
@@ -353,7 +354,43 @@ outcome cannot be verified never triggers another push. An acknowledged update
 whose candidate or exact effects are no longer visible is lost, even when the
 transport also reports a failure.
 The separate Live telemetry snapshot branch and Gardener history rewrite do
-not use this transaction.
+not use this transaction. The
+[Pages run record](../../reference/api-routing.md#current-pages-publication-family)
+and the
+[Live telemetry run record](../../reference/api-routing.md#current-live-telemetry-family)
+call it, and so do the Gardener's shard and control-evidence landings, Assemble's
+Work evidence and the pipeline-test commit job.
+
+### Land Work evidence from Assemble
+
+The digest Assemble command calls this transaction from TypeScript,
+in the scheduled run and in both recovery sources. Each Work shard seals its
+completed Record, host, task, trace and
+visual-attempt files as a flat `work-receipts-N` archive: the files plus a
+manifest naming each by scope, file id and SHA-256. Assemble downloads those
+archives with the run's other worker archives and admits one shard at a time.
+It recomputes every directory, writer, target path and member name from
+`config/ledgers.json`, the day and the authenticated run, so an archive cannot
+name a path. A changed byte, an unnamed member, another shard's writer or day,
+or a scope no Work shard owns refuses that shard alone; its siblings are still
+admitted.
+
+Before its first publication snapshot, Assemble lands every admitted shard as
+one add-only batch with the Work deadline and the Work run's commit as the
+source revision. Recovery reads `config/ledgers.json` from its own
+checkout and fetches the Work run's commit by SHA. A path already on `main`
+with identical bytes counts as
+landed, so a repeat or a recovery is not an error. A path with
+other bytes refuses only the shard that owns it, and the batch is tried once
+more without that shard. The publisher adds a `publication.json` state entry
+only for files confirmed on `main`.
+
+Publication does not depend on this landing. A refused or unlanded outcome is
+reported as a registered diagnostic and as the `work_evidence` step output, and
+the workflow marks the job red only after the site is published and gated.
+Recovery never needs evidence: a receipts archive that is missing, expired,
+duplicated, unplanned or fails its digest or run binding costs only its own
+shard's evidence. A private check admits and reports but lands nothing.
 
 ### Commit an exact-base batch
 
@@ -402,7 +439,8 @@ completion again for the candidate it rebuilds after a base move. It does not
 re-date accepted run fragments or change the admitted source provenance.
 Both native callers read `config/digest-publisher.json` from their verified
 checkout for the named-file count, per-file byte limit and total read budget.
-Work uses the existing `config/push-retry.json` Work deadline and backoff.
+Assemble's Work evidence landing uses the existing
+`config/push-retry.json` Work deadline and backoff.
 Only a confirmed base move retries, with jitter so competing shards do not
 replay together; an unconfirmed push is not replayed.
 The native named-day gate bounds its input and the actual frontend projector
@@ -446,35 +484,8 @@ effects.
 
 After confirmed delivery, the native materializer reads the inventory and
 explicitly named state inputs from the observed commit. It refuses foreign
-local changes, preserves only completed writes proven by the invocation's
-receipt, and removes stale state within the named scopes. Its private
+local changes and removes stale state within the named scopes. Its private
 worktree ref records the state baseline for a later materialization.
-
-The shared digest-publisher Work adapter accepts one verified file receipt per
-output. Each adapter receipt carries `sourcePath` relative to the launched
-`stateRoot`, repository-relative `targetPath`, `fileSha256` over the completed
-file bytes, the `WriterIdentity`, `date`, `shard`, and the independent `scope`
-name that permits that target. The caller supplies the trusted job identity,
-date, named Work scopes, state root, and configured base-move retry limit.
-Each scope names its authorized complete writer identity and paths; the receipt
-must match both. Each scope writer must share the trusted run, attempt, revision
-and shard; other writer fields may differ across scopes. The
-adapter accepts independently verified Record, host, task, trace and other
-completed-file receipts; their verification remains the caller's responsibility.
-The adapter does not treat a ledger's logical `content_sha256` as the file hash
-and does not require `row_count` for publication.
-
-The adapter reads the fetched base's named `publication.json`, validates it
-with the native inventory validator, and uses the native serializer to upsert
-only completed state-file byte counts. It delivers that inventory with the
-original immutable Work bytes. On
-`base_moved`, it fetches again and rebuilds only the inventory from that fresh
-tip. Work is never rerun, an existing immutable target refuses the batch, and
-an unconfirmed post-push outcome is never replayed. Cancellation propagates
-through delivery; an interrupted push retains its typed unconfirmed outcome.
-Each state scope remains independently authorized; the inventory path receives
-only its explicit replacement permission. Public dates, counts, and totals are
-copied unchanged.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
@@ -509,49 +520,29 @@ renderer. Task consolidation does not give the Git API report or upload
 responsibilities. The report precedes the artifact upload; cleanup waits for
 confirmed delivery and preserves an earlier producer failure.
 
-For a Python publisher adapter, use this sequence:
+For a job that lands its own completed files, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before starting native delivery.
-It supplies Bun and the existing native packages. A built-site column check
-still validates its own output; runtime setup does not validate a site.
-
-1. Reuse an adapter when its policy fits. See
-   [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
-   for Pages publication run outcomes,
-   [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
-   for Live telemetry run outcomes, or
-   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
+1. Reuse a caller when its policy fits: see
+   [`land-work-evidence.ts`](../../../services/digest-publisher/src/land-work-evidence.ts)
+   for Work shards and
+   [`land-digest-trial-shards.ts`](../../../services/digest-publisher/src/land-digest-trial-shards.ts)
+   for pipeline tests.
 2. Declare the writer's owned paths and ledger prefixes independently of its
-   output. Use the ledger registry's
-   [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
-   applies. Do not grant blanket `state` permission.
-3. Observe the real producer inside
-   [`completed_writes.collect`](../../../backend/idhazh/completed_writes.py).
-   Keep completed writes even on failure. Record the executed `WriterIdentity`;
-   [`publication_evidence.save`, `read`, `identified` and `confirmed`](../../../backend/utilities/publication_evidence.py)
-   retain receipts, check raw identities and construct confirmed writes.
-   A receipt proves bytes, not permission.
-   Telemetry projections use the shared observed atomic-write helpers without
-   changing their paths, encoders or skip-if-unchanged rules. Direct file writes
-   bypass observation: a changed projection would be omitted from the receipt
-   and candidate, then refused as foreign local bytes by `published-inputs`.
-   A clean build checkout alone would hide that refusal without publishing the
-   update.
-4. Build
-   [`PublicationRequest`](../../../backend/utilities/publication_request.py)
-   with exact hashes, independent write/delete permissions and the actual
-   source data revision in `source_tip`. Keep the executed code revision in
-   the identity. A deletion needs its source `Entry` and completion proof.
-5. Choose recovery from the workflow's intent. `Write.immutable=True` retains
-   completed bytes and refuses a different committed file at that name.
-   Mutable writes and deletions reject a changed source baseline, as Gardener
-   does. This path cannot rebuild inputs or merge generated text.
-6. Load `config/push-retry.json` with
-   [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
-   call [`publish_completed_main`](../../../backend/utilities/native_publication.py).
-   Do not add a Git push loop. Keep producer failure separate from publication status:
-   completed diagnostics can land while failed work still exits nonzero.
+   output, from the ledger registry. Do not grant blanket `state` permission.
+3. Take the completed files from a named source, such as the paths the producer
+   returns or a manifest it sealed, even on failure. Check that each file was
+   written by the executed run, attempt and code revision. A hash proves bytes,
+   not permission.
+4. Call `landCompletedMainBatch` with exact hashes, independent write and delete
+   permissions and the actual source data revision in `source_tip`. A deletion
+   needs its original baseline.
+5. Choose recovery from the workflow's intent. An immutable write retains
+   completed bytes and refuses a different committed file at that name. Mutable
+   writes and deletions reject a changed source baseline, as Gardener does. This
+   path cannot rebuild inputs or merge generated text.
+6. Load `config/push-retry.json` with `PushRetrySchema` and do not add a Git push
+   loop. Keep producer failure separate from publication status: completed
+   diagnostics can land while failed work still exits nonzero.
 7. Test through a real local bare origin, not a fake Git result. Cover a stale
    source, foreign staged files, sparse checkout and immutable collisions.
    Start with
@@ -608,27 +599,54 @@ delivery API or the fetched candidate base. This keeps generated commits
 from claiming the workflow operator's identity and prevents a concurrent
 change on `main` from changing attribution mid-run.
 
-The Gardener's Python scheduler receives a TypeScript maintenance receipt
-containing the verified compact bytes and exact source paths. It admits that
-evidence before native delivery; the receipt is not a second publisher or
-permission to alter another family.
+The Gardener packs planner ledgers with the TypeScript maintainer in
+`packages/ledger-file-writer`. The compact file and the exact source paths join
+the shard's one delivery batch. The maintainer is not a second publisher and gives
+no permission to alter another family.
 
-The pipeline-test publisher asks that an artifact file belong to the invoking
-dispatch only when its bytes are new to the repository. A runner gathers a whole
-UTC day from a checkout that already holds the day's earlier dispatches, so
-every later dispatch uploads their committed files beside its own. The
-ownership check vouches for bytes about to enter the repository; a file that is
-already the committed plain blob at its path adds none. Leaving it out removes
-no refusal: every other file meets the same checks, and a different blob at an
-existing path is still refused. The rule is not applied in `gather`, because
-that runs beside fetched text and a filter that dropped this dispatch's own
-files would publish nothing and still succeed.
+A pipeline-test shard uploads only what it sealed, so a dispatch carries none of
+the day's earlier files and every file must belong to the executed run, attempt
+and code revision. The commit job reads every row back because the runner that
+wrote it read the open web, and it refuses a bad shard alone so that one runner's
+failure does not cost the others' measurements.
 
 Ordinary Git delivery uses a private index and checks exact changes rather than
 rebasing a checkout, staging a directory, or resolving text conflicts. Those
 approaches could discard foreign work or publish bytes no producer confirmed.
 The completed-batch policy cannot widen the exact-base transaction or replay
 producer work when a push is uncertain.
+
+Work evidence is landed by Assemble, once per run, because shards that each
+push to `main` move the base under every other shard and under the publication
+candidate, and every move forces a rebuild. One add-only batch before the first
+snapshot moves `main` once, and the candidate is then built on it. The landing
+stays a separate commit from the publication batch so that a refused or
+unconfirmed evidence file never blocks the day: the edition is the product, and
+the evidence is its record.
+
+Alternatives weighed for Work evidence and not taken, each with what taking it
+would cost:
+
+- **Evidence in the publication batch** would join every candidate and every
+  restart, and a bad evidence file would block the digest.
+- **One landing per shard** keeps one bad file from blocking its siblings, but it
+  brings back one commit per shard. The landing already drops only the shard that
+  owns a refused path, so revisit this only if refused paths prove common.
+- **Serialising overlapping runs** with a workflow concurrency group would delay
+  or cancel scheduled slots, and one slow model run would hold every later
+  publication. Revisit it if overlap, not commit contention, is what restarts
+  candidates.
+- **Keeping Work delivery as a fallback** would keep the write token and the
+  coupling that was removed. Retained and handoff recovery heal a failed landing
+  while the receipts artifacts last, 7 days.
+- **Reading the console band from landed files only** would stop a private check
+  from predicting publish and let a refused landing thin the band silently. The
+  band reads the admitted files whether or not they landed.
+
+What this does not remove: the planner's own delivery and the publisher's
+performance commits still land on `main` while a candidate is built, the first
+candidate still pays for a cold story-vector cache, and a commit that lands
+during a candidate still restarts it.
 
 ## See also
 

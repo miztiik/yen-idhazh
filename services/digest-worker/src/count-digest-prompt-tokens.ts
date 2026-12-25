@@ -1,42 +1,43 @@
 /** Render and count the exact messages sent to the model. */
-import { z } from "zod";
-import type { ActiveModelRuntime, ModelTransport } from "@idhazh/model-guardrails/model-runtime";
-
-const TokenizedPrompt = z.object({ tokens: z.array(z.int().nonnegative().safe()).min(1) });
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import type { GenerateModelCompletionRequest, RenderModelTemplateRequest } from "@idhazh/llama-serving/contracts";
+import type { DigestServingClient } from "./read-digest-serving-model";
 
 export async function renderDigestPrompt(input: {
-  runtime: ActiveModelRuntime; transport: ModelTransport; messages: unknown;
-  chatTemplateKwargs?: unknown; signal: AbortSignal; addGenerationPrompt?: boolean;
+  client: Pick<DigestServingClient, "render">;
+  messages: RenderModelTemplateRequest["messages"];
+  chatTemplateKwargs?: RenderModelTemplateRequest["chat_template_kwargs"]; signal: AbortSignal; addGenerationPrompt?: boolean;
 }): Promise<string> {
-  const { runtime, transport, signal } = input;
+  const { client, signal } = input;
   signal.throwIfAborted();
-  const rendered = await transport(`${runtime.baseUrl}/apply-template`, {
+  const rendered = await client.render({
     messages: input.messages,
     ...(input.addGenerationPrompt ? { add_generation_prompt: true } : {}),
     ...(input.chatTemplateKwargs === undefined ? {} : { chat_template_kwargs: input.chatTemplateKwargs }),
-  }, runtime.timeoutMs, signal);
+  }, signal);
   signal.throwIfAborted();
-  return z.string().min(1).parse(rendered.prompt);
+  return rendered.prompt;
 }
 
 export async function tokenizeDigestPrompt(input: {
-  runtime: ActiveModelRuntime; transport: ModelTransport; prompt: string; signal: AbortSignal;
+  client: Pick<DigestServingClient, "tokenize">; prompt: string; signal: AbortSignal;
 }): Promise<number> {
-  const { runtime, transport, prompt, signal } = input;
+  const { client, prompt, signal } = input;
   signal.throwIfAborted();
-  const result = await transport(`${runtime.baseUrl}/tokenize`,
-    { content: prompt, add_special: true, parse_special: true }, runtime.timeoutMs, signal);
+  const result = await client.tokenize({ content: prompt, add_special: true, parse_special: true }, signal);
   signal.throwIfAborted();
-  return TokenizedPrompt.parse(result).tokens.length;
+  if (result.tokens.length === 0) throw new ServingApiError("BAD_REPLY");
+  return result.tokens.length;
 }
 
 export async function countDigestPromptTokens(input: {
-  runtime: ActiveModelRuntime; transport: ModelTransport; payload: Record<string, unknown>; signal: AbortSignal;
+  client: Pick<DigestServingClient, "render" | "tokenize">;
+  payload: GenerateModelCompletionRequest; signal: AbortSignal;
 }): Promise<number> {
-  const { runtime, transport, payload, signal } = input;
+  const { client, payload, signal } = input;
   const prompt = await renderDigestPrompt({
-    runtime, transport, messages: payload.messages, chatTemplateKwargs: payload.chat_template_kwargs,
+    client, messages: payload.messages, chatTemplateKwargs: payload.chat_template_kwargs,
     addGenerationPrompt: true, signal,
   });
-  return tokenizeDigestPrompt({ runtime, transport, prompt, signal });
+  return tokenizeDigestPrompt({ client, prompt, signal });
 }

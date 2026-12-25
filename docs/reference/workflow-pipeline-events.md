@@ -59,6 +59,8 @@ the workflow's [private native scoring caller](pipeline-summary-evaluation.md)
 reads the saved source/summary pairs and reports HHEM and UniEval results.
 
 The inference workflow uploads `pipeline-events.jsonl` and `llama-server.log`.
+The latter captures serving diagnostics, including safe lifecycle and request
+CloudEvents, not a native prompt or reply dump.
 Existing historical event files are not rewritten or deleted. Non-generation
 event results remain opaque application data, not a request to run a retired
 evaluator or a source of new scores.

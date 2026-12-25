@@ -9,7 +9,7 @@ exactly one of the two, never both, never neither.
 
 **Five functions, and the list is closed.** `count`, `sum`,
 `share_of_declared_whole`, `convert`, `negative_magnitude`. Its shortness is the
-guarantee rather than a starting point (O45, O47): the model picks the type and
+guarantee rather than a starting point: the model picks the type and
 points at elements. It cannot supply an operand and has no drawn numeric field
 anywhere in its schema - `contracts/visual.py` refuses to import if it grows one.
 The model may select a negative-magnitude interpretation by source element ID,
@@ -18,7 +18,7 @@ but cannot supply an operand or an arithmetic expression.
 **`convert` is a derived value and formatting is not.** `2000000` drawn as `2M`
 moves no quantity: same number, different glyphs, and nothing to record.
 `4200 tonnes` drawn as `4.2 kt` is a different number against a different unit,
-so it carries the full chain (O47, section 7.5). Where the line falls decides
+so it carries the full chain. Where the line falls decides
 what needs provenance, and running the two together is how a formatting rule
 becomes permission to state a figure the article never gave.
 
@@ -104,9 +104,10 @@ DerivedUnit = Annotated[str, StringConstraints(min_length=1, max_length=UNIT_MAX
 class DerivedFunction(StrEnum):
     """The five ways code may reach a number the article did not write.
 
-    Each member's arithmetic is defined by the implementation of the same name in
-    `idhazh.derived_values`, and `inputs` is ordered because two of them read the
-    order: a share's part comes first and its whole follows.
+    Each member's arithmetic is defined by the function of the same name in the
+    visual compiler (`backend/visuals/src/resolve-visual-values.ts`), and
+    `inputs` is ordered because two of them read the order: a share's part comes
+    first and its whole follows.
     """
 
     #: How many of the input elements there are. Unitless - a count of things

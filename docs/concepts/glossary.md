@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -55,11 +55,12 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **planner** | The TypeScript job that fetches, extracts, sanitizes and selects the day's articles and gives each one a worker. It loads no model | [../architecture/sources/feed-plan-runner.md](../architecture/sources/feed-plan-runner.md) |
 | **planner file** | `selected-articles.json`: one run's selection with each article's text and assigned worker. The one hand-off from the planner to the workers and assembly; a workflow artifact, never committed | [../architecture/sources/feed-harvesting.md](../architecture/sources/feed-harvesting.md#the-private-digest-input) |
 | **planted canary** | A hostile page that a digest run fetches through the real planner and summarizes with the real worker, so fetch, extraction, the sanitizer and the model are all tested | [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) |
+| **reasoning**, **thinking** | The model's hidden work before its answer, which a stage's `reasoning` setting turns off or on. Not the content-similarity judge's **explanation**, the short note it may write after NO or UNCLEAR | [config/model-file.md](config/model-file.md#a-stages-reasoning-setting); the explanation is in [config/content-similarity-judge.md](config/content-similarity-judge.md) |
 | **run** | One turn of the pipeline. Its UTC schedule is declared in the digest workflow | [pipeline-loop.md](pipeline-loop.md) |
 | **sampling chance** | Usable pairs over available pairs in one slice on one night. A pair's weight is one over it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-sampling-chance) |
-| **scratch config** | A temporary copy of `config/` with the model pointer moved, so pipeline tests can use another model without editing the committed tree | `backend/utilities/candidate_pointer.py` |
-| **seen ledger** | The saved ledger of when each address was first seen, filed by the Python plan for an article whose feed carried no date. No job writes it and no run reads it now; the planner's `discovered-articles` ledger records first sight | [../architecture/contracts/state-ledgers.md](../architecture/contracts/state-ledgers.md#what-each-ledger-answers) |
-| **segment** | The rows one writer commits into the day they record, in a file of its own: a raw file the ledger door names for its writer under `state/raw/<ledger>/<YYYY>/<MM>/<DD>/`, or a trace named `<run_id>-<attempt>-<job>-<shard>.jsonl`. Two writers never share a filename, so a lost push race cannot stack two copies of a row | `backend/idhazh/ledger/filenames.py` |
+| **scratch config** | A temporary directory holding the model pointer, its named preset and only the settings a trial overrides. Unchanged prompts still come from committed config | [CI model runtime](../reference/ci-model-runtime.md#one-owner-spans-startup-inference-and-shutdown) |
+| **seen ledger** | The saved ledger of when each address was first seen, filed for an article whose feed carried no date. No job writes it and no run reads it now; the planner's `discovered-articles` ledger records first sight | [../architecture/contracts/state-ledgers.md](../architecture/contracts/state-ledgers.md#what-each-ledger-answers) |
+| **segment** | The rows one writer commits into the day they record, in a file of its own: a raw file the ledger door names for its writer under `state/raw/<ledger>/<YYYY>/<MM>/<DD>/`, or a trace named `<run_id>-<attempt>-<job>-<shard>.jsonl`. Two writers never share a filename, so a lost push race cannot stack two copies of a row | `packages/ledger-file-writer/src/uuid/file-id.ts`; `services/digest-worker/src/record-digest-trace.ts` for traces |
 | **shard** | The batch of articles the planner assigns to one worker, so a day's work runs in parallel. `partition.shard_size` is articles per worker | [../architecture/sources/feed-partitioning.md](../architecture/sources/feed-partitioning.md#allocation-and-persistence) |
 | **share level** | The same-story share that defines a threshold: 0.05 for the lower one and 0.90 for the upper one. The threshold is the score where the fitted curve reaches it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-estimate-and-the-gap) |
 | **slice** | A narrow range of similarity scores with its own sampling chance, cut anew each night | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-slices) |
@@ -67,9 +68,8 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **span rollup** | A month of spans folded to one row per date, run, shard and span name | [telemetry.md](telemetry.md) |
 | **stage** | One step of the loop, invocable on its own with a file in and a file out | [pipeline-loop.md](pipeline-loop.md) |
 | **thresholds in force** | The two thresholds a night's draw followed: the newest recent `threshold-history` row's, else the configured starts | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-thresholds-in-force) |
-| **trial run** | A run that takes production's exact code path and writes its ledgers to `state/<name>/`, or to `state/<name>/<case>/` when it names a case, so it can never be read as a published day. Compaction owns trial ledgers; the gardener's `trials` task reports files beyond its window under each declared trace folder in `config/gardener/trials.json` | `backend/idhazh/contracts/knobs/run.py`, the `run.trial_state_dirname` and `run.trial_case_dirname` fields |
+| **trial run** | A run that takes production's exact code path and lands its ledgers under `state/raw/pipeline-tests/<case>/`, so it can never be read as a published day. Compaction owns trial ledgers; the gardener's `trials` task reports files beyond its window under each declared trace folder in `config/gardener/trials.json` | [../reference/github-actions.md](../reference/github-actions.md#pipeline-tests) |
 | **widening**, **narrowing** | Moving a threshold out (the lower one down, the upper one up), which makes the ambiguous range larger, or in. Out is fast and in is slow | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-move) |
-| **work order** | One URL that survived deduplication and was chosen for the day. It is `PlannedItem` in code, built in memory from the planner's file, and nothing but this row calls it a work order | `backend/idhazh/contracts/run_plan.py` |
 | **worker** | One `work` job of a digest run: it summarizes and scores the **shard** the planner gave it, on its own machine | [pipeline-loop.md](pipeline-loop.md#one-digest-run-job-by-job) |
 
 ## Design rationale
@@ -78,9 +78,9 @@ a doc is a fine change to make; moving it into *this* page is not.
 down.** It named a thing that already had two names. Measured 2026-09-26:
 `ledger` appeared 3,067 times and carried the definition above; `collection`
 appeared 307 times and carried its own in [partitions.md](partitions.md); the
-retired word appeared 931 times and was **defined nowhere**. CLAUDE.md section
-0b settles that kind of tie without a vote - a second name for something that
-already has one is deleted rather than replaced.
+retired word appeared 931 times and was **defined nowhere**. A tie like that
+needs no vote - a second name for something that already has one is deleted
+rather than replaced.
 
 **Which of the two survivors applies is decided by where the directory sits.**
 Under `state/` it is a **ledger**, because something reads it as a later run's
@@ -89,9 +89,8 @@ memory. Under `frontend/public/` it is a **collection**, because nothing does -
 not a fact one run left for the next. The two words are not interchangeable and
 the test is the reader, never the shape on disk.
 
-Maintainer decision, 2026-09-26. The word is gone from the repository and a test
-refuses it by name, because sweeping it out once was not enough - it was swept
-out of the plan-docs and came back with the next draft.
+The word is gone from the repository. Sweeping it out once was not enough: it was
+swept out of the plan-docs and came back with the next draft.
 
 **A glossary looks like the register Guardrail #4 forbids, and is not one.**
 That guardrail bans a standalone record of a *decision*, because a decision

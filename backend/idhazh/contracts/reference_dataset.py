@@ -13,7 +13,7 @@ month's number were taken on different sets.
 **Article text lives in its own file**, `articles/<url_key>.txt`, one an article.
 Editing a label re-emits one short line rather than the whole article, which
 matters because the history job of `.github/workflows/idhazh-gardener.yml`
-rewrites this range of history on a schedule (`CLAUDE.md` section 8). `article_sha256`
+rewrites this range of history on a schedule (`CLAUDE.md` section 7). `article_sha256`
 and `article_words` are what tie the line back to the file: a text somebody edited
 in place stops matching, and `build_reference_dataset.py verify` is what says so.
 
@@ -24,14 +24,13 @@ nothing renders this text, links to it or serves it.
 
 **Who wrote the labels is the one fact a number taken on this set depends on, so
 it is written here rather than inferred.** The committed pass of 2026-09-13 was
-produced by agents reading each article in full at the maintainer's direction and on
-the maintainer's behalf, and the maintainer ruled that it records `labelled_by` of
-`human` (maintainer decision, 2026-09-13, `CLAUDE.md` section 0). The set's datasheet
-carries the same sentence and what it costs. A model verdict here reaches no
-reader and selects nothing to publish, which used to be what made one allowed at
-all; `CLAUDE.md` section 1a has since lifted that ban. What has not changed is
-what it would mean: a figure comparing this project's classifier against
-model-written labels is not a model measured against a person.
+produced by agents reading each article in full, standing in for a person, so it
+records `labelled_by` of `human`. The set's datasheet says what that costs. A
+model verdict here reaches no reader and selects nothing to publish, which used
+to be what made one allowed at all; `CLAUDE.md` section 1a has since lifted that
+ban. What has not changed is what it would mean: a figure comparing this
+project's classifier against model-written labels is not a model measured
+against a person.
 """
 
 from __future__ import annotations
@@ -63,7 +62,7 @@ class ReferenceSplit(StrEnum):
 
     **There is no `train`.** A train split in the same directory invites
     fine-tuning on the measurement set, and that contamination is silent - the
-    numbers get better and nothing says why (maintainer, 2026-09-10).
+    numbers get better and nothing says why.
     """
 
     DEV = "dev"
@@ -90,7 +89,7 @@ class ReferenceLabels(Model):
     `reference_summary` **has a writer from 2026-09-13** and it is the labeller.
     It is a reference for classification labels and is **never** a faithfulness
     reference - the human faithfulness ledger was dropped and only its contract
-    kept (maintainer, 2026-09-10).
+    kept.
     """
 
     desk: Slug | None = Field(
@@ -450,7 +449,7 @@ class ReferenceDatasetLocalConfig(Contract):
     It is deliberately not a block of `config/idhazh.json`. This collection is
     built by hand once or twice a year and the pipeline runs every day, so a
     knob that only this tool reads does not belong in the file every stage
-    loads (maintainer decision, 2026-09-13).
+    loads.
 
     Paths are relative to the repository root, POSIX-separated, with no `..`
     segment (`CLAUDE.md` section 2). A path relative to this file would have to

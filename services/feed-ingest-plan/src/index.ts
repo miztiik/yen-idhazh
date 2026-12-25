@@ -24,7 +24,7 @@ export async function main(args: readonly string[], options: {
   if (mode === "serve") return servePlan(inputs, runtime);
   const plan = await runFeedPlan(request, inputs, runtime);
   const result = summarizePlan(plan);
-  (options.output ?? (value => console.log(JSON.stringify(value))))(result);
+  (options.output ?? (value => process.stdout.write(`${JSON.stringify(value)}\n`)))(result);
   return result;
 }
 

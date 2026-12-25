@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { createChildContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
 import { createJudgeProgress } from "./declare-judge-progress";
 import type { JudgeExecution, JudgeProgress, JudgeProgressEvent } from "./declare-judge-progress";
-import { readJudgeSlot } from "./read-judge-slot";
-import type { SlotStatusFetch } from "./read-judge-slot";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 const HeartbeatConfigSchema = z.object({
@@ -24,7 +24,7 @@ export async function readJudgeHeartbeatMs(configRoot: string): Promise<number> 
 export type JudgeDiagnosticSettings = {
   heartbeatMs: number;
   emit: (event: JudgeProgressEvent) => void;
-  getSlotStatus?: SlotStatusFetch;
+  getSlotStatus?: NonNullable<GuardrailsModelClient["slots"]>;
 };
 export type JudgeObservation = JudgeExecution & {
   settings: JudgeDiagnosticSettings;
@@ -33,7 +33,7 @@ export type JudgeObservation = JudgeExecution & {
 type JudgeWork = { step: "batch" } | {
   step: "apply-template" | "completions";
   case: NonNullable<JudgeProgress["case"]>;
-  modelBaseUrl: string;
+  slots?: GuardrailsModelClient["slots"];
 };
 
 export async function observeJudgeWork<T>(
@@ -70,14 +70,15 @@ export async function observeJudgeWork<T>(
   record("started", null, null, exchange.input === undefined ? {} : { input: exchange.input });
   const ended = new AbortController();
   const probeSignal = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
+  const readSlot = work.step === "batch" ? undefined : getSlotStatus ?? work.slots;
   let sampling = false;
   const timer = work.step !== "batch" && heartbeatMs > 0 ? setInterval(async () => {
     if (sampling || probeSignal.aborted) return;
     sampling = true;
     try {
-      const slot = work.step === "completions"
-        ? await readJudgeSlot(work.modelBaseUrl, Math.max(1, Math.floor(heartbeatMs / 2)), probeSignal, getSlotStatus)
-        : null;
+      const deadline = AbortSignal.any([probeSignal, AbortSignal.timeout(Math.max(1, Math.floor(heartbeatMs / 2)))]);
+      const slot = work.step === "completions" && readSlot !== undefined
+        ? await readSlot(deadline).catch(() => null) : null;
       if (!probeSignal.aborted) record("waiting", null, slot);
     } finally {
       sampling = false;
@@ -92,7 +93,8 @@ export async function observeJudgeWork<T>(
     return result;
   } catch (error) {
     if (signal?.aborted) outcome = "cancelled";
-    else if (error instanceof DOMException && error.name === "TimeoutError") outcome = "timed_out";
+    else if (error instanceof DOMException && error.name === "TimeoutError"
+      || error instanceof ServingApiError && error.code === "MODEL_TIMED_OUT") outcome = "timed_out";
     throw error;
   } finally {
     clearInterval(timer);

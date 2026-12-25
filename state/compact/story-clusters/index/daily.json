@@ -11,7 +11,12 @@
     {"bytes": 174988,"covers": "2026-12-15","rows": 9},
     {"bytes": 120251,"covers": "2026-12-16","rows": 5},
     {"bytes": 164903,"covers": "2026-12-17","rows": 8},
-    {"bytes": 159416,"covers": "2026-12-18","rows": 6}
+    {"bytes": 159416,"covers": "2026-12-18","rows": 6},
+    {"bytes": 167856,"covers": "2026-12-19","rows": 9},
+    {"bytes": 122990,"covers": "2026-12-20","rows": 5},
+    {"bytes": 137423,"covers": "2026-12-21","rows": 6},
+    {"bytes": 201624,"covers": "2026-12-22","file_sha256": "18ecdb3b9c16d431e2a6ba43520b95a3c424a43eb50fb6cd7a2b8eaa7158e73f","rows": 8},
+    {"bytes": 246333,"covers": "2026-12-23","file_sha256": "8255abd0e048fda0c39e8cf4c5ec669eee7ad35f92abf6254e664d332925664d","rows": 12}
   ],
   "ledger": "story-clusters",
   "period": "daily",

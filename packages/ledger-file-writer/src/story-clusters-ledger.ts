@@ -24,8 +24,8 @@ import { isMaintenanceJob } from "./registration";
 import { buildIdentityCells } from "./row-identity";
 import { appendIdentityColumns } from "./row-schema";
 import { readVerifiedLedgerJson } from "./read-verified-ledger-json";
-import { createFileId } from "./uuid/file-id";
-import { createUnitId } from "./uuid/unit-id";
+import { findEnvelopeMismatch } from "./find-envelope-mismatch";
+import { storyClustersAdmission } from "./admission/story-clusters";
 
 export class StoryClustersLedgerError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -268,26 +268,8 @@ export async function decodeVerifiedLedgerContainer<T>(
 
   const raw = expected.period === null;
   const writer = envelope.identity;
-  const unit = createUnitId({
-    ledger,
-    covers: expected.covers,
-    runId: writer.run_id,
-    job: writer.job,
-    pipelineName: writer.pipeline_name,
-    taskName: writer.task_name,
-    shard: writer.shard,
-    producer: writer.producer,
-  });
-  const fileId = createFileId({ unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms });
   if (
-    envelope.ledger !== ledger
-    || envelope.covers !== expected.covers
-    || envelope.period !== expected.period
-    || envelope.tier !== (raw ? "raw" : "compact")
-    || envelope.row_schema_version > expected.maxSchemaVersion
-    || envelope.unit_id !== unit
-    || envelope.file_id !== fileId
-    || (raw && expected.fileId !== undefined && envelope.file_id !== expected.fileId)
+    findEnvelopeMismatch(envelope, { ledger, ...expected }) !== undefined
     || (ledger === "story-clusters" && (records.length === 0 || (raw && records.length !== 1)))
   ) {
     fail(`${ledger}: file envelope cannot be read or disagrees with its registered location`);
@@ -410,6 +392,9 @@ function parseStoryClustersCellRow(
   rowDay: string,
   envelope: FileEnvelope,
 ): StoryClustersRow {
+  if (storyClustersAdmission.cellsComplete?.(cells) === false) {
+    fail("story-clusters: stored active evidence must declare its version");
+  }
   const row = StoryClustersRowSchema.parse(cells);
   if (row.date !== rowDay) fail("story-clusters: row date disagrees with covers");
   if (envelope.tier === "raw" && row.assembly_git_sha !== envelope.identity.git_sha) {
@@ -418,11 +403,12 @@ function parseStoryClustersCellRow(
   return row;
 }
 
-export function settleAllStoryClusterRevisions(
-  files: readonly (readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[],
-): StoredVerifiedLedgerRow<StoryClustersRow>[] {
+/** Every accepted `(date, observation_revision)` once, sorted; two different observations at one revision are refused. */
+export function settleAllStoryClusterRevisions<
+  Held extends { readonly row: Pick<StoryClustersRow, "date" | "observation_revision"> },
+>(files: readonly (readonly Held[])[]): Held[] {
   const revisions = new Map<string, string>();
-  const kept = new Map<string, StoredVerifiedLedgerRow<StoryClustersRow>>();
+  const kept = new Map<string, Held>();
   for (const rows of files) {
     for (const held of rows) {
       const { row } = held;

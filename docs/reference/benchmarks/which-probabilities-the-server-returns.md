@@ -1,13 +1,15 @@
 # Which probabilities llama-server returns under a grammar, 2026-09-21
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and the
 date is in the title; a re-run of this measurement REPLACES this page and moves
 **Last Updated**, and git history holds what it said.
 
 The recorded reading below used the native completion route. The current
-`backend/utilities/measure_probability_mode.py` posts typed chat messages to
-`/v1/chat/completions` and requests `logprobs` and `top_logprobs`. Non-thinking
+`services/llama-serving/src/measure-probability-mode.ts` runs under the
+[shared serving task](../ci-model-runtime.md) and requests typed chat
+completions with `logprobs` and `top_logprobs`. It keeps both native
+probability window formats. Non-thinking
 models retain the literal-word grammar. Thinking models use a strict JSON
 string-enum schema: b12359 incorporates the reasoning prefix in its schema
 grammar, while caller-supplied raw grammar would bind reasoning itself.
@@ -30,7 +32,7 @@ the model did not.
 **The build honours `n_probs: 25`.** Twenty-five came back, three runs, zero
 spread.
 
-**`post_sampling_probs: true` returns no window at all.** Not a reshaped
+**On the recorded build, `post_sampling_probs: true` returned no window.** Not a reshaped
 distribution - nothing. The reply parses, carries its word, and drops
 `completion_probabilities` outright, on all three runs. A caller that flips the
 flag loses the column with no error to read.
@@ -39,10 +41,10 @@ flag loses the column with no error to read.
 
 | | |
 | --- | --- |
-| Instrument | `backend/utilities/measure_probability_mode.py`, defaults - 3 runs a mode, `n_probs: 25` |
-| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file `models.summarizer` declares, and the tool refuses a file the config does not name |
+| Instrument | A one-off native-completion probe: 3 runs per mode, requesting `n_probs: 25` |
+| Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file selected for this reading |
 | Build | `b10444-5f754ea0e`, read off `/props` on the running process |
-| Flags | `idhazh.llm.server.server_argv` off the configured entry, so they are the run's own |
+| Flags | Taken from the preset used by the recorded run |
 | Grammar | `root ::= "YES" \| "NO" \| "UNCLEAR"` |
 | Prompt | Two headlines and one question, rendered through the entry's own turn markers |
 | Machine | 12th Gen Intel Core i7-1265U, 10 cores and 12 threads, 31.8 GiB. **Not the production runner** - what a build does with a request field is not a property of the host, so a developer box answers this question and could not answer a throughput one (Guardrail #2) |

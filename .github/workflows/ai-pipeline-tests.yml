@@ -34,21 +34,10 @@ on:
         required: false
         default: 'Local LLMs allow running transformer architectures directly on edge devices and continuous integration runners without transmitting data over third-party APIs.'
       model:
-        description: 'Model declaration under config/ (default: Ornith Q4_K_M)'
+        description: 'Model declaration under config/; blank uses config/idhazh.json.'
         required: false
-        type: choice
-        options:
-          - 'models/ornith-1.5-9b-q4km.json'
-          - 'models/ornith-1.5-9b-q5km.json'
-          - 'models/deepseek-v4-pro-qwen3.5-9b-q4km.json'
-          - 'models/gemma-4-12b-it-qat-ud-q4-k-xl.json'
-          - 'models/gemma-4-e4b-qat-no-draft.json'
-          - 'models/gemma-4-e4b-qat.json'
-          - 'models/qwen3.5-9b-kimi-k3-distilled-q4km.json'
-          - 'models/qwen3.5-9b-q4km-thinking.json'
-          - 'models/qwen3.5-9b-q4km.json'
-          - 'models/qwen3.8-9b-q5km-distill.json'
-        default: 'models/ornith-1.5-9b-q4km.json'
+        type: string
+        default: ''
       max_word_length:
         description: 'Maximum ingested word count per article before truncation'
         required: false
@@ -64,8 +53,7 @@ jobs:
     name: LLM Inference
     env:
       MODELS_FILE: ${{ inputs.model }}
-      CONFIG_ROOT: ${{ inputs.model != '' && 'backend/var/candidate-config' || 'config' }}
-      PYTHONPATH: backend
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
     steps:
       - name: Checkout Code
@@ -89,39 +77,27 @@ jobs:
       - name: Setup frozen evaluator tooling
         uses: astral-sh/setup-uv@v7
         with:
-          version: '0.9.7'
+          version: '>=0.9.7'
 
-      - name: Install Shared Metadata Dependencies
-        working-directory: packages/common-contracts
-        run: bun install --frozen-lockfile
-
-      - name: Install
+      - name: Install the locked serving and evaluator dependencies
         run: |
-          python -m pip install 'pydantic>=2.12'
-          python -m pip install -e . --no-deps
-
-      - name: Point scratch config at the selected declaration
-        if: env.MODELS_FILE != ''
-        uses: ./.github/actions/candidate-config
-        with:
-          models_file: ${{ env.MODELS_FILE }}
-
-      - name: Validate the selected request
-        id: request
-        run: |
-          set -euo pipefail
-          DECLARED=$(python backend/utilities/model_runtime.py describe-request --config-root "$CONFIG_ROOT")
-          echo "probe_url=$(echo "$DECLARED" | jq -r .base_url)" >> "$GITHUB_OUTPUT"
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
+          bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd tools/select-runtime-release
+          bun install --frozen-lockfile --cwd services/summary-generator
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          bun install --frozen-lockfile --cwd tools/summary-eval
+          uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Read pinned runtime build
         id: runtime
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
-
-      - name: Install native model-request helper dependencies
-        working-directory: services/summary-generator
-        run: bun install --frozen-lockfile
 
       # 1. TUNE LINUX MEMORY
       - name: Configure Linux Memory & Swappiness
@@ -134,30 +110,26 @@ jobs:
           sudo mkswap /swapfile
           sudo swapon /swapfile
 
-      - name: Install existing inference dependencies
+      - name: Install the existing feed and article extraction dependencies
         run: |
           set -euo pipefail
           if [ ! -f package.json ]; then npm init -y; fi
           npm pkg set type="module"
           npm install --no-audit --no-fund defuddle linkedom feedsmith tidy-url
-          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
-          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
-          bun install --frozen-lockfile --cwd tools/summary-eval
-          uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
-      - name: Start selected model
+      - name: Prepare the selected model
         id: model
-        uses: ./.github/actions/model-server
+        uses: ./.github/actions/llama-serving
         with:
-          probe_url: ${{ steps.request.outputs.probe_url }}
           llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
-          config_root: ${{ env.CONFIG_ROOT }}
+          models_file: ${{ env.MODELS_FILE }}
 
-      # 5. PHASE 1: RUN INGESTION & LLM INFERENCE
-      - name: Execute Phase 1 Inference
+      - name: Run ingestion and inference, then close the model
         id: inference
         env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.model.outputs.model_observation }}
           INPUT_SOURCE: "${{ github.event.inputs.input_source }}"
           FEED_URL: "${{ github.event.inputs.feed_url }}"
           ARTICLE_COUNT_GOAL: "${{ github.event.inputs.article_count_goal }}"
@@ -175,20 +147,17 @@ jobs:
           GITHUB_WORKFLOW: "${{ github.workflow }}"
           PIPELINE_EVENTS_PATH: "pipeline-events.jsonl"
         run: |
-          npx --yes tsx .github/scripts/ai-pipeline.ts --phase=infer
-
-      - name: Confirm generation has stopped before native evaluation
-        id: stop
-        if: ${{ always() && steps.model.outcome != 'skipped' && steps.model.outcome != '' }}
-        run: |
           set -euo pipefail
-          bun run --no-install tools/summary-eval/src/run-score-saved.ts \
-            --root . stop-generation \
-            --pid-file llama-server.pid
-          sudo sync && echo 3 | sudo tee /proc/sys/vm/drop_caches
+          args=(--config-root config)
+          if [[ -n "$MODELS_FILE" ]]; then args+=(--models-file="$MODELS_FILE"); fi
+          bun run --no-install services/llama-serving/src/run-serving-job.ts run "${args[@]}" -- \
+            bun run --no-install .github/scripts/ai-pipeline.ts --phase=infer \
+            2> >(tee llama-server.log >&2)
+          sudo sync
+          echo 3 | sudo tee /proc/sys/vm/drop_caches
 
       - name: Prepare saved inference for native evaluation
-        if: ${{ !cancelled() && steps.inference.outcome == 'success' && steps.stop.outcome == 'success' }}
+        if: ${{ steps.inference.outcome == 'success' }}
         run: >-
           bun run --no-install tools/summary-eval/src/export-saved-summaries.ts
           --format pipeline --input pipeline-events.jsonl
@@ -196,7 +165,7 @@ jobs:
 
       - name: Score saved inference with native HHEM and UniEval
         id: scores
-        if: ${{ !cancelled() && steps.inference.outcome == 'success' && steps.stop.outcome == 'success' }}
+        if: ${{ steps.inference.outcome == 'success' }}
         run: >-
           bun run --no-install tools/summary-eval/src/run-score-saved.ts
           --root . evaluate
@@ -213,3 +182,6 @@ jobs:
             saved-summary-requests.jsonl
             ${{ steps.scores.outputs.output_directory }}
             ${{ steps.scores.outputs.log_directory }}
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

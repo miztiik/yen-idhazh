@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-24
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -73,7 +73,7 @@ The [compact index](../contracts/persistence.md#what-an-index-entry-says) carrie
 
 `filesFor()` chooses the coarsest packed file covering each UTC day, once: year, month, then day. It does not probe directories, list an API or discover raw writer files.
 
-When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `state/live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndex` by `backend/tests/contracts/test_frontend_index_shapes.py`):
+When a live keeper is active and the query references at least one repository ledger, the planner fetches and validates `state/live/index.json` through `readLiveIndex()` (`live-index.ts`, bound to `LiveIndexSchema` by `frontend/tests/live-telemetry.spec.ts`):
 
 - HTTP `404` on `state/live/index.json` degrades cleanly to compact-only with zero warning (the live branch may not exist yet).
 - Malformed JSON, an unsupported or newer stamp, schema violations or non-404 fetch errors log a `[ledger]` warning and report `unreachable` rather than hiding corruption.
@@ -155,7 +155,7 @@ file's ledger identity or copying trial rows into the site. Adding a trial
 declaration requires a site build to offer the new name, not to read its next
 packed period.
 
-**One direct compact source makes existing pages see new records.** Maintainer-directed decision: 2026-10-22 UTC. A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the approved section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
+**One direct compact source makes existing pages see new records.** A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
 
 **File limits cover automatic reads too.** The same preflight bounds Run and a browsed ledger's columns independently, including empty views. The newest column source may add a candidate outside the query dates. Counting it is conservative. Local files share the existing limits rather than adding another configuration or persisted shape.
 

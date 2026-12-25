@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import type { ConsoleDestination, ConsoleDestinationId } from '$lib/console/console-destinations';
 	import { ROUTE_GLYPHS } from '$lib/console/route-glyph';
+	import type { MachineGroupHref } from '$lib/console/machine/tabs';
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
@@ -16,7 +17,7 @@
 		open: boolean;
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string }[];
+		groups?: readonly { id: string; title: string; href?: MachineGroupHref }[];
 		onClose: (options?: { restoreFocus?: boolean }) => void;
 	} = $props();
 
@@ -95,7 +96,7 @@
 										{#each groups as group (group.id)}
 											<li>
 												<a
-													href="#{group.id}"
+													href={group.href ?? `#${group.id}`}
 													data-console-contents-link={group.id}
 													onclick={() => onClose({ restoreFocus: false })}
 												>
@@ -223,10 +224,11 @@
 	}
 
 	.sheet-route-link[aria-current='page'] {
-		background: var(--console-selected-bg);
+		background: var(--console-selected);
 		color: var(--color-text);
 		font-weight: 500;
 	}
+	.sheet-route-link[aria-current='page'] .sheet-glyph { color: var(--color-accent); }
 
 	.sheet-route-link[aria-current='page']::before {
 		content: '';

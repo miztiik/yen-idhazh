@@ -1,10 +1,10 @@
-/** Which CLI entrypoint confirms generation process shutdown or evaluates saved summaries? */
+/** Which CLI entrypoint evaluates saved summaries after generation has exited? */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { WorkflowError } from "./contracts/summary-eval-artifacts.schema";
 import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import { runScoreSavedEvaluation } from "./score-saved-summaries";
-import { stopGenerationProcesses } from "./stop-generation-processes";
 
 async function main(): Promise<void> {
   const controller = new AbortController();
@@ -16,14 +16,13 @@ async function main(): Promise<void> {
       args: Bun.argv.slice(2),
       options: {
         root: { type: "string" },
-        "pid-file": { type: "string", multiple: true },
         requests: { type: "string" },
       },
       allowPositionals: true,
       strict: true,
     });
     const command = positionals[0];
-    if (!values.root || positionals.length !== 1 || (command !== "stop-generation" && command !== "evaluate")) {
+    if (!values.root || !values.requests || positionals.length !== 1 || command !== "evaluate") {
       throw new WorkflowError("INPUT_INVALID", "input");
     }
     const root = resolve(values.root);
@@ -35,24 +34,6 @@ async function main(): Promise<void> {
       throw new WorkflowError("INPUT_INVALID", "input");
     }
 
-    if (command === "stop-generation") {
-      const pidFiles = values["pid-file"] ?? [];
-      if (pidFiles.length === 0 || values.requests !== undefined) {
-        throw new WorkflowError("INPUT_INVALID", "input");
-      }
-      const errors = await stopGenerationProcesses(root, pidFiles, workflowSettings, controller.signal);
-      for (const detail of errors) {
-        process.stderr.write(`${JSON.stringify(detail)}\n`);
-      }
-      if (errors.length > 0) {
-        process.exitCode = 1;
-      }
-      return;
-    }
-
-    if (!values.requests || (values["pid-file"]?.length ?? 0) > 0) {
-      throw new WorkflowError("INPUT_INVALID", "input");
-    }
     const { ok, errors } = await runScoreSavedEvaluation({
       root,
       requestsPath: resolve(root, values.requests),
@@ -61,7 +42,7 @@ async function main(): Promise<void> {
     });
     if (!ok) {
       for (const detail of errors) {
-        process.stderr.write(`${JSON.stringify(detail)}\n`);
+        writeEventLine(detail);
       }
       process.exitCode = 1;
     }
@@ -69,7 +50,7 @@ async function main(): Promise<void> {
     const detail = error instanceof WorkflowError
       ? error.error
       : new WorkflowError("REPORT_FAILED", "report").error;
-    process.stderr.write(`${JSON.stringify(detail)}\n`);
+    writeEventLine(detail);
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", abort);

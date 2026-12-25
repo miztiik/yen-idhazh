@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-25
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -43,17 +43,24 @@ the bar.
 
 ## Collapsible desktop rail, scroll-spy, mobile bottom sheet, and window popover
 
-From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail sits directly
-below the top bar and lists every Console destination plus the active route's
-named `panel_groups` anchors. Links pair existing `16px` glyphs with readable
-route labels, not metadata prose or health colors. All destinations are real
-anchors with their existing URLs.
+From `frame.breakpoints_px[1]` (`1024px`), a sticky left rail lists every
+Console destination plus the active route's named `panel_groups` anchors. It
+runs from the top bar to the bottom of the window against the left edge, with a
+rule on its right side only. Its height does not depend on the page, so it
+keeps one size while panels load. The footer sits in the same grid, under the
+content column only, so the rail stays in place to the end of the page,
+including on the Data explorer when its workbench is taller than the window.
+`content_gap_rem` (default `1rem`) sets the space between the rail and the first
+panel. Links pair existing `16px` glyphs with readable route labels, not
+metadata prose or health colors, and the current destination is a filled row
+with an accent glyph. All destinations are real anchors with their existing
+URLs.
 
 - **Bottom-Ghost collapse toggle (desktop only):** A borderless toggle sits at
   the foot of the rail beneath a `1px` top rule, using `panel-left-close` /
   `panel-left-open` and a `"Collapse"` label. There is no keyboard shortcut for
   toggling the rail. Expanded, its icon aligns on the exact vertical axis of
-  the route icons above (`rail_width_rem`, default `12.75rem`); collapsed
+  the route icons above (`rail_width_rem`, default `13.25rem`); collapsed
   (`rail_collapsed_width_rem`, default `3.35rem`), icons center symmetrically
   and labels and group anchors hide. The collapsed state persists in
   `localStorage` with a storage-refusal guard. Chart containers coalesce resize
@@ -83,11 +90,13 @@ anchors with their existing URLs.
   under reduced motion); `Escape` or outside tap dismisses immediately and
   restores focus to the trigger.
 
-Group headings carry a neutral monochrome circular Back-to-Top link (`go-top`)
-pointing to `#console-top`. A matching floating Back-to-Top button appears once
-the top scroll sentinel leaves the viewport, lifts above the measured footer
-when it enters view, focuses `#console-route-title`, and scrolls to `y = 0`
-without smooth motion when motion is disabled or reduced motion is requested.
+Group headings, where a route shows them, carry a neutral monochrome circular
+Back-to-Top link (`go-top`) pointing to `#console-top`. Every page, console or
+not, also has one `32px` floating Back-to-Top button at the lower right
+(`BackToTop.svelte`). It appears once the top marker leaves the window (the
+console's scroll sentinel, or the site header elsewhere), focuses the page
+heading and scrolls to `y = 0`, without smooth motion when motion is disabled
+or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 
@@ -96,23 +105,21 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
 
 - **Horizontal underline tabs (`RouteTabs.svelte`):** Heavy multi-workflow
   routes such as Operations divide sibling views into an accessible
-  `role="tablist"` horizontal underline strip of full-path links with `15px`
-  desktop icons (`/console/operations/<tab>/`, backed by static client-entry
+  `role="tablist"` horizontal underline strip of full-path links with `14px`
+  icons (`/console/operations/<tab>/`, backed by static client-entry
   HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
   tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
-  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `13px` icons,
-  `12.5px` labels, `40px` tap height) so all four Operations tabs remain 100%
-  visible inside `390px` phones without sideways scrolling or clipping. Voices
-  draws a two-tab bar of the same links over sibling prerendered routes, each
-  loading only its own data ([what-the-voices-tabs-draw.md](what-the-voices-tabs-draw.md)).
-- **Flush top alignment and inline mobile headers:** Empty `RouteStatus`
-  paragraphs collapse (`0px` height and margin) and `.panel-group:first-of-type`
-  removes its top margin at all viewport widths, keeping chrome above Panel 1
-  at ~56px on Pipelines mobile and ~105px on Operations mobile. `Panel.svelte`
-  uses a flexible header row so compact panel actions (such as Corpus's
-  `By run / By day` `StoneGroove`) sit inline beside the panel title at `390px`
-  while longer headers wrap cleanly.
+  zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
+  `40px` tap height) so all four Operations tabs remain 100% visible inside
+  `390px` phones without sideways scrolling or clipping. Voices draws a two-tab
+  bar of the same links over sibling prerendered routes, each loading only its
+  own data ([what-the-voices-tabs-draw.md](what-the-voices-tabs-draw.md)).
+- **Flush top alignment:** Empty `RouteStatus` paragraphs collapse (`0px`
+  height and margin) and `.panel-group:first-of-type` removes its top margin at
+  all viewport widths, keeping chrome above Panel 1 at ~56px on Pipelines mobile
+  and ~105px on Operations mobile. Where a panel's toggle, query and refresh
+  buttons sit is in [console design](../../concepts/console-design.md).
 - **Unified `Panel.svelte` and `HorizonBeam`:** One state-aware `Panel.svelte`
   owns ready, loading, quiet, missing, unreachable, and refused states,
   reserved dimensions, retry controls, coverage notes, metadata attributes, and

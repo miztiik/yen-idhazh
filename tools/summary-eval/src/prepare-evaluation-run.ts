@@ -3,24 +3,31 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
+import type { LlamaRuntimeRelease, ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
+import { resolveModelObservation } from "@idhazh/llama-serving/model-observation";
+import { prepareObservedModelAssets } from "@idhazh/llama-serving/prepare-native-assets";
+import { readServingPreset, type ServingPreset } from "@idhazh/llama-serving/settings";
 import {
+  CompleteObservedPreparationSchema,
+  ModelSelectionSchema,
+  OBSERVED_PREPARATION_VERSION,
+  ObservedPreparedRunSchema,
   PreparedRunSchema,
-  SUMMARY_EVAL_VERSION,
   textSha256,
   WorkflowError,
 } from "./contracts/summary-eval-artifacts.schema";
-import type { PreparedRun } from "./contracts/summary-eval-artifacts.schema";
+import type { CompleteObservedPreparation, PreparedRun } from "./contracts/summary-eval-artifacts.schema";
 import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
-import { ensureDeclaredModelAssets, installLlamaRuntimeArchive, readSelectedRuntimeRelease } from "./prepare-llama-assets";
 import { readManualInputs } from "./read-dispatch-inputs";
-import { selectEvaluationModel, stageRunConfiguration } from "./select-evaluation-model";
-import type { SelectedEvaluationModel } from "./select-evaluation-model";
+import { readSelectedRuntimeRelease } from "./read-evaluation-release";
+import { stageRunConfiguration, verifyEvaluationPresetSource } from "./stage-evaluation-config";
 import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 
 export interface PrepareAssetHooks {
-  readonly prepareLlama?: (root: string, outputDir: string, selected: SelectedEvaluationModel, signal: AbortSignal) => Promise<void>;
+  readonly observeLlama?: (preset: ServingPreset, signal: AbortSignal) => Promise<{
+    release: LlamaRuntimeRelease; observation: ModelObservation;
+  }>;
 }
 
 function resolveGitSha(root: string, env: Readonly<Record<string, string | undefined>>): string {
@@ -95,38 +102,24 @@ export async function runUnievalResourcePrepSubprocess(
   }
 }
 
-export async function defaultPrepareLlama(
-  root: string,
-  outputDir: string,
-  selected: SelectedEvaluationModel,
-  signal: AbortSignal,
-  env: Readonly<Record<string, string | undefined>>,
-): Promise<void> {
-  const release = await readSelectedRuntimeRelease(env);
-  await installLlamaRuntimeArchive(root, join(outputDir, "scratch"), release, signal);
-  await ensureDeclaredModelAssets(root, selected.files, signal, true);
-}
-
-export function createInitialPreparedRun(
-  root: string,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+function createInitialPreparedRun(root: string, env: Readonly<Record<string, string | undefined>>) {
   const settings = loadWorkflowSettings(root);
   const inputs = readManualInputs(settings, env);
-  const selected = selectEvaluationModel(root, inputs.models_file);
   const attemptRaw = env.GITHUB_RUN_ATTEMPT ?? "1";
   if (!/^[1-9]\d*$/.test(attemptRaw)) {
     throw new WorkflowError("INPUT_INVALID", "input");
   }
-  const prepared = PreparedRunSchema.parse({
-    version: SUMMARY_EVAL_VERSION,
+  const prepared = ObservedPreparedRunSchema.parse({
+    version: OBSERVED_PREPARATION_VERSION,
     run: {
       run_id: createNumericRunId(env),
       attempt: Number(attemptRaw),
       git_sha: resolveGitSha(root, env),
       started_at: new Date().toISOString(),
     },
-    selected: selected.identity,
+    selected: null,
+    model_observation: null,
+    llama_cpp_release: null,
     source_sha256: textSha256(inputs.source_text),
     reference_summary_sha256: inputs.reference_summary_sha256,
     evaluate_relevance: inputs.evaluate_relevance,
@@ -134,14 +127,14 @@ export function createInitialPreparedRun(
     errors: [],
   });
   const outputDir = join(root, settings.output_directory);
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, prepared);
-  return { prepared, selected, settings };
+  writeJsonResult(join(outputDir, "run.json"), ObservedPreparedRunSchema, prepared);
+  return { prepared, inputs, settings };
 }
 
 export function readPreparedRun(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+): { prepared: PreparedRun; settings: WorkflowSettings } {
   const settings = loadWorkflowSettings(root);
   const { value: prepared } = readJsonArtifact(
     join(root, settings.output_directory, "run.json"),
@@ -150,7 +143,6 @@ export function readPreparedRun(
     "input",
   );
   const inputs = readManualInputs(settings, env);
-  const selected = selectEvaluationModel(root, inputs.models_file);
   const expectedRunId = env.GITHUB_RUN_ID ?? prepared.run.run_id;
   const expectedAttemptRaw = env.GITHUB_RUN_ATTEMPT ?? String(prepared.run.attempt);
   const expectedGitSha = env.GITHUB_SHA ?? prepared.run.git_sha;
@@ -159,14 +151,14 @@ export function readPreparedRun(
     || expectedRunId !== prepared.run.run_id
     || Number(expectedAttemptRaw) !== prepared.run.attempt
     || expectedGitSha !== prepared.run.git_sha
-    || !isDeepStrictEqual(selected.identity, prepared.selected)
     || textSha256(inputs.source_text) !== prepared.source_sha256
     || inputs.reference_summary_sha256 !== prepared.reference_summary_sha256
     || inputs.evaluate_relevance !== prepared.evaluate_relevance
   ) {
     throw new WorkflowError("RECEIPT_INVALID", "input");
   }
-  return { prepared, selected, settings };
+  if (prepared.selected !== null) verifyEvaluationPresetSource(root, inputs.models_file, prepared.selected);
+  return { prepared, settings };
 }
 
 export async function prepareEvaluationAssets(options: {
@@ -175,11 +167,13 @@ export async function prepareEvaluationAssets(options: {
   env?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
   hooks?: PrepareAssetHooks;
-}): Promise<PreparedRun> {
+}): Promise<CompleteObservedPreparation> {
   const root = resolve(options.root);
   const env = options.env ?? process.env;
   const signal = options.signal ?? new AbortController().signal;
-  const { prepared, selected, settings } = createInitialPreparedRun(root, env);
+  const initial = createInitialPreparedRun(root, env);
+  const { inputs, settings } = initial;
+  let prepared = initial.prepared;
   const outputDir = join(root, settings.output_directory);
   let failure: WorkflowError | null = null;
 
@@ -187,13 +181,31 @@ export async function prepareEvaluationAssets(options: {
     if (options.artifactOutputPath) {
       writeArtifactPathsOutput(settings, options.artifactOutputPath);
     }
-    if (!env.GITHUB_TOKEN) {
+    if (!env.GITHUB_TOKEN && env.LLAMA_CPP_RELEASE === undefined && options.hooks?.observeLlama === undefined) {
       throw new WorkflowError("ASSET_AUTH_MISSING", "preparation");
     }
-    stageRunConfiguration(root, outputDir, selected);
-    const prepareLlama = options.hooks?.prepareLlama
-      ?? ((r, out, sel, sig) => defaultPrepareLlama(r, out, sel, sig, env));
-    await prepareLlama(root, outputDir, selected, signal);
+    const configRoot = join(root, "config");
+    const named = inputs.models_file.trim();
+    const preset = await readServingPreset({ configRoot, ...(named === "" ? {} : { modelsFile: named }) });
+    const { release, observation } = options.hooks?.observeLlama === undefined
+      ? {
+          release: await readSelectedRuntimeRelease(env),
+          observation: await resolveModelObservation({ preset, settings: preset.settings, signal }),
+        }
+      : await options.hooks.observeLlama(preset, signal);
+    const [file] = observation.files;
+    const selected = ModelSelectionSchema.parse({
+      models_file: preset.models_file, declaration_sha256: preset.preset_sha256, model_id: preset.entry.id,
+      repo: file.repo, revision: file.revision, filename: file.file, sha256: file.content_id.digest,
+      quantisation: preset.entry.quantisation,
+    });
+    prepared = ObservedPreparedRunSchema.parse({
+      ...prepared, selected, model_observation: observation, llama_cpp_release: release,
+    });
+    stageRunConfiguration(root, outputDir, selected.models_file);
+    await prepareObservedModelAssets({
+      root, scratch: join(outputDir, "scratch"), preset, observation, release, settings: preset.settings, signal,
+    });
   } catch (error) {
     if (error instanceof WorkflowError) {
       failure = error;
@@ -204,14 +216,14 @@ export async function prepareEvaluationAssets(options: {
     }
   }
 
-  const outcome = PreparedRunSchema.parse({
+  const outcome = ObservedPreparedRunSchema.parse({
     ...prepared,
     status: failure === null ? "complete" : "failed",
     errors: failure === null ? [] : [failure.error],
   });
-  writeJsonResult(join(outputDir, "run.json"), PreparedRunSchema, outcome);
+  writeJsonResult(join(outputDir, "run.json"), ObservedPreparedRunSchema, outcome);
   if (failure !== null) {
     throw failure;
   }
-  return outcome;
+  return CompleteObservedPreparationSchema.parse(outcome);
 }

@@ -1,6 +1,6 @@
 # Task Performance API
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-22
 
 How does a pipeline task record its elapsed time and resource use?
 
@@ -11,13 +11,39 @@ separate listener. All callers write to the same
 
 ## Time a task
 
-TypeScript callers that do not need Host Probes process sampling can use
+TypeScript callers that time one task in their own process can use
 `runMachineTelemetry` from `@idhazh/host-probes/machine-telemetry`. It
 supervises `machine:8788`, pins the runner process for the opening Host
 Fingerprint capture, verifies the written fingerprint Parquet before linking
 its `unit_id`, starts `startTaskTimer` immediately around the guarded task,
 and files terminal `success`, `error`, or `cancelled` task performance while
-returning the completed telemetry receipts even when the task fails.
+returning the completed telemetry receipts even when the task fails. A caller
+that passes `profile` also has its process profiled while the task runs, on
+Linux, so the reading carries the machine's CPU and memory and the process's
+own; `machine-only` leaves the process's own cells null, for a task whose work
+runs in child processes. A profile that cannot be taken leaves those cells
+null, is reported as `profileStatus: "failed"` and never changes the task's
+outcome. The
+Gardener's plan route is such a caller: it times its planning and
+[keeps the receipts as a bundle](gardener-api.md#measure-the-plan). A runner that
+opens under its job's name and times one operation of that job passes
+`opening_task_name`, so the opening fingerprint is filed under the job and the
+reading under the operation; without it both carry the guarded task's name. A
+reading that cannot be recorded rejects the call and returns no receipts, so a
+caller that keeps the opening in that case passes `onOpeningRecorded`, which is
+told once of the opening's file as soon as it is written and verified, before the
+task runs. The Gardener's routes do, so their bundle then holds that opening alone.
+A runner that opened in an earlier call passes `linked_opening`, naming that
+opening's unit or null: the call captures no fingerprint and returns the status
+`linked`, and its reading links to that unit, whose file the caller has first put
+in `stateRoot`, where the recorder verifies it. It is for a job that times two
+operations on one runner, so that one opening serves both readings.
+
+A caller that times several tasks of one process uses `withMachineSession` from
+`@idhazh/host-probes/machine-session`, the steps `runMachineTelemetry` is built
+from: one listener, `captureOpening` once and `timeTask` for each task, each
+reading linked to the opening or to none. The
+[Gardener's shard route](gardener-api.md#measure-a-shard) is such a caller.
 
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,
@@ -83,6 +109,12 @@ Council launches its recording listener through the shared command
 supervisor. Its draw and settlement listeners admit the opening UTC day and
 the selected work days; the commands record each tenant and day themselves.
 The native model owner records serving counters separately.
+
+The [llama serving task](api-routing.md#current-llama-serving-family) logs
+startup and readiness separately from the caller's work. It captures final
+serving counters only from its verified child before shutdown. The caller
+decides whether to file a Task Performance receipt. Startup and decoder proof
+time is not a measurement of weight loading, so it does not fill `model_load_ms`.
 
 Digest `work` and both Council judge callers file a `ready-work` interval.
 The window opens after input admission and model or worker readiness, and

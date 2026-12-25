@@ -15,7 +15,6 @@ const PreparationConfigSchema = JudgeConfigSchema.extend({
   shards: z.int().min(1).max(8).default(1),
   judge_temperature: JudgeConfigSchema.shape.judge_temperature.default(0),
   max_output_tokens: z.int().min(1).max(32).default(4),
-  disable_thinking: z.boolean().default(true),
   lookback_days: z.int().min(1).max(30).default(7),
   request_timeout_minutes: z.int().min(1).max(60).default(15),
   prompt_file: RelPathSchema.refine(path => path.startsWith("prompts/")),

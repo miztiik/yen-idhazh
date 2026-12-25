@@ -17,11 +17,14 @@ export const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 export const CandidateIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 export const CommitShaSchema = z.string().regex(/^[0-9a-f]{40}$/);
 export const UnitIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+export const FileIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 export const JobNameSchema = z.string().min(1).max(64).regex(/^[a-z][a-z0-9_-]*$/);
 export const ServerJobSchema = z.enum(["plan", "work", "assemble", "visuals", "runtime", "decide", "migrate", "run-tasks", "history", "save_council_results", "collect", "operator"]);
 export const FiniteSchema = z.number().finite();
 export const NonNegativeSchema = FiniteSchema.nonnegative();
 export const PositiveSchema = FiniteSchema.positive();
+/** Meta key on a list whose stored items may be null, as Python files a flat list of strings; rows still refuse a null. */
+export const STORED_ITEMS_NULLABLE_KEY = "storedItemsNullable";
 export const CountSchema = z.int().nonnegative();
 export const PositiveCountSchema = z.int().positive();
 export const NonEmptySchema = z.string().min(1);

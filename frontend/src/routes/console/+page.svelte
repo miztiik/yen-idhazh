@@ -2,9 +2,11 @@
 	import { onMount, untrack } from 'svelte';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
 	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
-	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs, routePolarity } from '$lib/console/route-console';
 	import { routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
+	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
+	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
 	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 	import { pipelinesRecord } from '$lib/console/pipelines/record-window';
 	import { recordWindowBounds } from '$lib/console/waiting';
@@ -48,6 +50,7 @@
 	const configured = routeConsole('pipelines');
 	const timing = routeKnobs('pipelines', ['write_cost_min_samples']);
 	const ranking = routeKnobs('machine', ['slowest_articles_rows']);
+	const polarity = routePolarity('pipelines', ['at-a-glance', 'failure-mix']);
 	const asks: readonly PanelQuery[] = PIPELINES_QUERY_GROUPS.flatMap((group) => [...group.queries]);
 	const deferredGroupId = configured.panel_groups[1]?.id ?? '';
 	const deferredQueryNames = new Set<string>([
@@ -285,6 +288,28 @@
 		'queue-wait': queueWaitQuery,
 		'slowest-articles': queries.slowestArticlesQuery
 	};
+	providePanelControls((id) => {
+		const used = id === 'failure-mix' ? [queries.failureMixQuery, queries.failedRuleQuery]
+			: id === 'run-timeline' ? [queries.runTimelineQuery, queries.shardRateQuery]
+			: id === 'tail-trend' ? [queries.tailTrendQuery]
+			: panelQueries[id] === undefined ? [] : [panelQueries[id]];
+		if (!mounted || used.length === 0) return undefined;
+		const currentAnswers = used.map((query) => answers[query.name]);
+		const bounded = used.flatMap((query) => {
+			const range = ranges[query.name];
+			return range === undefined ? [] : [{ id: query.name, query, range, displayed: answers[query.name] }];
+		});
+		const refresh = bounded.length === used.length && !currentAnswers.includes('pending')
+			? () => {
+				const requestedEpoch = epoch;
+				const requestedDays = windowDays;
+				const generation = telemetryGeneration();
+				return refreshPanelQueries(bounded, () => requestedEpoch === epoch && requestedDays === windowDays &&
+					generation === telemetryGeneration() && used.every((query, i) => answers[query.name] === currentAnswers[i]),
+				(next) => { answers = { ...answers, ...Object.fromEntries(next) }; });
+			} : undefined;
+		return { refresh, queries: panelReadQueries(currentAnswers, used.map((query) => ranges[query.name])) };
+	});
 </script>
 
 <svelte:head><title>Pipelines — Console — {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>
@@ -329,7 +354,8 @@
 					</div>
 				{:else if id === 'at-a-glance'}
 					<AtAGlance days={data.charts} publishedItems={data.publishedItems} window={viewport}
-						{knobs} chart={data.chart} requestedDays={windowDays} daySelection={publishingSelection} />
+						{knobs} chart={data.chart} requestedDays={windowDays} daySelection={publishingSelection}
+						polarity={polarity['at-a-glance']} />
 				{:else if id === 'run-health'}
 					<RunHealth yieldDays={data.runYieldDays} grid={data.grid} window={viewport} days={windowDays} floorPct={data.floorPct}
 						height={knobs.chart_height} width={knobs.chart_width} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} />
@@ -384,7 +410,7 @@
 								rulesWindow={queryWindow(queries.failedRuleQuery)}
 								ruleCoverage={coverage(queries.failedRuleQuery)} commonCoverage={coverage(queries.failureMixQuery) ?? nativeWindow}
 								calendar={calendar(queries.failureMixQuery)} {knobs} chart={data.chart} rule={queryRule(queries.failureMixQuery)}
-								daySelection={publishingSelection} />
+								daySelection={publishingSelection} polarity={polarity['failure-mix']} />
 							{#each [...new Set(notes)] as note}<p data-record-note>{note}</p>{/each}
 						{:else if panelQueries[id] !== undefined}
 							{@const query = panelQueries[id]}

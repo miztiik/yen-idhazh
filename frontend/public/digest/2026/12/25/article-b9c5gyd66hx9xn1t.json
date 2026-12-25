@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Area of territory claimed or gained, square kilometres",
+    "y": "Distance to nearest point on the front line, kilometres"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-b9c5gyd66hx9xn1t",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3218-3222","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "km","value": "25"},
+    {"derived": null,"element_id": "quantity-3132-3135","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "km","value": "2"},
+    {"derived": null,"element_id": "quantity-2733-2740","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "sq","value": "8352"},
+    {"derived": null,"element_id": "quantity-3011-3016","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "sq","value": "106"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "8,352 sq km seized; 25km front line","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "106 sq km gained; 2km front line","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Territory and front-line claims in 2026",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -1,11 +1,11 @@
 # Console Payloads
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-25
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
-`ConsoleBand` contract from `packages/common-contracts/` and the separate
-source-health view contract from `backend/idhazh/contracts/`.
+`ConsoleBand` contract and the source-health view contract
+(`SourceHealthViewSchema`), both declared in `packages/common-contracts/`.
 
 Every entry has a producer. The band is fetched first; the route rows own
 the migration of their other readers onto native records.
@@ -16,7 +16,7 @@ Every path below is under `frontend/public/`.
 
 | Dataset | Reader it replaces | Published to | Schema |
 | --- | --- | --- | --- |
-| Verdict band | `console-shell.ts` `consoleShell` | `console/band.json` | `console-band` |
+| Verdict band | the former build-time `consoleShell` | `console/band.json` | `console-band` |
 | Source health | `payload.ts` `sourceHealthView` | `source-health.json` | `source-health-view` |
 
 **Two datasets left this table on 2026-09-16.** `scores/<YYYY-MM>.csv` and
@@ -30,8 +30,9 @@ ledgers stay. Removing a projection does not remove a source the console needs.
 **`source-health.json` is the one entry in that table nothing fetches**, and
 that has not changed since the panels reading it moved to `/console/voices/` on
 2026-09-14. `sourceHealthView` opens it at build time from a path derived off
-`DIGEST_ROOT`; it is not in `stage-publication.mjs`'s `CONSOLE_SERIES`, so it is never
-staged into `frontend/static/` and never reaches the build. A
+`DIGEST_ROOT`; `stagedPath` in `staged-publication.mjs` stages no file at the
+public root, so it is never staged into `frontend/static/` and never reaches the
+build. A
 `page_weight.payload_ceilings_bytes` key naming it would therefore match nothing
 and fail the bundle gate.
 
@@ -76,13 +77,13 @@ registry refresh, browser questions, shared addresses and answer copies.
 ## The producers
 
 Digest Publisher writes day metrics before preparing the band so the band
-can include the current candidate. The independent Python telemetry republish
-still uses `telemetry.publish.dispatch`; it does not assemble or deliver a digest.
+can include the current candidate.
 
 | Producer | Writes | Reads |
 | --- | --- | --- |
 | `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
 | `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+| `stage-digest-source-health.ts` | `source-health.json` | the planner's `feed-health-state` and `rejected-articles` rows, and item-health, over named days |
 
 The native publication reader for DayMetrics loads only the named UTC day of
 `summary-quality-evals` and `item-health`. It selects an indexed year, month,
@@ -104,58 +105,40 @@ denominator and weighted rates are defined once in
 `loadManifests` reader exposes the same evidence as
 `chartEvidence`. Neither path needs a new chart or an extra source read.
 
-`scores.py` and `feed_health.py` were two more rows of that table until
-2026-09-16. They folded a month of `state/scores/` and `state/feed-health/` into
-`frontend/public/`, nothing ever fetched either file, and a mirror nobody reads
-drifts from its ledger unwatched - so both modules went and `PROJECTIONS` is two
-rows shorter.
+The gardener keeps native item-health rows through lossless compaction, with no
+public-copy series.
 
-The retired public telemetry and timeline helpers are gone. The gardener
-keeps native full grain and aggregate summaries, with no public-copy series.
-
-`source_health.py` writes `source-health.json`, the one entry
-in the table above that nothing fetches, and it sits here rather than beside the
-digest because a feed's reliability is an observation about the run and not a
-product surface.
-### The three rules
-
-**Only caller-named months are read.** The run knows which month it appended
-to, so the daily caller names that one and every other month is skipped without
-being read (Guardrail #12). A missing published file is rebuilt only when its
-month is named; a fresh clone or historical repair must name the months to
-publish.
-
-**Only on a byte difference.** A re-derived month whose bytes match what is on
-disk is not rewritten. Content, never a timestamp: a rebuild can carry identical
-bytes and a new mtime, and a fresh checkout can carry a new mtime and identical
-bytes, so a timestamp answers wrongly in both directions.
-
-**Nothing outlives its knob**, and the named month list has to agree about the
-boundary. A month below `oldest_month_kept` is not named - otherwise the next
-run would write a month the console window can no longer reach. The oracle for
-this row caught exactly that: six months of a twenty-month fixture were
-rewritten and re-deleted on the second pass.
+`stage-digest-source-health.ts` writes `source-health.json`, which nothing
+fetches, and it sits beside the console rather than beside the digest because a
+feed's reliability is an observation about the run and not a product surface.
 
 ### The band reads native records
 
-`console-shell.ts` derives the band at build time from six committed ledgers and
-inlines it into three prerendered documents. `console_band.py` is the
-same derivation, ported sentence for sentence, and row 10 deletes the
-TypeScript one. Two things about where it reads from:
+The Digest Publisher composes the band
+([console-band-compose.ts](../../../backend/digest-publication/src/console-band-compose.ts)).
+Two things about where it reads from:
 
 - **The runs and site size come from native `run.json`; published-item counts
  come from native `state/day-metrics`.** The band never opens `digest.json`.
  Public machine, run-days and day-metrics mirrors, their producers and knobs
  are retired. Native raw/compact state and the state day-metrics writer stay.
-  `digest_assemble` materializes the larger of the configured discovery cover
-  and two spans of native manifests and state day-metrics. Regeneration writes
-  its own plan-date manifest before the band runs, so that date is the anchor
-  and two spans include the farthest permitted predecessor. It no longer
-  derives publication input windows from the deleted public-copy knobs.
-- **The feed trouble comes from the feed-health ledger through `discover.settled`,
- `discover.streak` and `discover.resting`** - the reducers the pipeline itself
- rested a feed by. A page running its own copy is how a console starts
- contradicting the run that produced it.
+ The publisher
+ [fetches only what the band reads](../../../services/digest-publisher/src/materialize-console-inputs.ts):
+ the run manifests and state day-metrics of the widest `console.window_presets`
+ span ending at the newest published day, then at most one more span back for the
+ earlier settings a change is measured against. It no longer derives publication
+ input windows from the deleted public-copy knobs.
+- **The day's sealed Work evidence is read whether or not it has landed.** The
+  publisher lays the admitted Work files over the base's raw day listing for
+  `item-health`, `summary-quality-evals` and `host-fingerprint` and reads the
+  union, so a private check, a publish after a refused landing and a publish
+  after a successful one compose the same band. The base wins any path it
+  already holds, files outside those directories are ignored, and a file the
+  landing refused is not part of the overlay.
+- **The feed trouble comes from the feed-health ledger.** The publisher's
+ [feed reducer](../../../backend/digest-publication/src/console-band-feed.ts)
+ settles each run's reading of a feed and counts a feed as resting only when
+ the saved history proves it.
 - **`compaction_lag_days` and `rows_uncompacted` are handed in at 0 and have
  been since 2026-09-23.** Every writer files its own rows under the day those
  rows name, so a run that died three days ago left them in that day rather than
@@ -207,7 +190,7 @@ It does not scan the console's month shards or the published archive.
 ### Recorded settings and checker movement
 
 `settings_moved` and `checker_moved` are nullable records on the real
-`ConsoleBand`; historic absent keys validate as `None`. The browser treats an
+`ConsoleBand`; historic absent keys read as null. The browser treats an
 absent or malformed kind as unknown independently of the other.
 
 The anchor is the newest native manifest day. For the widest configured window
@@ -216,12 +199,16 @@ nearest recorded predecessor. Settings compare each nonempty named input to
 its newest earlier day holding that name. Multiple runs retain all values that
 day; a revert is a change, but a later use of either value from a mixed day is
 not. Historic joined flags are normalized by `PipelineInputs` first.
+The [input record](../contracts/determinism.md#where-model-evidence-stops)
+defines which changes to a model observation count as companion changes.
 
-Checker movement reads `summary-quality-evals` through `day_metrics.read_score_rows`.
+Checker movement reads `summary-quality-evals` through the publisher's
+[checker history reader](../../../backend/digest-publication/src/read-console-checker-history.ts).
 Whole `scorer_version` strings detect checker movement. Removing `metrics-`,
 `bands=` and `lead=` segments identifies whether the scorer itself moved.
 Only names, dates and the scorer-moved boolean reach the band, never hash values.
-Both languages assert the same authored five-on-one-day expected fixture.
+The publisher's test derives the authored five-on-one-day expected fixture, and
+the chart's test reads it.
 
 `settingsRules` returns Row2's real `ModelRule`; settings and checker events
 remain independent, including two readouts on one date. The existing boundary
@@ -234,9 +221,9 @@ makes no no-change claim.
 The three public mirror retention knobs are retired with their projections.
 The native ledgers retain their own compaction declarations.
 
-The gardener loader still checks native read floors. The `telemetry-aggregate`
-declaration keeps its `full-grain` and `aggregate` windows and writes native
-item-health summaries. It owns no public tree and deletes no public copy.
+The gardener loader still checks native read floors. The item-health compaction
+keeps the native rows long enough for the widest console read, then expires
+whole years through its own declaration.
 
 **`public_scores_keep_months` and `public_feed_health_keep_months` were two more
 until 2026-09-16.** They are refused by name now rather than ignored, because a
@@ -278,12 +265,9 @@ move between routes. `export const prerender = true` moved from
 **Which means the band costs a cold load no round trip at all, and that was
 checked in a browser rather than reasoned from the code.** Measured 2026-09-10
 on a developer machine / Chromium via Playwright against the real
-build: a cold `/console/` makes 47 requests over 737,467 bytes, of which the
-payloads are two telemetry shards and 303,306 bytes, and `console/band.json` is
-not among them. **The chain is three round trips against the four-hop ceiling:
-the document, then one shard, then the next.** `loadVisibleMonths` awaits each
-month in turn, so a month is a hop and the single hop of headroom is one more
-month, not one more file.
+build, before the public telemetry shards were retired: a cold `/console/`
+made 47 requests over 737,467 bytes, and `console/band.json` was not among
+them.
 
 ### The shared payload is not a standing summary
 
@@ -311,8 +295,7 @@ committed bands; every other unknown key remains an error. Settings and checker
 changes are still bounded by the widest window, with one equal-length
 predecessor search for each kind. The figures above describe the older shape,
 before the movement fields and the retirement.
-The maintainer suspended size studies on 2026-10-10; this change keeps the existing
-ceiling rather than deriving a new value from a measurement.
+This change keeps the existing ceiling; no new size study derived a value for it.
 
 **The band carried two numbers for two days, and the fix was to delete one.**
 `console-band.spec.ts` asserted `8 * 1024` of its own from 2026-09-08, sized for
@@ -325,13 +308,11 @@ the two disagreed fourfold with no test able to say so. On 2026-09-10 the spec's
 constant was deleted and the spec now reads the config key (Guardrail #6), and its
 century model was replaced by the retention bound above, because a century of
 months was never reachable. The gate's number did not move: at 2.47 times the
-bounded payload it was already a guardrail under the ruling of that day
+bounded payload it stands as a guardrail rather than a fitted value
 ([../../reference/site-weight.md](../../reference/site-weight.md#page-and-payload-guardrails)).
 On 2026-10-03 the spec's two size checks were deleted as well. Both read the
 payload each pipeline run rewrites, so a run alone could turn them red, and
-both answers already have a home: the bundle gate measures the built file
-against the key, and `backend/tests/test_console_payloads_producer.py` holds
-each series to its own retention setting.
+the bundle gate already measures the built file against the key.
 
 ### The band is the second payload, not the first, and the reason is not ours
 
@@ -381,7 +362,7 @@ the configured months and opens no telemetry row file.
 
 **The browser fixture writes its band late.**
 `frontend/scripts/build-canary.mjs` calls `build_canary_day.py --console-payloads-only`
-after it files the fixture ledgers and projects telemetry. The native Digest
+after it files the fixture ledgers. The native Digest
 publication code then reads the named evidence, validates the band, and writes
 `console/band.json`. The fixture still files its own ledger rows and never
 invokes the Publisher or Git.
@@ -414,14 +395,14 @@ whoever moved a panel rather than by whoever moved a payload.
 **A console reader takes one row per key from the packing, and settles nothing
 itself.** A work shard and assemble can both file a census row for the same item.
 Counting both would count the item twice. The packing settles each day under
-the ledger's own key and preference in
-`backend/idhazh/ledger/keys.py` before it writes the day's file, so
+the ledger's own key and preference, declared in
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, before it writes the day's file, so
 `itemHealthRows`, `evalRows` and `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` read
 days that already hold one row per item per run, one per scored measurement, or
 one per feed per run. Those readers hold no key and no rule: a second settle
 there would be a second rule for one question. `feedResults` still passes the
-feed rows through `settled` from `frontend/src/lib/feed-health.ts`, the same rule
-`discover.settled` runs, so on a packed day it keeps every row.
+feed rows through `settled` from `frontend/src/lib/feed-health.ts`, so on a
+packed day it keeps every row.
 
 **The rows stop at the newest packed day, though every window ends on the
 newest published day.** A day is packed once a whole day has passed since it
@@ -477,13 +458,13 @@ writes its machine before its heaviest step and its clock after its last item.
 The clock step reads its own probe row back and files the whole row again as a
 later write of the same work unit. Packing keeps that later file
 ([../contracts/persistence.md](../contracts/persistence.md#the-two-identifiers)).
-The Hardware route asks the native questions in
-`frontend/src/lib/console/queries/machine.ts`. Helpers in
-`frontend/src/lib/console/machine/records.ts` pass the selected host and item
-cells, with the exact `run-shards` counts, to
-`frontend/src/lib/console/machine/counters.ts`.
-The four-cell join keeps a job's own clock beside its machine. These Hardware
-helpers do not merge the two writes or read private manifests.
+The [Hardware route](console-machine.md) asks the native questions named by the
+active tab. Its host and task join keeps the recorded machine beside its own
+measurement; it does not merge the writes or read private manifests.
+The `run-shards` ledger separately preserves the planner's count of dealt
+workers. Compaction retains the newest numeric correction for each dated run
+using the original filing time and file identity. An unknown count cannot
+replace a recorded number, and observed hosts are not a substitute.
 
 **Row 10 measured before it moved anything, and the measurement changed the
 order of the work.** The plan read the 32 inline SVGs as "139 KB of 3,726 KB, so
@@ -515,4 +496,4 @@ decision 2's cold-load ceiling. Measured 2026-09-09.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have
  a fixed-size input.
 - [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #11 for the trust boundary,
- Guardrail #12 for the ages, section 11 for the stamps.
+ Guardrail #12 for the ages, section 10 for the stamps.

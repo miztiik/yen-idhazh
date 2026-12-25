@@ -30,10 +30,11 @@ const DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES = Object.freeze([
   "letter:",
 ]);
 
+const CURRENT_RECIPE_VERSION = "2026-12-21" as const;
 const recipeStamp = {
-  version: z.enum(["2026-12-15", "2026-12-11"]),
+  version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-20", "2026-12-15", "2026-12-11"]),
   changelog: z.array(z.strictObject({
-    version: z.enum(["2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+    version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5).refine(entries =>
     entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
 };
@@ -46,7 +47,7 @@ const settingsStamp = {
       index === 0 || entry.version < entries[index - 1]!.version)),
 };
 
-const Policy = z.strictObject({
+export const RecipePolicy = z.strictObject({
   cosine_weight: unit.default(1),
   floor_min: unit.default(0.94),
   match_member_median_min: unit.default(0.8),
@@ -81,41 +82,39 @@ const Policy = z.strictObject({
   && policy.guard_title_pair_min <= policy.match_title_centroid_min
   && policy.uncorroborated_merge_ceiling <= policy.anchor_override_ceiling);
 
-export const VerificationMode = z.enum(["off", "shadow", "enforce"]);
-export type VerificationMode = z.infer<typeof VerificationMode>;
-export const DEFAULT_VERIFICATION = Object.freeze({
-  mode: "shadow" as const,
-  candidate_floor: 0.78,
-  auto_accept_ceiling: 0.92,
-  max_verified_pairs: 160,
-  max_verify_ms: 25_000,
-});
-export const Verification = z.strictObject({
-  mode: VerificationMode.default(DEFAULT_VERIFICATION.mode),
-  candidate_floor: unit.default(DEFAULT_VERIFICATION.candidate_floor),
-  auto_accept_ceiling: unit.default(DEFAULT_VERIFICATION.auto_accept_ceiling),
-  max_verified_pairs: positive.max(512).default(DEFAULT_VERIFICATION.max_verified_pairs),
-  max_verify_ms: positive.max(120_000).default(DEFAULT_VERIFICATION.max_verify_ms),
-}).refine(verification => verification.candidate_floor <= verification.auto_accept_ceiling);
-export type Verification = z.infer<typeof Verification>;
-
-export const Recipe = z.strictObject({
+const RecipeShape = z.strictObject({
   ...recipeStamp,
   representation: z.literal("headline-summary"),
   vector_format: z.literal("float"),
   encoder_preset_file: PresetFileSchema,
-  policy: Policy,
-  verification: Verification.default(DEFAULT_VERIFICATION),
+  policy: RecipePolicy,
   group_identical_titles: z.boolean(),
   allow_undated_same_day: z.boolean().default(true),
   window_hours: z.number().positive(),
   inactivity_hours: z.number().positive(),
   time_weight: z.number().min(0).max(0),
+  draw_near_floor_min: unit.default(0.78),
   draw: DrawKnobs,
   histogram_bins: positive,
 }).refine(recipe =>
   recipe.changelog[0]?.version === recipe.version
   && recipe.inactivity_hours <= recipe.window_hours);
+
+function migrateLegacyRecipe(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const recipe = value as Record<string, unknown>;
+  if (recipe.version === CURRENT_RECIPE_VERSION || !("verification" in recipe)) return value;
+  const verification = recipe.verification;
+  if (verification === null || typeof verification !== "object" || Array.isArray(verification)) return value;
+  const candidateFloor = (verification as Record<string, unknown>).candidate_floor;
+  if (typeof candidateFloor !== "number") return value;
+  const migrated = { ...recipe };
+  delete migrated.verification;
+  migrated.draw_near_floor_min = candidateFloor;
+  return migrated;
+}
+
+export const Recipe = z.preprocess(migrateLegacyRecipe, RecipeShape);
 export type Recipe = z.infer<typeof Recipe>;
 
 export const Settings = z.strictObject({

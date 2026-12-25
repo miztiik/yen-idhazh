@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -25,7 +25,7 @@ flowchart LR
 
   subgraph shim_in["Inward shim - typed chat messages"]
     direction TB
-    S1["assign explicit roles<br/><i>instructions, source, answer history</i>"]
+    S1["assign explicit roles<br/><i>instructions and fenced source</i>"]
     S2["runtime renders the template<br/><i>model-owned turn and reasoning markers</i>"]
     S3["build the request<br/><i>schema, prompt cache, budgets</i>"]
     S1 --> S2 --> S3
@@ -38,11 +38,11 @@ flowchart LR
     M1 --> M2
   end
 
-  subgraph shim_out["Outward shim - parse_completion"]
+  subgraph shim_out["Outward shim - read the served reply"]
     direction TB
-    O1["read either reply envelope"]
-    O2["drop the reasoning block"]
-    O3["validate against the native reply model"]
+    O1["read the typed completion"]
+    O2["separate reasoning from the answer"]
+    O3["validate the answer"]
     O1 --> O2 --> O3
   end
 
@@ -78,13 +78,13 @@ design.
 | --- | --- | --- |
 | How a turn opens and closes | Envelope, per model | Different between model families; nothing this project wrote decides it |
 | How an assistant reply opens | Envelope, per model | A generation prompt ends with more than a role header, and what it ends with is the model's |
-| Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. `turns.system_role` is a closed choice of two, and `turns.system_joiner` is what separates the two blocks when they share a turn |
-| Which template keyword toggles reasoning | Envelope, per model | `thinking_kwarg` explicitly names the switch or is null. `thinking_close` declares that reasoning is wanted; the chat runtime uses its own template to close it |
-| Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs |
+| Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. The derived `systemPlacement` is a closed choice of two, and `systemJoiner` is what separates the two blocks when they share a turn |
+| Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match, unless the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) says otherwise. The derived markers carry `thinking_close` only when the run thinks, so no flag sits beside it. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
+| Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs. A template that names its switch differently sets that variable here, and then runs only at the setting written; it cannot repeat `enable_thinking` |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
-| The window, the batch sizes, the budgets | Envelope, per model | Measured against those weights, and pinned to their digest |
-| **Which architecture the weights carry** | Envelope, per model | `arch` is the `general.architecture` key written inside the GGUF - `qwen35` for the configured weights, `gemma4` for a Gemma 4 entry. Required with no default: an entry that inherits the incumbent's architecture is claiming something nobody checked. Case 4 reads the key back out of the file the server was pointed at, a few kilobytes of header rather than a second download, and refuses when the two disagree - the one case where the digest, the alias and the filename all agree and only the words get worse |
-| **Which weights the settings were set for** | Envelope, per model | `declared_for` holds the entry's own `sha256`, and load refuses a mismatch. The failure it stops is five strings edited in place - repo, file, revision, digest and id - with the settings underneath them untouched. Not hypothetical: the summarizer moved from the 8B to the 9B on 2026-08-27 and the settings block did not move with it. The markers need no such pin since 2026-09-21, because the server derives them from the template the weights carry |
+| The window, the batch sizes, the budgets | Envelope, per model | The preset declares the settings; saved measurements identify the bytes that produced them |
+| Which architecture the preset describes | Envelope, per model | `arch` names the weights' GGUF architecture and has no default. Readiness separately verifies the loaded file's identity and reported context |
+| Which weights a run used | Recorded evidence | The observation binds the exact preset to the ordered bytes verified by this run, not to an expected revision in config |
 | **Which control tokens the sanitizer strips** | **Content, global** | A forged turn is written in whatever syntax the attacker picks, so a pattern that knew only the model in use is a pattern an attacker walks around. See below |
 | **The instructions** | **Content, global** | See below |
 | **The output schema** | **Content, global** | It is the one control that survives an injection, and a per-model control is a per-model hole |
@@ -105,9 +105,9 @@ runner import and that Python reaches over the machine listener
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)).
 
 That list cannot be complete - somebody ships a new family every few months - so
-the per-model half is a **refusal, not a pattern**. The model-server entry proof
-renders every marker the model's own template writes, asks the cleaner
-(`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route)
+the per-model half is a **refusal, not a pattern**. The digest worker
+[derives every marker](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
+the model's own template writes, asks the cleaner (`explainSurvivingTurnMarker`)
 whether the pattern strips it, and stops the run naming the marker when it does
 not. An unknown family is then refused before the first article rather than an
 open turn boundary on it.
@@ -122,17 +122,17 @@ of dialogue out of an article.
 
 ### Why the instructions never become per-model
 
-The run stamp would go blind. `prose_changed_alone` reports nothing whenever
-the model digest moved. Per-model wording means a prompt edit made *because*
-the new model needed it is permanently invisible - hidden inside the swap that
-carried it. The one alarm that survives a model change stops working on exactly
-the day it is needed.
+A swap would move two things at once. With per-model wording, a prompt edit
+made *because* the new model needed it lands with the swap, so that day's rule
+on the console shows the weights and the prompt moving together, and no later
+reading can tell which one changed the numbers.
 
 A model with no system role is the case that looks like an exception and is
-not. The same bytes go to a different address: `turns.system_role` says which
-address, and the configured text under `config/prompts/` is untouched either
-way. [Prompt ownership](prompt.md#the-prompt-is-a-template-not-a-text) keeps
-those files relative to the selected configuration, separately from the model.
+not. The same bytes go to a different address: the derived `systemPlacement`
+says which address, and the configured text under `config/prompts/` is untouched
+either way. [Prompt ownership](prompt.md#the-prompt-is-a-template-not-a-text)
+keeps those files relative to the selected configuration, separately from the
+model.
 
 ## Two shapes, and which one a run writes down
 
@@ -149,36 +149,31 @@ inherit the incumbent's: inherited markers render a prompt with no turn
 structure that the grammar still accepts, so the only symptom is worse
 summaries. Absent from the record, because no `model_ref` a run has ever
 written carries markers, and a required field there would stop today's build
-reading yesterday's day (`CLAUDE.md` section 11).
+reading yesterday's day (`CLAUDE.md` section 10).
 
 What that gives up is that `run.json` never says how the turns were written.
 It is paid for by `RunRecord.inputs.prompt_sha256`, which digests both turns
 **rendered through** the envelope - so a marker that moved still moves the
-stamp, and `prose_changed_alone` still has something to compare. Ruled by
+stamp, and the console still marks the day it moved. Ruled by
 Fowler, 2026-09-13.
 
 **The same split is why the recorded shape carries no markers at all.** A run
 written before 2026-09-14 carries no envelope, so a field required there would
 stop today's build reading yesterday's run. Since 2026-09-21 there is nothing to
-require either way: six of the eight markers are read off the model's own
-template at server start and written nowhere, and the two that cannot be -
-`thinking_close` and `thinking_kwarg` - sit on the entry under the one
-`declared_for` pin, where somebody can act on the refusal.
+require either way: six of the seven markers are read off the model's own
+template at server start and written nowhere, and the one that cannot be -
+`thinking_close` - sits on the preset. The owner proves the template used
+by the selected weights before work begins.
 
-The envelope reached the entry on 2026-09-13. Before that it was one global
-file, `backend/idhazh/prompts/turn_markers.json`, with no model key - so a
-model whose turns differ was a source edit. The lookup is keyed by the entry
-now. Config load checked that path for a returning file
-until 2026-09-21; the check went because nothing can recreate the file, and a
-guard against an event with no mechanism is nine lines nobody can trigger.
+The envelope reached the entry on 2026-09-13. The lookup is keyed by the entry.
 
 ## The inward shim
 
 Three steps, all reading the entry and never a model name.
 
 1. **Assign explicit roles.** Instructions occupy the system role and sanitized,
-   fenced source occupies the user role. A follow-up carries the original roles
-   and a sanitized assistant answer, never its reasoning.
+   fenced source occupies the user role. The optional chart request reuses
+   these roles without carrying the earlier answer or its reasoning.
 2. **Let the runtime render.** The server's own chat template places and wraps
    those roles and applies the entry's template variables. Derived markers
    reconstruct captures and input fingerprints, not outbound prompt strings.
@@ -189,17 +184,16 @@ Three steps, all reading the entry and never a model name.
 
 Digest sends both summary and optional chart requests as chat messages with
 strict `response_format.json_schema`, so the runtime applies its own template.
-The chart request retains the original system and user roles and follows them
-with the sanitized summary answer and evidence-bearing user turn. Derived turn
+The chart request keeps the system turn and the fenced article, adds chart
+instructions and source evidence, and does not send the summary reply. Derived turn
 markers reconstruct prompts for captures, measurements and input fingerprints;
 they are not outbound Digest prompts. The system turn takes no article, so it
 stays a reusable prefix across items.
 
-The existing decoder checks also post chat requests, including the optional
-visual reply check; they do not try native decoding as a fallback. Council and
-the measurement utilities also use `/v1/chat/completions`. There is no native
-request builder, native generation route or two-request reasoning executor.
-Historical native completion replies remain readable.
+Digest's decoder checks, Council and the measurement utilities use the same
+[leased serving API](../../reference/api-routing.md#current-llama-serving-family).
+Only its adapter calls llama-server's native routes. Reasoning and the answer
+still use one request. Historical native completion replies remain readable.
 
 ## The outward shim
 
@@ -209,14 +203,12 @@ identically on any model. So only two things on the way out are model-shaped:
 which envelope the runtime wrapped the reply in, and whether a reasoning block
 is present and has to be dropped before anything reads it.
 
-`parse_completion` separates reasoning once, before a summary or recovery
-parser reads the answer. It reads the runtime's `reasoning_content` channel and
-only parses an inline prefix when the selected entry declares its delimiters.
-The transient `reasoning` and `inline_reasoning` fields remain distinct, so
-existing runtime-channel flags and inline-word counts keep their meanings.
-Delimiter text inside a JSON answer stays content. An unclosed prefix supplies
-no answer and cannot become a published summary. The summary's answer and its
-capture exclude reasoning; the runtime's call totals still include its cost.
+The Digest exchange reads `reasoning_content` separately and uses only the
+answer content for its JSON reply. If thinking is off, a reply with reasoning
+in that channel is refused. Summary evaluation and saved-reply analysis can
+also separate a leading inline block when given its declared delimiters.
+Delimiter text inside the JSON answer stays content. The runtime's token
+totals still include the cost of reasoning.
 
 The artifact analyzer does not load today's model to explain an old response.
 For a historical inline reply, pass that response's pair with
@@ -253,7 +245,7 @@ operator what the slot reused from a previous item. The optional visual
 request continues the same item and has its own call counters; it does not
 overwrite this reading.
 
-`timings.cache_n` is read once, in `parse_completion`, and both
+The Digest exchange reads `timings.cache_n` once, and both
 `summary_cached_tokens` and `prefix_shared_with_previous` come off that one
 reading. A boolean derived anywhere else would be the same reading written
 twice, and two writings drift (Guardrail #10).
@@ -278,54 +270,32 @@ before the first item:
 | 1 | Does our render match the server's own render of the same turns? | Compared as token ids, not bytes, so a leading sequence token is not counted twice |
 | 2 | Does the schema still constrain the decode? | A grammar converter that quietly dropped a feature |
 | 3 | Are the loaded weights the declared weights? | A repackaged model under a familiar name |
-| 4 | Is the window inside what the model was trained for? | A short native window under a larger configured one |
+| 4 | What live context does each slot offer? | Missing or invalid readiness evidence |
 
 None has a skip flag. The proof is what pays for declaring the envelope in
-config at all. An unread proof refuses too: a server that will not answer, a
-model list that names no trained length, or a weights file whose header cannot
-be read stops the run exactly as a disagreement does.
+config at all. An unread proof refuses too: a server that will not answer,
+invalid context evidence or a file that cannot be verified stops the run.
 
 Digest uses the [shared startup check](../../reference/ci-model-runtime.md)
 after server readiness and before the first item. The shared reply, visual
 and summary chat probes reuse one template derivation and its sanitizer
 check, while still checking their own reply formats.
 
-**Where each check reads its fact.** The running server answers with
-`/apply-template` and `/tokenize` for the render, a completion reply for
-grammar, and `/v1/models` for the trained length. The weights check reads
-the file itself, because llama-server does not publish an architecture.
-
-The digest launcher pins the model process it started. After shard work and
-before teardown it reads that process's local `/metrics` once, with a bounded
-response and deadline. It keeps the exact verified response for the existing
-diagnostics and legacy host writer, even if a prompt series is missing. A
-complete, valid pair of cumulative prompt token and time counters from that
-same response supplies `serve-summarizer`. An exited process, missing series
-or invalid pair leaves no serving row when there is no other measurement;
-it does not change the digest outcome. When asked for native recording, the
-same owner writes its measurement or `null` to a private workspace slot and
-does not also file a legacy row.
-The observed runtime logs tensor loading's start but not its finish as a
-distinct event. Its reported load timer after the first evaluation
-includes later work. Neither it nor the legacy startup markers or readiness
-time supplies an exact weights-load value. The serving row leaves
-`model_load_ms` null without emitting a warning, reserving
-`Model serving observation` warnings for runtime capture faults.
-`/props` carries the path, the alias, the file type, the build and the window;
-`/v1/models` adds the vocabulary, the embedding width, the parameter count and
-the trained length. Neither carries `general.architecture`, so the probe reads
-that key off the front of the file the server was pointed at - a few kilobytes,
-not a size that follows the model - beside the `/props` filename assertion
-`digest.yml` already makes. The filename says which file; the header says what
-that file is.
+The leased client renders and tokenizes the same turns the workload uses.
+The shared owner verifies the model evidence and the child that answers.
+Only that owner reads the native closing counters. Digest records the
+usable counter pairs without interpreting an absent reading as zero or
+startup time as weights-load time. The
+[Task Performance reference](../../reference/task-performance-api.md)
+owns those receipt and timing rules.
 
 **The decoder checks use one-field constant replies on the chat route.** Each
 derives its field from the current task's reply schema. Every one is capped at
-`PROBE_OUTPUT_TOKENS` whatever `max_tokens` the model file declares, and each
-sends a zero-token reasoning budget to a thinking preset, so there is room for
-the constrained answer only if the server closes reasoning at once. These are
-basic startup checks, not evidence that every construct of the full schema is
-enforced.
+`entry_proof_output_tokens` from `config/llama-serving.json` whatever
+`max_tokens` the model file declares, and each sends a zero-token reasoning
+budget to a run that thinks, so there is room for the constrained answer only
+if the server closes reasoning at once. These are basic startup checks, not
+evidence that every construct of the full schema is enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
 request with the selected build's native C++ converter and exercise complete valid and
@@ -354,7 +324,7 @@ native conversion/initialization and peak memory are separate costs from prompt-
 capacity, and none is measured on this page.
 
 **Tests describe behavior, not the selected model.** Generic tests supply
-explicit turn markers, reasoning keywords and server flags. A new valid model
+explicit turn markers, a reasoning marker and server flags. A new valid model
 filename needs no fixture entry.
 Recorded protocol responses keep the runtime and weights provenance captured
 with them; current production settings must not change their inputs. Runtime
@@ -373,25 +343,29 @@ needs is a value. What "folded into the first user turn" means is a code path.
 Expressing the second as data requires a template language in config, which is
 a second renderer nobody tests.
 
-**No free-form flag map on the entry.** It would put an operator-supplied
-string onto a process argv and move flag spelling out of the single function
-allowed to spell one. Every knob is a named field with a type and a default.
+**The entry's server flags are llama-server's own.** The `server` block is
+emitted as written, so one more option is a key in the entry and no source edit,
+and a flag the build does not accept is refused by llama-server at start-up with
+the flag named. The run record names flags the same way
+([determinism.md](../contracts/determinism.md#which-knobs-the-record-carries)).
 
-**No branch on a model's identity, anywhere under `backend/idhazh/llm/`.** A
+**Serving does not branch on a model's identity.** A
 branch on a value is configuration. A branch on an identity is a fork, and the
 second one arrives within a release of the first.
 
 **Reasoning stays inside one bounded chat request.** The runtime closes it
-before applying the answer schema. Python never splices a thought into a second
-outbound prompt or adds the costs of two live requests. Summary and optional
-visual calls remain separate, with their existing per-call limits and timings.
+before applying the answer schema. The worker never splices a thought into a
+second outbound prompt or adds the costs of two live requests. Summary and
+optional visual calls remain separate, with their existing per-call limits and
+timings.
 
 **The decoder checks never wait on a model's reasoning.** Their one question is
 whether the grammar binds the decode, so each is a one-field document sent under
 two bounds the model file cannot lift. The reply is capped at
-`PROBE_OUTPUT_TOKENS`, written after the file's own sampling because the file
-declares a `max_tokens` thousands of tokens higher, and the last writer wins. A
-model that declares `thinking_close` is also sent a zero-token reasoning budget.
+`entry_proof_output_tokens`, and the request drops the file's own `max_tokens`,
+which is thousands of tokens higher. A
+run that thinks - a model that declares `thinking_close`, unless the digest's
+`summarizer_reasoning` turns it off - is also sent a zero-token reasoning budget.
 Left to reason, a thinking model spends its reply limit before the schema
 applies, which on a 4 vCPU runner with no GPU is minutes of decode to answer a
 one-field document. The budget is chosen over turning reasoning off because the
@@ -409,14 +383,11 @@ instruments in one column. Which decoded position the answer opens at is handed
 in for the same reason: where a historical caller's answer starts is a fact
 about its saved response, not about this layer.
 
-Selected emission is a separate optional reading. `Completion.emitted_tokens`
-retains native selected positions in order as frozen `EmittedToken` values:
-nonnegative token ID, text and byte-range values. `top_logprobs` remains only
-an alternatives window. Missing or malformed optional evidence does not fail
-unrelated completion consumers; the judge decides whether that absence refuses
-its reading. `raw_response` retains the exact response text for the lifetime of
-the completion. Both fields default to null for existing callers.
-There is no remaining evidence reader that combines two `Completion` values.
+Selected emission is a separate optional reading. The
+[serving service](../../../services/llama-serving/src/declare-serving-api.ts)
+returns the selected positions in order, and `top_logprobs` is only the
+alternatives window at each one. Missing optional evidence does not fail
+unrelated callers; the judge decides whether that absence refuses its reading.
 Judge-specific validity and reasons belong to
 [the judge](../publishing/autotune-content-similarity.md), not this transport.
 
@@ -436,7 +407,8 @@ literal-word opening. The response budget is unchanged. See
 ### Independent summary products
 
 The [summary generator](../../reference/summary-generator-api.md) reads the
-same Python-exported selected request declaration and committed model-server origin.
+validated request settings for the admitted model and uses the leased serving
+client.
 Its request JSON stays open pass-through; application-owned messages and
 decoding controls cannot be replaced by sampling entries. The API and
 [full-analysis caller](../../reference/summary-generator-caller.md) share
@@ -450,20 +422,16 @@ suffix enters this HTTP product. The production digest's call remains a separate
 
 ## What the entry declares, and what refuses a declaration
 
-Every value the entry carries about a file it names passes a closed grammar
-before a program is handed it: the repository, the commit, the filename, the
-digest, the alias, the quantisation, the declared size and any server flag. The
-rules and the refusal's four parts are in
-[ci-model-runtime.md](../../reference/ci-model-runtime.md#every-download-names-a-commit).
+Every declared source, alias and flag passes its contract before use. The
+run observes and verifies the revision, object identity and size of each
+selected file separately. The rules are in
+[ci-model-runtime.md](../../reference/ci-model-runtime.md#observe-sources-once-verify-bytes-before-use).
 
 **An entry may declare more than one companion file, and the run fetches every
 one of them.** The cache key is a digest over the whole declared set, so an
 entry that gains a second companion gets a different entry rather than restoring
 a complete-looking one with a file missing - which llama-server reports at load
 rather than at fetch, on a different machine, hours later.
-
-**What is refused is an entry declaring two companions to a surface that can
-publish one.**
 
 **This page describes the boundary rather than tracking work**, so it changes
 when the shape changes. The model file and its settings are described in

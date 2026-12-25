@@ -63,6 +63,7 @@ export async function openDigestMachine(input: {
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
   warn: (stage: string) => void;
+  modelPin: Parameters<typeof readWorkProcesses>[0]["modelPin"];
 }) {
   const { root, writer, selection } = input;
   const { expectedOrigin, stateRoot, timeoutMs, maxResponseBytes, pins, probes, execution, hostExecution, configRoot } =
@@ -71,7 +72,7 @@ export async function openDigestMachine(input: {
   if (target === null) input.warn("worker_process_pin_unavailable");
   if (pins.machine_api === null || pins.command_supervisor === null) input.warn("supervisor_process_pin_unavailable");
   const { inventory, watch } = await readWorkProcesses({
-    root, origin: expectedOrigin, env: input.env, maxProcBytes: probes.max_proc_bytes, warn: input.warn,
+    origin: expectedOrigin, env: input.env, maxProcBytes: probes.max_proc_bytes, warn: input.warn, modelPin: input.modelPin,
     required: [
       { role: "digest-worker", slot: 0, pin: target },
       { role: "machine-api", slot: 0, pin: pins.machine_api },

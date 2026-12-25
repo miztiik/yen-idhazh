@@ -4,7 +4,9 @@ import { COARSE_PERIODS, type CoarsePeriod, type CompactWriteRequest, type Compa
 import { compactWrites } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
 import { partialCoverage } from '../../data/slice-shapes';
+import { panelReadQueries, providePanelControls } from '../panel-controls';
 import type { QueryStanding } from '../query-state';
+import { refreshPanelQueries } from '../refresh-panel-queries';
 import {
 	councilRunsQuery,
 	gardenerWakeQuery,
@@ -66,6 +68,7 @@ export function useOperationReads(request: OperationReadOptions) {
 	const slotLoadedGen: Partial<Record<ReportSlot, number>> = {};
 	let lastPackGen = -1;
 	let packTicket = 0;
+	let selectionEpoch = 0;
 	const reportTickets = new Map<string, number>();
 	const telemetryGeneration = useTelemetryGeneration();
 	const packedGeneration = useTelemetryGeneration(false);
@@ -93,10 +96,12 @@ export function useOperationReads(request: OperationReadOptions) {
 		publish: (next: OperationReading) => void,
 		existing?: OperationReading
 	) {
-		const session = readSession(query.ledger);
+		const session = readSession();
+		const generation = telemetryGeneration();
 		const ticket = (reportTickets.get(query.name) ?? 0) + 1;
 		reportTickets.set(query.name, ticket);
-		const current = () => mounted && session === readSession(query.ledger) && reportTickets.get(query.name) === ticket;
+		const current = () => mounted && session === readSession() && generation === telemetryGeneration() &&
+			reportTickets.get(query.name) === ticket;
 		if (existing === undefined || existing.answer === 'pending') publish(pending);
 		async function read(): Promise<OperationReading | null> {
 			const reach = await routeReach([query.ledger]);
@@ -161,7 +166,7 @@ export function useOperationReads(request: OperationReadOptions) {
 	const readLiveTelemetry = (days: number, reuse = false) => readReport(liveTelemetryRunsQuery, days, (next) => { liveTelemetry = next; }, reuse ? liveTelemetry : undefined);
 	const readCouncil = (days: number, reuse = false) => readReport(councilRunsQuery, days, (next) => { council = next; }, reuse ? council : undefined);
 	const readGardener = (days: number, reuse = false) => readReport(gardenerWakeQuery, days, (next) => { gardener = next; }, reuse ? gardener : undefined);
-	const readCorpus = (days: number, reuse = false) => readReport(harvestCorpusRunsQuery, days, (next) => {
+	function publishCorpus(next: OperationReading) {
 		corpus = next;
 		if (next.answer !== 'pending' && next.answer.state === 'ok' && 'rows' in next.answer) {
 			const held = needsRetry(next.answer) && corpusConfirmed.answer !== 'pending' &&
@@ -171,7 +176,8 @@ export function useOperationReads(request: OperationReadOptions) {
 			corpusConfirmed = { ...next, answer: { ...next.answer, rows: [...rows.values()].filter((row) =>
 				next.range !== null && String(row.date) >= next.range.from && String(row.date) <= next.range.to) } };
 		}
-	}, reuse ? corpus : undefined);
+	}
+	const readCorpus = (days: number, reuse = false) => readReport(harvestCorpusRunsQuery, days, publishCorpus, reuse ? corpus : undefined);
 	const slotReaders: Record<ReportSlot, (days: number, reuse?: boolean) => void> = {
 		pages: readPages,
 		liveTelemetry: readLiveTelemetry,
@@ -179,6 +185,57 @@ export function useOperationReads(request: OperationReadOptions) {
 		gardener: readGardener,
 		corpus: readCorpus
 	};
+	const reportControls: Partial<Record<string, {
+		slot: ReportSlot; query: ReportQuery; read(): OperationReading; publish(next: OperationReading): void
+	}>> = {
+		'pages-publication': { slot: 'pages', query: pagesPublicationsQuery, read: () => pages,
+			publish: (next: OperationReading) => { pages = next; } },
+		'live-telemetry': { slot: 'liveTelemetry', query: liveTelemetryRunsQuery, read: () => liveTelemetry,
+			publish: (next: OperationReading) => { liveTelemetry = next; } },
+		'council-runs': { slot: 'council', query: councilRunsQuery, read: () => council,
+			publish: (next: OperationReading) => { council = next; } },
+		'gardener-activity': { slot: 'gardener', query: gardenerWakeQuery, read: () => gardener,
+			publish: (next: OperationReading) => { gardener = next; } },
+		'corpus-harvester': { slot: 'corpus', query: harvestCorpusRunsQuery, read: () => corpus, publish: publishCorpus }
+	};
+	providePanelControls((id) => {
+		if (!mounted || !Object.hasOwn(reportControls, id)) return undefined;
+		const report = reportControls[id];
+		if (report === undefined) return undefined;
+		const { slot, query, read, publish } = report;
+		const reading = read();
+		if (reading.answer === 'pending') return undefined;
+		return {
+			queries: panelReadQueries([reading.answer]),
+			refresh() {
+				const tab = request.activeTab();
+				const days = request.days();
+				const epoch = selectionEpoch;
+				const generation = telemetryGeneration();
+				const ticket = reportTickets.get(query.name);
+				let range = reading.range;
+				return refreshPanelQueries({
+					ledgers: [query.ledger],
+					async plan() {
+						if (range === null || slot === 'gardener') {
+							const reach = await routeReach([query.ledger]);
+							const planned = rangeFor(query, slotLoadedDays[slot] ?? days, reach, request.presets);
+							if ('from' in planned) range = planned;
+							else if (planned.state === 'quiet') return 'unchanged';
+							else return [];
+						}
+						return range === null ? [] : [{ id: slot, query, range, displayed: reading.answer }];
+					}
+				}, () => mounted && epoch === selectionEpoch && tab === request.activeTab() && days === request.days() &&
+					generation === telemetryGeneration() && ticket === reportTickets.get(query.name) && read() === reading,
+				(next) => {
+					const answer = next.get(slot);
+					if (answer === undefined || range === null) return false;
+					publish({ answer, range });
+				});
+			}
+		};
+	});
 
 	onMount(() => {
 		mounted = true;
@@ -189,6 +246,7 @@ export function useOperationReads(request: OperationReadOptions) {
 		const activeDays = request.days();
 		const tab = request.activeTab();
 		if (!mounted) return;
+		selectionEpoch += 1;
 		const slots: readonly ReportSlot[] =
 			tab === 'publication' ? ['pages', 'liveTelemetry']
 				: tab === 'corpus' ? ['corpus']

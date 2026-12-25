@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, test } from "bun:test";
+import { calculateConfirmationDeadline } from "../src/calculate-confirmation-deadline";
 import { landCompletedMainBatch } from "../src/land-completed-main-batch";
+import { PushRetrySchema } from "../src/safe-persist-data-contract";
 import { git, gitBytes, gitHookArgument, repositoryFixture } from "./git-fixture";
 
 const scope = "state/raw/pages-publications";
@@ -163,6 +165,36 @@ test("a rejected append retries and returns the candidate and parent, not the la
     await fixture.close();
   }
 }, 300_000);
+
+test("a rejected push is retried even when checking it takes longer than the minimum wait", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    await completeFile(fixture.sourceRoot);
+    const rejected = gitHookArgument(join(fixture.root, "rejected-once"));
+    await writeFile(join(fixture.origin, "hooks", "pre-receive"), [
+      "#!/bin/sh", "set -eu", `if test ! -f ${rejected}; then touch ${rejected}; exit 1; fi`, "",
+    ].join("\n"), { mode: 0o755 });
+    // Every fetch takes a second, so checking the rejected push outlasts the minimum wait.
+    const slow = join(fixture.root, "slow-upload-pack.sh");
+    await writeFile(slow, '#!/bin/sh\nsleep 1\nexec git upload-pack "$@"\n', { mode: 0o755 });
+    await git(fixture.repository, ["config", "remote.origin.uploadpack", `sh ${gitHookArgument(slow)}`]);
+    const input = batch(fixture);
+    const retry = { ...input.authority.retry, minimum_confirm_seconds: 0.2 };
+    const result = await landCompletedMainBatch({ ...input, authority: { ...input.authority, retry } }, fixture);
+    expect(result).toMatchObject({ status: "landed", push_count: 2 });
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
+
+test("a check of a push gets the job's deadline, and the minimum wait once that is spent", () => {
+  const retry = PushRetrySchema.parse({
+    deadline_seconds: { default: 300 }, base_step_seconds: 1, ceiling_seconds: 2, ceiling_after: 1,
+  });
+  const live = performance.now() + 120_000;
+  expect(calculateConfirmationDeadline(retry, live)).toBe(live);
+  expect(calculateConfirmationDeadline(retry, performance.now() - 1)).toBeGreaterThan(performance.now() + 29_000);
+});
 
 test.each(["refused", "lost", "landed", "lost-after-transport-failure"] as const)("%s post-push verification retains the attempt without retry", async scenario => {
   const fixture = await repositoryFixture();

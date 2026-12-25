@@ -20,7 +20,6 @@ from idhazh.ledger.csv_file import (
     render_file,
     require_matching_header,
 )
-from idhazh.ledger.day_removal import HeldFile, find_holding_files, rebuild_without
 from idhazh.ledger.filenames import (
     PRE_IDENTITY_TRACE,
     SegmentName,
@@ -30,8 +29,8 @@ from idhazh.ledger.filenames import (
     segment_name,
     unit_id,
 )
+from idhazh.ledger.holding_files import HeldFile, find_holding_files
 from idhazh.ledger.keys import (
-    COLLECTION_PRUNE_KEY,
     COUNCIL_RUN_RECORD_KEY,
     COUNTERFACTUAL_SCORE_KEY,
     DATE_CELL,
@@ -44,7 +43,6 @@ from idhazh.ledger.keys import (
     ITEM_HEALTH_KEY,
     ITEM_HEALTH_RULE,
     OBSERVATION_KEY,
-    VISUAL_PRUNE_KEY,
     Preference,
     door_contract,
     door_key,
@@ -66,24 +64,17 @@ from idhazh.ledger.ledger_files import (
 from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
     STATE_DIRNAME,
-    claimed_roots,
-    compact_folder,
     compact_index_path,
     compact_path,
     compact_root,
     door_folders,
-    door_ledger_at,
     entry,
-    overlay_registry,
     path,
     raw_path,
     raw_root,
     registry_entries,
     relpath,
-    set_aside_path,
-    tree_relpath,
     tree_root,
-    use_registry,
 )
 from idhazh.ledger.persist import (
     FileFooter,
@@ -124,7 +115,6 @@ from idhazh.ledger.rows import (
     load_health_history,
     load_published,
     load_retirements,
-    load_visual_prunes,
 )
 
 # Grouped by the module that holds each name, so this list reads as the index of
@@ -138,25 +128,18 @@ __all__ = [  # noqa: RUF022
     # paths.py: where a ledger's file lives, read from config/ledgers.json or built
     # under the two roots the door files into.
     "STATE_DIRNAME",
-    "claimed_roots",
-    "compact_folder",
     "compact_index_path",
     "compact_path",
     "compact_root",
     "door_folders",
-    "door_ledger_at",
     "entry",
-    "overlay_registry",
     "path",
     "paths",
     "raw_path",
     "raw_root",
     "registry_entries",
     "relpath",
-    "set_aside_path",
-    "tree_relpath",
     "tree_root",
-    "use_registry",
     # persist.py: the one door a contract payload takes to disk, and back.
     "FileFooter",
     "LedgerStoredRow",
@@ -198,16 +181,14 @@ __all__ = [  # noqa: RUF022
     "load_ledger_rows",
     "load_stored_days",
     "month_days",
-    # day_removal.py: which door files hold a range of days, and each one rebuilt without them.
+    # holding_files.py: which door files hold rows of some UTC days.
     "HeldFile",
     "find_holding_files",
-    "rebuild_without",
     # contracts/ledger_fault.py: the four ways a packed ledger can be missing a file, by name.
     "LedgerFault",
     # lifecycle.py: whether a ledger takes new rows now.
     "accepts_new_rows",
     # keys.py: what makes two rows one record, and which contract reads one.
-    "COLLECTION_PRUNE_KEY",
     "COUNCIL_RUN_RECORD_KEY",
     "COUNTERFACTUAL_SCORE_KEY",
     "DATE_CELL",
@@ -220,7 +201,6 @@ __all__ = [  # noqa: RUF022
     "ITEM_HEALTH_KEY",
     "ITEM_HEALTH_RULE",
     "OBSERVATION_KEY",
-    "VISUAL_PRUNE_KEY",
     "Preference",
     "door_contract",
     "door_key",
@@ -247,5 +227,4 @@ __all__ = [  # noqa: RUF022
     "load_health_history",
     "load_published",
     "load_retirements",
-    "load_visual_prunes",
 ]

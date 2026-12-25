@@ -1,0 +1,25 @@
+{
+  "version": "2026-12-25",
+  "presets": ["models/gemma-4-e2b-it-litert.json"],
+  "input_max_chars": 8000,
+  "digest_articles": 2,
+  "excerpt_chars": 400,
+  "report_days": 365,
+  "model_names": {
+    "ornith-1-5-9b-q4-k-m": "Ornith 1.5 9B",
+    "gemma-4-e2b-it": "Gemma 4 E2B"
+  },
+  "tasks": {
+    "summarize": {
+      "prompt_file": "prompts/write-digest-summary.txt",
+      "max_tokens": 1024,
+      "temperature": 0.2,
+      "top_p": 0.95,
+      "top_k": 40,
+      "seed": 0
+    },
+    "stance": { "prompt_file": "prompts/small-model/judge-stance.txt", "max_tokens": 256, "top_k": 1 },
+    "tags": { "prompt_file": "prompts/small-model/pick-tags.txt", "max_tokens": 128, "top_k": 1 }
+  },
+  "artifact_retention_days": 30
+}

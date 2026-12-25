@@ -6,6 +6,7 @@ import {
   ArtifactFileSchema, COUNCIL_FILE_VERSION, COUNCIL_RUN_RECORD_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import type { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
@@ -51,7 +52,7 @@ export async function appendShardEvents(input: {
     input.signal?.throwIfAborted();
     appendFileSync(target, lines.join(""), "utf8");
   }
-  process.stderr.write(lines.join(""));
+  for (const line of lines) writeEventLine(JSON.parse(line), line.slice(0, -1));
 }
 
 function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedCosts) {
@@ -77,7 +78,7 @@ export async function writeFailedShard(root: string, cell: CouncilCell, trial: b
 export async function exportPreparedShard(input: {
   root: string; startup: PreparedJudgeStartup; result: PreparedJudgeResult; timing: ShardTiming; signal: AbortSignal;
   checked: Awaited<ReturnType<typeof readPreparedCanaryShard>>;
-  assertModelOwnership?: (() => void) | undefined;
+  assertModelOwnership?: (() => Promise<unknown>) | undefined;
 }): Promise<ShardExport> {
   const { root, startup: { identity }, result } = input;
   const { slots, invocation, rows } = input.checked;
@@ -97,11 +98,12 @@ export async function exportPreparedShard(input: {
 export async function exportVerifiedShard(input: {
   root: string; startup: PreparedCellStartup; result: PreparedCosts; timing: ShardTiming; signal: AbortSignal;
   verified: { files: Array<{ file: z.infer<typeof ArtifactFileSchema>; bytes: Buffer }>; completedCount: number };
-  assertModelOwnership?: (() => void) | undefined;
+  assertModelOwnership?: (() => Promise<unknown>) | undefined;
 }): Promise<ShardExport> {
   const { root, startup: { identity, trial }, result, timing, signal, verified } = input;
   signal.throwIfAborted();
-  input.assertModelOwnership?.();
+  await input.assertModelOwnership?.();
+  signal.throwIfAborted();
   const { preparation_sha256: _receiptHash, ...cell } = identity;
   const slots = councilShardSlots(cell, trial);
   const invocation = `${COUNCIL_DIRECTORY}/${slots.invocation}`;

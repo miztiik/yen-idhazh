@@ -6,8 +6,8 @@ import { Defuddle } from "defuddle/node";
 import type { PipelineEventData } from "./contracts/pipeline-event.schema.js";
 import { loadAnalysisConfig, type AnalysisConfig } from "./load-analysis-config.js";
 import {
-  cancelResponseBody, type CompletionFetch,
-} from "../../services/summary-generator/src/services/request-completion.service.js";
+  cancelResponseBody, type SendHttpRequest,
+} from "../../services/summary-generator/src/api/read-http-body.js";
 
 export interface ExtractedDocument {
   title: string;
@@ -28,8 +28,8 @@ export async function extractContentFromUrl(
   url: string,
   context: OperationMetadata,
   onProgress?: (progress: ExtractionProgress) => void,
-  send: CompletionFetch = request => fetch(request),
-  config: AnalysisConfig = loadAnalysisConfig(process.env.CONFIG_ROOT),
+  send: SendHttpRequest = request => fetch(request),
+  config: AnalysisConfig = loadAnalysisConfig(),
   signal?: AbortSignal,
 ): Promise<ExtractedDocument> {
   const fetchContext = createChildContext(context);

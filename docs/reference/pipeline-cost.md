@@ -34,15 +34,18 @@ Prefill is the model reading uncached prompt tokens. Decode is the model generat
 Hosted `ubuntu-latest` runners provide two physical CPU cores (four logical SMT processors), about 15.6 GiB of RAM and no GPU across multiple AMD EPYC and Intel Xeon families. Four runtime properties govern CPU decode throughput and memory safety independently of the specific model weights:
 
 - **Disable speculative `draft-mtp` decoding on 2-core CPU runners.** Small-batch verification (`M = 4`) misses x86 tiled GEMM thresholds (`M >= 8`), repeats recurrent state copies on hybrid models and runs the full vocabulary output projection on every draft pass, producing a net decode slowdown and higher RSS even at moderate draft acceptance.
-- **Use `f16` KV cache (`--cache-type-k f16 --cache-type-v f16`) with `--flash-attn on`.** Quantized KV (`q8_0`) disables CPU split-KV decode and tiled flash-attention prefill in the pinned `llama.cpp` runtime, adding per-head dequantization overhead as context grows.
+- **Use `f16` KV cache (`--cache-type-k f16 --cache-type-v f16`) with `--flash-attn on`.** On the measured llama.cpp build, quantized KV (`q8_0`) disabled CPU split-KV decode and tiled flash-attention prefill, adding per-head dequantization overhead as context grew.
 - **Keep weights at `1.0x` RAM when repacking.** Never pair `--load-mode mmap+mlock` with weight repacking: `mmap` locks the original GGUF beside the repacked buffer, doubling weight memory and risking OOM on 16 GiB runners. For x86-repackable formats (`Q4_K_M`, `Q4_0`, `IQ4_NL`), omit `--no-repack` and use `--load-mode none` (or `--load-mode mlock`, which sets `use_mmap=false`). For `Q5_K`/`Q6_K` formats, keep `--no-repack` because x86 `CPU_REPACK` does not cover them and AMX `tinygemm` degrades single-token decode.
 - **Use `--threads 2 --threads-batch 4` without CPU affinity pinning.** Single-token decode is memory-bandwidth and barrier bound and runs faster on one thread per physical core, while batched prefill stays compute bound and uses all four logical threads. Omit `--cpu-range` and `--cpu-strict` so the OS scheduler places the two decode threads on distinct physical cores rather than SMT siblings of core 0. Omit `--prio 1`, which Linux refuses on unprivileged runners.
 
 ### The ledger and the server agree about the read rate
 
-Use independent server counters to check per-request timing totals. Match the run, shard, attempt and request population first. Retries, warmups and interrupted requests can make the two populations differ.
-
-[reconcile_prefill.py](../../backend/utilities/reconcile_prefill.py) compares the recorded populations. The runtime captures under `tests/fixtures/runtime/` define the counter semantics the parser supports. A derived rate cannot independently validate the same inputs it was computed from.
+Use independent server counters to check per-request timing totals. Match the
+run, shard, attempt and request population first. Retries, warmups and
+interrupted requests can make the two populations differ. The console reader
+uses the serving counters filed in `task-performance` and retains the older
+host counters only as a historical fallback. A derived rate cannot
+independently validate the same inputs it was computed from.
 
 ## What a work shard costs
 
@@ -75,10 +78,13 @@ A process's resident set is not the memory demand of the whole job. Mapped weigh
 
 A token count belongs to a tokenizer and its input bytes, not to a workstation. Record the model identity, tokenizer, prompt template, schema and input conditions. A model change invalidates readings derived from its vocabulary.
 
-Budget-bearing readings live in [measured.py](../../backend/idhazh/measured.py), with the subject and method that make them checkable. Validate them with:
+Tokenizer readings live in
+[tokenizer-budget-readings.json](../../backend/idhazh/tokenizer-budget-readings.json),
+with the subject and method that make them checkable. Run the checker as the
+trusted command under the [serving task](ci-model-runtime.md):
 
 ```text
-python backend/utilities/measure_budgets.py check
+bun run --no-install services/digest-worker/scripts/measure-digest-budgets.ts check
 ```
 
 Each record keeps its value, date, measured model digest, method and remeasurement
@@ -89,7 +95,7 @@ the record.
 
 Retake model-dependent readings in CI when the subject changes. Do not copy a value from this page into a gate or silently shorten content to make a context window fit.
 
-`measure_budgets.py read` dates a reading with the current UTC day, not the
+`measure-digest-budgets.ts read` dates a reading with the current UTC day, not the
 host's local day. `--taken-on YYYY-MM-DD` keeps the date the operator supplies.
 
 ## Visual-retention activation reading

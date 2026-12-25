@@ -5,8 +5,8 @@ package tree. What each one has to be able to fail is the property the move
 could break: the facade shape, the load order and the pyarrow probe.
 
 A caller reaching a name the facade does not bind is a mypy `attr-defined`
-error, not a check here. A module outside this package importing the writer-name
-patterns `idhazh.ledger.filenames` keeps private is a ruff `TID251` finding
+error, not a check here. A module importing the writer-name pattern
+`idhazh.ledger.filenames` keeps private is a ruff `TID251` finding
 (`pyproject.toml`), not a check here either - both read one file or one import
 graph, so neither one costs more as the repository grows.
 """
@@ -129,15 +129,14 @@ def test_the_facade_does_not_load_pyarrow() -> None:
 #
 # Five checks used to live here, each walking every .py file under backend/
 # (~640 files, 8.8 MB) to enforce an architectural rule by parsing the whole
-# tree on every run. Per the maintainer ruling of 2026-10-03 ("no read may grow
-# with the repository"), a check whose cost rises with the archive rather
+# tree on every run. Under CLAUDE.md Guardrail #12 (no read may grow
+# with the repository), a check whose cost rises with the archive rather
 # than with the code under test is forbidden, so all five were removed:
 #
 # - test_only_path_classes_reads_the_writer_name_patterns: the writer-name
-#   patterns (`_SEGMENT_NAME` and `_SEGMENT_SUFFIX` in ledger/filenames.py)
-#   are now private. Ruff's TID251
-#   (banned-api, see pyproject.toml) flags any import of them from outside
-#   `path_classes.py` - a one-file, one-import-graph check, not a tree walk.
+#   pattern (`_SEGMENT_NAME` in ledger/filenames.py) is now private. Ruff's
+#   TID251 (banned-api, see pyproject.toml) flags any import of it - a
+#   one-file, one-import-graph check, not a tree walk.
 #
 # - test_nothing_outside_the_package_mints_a_name_under_state,
 #   test_nothing_outside_the_package_joins_a_ledgers_name_onto_a_path,

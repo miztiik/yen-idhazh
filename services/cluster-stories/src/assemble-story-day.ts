@@ -23,9 +23,6 @@ import { runClusterWork } from "./run-cluster-work";
 import {
   deriveStoryClustersRollup, resolveStoryBase, settleStoryClustersCandidate,
 } from "./settle-story-clusters-candidate";
-import { clusterWindowWithVerification } from "./cluster-window";
-import { proposeClusterState } from "./propose-cluster-state";
-import { CLUSTER_VERSION } from "./declare-cluster-paths";
 
 const DAY_MS = 86_400_000;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -227,43 +224,22 @@ export async function assembleStoryDay(input: {
     clusterRequest, recipe, settings, encoder, operation, deadline, signal, cacheDir,
   );
   let clusterResult: ClusterStoriesResult;
-  if (recipe.verification.mode !== "off" && encoder.verifyPairs !== undefined) {
-    const verified = await clusterWindowWithVerification(
-      clusterRequest,
-      represented,
-      recipe,
-      deadline,
-      (pairs, budget) => encoder.verifyPairs!(pairs, budget, operation, signal, deadline - performance.now()),
-      encoder.batchVerifyPairs,
-    );
-    if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
-    const candidate = proposeClusterState(clusterRequest, verified.clusters, recipe, settings);
-    clusterResult = ClusterStoriesResult.parse({
-      version: CLUSTER_VERSION,
-      recipe: identity,
-      clusters: verified.clusters,
-      candidate,
-      skips: represented.skips,
-      diagnostics: verified.diagnostics,
-    });
-  } else {
-    const scored = await runClusterWork({
-      route: "cluster",
-      request: clusterRequest,
-      represented,
-      recipe,
-      identity,
-      settings,
-      expiresAt: performance.timeOrigin + deadline,
-    }, signal);
-    if ("error" in scored) {
-      if (scored.error === "request") throw new ClusterInputError("Cluster scorer rejected request");
-      if (scored.error === "internal") throw new Error("Cluster scorer failed");
-      throw new ClusterDeadlineError("Cluster scorer timed out");
-    }
-    if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
-    clusterResult = ClusterStoriesResult.parse(scored.result);
+  const scored = await runClusterWork({
+    route: "cluster",
+    request: clusterRequest,
+    represented,
+    recipe,
+    identity,
+    settings,
+    expiresAt: performance.timeOrigin + deadline,
+  }, signal);
+  if ("error" in scored) {
+    if (scored.error === "request") throw new ClusterInputError("Cluster scorer rejected request");
+    if (scored.error === "internal") throw new Error("Cluster scorer failed");
+    throw new ClusterDeadlineError("Cluster scorer timed out");
   }
+  if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
+  clusterResult = ClusterStoriesResult.parse(scored.result);
 
   const assessed = new Set(clusterResult.clusters.flatMap(group => group.member_item_ids));
   const fullSkipped = new Set(

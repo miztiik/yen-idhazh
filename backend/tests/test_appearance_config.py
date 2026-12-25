@@ -291,7 +291,7 @@ def test_the_default_theme_is_the_one_root_carries() -> None:
 
 
 def test_a_config_that_still_says_system_reads_as_dark() -> None:
-    """The read-side migration (section 11).
+    """The read-side migration (section 10).
 
     A file written before 2026-08-31 names a member the enum no longer has. It
     still has to load, and the only honest reading of "follow the device" once

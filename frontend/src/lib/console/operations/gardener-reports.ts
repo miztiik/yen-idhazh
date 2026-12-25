@@ -1,7 +1,7 @@
-/** Settle Gardener shard and task reports by UTC execution day and derive daily verdicts. */
+/** Keep each Gardener attempt's reports together and derive UTC daily verdicts. */
 import { isDay, type Row } from '../../data/slice-shapes';
-import { factsOf, type FactInput, type ReadoutFacts, type ReadoutInputSeries, type ReadoutLine, type SwatchMark } from '../../charts/readout';
-import { longDate } from '../../format';
+import { factsOf, type FactInput, type ReadoutFacts, type ReadoutInputSeries, type ReadoutLine } from '../../charts/readout';
+import { dayMonth, longDate } from '../../format';
 import type { Answer } from '../voices/record';
 
 export const GARDENER_STOPS = ['exhausted', 'ceiling', 'failed', 'deferred'] as const;
@@ -56,6 +56,50 @@ export interface TaskReport {
 	fault: string | null;
 	resume: string | null;
 	endedAt: string;
+	durationMs: number | null;
+}
+
+export interface GardenerAttempt {
+	readonly key: string;
+	readonly runId: string;
+	readonly attempt: number;
+	readonly endedAt: string;
+	readonly state: 'complete' | 'partial' | 'failed';
+	readonly reports: readonly TaskReport[];
+	readonly shardStates: readonly GardenerShardState[];
+	readonly shardsReported: number;
+	readonly exhausted: number;
+	readonly live: number;
+	readonly failed: number;
+	readonly deferred: number;
+	readonly limit: number;
+	readonly recovered: number;
+}
+
+export interface GardenerInspection {
+	readonly day: string;
+	readonly attempt: string | null;
+}
+
+export const GARDENER_ATTEMPT_WORD = {
+	complete: 'Completed', partial: 'Partial', failed: 'Task failed'
+} as const;
+
+export function attemptTime(endedAt: string, day: string): string {
+	const reported = endedAt.slice(0, 10);
+	const time = endedAt.slice(11, 16);
+	return reported === day ? time : `${dayMonth(reported)} ${time}`;
+}
+
+export function gardenerAttemptFacts(attempt: GardenerAttempt, day: string): ReadoutFacts {
+	return factsOf(`${longDate(day)} - ${attemptTime(attempt.endedAt, day)} UTC`, [
+		{ label: 'Attempt', value: String(attempt.attempt), swatchMark: attempt.state },
+		{ label: 'Shards reported', value: `${attempt.shardsReported} / ${attempt.shardStates.length}` },
+		{ label: 'Tasks finished', value: `${attempt.exhausted} / ${attempt.live}` },
+		...MARKS.filter((state) => attempt[state] > 0).map((state) => ({
+			label: GARDENER_OUTCOME_LABELS[state], value: String(attempt[state]), swatchMark: state
+		}))
+	], 'No task report');
 }
 
 export interface GardenerDaySummary {
@@ -67,8 +111,10 @@ export interface GardenerDaySummary {
 	readonly unavailable: boolean;
 	readonly outside: boolean;
 	readonly runs: number;
+	readonly attempts: readonly GardenerAttempt[];
 	readonly shardsReported: number;
 	readonly expectedShards: number;
+	readonly expectedReports: number;
 	readonly shardStates: readonly GardenerShardState[];
 	readonly live: number;
 	readonly exhausted: number;
@@ -91,12 +137,12 @@ export function gardenerFaultLabel(fault: string): string {
 }
 
 export const GARDENER_HELP_COPY = {
-	tasksFinished: 'Active maintenance tasks that finished all pending work on the inspected day versus total active tasks scheduled across reporting shards.',
-	cleanRuns: 'Days in this window where every expected shard reported and 100% of active tasks finished without errors, deferrals, or cap stops.',
+	tasksFinished: 'Active maintenance tasks that finished all pending work across every reported attempt for the inspected day.',
+	cleanRuns: 'Days in this window where each reported attempt has all configured shard reports and every active task finished without errors, deferrals, or cap stops.',
 	archiveRollups: 'Dates when Gardener last compacted closed calendar months into Monthly Parquet packs and closed calendar years into Yearly Parquet packs.',
-	shards: 'Ordered left-to-right, top-to-bottom shard matrix under a daily verdict bar. Limit reached (grey box + red dot), Deferred (amber box + amber triangle), and Recovery (plum box + plum diamond) appear directly inside each shard.',
-	complete: 'All scheduled shards reported and every active task exhausted its work queue cleanly.',
-	partial: 'Gardener ran without a code crash, but at least one task paused at its per-run cap, deferred on an upstream file, or a shard was missed.',
+	shards: 'Each attempt has its own shard matrix, oldest to newest within the day. The row below counts reported attempts. Busy days get more space, and the chart scrolls sideways rather than hiding runs.',
+	complete: 'All configured shard slots reported and every active task exhausted its work queue cleanly.',
+	partial: 'No task failure was reported, but tasks stopped early, only dry runs reported, or fewer shard slots reported than configured.',
 	failed: MARK_HELP.failed,
 	deferred: `${MARK_HELP.deferred} Retries automatically next wake.`,
 	limit: `${MARK_HELP.limit} Remaining backlog continues tomorrow.`,
@@ -129,10 +175,11 @@ export function gardenerHoverFacts(
 				value: `${summary.exhausted} / ${summary.live} (${pct}%)`,
 				swatchMark: 'complete'
 			});
+			facts.push({ label: 'Attempts reported', value: String(summary.runs) });
 			facts.push({
 				label: 'Shards reported',
-				value: `${summary.shardsReported} / ${summary.expectedShards}`,
-				swatchMark: summary.shardsReported >= summary.expectedShards ? 'complete' : 'no-run'
+				value: `${summary.shardsReported} / ${summary.expectedReports}`,
+				swatchMark: summary.shardsReported >= summary.expectedReports ? 'complete' : 'no-run'
 			});
 			if (summary.failed > 0) facts.push({ label: 'Task failed', value: String(summary.failed), swatchMark: 'failed' });
 			if (summary.deferred > 0) facts.push({ label: 'Deferred', value: String(summary.deferred), swatchMark: 'deferred' });
@@ -157,78 +204,48 @@ export function gardenerHoverFacts(
 	});
 }
 
-export interface GardenerEventDescription {
-	readonly shard: number;
-	readonly task: string;
-	readonly mark: SwatchMark;
-	readonly badgeKey: 'limit' | 'deferred' | 'failed' | 'recovered';
-	readonly badgeWord: string;
-	readonly explain: string;
+export interface GardenerTaskDescription {
+	readonly report: TaskReport;
+	readonly mark: 'complete' | 'checked' | 'limit' | 'deferred' | 'failed';
+	readonly word: string;
+	readonly explain: string | null;
+	readonly help: string | null;
 }
 
-/** Describe every non-exhausted task stop and inline recovery note in plain English. */
-export function describeGardenerTasks(tasks: readonly TaskReport[]): GardenerEventDescription[] {
-	const out: GardenerEventDescription[] = [];
-	for (const item of tasks) {
-		if (item.dryRun) continue;
-		const resumeText = item.resume
-			? isDay(item.resume)
-				? `; resumes from ${longDate(item.resume)}`
-				: ` (${item.resume})`
-			: '';
-		if (item.stop === 'ceiling') {
-			out.push({
-				shard: item.shard,
-				task: item.task,
-				mark: 'limit',
-				badgeKey: 'limit',
-				badgeWord: 'Limit reached',
-				explain: `Paused cleanly at per-run work cap to bound job runtime${resumeText}.`
-			});
-		} else if (item.stop === 'deferred') {
-			const why =
-				item.fault === 'packed-file-unreadable'
-					? 'blocked by an unreadable upstream pack'
-					: item.fault
-						? `blocked (${gardenerFaultLabel(item.fault)})`
-						: 'waiting on an upstream prerequisite';
-			out.push({
-				shard: item.shard,
-				task: item.task,
-				mark: 'deferred',
-				badgeKey: 'deferred',
-				badgeWord: 'Deferred',
-				explain: `Temporarily ${why}; retries automatically next wake${resumeText}.`
-			});
-		} else if (item.stop === 'failed') {
-			const why =
-				item.fault === 'raised'
-					? 'task raised an unhandled runtime error'
-					: item.fault === 'manual-action'
-						? 'requires manual operator action'
-						: 'stopped with an execution error';
-			out.push({
-				shard: item.shard,
-				task: item.task,
-				mark: 'failed',
-				badgeKey: 'failed',
-				badgeWord: 'Task failed',
-				explain: `Action needed - ${why}${resumeText}.`
-			});
+function describeGardenerStop(report: TaskReport): GardenerTaskDescription {
+	const resume = report.resume && isDay(report.resume) ? longDate(report.resume) : report.resume;
+	const resumeText = !resume ? ''
+		: report.dryRun ? `; a live pass would resume from ${resume}` : `; resumes from ${resume}`;
+	switch (report.stop) {
+		case 'exhausted':
+			return { report, mark: report.dryRun ? 'checked' : 'complete',
+				word: report.dryRun ? 'Dry run' : 'Completed', help: null, explain: null };
+		case 'ceiling':
+			return { report, mark: 'limit', word: GARDENER_OUTCOME_LABELS.limit, help: GARDENER_HELP_COPY.limit,
+				explain: `Paused at the per-run work limit${resumeText}.` };
+		case 'deferred': {
+			const why = report.fault === 'packed-file-unreadable' ? 'blocked by an unreadable upstream pack'
+				: report.fault ? `blocked (${gardenerFaultLabel(report.fault)})` : 'waiting on an upstream prerequisite';
+			return { report, mark: 'deferred', word: GARDENER_OUTCOME_LABELS.deferred, help: GARDENER_HELP_COPY.deferred,
+				explain: `Temporarily ${why}; retries automatically next wake${resumeText}.` };
 		}
-		for (const rec of item.recovery) {
-			const subjectText = isDay(rec.subject) ? longDate(rec.subject) : rec.subject;
-			out.push({
-				shard: item.shard,
-				task: item.task,
-				mark: 'recovered',
-				badgeKey: 'recovered',
-				badgeWord: 'Recovery',
-				explain: `Self-healed inline: ${rec.label.toLowerCase()} (${subjectText}).`
-			});
+		case 'failed': {
+			const why = report.fault === 'raised' ? 'task raised an unhandled runtime error'
+				: report.fault === 'manual-action' ? 'requires manual operator action' : 'stopped with an execution error';
+			return { report, mark: 'failed', word: GARDENER_OUTCOME_LABELS.failed, help: GARDENER_HELP_COPY.failed,
+				explain: `Action needed - ${why}${resumeText}.` };
 		}
 	}
-	return out;
+}
+
+/** Keep one entry per recorded task, with interruptions and recoveries first. */
+export function describeGardenerTasks(tasks: readonly TaskReport[]): GardenerTaskDescription[] {
+	const priority = (task: TaskReport) => task.stop === 'failed' ? 0
+		: task.stop === 'deferred' ? 1
+		: task.stop === 'ceiling' ? 2
+		: task.recovery.length > 0 ? 3 : 4;
+	return [...tasks].sort((a, b) => priority(a) - priority(b) || Number(a.dryRun) - Number(b.dryRun) ||
+		a.shard - b.shard || a.task.localeCompare(b.task)).map(describeGardenerStop);
 }
 
 function recoveryNotes(value: Row[string] | undefined) {
@@ -246,12 +263,6 @@ function recoveryNotes(value: Row[string] | undefined) {
 		reports.push({ label: RECOVERY_LABEL[note], subject: record.subject });
 	}
 	return { reports, partial };
-}
-
-function newerAttempt(a: TaskReport, b: TaskReport): boolean {
-	if (a.endedAt !== b.endedAt) return a.endedAt > b.endedAt;
-	if (a.runId !== b.runId) return a.runId > b.runId;
-	return a.attempt >= b.attempt;
 }
 
 export function gardenerReports(rows: readonly Row[]) {
@@ -273,23 +284,58 @@ export function gardenerReports(rows: readonly Row[]) {
 		}
 		const recovery = recoveryNotes(row.recovered);
 		partial ||= recovery.partial;
-		const day = work_ended_at.slice(0, 10);
+		const day = runDay;
 		const next: TaskReport = {
 			runId: run_id, attempt, job, shard, task, dryRun: dry_run, stop, recovery: recovery.reports,
 			checked: count(row.candidates_seen), selected: count(row.selected), deleted: count(row.deleted),
 			bytes: count(row.bytes_freed), through: isDay(row.handled_through) ? row.handled_through : null,
 			fault: typeof fault === 'string' ? fault : null, resume: typeof resume_from === 'string' ? resume_from : null,
-			endedAt: work_ended_at
+			endedAt: work_ended_at, durationMs: count(row.duration_ms)
 		};
 		const map = settledByDay.get(day) ?? new Map<string, TaskReport>();
-		const key = `${job}/${shard}/${task}`;
+		const key = `${run_id}/${attempt}/${job}/${shard}/${task}`;
 		const prev = map.get(key);
-		if (prev === undefined || newerAttempt(next, prev)) map.set(key, next);
+		if (prev === undefined || next.endedAt >= prev.endedAt) map.set(key, next);
 		settledByDay.set(day, map);
 	}
 	const byDay = new Map<string, TaskReport[]>();
 	for (const [day, map] of settledByDay) byDay.set(day, [...map.values()]);
 	return { byDay, ignored, partial };
+}
+
+function attemptsOf(reports: readonly TaskReport[], expectedShards: number): GardenerAttempt[] {
+	const byAttempt = new Map<string, TaskReport[]>();
+	for (const report of reports) {
+		const key = `${report.runId}/${report.attempt}`;
+		const group = byAttempt.get(key) ?? [];
+		group.push(report);
+		byAttempt.set(key, group);
+	}
+	return Array.from(byAttempt, ([key, rows]): GardenerAttempt => {
+		const [first] = rows;
+		const live = rows.filter((row) => !row.dryRun);
+		const exhausted = live.filter(({ stop }) => stop === 'exhausted').length;
+		const failed = live.filter(({ stop }) => stop === 'failed').length;
+		const deferred = live.filter(({ stop }) => stop === 'deferred').length;
+		const limit = live.filter(({ stop }) => stop === 'ceiling').length;
+		const recovered = live.reduce((sum, row) => sum + row.recovery.length, 0);
+		const shardStates = Array.from({ length: expectedShards }, (_, shard): GardenerShardState => {
+			const seen = rows.filter((row) => row.job === 'run-tasks' && row.shard === shard);
+			if (seen.length === 0) return 'missing';
+			const active = seen.filter((row) => !row.dryRun);
+			if (active.some(({ stop }) => stop === 'failed')) return 'failed';
+			if (active.some(({ stop }) => stop === 'deferred')) return 'deferred';
+			if (active.some(({ stop }) => stop === 'ceiling')) return 'limit';
+			if (active.some(({ recovery }) => recovery.length > 0)) return 'recovered';
+			return 'complete';
+		});
+		const shardsReported = shardStates.filter((state) => state !== 'missing').length;
+		const state = failed > 0 ? 'failed'
+			: shardsReported === expectedShards && live.length > 0 && exhausted === live.length ? 'complete' : 'partial';
+		const endedAt = rows.reduce((last, row) => row.endedAt > last ? row.endedAt : last, first.endedAt);
+		return { key, runId: first.runId, attempt: first.attempt, endedAt, state, reports: rows,
+			shardStates, shardsReported, exhausted, live: live.length, failed, deferred, limit, recovered };
+	}).sort((a, b) => b.endedAt.localeCompare(a.endedAt) || b.runId.localeCompare(a.runId) || b.attempt - a.attempt);
 }
 
 function answerBounds(answer: Answer | undefined) {
@@ -337,20 +383,12 @@ export function gardenerOutcomes(
 		const afterThrough = bounds.through !== null && day > bounds.through;
 		const outside = !unavailable && reports.length === 0 && (beforeFirst || afterThrough);
 
-		const shardSet = new Set(reports.filter((task) => task.job === 'run-tasks').map((task) => task.shard));
-		const shardsReported = shardSet.size;
-		const shardStates: GardenerShardState[] = Array.from({ length: expectedShards }, (_, shard) => {
-			if (unavailable) return 'unavailable';
-			if (outside) return 'outside';
-			const shardRows = reports.filter((task) => task.job === 'run-tasks' && task.shard === shard);
-			if (shardRows.length === 0) return 'missing';
-			const shardLive = shardRows.filter((task) => !task.dryRun);
-			if (shardLive.some(({ stop }) => stop === 'failed')) return 'failed';
-			if (shardLive.some(({ stop }) => stop === 'deferred')) return 'deferred';
-			if (shardLive.some(({ stop }) => stop === 'ceiling')) return 'limit';
-			if (shardLive.some(({ recovery }) => recovery.length > 0)) return 'recovered';
-			return 'complete';
-		});
+		const attempts = attemptsOf(reports, expectedShards);
+		const shardsReported = attempts.reduce((sum, attempt) => sum + attempt.shardsReported, 0);
+		const expectedReports = Math.max(1, attempts.length) * expectedShards;
+		const shardStates: readonly GardenerShardState[] = !unavailable && !outside && attempts.length > 0
+			? attempts[0].shardStates
+			: Array.from({ length: expectedShards }, () => unavailable ? 'unavailable' : outside ? 'outside' : 'missing');
 
 		let state: GardenerDayTileState;
 		let tone: GardenerStatusTone;
@@ -380,21 +418,15 @@ export function gardenerOutcomes(
 			state = 'failed';
 			tone = 'bad';
 			word = 'Task failed';
-			detail = `${shardsReported}/${expectedShards} shards, ${failed.length} ${failed.length === 1 ? 'task' : 'tasks'} failed`;
+			detail = `${shardsReported}/${expectedReports} shards, ${failed.length} ${failed.length === 1 ? 'task' : 'tasks'} failed`;
 			readableDays += 1;
 			alertDays += 1;
-		} else if (
-			shardsReported >= expectedShards &&
-			liveTasks.length > 0 &&
-			exhausted === liveTasks.length &&
-			deferred.length === 0 &&
-			limit.length === 0
-		) {
+		} else if (attempts.length > 0 && attempts.every((attempt) => attempt.state === 'complete')) {
 			state = 'complete';
 			tone = 'good';
 			word = 'Completed';
 			const recNote = recovered.length > 0 ? `, ${recovered.length} recovered` : '';
-			detail = `${shardsReported}/${expectedShards} shards, all tasks finished${recNote}`;
+			detail = `${shardsReported}/${expectedReports} shards, all tasks finished${recNote}`;
 			readableDays += 1;
 			cleanDays += 1;
 		} else {
@@ -402,7 +434,7 @@ export function gardenerOutcomes(
 			tone = 'warn';
 			word = 'Partial';
 			const reasons: string[] = [];
-			if (shardsReported < expectedShards) reasons.push(`${shardsReported}/${expectedShards} shards`);
+			if (shardsReported < expectedReports) reasons.push(`${shardsReported}/${expectedReports} shards`);
 			if (deferred.length > 0) reasons.push(`${deferred.length} deferred`);
 			if (limit.length > 0) reasons.push(`${limit.length} hit limit`);
 			if (recovered.length > 0) reasons.push(`${recovered.length} recovered`);
@@ -414,8 +446,8 @@ export function gardenerOutcomes(
 
 		const summary: GardenerDaySummary = {
 			day, state, tone, word, detail, unavailable, outside,
-			runs: reports.length > 0 ? 1 : 0,
-			shardsReported, expectedShards, shardStates,
+			runs: attempts.length, attempts,
+			shardsReported, expectedShards, expectedReports, shardStates,
 			live: liveTasks.length, exhausted, dry: dryTasks.length,
 			failed: failed.length, deferred: deferred.length, limit: limit.length, recovered: recovered.length
 		};
@@ -424,7 +456,7 @@ export function gardenerOutcomes(
 
 	const shardRow = {
 		name: `Daily shards (0..${expectedShards - 1})`,
-		help: `Ordered left-to-right, top-to-bottom shard matrix (S0..S${expectedShards - 1}) under a daily verdict bar. Limit reached (grey box + red dot), Deferred (amber box + amber triangle), and Recovery (plum box + plum diamond) appear directly inside each shard.`,
+		help: GARDENER_HELP_COPY.shards,
 		columns: tracks.map(({ summary }) => ({
 			cap: summary.state,
 			segments: [...summary.shardStates]
@@ -433,7 +465,7 @@ export function gardenerOutcomes(
 
 	const dailyLane = {
 		name: 'Daily',
-		help: `Completed (green) requires all ${expectedShards} shards and 100% of active tasks to finish. Both Task failed (red 45-deg stripe) and No run recorded (red outline) require investigation.`,
+		help: GARDENER_HELP_COPY.cleanRuns,
 		cells: tracks.map(({ summary }) => ({
 			state: summary.state,
 			draw: true,
@@ -461,7 +493,7 @@ export function gardenerOutcomes(
 		{
 			label: `Shards (0..${expectedShards - 1})`,
 			swatch: null,
-			values: tracks.map(({ summary }) => summary.unavailable ? null : `${summary.shardsReported} / ${summary.expectedShards}`),
+			values: tracks.map(({ summary }) => summary.unavailable ? null : `${summary.shardsReported} / ${summary.expectedReports}`),
 			format: String
 		},
 		{

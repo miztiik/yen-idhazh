@@ -290,20 +290,24 @@ class ConsoleTypography(Model):
 class ConsoleLayout(Model):
     """The rail, controls and panels keep bounded room."""
 
-    rail_width_rem: float = Field(default=12.75, strict=True, ge=8, le=18, allow_inf_nan=False)
+    rail_width_rem: float = Field(default=13.25, strict=True, ge=8, le=18, allow_inf_nan=False)
     rail_collapsed_width_rem: float = Field(
         default=3.35, strict=True, ge=2.75, le=5, allow_inf_nan=False
     )
     header_min_height_rem: float = Field(default=3.25, strict=True, ge=3, le=5, allow_inf_nan=False)
     rail_padding_rem: Space = 1
     rail_gap_rem: Space = 0.5
-    content_gap_rem: Space = 1.5
+    content_gap_rem: Space = 1
     control_min_height_rem: float = Field(
         default=2.75, strict=True, ge=2.75, le=4, allow_inf_nan=False
     )
     control_padding_inline_rem: Space = 0.75
     control_padding_block_rem: Space = 0.25
     control_gap_rem: Space = 0.5
+    panel_action_rem: float = Field(default=1.875, strict=True, ge=1.5, le=3, allow_inf_nan=False)
+    panel_action_phone_rem: float = Field(
+        default=2, strict=True, ge=1.5, le=3, allow_inf_nan=False
+    )
     panel_padding_rem: Space = 1
     panel_gap_rem: Space = 1
     group_gap_rem: Space = 1.5

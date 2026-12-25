@@ -1,4 +1,4 @@
-"""Which weights run, and everything a run needs to talk to them."""
+"""Read current model settings separately from the weight facts recorded by past runs."""
 
 from __future__ import annotations
 
@@ -18,8 +18,20 @@ from idhazh.contracts.base import (
     Slug,
 )
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
+from idhazh.contracts.llama_model_evidence import (
+    COMPANION_PATH_PATTERN,
+    MODEL_REPOSITORY_PATTERN,
+    NATIVE_FLAG_PATTERN,
+    WEIGHTS_FILE_PATTERN,
+    ObservedModelCompanion,
+)
 
-COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+#: The key llama-server itself reads to switch reasoning, so it cannot vary per
+#: model: the server parses `chat_template_kwargs.enable_thinking` as a boolean,
+#: its `--reasoning on|off` flag sets the same key, and it passes
+#: `enable_thinking` to every chat template it renders. A template that names
+#: its switch otherwise sets that variable in `chat_template_kwargs`.
+THINKING_SWITCH_KEY: Final = "enable_thinking"
 
 
 class CompanionFile(Model):
@@ -90,7 +102,7 @@ class ModelRef(Model):
     `ModelEntry` below is the shape a person declares in `config/`. What a
     reasoning span is closed with belongs to the second and not to this one: no
     `model_ref` a run has ever written carries it, and a field required here
-    would stop today's build reading yesterday's run (`CLAUDE.md` section 11).
+    would stop today's build reading yesterday's run (`CLAUDE.md` section 10).
     """
 
     id: Slug
@@ -127,8 +139,8 @@ class ModelRef(Model):
         min_length=1,
         description=(
             "The safetensors repository a fine-tune trains against, when this entry "
-            "names a GGUF conversion of somebody else's weights. It sits here rather "
-            "than in `finetune` because the two strings describe the same model: held "
+            "names a GGUF conversion of somebody else's weights. It sits on the "
+            "entry because the two strings describe the same model: held "
             "apart, a model swap moves one and leaves the other, and a LoRA adapter "
             "loads onto a mismatched base without raising. Optional - only an entry we "
             "intend to fine-tune needs it."
@@ -162,7 +174,7 @@ class ModelRef(Model):
             "because the builder reads only the block above."
         ),
     )
-    companion_files: tuple[CompanionFile, ...] = Field(
+    companion_files: tuple[CompanionFile | ObservedModelCompanion, ...] = Field(
         default=(),
         description=(
             "Every extra file these weights need beside the GGUF the entry names. The "
@@ -181,20 +193,26 @@ class ModelRef(Model):
     )
 
 
-class ModelEntry(ModelRef):
-    """Which weights, and everything a run needs to talk to them.
+class PresetCompanion(Model):
+    """A source in an active preset; file identities belong to run evidence."""
 
-    **This is the shape a person declares**, and `ModelsConfig` is made of it.
-    It is `ModelRef` plus the template inputs and reasoning syntax that the
-    model's own chat template cannot hand back, and the digest those facts and
-    the settings were derived against - so a config entry that gets one wrong
-    fails here, and a `run.json` written before any of them existed still reads.
+    repo: str = Field(pattern=MODEL_REPOSITORY_PATTERN)
+    file: str = Field(pattern=COMPANION_PATH_PATTERN)
+    flag: str | None = Field(default=None, pattern=NATIVE_FLAG_PATTERN)
 
-    The markers that open and close a turn are not here. They are read off the
-    template itself at server start (`idhazh.llm.server.derive_turn_markers`),
-    because a field restating somebody else's file is a copy a model swap can
-    leave behind.
-    """
+
+class ModelEntry(Model):
+    """The Python read projection of the native active preset, never a launch record."""
+
+    id: Slug
+    repo: str = Field(pattern=MODEL_REPOSITORY_PATTERN)
+    file: str = Field(pattern=WEIGHTS_FILE_PATTERN)
+    quantisation: str = Field(pattern=r"^[A-Za-z0-9._-]+$")
+    hf_base_repo: str | None = Field(default=None, pattern=MODEL_REPOSITORY_PATTERN)
+    server: dict[
+        Annotated[str, Field(pattern=NATIVE_FLAG_PATTERN)], str | bool | int | float | None,
+    ]
+    companion_files: tuple[PresetCompanion, ...] = ()
 
     arch: str = Field(
         min_length=1,
@@ -215,29 +233,24 @@ class ModelEntry(ModelRef):
         default=None,
         min_length=1,
         description=(
-            "What this model writes to close its reasoning block, and the whole of the "
-            "declaration that reasoning is wanted. Rendered completions stop their "
+            "What this model writes to close its reasoning block. It is also this preset's "
+            "own declaration that reasoning is wanted: with no `summarizer_reasoning`, every "
+            "digest request sets llama-server's `enable_thinking` to whether this is "
+            "declared. `summarizer_reasoning` `off` stops the digest thinking though this is "
+            "declared, and `on` is refused where it is not. Rendered completions stop their "
             "first span here; Digest summary chat uses the runtime's template to close "
-            "reasoning within one request. It is declared rather than derived because "
-            "a generation prompt never contains the closing marker."
-        ),
-    )
-    thinking_kwarg: str | None = Field(
-        min_length=1,
-        description=(
-            "The template variable that turns this model's reasoning on and off, sent "
-            "as the one key of chat_template_kwargs. It is declared rather than derived "
-            "because a rendering cannot return the name of a variable nobody sent it. "
-            "Null means no reasoning switch is sent. A template that always reasons "
-            "can still declare thinking_close without a switch."
+            "reasoning within one request. It is declared rather than derived because a "
+            "generation prompt never contains the closing marker."
         ),
     )
     chat_template_kwargs: dict[str, Any] = Field(
         default_factory=dict,
         description=(
             "Additional template variables, sent unchanged during template derivation "
-            "and chat requests. The reasoning switch, when named, is set by "
-            "thinking_close and must not be repeated here."
+            "and chat requests. It must not repeat `enable_thinking`, llama-server's own "
+            "reasoning switch, which thinking_close decides unless the stage's own "
+            "reasoning setting does. A template that names its switch differently sets it "
+            "here, and that model then runs only at the setting written."
         ),
     )
     reasoning_delimiters: tuple[
@@ -250,19 +263,7 @@ class ModelEntry(ModelRef):
             "spans need no delimiter pair."
         ),
     )
-    declared_for: Sha256 | None = Field(
-        default=None,
-        description=(
-            "The weights this entry's settings and markers were derived against - the "
-            "sha256 the entry itself carries. Every number and every marker below is a "
-            "measurement about one model on one runner, so the entry states which bytes "
-            "they were put in front of. Change the weights strings in place and this is "
-            "left behind holding the old digest, which is the one event the field "
-            "exists to make loud. Absent means an entry nobody has measured yet."
-        ),
-    )
     sampling: dict[str, Any] = Field(
-        default_factory=dict,
         description=(
             "What decides which token is drawn, spelled exactly as the request body "
             "spells it - `temperature`, `top_k`, `min_p`, `repeat_penalty`. Sent whole "
@@ -283,45 +284,36 @@ class ModelEntry(ModelRef):
         ),
     )
 
-    @property
-    def thinks(self) -> bool:
-        """Whether to ask for reasoning, read off the declared closing marker."""
-        return self.thinking_close is not None
-
     @model_validator(mode="after")
     def _the_reasoning_switch_has_one_owner(self) -> ModelEntry:
-        """A template switch cannot have two conflicting declarations."""
-        if self.thinking_kwarg is not None and self.thinking_kwarg in self.chat_template_kwargs:
+        """Only `thinking_close` or a stage's setting sets the switch, never a variable."""
+        if THINKING_SWITCH_KEY in self.chat_template_kwargs:
             raise ValueError(
-                f"chat_template_kwargs repeats thinking_kwarg {self.thinking_kwarg!r}; "
-                "thinking_close decides that switch"
+                f"chat_template_kwargs repeats {THINKING_SWITCH_KEY!r}; "
+                "thinking_close decides that switch unless the stage's own reasoning "
+                "setting does"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _model_paths_do_not_collide(self) -> ModelEntry:
+        paths = {self.file.lower(), *(item.file.lower() for item in self.companion_files)}
+        if len(paths) != len(self.companion_files) + 1 or any(
+            parent in paths for path in paths for parent in _parent_paths(path)
+        ):
+            raise ValueError("model asset paths must be distinct and cannot contain one another")
         return self
 
     @model_validator(mode="before")
     @classmethod
     def _a_removed_settings_knob_is_refused_by_name(cls, data: Any) -> Any:
-        """A config file is refused by name; a run record is migrated in silence.
+        """A config file is refused by name; recorded model references are unaffected."""
+        return refuse_a_removed_knob("models.<role>", data, SUPERSEDED_ENTRY_NAMES)
 
-        The split is this class against `ModelRef`. Here a person wrote the
-        block, and silent acceptance teaches the wrong spelling - so the removed
-        name is refused and the message says where the knob went. There the
-        block is a payload an earlier run wrote, and refusing it would stop
-        today's build reading yesterday's run.
 
-        An empty settings mapping is what this shape serialises to, because it
-        inherits the recorded blocks from `ModelRef`. Refusing those would make
-        a config file fail to reload the bytes it just wrote, so a superseded
-        name is refused only when it carries a value.
-        """
-        if isinstance(data, dict):
-            typed = {
-                key: value
-                for key, value in data.items()
-                if key not in SUPERSEDED_ENTRY_NAMES or value
-            }
-            refuse_a_removed_knob("models.<role>", typed, SUPERSEDED_ENTRY_NAMES)
-        return data
+def _parent_paths(path: str) -> tuple[str, ...]:
+    parts = path.split("/")
+    return tuple("/".join(parts[:index]) for index in range(1, len(parts)))
 
 
 #: The entry keys a person may no longer write, and where each one went. Each is
@@ -341,6 +333,11 @@ class ModelEntry(ModelRef):
 #: own timeout beside three values that go on the wire. The wire values are the
 #: `sampling` block and the timeout is a field of its own.
 #:
+#: `thinking_kwarg` named the template variable that switches reasoning. That
+#: variable is llama-server's own `enable_thinking` for every model, so nothing
+#: replaces it; a template that names its switch differently sets it in
+#: `chat_template_kwargs`.
+#:
 #: **This map refuses a config file and never a run record.** `ModelRef` is the
 #: shape an earlier run wrote and it still reads `inference` and `request` as
 #: plain mappings.
@@ -350,6 +347,11 @@ SUPERSEDED_ENTRY_NAMES: Final[Mapping[str, str]] = MappingProxyType(
         "request": "models.<role>.sampling and models.<role>.request_timeout_minutes",
         "draft": "models.<role>.companion_files and models.<role>.server",
         "turns": "",
+        "thinking_kwarg": "",
+        "revision": "",
+        "sha256": "",
+        "byte_count": "",
+        "declared_for": "",
     }
 )
 
@@ -374,28 +376,21 @@ SUPERSEDED_MODELS_NAMES: Final[Mapping[str, str]] = MappingProxyType(
 
 
 class ModelsConfig(Contract):
-    """`config/models/<name>.json` - one whole model, in one file of its own.
-
-    One entry per role, and each entry carries the settings it runs on. There is
-    no block shared between the entries. A role is a model family served by its
-    own llama-server process, and one block over two roles is a measurement
-    about one of them quietly applied to the other.
-
-    One role is left. The small visual planner is retired: the call the
-    work stage now makes per item runs on these weights, so the picture is
-    decided by the same model that wrote the summary.
-
-    It is a file rather than a block of `config/idhazh.json` because everything
-    in it is a fact about one set of weights - the repository, the digest, the
-    window they were measured in. Held in the shared file, a swap is an edit
-    across every one of those lines and a revert is the same edit backwards,
-    with the previous model's numbers gone. Held here, the incumbent and the
-    candidate are two committed files and the swap is `models_file` in
-    `config/idhazh.json`.
-    """
+    """Read the selected model's settings without using its source to fetch weights."""
 
     __schema_stem__: ClassVar[str] = "models-config"
+    __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-22",
+            change="Active settings name sources without selecting immutable model bytes.",
+            why="The native serving owner observes and verifies the files for each run.",
+        ),
+        ChangelogEntry(
+            version="2026-12-21",
+            change="`thinking_kwarg` is removed; the switch is llama-server's `enable_thinking`.",
+            why="The server defines that key, so a per-model declaration only copied it.",
+        ),
         ChangelogEntry(
             version="2026-12-06",
             change="Model entries can be retired without deleting their presets.",
@@ -412,53 +407,14 @@ class ModelsConfig(Contract):
             why="A slot holds a model, so its name is a noun.",
         ),
         ChangelogEntry(
-            version="2026-09-23",
-            change="The request block becomes `sampling`; the client timeout becomes a field.",
-            why="A setting this project does not compute on is passed through, never mapped.",
-        ),
-        ChangelogEntry(
             version="2026-09-21",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
     )
 
+    version: Literal["2026-12-22"]
     summarizer: ModelEntry
-    #: Read old presets that carried a same-weights decoding profile. Council
-    #: selects the served entry of its own preset, not this legacy block.
-    judge: ModelEntry | None = None
-
-    @classmethod
-    def roles(cls) -> tuple[str, ...]:
-        """The roles this document declares, in name order.
-
-        Not `model_fields`. A persisted document carries a `version` stamp of
-        its own, so the field list stopped being the role list on the day this
-        shape became a file - and a caller that read it as one would offer
-        `version` as a model an operator could name.
-
-        **A role here is a model a server is stood up for**, which is why the
-        optional judge entry is not one: it re-decodes on the weights the served
-        role already holds, so it is fetched by nobody and started by nobody.
-        `entries` below is what a caller wants when the question is every entry
-        that was declared.
-        """
-        return tuple(
-            sorted(
-                name for name, field in cls.model_fields.items() if field.annotation is ModelEntry
-            )
-        )
-
-    def entries(self) -> tuple[tuple[str, ModelEntry], ...]:
-        """Every entry this document actually declares, named, in name order.
-
-        `roles` is the list of models a server is stood up for; this is the list
-        of entries somebody wrote down. An optional entry left out is absent here
-        rather than present and null, so a caller loops over what exists instead
-        of testing each one.
-        """
-        declared = ((name, getattr(self, name)) for name in sorted(type(self).model_fields))
-        return tuple((name, entry) for name, entry in declared if isinstance(entry, ModelEntry))
 
     @model_validator(mode="before")
     @classmethod

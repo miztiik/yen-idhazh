@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric (GW)",
+    "y": "Capacity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-kgcc9skjp2h5mrfj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "42 GW of utility-scale solar, batteries and wind added in the first 10 months of","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "About 100 GW of planned on-site power plants tracked by Latitude Intelligence","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "96 GW of that would run on gas","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1245-1257","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "gigawatt","value": "42"},
+    {"derived": null,"element_id": "quantity-2240-2246","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "gw","value": "100"},
+    {"derived": null,"element_id": "quantity-2278-2283","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "gw","value": "96"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Renewable capacity added vs. gas planned for data centers",
+  "type": "bar",
+  "version": "2026-11-25"
+}

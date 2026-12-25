@@ -53,7 +53,6 @@ from idhazh.contracts.taxonomy import Taxonomy
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 DATASET_RELPATH: Final = "corpus/reference-dataset-1"
 TAXONOMY_RELPATH: Final = "config/taxonomy.json"
-WATCHLIST_RELPATH: Final = "config/watchlist.json"
 
 #: Why a row leaves the set. Four defects a builder's shape checks cannot see,
 #: because each is about meaning: the file carries no story, a different story
@@ -97,13 +96,6 @@ def active_vocabulary(root: Path) -> tuple[frozenset[str], frozenset[str], Taxon
     desks = frozenset(entry.id for entry in taxonomy.verticals if entry.status in usable)
     lenses = frozenset(entry.id for entry in taxonomy.lenses if entry.status in usable)
     return desks, lenses, taxonomy
-
-
-def watchlist_ids(root: Path) -> frozenset[str]:
-    payload = json.loads((root / WATCHLIST_RELPATH).read_text(encoding="utf-8"))
-    return frozenset(
-        entry["id"] for entry in payload["entities"] if entry.get("status") == "active"
-    )
 
 
 def check(

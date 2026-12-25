@@ -37,17 +37,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Final, NamedTuple
 
-from idhazh import config, ledger
+from idhazh import config
 from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.choose_searchable_text import is_readable, text_for
-from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.article import ARTICLE_WRITE_VERSION, Article, ArticleStatus
 from idhazh.contracts.base import (
     Contract,
     ServerJob,
     derive_url_key,
     normalize_prose,
 )
-from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.digest_day import (
@@ -67,40 +66,28 @@ from idhazh.contracts.feed_health import (
     RobotsOutcome,
     derive_endpoint_key,
 )
-from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
+from idhazh.contracts.file_envelope import (
+    HOST_FINGERPRINT_PRODUCER,
+    RowIdentity,
+    WriterIdentity,
+)
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.host_fingerprint import (
     HOST_HARDWARE_VERSION,
     HostFingerprintRow,
     HostHardwareRow,
 )
-from idhazh.contracts.item_health import FailureCode as ItemFailureCode
 from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import (
-    LiveTelemetryRunRow,
-    LiveTelemetryRunStatus,
-    LiveTelemetryTrigger,
-)
-from idhazh.contracts.pages_publication import (
-    PagesDecisionReason,
-    PagesJobConclusion,
-    PagesOutcome,
-    PagesPublicationRow,
-    PagesTrigger,
-)
 from idhazh.contracts.run_manifest import ModelRole, ModelUse, RunManifest, RunRecord, RunStatus
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice
 from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION, StoryClustersRow
 from idhazh.contracts.task_performance import (
@@ -111,18 +98,27 @@ from idhazh.contracts.task_performance import (
     PROMPT_TOKENS,
     TaskPerformanceRow,
 )
-from idhazh.evals import metrics, score, writer
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.tasks import compaction
+from idhazh.evals import metrics, score
 from idhazh.pack_vectors import vector_bytes
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
-from idhazh.telemetry.publish import series, source_health
+from idhazh.telemetry.publish import series
 
 CANARY_DIR = Path("tests/fixtures/canaries")
 DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
+LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
+CANARY_LEDGER_BRIDGE = (
+    config.REPO_ROOT / "services/gardener/src/write-canary-ledger-fixtures.ts"
+)
+PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
+LIVE_RECORD_WRITER = config.REPO_ROOT / "services/live-telemetry/src/write-fixture-records.ts"
+SOURCE_HEALTH_WRITER = (
+    config.REPO_ROOT / "services/digest-publisher/src/write-fixture-source-health.ts"
+)
+#: The source view the canary's Voices page reads, beside its digest tree.
+SOURCE_HEALTH_FILE: Final = "source-health.json"
+GARDENER_RECORD_WRITER = config.REPO_ROOT / "services/gardener/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -137,20 +133,25 @@ PRODUCER: Final = "utilities.build_canary_day"
 
 type FixtureRow = ItemHealthRow | HostFingerprintRow
 
-#: The two ledgers `build-canary.mjs` writes rows for, and the key each fixture
-#: record is written under once. That script writes them as CSV, one file a run,
-#: under its own folder beside the state tree, and `--file-fixture-rows` files
-#: them through the door.
-FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, tuple[type[FixtureRow], tuple[str, ...]]]] = {
-    LedgerName.ITEM_HEALTH: (ItemHealthRow, ledger.ITEM_HEALTH_KEY),
-    LedgerName.HOST_FINGERPRINT: (HostFingerprintRow, ledger.HOST_FINGERPRINT_KEY),
+class _FixtureWrite(NamedTuple):
+    ledger: LedgerName
+    covers: str
+    writer: WriterIdentity
+    rows: Sequence[Contract]
+
+
+#: The two ledgers `build-canary.mjs` writes as CSV rows beside the state tree.
+#: The native bridge validates their declared row keys before filing any file.
+FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, type[FixtureRow]]] = {
+    LedgerName.ITEM_HEALTH: ItemHealthRow,
+    LedgerName.HOST_FINGERPRINT: HostFingerprintRow,
 }
 
-#: The ledgers the console reads from packed files, so the fixture packs them.
-#: Feed health is read at build time and never published, so it is added by name.
-PACKED_LEDGERS: Final = (
-    *config.load().ledgers.data_explorer_ledgers,
-    LedgerName.FEED_HEALTH,
+#: The ledgers the site reads from packed files, so the fixture packs them: every ledger
+#: the Data explorer offers, and feed health, which the site build reads from its packed
+#: days whether or not the explorer offers it.
+PACKED_LEDGERS: Final = tuple(
+    dict.fromkeys((*config.load().ledgers.data_explorer_ledgers, LedgerName.FEED_HEALTH))
 )
 
 #: The UTC day the fixture's packing pass runs on: two days after the attack
@@ -398,7 +399,7 @@ def article_for(index: int, canary: dict[str, object], measured: _Measured) -> A
     url = str(canary["source_url"])
     cut = was_cut(measured)
     return Article(
-        version=Article.schema_version(),
+        version=ARTICLE_WRITE_VERSION,
         item_id=f"ai-{index + 1:02d}",
         url_key=derive_url_key(url),
         source_url=url,
@@ -513,7 +514,7 @@ def classification_for(
 
 #: The one story that carries a paragraph break, the same way `APPEARED` carries
 #: one story with no clock: a fixture earns its keep by holding the case the
-#: archive has never produced (`CLAUDE.md` section 13). Every other story stays
+#: archive has never produced. Every other story stays
 #: one paragraph, which is what every day published before 2026-09-17 carries,
 #: so the fixture checks both shapes at once rather than swapping one for the
 #: other.
@@ -597,6 +598,102 @@ def _run_native_fixture(operation: str, payload: object, *roots: Path) -> str:
         check=True,
     )
     return completed.stdout
+
+
+def _run_canary_bridge(payload: object) -> dict[str, object]:
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required for native canary ledger fixtures")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(CANARY_LEDGER_BRIDGE)],
+        cwd=config.REPO_ROOT,
+        input=json.dumps(payload),
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"{CANARY_LEDGER_BRIDGE.as_posix()} failed:\n{completed.stderr}"
+        )
+    report = json.loads(completed.stdout)
+    if not isinstance(report, dict) or not all(isinstance(key, str) for key in report):
+        raise TypeError("the canary ledger bridge did not return a JSON object")
+    return report
+
+
+def _reported_integer(report: Mapping[str, object], name: str) -> int:
+    value = report.get(name)
+    if not isinstance(value, int):
+        raise TypeError(f"the canary ledger bridge did not return an integer {name}")
+    return value
+
+
+def _file_ledger_writes(state: Path, writes: Sequence[_FixtureWrite]) -> int:
+    report = _run_canary_bridge({
+        "operation": "write",
+        "state_root": str(state.resolve()),
+        "files": [
+            {
+                "ledger": write.ledger.value,
+                "covers": write.covers,
+                "writer": write.writer.model_dump(mode="json"),
+                "rows": [row.model_dump(mode="json") for row in write.rows],
+            }
+            for write in writes
+        ],
+    })
+    return _reported_integer(report, "filed")
+
+
+def file_ledger_rows(
+    state: Path,
+    rows: Sequence[Contract],
+    *,
+    ledger: LedgerName,
+    covers: str,
+    identity: WriterIdentity,
+) -> int:
+    """File fixture rows through the native ledger writer selected by their declaration."""
+    if not rows:
+        return 0
+    return _file_ledger_writes(state, [_FixtureWrite(ledger, covers, identity, rows)])
+
+
+def stored_ledger_rows(
+    state: Path, which: LedgerName, days: Sequence[str]
+) -> list[tuple[RowIdentity, dict[str, object]]]:
+    """Read one fixture ledger's bounded settled days beside their stored identities."""
+    report = _run_canary_bridge({
+        "operation": "read",
+        "state_root": str(state.resolve()),
+        "ledger": which.value,
+        "days": list(days),
+    })
+    records = report.get("rows")
+    if not isinstance(records, list):
+        raise TypeError("the canary ledger bridge did not return a row list")
+    stored: list[tuple[RowIdentity, dict[str, object]]] = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise TypeError("the canary ledger bridge returned a non-object row")
+        identity = record.get("identity")
+        row = record.get("row")
+        if not isinstance(row, dict) or not all(isinstance(key, str) for key in row):
+            raise TypeError("the canary ledger bridge returned an invalid stored payload")
+        stored.append((RowIdentity.model_validate(identity), row))
+    return stored
+
+
+def read_ledger_rows[FixtureContract: Contract](
+    state: Path,
+    which: LedgerName,
+    days: Sequence[str],
+    *,
+    model: type[FixtureContract],
+) -> list[FixtureContract]:
+    """Read one fixture ledger's bounded days through their declared model."""
+    return [model.model_validate(row) for _, row in stored_ledger_rows(state, which, days)]
 
 
 def _write_fixture_days(
@@ -900,7 +997,7 @@ def file_story_clusters_fixture(state: Path, day: DigestDay, *, digest_bytes: by
         vector_cache_hits=0,
         vector_cache_misses=0,
     )
-    ledger.persist(
+    file_ledger_rows(
         state,
         [row],
         ledger=LedgerName.STORY_CLUSTERS,
@@ -1107,12 +1204,6 @@ def _quiet_day_payloads(date: str) -> tuple[DigestDay, RunManifest]:
     return day, runs
 
 
-def quiet_day(target: Path, date: str) -> DigestDay:
-    day, runs = _quiet_day_payloads(date)
-    _write_fixture_days(target, days=[day], manifests=[runs])
-    return day
-
-
 def _health(
     date: str,
     n: int,
@@ -1229,30 +1320,31 @@ def _health_rows() -> list[FeedHealthRow]:
 
 
 def health(state: Path) -> int:
-    """File the canary's feed results through the ledger door, one raw file a date.
+    """File the canary's feed results through the ledger door, one raw file a run.
 
-    In the shape the saved Python feed-health rows have, under the identity of the
-    `plan` job that wrote them: no job files this ledger now, and the console still
-    reads what was saved. The console reads them once they are packed, which
-    `pack_fixture_ledgers` does.
+    In the shape the saved Python feed-health rows have, each under the identity of
+    the `plan` job of the run it names, because compaction sets aside a raw file
+    whose rows name another run than its writer. No job files this ledger now, and
+    the console still reads what was saved, once `pack_fixture_ledgers` packs it.
     """
     rows = _health_rows()
-    for date in (YESTERDAY, DATE):
-        ledger.persist(
-            state,
-            [row for row in rows if row.date == date],
-            ledger=LedgerName.FEED_HEALTH,
-            covers=date,
-            identity=WriterIdentity(
-                run_id=f"{date}-1",
+    writes = [
+        _FixtureWrite(
+            LedgerName.FEED_HEALTH,
+            date,
+            WriterIdentity(
+                run_id=run_id,
                 attempt=1,
                 job=ServerJob.PLAN,
                 shard=0,
                 producer=PRODUCER,
                 git_sha=FIXTURE_SHA,
             ),
+            [row for row in rows if row.run_id == run_id],
         )
-    return len(rows)
+        for run_id, date in sorted({(row.run_id, row.date) for row in rows})
+    ]
+    return _file_ledger_writes(state, writes)
 
 
 def _fixture_digest(*parts: str) -> str:
@@ -1260,141 +1352,12 @@ def _fixture_digest(*parts: str) -> str:
     return hashlib.sha256("|".join(("canary", *parts)).encode("utf-8")).hexdigest()
 
 
-#: The canary's own source list. Six of them are the feeds `health` writes rows
-#: for; `canary-retired` is the seventh and is the one state the health ledger
-#: cannot show on its own - a run stopped asking that address for good, and the
-#: `410` results that decided it are older than the window this fixture holds
-#: (`docs/architecture/sources/health.md`).
-CANARY_FEEDS: Final[tuple[tuple[str, str, str], ...]] = (
-    ("canary-empty", "Canary Empty Wire", "ai"),
-    ("canary-flaky", "Canary Flaky Press", "ai"),
-    ("canary-gone", "Canary Gone Gazette", "world"),
-    ("canary-polite", "Canary Polite Journal", "world"),
-    ("canary-quiet", "Canary Quiet Bulletin", "energy"),
-    ("canary-retired", "Canary Retired Register", "energy"),
-    ("canary-steady", "Canary Steady Times", "ai"),
-    ("canary-unruled", "Canary Unruled Herald", "world"),
-)
-
-#: Complete days the canary's publishing record covers. Three of the configured
-#: thirty, so the fixture drives the state the committed data is in today: a
-#: record too short to read as a rate, printed as counts and said so.
-CENSUS_DAYS: Final = 3
-
-#: What each canary source was offered and what it published, per complete day.
-#: `canary-polite` and `canary-quiet` are offered nothing at all, because a run
-#: that never asks an address never plans one from it.
-CENSUS: Final[dict[str, tuple[int, int, int]]] = {
-    "canary-steady": (6, 5, 0),
-    "canary-empty": (4, 2, 2),
-    "canary-flaky": (3, 0, 3),
-    "canary-gone": (2, 1, 1),
-    "canary-polite": (0, 0, 0),
-    "canary-quiet": (0, 0, 0),
-    "canary-retired": (0, 0, 0),
-    "canary-unruled": (0, 0, 0),
-}
-
-
-def _feed_defs() -> list[FeedDef]:
-    """The canary source list, in the shape the fold reads."""
-    return [
-        FeedDef(
-            id=feed_id,
-            title=title,
-            url=f"https://{feed_id}.example.com/feed.xml",
-            tier=2,
-        )
-        for feed_id, title, _vertical in CANARY_FEEDS
-    ]
-
-
-def _census_rows() -> list[ItemHealthRow]:
-    """A planned-item census for the canary's own sources.
-
-    Built in memory and handed straight to the fold rather than filed in the
-    canary's item-health ledger: `frontend/scripts/build-canary.mjs` owns that
-    ledger's rows, and two writers of one ledger is a fixture that depends on
-    which of them ran last.
-    """
-    rows: list[ItemHealthRow] = []
-    start = calendar_date.fromisoformat(DATE) - timedelta(days=CENSUS_DAYS)
-    for offset in range(CENSUS_DAYS):
-        day = (start + timedelta(days=offset)).isoformat()
-        for source_id, (offered, published, lost) in CENSUS.items():
-            for index in range(offered):
-                url = f"https://{source_id}.example.com/{day}/{index}"
-                won = index < published
-                # Three kinds of row, because the census counts three things. A
-                # loss the source owns is `no_text` - what an extractor says
-                # when a page came back with nothing in it. Anything else the
-                # run lost is ours, and `model_unreachable` says so: it is on
-                # the neutral list, so it costs the source nothing.
-                owned = not won and index < published + lost
-                rows.append(
-                    ItemHealthRow(
-                        version=ItemHealthRow.schema_version(),
-                        date=day,
-                        run_id=f"{day}-1",
-                        item_id=f"{source_id}-{index:04d}",
-                        url_key=derive_url_key(url),
-                        canonical_url=url,
-                        vertical=next(v for i, _t, v in CANARY_FEEDS if i == source_id),
-                        stage=(
-                            ItemStage.PUBLISH
-                            if won
-                            else (ItemStage.EXTRACT if owned else ItemStage.SUMMARIZE)
-                        ),
-                        source_id=source_id,
-                        outcome=ItemOutcome.OK if won else ItemOutcome.FAILED,
-                        code=(
-                            None
-                            if won
-                            else (
-                                ItemFailureCode.NO_TEXT
-                                if owned
-                                else ItemFailureCode.MODEL_UNREACHABLE
-                            )
-                        ),
-                    )
-                )
-    return rows
-
-
-def source_health_view() -> SourceHealthView:
-    """The canary's source-health view, folded but not written.
-
-    Two callers want it and neither should fold it twice: `write_source_health`
-    writes it beside the digest, and `console_payloads` hands its rows to the
-    band so the Voices label carries a worst state on the canary as it does on
-    the real tree.
-    """
-    return source_health.build(
-        feeds=_feed_defs(),
-        collect=config.load().app.collect,
-        health=_health_rows(),
-        items=_census_rows(),
-        retired_on={
-            derive_endpoint_key("https://canary-retired.example.com/feed.xml"): YESTERDAY
-        },
-        date=DATE,
-        run_id=f"{DATE}-1",
-        generated_at=f"{DATE}T06:20:00Z",
-    )
-
-
 def write_source_health(target: Path) -> int:
-    """Write the canary's source-health view through the fold the pipeline uses.
-
-    Seven sources cover every state a page has to draw: permission allowed,
-    refused and unrecorded; answering, failing, resting and never read; one
-    retired address; and a publishing record too short to read as a rate.
-    """
-    view = source_health_view()
-    path = target / source_health.PUBLIC_FILENAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(view.to_json(), encoding="utf-8", newline="\n")
-    return len(view.sources)
+    """The canary's source view, folded by the publisher's own code from planted evidence."""
+    written = run_fixture_writer(
+        SOURCE_HEALTH_WRITER, "--out", str(target.resolve()), "--date", DATE
+    )
+    return int(str(written["sources"]))
 
 
 def console_payloads(*, state_root: Path, digest_root: Path) -> int:
@@ -1407,6 +1370,7 @@ def console_payloads(*, state_root: Path, digest_root: Path) -> int:
     settings = config.load()
     collect = settings.app.collect
     raw_feed = state_root / "raw" / LedgerName.FEED_HEALTH.value
+    view = json.loads((digest_root.parent / SOURCE_HEALTH_FILE).read_text(encoding="utf-8"))
     return int(_run_native_fixture("write-console-band", {
         "today": DATE,
         "generatedAt": f"{DATE}T06:20:00Z",
@@ -1419,10 +1383,14 @@ def console_payloads(*, state_root: Path, digest_root: Path) -> int:
         "reliabilityFloor": collect.reliability_floor,
         "minimumDecisions": collect.source_yield_alarm_min_decisions,
         "sources": [
-            row.model_dump(mode="json", include={
-                "retired", "reliability_reads", "reliability", "publications", "source_failures",
-            })
-            for row in source_health_view().sources
+            {
+                name: row[name]
+                for name in (
+                    "retired", "reliability_articles", "reliability", "publications",
+                    "source_failures",
+                )
+            }
+            for row in view["sources"]
         ],
     }, digest_root, state_root))
 
@@ -1461,9 +1429,8 @@ def _eval_row(item: DigestItem, measured: _Measured, evaluation: EvaluationConfi
         hhem_full=measured.hhem_full,
         hhem_delta=delta,
         truncation_flagged=was_cut(measured),
-        # Summary words over source words, which is the whole of what
-        # `metrics.compression` computes - done on the counts because a fixture
-        # day has counts and no article behind them.
+        # Summary words over source words, computed on the counts because a
+        # fixture day has no article behind them.
         compression=round(measured.summary_words / measured.source_words, _DELTA_PLACES),
         extraction_suspect=False,
         band=item.band,
@@ -1502,14 +1469,42 @@ def _fixture_writer(run_id: str) -> WriterIdentity:
     )
 
 
+def file_run_shards(digest: Path, state: Path) -> int:
+    """File each named canary manifest count through the native run-shards writer."""
+    window = max(config.load().appearance.console.window_presets)
+    first = calendar_date.fromisoformat(DATE) - timedelta(days=window - 1)
+    requested = [
+        (first + timedelta(days=offset)).isoformat() for offset in range(window)
+    ]
+    days = [
+        day
+        for day in requested
+        if digest.joinpath(*day.split("-"), "run.json").is_file()
+    ]
+    if not days:
+        return 0
+    report = _run_canary_bridge({
+        "operation": "write-run-shards",
+        "digest_root": str(digest.resolve()),
+        "state_root": str(state.resolve()),
+        "days": days,
+        "writer": _fixture_writer(SCORE_RUN_ID).model_dump(mode="json"),
+    })
+    return _reported_integer(report, "records")
+
+
 def file_scores(state: Path, items: Sequence[DigestItem], evaluation: EvaluationConfig) -> int:
     """File the day's rows through the writer the pipeline files with.
 
     Not rows written by hand: the contract validates every field, and a column
     added to `EvalRow` lands here without this file being told about it.
     """
-    return writer.file_measurements(
-        state, score_rows(items, evaluation), identity=_fixture_writer(SCORE_RUN_ID)
+    return file_ledger_rows(
+        state,
+        score_rows(items, evaluation),
+        ledger=LedgerName.SUMMARY_QUALITY_EVALS,
+        covers=DATE,
+        identity=_fixture_writer(SCORE_RUN_ID),
     )
 
 
@@ -1521,10 +1516,11 @@ def scored_keys(state: Path) -> dict[str, str]:
     two derivations of one key is how a fixture comes to disagree with the
     contract it stands in for.
     """
-    days = ledger.held_days(state, LedgerName.SUMMARY_QUALITY_EVALS)
     return {
         row.item_id: row.url_key
-        for row in ledger.load_days(state, LedgerName.SUMMARY_QUALITY_EVALS, days, model=EvalRow)
+        for row in read_ledger_rows(
+            state, LedgerName.SUMMARY_QUALITY_EVALS, [DATE], model=EvalRow
+        )
     }
 
 
@@ -1538,14 +1534,16 @@ def file_fixture_rows(state: Path, staged: Path) -> dict[LedgerName, int]:
     production job and shard, so closing one host cannot replace its siblings.
     """
     filed: dict[LedgerName, int] = {}
-    for which, (model, key) in FIXTURE_ROW_LEDGERS.items():
+    writes: list[_FixtureWrite] = []
+    roots: list[Path] = []
+    for which, model in FIXTURE_ROW_LEDGERS.items():
         root = staged / which.value
         if not root.is_dir():
             continue
         count = 0
         for day, files in _staged_days(root).items():
             by_run: dict[str, list[FixtureRow]] = {}
-            for row in _staged_rows(files, model, key):
+            for row in _staged_rows(files, model):
                 by_run.setdefault(row.run_id, []).append(row)
             for run_id, rows in by_run.items():
                 if which == LedgerName.HOST_FINGERPRINT:
@@ -1557,20 +1555,22 @@ def file_fixture_rows(state: Path, staged: Path) -> dict[LedgerName, int]:
                             host = HostHardwareRow.model_validate(
                                 row.model_dump(include=set(HostHardwareRow.model_fields)),
                             )
-                        ledger.persist(
-                            state,
-                            [host],
-                            ledger=which,
-                            covers=day,
-                            identity=_host_fixture_writer(host),
-                        )
+                        writes.append(_FixtureWrite(
+                            which, day, _host_fixture_writer(host), [host]
+                        ))
+                        count += 1
                 else:
-                    ledger.persist(
-                        state, rows, ledger=which, covers=day, identity=_fixture_writer(run_id)
-                    )
-                count += len(rows)
-        shutil.rmtree(root)
+                    writes.append(_FixtureWrite(
+                        which, day, _fixture_writer(run_id), rows
+                    ))
+                    count += len(rows)
         filed[which] = count
+        roots.append(root)
+    written = _file_ledger_writes(state, writes) if writes else 0
+    if written != sum(filed.values()):
+        raise RuntimeError("the native fixture writer filed a different staged row count")
+    for root in roots:
+        shutil.rmtree(root)
     return filed
 
 
@@ -1604,16 +1604,19 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             (YESTERDAY, 1, 1, 1, False, 8000, 10.0),  # A null link cannot replace a legacy pair.
         ]
     )
-    stored = ledger.load_stored_days(
-        state, LedgerName.HOST_FINGERPRINT,
-        {day for day, *_ in observations}, model=HostFingerprintRow,
+    stored = stored_ledger_rows(
+        state,
+        LedgerName.HOST_FINGERPRINT,
+        sorted({day for day, *_ in observations}),
     )
     hosts = {
-        (held.identity.run_id, held.identity.shard): held.identity for held in stored
-        if held.identity.job == ServerJob.WORK or (
-            held.identity.pipeline_name == DIGEST_PIPELINE and held.identity.task_name == "work"
+        (identity.run_id, identity.shard): identity
+        for identity, _ in stored
+        if identity.job == ServerJob.WORK or (
+            identity.pipeline_name == DIGEST_PIPELINE and identity.task_name == "work"
         )
     }
+    writes: list[_FixtureWrite] = []
     for day, run, shard, attempt, linked, tokens, seconds in observations:
         run_id = f"{day}-{run}"
         host = hosts[run_id, shard]
@@ -1628,33 +1631,39 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             "host_unit_id": host.unit_id if linked else None,
             PROMPT_TOKENS: tokens, PROMPT_SECONDS: seconds,
         })
-        ledger.persist(
-            state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=day, identity=identity
-        )
-    if late:
-        return len(observations)
-    for held in stored:
-        host = held.identity
-        if host.pipeline_name != "council" or host.task_name != "judge-content-similarity-judge":
-            continue
-        identity = WriterIdentity.for_pipeline_task(
-            run_id=host.run_id, attempt=host.attempt, shard=host.shard, git_sha=FIXTURE_SHA,
-            pipeline_name="council", task_name="serve-content-similarity-judge", producer=PRODUCER,
-        )
-        row = TaskPerformanceRow.model_validate({
-            "version": TaskPerformanceRow.schema_version(), "date": DATE, "run_id": host.run_id,
-            "shard": host.shard, "pipeline_name": identity.pipeline_name,
-            "task_name": identity.task_name, "task_kind": "model-serving", "outcome": "success",
-            "subject_id": "canary", "host_unit_id": host.unit_id,
-            PROMPT_TOKENS: 400, PROMPT_SECONDS: 10,
-            GENERATION_TOKENS: 120, GENERATION_SECONDS: 30,
-            CONTEXT_PEAK: 488,
-        })
-        ledger.persist(
-            state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=DATE, identity=identity
-        )
-        return len(observations) + 1
-    raise ValueError("the serving canary has no Council judge host")
+        writes.append(_FixtureWrite(
+            LedgerName.TASK_PERFORMANCE, day, identity, [row]
+        ))
+    if not late:
+        for host, _ in stored:
+            if (
+                host.pipeline_name != "council"
+                or host.task_name != "judge-content-similarity-judge"
+            ):
+                continue
+            identity = WriterIdentity.for_pipeline_task(
+                run_id=host.run_id, attempt=host.attempt, shard=host.shard, git_sha=FIXTURE_SHA,
+                pipeline_name="council", task_name="serve-content-similarity-judge",
+                producer=PRODUCER,
+            )
+            row = TaskPerformanceRow.model_validate({
+                "version": TaskPerformanceRow.schema_version(), "date": DATE,
+                "run_id": host.run_id, "shard": host.shard,
+                "pipeline_name": identity.pipeline_name, "task_name": identity.task_name,
+                "task_kind": "model-serving", "outcome": "success", "subject_id": "canary",
+                "host_unit_id": host.unit_id, PROMPT_TOKENS: 400, PROMPT_SECONDS: 10,
+                GENERATION_TOKENS: 120, GENERATION_SECONDS: 30, CONTEXT_PEAK: 488,
+            })
+            writes.append(_FixtureWrite(
+                LedgerName.TASK_PERFORMANCE, DATE, identity, [row]
+            ))
+            break
+        else:
+            raise ValueError("the serving canary has no Council judge host")
+    filed = _file_ledger_writes(state, writes)
+    if filed != len(writes):
+        raise RuntimeError("the native fixture writer filed a different serving row count")
+    return filed
 
 
 def _staged_days(root: Path) -> dict[str, list[Path]]:
@@ -1686,29 +1695,15 @@ def _names_a_day(day: str) -> bool:
         return False
 
 
-def _staged_rows(
-    files: Sequence[Path], model: type[FixtureRow], key: tuple[str, ...]
-) -> list[FixtureRow]:
-    """Every row of one staged day, read through its contract, each key once.
+def _staged_rows(files: Sequence[Path], model: type[FixtureRow]) -> list[FixtureRow]:
+    """Every staged row of one day, read through the fixture's Python row contract.
 
-    A key filed twice is refused rather than settled here: the door settles two
-    rows of one key by its own rule when a reader asks, and a fixture that meant
-    one record should not depend on which rule picks it.
+    The native bridge checks the declared ledger key before it writes any row.
     """
     rows: list[FixtureRow] = []
-    held: set[tuple[str, ...]] = set()
     for path in files:
         with path.open("r", encoding="utf-8", newline="") as handle:
-            for cells in csv.DictReader(handle):
-                row = model.from_csv_row(cells)
-                record = tuple(str(getattr(row, name)) for name in key)
-                if record in held:
-                    raise ValueError(
-                        f"{path.name} files {dict(zip(key, record, strict=True))} a second "
-                        "time on its day. Each fixture record is one row"
-                    )
-                held.add(record)
-                rows.append(row)
+            rows.extend(model.from_csv_row(cells) for cells in csv.DictReader(handle))
     return rows
 
 
@@ -1723,27 +1718,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
     url = "https://canary.example.com/published-ledger"
     url_key = derive_url_key(url)
     rows: dict[LedgerName, list[Contract]] = {
-        LedgerName.GARDENER: [
-            CollectionPruneRow(
-                version=CollectionPruneRow.schema_version(),
-                date=DATE,
-                task="workflow-artifacts",
-                run_id=SCORE_RUN_ID,
-                attempt=SCORE_ATTEMPT,
-                job=ServerJob.RUN_TASKS,
-                shard=SCORE_SHARD,
-                until=YESTERDAY,
-                max_deletes_per_run=2,
-                dry_run=True,
-                candidates_seen=3,
-                selected=2,
-                deleted=2,
-                bytes_freed=512,
-                stopped_because=StopReason.EXHAUSTED,
-                duration_ms=50,
-                work_ended_at=f"{DATE}T08:12:00Z",
-            )
-        ],
         LedgerName.COUNCIL_RUN_RECORDS: [
             CouncilRunRecord.model_validate(
                 CouncilRunRecord.read(
@@ -1787,82 +1761,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 published_on=DATE,
                 item_id="ai-01",
             )
-        ],
-        LedgerName.PAGES_PUBLICATIONS: [
-            PagesPublicationRow(
-                version=PagesPublicationRow.schema_version(),
-                date=DATE,
-                workflow_run_id=1001,
-                workflow_run_attempt=1,
-                trigger_event=PagesTrigger.SCHEDULE,
-                target_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T08:32:00Z",
-                publish_decided=True,
-                decision_reason=PagesDecisionReason.SAME_AS_DEPLOYED,
-                outcome=PagesOutcome.DEPLOYED,
-                decide_conclusion=PagesJobConclusion.SUCCESS,
-                build_conclusion=PagesJobConclusion.SUCCESS,
-                deploy_conclusion=PagesJobConclusion.SUCCESS,
-                site_bytes=4210000,
-                site_files=184,
-            ),
-            PagesPublicationRow(
-                version=PagesPublicationRow.schema_version(),
-                date=DATE,
-                workflow_run_id=1002,
-                workflow_run_attempt=1,
-                trigger_event=PagesTrigger.SCHEDULE,
-                target_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T09:02:00Z",
-                publish_decided=False,
-                decision_reason=PagesDecisionReason.CI_BLOCKED,
-                outcome=PagesOutcome.SKIPPED_BY_DECIDE,
-                decide_conclusion=PagesJobConclusion.SUCCESS,
-                build_conclusion=PagesJobConclusion.SKIPPED,
-                deploy_conclusion=PagesJobConclusion.SKIPPED,
-                site_bytes=None,
-                site_files=None,
-            ),
-        ],
-        LedgerName.LIVE_TELEMETRY_RUNS: [
-            LiveTelemetryRunRow(
-                version=LiveTelemetryRunRow.schema_version(),
-                date=DATE,
-                workflow_run_id=2001,
-                workflow_run_attempt=1,
-                trigger_event=LiveTelemetryTrigger.SCHEDULE,
-                source_git_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T08:50:15Z",
-                duration_ms=14200,
-                status=LiveTelemetryRunStatus.PUSHED,
-                consented_ledger_count=16,
-                ledgers_packed=12,
-                ledgers_changed=3,
-                files_packed=24,
-                rows_packed=4820,
-                bytes_packed=612400,
-                set_aside_count=0,
-                failed_ledger_count=0,
-            ),
-            LiveTelemetryRunRow(
-                version=LiveTelemetryRunRow.schema_version(),
-                date=DATE,
-                workflow_run_id=2002,
-                workflow_run_attempt=1,
-                trigger_event=LiveTelemetryTrigger.SCHEDULE,
-                source_git_sha=FIXTURE_SHA,
-                recorded_at_utc=f"{DATE}T09:50:10Z",
-                duration_ms=6100,
-                status=LiveTelemetryRunStatus.UNCHANGED,
-                consented_ledger_count=16,
-                ledgers_packed=12,
-                ledgers_changed=0,
-                files_packed=24,
-                rows_packed=4820,
-                bytes_packed=612400,
-                set_aside_count=0,
-                failed_ledger_count=0,
-            ),
         ],
         LedgerName.TOP_STORIES_SELECTION_RUNS: [
             SelectionRunRow(
@@ -1998,6 +1896,7 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
         ],
     }
     filed: dict[LedgerName, int] = {}
+    writes: list[_FixtureWrite] = []
     for which in PACKED_LEDGERS:
         ledger_rows = rows.get(which)
         if ledger_rows is None:
@@ -2008,66 +1907,72 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 "job": ServerJob.SAVE_COUNCIL_RESULTS,
                 "producer": "council.session",
             })
-        elif which is LedgerName.GARDENER:
-            identity = identity.model_copy(update={"job": ServerJob.RUN_TASKS})
-        ledger.persist(
-            state,
-            ledger_rows,
-            ledger=which,
-            covers=DATE,
-            identity=identity,
-        )
+        writes.append(_FixtureWrite(which, DATE, identity, ledger_rows))
         filed[which] = len(ledger_rows)
+    if _file_ledger_writes(state, writes) != sum(filed.values()):
+        raise RuntimeError("the native fixture writer filed a different published row count")
+    filed[LedgerName.PAGES_PUBLICATIONS] = file_run_records(
+        PAGES_RECORD_WRITER, state, "--target-sha", FIXTURE_SHA
+    )
+    filed[LedgerName.LIVE_TELEMETRY_RUNS] = file_run_records(LIVE_RECORD_WRITER, state)
+    filed[LedgerName.GARDENER] = file_run_records(
+        GARDENER_RECORD_WRITER, state, "--git-sha", FIXTURE_SHA
+    )
     return filed
 
 
-def pack_fixture_ledgers(state: Path, repo_root: Path) -> None:
+def run_fixture_writer(writer: Path, *arguments: str) -> dict[str, object]:
+    """Run one TypeScript fixture writer from the repo root and read its JSON report."""
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError(f"Bun is required to run {writer.name}")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(writer), *arguments],
+        cwd=config.REPO_ROOT,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"{writer.as_posix()} failed:\n{completed.stderr}")
+    report: dict[str, object] = json.loads(completed.stdout)
+    return report
+
+
+def file_run_records(writer: Path, state: Path, *arguments: str) -> int:
+    """File the canary's run records through the TypeScript service that owns their row."""
+    report = run_fixture_writer(
+        writer, "--state-root", str(state.resolve()), "--date", DATE, *arguments
+    )
+    return int(str(report["records"]))
+
+
+def pack_fixture_ledgers(state: Path) -> None:
     """Pack every fixture day of the console's ledgers, as a live compaction pass would.
 
     The console reads these ledgers from packed files only, so a fixture day
-    left raw is a day the browser suite cannot see. The pass is the gardener's
-    own compaction task, under the ledger's own declaration made live, so the
-    fixture is packed by the code that packs production.
+    left raw is a day the browser suite cannot see. `services/gardener` runs the
+    compaction a wake runs, each ledger under its own declaration made live, so
+    the fixture is packed by the code that packs production. The declarations
+    name `state/...` folders, so the tree packed is the one that holds `state`.
     """
-    settings = config.load_gardener()
-    declared = settings.tasks
-    for which in PACKED_LEDGERS:
-        task = config.compaction_task(which)
-        policy = declared.get(task)
-        if not isinstance(policy, CompactionPolicy):
-            raise SystemExit(f"config/gardener/{task}.json declares no compaction")
-        outcome = compaction.run(
-            TaskContext(
-                state_dir=state,
-                repo_root=repo_root,
-                today=PACKED_ON,
-                policy=policy.model_copy(
-                    update={"dry_run": False, "max_periods_per_run": PACK_EVERY_DAY}
-                ),
-                run_id=SCORE_RUN_ID,
-                attempt=SCORE_ATTEMPT,
-                job=ServerJob.RUN_TASKS,
-                shard=SCORE_SHARD,
-                git_sha=FIXTURE_SHA,
-                owned_folders=tuple(
-                    folder for folder in policy.owns if (state.parent / folder).is_dir()
-                ),
-                # The declaration names `state/...` folders, and the canary's
-                # `state/` sits in its own tree rather than at the repository
-                # root, so the listing is read from the folder that holds it.
-                listing=FileListing.from_disk(
-                    state.parent,
-                    policy.owns,
-                    paths=(state.parent / folder for folder in policy.owns),
-                ),
-                first_ledger_year=settings.config.first_ledger_year,
-            )
-        )
-        if outcome.resume_from is not None:
-            raise SystemExit(
-                f"packing {which.value} stopped {outcome.stopped_because.value} at "
-                f"{outcome.resume_from}"
-            )
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required to pack the canary's ledgers")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(LEDGER_PACKER),
+         "--repo-root", str(state.resolve().parent),
+         "--ledgers", ",".join(which.value for which in PACKED_LEDGERS),
+         "--today", PACKED_ON.isoformat(),
+         "--run-id", SCORE_RUN_ID,
+         "--git-sha", FIXTURE_SHA,
+         "--max-periods", str(PACK_EVERY_DAY)],
+        cwd=config.REPO_ROOT,
+        encoding="utf-8",
+        stderr=subprocess.PIPE,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"packing the canary's ledgers failed:\n{completed.stderr}")
 
 
 def file_unpacked_fixture_day(state: Path) -> int:
@@ -2086,7 +1991,7 @@ def file_unpacked_fixture_day(state: Path) -> int:
         outcome=ItemOutcome.OK,
         code=None,
     )
-    ledger.persist(
+    file_ledger_rows(
         state,
         [row],
         ledger=LedgerName.ITEM_HEALTH,
@@ -2176,22 +2081,12 @@ def main() -> int:
         print(json.dumps(scored_keys(args.state), sort_keys=True))
         return 0
     if args.file_fixture_rows is not None:
-        from idhazh.telemetry.run_shards import backfill
-
         filed = file_fixture_rows(args.state, args.file_fixture_rows)
         filed.update(file_published_fixture_rows(args.state))
         if args.with_serving_fixture:
             filed[LedgerName.TASK_PERFORMANCE] = file_serving_fixture_rows(args.state)
-        backfill(
-            args.out, args.state,
-            first=(calendar_date.fromisoformat(DATE) - timedelta(
-                days=max(config.load().appearance.console.window_presets) - 1
-            )).isoformat(),
-            through=DATE,
-            identity=_fixture_writer(SCORE_RUN_ID),
-        )
-        state = args.state.resolve()
-        pack_fixture_ledgers(state, state.parent)
+        file_run_shards(args.out, args.state)
+        pack_fixture_ledgers(args.state)
         if args.with_serving_fixture:
             filed[LedgerName.TASK_PERFORMANCE] += file_serving_fixture_rows(args.state, late=True)
         unpacked = file_unpacked_fixture_day(args.state)
@@ -2242,10 +2137,13 @@ def main() -> int:
     # the browser suite, so without the rebuild it would show days and no
     # stories - and the suite would pass on a page a reader cannot use.
     index_root = search_index_root(args.out)
-    indexed: dict[str, int] = json.loads(_run_native_fixture(
+    indexed: dict[str, object] = json.loads(_run_native_fixture(
         "write-records", {"date": DATE, "dates": [*quiet, DATE]}, args.out, args.state,
     ))
-    metrics_path = ledger.path(args.state, LedgerName.DAY_METRICS, DATE)
+    metrics_name = indexed.get("day_metrics")
+    if not isinstance(metrics_name, str) or not metrics_name.startswith("state/"):
+        raise TypeError("the native fixture writer did not return its day-metrics path")
+    metrics_path = args.state / Path(*metrics_name.removeprefix("state/").split("/"))
     named_day = args.out.joinpath(*DATE.split("-"))
     digest_file = named_day / "digest.json"
     digest = hashlib.sha256(digest_file.read_bytes()).hexdigest()[:12]
@@ -2259,7 +2157,7 @@ def main() -> int:
         "through the ledger door"
     )
     print(
-        f"wrote {(args.out.parent / source_health.PUBLIC_FILENAME).as_posix()}: "
+        f"wrote {(args.out.parent / SOURCE_HEALTH_FILE).as_posix()}: "
         f"{census} sources"
     )
     print(
@@ -2268,7 +2166,8 @@ def main() -> int:
     )
     print(f"wrote {metrics_path.as_posix()}: 1 day-metrics record")
     print(
-        f"wrote {index_root.as_posix()}: {indexed['months']} month(s), {indexed['entries']} entries"
+        f"wrote {index_root.as_posix()}: {indexed['months']} month(s), "
+        f"{indexed['entries']} entries"
     )
     return 0
 

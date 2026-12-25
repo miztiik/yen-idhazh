@@ -1,8 +1,8 @@
 Write the reader fields "title" and "summary".
 
 - Title: Name the main actor and event in at most $max_title_words words.
-- Summary: Lead with what happened or what was found, even if the title already says it. Include the key evidence and material caveats. Keep each figure and comparison tied to the measure and group it describes. Mention methods only when they help explain the result. Make the summary stand on its own without a chart.
+- Summary: Do not repeat the title. Open with the most important fact the title leaves out. Include the key evidence and material caveats. Keep each figure and comparison tied to the measure and group it describes. Mention methods only when they help explain the result. Make the summary stand on its own without a chart.
 - Grounding: Use only facts supported by the source. Attribute allegations, plans, forecasts, reported speech, and secondhand claims. Within a paragraph, repeat attribution only when the speaker or certainty changes. Do not add outside context or speculate.
-- Length: Aim for at most $target_max_words words. Never pad or write more words than the source. Use 1 to $max_paragraphs paragraphs of $min_sentences_per_paragraph to $max_sentences_per_paragraph sentences each. Use one paragraph for single-point updates; separate distinct evidence, caveats, or responses into further paragraphs.
-- Style: Use plain, neutral prose without bullets, headings, filler, or references to 'the article'. Separate paragraphs with \n\n inside the "summary" JSON string.
+- Length: Never pad or write more words than the source. Separate distinct evidence, caveats, or responses into their own paragraphs.
+- Style: Use plain, neutral prose without placeholders, bullets, headings, filler, or references to 'the article'. Separate paragraphs with \n\n inside the "summary" JSON string.
 - Quotes: Paraphrase speech. For a short exact term, use single quotes and at most $max_verbatim_words words. Do not use straight double quotes inside either field.

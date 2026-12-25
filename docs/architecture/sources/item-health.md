@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -11,7 +11,7 @@ shows where item evidence stops and the planner's feed rest or retirement begins
 **This ledger is the pipeline's spine.** It is the most granular record the
 pipeline keeps, and every other telemetry surface is derived from it - the
 native panel query answers, the day aggregate in
-`state/day-metrics/`, and the operator console. Maintainer decision, 2026-09-14: new
+`state/day-metrics/`, and the operator console. New
 telemetry lands here first and is projected outward, rather than each surface
 growing its own ledger.
 
@@ -23,8 +23,8 @@ item on each run, whether the item succeeds or fails. Two stages write it: a
 shard's `record` stage files its own items when the shard finishes, and the
 shard's commit step commits them once. Assemble writes the whole day's census
 afterwards. Each write is a parquet file of its
-own inside the day, through `ledger.persist`: the ledger door names it, and
-nothing else ever opens that path
+own inside the day, through `persistLedger` in `packages/ledger-file-writer`:
+the ledger door names it, and nothing else ever opens that path
 ([../contracts/persistence.md](../contracts/persistence.md)). A worker also
 leaves its own copy of the row beside the item's other payloads, which is
 [the file below](#the-row-on-the-shard-before-the-ledger-has-it).
@@ -45,64 +45,42 @@ stage. Unattributed time is the only column that can catch a regression in a
 stage nobody has thought to name yet, which is how a five-fold slowdown ran for
 six days in September 2026 without any surface reporting it.
 
-### Diagnosing missing columns
-
-Run these from the repository root when investigating a field:
-
-```text
-python backend/utilities/item_health_provenance.py --source <Python-file> --ledger <ledger-file>
-```
-
-Repeat `--source` and `--ledger` to name more files. Source paths are relative
-to the repository root. Ledger paths are relative to `state/`. The report opens
-only those files and describes only their rows. Do not paste its
-dated output into architecture docs. A static producer scan cannot prove a value
-reaches the row or is correct, and a blank cell is not evidence of zero work.
-
 The ledger is append-only: a writer adds a file to the day and nothing edits a
-file that is already there. It is not kept for ever: a month older than the
-`full-grain` series of `config/gardener/telemetry-aggregate.json` (14 months) is
-summarised to one row per `(date, stage)` in
-`state/raw/item-health-summary/` by the gardener's `telemetry-aggregate` task,
-then packed under `state/compact/item-health-summary/`. The public telemetry
-copy is retired; the summariser deletes no public files. The month's rows go later,
-when the 15-month `monthly_window` of `config/gardener/compact-item-health.json`
-passes, so a month is always summarised before its rows can be deleted.
+file that is already there. Native compaction packs those rows into lossless day,
+month and year files. A year expires 36 calendar months after it ends under
+`config/gardener/compact-item-health.json`; no separate summary ledger replaces
+the rows. The former public telemetry copy is retired.
 
-**The boundary is still a month and only the files below it are days.** The
-summary is where the two grains meet: it reads a month's days - at most 31 -
-through `ledger.load_days`, writes the summary through `ledger.persist` and
-reads it back. It deletes no row of this ledger; the item-health compaction
-takes the month's rows later.
-
-**The summariser ships in dry run.** It reports the native summaries it would
-write and writes none. It deletes no source rows. Native row retention is
-the item-health compaction's responsibility, not the former public-copy policy.
+**The reader and retention boundary still meet through named days.** Compaction
+changes the container, not the row contract. A console query asks for named days,
+uses the compact indexes to find their files, and reads only those periods. The
+gardener loader refuses a retention reach shorter than the widest configured
+console window.
 
 The 30-day window on this page is a read-side parameter and is unrelated to that
 age. Day files followed the published ledger, and the seen and feed-health
-ledgers followed it too in the days after - maintainer instruction,
-2026-09-10, and the reason is in
+ledgers followed it too in the days after; the reason is in
 [../../concepts/partitions.md](../../concepts/partitions.md#a-ledger-and-its-mirror-may-file-at-different-grains).
-What the summary keeps, what it costs and why fourteen is
+What compaction keeps, what it expires and how the reader floor is checked is
 [../publishing/retention.md](../publishing/retention.md#what-bounds-the-committed-state-tree).
 
 ## The structure
 
-Three files carry one item-health row, and each owns one thing:
+These files carry one item-health row, and each owns one thing:
 
 | Where | What it owns |
 | --- | --- |
 | `backend/idhazh/contracts/item_health.py` | the shape: field order, types, enums, the validator, and `csv_columns` |
 | `ItemHealthRow` | the contract. Every column is declared here first (Guardrail #3) |
-| `backend/idhazh/ledger/persist.py` | the ledger door: the raw file each write becomes, its name and its envelope |
-| `backend/idhazh/ledger/ledger_files.py` | the read: `load_days` for named days and `load_ledger_rows` for the whole ledger, each day settled |
+| `packages/common-contracts/src/schemas/item-health-row.schema.ts` | the Zod copy the workers and assemble write through |
+| `packages/ledger-file-writer` | the ledger door: the raw file each write becomes, its name and its envelope |
+| `backend/idhazh/native_ledger.py` | the Python read for hand tools: `load_days` for named days and `load_ledger_rows` for the whole ledger, answered by the TypeScript reader |
 
 **One definition of the column list.** A raw file's columns are the contract's
-fields in order, typed by `backend/idhazh/ledger/arrow_schema.py`, and
-`ItemHealthRow.csv_columns` returns the same `tuple(model_fields)` for the
-published projection. A writer and a reader cannot disagree, and there is no
-second list to forget.
+fields in order, which `backend/tests/ledger/test_ledger_column_parity.py` holds
+the Zod copy to, and `ItemHealthRow.csv_columns` returns the same
+`tuple(model_fields)` for the published projection. A writer and a reader cannot
+disagree, and there is no second list to forget.
 
 **The file layout.** One directory per calendar day of the `date` column, nested
 `<YYYY>/<MM>/<DD>/` under `state/raw/item-health/`, and one parquet file inside it
@@ -124,7 +102,7 @@ prose below turns on, not the complete list defined by the contract:
 
 | Column | Type | Present when | What it answers |
 | --- | --- | --- | --- |
-| `version` | date-stamp | always | which contract wrote this row (section 11) |
+| `version` | date-stamp | always | which contract wrote this row (section 10) |
 | `date` | `YYYY-MM-DD` | always | the digest day, and the day folder this row is filed under |
 | `run_id` | `<date>-<execution>` | always | which execution wrote it. The trailing field is the CI run id, and a small ordinal on rows written before 2026-08-31 |
 | `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12, `<vertical>-<sixteen base32 symbols>` after it and `article-<id>` on a row built from the planner's file, derived from the address in every case. Join on `url_key`, and see below |
@@ -162,19 +140,17 @@ prose below turns on, not the complete list defined by the contract:
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
 Optional fields are nullable, and an older row can lack a field added later.
-Each field's description is on the contract. Use
-[column diagnostics](#diagnosing-missing-columns) to inspect what produces and
-populates it rather than relying on a saved snapshot.
+Each field's description is on the contract.
 
 **`stage_gap_ms` is the load-bearing one.** It is `item_total_ms` minus every
 named stage, and it is the only column that can catch a regression in a stage
 nobody named - every other timing column can only report on work somebody
 already thought to measure. It is signed on purpose: a negative value means two
 named stages overlapped, or two clocks disagreed, and clamping it to zero would
-hide exactly the thing it exists to report. The named stages are `fetch_ms`,
-`extract_ms`, `analyze_ms`, `summarize_ms` and `faithfulness_ms`
-(`telemetry.record.NAMED_STAGE_MS`); `label_ms` and `summary_ms` split
-`summarize_ms` and are not subtracted again.
+hide exactly the thing it exists to report. Native Work subtracts `analyze_ms`,
+`summarize_ms` and `faithfulness_ms`
+([`record-digest-item-timing.ts`](../../../services/digest-worker/src/record-digest-item-timing.ts));
+`label_ms` and `summary_ms` split `summarize_ms` and are not subtracted again.
 
 Native Work removes the time parked between preparation and model work from
 the item clock. It records the request stopwatch separately from the whole
@@ -196,8 +172,8 @@ the first call's prompt and was answered for it, so `cached_tokens` over the ite
 can include both the reused prefix and reuse between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
 Native Work asks for a separate visual plan only when the item has eligible
-chart evidence. A historical `summarize_and_plan` reply already includes the
-plan's cost in its summary slot.
+chart evidence. On an older row whose one reply both summarized and planned, the
+plan's cost is already in the summary slot.
 
 **The row is a census, not an error log.** Successes and failures share one file
 because a rate needs its denominator beside its numerator.
@@ -233,11 +209,10 @@ this file - see [Scaling](#scaling) - and a reader gets figures, never the file.
 
 ## Two word counters, and the one thing they say together
 
-`source_words_before_cap` is how long the extracted body was. `source_words` is
-how long it still was after `extract.truncation_cap_tokens` cut it. Both come
-from the same `Article`, at the same moment, off the same string: `extract`
-reads the page once, counts the whole body into `Article.source_word_count`,
-truncates, and counts what is left into `Article.word_count`.
+`source_words_before_cap` counts the full extracted body. `source_words` counts
+the text retained after the extraction cap or model-context crop. Both counts
+come from the saved `Article`: `source_word_count` counts the full body, and
+`word_count` counts `Article.text`.
 
 So the test for a cut is the comparison and nothing else:
 
@@ -252,9 +227,9 @@ two cut points and any value written down goes wrong silently. It also calls an
 article cut when its body happens to end on the boundary. A comparison between
 two cells on one row has neither failure.
 
-The pre-cap **text** is not kept, here or anywhere. This is a count, and a count
-of our own extraction - the same class of cell as `source_words`, which is why
-the published projection carries it too
+The ledger holds counts, not either body. Native Digest keeps the original
+sanitized body in the retained selection and the excerpt in the saved Article.
+The published projection carries the counts, never the text
 ([../publishing/telemetry-series.md](../publishing/telemetry-series.md)).
 
 The cell is empty on every row a run wrote before 2026-08-28, and empty again on
@@ -278,6 +253,17 @@ this ledger empty.
 **It travels on the artifact the other payloads already travel on.** A shard
 uploads `items-<shard>` rooted at the items directory. Publisher admits the
 named members for that shard against the planner's selection.
+
+A saved Article with `context_cropped: true` keeps a shorter source prefix in
+`text`. Work Record and Publisher check it against the selection and bind the
+Summary's truncation flag and eval's truncation flag, source word counts and
+digest to the saved excerpt. Publication recovery reads those saved bytes.
+Unmarked Articles retain their extraction-only rule. `truncated_at_tokens`
+still records the extraction cap when it cut the text, including when a
+context crop shortened it further. Work keeps the prior Article version and
+omits the marker whenever it does not crop. On a trusted same-launch resume,
+Work checks a saved excerpt against preparation from the original selection,
+not by trying a new crop on the saved bytes.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
@@ -524,13 +510,19 @@ not the current digest floor. Older rows still read.
 gone, so no run produces it, and an older row still reads.
 
 `FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
-an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
+an item. Add it to `SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`
+when a failure is not chargeable
 to a feed. `collect.settled_failure_codes` controls the planner's
 [same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
 including capacity and infrastructure failures. A signal that can still publish also needs
 permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
-shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
-drives every code through the census.
+shared vocabulary and run diagnostics in step.
+
+A native Digest reply rejected for
+[editorial assignments in reader prose](../summarize/prompt.md#the-shape-is-not-the-whole-check)
+records `stage = 'summarize'` and `code = 'bad_shape'`. Its detail is a fixed
+reason, not the rejected text or label values. Removing an exact duplicate at
+the end of an otherwise valid reply does not fail the item.
 
 To track short digest replies, filter `item-health` on `stage = 'summarize'`,
 `outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
@@ -603,7 +595,7 @@ Twenty codes never count against a source:
 `leaked_address`
 
 A row that reached the digest never counts either, whatever code it carries.
-`counts_against_source` reads the outcome before it reads the list, so a signal
+`countsAgainstSource` reads the outcome before it reads the list, so a signal
 that records and still publishes is free twice over.
 
 Three of the four extract signals are on that list, and the reason is mechanical
@@ -623,7 +615,7 @@ from active feeds in that window, across 17 feeds, none losing more than 5, agai
 an alarm that needs 30 decisions. So a feed that breaks in bulk is caught at once
 and a feed that occasionally runs short is left alone. Re-measure before quoting
 this: read the window's days of the item-health ledger through
-`ledger.load_days`, keep `code == "too_short"` and group by `source_id`.
+`native_ledger.load_days`, keep `code == "too_short"` and group by `source_id`.
 
 `boilerplate` left that list on 2026-09-17 and came back the same day, and it is
 the only code that has ever moved. It went when a ledger started feeding the
@@ -638,8 +630,9 @@ The remaining nine can count against the source:
 `http_client_error`, `http_server_error`, `network_error`,
 `no_text`, `no_title`, `paywalled`, `too_short`, `unsupported_form`, `unknown`
 
-The contract carries this as data on the enum side, not as prose only, because a
-later source-health reader uses it.
+The split is data in the item-health failure contract
+(`SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`), and the
+source-health view reads it there. A test holds this page to it.
 
 `model_unreachable` records nothing answering at the job's model server
 address - the process is gone, the port is closed, the connection was refused.
@@ -672,10 +665,12 @@ either.
 `context_exceeded` records the served context window refusing a prompt. The
 article was long, and the window, the truncation cap and the prompt overhead are
 all ours - so it is our budget, not a publisher writing at length.
-Native Work assigns this code only to the server's typed HTTP 400 context
-refusal. Its failure detail identifies the server and gives the counted prompt,
-live slot window and safe server-reported counts; unavailable values are named
-as such. Other HTTP refusals remain `model_refused`.
+Native Work assigns this code when a non-thinking summary has no output room,
+or when the server returns a typed HTTP 400 context refusal. Worker refusal
+detail gives the counted prompt, live slot window and signed remaining room.
+Server refusal detail gives those first two counts and safe server-reported
+counts; unavailable values are named as such. Other HTTP refusals remain
+`model_refused`.
 
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
 one that copied the article instead of summarizing it, and one that carried an
@@ -711,8 +706,7 @@ writer opens a new one. Two tests asked every committed file for a row older
 than the column and went red on 2026-09-01, when a fresh file arrived with 63
 rows and none of them older than either column. The population a migration check
 is about is the rows, and the way to get one that cannot age out is to build the
-older generation rather than to look for it
-(`backend/tests/test_ledger.py::A_RETIRED_GENERATION`).
+older generation rather than to look for it.
 
 ## Caveats
 
@@ -736,8 +730,8 @@ whole column with blanks read as zero is wrong by the share of blanks.
 still read and still written, so since 2026-09-13 a failed summarize row carries
 the five cost cells and the call slots exactly as an ok row does. Before that
 date it carried none of them: 93 of 93 failed summarize rows in the committed
-ledger are blank, and `reconcile_prefill` skips a blank rather than pooling it,
-so the model server counted those requests and this ledger counted none of them
+ledger are blank. Pooled readers skip a blank, so the model server counted
+those requests and this ledger counted none of them
 ([../summarize/throughput.md](../summarize/throughput.md#a-reply-the-stage-refused-used-to-be-missing-from-one-side-of-this-check)
 has the size). The cells stay blank only where no call returned, which is the
 one failure that really was free.
@@ -772,7 +766,7 @@ ID formats.
 **The failed share is not the source failure rate.** 324 of the 1200 committed
 rows are `failed`, but twelve of the nineteen codes those rows carry never count
 against a source - `model_unreachable` is our own server being down,
-`robots_denied` is a publisher's stated wish. Filter on `counts_against_source`
+`robots_denied` is a publisher's stated wish. Filter with `countsAgainstSource`
 before calling anything a source's fault.
 
 **Shape signals ride on `ok` rows.** `too_short`, `not_prose`, `boilerplate` and
@@ -861,8 +855,8 @@ after its summary is written ([Every item, every run, one row](#every-item-every
 Most of what lands in this row is not ours. `cpu_model` comes from a kernel
 file, `summary_finish_reason` and
 `label_finish_reason` from the runtime, `model_quantisation` from committed
-config, and `detail` from whatever went wrong - which, whenever a Pydantic
-`ValidationError` is what went wrong, quotes the value it refused. A page title
+config, and `detail` from whatever went wrong - which, whenever a validation
+error is what went wrong, quotes the value it refused. A page title
 with a curly quote in it therefore arrives inside the message that says the
 title was refused.
 
@@ -872,18 +866,13 @@ columns take a lowercase name. So a character outside the class made the row
 raise - and the row that raised was the one reporting the failure. The evidence
 and the item were lost together, over a dash.
 
-The column closes that itself. `base.fits_its_column` puts `base.fit_cell`
-inside validation, so the fold runs for whoever built the row - the stage, a
-re-file reading an old heading, a test harness, a writer nobody has written yet.
-It reads the class and the length off the column being written, folds Western
-punctuation to its ASCII spelling, replaces each run of anything left with a
-single `?`, and returns a stated floor rather than an empty string where nothing
-survives. There is no door to miss because there is no door.
-
-**A helper a producer has to remember is the shape this replaced, and it had
-already been forgotten.** The fold lived at `ItemRecorder.note`, which builds a
-log line; the census row is constructed in `telemetry.classify_item`, which
-never called it. So the hardening covered the log and left the CSV as it was.
+The workers and assemble therefore fold `detail` before they build a row
+(`foldItemHealthDetail` in `packages/common-contracts`). The Python contract
+folds its text columns inside validation too: `base.fits_its_column` puts
+`base.fit_cell` there, reading the class and the length off the column being
+written. Either fold turns Western punctuation into its ASCII spelling, replaces
+each run of anything left with a single `?`, and returns a stated floor rather
+than an empty string where nothing survives.
 
 Two things the fold will not do. It never folds a column whose rule names an
 identity: `item_id`, `url_key`, `canonical_url`, `vertical` and `source_id` have
@@ -919,15 +908,15 @@ Shape is evidence, not a verdict. `too_short`, `not_prose`, `boilerplate` and
 `contaminated` can appear on an `ok` row because the item published and the
 signal still matters to the editor. They never count against a source by
 default. Only a paywall, an unsupported form, or genuine missing text stops
-extract. Authority: Maintainer override O3.
+extract.
 
 Each of the four has a switch that closes it
-([../../concepts/config/summary-length.md](../../concepts/config/summary-length.md)). O3 is what the DEFAULT
-says, not what the code can express, and the difference matters: a curator who
-turns one on is taking a decision O3 left them, not overriding it. **The
+([../../concepts/config/summary-length.md](../../concepts/config/summary-length.md)). That rule is what the
+DEFAULT says, not what the code can express, and the difference matters: a curator who
+turns one on is using a choice left to them, not overriding the rule. **The
 committed config turns `reject_too_short` on**; the other three switches are
 false. The [extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
-describe which short pieces can continue. The row preserves both the signal
+say what happens to short text. The row preserves both the signal
 and its outcome.
 
 **`contaminated` asks the page how long its own article is, rather than asking
@@ -1019,7 +1008,7 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | Keep the worker's rows in the `items-*` artifact and raise its retention | The artifact is never committed and expires, so a longer retention delays the loss rather than preventing it. The committed row is what a later run and the console read. |
 | Let a worker record every item it was planned, not only the settled ones | An item the shard was interrupted on would be filed as a failure, and an append-only ledger cannot take that back. |
 | Add a visual-planning or render outcome column | Neither is a terminal item stage: a render failure degrades an item, never fails it. The run manifest and the day payload already carry what the planner did. |
-| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The failure is loud from 2026-09-14 as the `item.visual.failed` event, whose `src` is the stage that broke rather than the stage the item ended at. |
+| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The row still shows it: a planned type with no rendered type. |
 | Split the model-server peak into a prefill half and a decode half | There is no single boundary to cut on: an item's model time is a read then a write, repeated once per span the active model decodes in, and how many spans that is comes from config rather than from the pipeline (the design rationale above gives the rule). `prefill_ms` equals `label_prefill_ms + summary_prefill_ms` on 370 of 370 rows carrying two calls (2026-09-17), so the flat cells are already the sum over whatever ran. The split is reachable in-process, since the stage knows which span is running while it runs. **What is refused is the persisted form, and what refusing costs is named rather than implied.** The reader loses the ability to say which half of the model call holds the peak, so a context cut and an output-length cut cannot be told apart on evidence. What it would cost to take: `label_started_at` and `summary_started_at` are task-named timestamp columns, and they would freeze into a contract a call shape one config value controls - clear the thinking marker in a model file and every reader of those columns is wrong with nothing failing. The instrument that answers it without that price is a sample taken inside a call, which costs a sampler change and no new column. |
 
 ## See also
@@ -1031,4 +1020,4 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 - [../contracts/schemas.md](../contracts/schemas.md) - the contract and schema rules.
 - [../../concepts/telemetry.md](../../concepts/telemetry.md) - logs as evidence, ledgers as records.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - the sizes and rates quoted above.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #11, and section 11.
+- [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #3, Guardrail #11, and section 10.

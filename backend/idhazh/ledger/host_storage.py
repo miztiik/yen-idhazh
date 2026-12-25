@@ -6,7 +6,6 @@ import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
-from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
@@ -37,7 +36,6 @@ _IDENTITY_CELLS: Final = frozenset(RowIdentity.model_fields)
 _LEGACY_PAYLOAD: Final = frozenset(LegacyHostFingerprintRow.model_fields)
 _HISTORICAL_PAYLOAD: Final = frozenset(HostFingerprintRow.model_fields)
 _HARDWARE_PAYLOAD: Final = frozenset(HostHardwareRow.model_fields)
-_MODEL_CELLS: Final = _HISTORICAL_PAYLOAD - _HARDWARE_PAYLOAD
 KNOWN_CELLS: Final = _IDENTITY_CELLS | _LEGACY_PAYLOAD | _HISTORICAL_PAYLOAD | {RETIRED_HOST_CLOCK}
 
 
@@ -94,26 +92,6 @@ def _columns_by_name(layout: HostLayout) -> dict[str, Column]:
 
 def columns_for(layout: HostLayout) -> tuple[Column, ...]:
     return tuple(_columns_by_name(layout).values())
-
-
-def layout_for_footer(envelope: FileEnvelope, names: Iterable[str]) -> HostLayout:
-    """Select a physical profile; only a compact file may mix row generations."""
-    columns = set(names)
-    legacy_cpu = bool(columns & LEGACY_CPU_FIELDS)
-    if envelope.row_schema_version in (HOST_HARDWARE_VERSION, HOST_FINGERPRINT_VERSION):
-        if envelope.tier is Tier.RAW and envelope.row_schema_version == HOST_HARDWARE_VERSION:
-            return HostLayout()
-        return HostLayout(
-            historical=legacy_cpu or bool(columns & _MODEL_CELLS),
-            legacy_cpu=legacy_cpu,
-            retired_clock=(
-                envelope.row_schema_version == HOST_HARDWARE_VERSION
-                and RETIRED_HOST_CLOCK in columns
-            ),
-        )
-    return HostLayout(
-        historical=True, legacy_cpu=legacy_cpu, retired_clock=RETIRED_HOST_CLOCK in columns,
-    )
 
 
 def layout_for_rows(rows: Iterable[Mapping[str, Any]]) -> HostLayout:
@@ -274,25 +252,6 @@ def read_rows(
             {key: value for key, value in cells.items() if key in payload or key in _WRITER_CELLS}
         )
         yield identity, row, original
-
-
-def packed_source_layout(path: Path) -> HostLayout:
-    """Choose an annual layout from one named packed month's footer, without reading its rows."""
-    from idhazh.ledger import parquet
-
-    with path.open("rb") as handle:
-        head = handle.read(len(json_lines.MAGIC))
-    if head == json_lines.MAGIC:
-        metadata, rows = json_lines.read(path.read_bytes())
-        envelope = FileEnvelope.from_metadata(metadata).validate_container(Format.JSON)
-        layout = layout_for_rows(rows)
-        _check_shape(envelope, layout, None, name=path.name)
-        return layout
-    metadata, schema, count = parquet.read_footer_layout(path)
-    envelope = FileEnvelope.from_metadata(metadata).validate_container(Format.PARQUET)
-    layout = layout_for_footer(envelope, schema.names) if count else HostLayout()
-    _check_shape(envelope, layout, schema, name=path.name)
-    return replace(layout, retired_clock=False)
 
 
 def verify_packed(

@@ -1,6 +1,6 @@
 # Source-text API
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 Which local HTTP operations clean source text, fence it for a model and check a turn marker, and what must a caller do with the answers? The rules the cleaner applies, and why it removes what it removes, belong to [the trust boundary](../architecture/sources/trust-boundary.md).
 
@@ -55,14 +55,14 @@ A caller that cannot reach the listener, is refused, or gets no answer in time f
 
 `backend/idhazh/sanitize.py` is Python's door: `sanitize`, `untrusted_block`, `why_a_forged_turn_would_survive` and `sanitizer_version` are one call each to A1, A2, A3 and A4, made by `backend/idhazh/source_text_client.py`. The client reads the listener's address from `listeners.machine` in `config/hono-server.json` and its two bounds from `source_text` above; an environment value never moves the address. It opens one connection per call with `http.client`, bounds the answer, sends the text as ASCII-escaped JSON so a lone surrogate arrives intact, and raises `SourceTextError` for any failed call. The error is a `RuntimeError` and not a `ValueError`, because a validator that cleans text and the callers that treat a `ValueError` as bad input would otherwise take a missing listener for a bad article. Its message names the operation and the cause and never carries text that was sent.
 
-Python keeps two constants of its own, the link and blob placeholders, because production code names them, and a small copy of the limits. `backend/tests/contracts/test_source_text_binding.py` asks a real listener for the placeholders, the limits, each route and the identity, and fails when either side moves. The Python tests start the real routes once per pytest worker, on an ephemeral port (`services/host-probes/test/serve-source-text-api.ts`), so no test cleans by anything but the cleaner.
+Python keeps two constants of its own, the link and blob placeholders, and a small copy of the limits. `backend/tests/contracts/test_source_text_binding.py` asks a real listener for the placeholders, the limits, each route and the identity, and fails when either side moves. The Python tests start the real routes once per pytest worker, on an ephemeral port (`services/host-probes/test/serve-source-text-api.ts`), so no test cleans by anything but the cleaner.
 
 ### Run a command that cleans
 
 A command that reaches a cleaning call needs the listener, and the listener is started around the command rather than by it. From the repository root, once the machine runtime is installed (the `machine-apis` workflow action installs it):
 
 ```text
-bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/prove_the_entry.py --scope digest
+bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/build_reference_dataset.py split --extractor <reader identity>
 ```
 
 Table D - How each kind of command gets the listener
@@ -70,7 +70,7 @@ Table D - How each kind of command gets the listener
 | Id | Command | How it gets the listener |
 | --- | --- | --- |
 | D1 | Native Work, its planted canaries and the pipeline trial shards | The shared native cleaner runs in process. Scheduled Work starts the machine listener for measurement, not to clean text. |
-| D2 | The model-server entry proof, digest recovery and the pipeline-test retained replay | `run-listener-task.ts` in the workflow step. |
+| D2 | The Digest entry proof and retained replay | Native Work uses the same in-process cleaner as its item requests. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
 | D4 | A utility run by hand, such as `build_reference_dataset.py split` or `label_queue.py` | `run-listener-task.ts` as above. |
 | D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
@@ -88,9 +88,7 @@ The two knobs sit in `config/host-probes.json` because every harness that starts
 
 Fencing is an operation of its own so that a block is never built from text nobody cleaned: one call cleans and frames.
 
-The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine, and an estimated ten to forty calls per item on a worker, so a call is a small part of the minutes a model spends on an item. A reused connection would need reconnect and retry logic, because the listener closes an idle connection after 30 seconds, and that is a retry policy for a saving nobody measured. There is no batch route for the same reason; a measurement that put the calls above about 2% of a stage's time would be the reason to add one.
-
-The client does not reuse the measured-recording client in `idhazh.telemetry`: importing that package from the sanitizer is a cycle, because the package imports the census, which imports the sanitizer, and that client takes its address from the environment where this one may take it only from committed config.
+The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine. Its callers are hand-run utilities, the canary day's build and the tests, so that cost does not earn a reused connection, which would need reconnect and retry logic because the listener closes an idle connection after 30 seconds. There is no batch route for the same reason.
 
 ## See also
 

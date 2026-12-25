@@ -100,6 +100,8 @@ export interface PageKeeper {
 	readonly catalog: LedgerCatalog;
 	/** An index: its bytes, or `null` when there is no such file. Rejects when the fetch threw. */
 	index(path: string): Promise<Uint8Array | null>;
+	/** Revalidate named indexes and let missing data files under this prefix retry. Keep successful registrations. */
+	recheck(indexPaths: readonly string[], dataPrefix: string): void;
 	/** Has the engine hold every file in `files`, fetching and registering only
 	 *  what this keeper does not hold yet, and opening a file it reads by byte
 	 *  range for this call alone. Rejects when the engine cannot start or cannot
@@ -177,6 +179,14 @@ export function pageKeeper(source: ByteSource, openEngine: EngineOpener, catalog
 		const indexes = new Map<string, Promise<Uint8Array | null>>();
 		return {
 			catalog, hold, cachedColumns, rememberColumns, heldBytes, warn, freshIndexes,
+			recheck(indexPaths, dataPrefix) {
+				for (const path of indexPaths) indexes.delete(path);
+				for (const key of absent) {
+					if (!key.startsWith(dataPrefix)) continue;
+					arrivals.delete(key);
+					absent.delete(key);
+				}
+			},
 			index(path) {
 				const kept = indexes.get(path);
 				if (kept !== undefined) return kept;

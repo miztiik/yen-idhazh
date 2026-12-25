@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -100,16 +100,14 @@ Scheduling is a separate `schedule(request=...)` member with no execution verb.
 the plugin's answer. Every phase checks the run and checked-out revision
 against its selection and the current attempt.
 
-The TypeScript caller owns and reaps the native model in the judging task.
-It launches from a verified private extraction, not a cached executable.
-The caller checks the child and its sole loopback listener before trusting
-`GET /health` and the loaded path and alias returned by `GET /props`. The
-child stays owned through scoring and verified export. Before shutdown,
-`GET /metrics` supplies any complete token/time pairs and positive context
-peak for the serving task; its verified receipt links to the shard opening.
-Unavailable counters do not retry or replace work. The launch, readiness and
-shutdown events carry no response bodies or native process output. The
-prepared worker is a separate, supervised loopback
+The draw observes each selected model source once; a failed observation
+refuses that tenant's preparation, not the other tenants. A model-free cell
+needs no observation or runtime. The judging task uses the
+[shared serving owner](../../reference/ci-model-runtime.md) to verify the
+admitted weights, start the model, offer a leased client and confirm shutdown.
+The owner's closing counters supply the serving receipt tied to the shard
+opening. Unavailable counters do not retry or replace work. The prepared
+worker is a separate, supervised loopback
 process; its caller records the actual worker's PID and start ticks through
 the inherited Machine API. The caller checks the preparation again before
 exporting the same shard bundle for the existing collector. A verified
@@ -117,9 +115,9 @@ deadline stop may retain partial verdicts; cancellation or an ambiguous
 scoring error cannot produce a successful manifest or cause a retry.
 
 Content Similarity's worker scores only the named prepared draw. It
-reads both orders and the known-answer pairs with the startup-pinned model and
+reads both orders and the known-answer pairs with the admitted model and
 returns the existing verdict and instrument CSV files with measured receipts.
-It sends `/v1/chat/completions` messages with a configured reasoning budget and
+It sends typed completion requests with a configured reasoning budget and
 a strict JSON response schema containing only a YES, NO or UNCLEAR verdict.
 The server handles template rendering and thought closure; the caller checks
 normal finish and the exact answer object.
@@ -174,9 +172,9 @@ shutdown that fails after every draw finished, with nothing left running, is a
 diagnostic event and a red step; the days it had already prepared stay `ready`,
 because their bytes were verified before the shutdown began.
 
-The native versioned `PreparationReceipt` in
-`backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
-revision, judge and date. Its state distinguishes:
+The versioned `CouncilPreparationReceiptSchema` in
+`packages/common-contracts/src/schemas/council-worker.schema.ts` binds the run,
+attempt, revision, judge and date. Its state distinguishes:
 
 - `ready`: the selected positive width and at least one validated task file.
   Only this state produces judging cells.
@@ -531,7 +529,7 @@ repaired by judging its date again.
 ## The matrix is a flat list of cells
 
 After preparation finishes, the planning job asks
-[../../../backend/utilities/council_matrix.py](../../../backend/utilities/council_matrix.py)
+[../../../tools/council-caller/src/build-council-matrix.ts](../../../tools/council-caller/src/build-council-matrix.ts)
 which ready receipts authorize work, and publishes the answer as job outputs. A cell
 carries five values - `tenant`, `date`, `shard`, `shards` (that tenant's own
 width), and `runs_model` (whether this cell needs a model server).
@@ -594,11 +592,12 @@ Host compaction keeps the generic pipeline, task and shard identity separate
 from the actual workflow job label. The listener links only the exact
 admitted opening from that runner.
 
-**Writers declare their paths beside themselves.** Tenant paths come back from
-`committed_paths` on the protocol. The venue declares `COUNCIL_RUN_RECORDS` and
-`HOST_FINGERPRINT` beside its resolver; their staging paths come from the ledger
-registry. The collecting utility uses these independent declarations and returns
-without a production record or push when no selected judge is active.
+**Writers declare their paths beside themselves.** Each loaded judge carries its
+own `paths`, and the [tenant loader](../../../tools/council-caller/src/load-council-tenants.ts)
+names the venue's two ledgers, `council-run-records` and `host-fingerprint`; their
+staging paths come from the ledger registry. The collecting job uses these
+independent declarations and returns without a production record or push when
+no selected judge is active.
 Paused trial settlement remains downloadable and never grants publication
 permission.
 
@@ -796,8 +795,8 @@ a second time.
 
 ## Design rationale: named for the room, not for this month's job
 
-Maintainer ruling, 2026-09-18. The shards split a list today and never confer, so
-`judges` is the more literal word for what is on disk right now.
+The shards split a list today and never confer, so `judges` is the more literal
+word for what is on disk right now.
 
 **What is coming is not one question.** This loop argues a case, and a case needs
 something to adjudicate it - a model, a panel, or a plain heuristic - and some of
@@ -890,10 +889,9 @@ ref, so each job reads the tree as it stood when the run was triggered. The
 collecting job decides whether every unit reported by counting what it
 downloaded, and it is reading a tree from 22:00; a row a unit pushed at 22:40
 is not in that tree, so the count would say a unit went missing while its rows
-sat on `main`. `test_no_shard_commits` is what holds this shut, and it reads the
-shell closure of the judging job rather than its `run:` bodies - the model block
-is a composite action now, and a commit call issued from there or from a script
-that action runs is a commit call all the same.
+sat on `main`. The judging job's permissions hold this shut: it has
+`contents: read`, so nothing it runs - a `run:` body, a composite action or a
+script that action calls - can push.
 
 **It is not about a merge conflict.** The council used to argue this as many
 writers racing into one union-merged day file. That premise died on 2026-09-19
@@ -971,8 +969,8 @@ An earlier draft had the judge's own stages write this row. That made the
 venue's record of a unit depend on a tenant's diligence: a judge that forgot the
 line, or died before reaching it, left nothing behind at the one moment the
 record mattered. The council owns the invocation, so it owns the outcome - the
-row is filed on the protected exit path, and it survives anything that goes wrong after the
-tenant handed its result back. Maintainer ruling, 2026-09-21.
+row is filed on the protected exit path, and it survives anything that goes
+wrong after the tenant handed its result back.
 
 **`judge_id` is in the settlement key**, beside the date, the run and the unit
 number. One council run has one run id, so on a night hosting two tenants,

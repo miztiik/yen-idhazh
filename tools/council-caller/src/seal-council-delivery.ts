@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { RelPathSchema, SlugSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { PUBLICATION_RECEIPT_VERSION, RelPathSchema, SlugSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { CouncilCell, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerRowContract } from "@idhazh/ledger-file-writer";
@@ -49,7 +49,7 @@ export async function sealCouncilBatch(input: {
 
   async function writeReceipt(path: string, writes: Record<string, string>, rewrite = false) {
     await writeAtomically(await councilDestination(root, path, rewrite), Buffer.from(JSON.stringify({
-      version: "2026-10-09", identity, writes,
+      version: PUBLICATION_RECEIPT_VERSION, identity, writes,
     })));
   }
 

@@ -7,17 +7,15 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from support.native_compaction import compact
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT
 
-from idhazh import config, ledger
+from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import FileEnvelope, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_shards import RunShards
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.tasks import compaction
 from idhazh.telemetry import run_shards
 from idhazh.telemetry.run_shards import backfill, record, rows_of
 
@@ -141,7 +139,7 @@ def test_native_recovery_keeps_numeric_counts_and_original_filing_order(tmp_path
         previous, [row(ids[0], 4), row(ids[1], 2), row(ids[3], 7)], ledger=LedgerName.RUN_SHARDS,
         covers=on, identity=writer(producer="fixture.numeric"),
     )
-    pack(tmp_path, date(2026, 10, 12))
+    pack(tmp_path, date(2026, 10, 13))
     packed = previous / "compact" / "run-shards" / "daily" / "2026" / "10" / "11.parquet"
     assert packed.is_file()
     unknown = ledger.persist(
@@ -165,8 +163,9 @@ def test_native_recovery_keeps_numeric_counts_and_original_filing_order(tmp_path
     completed = subprocess.run(
         ["bun", "-e", """
 import { RunManifestSchema } from './packages/common-contracts/src/schemas/digest-run-manifest.schema.ts';
+import { runShardsContract } from './packages/common-contracts/src/schemas/run-shards-row.schema.ts';
 import { readLedgerFile } from './packages/ledger-file-writer/src/read-ledger-file.ts';
-import { recordDigestRunShards, runShardsContract } from './backend/digest-publication/src/record-digest-run-shards.ts';
+import { recordDigestRunShards } from './packages/ledger-file-writer/src/record-digest-run-shards.ts';
 
 const input = JSON.parse(await Bun.stdin.text());
 const previousFiles = await Promise.all(input.paths.map(path =>
@@ -276,25 +275,17 @@ def test_same_clock_counts_use_original_file_identity_through_packing(tmp_path: 
 
 
 def pack(root: Path, today: date) -> None:
-    policy = config.load_gardener().tasks["compact-run-shards"]
-    result = compaction.run(TaskContext(
-        state_dir=root / "state", repo_root=root, today=today,
-        policy=policy.model_copy(update={"max_periods_per_run": 200, "compact_after_days": 0}),
-        run_id=writer().run_id, attempt=1, job=ServerJob.OPERATOR, shard=0, git_sha="0" * 40,
-        owned_folders=tuple(name for name in policy.owns if (root / name).is_dir()),
-        listing=FileListing.from_disk(root, policy.owns, paths=(root / name for name in policy.owns)),
-        first_ledger_year="2026",
-    ))
-    assert result.resume_from is None
+    passed = compact(root, "compact-run-shards", today, changes={"max_periods_per_run": 200})
+    assert passed["resume_from"] is None, passed
 
 
 def test_daily_and_reopened_month_keep_numeric_corrections(tmp_path: Path) -> None:
     state = tmp_path / "state"
     sample = manifest("2026-08-01", [1])
     record(state, sample, identity=writer())
-    pack(tmp_path, date(2026, 8, 2))
-    record(state, manifest(sample.date, [3]), identity=writer(attempt=2))
     pack(tmp_path, date(2026, 8, 3))
+    record(state, manifest(sample.date, [3]), identity=writer(attempt=2))
+    pack(tmp_path, date(2026, 8, 4))
     assert [row.shards for row in ledger.load_days(
         state, LedgerName.RUN_SHARDS, [sample.date], model=RunShards,
     )] == [3]
@@ -337,7 +328,7 @@ def test_canary_custom_digest_root_files_and_packs_exact_manifest_counts(
 
 
 @pytest.mark.parametrize(("on", "today"), [
-    ("2026-10-01", date(2026, 10, 2)),
+    ("2026-10-01", date(2026, 10, 3)),
     ("2026-08-01", date(2026, 10, 11)),
 ])
 @pytest.mark.parametrize("via_backfill", [False, True])

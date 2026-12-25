@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -28,7 +28,9 @@ reverse startup order on normal or exceptional exits. All listeners bind
 loopback, reject browser origins and foreign hosts, disable redirects and cache
 nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
 relationships, never text, vectors, input identities or leases. Downstream
-encoder and Top stories requests inherit the cluster operation's trace.
+encoder and Top stories requests inherit the cluster operation's trace. The
+cluster listener runs on the [shared server code](../reference/serve-pipeline-apis.md#diagnostics-and-current-task-evidence),
+which logs every request it answers.
 Native callers can import the same owner and its request contracts from the
 cluster package; they do not need a separate story-service client.
 
@@ -43,7 +45,9 @@ backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
 `EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
-payload. Once `digest.json` is written, `StoryServicesClient` calls
+payload. Once `digest.json` is written, the publisher
+([`stage-story-clusters-evidence.ts`](../../services/digest-publisher/src/stage-story-clusters-evidence.ts))
+calls
 `/api/2026-12-10/record-story-clusters` on the same warm cluster listener,
 which persists or reuses the verified `story-clusters` Parquet file through
 `@idhazh/ledger-file-writer` inside a confined `state/` or `backend/var/` path
@@ -54,7 +58,7 @@ cluster's stdin only signals parent lifetime. Article text crosses only in a
 validated request body, not in arguments, URLs or logs. A failed operation or
 forced cleanup stays an error. A request whose caller leaves, or that is still
 running when the listener closes, is cancelled on every route: its encoder
-calls, Stage-2 verification, Top stories call and scoring stop, and it ends in
+Top stories call and scoring stop, and it ends in
 one `failed` event with code `CLIENT_LEFT` (an event code only; nothing is sent
 to a caller that has gone). That is not an encoder failure, so the listener
 stays ready, and shutdown does not wait for the work.
@@ -65,16 +69,15 @@ of each ID. Legacy placements carry a matching vertical prefix; current
 `article-` IDs carry no vertical. Sections and tags do not enter scoring.
 Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
-committed settings. Normalized `recipe_sha256` hashes every clustering policy
-knob, `verification` settings, and `allow_undated_same_day` so recipe identity
-moves whenever a membership or verification rule changes. Unusable summaries,
+committed settings. Normalized `recipe_sha256` hashes every clustering policy knob, draw setting
+and `allow_undated_same_day` so recipe identity moves whenever a membership or
+draw rule changes. The current recipe declares `draw_near_floor_min`
+independently; older recipe inputs with `verification.candidate_floor` are
+read only to preserve the same Council draw stratum. Unusable summaries,
 undated earlier-day reports (or undated same-day reports when
 `allow_undated_same_day` is off), out-of-window reports and encoder skips
 remain explicit. Encoder transport or identity failure refuses the operation and
-marks the listener failed; an unconfigured or isolated draw-only Stage-2
-verifier preset returns `"unavailable"` once and short-circuits with zero
-deferral counts, without failing the listener or undoing accepted clusters. The
-service returns no vectors.
+marks the listener failed. The service returns no vectors.
 
 ## One policy, two callers
 
@@ -83,16 +86,12 @@ with the same admitted window, cross-day time and URL vetoes, reduced-headline
 figure checks, and float-vector cosine.
 Headline matching and anchor extraction use pinned Unicode 15.0 rules
 regardless of the runner.
-The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`,
-`verify-ambiguous-joins.ts`) adds clone-deduplicated local `k`-neighbor hubness
+The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`)
+adds clone-deduplicated local `k`-neighbor hubness
 scaling (`adjust-story-hubness.ts`), guarded centroid checks, a same-outlet
 floor margin, asymmetric event-anchor contradiction, backdrop/forum demotion and
 bilateral-counterpart corroboration checks (`extract-event-anchors.ts`,
-`compare-event-anchors.ts`), complete-link raw-cosine diameter bounds, and
-bounded Stage-2 sequence-pair verification (`verification.mode`:
-`"off" | "shadow" | "enforce"`, committed `"enforce"` against the pinned FP32
-`cross-encoder/ms-marco-MiniLM-L6-v2` preset) across cluster anchors and
-weakest cross-member witnesses.
+`compare-event-anchors.ts`), and complete-link raw-cosine diameter bounds.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
 so rounding cannot make identical vectors fail the response contract.
@@ -120,12 +119,11 @@ assigns membership or edits the publication floor.
 Digest, the TypeScript Top stories payload, leads, watchlist and browser
 search keep their shapes. Old observations stay at their original addresses.
 Membership replies also include defaulted, non-persisted `diagnostics`:
-encoding, clustering and Stage-2 verification timings (`verify_elapsed_ms`),
+encoding and clustering timings,
 `vector_cache_hits`, accepted merge counts by trigger (`headline`,
 `singleton_cosine`, `centroid_guard`, `title_relax`), distinct witness-pair
 veto counts by guard (`merges_vetoed_by_guard`: `anchor`, `same_outlet`,
-`diameter`), Stage-2 verification counts (`merges_verified_same_event`,
-`merges_rejected_different_event`, `merges_deferred_stage2`),
+`diameter`),
 and intrinsic geometry readings over today's admitted full vectors
 (`silhouette_grouped`, `silhouette_all`, `davies_bouldin_index`,
 `calinski_harabasz_index`, `dbcv_index`, `hubness_skewness_k10`).
@@ -133,6 +131,11 @@ and intrinsic geometry readings over today's admitted full vectors
 intrinsic readings alongside extrinsic partition metrics (`b_cubed_precision`,
 `b_cubed_recall`, `b_cubed_f1`, `ceaf_e_f1`, `overlap_pair_f1`,
 `mixed_event_cluster_rate`) for offline and regression checks.
+
+The four historical Stage-2 columns remain required by the `story-clusters`
+row and are still read by older Console views and compaction. New ledger rollups
+write zero to those columns at the compatibility boundary; they are not live
+cluster diagnostics or evidence that a verifier ran.
 
 ## Candidate UUID evidence
 
@@ -230,7 +233,9 @@ shortened for a test, so a draw call that skips `requestClusterDraw` would be
 cut at five minutes on a slow runner and no test would say so.
 
 The setting has other readers, so the limit moves for all of them together: the
-Digest's Python client uses it as its socket timeout, the helper as its own
+Digest's cluster client
+([`own-story-services.ts`](../../services/cluster-stories/src/own-story-services.ts))
+uses it as its default request limit, the helper as its own
 per-request deadline, and `requireClusterPlanningFit` adds it once per date to
 the Council planning bound (two dates at 15 minutes need 36.83 minutes of the
 45 allowed). The Digest's slowest measured first call was 505 s, 56 percent of

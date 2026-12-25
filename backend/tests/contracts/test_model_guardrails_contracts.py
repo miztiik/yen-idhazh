@@ -15,6 +15,7 @@ from idhazh.contracts.knobs.model_guardrails_judge import (
     ModelGuardrailsJudgeConfig,
     ModelGuardrailsSelfChecksConfig,
 )
+from idhazh.contracts.knobs.reasoning import ReasoningOff
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
 
@@ -32,8 +33,31 @@ def test_committed_model_guardrails_configs_load() -> None:
         read_text(CONFIG_DIR / "model-guardrails-canaries.json")
     )
     judge = _judge_config()
-    load_models(CONFIG_DIR, judge.models_file)
+    models = load_models(CONFIG_DIR, judge.models_file)
+    assert judge.reasoning.mode == "off" or models.summarizer.thinking_close is not None, (
+        "reasoning.mode on needs a preset that declares thinking_close"
+    )
     ModelGuardrailsSelfChecksConfig.model_validate_json(read_text(CONFIG_DIR / judge.self_checks_file))
+
+
+def test_judge_reasoning_defaults_to_off() -> None:
+    payload: dict[str, Any] = json.loads(
+        read_text(CONFIG_DIR / "judges" / "model-guardrails-judge.json")
+    )
+    without = {key: value for key, value in payload.items() if key != "reasoning"}
+    assert ModelGuardrailsJudgeConfig.model_validate(without).reasoning == ReasoningOff(mode="off")
+
+
+def test_a_judge_file_still_carrying_disable_thinking_is_refused_by_name() -> None:
+    payload: dict[str, Any] = json.loads(
+        read_text(CONFIG_DIR / "judges" / "model-guardrails-judge.json")
+    )
+    with pytest.raises(ValidationError) as refused:
+        ModelGuardrailsJudgeConfig.model_validate(payload | {"disable_thinking": True})
+    assert (
+        "model-guardrails-judge.disable_thinking is now model-guardrails-judge.reasoning"
+        in str(refused.value)
+    )
 
 
 def test_canary_config_refuses_duplicate_ids_and_missing_category() -> None:

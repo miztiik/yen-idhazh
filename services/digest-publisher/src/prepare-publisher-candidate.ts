@@ -20,6 +20,7 @@ import { readDigestAssemblySettings } from "./read-digest-assembly-settings";
 import { readDigestConsoleSettings } from "./read-digest-console-settings";
 import { readDigestObservationSettings } from "./read-digest-observation-settings";
 import type { readDigestRunRecordSettings } from "./read-digest-run-record-settings";
+import { readSourceHealthConfig, sourceHealthDays } from "./read-source-health";
 import { readVerifiedDigestBase } from "./read-verified-digest-base";
 import { projectTopStoriesPolicy } from "./request-owned-story-day";
 import { checkCandidateDay, runCandidateSiteGates } from "./run-candidate-site-gates";
@@ -29,6 +30,7 @@ import { stageDigestConsole } from "./stage-digest-console";
 import type { createDigestCorpusStager } from "./stage-digest-corpus";
 import { stageDigestObservations } from "./stage-digest-observations";
 import { stageDigestRunShards } from "./stage-digest-run-shards";
+import { stageDigestSourceHealth } from "./stage-digest-source-health";
 import { stagePublishedEvidence } from "./stage-published-evidence";
 import { stageStoryClustersEvidence } from "./stage-story-clusters-evidence";
 import { stageTopStoriesObservations } from "./stage-top-stories-observations";
@@ -55,6 +57,9 @@ export async function preparePublisherCandidate(input: {
   completedAt: string;
   firstCandidate: boolean;
   previousSearch?: RetryDigestSearch;
+  landedEvidence?: Readonly<Record<string, number>>;
+  /** Admitted Work files the console band reads even when they are not on the base. */
+  workFiles?: readonly { path: string; bytes: Uint8Array }[];
   corpus: ReturnType<typeof createDigestCorpusStager>;
   performance: PublisherPerformance;
   limits: PublisherBaseLimits;
@@ -128,16 +133,19 @@ export async function preparePublisherCandidate(input: {
     return { kind: "unchanged" as const, assembly: draft, receipt, batch, permissions, confirmationPaths: [] };
   }
 
-  const [observationsConfig, consoleConfig, model] = await Promise.all([
+  const [observationsConfig, consoleConfig, model, sourceConfig] = await Promise.all([
     readDigestObservationSettings({ snapshot, config: input.config }),
     readDigestConsoleSettings({ snapshot, config: input.config }),
     readFile(join(configRoot, "idhazh.json"), "utf8").then(text => SearchModelConfigSchema.parse(JSON.parse(text))),
+    readSourceHealthConfig(configRoot),
   ]);
   const observations = await stageDigestObservations({
     snapshot, configRoot, digestRoot: "frontend/public/digest", windowDays: consoleConfig.settings.windowDays,
     admission: admission.workers, writer, settings: observationsConfig.settings,
     extraction: observationsConfig.extraction, healthRegistration: observationsConfig.healthRegistration,
     evaluationRegistration: observationsConfig.evaluationRegistration, signal: control.signal,
+    sourceHealthDays: sourceHealthDays(sourceConfig, input.completedAt.slice(0, 10)),
+    ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),
   });
   const candidateBase = { ...base, scoreRows: observations.scoreRows.rows, healthRows: observations.healthRows.rows };
   const policy = projectTopStoriesPolicy(JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8")));
@@ -196,9 +204,17 @@ export async function preparePublisherCandidate(input: {
           control, maxFileBytes: input.limits.maxFileBytes,
         }),
     ]);
+    const sourceHealth = await stageDigestSourceHealth({
+      snapshot, configRoot, config: sourceConfig, runId: writer.run_id, generatedAt: input.completedAt,
+      context: prepared.startup.run.context, signal,
+    });
     const console = await stageDigestConsole({
       snapshot, candidate: staged, registrations: input.registrations, date, generatedAt: input.completedAt,
-      configRoot, ...consoleConfig, sources: [],
+      configRoot, ...consoleConfig,
+      sources: sourceHealth.rows.map(row => ({
+        retired: row.retired, reliability: row.reliability, reliability_articles: row.reliability_articles,
+        publications: row.publications, source_failures: row.source_failures,
+      })),
       compaction: { compactionLagDays: NO_QUEUED_ROWS, rowsUncompacted: NO_QUEUED_ROWS, coversThrough: date },
       signal,
     });
@@ -206,7 +222,8 @@ export async function preparePublisherCandidate(input: {
       ? await input.corpus({ snapshot, writer, date, control, source: input.source }) : null;
     const delivery = await prepareDigestDelivery({
       snapshot, candidate: staged, observations, runShards, published, story, topStories,
-      console, corpus, writer, signal,
+      console, sourceHealth, corpus, writer, signal,
+      ...(input.landedEvidence === undefined ? {} : { landedEvidence: input.landedEvidence }),
     });
     if (input.firstCandidate) {
       const roots = await materializeCandidateSiteInputs({

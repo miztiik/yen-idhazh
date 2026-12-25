@@ -268,8 +268,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.121,<0.122" },
-    { name = "opentelemetry-api", specifier = "==1.45.1" },
+    { name = "fastapi", specifier = ">=0.121" },
+    { name = "opentelemetry-api", specifier = ">=1.45.1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "uvicorn", specifier = ">=0.38,<1" },
 ]
@@ -682,6 +682,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "local-api-host" },
     { name = "opentelemetry-api" },
+    { name = "packaging" },
     { name = "pydantic" },
     { name = "spacy" },
     { name = "spacy-pkuseg" },
@@ -697,14 +698,15 @@ verification = [
 [package.metadata]
 requires-dist = [
     { name = "anyio", specifier = ">=4.11,<5" },
-    { name = "fastapi", specifier = ">=0.121,<0.122" },
+    { name = "fastapi", specifier = ">=0.121" },
     { name = "local-api-host", directory = "../../local_api_host" },
-    { name = "opentelemetry-api", specifier = "==1.45.1" },
+    { name = "opentelemetry-api", specifier = ">=1.45.1" },
+    { name = "packaging", specifier = ">=26" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-    { name = "spacy", specifier = "==3.8.18" },
-    { name = "spacy-pkuseg", specifier = "==1.0.2" },
+    { name = "spacy", specifier = ">=3.8.18" },
+    { name = "spacy-pkuseg", specifier = ">=1.0.2" },
     { name = "uvicorn", specifier = ">=0.38,<1" },
-    { name = "yake", specifier = "==0.7.3" },
+    { name = "yake", specifier = ">=0.7.3" },
 ]
 
 [package.metadata.requires-dev]

@@ -1,9 +1,8 @@
-"""Every projection of the instrument a run publishes, one module per payload.
+"""Which operator projections of the run record are still written in Python, one module per payload.
 
-`dispatch.py` is the only thing that knows the order they run in; each other
-module writes exactly one surface and knows nothing about its siblings'
-schedule. `series.py` is the shared write rule the month-sharded payloads obey -
-where a file goes, when its bytes are rewritten, and when it is pruned.
+`series.py` says where the console's folder sits. The console band, the day
+record and the source-health view are written by the TypeScript digest
+publication (`backend/digest-publication` and `services/digest-publisher`).
 
 The product's own producers are deliberately not here. `frontend/public/digest/`
 and `frontend/public/assist/` are what a reader came for, and this package is

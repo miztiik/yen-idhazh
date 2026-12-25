@@ -1,15 +1,9 @@
 /** Which native text-encoder payloads can cross an owned boundary? */
 import { z } from "zod";
-import {
-  boundedVerifyRequest,
-  VERIFY_STORY_PAIRS_PATH,
-  VerifierIdentitySchema,
-  VerifierPresetFileSchema,
-  VerifierPresetSchema,
-  VerifyStoryPairsResultSchema,
-} from "./declare-verifier-contracts";
 
 export const ENCODER_VERSION = "2026-12-08" as const;
+export const ENCODER_PRESET_VERSION = "2026-12-25" as const;
+export const ENCODER_SETTINGS_VERSION = "2026-12-21" as const;
 export const ENCODER_GROUP = "text-encoder" as const;
 export const ENCODER_RUNTIME = "transformers-js-onnx-fp32" as const;
 const route = `/api/${ENCODER_VERSION}`;
@@ -32,10 +26,13 @@ const duration = z.number().finite().nonnegative();
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.string().regex(/^[0-9a-f]{40}$/);
 const version = z.literal(ENCODER_VERSION);
-const stamped = {version, changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
-  .min(1).max(5).refine(entries =>
-    entries[0]?.version === ENCODER_VERSION && entries.every((entry, index) =>
-      index === 0 || entry.version < entries[index - 1]!.version))};
+const presetStamp = {version: z.literal(ENCODER_PRESET_VERSION),
+  changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
+    .min(1).max(5).refine(entries =>
+      entries[0]?.version === ENCODER_PRESET_VERSION && entries.every((entry, index) =>
+        index === 0 || entry.version < entries[index - 1]!.version))};
+const presetMeta = {...meta, version: ENCODER_PRESET_VERSION, changelog: [
+  { version: ENCODER_PRESET_VERSION, change: "Let a preset state minimum runtime versions." }, ...meta.changelog]};
 export const AssetPathSchema = z.enum(["config.json", "tokenizer.json", "tokenizer_config.json",
   "onnx/model.onnx", "onnx/model.onnx_data"]);
 export const PresetFileSchema = z.string().regex(/^config\/text-encoder\/presets\/[a-z0-9-]+\.json$/);
@@ -46,36 +43,49 @@ const modelFields = {
   dimensions: z.literal(768),
   max_tokens: positive.max(8192),
 };
-const runtimeVersion = z.string().regex(/^\d+\.\d+\.\d+$/);
+// ">=x.y.z" accepts that release or newer; a bare "x.y.z" accepts only that release.
+const runtimeRequirement = z.string().regex(/^(>=)?\d+\.\d+\.\d+$/);
 export const EncoderPresetSchema = z.strictObject({
-  ...stamped, ...modelFields,
-  runtime_versions: z.strictObject({ bun: runtimeVersion, transformers_js: runtimeVersion, onnxruntime_node: runtimeVersion }),
+  ...presetStamp, ...modelFields,
+  runtime_versions: z.strictObject({
+    bun: runtimeRequirement, transformers_js: runtimeRequirement, onnxruntime_node: runtimeRequirement }),
   prefix: z.string(), threads: positive,
   assets: z.array(z.strictObject({ path: AssetPathSchema, bytes: positive, sha256 }))
     .length(AssetPathSchema.options.length)
     .refine(assets => new Set(assets.map(asset => asset.path)).size === assets.length),
-}).meta(meta);
+}).meta(presetMeta);
 export type EncoderPreset = z.infer<typeof EncoderPresetSchema>;
-export const EncoderSettingsSchema = z.strictObject({
-  version: z.enum(["2026-12-08", "2026-12-11", "2026-12-15"]),
+const EncoderSettingsShape = z.strictObject({
+  version: z.enum(["2026-12-08", "2026-12-11", "2026-12-15", "2026-12-20", ENCODER_SETTINGS_VERSION]),
   changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
     .min(1).max(5).refine(entries =>
       entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
   default_preset_file: PresetFileSchema,
-  verifier_preset_file: VerifierPresetFileSchema.nullable().default(null),
   asset_timeout_ms: positive,
   max_body_bytes: positive, body_read_timeout_ms: positive,
   max_texts: positive, max_text_chars: positive, max_work_tokens: positive,
-  max_verify_pairs: positive.default(64),
-  max_verify_pair_chars: positive.default(16384),
-  max_verify_work_tokens: positive.default(65536),
   max_response_bytes: positive, request_timeout_ms: positive, lease_bytes: positive.min(16),
   logging: z.strictObject({ level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]) }),
 }).refine(value =>
   value.changelog[0]?.version === value.version
   && value.body_read_timeout_ms < value.request_timeout_ms
-  && value.max_text_chars <= value.max_body_bytes
-  && value.max_verify_pair_chars <= value.max_body_bytes).meta(meta);
+  && value.max_text_chars <= value.max_body_bytes);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function stripLegacyVerifierSettings(value: unknown): unknown {
+  if (!isRecord(value) || value.version === ENCODER_SETTINGS_VERSION) return value;
+  const settings = { ...value };
+  delete settings.verifier_preset_file;
+  delete settings.max_verify_pairs;
+  delete settings.max_verify_pair_chars;
+  delete settings.max_verify_work_tokens;
+  return settings;
+}
+
+export const EncoderSettingsSchema = z.preprocess(stripLegacyVerifierSettings, EncoderSettingsShape).meta(meta);
 export type EncoderSettings = z.infer<typeof EncoderSettingsSchema>;
 
 export const EncoderIdentitySchema = z.strictObject({ ...modelFields, preset_sha256: sha256 }).meta(meta);
@@ -127,10 +137,7 @@ export const EncoderHealthSchema = z.strictObject({
   version, status: z.enum(["ready", "failed"]), pid: positive, encoder: EncoderIdentitySchema,
 }).meta(meta);
 
-export function describeEncoderRoutes(
-  request: ReturnType<typeof boundedEncodeRequest>,
-  verifyRequest: ReturnType<typeof boundedVerifyRequest> = boundedVerifyRequest(64),
-) {
+export function describeEncoderRoutes(request: ReturnType<typeof boundedEncodeRequest>) {
   const security = [{ EncoderLease: [] }];
   const schema = (name: string) => ({ $ref: `#/components/schemas/${name}` });
   const content = (name: string) => ({ "application/json": { schema: schema(name) } });
@@ -143,11 +150,6 @@ export function describeEncoderRoutes(
         responses: { 200: { description: "Ordered vectors and skips", content: content("EncodeTextsResult") },
           403: refusal, 413: refusal, 422: refusal, 500: refusal, 503: refusal },
       } },
-      [VERIFY_STORY_PAIRS_PATH]: { post: {
-        security, requestBody: { required: true, content: content("VerifyStoryPairsRequest") },
-        responses: { 200: { description: "Ordered sequence-pair event verifications", content: content("VerifyStoryPairsResult") },
-          403: refusal, 413: refusal, 422: refusal, 500: refusal, 503: refusal },
-      } },
       [HEALTH_PATH]: { get: { security, responses: {
         200: { description: "Native encoder health", content: content("EncoderHealth") }, 403: refusal,
       } } },
@@ -158,10 +160,6 @@ export function describeEncoderRoutes(
       schemas: {
         EncodeTextsRequest: z.toJSONSchema(request),
         EncodeTextsResult: z.toJSONSchema(EncodeTextsResultSchema),
-        VerifyStoryPairsRequest: z.toJSONSchema(verifyRequest),
-        VerifyStoryPairsResult: z.toJSONSchema(VerifyStoryPairsResultSchema),
-        VerifierIdentity: z.toJSONSchema(VerifierIdentitySchema),
-        VerifierPreset: z.toJSONSchema(VerifierPresetSchema),
         EncoderHealth: z.toJSONSchema(EncoderHealthSchema),
         EncoderRefusal: z.toJSONSchema(EncoderRefusalSchema),
         EncoderBinding: z.toJSONSchema(EncoderBindingSchema),

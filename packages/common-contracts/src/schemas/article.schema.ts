@@ -6,7 +6,8 @@ import {
 } from "./primitives";
 import { ItemHealthFailureCodeSchema } from "./item-health-failure.schema";
 
-export const ARTICLE_VERSION = "2026-12-08";
+export const ARTICLE_VERSION = "2026-12-20";
+export const ARTICLE_WRITE_VERSION = "2026-12-08";
 
 const UntrustedLineSchema = z.string().min(1).max(500);
 const ArticleStatusSchema = z.enum(["ok", "fetch_failed", "extract_failed", "robots_denied"]);
@@ -14,7 +15,7 @@ const SourceFormSchema = z.enum(["article", "abstract", "unknown"]);
 const TitleSourceSchema = z.enum(["feed", "page"]);
 
 const articleCommonShape = {
-  version: SchemaVersionSchema.default(ARTICLE_VERSION),
+  version: SchemaVersionSchema.default(ARTICLE_WRITE_VERSION),
   item_id: DigestItemIdSchema,
   url_key: Sha256Schema,
   source_url: UrlSchema.nullable().default(null),
@@ -35,6 +36,7 @@ const articleCommonShape = {
   brief: z.boolean().default(false),
   truncated: z.boolean().default(false),
   truncated_at_tokens: PositiveCountSchema.nullable().default(null),
+  context_cropped: z.boolean().optional(),
   published_at: TimestampSchema.nullable().default(null),
   fetched_at: TimestampSchema,
   status: ArticleStatusSchema,
@@ -60,6 +62,24 @@ const LegacyArticleSchema = z.strictObject({
   carried_by: PositiveCountSchema.default(1),
   source_url: UrlSchema,
 });
+
+export function validateArticleTruncation(
+  value: Pick<z.output<typeof CurrentArticleSchema>,
+    "version" | "context_cropped" | "status" | "word_count" | "source_word_count" | "truncated" | "truncated_at_tokens">,
+  ctx: z.RefinementCtx,
+): void {
+  const cropped = value.context_cropped === true;
+  if (cropped && (value.version !== ARTICLE_VERSION || value.status !== "ok"
+    || value.word_count === 0 || value.source_word_count === null || value.word_count >= value.source_word_count)) {
+    reject(ctx, "A context crop requires the crop version and a shorter usable article", ["context_cropped"]);
+  }
+  if (value.truncated !== (value.truncated_at_tokens !== null || cropped)) {
+    reject(ctx, "truncated must agree with the extraction cap or context crop", ["truncated"]);
+  }
+  if (value.source_word_count !== null && value.source_word_count < value.word_count) {
+    reject(ctx, "source_word_count counts the body before the cap, so it is not less", ["source_word_count"]);
+  }
+}
 
 const fetchOrExtractFailureCodes = new Set([
   "robots_denied", "robots_unreachable", "blocked_address", "http_client_error",
@@ -101,20 +121,21 @@ const ArticlePayloadSchema = z.union([CurrentArticleSchema, LegacyArticleSchema]
   if (value.failure_code !== null && !fetchOrExtractFailureCodes.has(value.failure_code)) {
     reject(ctx, "article failure_code must belong to fetch or extract", ["failure_code"]);
   }
-  if (value.truncated !== (value.truncated_at_tokens !== null)) {
-    reject(ctx, "truncated and truncated_at_tokens must agree", ["truncated_at_tokens"]);
-  }
-  if (value.source_word_count !== null && value.source_word_count < value.word_count) {
-    reject(ctx, "source_word_count counts the body before the cap, so it is not less", ["source_word_count"]);
-  }
+  validateArticleTruncation(value, ctx);
   if (new Set(value.events).size !== value.events.length) reject(ctx, "events must be distinct", ["events"]);
 });
 
 export const ArticleSchema = ArticlePayloadSchema.meta({
   version: ARTICLE_VERSION,
+  readCompatibility: "Unmarked Articles retain their extraction-cap rules and unstamped write version.",
   changelog: [
     {
-      version: "2026-12-08",
+      version: ARTICLE_VERSION,
+      change: "Accept a marked context crop without changing unmarked Article writes.",
+      why: "Readers can validate the saved excerpt before Work starts writing it.",
+    },
+    {
+      version: ARTICLE_WRITE_VERSION,
       change: "Read current section and tag decisions without legacy feed labels.",
       why: "Prepared articles can leave feed labels, offered URL and carrier count unknown.",
     },
@@ -127,11 +148,6 @@ export const ArticleSchema = ArticlePayloadSchema.meta({
       version: "2026-12-03",
       change: "Record page-observed source form, including unknown.",
       why: "A feed does not establish what the extractor read.",
-    },
-    {
-      version: "2026-10-20",
-      change: "Source classification accepts open kind and numeric tier identifiers.",
-      why: "Registry membership can change without invalidating recorded payloads.",
     },
     {
       version: "2026-08-21",

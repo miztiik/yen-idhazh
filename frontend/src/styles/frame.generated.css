@@ -193,7 +193,7 @@
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */
-:root:has([data-surface='operator']) {
+:root:has(> body > div > .frame > .frame-content > [data-surface='operator']) {
 	--font-reading: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-display: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-data: 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -240,16 +240,18 @@
 	--console-chart-description-leading: 1.5rem;
 	--console-chart-description-weight: 400;
 	--console-chart-description-tracking: 0em;
-	--console-rail-width: 12.75rem;
+	--console-rail-width: 13.25rem;
 	--console-rail-collapsed-width: 3.35rem;
 	--console-header-min-height: 3.25rem;
 	--console-rail-padding: 1rem;
 	--console-rail-gap: 0.5rem;
-	--console-content-gap: 1.5rem;
+	--console-content-gap: 1rem;
 	--console-control-min-height: 2.75rem;
 	--console-control-padding-inline: 0.75rem;
 	--console-control-padding-block: 0.25rem;
 	--console-control-gap: 0.5rem;
+	--console-panel-action: 1.875rem;
+	--console-panel-action-phone: 2rem;
 	--console-panel-padding: 1rem;
 	--console-panel-gap: 1rem;
 	--console-group-gap: 1.5rem;
@@ -338,7 +340,7 @@
 	--operation-written: #48c99b;
 	--operation-partial: #f7ce46;
 	--operation-deferred: #f2b54b;
-	--operation-limit: #74b6de;
+	--operation-limit: #086bd1;
 	--operation-failed: #ff5a52;
 	--operation-no-run: #f0836c;
 	--chart-crosshair: #48c99b;
@@ -401,7 +403,6 @@
 	--chart-prompt-cached: #d397d9;
 	--chart-memory-model-server: #6ac4d3;
 	--chart-memory-worker: #ff7eb6;
-	--chart-memory-held: #dde1e6;
 	--chart-histogram-completed: #ff7eb6;
 	--chart-fetch-robots: #ff7eb6;
 	--chart-fetch-headers: #90a8ff;
@@ -452,7 +453,7 @@
 	--tint-info: color-mix(in srgb, var(--console-info) 7.000000000000001%, #21211e);
 }
 
-:root:has([data-surface='operator'])[data-theme='light'] {
+:root:has(> body > div > .frame > .frame-content > [data-surface='operator'])[data-theme='light'] {
 	--color-bg: #eceae4;
 	--color-surface-sunken: #e4e1d9;
 	--color-surface: #fffefa;
@@ -506,7 +507,7 @@
 	--operation-written: #258e64;
 	--operation-partial: #e2b019;
 	--operation-deferred: #d97f14;
-	--operation-limit: #3b769c;
+	--operation-limit: #086bd1;
 	--operation-failed: #dc3626;
 	--operation-no-run: #c9522b;
 	--chart-crosshair: #1f6f4a;
@@ -569,7 +570,6 @@
 	--chart-prompt-cached: #8b538e;
 	--chart-memory-model-server: #126e81;
 	--chart-memory-worker: #9f1853;
-	--chart-memory-held: #343a3f;
 	--chart-histogram-completed: #9f1853;
 	--chart-fetch-robots: #9f1853;
 	--chart-fetch-headers: #1746a2;

@@ -73,7 +73,7 @@ def test_a_subject_may_not_carry_a_filer_id() -> None:
 
 
 def test_a_watchlist_written_before_the_kind_field_reads_as_organisations() -> None:
-    """Section 11's release blocker, tested against the key rather than the stamp.
+    """Section 10's release blocker, tested against the key rather than the stamp.
 
     Every entry the registry held on 2026-08-31 was a standing organisation, so
     absence has exactly one honest meaning and the change needs no migration.
@@ -95,3 +95,20 @@ def test_every_committed_registry_entry_is_still_an_organisation() -> None:
     """
     watchlist = Watchlist.from_json(read_text(CONFIG_DIR / "watchlist.json"))
     assert [entity.id for entity in watchlist.entities if entity.kind is EntityKind.SUBJECT] == []
+
+
+def test_every_committed_entity_carries_an_alias() -> None:
+    """An entity with no alias is never matched and never lifts a score."""
+    watchlist = Watchlist.from_json(read_text(CONFIG_DIR / "watchlist.json"))
+    assert watchlist.entities, "an empty watchlist caps entity coverage at zero"
+    assert [entity.id for entity in watchlist.entities if not entity.aliases] == []
+
+
+def test_a_retired_entity_stops_matching_but_keeps_its_tombstone() -> None:
+    payload = watchlist_payload()
+    first = payload["entities"][0]
+    first.update(status="retired", retired_on="2026-08-26")
+    watchlist = Watchlist.model_validate(payload)
+
+    assert first["id"] not in watchlist.entity_terms()
+    assert first["id"] in {entity.id for entity in watchlist.entities}

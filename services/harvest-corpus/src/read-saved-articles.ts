@@ -7,6 +7,7 @@ import {
   deriveUrlKey, DigestItemIdSchema, SchemaVersionSchema as SharedSchemaVersionSchema, Sha256Schema as SharedSha256Schema,
   SlugSchema as SharedSlugSchema, TimestampSchema as SharedTimestampSchema, UrlSchema as SharedUrlSchema,
 } from "@idhazh/common-contracts";
+import { ARTICLE_VERSION, ARTICLE_WRITE_VERSION, validateArticleTruncation } from "@idhazh/common-contracts/schemas/article";
 import { DigestContentLabelsSchema } from "@idhazh/common-contracts/schemas/digest-content-labels";
 import { CORPUS_VERSION, CorpusFault, CorpusRowSchema } from "./declare-corpus-contracts";
 import type { CorpusStartup } from "./declare-corpus-contracts";
@@ -41,11 +42,9 @@ const ArticleFailureCodes = new Set([
   "too_short", "not_prose", "boilerplate", "contaminated", "paywalled", "unsupported_form", "unknown",
 ]);
 const ExtractSignals = new Set(["too_short", "not_prose", "boilerplate", "contaminated"]);
-const ARTICLE_VERSION = "2026-12-08";
-
 /** Full wire copy of backend/idhazh/contracts/article.py, not a corpus projection. */
 export const SavedArticleFieldsSchema = z.strictObject({
-  version: SchemaVersionSchema.default(ARTICLE_VERSION),
+  version: SchemaVersionSchema.default(ARTICLE_WRITE_VERSION),
   item_id: ItemIdSchema,
   url_key: Sha256Schema,
   source_url: UrlSchema.nullable().default(null),
@@ -73,6 +72,7 @@ export const SavedArticleFieldsSchema = z.strictObject({
   brief: z.boolean().default(false),
   truncated: z.boolean().default(false),
   truncated_at_tokens: z.number().int().min(1).nullable().default(null),
+  context_cropped: z.boolean().optional(),
   published_at: TimestampSchema.nullable().default(null),
   fetched_at: TimestampSchema,
   status: z.enum(["ok", "fetch_failed", "extract_failed", "robots_denied"]),
@@ -103,8 +103,7 @@ export const SavedArticleFieldsSchema = z.strictObject({
     if (value.title_source !== null) invalid("A failed article names no title source");
   }
   if (value.failure_code !== null && !ArticleFailureCodes.has(value.failure_code)) invalid("Article failures belong to fetch or extract");
-  if (value.truncated !== (value.truncated_at_tokens !== null)) invalid("Truncation flag and location must agree");
-  if (value.source_word_count !== null && value.source_word_count < value.word_count) invalid("Pre-cap count cannot be less than retained count");
+  validateArticleTruncation(value, ctx);
   if (value.lenses && new Set(value.lenses).size !== value.lenses.length) invalid("Lenses must be distinct");
   if (new Set(value.events).size !== value.events.length) invalid("Events must be distinct");
 }).transform(value => {
@@ -114,7 +113,8 @@ export const SavedArticleFieldsSchema = z.strictObject({
   version: ARTICLE_VERSION,
   readCompatibility: "Read both current and legacy Article fields without changing identity or intake eligibility.",
   changelog: [
-    { version: ARTICLE_VERSION, change: "Read current Article labels and unknown carrier facts." },
+    { version: ARTICLE_VERSION, change: "Accept a marked context crop without changing unmarked Article writes." },
+    { version: ARTICLE_WRITE_VERSION, change: "Read current Article labels and unknown carrier facts." },
     { version: "2026-12-05", change: "Copy the native saved Article boundary for corpus intake." },
   ],
 });

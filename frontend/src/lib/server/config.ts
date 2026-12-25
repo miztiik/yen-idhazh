@@ -13,7 +13,7 @@
  * The appearance blocks moved on 2026-08-29 and the move is backwards
  * compatible: a reader prefers `appearance.json` and falls back to the legacy
  * `ui`, `console` and `assist` blocks in `idhazh.json`, so a checkout that has
- * not been migrated still resolves (CLAUDE.md section 11).
+ * not been migrated still resolves (CLAUDE.md section 10).
  *
  * Each reader mirrors one block and is named after it. A single reader
  * returning a mixture would hide which knob came from where, and the next
@@ -98,7 +98,7 @@ export interface RunConfig {
 /** What the console needs to say how much room the site has left. */
 export interface RetentionConfig {
 	/** Where the build starts warning, below the platform's own ceiling.
-	 * `backend/idhazh/site_weight.py` reads the same number. */
+	 * The built-site check (`tools/check-publication`) reads the same number. */
 	site_budget_mb: number;
 }
 
@@ -170,8 +170,9 @@ export interface EvaluationConfig {
  *
  * How many separate figures of one unit an article has to state before a chart
  * could be drawn from it. The extraction panel names it, and the same value
- * decides the `chartable` class in `backend/idhazh/elements.py`, so a reader of
- * the panel and the pass being reported cannot disagree about the floor.
+ * decides the `chartable` class in
+ * `backend/visuals/src/measure-digest-visual-extraction-health.ts`, so a reader
+ * of the panel and the pass being reported cannot disagree about the floor.
  */
 export interface VisualsConfig {
 	min_chart_points: number;
@@ -184,6 +185,8 @@ export interface ConsoleConfig {
 	 * one of them - the contract refuses a config where it is not. */
 	window_presets: number[];
 	today_anchor: 'right' | 'centre';
+	/** Whether console panels offer the DuckDB Query button; false leaves its code out of the build. */
+	show_panel_query: boolean;
 	/** Whole UTC days the record's day may trail the reader's before the
 	 * sentence under the strip stops saying how complete the record is and says
 	 * how many days are missing. It decides when the count is said, never what
@@ -228,9 +231,8 @@ export interface ConsoleConfig {
 	chart_minutes_target: number;
 	/** The share of a day's published items that must carry a chart, in whole percent. */
 	chart_coverage_pct: number;
-	/** Recorded job placements needed before the machine counts are drawn as bars.
-	 * Under it the panel draws one square a job rather than a bar a small count
-	 * cannot support. A declared estimate - see `console.py`. */
+	/** The fewest readings a shape is drawn from: the Data explorer's Spread and
+	 * Paired tiles and the article-age shape. A declared estimate - see `console.py`. */
 	fleet_min_rows: number;
 	/** Machine kinds that keep a row of their own on the fleet panel, the most
 	 * placed first. The rest fold only with kinds on their own speed step, and a
@@ -534,6 +536,7 @@ const CONSOLE_DEFAULTS: ConsoleConfig = {
 	default_window_days: 14,
 	window_presets: [1, 7, 14, 30, 90],
 	today_anchor: 'right',
+	show_panel_query: true,
 	completeness_grace_days: 1,
 	min_window_days: 1,
 	max_window_days: 366,
@@ -836,7 +839,7 @@ const appearance = once<RawAppearance>('config', 'appearance.json');
  * The legacy block sits in the middle rather than being ignored, so a knob a
  * migrated file does not mention still resolves to whatever `idhazh.json` said
  * rather than snapping back to a default nobody chose. That is the whole of the
- * read-side migration (CLAUDE.md section 11), and it is exported so a test can
+ * read-side migration (CLAUDE.md section 10), and it is exported so a test can
  * drive it in both directions without touching the disk.
  */
 export function mergeLayers<T extends object>(
@@ -896,13 +899,8 @@ export function shellSeedItems(): number {
 /** How many stories the day's leading block draws.
  *
  * Read on its own for the same reason `shell_seed_items` is: the pipeline
- * decides the block at assemble and publishes the answer on the day, so no
- * browser is ever told the number.
- *
- * The day route's seed is the head of the day UNION its leads, because a lead
- * is chosen across the whole day and need not sit inside a prefix. So this is
- * the second term of what a dated document may carry, and
- * `frontend/tests/payload-weight.spec.ts` is the guard that reads it.
+ * decides the block and publishes the answer on the day. The Summaries console
+ * reads it so its Top stories target line reads config instead of a literal.
  *
  * The fallback is the same number `UiConfig.leading_stories` defaults to, and
  * `backend/tests/contracts/` fails if the two copies drift.

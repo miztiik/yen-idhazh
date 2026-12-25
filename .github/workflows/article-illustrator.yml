@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -26,6 +30,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: &illustrator_sources |
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             config
             packages/common-contracts
             packages/data-delivery
@@ -66,6 +71,8 @@ jobs:
           path: backend/var/article-illustrator/handoff/batch.json
           if-no-files-found: error
           retention-days: ${{ steps.run.outputs.handoff_retention_days }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   render:
     name: Render ${{ matrix.model.name }}
@@ -119,6 +126,8 @@ jobs:
           path: backend/var/article-illustrator/handoff/workers/${{ matrix.model.id }}.json
           if-no-files-found: warn
           retention-days: ${{ needs.prepare.outputs.handoff_retention_days }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   report:
     needs: [prepare, render]
@@ -191,3 +200,5 @@ jobs:
         env:
           REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
         run: printf '\n[Open the HTML comparison report](%s)\n' "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/upload-run-log
+        if: always()

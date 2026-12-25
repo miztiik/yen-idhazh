@@ -3,22 +3,23 @@ import { performance } from "node:perf_hooks";
 import { createChildContext, createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
 import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
+import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "../declare-event-source.js";
 import { GeneratorLoggingSchema, type GeneratorConfig } from "../config/load-generator-config.js";
-import type { ModelRuntime } from "../config/load-model-runtime.js";
+import type { CompletionClient, ModelRuntime } from "../config/load-model-runtime.js";
 import { SummarizeRequestSchema } from "../schemas/request-payload.schema.js";
 import { summarizeText } from "../services/summarize-text.service.js";
-import {
-  BodyLimitError, cancelResponseBody, isCompletionTimeout, readBoundedText, type CompletionFetch,
-} from "../services/request-completion.service.js";
+import { BodyLimitError, cancelResponseBody, isHttpTimeout, readBoundedText } from "./read-http-body.js";
 import { GENERATE_SUMMARY_PATH, SUMMARY_GENERATOR_HEALTH_PATH } from "./api-paths.js";
 
 export type SummaryHandlerOptions = {
   config: GeneratorConfig;
   runtime: ModelRuntime;
   systemPrompt: string;
-  send?: CompletionFetch;
+  connectModel: (context: OperationMetadata, signal: AbortSignal) => CompletionClient;
   writeEvent?: (event: unknown) => void;
 };
 const failureDiagnostic = z.object({
@@ -47,7 +48,9 @@ function describeFailure(error: unknown): z.infer<typeof failureDiagnostic> {
   }
   if (error instanceof SyntaxError) return { kind: "invalid_json" };
   if (error instanceof BodyLimitError) return { kind: "body_limit" };
-  if (isCompletionTimeout(error)) return { kind: "timeout" };
+  if (isHttpTimeout(error) || error instanceof ServingApiError && error.code === "MODEL_TIMED_OUT") {
+    return { kind: "timeout" };
+  }
   return { kind: "native_failure" };
 }
 
@@ -76,7 +79,7 @@ export function createSummaryHandler(options: SummaryHandlerOptions) {
       if (Buffer.byteLength(line, "utf8") > options.config.logging.max_event_bytes) {
         throw new Error("The diagnostic envelope exceeds its configured allowance.");
       }
-      (options.writeEvent ?? (value => console.error(JSON.stringify(value))))(event);
+      (options.writeEvent ?? writeEventLine)(event);
     };
     const path = new URL(request.url).pathname;
     if (path === SUMMARY_GENERATOR_HEALTH_PATH && request.method !== "GET"
@@ -132,12 +135,13 @@ export function createSummaryHandler(options: SummaryHandlerOptions) {
       return fail("INVALID_REQUEST", 400, "The summary request contains invalid or unsupported fields.");
     }
     try {
-      const result = await summarizeText(input, options.runtime, options.systemPrompt,
-        options.config, request.signal, options.send);
+      const result = await summarizeText(input, options.connectModel(context, request.signal),
+        options.runtime, options.systemPrompt, options.config, request.signal);
       emit("SUMMARY_GENERATOR_COMPLETED", result.prompt_sha256);
       return reply(result, 200);
     } catch (error) {
-      if (error instanceof BodyLimitError && error.boundary === "request") {
+      if (error instanceof BodyLimitError && error.boundary === "request"
+        || error instanceof ServingApiError && error.code === "REQUEST_TOO_LARGE") {
         return fail("REQUEST_TOO_LARGE", 413, "The native summary request is too large.");
       }
       return fail("GENERATE_SUMMARY_FAILED", 500, "The summary could not be generated.",

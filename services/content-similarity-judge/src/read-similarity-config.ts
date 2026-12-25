@@ -1,11 +1,15 @@
-/** Read the pinned model and Content Similarity's bounded chat request policy. */
+/** Match the selected preset and read Content Similarity's bounded chat policy. */
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { SelectedModelSchema, SlugSchema } from "@idhazh/common-contracts";
-import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
-import { measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import type { SimilarityStartup } from "./declare-similarity-shard";
+import { SimilarityJudgeSchema, boundedReasoningBudget } from "./declare-similarity-settings";
+import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
+import type { ExplanationKnobs } from "./declare-similarity-settings";
+export { SimilarityJudgeSchema } from "./declare-similarity-settings";
 
 export const VerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
 const judgeFile = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
@@ -16,28 +20,6 @@ const ClusterRecipeWindowAndDrawSchema = z.object({
   window_hours: z.number().nonnegative(),
   draw: z.object({ pair_budget: z.int().positive() }),
 });
-export const SimilarityJudgeSchema = z.object({
-  version: z.iso.date(),
-  lifecycle_status: z.enum(["active", "paused"]),
-  runs_model: z.literal(true),
-  models_file: SelectedModelSchema.shape.models_file,
-  server_overrides: SelectedModelSchema.shape.server_overrides,
-  draw: z.never().optional(),
-  flush_every_pairs: z.int().positive(),
-  judge_temperature: z.literal(0),
-  request_timeout_minutes: z.number().positive().nullable().default(null),
-  bounded_thinking: z.strictObject({
-    max_reasoning_tokens: z.int().positive(),
-  }),
-}).transform(({ draw: _draw, ...rest }) => rest);
-const SourceSummary = z.object({ summary: z.string() });
-const CanariesSchema = z.object({
-  version: z.iso.date(),
-  pairs: z.array(z.object({
-    id: SlugSchema, left: SourceSummary, right: SourceSummary, expected: VerdictSchema,
-  })).min(3).max(12),
-}).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
-  && new Set(config.pairs.map(pair => pair.expected)).size === VerdictSchema.options.length);
 export const SimilarityAppSchema = z.object({
   model_server: z.object({ base_url: z.url().refine(value => {
     const url = new URL(value);
@@ -56,12 +38,18 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
   const [judgeBase, clusterSettings, canaries, app, roster] = await Promise.all([
     json(judgeFile).then(value => SimilarityJudgeSchema.parse(value)),
     json("config/cluster-stories/settings.json").then(value => ClusterSettingsFileSchema.parse(value)),
-    json("config/judges/content-similarity-canaries.json").then(value => CanariesSchema.parse(value)),
+    json("config/judges/content-similarity-canaries.json").then(value => SimilarityCanariesSchema.parse(value)),
     json("config/idhazh.json").then(value => SimilarityAppSchema.parse(value)),
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
   const clusterRecipe = ClusterRecipeWindowAndDrawSchema.parse(await json(clusterSettings.recipe_file));
-  const judge = { ...judgeBase, draw: clusterRecipe.draw };
+  const budget = boundedReasoningBudget(judgeBase.reasoning);
+  if (budget === null) {
+    throw new PreparedWorkRefused("Similarity shard requires bounded reasoning");
+  }
+  const judge = {
+    ...judgeBase, reasoning: { mode: "on" as const, budget_tokens: budget }, draw: clusterRecipe.draw,
+  };
   const today = new Date().toISOString().slice(0, 10);
   if (judge.version > today || canaries.version > today || startup.identity.shards !== roster.shards
     || judge.lifecycle_status !== (startup.trial ? "paused" : "active")
@@ -69,31 +57,42 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || !isDeepStrictEqual(judge.server_overrides, startup.model.server_overrides)) {
     throw new PreparedWorkRefused("Similarity configuration differs from the admitted cell");
   }
-  const preset = await readCouncilFile(root, `config/${judge.models_file}`);
-  const model = GuardrailsModelFileSchema.parse(JSON.parse(decodeUtf8(preset))).summarizer;
-  if (measureBytes(preset).sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id
-    || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
-    throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
+  const { entry: model, preset_sha256 } = await readServingPreset({ configRoot: join(root, "config"), modelsFile: judge.models_file });
+  if (preset_sha256 !== startup.model.preset_sha256 || model.id !== startup.model.model_id) {
+    throw new PreparedWorkRefused("Similarity model preset differs from the admitted selection");
   }
-  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`);
+  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`, judge.explanation);
   return {
     judge, model, canaries: canaries.pairs,
     system,
-    origin: new URL(app.model_server.base_url).origin,
     windowHours: clusterRecipe.window_hours,
   };
 }
 
-export async function readSimilaritySystemPrompt(root: string, path: string): Promise<string> {
-  const system = decodeUtf8(await readCouncilFile(root, path))
+export async function readSimilaritySystemPrompt(root: string, path: string, explanation?: ExplanationKnobs): Promise<string> {
+  const source = decodeUtf8(await readCouncilFile(root, path))
     .replace(/\r\n?/g, "\n").replace(/\$\$|\$/g, match => {
       if (match === "$$") return "$";
       throw new PreparedWorkRefused("Similarity system prompt references an unset substitution");
     });
+  const sections = source.split("[verdict-only]\n");
+  let system = source;
+  if (sections.length === 2) {
+    const instructions = sections[1]!.split("[explanation]\n");
+    if (instructions.length !== 2 || !instructions.every(text => text.trim())) {
+      throw new PreparedWorkRefused("Similarity prompt output sections differ");
+    }
+    system = sections[0]! + (explanation?.enabled
+      ? instructions[1]!.replaceAll("{max_chars}", String(explanation.max_chars)) : instructions[0]!);
+  } else if (sections.length !== 1 || explanation?.enabled) {
+    throw new PreparedWorkRefused("Similarity prompt requires named output sections");
+  }
   if (!system.trim()) throw new PreparedWorkRefused("Similarity system prompt is empty");
   return system;
 }
 export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
 export type SimilarityConfig = Omit<LoadedSimilarityConfig, "judge"> & {
-  judge: Omit<LoadedSimilarityConfig["judge"], "draw"> & { draw?: { pair_budget: number } };
+  judge: Omit<LoadedSimilarityConfig["judge"], "draw" | "thresholds" | "diagnostics"> & {
+    draw?: { pair_budget: number };
+  };
 };

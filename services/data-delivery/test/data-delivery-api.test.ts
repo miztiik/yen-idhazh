@@ -37,6 +37,7 @@ const TEST_RETRY = {
   base_step_seconds: 1,
   ceiling_seconds: 4,
   ceiling_after: 2,
+  minimum_confirm_seconds: 30,
 };
 
 function runGitSync(args: string[], cwd: string): string {

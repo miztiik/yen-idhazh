@@ -67,6 +67,14 @@ class ConsoleConfig(Model):
             "record holds places a window."
         ),
     )
+    show_panel_query: bool = Field(
+        default=True,
+        strict=True,
+        description=(
+            "Whether console panels offer the DuckDB Query button. False leaves the "
+            "query popover out of the built site, so nothing loads it."
+        ),
+    )
     completeness_grace_days: int = Field(
         default=1,
         ge=1,
@@ -172,9 +180,8 @@ class ConsoleConfig(Model):
             "whether a wait short enough to be over already gets animated on its "
             "way past. Four hundred is a DECLARED ESTIMATE and not a measurement "
             "(CLAUDE.md Guardrail #10), and it stays one: the number it needs is the "
-            "median time a payload takes to reach a READER, and a reader-facing "
-            "timing measurement is scoped out by the same maintainer ruling that "
-            "authorised the fetch (2026-09-08). Everything measurable instead is "
+            "median time a payload takes to reach a READER, and reader-facing "
+            "timing measurement is out of scope. Everything measurable instead is "
             "localhost, where arrival is a few milliseconds and any threshold "
             "derived from it is one nobody ever crosses. What would settle it is "
             "in docs/reference/pipeline-cost.md under Still unmeasured. "
@@ -254,15 +261,11 @@ class ConsoleConfig(Model):
         default=160,
         ge=1,
         description=(
-            "How many recorded job placements the console needs before it draws the "
-            "machines as bars. Under it the panel lists the counts in words, because "
-            "bars over a handful of placements read as a distribution and it is not "
-            "one. A DECLARED ESTIMATE and not a measurement (CLAUDE.md Guardrail "
-            "#10): the rarest of the six machine kinds on record held 11 of 356 "
-            "counter rows on 2026-09-17, 3.1 percent, and 5 of those - the floor "
-            "min_attempts_for_rate already sets - needs about 162 rows. A seventh "
-            "machine kind lowers every share and raises the bar, so re-derive it "
-            "rather than argue with it."
+            "The fewest readings a shape is drawn from: the Data explorer's Spread "
+            "and Paired tiles and the article-age shape. Under it the page says how "
+            "many readings there are, because a handful would read as a distribution "
+            "and is not one. A DECLARED ESTIMATE and not a measurement (CLAUDE.md "
+            "Guardrail #10)."
         ),
     )
     fleet_top_kinds: int = Field(

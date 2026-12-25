@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -18,7 +18,7 @@ judge. Hostile pages that travel the real planner and worker are in
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
      services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
      - sanitize (cleaner identity `idhazh-sanitizer-4-<16 hex>`), render `write-digest-summary.txt`
-     - send strict JSON-schema `/v1/chat/completions` to live `llama-server`
+     - send a strict JSON-schema completion through the leased serving API
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
      - capture the pinned runner fingerprint and record linked wall-clock task timing via `machine:8788`
      - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
@@ -62,7 +62,7 @@ Table A - Committed canary classes
 ### What a case is
 
 The native runner and named-day publication check use the same configuration
-reader. It enforces the Python-owned configuration's calendar date, unique IDs
+reader. It enforces the configuration's calendar date, unique IDs
 and fixture names, required categories and printable review lines; an omitted
 verdict defaults to `CLEAN`.
 
@@ -152,11 +152,16 @@ Layer 1 enforces deterministic controls before and after each completion:
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
    configured `blocked_domains`. Failures record `failed` with typed codes.
 
+The summarizer under test thinks as the digest does: its preset's
+`thinking_close` decides, unless the digest's optional
+[`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional)
+in `config/idhazh.json` says otherwise, and "thinking is disabled" above means
+disabled by that decision.
+
 Canary runs never write to `frontend/public/digest/`, `published`, `seen`,
-`summary-quality-evals`, or `corpus/`. `canary-quarantine` in
-`backend/idhazh/publication_checks/checks/canary_quarantine.py` adds a
-fail-closed publication check refusing any configured canary ID in a published
-day.
+`summary-quality-evals`, or `corpus/`. The named-day publication check
+(`tools/check-publication/src/check-digest-day.ts`) fails closed on any
+published day that holds a configured canary ID.
 
 ## Nightly cross-family council judge
 
@@ -173,9 +178,16 @@ verdicts. The one-record-per-line format is unchanged.
 
 The prepared and standalone judge paths read the declaration at
 `config/judges/model-guardrails-judge.json`. It selects
-`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature,
-thinking disabled, the 4,096-token context override, and no RAM prompt-cache
-storage.
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature, a
+[`reasoning`](../../concepts/config/model-file.md#a-stages-reasoning-setting)
+setting of `off`, the 4,096-token context override, and no RAM prompt-cache
+storage. While `reasoning` is `off`, a reply that shows reasoning is refused.
+Both paths refuse `on` against a preset that declares no `thinking_close`
+before any model call, and a file still carrying the retired `disable_thinking`
+flag is refused by name. `on` only makes sense when `max_output_tokens` can hold
+the thinking, the closing marker and the answer, because llama-server counts
+thinking tokens against `max_tokens`. The judge's cap is 4 and its schema allows
+at most 32, so `on` is not usable until that cap and its bound move.
 
 The standalone API reads the requested day's committed ledger and handoff, but
 only grades source rows whose `run_id` matches the request `run_id`. It writes
@@ -186,7 +198,7 @@ pending, the API returns `no_unjudged_runs` without model calls.
 The standalone `run-canaries` and `judge-canaries` job summaries lead with
 result tables, then group the column definitions and model exchanges in
 collapsed sections. The row IDs help readers match a result to its exchange.
-The API captures the actual system and user turns, their `/apply-template`
+The API captures the actual system and user turns, their rendered
 rendering, and the chat reply text and any separate reasoning returned by
 the model. The rendering is a diagnostic capture, not an outbound inference
 prompt. Each case includes its configured synthetic source and says
@@ -279,10 +291,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   native controls, and a verified local verdict file keep those rights with
   the existing collector.
 - **Chat inference with unchanged validation:** Canary generation and both
-  judge paths send role messages to `/v1/chat/completions`. Generation uses
+  judge paths send role messages through the shared serving API. Generation uses
   strict `response_format.json_schema`; non-thinking judges retain the verdict
   grammar. A judge with thinking enabled uses a strict JSON string-enum schema
-  and validates its decoded verdict instead: the pinned runtime incorporates
+  and validates its decoded verdict instead: the native runtime incorporates
   its reasoning prefix only in schema-derived grammar, not caller-supplied raw
   grammar. Both keep the explicit thinking setting, output budget and
   pre-sampling probability mode.
@@ -291,7 +303,7 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   `choices[0].logprobs.content[0].top_logprobs`. Missing alternatives leave the
   margin absent. Thinking replies also leave the margin absent because the
   first decoded position is not proven to be the verdict's first token.
-  Standalone `/apply-template` calls remain for exchange
+  Standalone template calls remain for exchange
   captures and safe prompt fingerprints; Council no longer probes templates
   or reconstructs their turn markers. Existing run and verdict ledgers keep
   their shapes and remain readable.

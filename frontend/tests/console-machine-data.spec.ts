@@ -9,10 +9,189 @@ import { machineCounters } from '../src/lib/console/machine/counters';
 import type { Row, SliceResult } from '../src/lib/data/ledger';
 import { MACHINE_QUERY_GROUPS, machineCountRange, matchingHardwareRange, tokenHistoryQuery } from '../src/lib/console/machine/query-groups';
 import { coversHardwareDay } from '../src/lib/console/machine/records';
-import { createQueryWindow, rangeFor } from '../src/lib/console/queries/window';
+import { createQueryWindow, rangeFor, type Range } from '../src/lib/console/queries/window';
 import { itemHealthRows } from '../src/lib/server/ledger-rows';
-import { buildLedger } from './support/ledger-lifecycle';
+import { sliceFromDisk } from '../src/lib/server/ledger-disk';
+import { buildLedger, buildRows } from './support/ledger-lifecycle';
 import { ledgers, plan, type ShardReading } from './support/machine-rows';
+import { machineReadPlan } from '../src/lib/console/machine/machine-read-plan';
+import { machineGroupHref } from '../src/lib/console/machine/tabs';
+import { hardwareSlots } from '../src/lib/console/machine/hardware-slots';
+import { readyTaskQuery, servingProcessQuery, shardHostQuery, shardRamQuery } from '../src/lib/console/queries/hardware-tabs';
+import { readyWork, readyWorkHosts, type ReadyWork } from '../src/lib/console/machine/ready-work';
+import { ramEnvelope, shardRam } from '../src/lib/console/machine/shard-ram';
+import { processorUse, timePerUnit, unitWork } from '../src/lib/console/machine/task-resource-series';
+import { slotWindow } from '../src/lib/console/machine/slot-window';
+import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
+import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
+import { runnerSlots } from '../src/lib/console/machine/runner-placements';
+import { hardwareReadingFault, settleHardwareReading } from '../src/lib/console/machine/retained-reading';
+import type { Answer } from '../src/lib/console/voices/record';
+
+test('Time per unit is the middle shard, and a shard that finished nothing is left out', () => {
+	const shard = (cpuSeconds: number, completed: number) =>
+		({ cpuSeconds, elapsedSeconds: cpuSeconds, modelSeconds: null, completed }) as ReadyWork;
+	expect(timePerUnit([shard(10, 10), shard(30, 10), shard(90, 10), shard(500, 0)]))
+		.toMatchObject({ cpu: 3, elapsed: 3, model: null });
+});
+
+test('Time per unit counts only one kind of work that called the model and finished something', () => {
+	const shard = (id: string, pipeline: string, completed: number | null, modelCalls: number | null) =>
+		({ id, pipeline, completed, modelCalls }) as ReadyWork;
+	const rows = [shard('worked', 'digest', 5, 5), shard('no-model-call', 'digest', 1, null),
+		shard('nothing-finished', 'digest', 0, 2), shard('other-work', 'council', 3, 3)];
+	expect(unitWork(rows, 'digest').map((row) => row.id)).toEqual(['worked']);
+});
+
+test('A candle chart draws the newest runs that fit, or the page holding the pinned run', () => {
+	expect(slotWindow(125, 455, 7, null)).toEqual({ start: 60, end: 125 });
+	expect(slotWindow(125, 455, 7, 0)).toEqual({ start: 0, end: 65 });
+	expect(slotWindow(40, 455, 7, null)).toEqual({ start: 0, end: 40 });
+});
+
+test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {
+	const date = '2026-12-21';
+	const original = { state: 'ok', rows: [{ date, cpuSeconds: 42 }], first: date, through: date,
+		lostDays: [], setAside: {} } satisfies SliceResult;
+	const first = settleHardwareReading<Answer>(undefined, original, hardwareReadingFault);
+	const outage = { ...original, coverage: { served: [], liveGeneratedAt: null, issues: [
+		{ from: date, to: date, source: 'live', reason: 'file-missing' }
+	] } } satisfies SliceResult;
+	const stale = settleHardwareReading(first, outage, hardwareReadingFault);
+	expect(stale.displayed).toBe(original);
+	expect(stale.failedAttempt).toBe(outage);
+	const replacement = { ...original, rows: [{ date, cpuSeconds: 45 }] };
+	expect(settleHardwareReading(stale, replacement, hardwareReadingFault)).toEqual({ displayed: replacement, failedAttempt: null });
+});
+
+test('A lost day is final, not a fault, while files set aside unread are a fault', () => {
+	const date = '2026-12-21';
+	const answer = { state: 'ok', rows: [{ date }], first: date, through: date, lostDays: ['2026-12-20'], setAside: {} } satisfies SliceResult;
+	expect(hardwareReadingFault(answer)).toBe(false);
+	expect(hardwareReadingFault({ ...answer, lostDays: [], setAside: { [date]: 1 } })).toBe(true);
+});
+
+test('Hardware tab read plans do not load another tab and keep the requested UTC anchor', () => {
+	const span: Range = { from: '2026-12-15', to: '2026-12-21', days: 7, asked: 7 };
+	const widest: Range = { from: '2026-09-23', to: span.to, days: 90, asked: 90 };
+	const runners = machineReadPlan('runners', span, widest);
+	expect(runners.map(({ query, range }) => [query.ledger, range.from, range.to])).toEqual([
+		['host-fingerprint', widest.from, span.to], ['task-performance', span.from, span.to], ['task-performance', span.from, span.to]
+	]);
+	expect(machineReadPlan('resource-use', span, widest).map(({ query }) => query.name))
+		.toEqual(['readyTaskQuery', 'shardHostQuery', 'shardRamQuery']);
+	expect(machineReadPlan('model-performance', span, widest).every(({ query, range }) =>
+		query.ledger === 'item-health' && range.from === span.from && range.to === span.to)).toBe(true);
+});
+
+test('Hardware section links use the app base and a closed tab path, never an unknown group address', () => {
+	const groups = [{ id: 'task-resources', panels: ['task-cpu'] }];
+	expect(machineGroupHref('task-resources', groups, '/project/')).toBe('/project/console/machine/resource-use/#task-resources');
+	expect(machineGroupHref('https://outside.invalid/', groups, '/project/')).toBeUndefined();
+});
+
+test('Runner run slots count every job of a run, and leave out a job with no run ID', () => {
+	const date = '2026-12-21';
+	const job = { date, runId: 'run-a', row: 'same-cache' };
+	const jobs = [job, job, { ...job, runId: '' }];
+	const [day] = runnerSlots(jobs, [date], 'day');
+	const [run] = runnerSlots(jobs, [date], 'run');
+	expect(day.counts.get('same-cache')).toBe(3);
+	expect(run.counts.get('same-cache')).toBe(2);
+});
+
+test('Serving ranks processors by Digest medians, not sample counts, and falls back to prefill', () => {
+	const date = '2026-12-21';
+	const hosts: Row[] = [];
+	const tasks: Row[] = [];
+	for (const [index, model] of ['same', 'same', 'other', 'other'].entries()) {
+		const unit_id = `host-${index}`;
+		const cpu_model = `Processor ${index}`;
+		hosts.push({ date, run_id: 'run', attempt: 1, unit_id, version: '2026-11-26',
+			pipeline_name: 'digest', task_name: 'work', cpu_model, l3_cache_bytes: 16 * 2 ** 20 });
+		tasks.push({ date, run_id: 'run', attempt: 1, host_unit_id: unit_id, pipeline_name: 'digest', task_name: 'serve-summarizer',
+			task_kind: 'model-serving', subject_id: model, 'llamacpp:prompt_tokens_total': 10 + index,
+			'llamacpp:prompt_seconds_total': 1, 'llamacpp:tokens_predicted_total': index === 0 ? 1000 : null,
+			'llamacpp:tokens_predicted_seconds_total': 1 });
+	}
+	const cohorts = servingCohorts(hosts, tasks, [date]);
+	const heavier = cohorts.map((one, index) => index === 1 || index === 2
+		? { ...one, samples: Array.from({ length: 10 }, () => one.samples[0]) } : one);
+	const chosen = servingExtremes(heavier, 2);
+	expect(chosen.phase).toBe('prefill');
+	expect(chosen.shown).toEqual([cohorts[3].processor, cohorts[0].processor]);
+	expect(servingExtremes(cohorts, 4).shown).toHaveLength(4);
+	expect(servingExtremes(cohorts.slice(0, 1), 4).phase).toBeNull();
+	const judge = { ...cohorts[3], key: 'judge', work: 'judge', pipeline: 'council', task: 'serve-content-similarity-judge',
+		samples: [{ date, rates: { prefill: 0.1, decode: null }, cores: null }] };
+	expect(servingExtremes([...cohorts, judge], 2).shown).toEqual(chosen.shown);
+});
+
+test('Run prompt percentiles and pooled cache are derived independently of the day', () => {
+	const date = '2026-12-21';
+	const rows = [
+		{ date, run_id: 'one', summary_input_tokens: 100, summary_cached_tokens: 100 },
+		{ date, run_id: 'two', summary_input_tokens: 900, summary_cached_tokens: 0 }
+	].map((row) => ({ ...row, n_ctx_configured: 2000, n_parallel: 2, summary_kind: 'summarize' }));
+	const group = (grain: 'day' | 'run') => hardwareSlots(rows, [date], grain, (row) => ({ date, runId: row.run_id }));
+	expect(group('run').map((run) => promptDistributions(run.rows).slots[0].values.mid)).toEqual([100, 900]);
+	const day = promptDistributions(group('day')[0].rows);
+	expect(day.peak).toEqual({ capacity: 1000, used: 900, share: 0.9 });
+	expect([day.p90, day.longest]).toEqual([900, 900]);
+	const pooled = cacheDistribution(group('day')[0].rows, 'summarize');
+	expect(pooled?.pooled).toBe(10);
+	expect(pooled?.values.mid).toBe(50);
+});
+
+test('The tightest slot has the least room, which need not be the largest share', () => {
+	const reading = promptDistributions([[1000, 900], [4000, 3700]].map(([capacity, used]) =>
+		({ n_ctx_configured: capacity, n_parallel: 1, summary_input_tokens: used })));
+	expect([reading.peak?.capacity, reading.tightest?.capacity, reading.p90, reading.longest]).toEqual([4000, 1000, 3700, 3700]);
+});
+
+test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinct', async ({}, info) => {
+	const root = info.outputPath('hardware-task-parquet');
+	const date = '2026-12-21';
+	await buildRows(root, 'task-performance', [{ covers: date, rows: [{
+		date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'work', unit_id: 'task-a',
+		host_unit_id: 'host-a', shard: 0, task_kind: 'workflow-task', work_window: 'ready-work', elapsed_ms: 2000,
+		model_seconds: 1.5, machine_cpu_busy_pct: 50, machine_cpu_steal_pct: 0, outcome: 'success', completed_count: 2,
+		task_cgroup: { reason: null, usage_usec: 3_000_000 },
+		machine_memory_total_kib: 8192, machine_memory_available_min_kib: 4096,
+		process_measurements: [
+			{ role: 'model-server', slot: 0, cpu_time_ms: 600, rss_peak_sampled_kib: 6144 },
+			{ role: 'worker', slot: 1, cpu_time_ms: 1000, rss_peak_sampled_kib: null }
+		],
+		process_inventory_coverage: 'partial'
+	}]}]);
+	await buildRows(root, 'host-fingerprint', [{ covers: date, rows: [{
+		version: '2026-11-26', date, run_id: 'run-a', attempt: 1, unit_id: 'host-a', pipeline_name: 'digest',
+		task_name: 'work', shard: 0, cpu_model: 'Measured CPU', cpu_allowed_processors: 4, l3_cache_bytes: 16 * 2 ** 20
+	}]}]);
+	const read = (query: typeof readyTaskQuery | typeof shardRamQuery | typeof servingProcessQuery) => sliceFromDisk(root, query.ledger, {
+		from: date, to: date, columns: query.columns, where: query.where
+	});
+	const [task, ram, process, host] = await Promise.all([read(readyTaskQuery), read(shardRamQuery), read(servingProcessQuery), sliceFromDisk(root, shardHostQuery.ledger, {
+		from: date, to: date, columns: [...shardHostQuery.columns, 'shard', 'l3_cache_bytes']
+	})]);
+	expect([task.state, ram.state, process.state, host.state]).toEqual(['ok', 'ok', 'ok', 'ok']);
+	const hostFor = readyWorkHosts(host.rows);
+	const ready = readyWork(task.rows, hostFor);
+	expect(timePerUnit(ready)).toEqual({ cpu: 1.5, low: 1.5, high: 1.5, elapsed: 1, model: 0.75 });
+	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
+	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
+	expect(measured.most).toBe(4096);
+	expect(measured.tight[0]).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, available: 4096, inventory: 'partial',
+		processes: [{ role: 'model-server', slot: 0, kib: 6144 }] });
+	const serving: Row = { date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'serve-summarizer',
+		host_unit_id: 'host-a', task_kind: 'model-serving', subject_id: 'test-model',
+		'llamacpp:prompt_tokens_total': 600, 'llamacpp:prompt_seconds_total': 12 };
+	const cores = (rows: readonly Row[]) => cohortCoreDays(servingCohorts(host.rows, [serving], [date], rows)[0]).get(date);
+	expect(cores(process.rows)).toEqual({ value: 0.3, count: 1 });
+	expect(cores(process.rows.map((row) => ({ ...row, attempt: 2 })))).toBeUndefined();
+	expect(cores(process.rows.map((row) => ({ ...row, task_name: 'different-task' })))).toBeUndefined();
+	expect(cores(process.rows.map((row) => ({ ...row, process_measurements: null })))).toBeUndefined();
+});
 function row(reading: ShardReading): ShardReading {
     return { date: '2026-09-02', runId: '2026-09-02-1', shard: 0, ...reading };
 }

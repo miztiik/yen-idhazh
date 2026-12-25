@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { closeSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RUN_LOG_ENV } from "@idhazh/common-contracts/write-event-line";
 import { ProviderEventCapture } from "../src/capture-events";
-import { type ByteConsoleSink, EventFile, EventRecords, mirrorRecord } from "../src/capture-stream";
+import { type ByteConsoleSink, EventFile, EventRecords, mirrorRecord, stderrConsoleSink } from "../src/capture-stream";
 import { GLINER_EVENT_SOURCE, GlinerCloudEventSchema } from "../src/contracts/gliner-wire.schema";
 import { SPACY_EVENT_SOURCE, SpacyCloudEventSchema } from "../src/contracts/spacy-wire.schema";
 
@@ -169,6 +170,19 @@ describe("EventRecords and EventFile", () => {
       destination.finish();
       expect(consoleSink.text()).toBe(line);
       expect([...errors].join(" ")).toContain("could not be opened");
+    }));
+
+  test("the stderr relay passes the child's bytes and records the event in the run log", () =>
+    withTempDir(directory => {
+      const runLog = join(directory, "run-log.jsonl");
+      const record = encoder.encode('{"status":"ready"}\n');
+      process.env[RUN_LOG_ENV] = runLog;
+      try {
+        expect(stderrConsoleSink.write(record)).toBe(record.byteLength);
+      } finally {
+        delete process.env[RUN_LOG_ENV];
+      }
+      expect(readFileSync(runLog, "utf8")).toBe(decoder.decode(record));
     }));
 
   test("ProviderEventCapture validates CloudEvents and rejects cross-source or malformed lines", () =>

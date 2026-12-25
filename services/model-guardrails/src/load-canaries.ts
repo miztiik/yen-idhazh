@@ -10,6 +10,8 @@ import {
   SlugSchema,
   UrlSchema,
 } from "@idhazh/common-contracts";
+import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
+import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { CanarySelectionKnobs } from "./declare-canary-selection-knobs";
 import type { CanaryManifest } from "./declare-canary-manifest";
@@ -69,16 +71,15 @@ export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
 export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
 
 const SummarizeKnobsSchema = z.object({
-  max_paragraphs: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().positive(),
   min_sentences_per_paragraph: z.int().positive(),
-  target_max_words: z.int().positive(),
 });
 
 const AppSubsetSchema = z.object({
   models_file: z.string().min(1),
+  summarizer_reasoning: SummarizerReasoningSchema.optional(),
   model_server: z.object({
     base_url: z.string().url(),
   }),
@@ -114,6 +115,8 @@ export type LoadedGuardrailsConfig = {
   configRoot: string;
   canaries: ModelGuardrailsCanariesConfig;
   modelsFile: string;
+  /** The digest's own thinking setting, which the summarizer the canaries plant against follows. */
+  summarizerReasoning: SummarizerReasoning | undefined;
   baseUrl: string;
   systemPrompt: string;
   promptSha256: string;
@@ -142,12 +145,10 @@ export function renderDigestSummaryPrompt(
   knobs: z.infer<typeof SummarizeKnobsSchema>,
 ): string {
   const values: Record<string, string> = {
-    max_paragraphs: String(knobs.max_paragraphs),
     max_sentences_per_paragraph: String(knobs.max_sentences_per_paragraph),
     max_title_words: String(knobs.max_title_words),
     max_verbatim_words: String(knobs.max_verbatim_words),
     min_sentences_per_paragraph: String(knobs.min_sentences_per_paragraph),
-    target_max_words: String(knobs.target_max_words),
   };
   return templateText.replace(/\$([a-z_]+)/g, (match, key: string) => {
     const replacement = values[key];
@@ -203,6 +204,7 @@ export async function loadGuardrailsConfig(
     configRoot: root,
     canaries,
     modelsFile: app.models_file,
+    summarizerReasoning: app.summarizer_reasoning,
     baseUrl: app.model_server.base_url,
     systemPrompt,
     promptSha256,

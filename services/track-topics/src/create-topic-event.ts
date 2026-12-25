@@ -1,0 +1,45 @@
+/** Which safe CloudEvents report a track-topics method's stages, outcome and failure? */
+import { CloudEventSchema, CountSchema, createCloudEvent, NonNegativeSchema } from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
+import { z } from "zod";
+
+export const TRACK_TOPICS_EVENT_SOURCE = "/services/track-topics" as const;
+export const TRACK_TOPICS_EVENT_VERSION = "2026-12-25" as const;
+
+const meta = {
+  version: TRACK_TOPICS_EVENT_VERSION,
+  readCompatibility: "current_only; diagnostic readers and writers change together",
+  changelog: [
+    { version: TRACK_TOPICS_EVENT_VERSION, change: "Remove the assign-story-topics operation and add write-briefing." },
+    { version: "2026-12-24", change: "Add the score-topic-map operation." },
+    { version: "2026-12-23", change: "Declare stage, completion and failure events without story text." },
+  ],
+};
+
+export const TrackTopicsEventDataSchema = z.strictObject({
+  operation: z.enum(["build-topic-map", "label-topic", "digest-event", "score-topic-map", "write-briefing"]),
+  stage: z.string().max(32).nullable(),
+  duration_ms: NonNegativeSchema,
+  items: CountSchema,
+  code: z.string().max(64).nullable(),
+}).meta(meta);
+export type TrackTopicsEventData = z.infer<typeof TrackTopicsEventDataSchema>;
+
+export const TrackTopicsEventSchema = CloudEventSchema.safeExtend({
+  source: z.literal(TRACK_TOPICS_EVENT_SOURCE),
+  type: z.enum(["track_topics_stage_completed", "track_topics_operation_completed", "track_topics_operation_failed"]),
+  data: TrackTopicsEventDataSchema,
+}).meta(meta);
+export type TrackTopicsEvent = z.infer<typeof TrackTopicsEventSchema>;
+
+export function createTrackTopicsEvent(
+  type: TrackTopicsEvent["type"], context: OperationMetadata, data: TrackTopicsEventData,
+): TrackTopicsEvent {
+  return TrackTopicsEventSchema.parse(createCloudEvent({
+    source: TRACK_TOPICS_EVENT_SOURCE,
+    type,
+    context,
+    data,
+    parseData: value => TrackTopicsEventDataSchema.parse(value),
+  }));
+}

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Number of children per institution (approx.)",
+    "y": "Year"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-95k7fr91rv2078q6",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-2967-2972"],"source_unit": null,"unit": null,"unit_table_version": null,"value": "-8700","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "8,700","text": null,"time": null,"unit": null,"value": "-8700"},
+    {"derived": null,"element_id": "quantity-4073-4076","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "800"},
+    {"derived": null,"element_id": "quantity-2890-2906","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "children","value": "100000"},
+    {"derived": null,"element_id": "quantity-3169-3184","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "children","value": "24000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "~100,000 in state-run institutions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "~24,000 foster; ~800 facilities","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Romania's Institutional Child Care Decline",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

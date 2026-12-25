@@ -78,6 +78,12 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     const anchorMetrics = "state/day-metrics/records/2026/03/31.json";
     await put(candidateMetrics, "{}");
     await put(anchorMetrics, "{}");
+    const census = "state/raw/item-health/2026/03/20/census.parquet";
+    const history = "state/raw/feed-ingest-plan/feed-health-state/2026/03/25/history.parquet";
+    const refused = "state/raw/feed-ingest-plan/rejected-articles/2026/03/20/refused.parquet";
+    await put(census, "census rows");
+    await put(history, "planner history");
+    await put(refused, "refused addresses");
     git(repo, "add", "state", "digest");
     const oid = git(repo, "hash-object", "-w", "--stdin");
     git(repo, "update-index", "--add", "--cacheinfo", `120000,${oid},state/raw/host-fingerprint/2026/03/31/link.json`);
@@ -124,12 +130,32 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(feed.warnings).toContainEqual({ kind: "index-missing", path: "compact/feed-health/index/yearly.json" });
     expect(feed.warnings.some(warning => warning.kind === "compact")).toBe(true);
 
+    const overlaid = await create();
+    const sealed = "state/raw/summary-quality-evals/2026/03/29/work-shard.parquet";
+    const unread = "state/raw/task-performance/2026/03/29/work-shard.parquet";
+    const withOverlay = await materializeConsoleInputs({
+      snapshot: overlaid, digestRoot: "digest", configRoot, today: date, windowDays: 1, candidateManifest: manifest,
+      workFiles: [
+        { path: sealed, bytes: Buffer.from("sealed evidence") },
+        { path: raw, bytes: Buffer.from("other bytes for a path the base holds") },
+        { path: unread, bytes: Buffer.from("a directory the band does not read") },
+      ],
+    });
+    expect(withOverlay.overlayPaths).toEqual([sealed]);
+    expect(withOverlay.selectedPaths).toEqual(result.selectedPaths);
+    expect(await readFile(join(overlaid.inputRoot, ...sealed.split("/")), "utf8")).toBe("sealed evidence");
+    expect(await readFile(join(overlaid.inputRoot, ...raw.split("/")), "utf8")).toBe("not a ledger file");
+    await expect(readFile(join(overlaid.inputRoot, ...unread.split("/")))).rejects.toThrow();
+
     const newDay = await create();
     const pending = await materializeConsoleInputs({
       snapshot: newDay, digestRoot: "digest", configRoot, today: "2026-04-02",
       windowDays: 1, candidateDayPending: true,
+      sourceHealthDays: { census: ["2026-03-20"], planner: ["2026-03-25"] },
     });
     expect(pending.anchor).toBe("2026-04-02");
+    expect(pending.selectedPaths).toEqual(expect.arrayContaining([census, history, refused]));
+    expect(result.selectedPaths).not.toContain(history);
 
     await put("state/raw/feed-health/2026/03/31/observation.json", "{}");
     git(repo, "add", "state/raw/feed-health");

@@ -16,6 +16,7 @@ import { prepareCanaryJudge } from "@idhazh/model-guardrails/prepared-judge";
 import { loadCouncilCell } from "../src/load-council-cell";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { runCouncilShard } from "../src/run-council-shard";
+import { bindRecordedCouncilServing, withRecordedCouncilServing } from "./bind-recorded-council-serving";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { writeCouncilReport } from "../src/write-council-report";
 import { changeReadyFile, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
@@ -84,13 +85,13 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     const signal = new AbortController().signal;
     let last: PreparedJudgeResult | undefined;
     let idleOptOut = 0;
-    const run = (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
-      root, env: workerEnv, signal,
+    const run = async (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
+      root, env: workerEnv, signal, serving: await bindRecordedCouncilServing(workerEnv, signal),
       request: async ({ prepared: startup, use }) => {
         expect(startup.model.weights_sha256).toBe(captured.model_sha256);
         expect(config.llamaCppBuild).toBe(captured.build);
         const app = createGuardrailsApp({
-          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.knownCanaries, transport: replay.transport }),
+          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.knownCanaries, complete: replay.complete }),
         });
         const call = (body: object, path?: string) =>
           app.fetch(request(body, signal, path), { disableIdleTimeout: () => { idleOptOut += 1; } });
@@ -275,9 +276,13 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   await mkdir(join(root, "services"));
   await symlink(join(ROOT, "services", "model-guardrails"), join(root, "services", "model-guardrails"),
     process.platform === "win32" ? "junction" : "dir");
-  const settled = await withMachineOracle({
-    root, env: oracle.workerEnv(empty), cell: empty, trial: false,
-    work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
+  const signal = new AbortController().signal;
+  const settled = await withRecordedCouncilServing({
+    root, env: oracle.workerEnv(empty), signal,
+    use: serving => withMachineOracle({
+      root, env: oracle.workerEnv(empty), cell: empty, trial: false,
+      work: env => runCouncilShard({ root, env, signal, serving }),
+    }),
   });
   expect(settled.result).toBe(0);
   expect(settled.row).toMatchObject({ work_window: "ready-work", completed_count: 0, outcome: "success", model_calls: 0 });
@@ -307,22 +312,23 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
     const replay = replayGuardrailsReplies(captured);
     const controller = new AbortController();
     let requests = 0;
-    const run = (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
+    const run = async (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
       root, env: workerEnv, signal: controller.signal,
+      serving: await bindRecordedCouncilServing(workerEnv, controller.signal),
       request: async ({ prepared: startup, use }) => {
         requests += 1;
         const app = createGuardrailsApp({
           config, prepared: await prepareCanaryJudge({
             root, startup, canaries: config.knownCanaries,
-            transport: async (url, body, timeout, signal) => {
-              const response = await replay.transport(url, body, timeout, signal);
+            complete: async (body, signal) => {
+              const response = await replay.complete(body, signal);
               if (replay.count !== captured.exchanges.length) return response;
               if (scenario === "native-error") throw new Error("Native HTTP 400");
               if (scenario === "native-timeout") throw new DOMException("Native request timed out", "TimeoutError");
               if (scenario === "cancelled") controller.abort(new Error("Workflow cancelled"));
               if (!signal) throw new Error("Native request has no cancellation signal");
               signal.throwIfAborted();
-              return delay(timeout + 1_000, response, { signal });
+              return delay(1_000, response, { signal });
             },
           }),
         });

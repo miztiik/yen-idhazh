@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -13,7 +13,7 @@ as part of the whole is a stage nobody can debug.
 
 | Stage | Does | Needs the network | Needs a model |
 | --- | --- | --- | --- |
-| planner | Fetches, extracts and selects the day's articles, assigns each to a worker and writes `selected-articles.json`. It is the TypeScript feed planner, not a Python command | yes | no |
+| planner | Fetches, extracts and selects the day's articles, assigns each to a worker and writes `selected-articles.json`. It is the TypeScript feed planner | yes | no |
 | `work` | Reads that file, takes the articles assigned to its shard, then labels, summarizes and scores them without refetching | model services only | yes |
 | `assemble` | Reads the same file, collects whatever finished, publishes it, appends the ledger | no | no |
 
@@ -26,21 +26,22 @@ Do not run inference locally. The project does not support local model inference
 article text must go only to a model process controlled by the operator
 ([../../CLAUDE.md](../../CLAUDE.md) Guardrail #11).
 
-## Useful flags
+## Run controls
 
 The scheduled Work job validates the planner selection and its authoritative
 matrix before starting its model. An empty trailing shard skips model startup.
 See [the Work preflight](../architecture/sources/feed-partitioning.md#named-history-and-proof)
 for the identity checks.
 
-| Flag | For |
+A manual `Content refresh` run takes four
+[dispatch inputs](../reference/ci-dispatch-inputs.md):
+
+| Input | For |
 | --- | --- |
-| `--date YYYY-MM-DD` | Re-run a specific day. Defaults to today, UTC. |
-| `--execution N` | Name the execution a `fingerprint` row is filed under. CI passes the GitHub run id. Work, record and assemble take their run id from the planner's file. |
-| `--selected-articles PATH` | The planner's `selected-articles.json`. Work, record and assemble require it and read it as given. |
-| `--shard N` | Take the articles the planner assigned to worker N. |
-| `--no-faithfulness` | Skip the scorer. The digest still publishes; **the eval ledger stays empty.** |
-| `--config PATH` | Point at a different `config/` directory. |
+| `date` | Require the planner's UTC day to be this one. It does not re-run an earlier day. Blank uses the producing day. |
+| `shards` | Run exactly this many work jobs, within the partition bounds in `config/feed-ingest-plan.json`. Blank derives the count from the selection. |
+| `faithfulness` | `false` skips the scorer. The digest still publishes; **the eval ledger gets no row.** |
+| `article_limit` | Plan at most this many articles, best first, for a short test run. Blank plans the full day. |
 
 ## Where things land
 
@@ -53,7 +54,7 @@ for the identity checks.
 | `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/feed-ingest-plan/discovered-articles/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
-| `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Saved Python observations, endpoint retirements and first-sight rows | **historical** |
+| `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Earlier feed observations, endpoint retirements and first-sight rows | **historical** |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | What every planned item did on every run, packed later under `state/compact/item-health/` | **yes** |
 
 **The ledgers under `state/` are the pipeline's durable memory.** The TypeScript
@@ -70,56 +71,58 @@ the title and our own summary.
 
 ## Turning state cleanup on
 
-Each retention pass is a gardener task, and each task's declaration under
-`config/gardener/` ships with `dry_run: true`. **A pass names every file a live
-pass would take, in its log, and takes none of them.** That is on purpose:
-The `history` job of `.github/workflows/idhazh-gardener.yml` force-pushes `main` on a schedule
-([../../CLAUDE.md](../../CLAUDE.md) section 8), so a file a task deletes wrongly
+Each cleanup pass is a gardener task, and its declaration under
+`config/gardener/` says with `dry_run` whether it deletes. **A task with
+`dry_run: true` names everything a live pass would take, in its log, and takes
+none of it.** Check that list before a task goes live: the `history` job of
+`.github/workflows/idhazh-gardener.yml` force-pushes `main` on a schedule
+([../../CLAUDE.md](../../CLAUDE.md) section 7), so a file a task deletes wrongly
 stops being recoverable once that prune passes over the range. `git revert` is
-not a recovery path here. Until the gardener's own workflow runs the tasks on a
-schedule, `python -m idhazh gardener run-task NAME --run-id RUN_ID --attempt N
---git-sha SHA` runs one in a checkout and logs what it would take.
+not a recovery path here. The gardener workflow wakes its tasks every day. To run one
+by hand in a checkout
+([setup](../architecture/publishing/idhazh-gardener.md#local-runs)), use
+`bun run services/gardener/src/run-gardener-task.ts NAME --run-id RUN_ID
+--attempt N --git-sha SHA`. It commits and pushes nothing, but a live task still
+deletes what it takes: files in that checkout, or items on GitHub for a
+collection task.
 
 Turning one task's deletion on is a change of its own to that task's
 declaration, and this is the order:
 
-1. Wait for a scheduled pass whose output would name at least one file. **For the
- fourteen-month tasks the first such day is 2027-10-01**, when `2026-08` falls
- below their windows. Before then the list is empty every day and the switch
- proves nothing.
+1. Wait for a scheduled pass whose output would name at least one file. For
+ a day or month retention task, a new window begins only when at least one
+ period has crossed its configured boundary. A switch proves nothing while the
+ dry-run list is empty.
 2. Read that run's log: `gh run view <runId> --repo <account/repo> --job <jobId>
- --log`. Each task logs one `task-finished` line of JSON
+ --log`. Each task logs one `gardener_task_finished` event, one line of JSON
  ([the gardener page](../architecture/publishing/idhazh-gardener.md#what-a-shard-logs)):
- `outcome` says `dry-run`, and `taken` lists every file a live pass would take.
-3. Check the list against the task's current owned trees. The telemetry
- aggregate owns no public tree and never deletes native source rows; its old
- public-copy deletion is retired. An unexpected path means the switch waits.
- The item-health and feed-health rows are not on that list: their compactions
- delete them, and a compaction's own list is read as
+ `data.outcome` says `dry-run`, and `data.taken` lists what a live pass would
+ take: file paths, or item ids for a collection task.
+3. Check the list against the task's current owned trees. An unexpected path
+ means the switch waits.
+ The item-health, feed-health and eval rows are not on that list: their
+ compactions delete those files, and a compaction's own list is read as
  [the compaction page](../architecture/publishing/ledger-compaction.md#what-a-dry-run-does-and-what-the-record-says)
- says. The eval rows are on no list at all, because nothing deletes one.
-4. `compact-summary-quality-evals` keeps every month: its `monthly_window` is `forever`, so a
- live pass packs the eval rows into fewer files and drops none of them
- ([../concepts/evaluation.md](../concepts/evaluation.md#design-rationale)).
+ says.
+4. `compact-summary-quality-evals` keeps every month: its `monthly_window` is
+ `forever`, so no month of eval rows is deleted on its own. Its rows go only
+ with their year, which expires 36 calendar months after it ends
+ ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 5. Only then set that task's `dry_run` to `false` in its own declaration. Name
  the decision and its reason in plain words in that commit's message, and in the
  same change correct every doc sentence the switch makes false.
 
-**The console ledgers' packing tasks are the ones to turn on first.**
-`compact-item-health` and `compact-host-fingerprint` pack live.
-`compact-summary-quality-evals` ships report-only, and the console reads its packed files, so
-until it runs live the console shows its days up to the day the migration ran.
+**The console ledgers' packing tasks pack live.** `compact-item-health`,
+`compact-host-fingerprint` and `compact-summary-quality-evals` all have
+`dry_run: false`, so the packed files the console reads stay current.
 
 **Each task is switched on by itself, and the picture cleanup is a task of its
 own.** `visual-prune` files a row under `state/raw/visual-prunes/` saying what it
-found on every pass, and setting another task live leaves it reporting.
-`retention.image_months` is `13` from 2026-09-13, so the pass does name a cutoff -
-and nothing published is old enough to sit behind it. Switching it on is a
-separate change with its own conditions
+found on every pass, and it is live (`dry_run: false`).
+Its 390-day window is the thirteen months `retention.image_months` states to
+readers, so each pass names a cutoff - and nothing published is old enough yet to
+sit behind it
 ([../architecture/publishing/retention.md](../architecture/publishing/retention.md#the-cleanup-says-what-it-did-not-clear)).
-
-One consequence to know before step 5. The published copy goes with its private
-source, so `/console/`'s per-item detail stops reaching back past the window.
 
 What each ledger keeps, and why, is on the doc that owns it:
 [../architecture/sources/health.md](../architecture/sources/health.md) for feed
@@ -131,9 +134,8 @@ the whole committed tree.
 
 ## Reading a run that went wrong
 
-`idhazh telemetry` is the read side of a finished run. Every subcommand is
-bounded by the days it is handed - four of them read one date, and `prune` works
-over the range it is given - so none of them gets slower as the archive grows:
+`idhazh telemetry` is the read side of a finished run. Each of its three
+subcommands reads one date, so none of them gets slower as the archive grows:
 
 ```
 python -m idhazh telemetry show   --date 2026-09-15  # which instrument files that day has
@@ -159,7 +161,7 @@ Every planned item has a census row in the item-health ledger. Read it directly
 when you need a column `census` does not fold, because that ledger is committed
 and keeps the denominator next to the failure count:
 
-1. Read the day through `ledger.load_days`, which settles a re-run's rows for you.
+1. Read the day through `native_ledger.load_days`, which settles a re-run's rows for you.
 2. Filter by `run_id`.
 3. Read `stage`, `outcome`, `code`, `http_status`, `source_words`,
  `summary_words`, `fetch_ms`, `extract_ms` and `summarize_ms`.
@@ -179,41 +181,31 @@ Logs go to stderr and nowhere else. There is no log service and no runtime call
 home ([../../CLAUDE.md](../../CLAUDE.md) section 1b). A log is evidence; the
 census row is the record.
 
-When the day itself is fine but its console projections are not - a projection
-added after that day published, or a shard lost to a race - write them again
-from the day already on disk:
-
-```
-python -m idhazh telemetry publish --date 2026-09-15
-```
-
-That walks the same route `assemble` walks, in the same order, reading the day's
-own `digest.json` and `run.json` rather than the run payloads under
-`backend/var/`, which a local run does not keep. It refuses a date that tree has
-never published, because there would be nothing to publish the instrument for.
+No command rebuilds a published day's console projections by hand. The next
+publication rewrites the console band, and a day's day-metrics record is
+rewritten when that day is published again.
 
 When a run wrote instrument rows nobody wants kept, delete them by naming the
-ledger and the two days. Both ends are named, so this is three days:
+ledger and the two days. The command is the Gardener's, so install its package
+first ([local runs](../architecture/publishing/idhazh-gardener.md#local-runs)).
+Both ends are named, so this is three days:
 
 ```
-python -m idhazh telemetry prune --target feed-health --since 2026-09-13 --until 2026-09-15
+bun run services/gardener/src/prune-ledger-days.ts --target feed-health --since 2026-09-13 --until 2026-09-15
 ```
 
-It prints every file a live run would remove and removes nothing until you add
-`--no-dry-run`. A ledger on the ledger door, as feed health is, also needs
-`--run-id` and `--commit` for that live pass, because each file it rewrites
-names the run and the commit that wrote it. `--target` takes the name of a ledger and never a path, and
-`published` and `seen` are refused by name; each ledger's compaction declaration
-says why in its `prune_refusal`. Which ledgers it accepts and what
-makes it safe to stop half way is
+It prints every file a live run would remove or rewrite and changes nothing until
+you add `--no-dry-run`, with `--run-id` and `--commit`, because each file it
+rewrites names the run and the commit that wrote it. `--target` takes the name of
+a ledger and never a path, and `published` and `seen` are refused by name; each
+ledger's compaction declaration says why in its `prune_refusal`. Which ledgers it
+accepts and what makes it safe to stop half way is
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
-A ledger the door files, such as `item-health`, is a target too. The command
-takes those days' rows out of every raw, daily, monthly and yearly file that
-holds them, and a live pass also needs `--run-id` and `--commit`, which each
-rebuilt file names as its writer. `summary-quality-evals` is refused by its own
-declaration, because every eval row is kept for ever. The steps are in
-[prune-a-collection.md](prune-a-collection.md#a-ledger-the-door-files).
+The command takes those days' rows out of every raw, daily, monthly and yearly
+file that holds them. `summary-quality-evals` is refused by its own declaration,
+which leaves removing old eval rows to yearly expiry. The steps are in
+[prune-a-collection.md](prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger).
 
 ## When fewer articles are selected
 
@@ -270,7 +262,7 @@ day. See the [workflow reference](../reference/github-actions.md#independent-dig
 - [../concepts/pipeline-loop.md](../concepts/pipeline-loop.md) - what each stage owns.
 - [../concepts/config.md](../concepts/config.md) - the knobs these stages read.
 - [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, and item ids.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view folded from it.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the item census used to read failed runs.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what fetch and extract refuse to do.
 - [../concepts/evaluation.md](../concepts/evaluation.md) - what the scores mean.

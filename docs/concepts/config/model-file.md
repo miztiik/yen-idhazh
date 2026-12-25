@@ -1,26 +1,29 @@
 # The model's own file
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 What `config/` says about a set of weights: which model runs, what runtime
-settings are declared for those exact bytes, how a turn is written for it, and
-what sizes the corpus that trains the next one. Everything here is a fact about
+settings are declared for that source, and how a turn is written for it.
+Everything here is a fact about
 one model, so it lives in one file of its own. Digest and Council each name a
 preset in their own settings. What a knob is, and what is not one, is
 [../config.md](../config.md).
 
 ## `config/models/<name>.json` - one file per model, and a pointer
 
-Everything that is a fact about one set of weights lives in one file of its own: the repository, the revision, the digest, the flags its server is started with, the sampling values that go in a request body, how long one request may wait, and the two turn-envelope strings no template can answer. `config/idhazh.json` carries `models_file` and nothing else about the model.
+A file with a `small_model` block is a preset for
+[serve-litert](../../architecture/serve-litert.md), not for
+`models_file`, which refuses it.
+
+One preset names the source repository and filename, the server flags, the request settings and the one turn marker the template cannot supply. It does not select a commit, digest or size. The run observes and verifies the bytes separately. `config/idhazh.json` selects the preset through `models_file`; it can also set the digest's [`summarizer_reasoning`](#a-stages-reasoning-setting).
 
 **The swap is that one line, and so is the revert.** Point `models_file` at another committed file and the run opens another model; point it back and the previous model's settings are still in its file. Before 2026-09-14 a swap was eleven lines edited in place in the file every other knob lives in, and a revert had to reconstruct the previous model's settings out of a diff.
 
 **Retire a preset without deleting it.** Move any live pointers first, then set
-`summarizer.status` to `retired` and stamp the file with the edit's UTC date.
-Omission means `active`, so older presets remain eligible. The shared launch
-code refuses a retired preset before starting a new managed server. It can
-still be read or downloaded; this does not stop a running server or change
-past run records. Set it back to `active` to make it eligible again.
+`summarizer.status` to `retired`. The version is the contract date, not the last setting change.
+Omission means `active`. The serving task refuses a retired preset before
+preparing new work. Retiring it does not stop an existing server or change
+past run records.
 
 `models_file` is spelled relative to `config/` and its grammar pins it to `config/models/` and to `.json`, because the value is an operator's edit that becomes a path this build opens (`CLAUDE.md` section 2). It is required. A fresh clone reads the committed selection from `config/idhazh.json`; source code selects no model file.
 
@@ -31,13 +34,10 @@ The runtime-sweep utility has its own command-line options; these are not
 direct server flags. Its server launch must still use the shared argument
 builder.
 
-Maintainer ruling, 2026-10-24: remove the turn-envelope, measurement
-and two-call pipeline test modules. This gives up their dedicated coverage,
-including stale tokenizer-reading checks in CI. The recorded measurements keep
-their original model identity; `backend/utilities/measure_budgets.py check`
-still reports stale readings when an operator asks. Judge tests cover role
-selection, verdicts and reasoning results without asserting runtime-specific
-output-limit or decoding keys. Request-builder tests own those wire details.
+Recorded tokenizer measurements keep their original model identity. The
+[budget checker](../../reference/pipeline-cost.md) reports when a reading
+does not match the currently observed weights. Request-builder tests own
+wire details; verdict tests do not bind them to a particular model.
 
 **`config/idhazh.json` still carrying a `models` block is refused by name**, and refused rather than lifted onto the new file: a lift would read one model out of the old block while `models_file` named another file, and the run would stand a server up on whichever won.
 
@@ -75,24 +75,24 @@ Council runner. Model identity remains in the verdict history.
 
 ### Design rationale
 
-Maintainer approval, 2026-10-24: a valid compatible model file must
-work without a source, schema, fixture or model-list edit. The selected entry
+A valid compatible model file works without a source, schema, fixture or model-list edit. The selected entry
 owns server flags, sampling, template variables and optional inline reasoning
-delimiters. `thinking_kwarg` must explicitly name a switch or be null. Null
-does not forbid reasoning: a template can always reason without a switch.
-`chat_template_kwargs` passes additional variables unchanged; it cannot repeat
-the reasoning switch. A response uses the runtime's `reasoning_content`
-channel first. Only an explicit `reasoning_delimiters` pair enables legacy
-inline handling; null selects no inline parser. `thinking_close` also declares
-whether to enable reasoning. The chat runtime closes reasoning and constrains
-the answer within the same request.
+delimiters. `chat_template_kwargs` passes additional variables unchanged; it
+cannot repeat the reasoning switch. A response uses the runtime's
+`reasoning_content` channel first. Only an explicit `reasoning_delimiters` pair
+enables legacy inline handling; null selects no inline parser. `thinking_close`
+also declares whether to enable reasoning, unless a stage's
+[`reasoning` setting](#a-stages-reasoning-setting) says otherwise. The chat runtime closes reasoning and
+constrains the answer within the same request.
 
 This removes source defaults, not runtime compatibility checks. Missing files,
 invalid settings, an unreadable template or a decoder that ignores the output
 schema still fail by name. It does not select new weights or change measured
 tokenizer ratios, performance tests, encoders, evaluation tools or fine-tuning.
 
-The alternative was to leave the block where it was and make the swap a careful multi-line edit with a checklist. It was rejected because the checklist is the failure: the summarizer moved from the 8B to the 9B on 2026-08-27 and the settings block did not move with it, which is the incident the `declared_for` rule below exists for. A rule that catches a half-done edit is worth having; not needing the edit is worth more.
+Keeping the weights and settings in separate blocks made a model swap easy
+to perform incompletely. One complete preset per model makes the swap a
+pointer edit; the startup proof checks the selected template and decoder.
 
 The second alternative was one file holding every model, keyed by name, with the pointer naming a key rather than a file. It was rejected because an alternate model would then be an edit to the same file as the active model, so an invalid entry could break the model that is running. Ruled by Fowler, 2026-09-14.
 
@@ -102,6 +102,26 @@ The alternative was to add the ten missing keys to the table. It was rejected be
 
 What the splat may not do is reach a decode control. `response_format`, `json_schema` and `grammar` are how an injection is stopped from changing the shape of a reply, so each route refuses a sampling key that re-spells or disables its own control, and the set of refused keys is declared beside the control rather than in one list somebody has to remember. The refusal runs when the config loads as well as when a body is built, so an operator reads a message about the file they just edited rather than one about a request body, four hundred seconds into a run.
 
+**The reasoning switch is llama-server's own key, so no model file names it.**
+The server reads `chat_template_kwargs.enable_thinking` as a boolean, its
+`--reasoning on|off` flag sets that same key, and it passes `enable_thinking` to
+every chat template it renders. A request therefore sets `enable_thinking` to
+whether the entry declares `thinking_close`, unless its stage carries a
+[`reasoning` setting](#a-stages-reasoning-setting) (the digest's is optional), which decides instead. The
+key is one named constant per language, `THINKING_SWITCH_KEY` in
+`backend/idhazh/contracts/knobs/models.py` and in
+`packages/common-contracts/src/build-reasoning-request-fields.ts`, and
+`services/summary-generator/test/model-runtime.test.ts` holds the two equal. A
+file still carrying `thinking_kwarg` is refused by name, and
+`chat_template_kwargs` cannot repeat `enable_thinking`, so the switch has one
+owner. A model whose template reads a differently named variable sets it in
+`chat_template_kwargs`; every request still carries `enable_thinking`, which that
+template ignores, and the model runs only at the setting written there.
+
+The alternative was a per-model declaration of the switch's name. It was
+rejected because it was a hand copy of runtime behaviour held in two languages,
+and every committed model wrote the same key.
+
 **An output limit is not a shape control.** Chat requests use
 `sampling.max_tokens` or the chat default of 8,192 output tokens when it is
 omitted. See the
@@ -109,28 +129,113 @@ omitted. See the
 for how the worker fits the requests. The limit does not replace reply schema
 validation or make a truncated answer complete.
 
-**What the preset pins.** It declares weights and settings, not a runtime
-build or the runtime's default sampler order. Build selection and verification
-belong to the [CI model runtime policy](../../reference/ci-model-runtime.md).
+The preset selects a mutable source, not a runtime build or immutable
+weights. [CI model runtime](../../reference/ci-model-runtime.md) owns
+selection, verification and the recorded byte identity.
 
 **The slot is named for what fills it.** `models.summarizer` became `models.summarizer` on 2026-09-23: a slot holds a model, so its key is a noun (`CLAUDE.md` section 1a), and the verb named the job the model does, which is the one thing the key beside it already said. The role string a run records did not move - `summarize` sits in 127 places across 35 published run records - so what moved is the config key and the python name beside it, exactly as the retired visual planner's did.
 
+## A stage's `reasoning` setting
+
+A stage that sends chat requests says in one setting whether its model thinks
+before it answers. That is the model's hidden thinking, and it is not the
+content-similarity judge's `explanation`, the short note that judge may write
+after NO or UNCLEAR.
+
+The words are llama.cpp's own:
+
+| Setting | What every request does |
+| --- | --- |
+| `{ "mode": "off" }` | Sets `enable_thinking` to false, so the model does not think |
+| `{ "mode": "on" }` | Sets `enable_thinking` to true, with no cap on the thinking |
+| `{ "mode": "on", "budget_tokens": 128 }` | Sets `enable_thinking` to true and `reasoning_budget_tokens` to 128: after that many tokens the server closes the thinking and the model answers |
+
+`budget_tokens` is a whole number of at least 1, or left out for no cap. `null`
+and 0 are refused, because a stage that wants no thinking says `off`.
+
+**`on` needs a preset that declares `thinking_close`.** That field is what the
+model writes when it stops thinking, so a preset without it cannot think. A
+stage that says `on` against such a preset is refused by name instead of run
+with thinking off, because nothing downstream would show that its setting and
+its requests disagree.
+
+The shape is declared once per language: `ReasoningSetting` in
+`backend/idhazh/contracts/knobs/reasoning.py` and `ReasoningSettingSchema` in
+`packages/common-contracts/src/declare-reasoning-setting.ts`. Two tests run the
+same cases under the same names to keep them equal ([what holds the copy in
+step](../../architecture/contracts/schemas.md#what-holds-the-copy-in-step)).
+`buildReasoningRequestFields` puts the switch and the budget into a request
+body.
+
+The model-guardrails judge carries the setting as `reasoning` in
+`config/judges/model-guardrails-judge.json`
+([the judge](../../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)),
+and the content-similarity judge carries it as `reasoning` in
+`config/judges/content-similarity-judge.json`
+([that judge's settings](content-similarity-judge.md)).
+
+### The digest's setting is optional
+
+The digest carries the setting as `summarizer_reasoning`, at the top of
+`config/idhazh.json` and not inside `summarize`, because that block is prompt
+text. It takes `off` or `on` and no `budget_tokens`: the digest does not cap
+thinking separately, and the model file's `sampling.max_tokens` bounds the
+whole reply, so a budget is refused by name. A `null` is refused too, because
+absent is the one spelling of no setting.
+
+| `summarizer_reasoning` | Whether the digest thinks |
+| --- | --- |
+| absent | The preset decides, exactly as it did before the setting existed: the digest thinks when the preset declares `thinking_close` |
+| `{ "mode": "off" }` | It does not think, even when the preset declares `thinking_close` |
+| `{ "mode": "on" }` | It thinks. A preset that declares no `thinking_close` is refused by name |
+
+`thinking_close` stays the marker the model writes when it stops thinking and
+the preset's own declaration that it should, which is what absent follows. The
+derived turn markers carry it only when the run thinks, so the envelope's digest,
+the reply opening and the room a reply budget reserves follow the decision with
+no flag beside them ([the envelope](../../architecture/summarize/model-boundary.md#which-side-each-fact-lives-on)).
+
+**The committed config leaves the key out, and that is the point of it.** A
+pipeline trial names another preset by moving only `models_file`, so a committed
+`off` would silently stop every thinking preset a trial selects, and a committed
+`on` would refuse every plain one. Absent lets each preset keep its own choice.
+The model's dump leaves an unset key out, so the check that the committed file
+names every knob it owns does not ask for it
+([the rule](../config.md#the-file-names-every-knob-it-owns-and-a-default-is-a-floor-rather-than-a-hiding-place)).
+`Settings.digests` records `config/idhazh.json` whole, so setting the key moves
+that file's recorded digest.
+
+Python refuses `on` against a preset without `thinking_close` when it loads the
+config, and the TypeScript runtime loader refuses it for the digest and for the
+planted-canary summarizer, which follows the digest's decision. Both carry the
+same sentence, and one test in each language holds the two equal. The judges
+keep their own refusals, which name their own settings. Summary evaluation
+(`tools/summary-eval`) evaluates a preset's own declaration: it reads
+`thinking_close` from the preset it is given and never reads this key.
+
 ## The model references are the only values in `config/` with no default
 
-There is no honest default for "which weights" - a wrong guess would silently run the wrong model rather than failing. A reference names the repository, the file, and the `revision` those bytes were uploaded in; the revision is what makes the recorded `sha256` mean anything, because a download that named a branch would get whatever was uploaded last. No workflow keeps a copy of any of it: `digest.yml` and `idhazh-pipeline-tests.yaml` follow `models_file` to the active model file, read `summarizer` out of it, and use the result to load the weights ([../../reference/github-actions.md](../../reference/github-actions.md)).
+There is no default for the repository or filename: a guess would run a
+different model. A selection follows `models_file` to the named preset and
+observes the current bytes at each source. Historical model references are
+read as recorded evidence, not as launch settings.
 
 Companion `file` values are relative POSIX paths, not just filenames. The
 download URL and the local path preserve every directory segment. Each segment
 starts with an ASCII letter or digit and contains only ASCII letters, digits,
 dots, underscores or hyphens; absolute paths, traversal, backslashes and shell
-syntax are refused before download or launch. The native contract and the
-pre-install workflow reader share this grammar through a named binding test.
+syntax are refused before download or launch. The same contract governs the
+live preset and the observation; a companion's relative path stays intact
+through download and launch.
 
-Existing declarations and recorded run payloads remain valid without migration.
-Preserving the path lets a companion load from a nested location at its pinned
-revision without changing its digest or size.
-This section stays here because companion locations are part of the model
-reference, not a separate configuration concept.
+Digest can use a compatible preset that declares companion files, such as a
+template or projector. Declare their sources and any native flags, not their
+revisions or hashes.
+[Work records the files verified for that launch](../../architecture/contracts/determinism.md#where-model-evidence-stops).
+Publisher refuses missing or mismatched companion evidence instead of
+looking up newer bytes. A companion declaration does not enable any model
+feature by itself; the selected runtime still has to support the file and
+its configured use.
 
 **Six spellings were retired on 2026-09-13, and a file still carrying one is
 refused by name.** Plan 11 row #6 deleted `models.visual_planner`,
@@ -147,19 +252,12 @@ operator's block, file it under a key nothing reads, and raise nothing. Every
 one of the six is now refused with its own name and the sentence "is gone and
 nothing replaces it" - because nothing does, and pointing a lost operator at a
 successor that is also missing is the same defect one level down.
-The remaining training-only `finetune` block was retired with Python harvesting
-on 2026-12-06. Older app configurations discard it; current configurations
-refuse it. The independent summarizer model and reference dataset are unchanged.
+The training-only `finetune` block was retired on 2026-12-06. Older app
+configurations discard it; current configurations refuse it. The independent
+summarizer model and reference dataset are unchanged.
 
-**The refusal only covers a reader that goes through the contract.** A
-workflow step reading the raw JSON, or resolving a `models` key by attribute
-name, sees the file and not the model - so `digest.yml`,
-`idhazh-pipeline-tests.yaml` and `backend/utilities/model_runtime.py` move with
-the key rather than relying on the contract. Retiring a key without moving
-those readers breaks the next scheduled run. The same applies to the pointer:
-those readers follow
-`models_file` to the model's own file rather than naming that file, so a swap
-stays one line for them too.
+Workflow steps select through the shared serving contract rather than
+extracting model fields from raw JSON.
 
 ## Runtime settings
 
@@ -182,22 +280,19 @@ changes the settings that travel with it:
 - `temperature`, `top_p`, `seed` and every other key the `sampling` block holds
 - `request_timeout_minutes`, which is a field of the entry rather than a key in
   that block: it is how long the client waits, so it never goes on the wire
-- `declared_for`
 
 Server keys and values reach runtime argv verbatim, in their declared order.
 An omitted key leaves the runtime's default; a null value emits a bare flag,
-not an omitted option. The context setting is required because the pipeline
-computes on it. Prompt caching uses the positive or negative bare switch;
+not an omitted option. The pipeline sizes requests against the live slot
+context that the serving task verifies. Prompt caching uses the positive or negative bare switch;
 `--no-cache-prompt` also disables request-side caching.
 `"--load-mode": "mmap+mlock"` emits `--load-mode mmap+mlock`; `-lm` is an
 equivalent spelling, not a different setting.
 
-Shared setting and fingerprint readers derive aliases from the packaged
-[recorded server help](../../reference/ci-model-runtime.md#what-the-build-accepts-is-recorded-not-re-asked).
-They retain the existing recorded keys, including short fingerprint keys.
-Config preflight refuses duplicate aliases, even with equal values, and
-opposing consumed switches. Unknown unrelated flags remain the runtime's
-responsibility. Interpretation never rewrites the model's server block or argv.
+The [owner's flag check](../../reference/ci-model-runtime.md#one-owner-spans-startup-inference-and-shutdown)
+reads the verified binary's own help. A preset cannot set launch-owned
+controls, including their aliases. Unrelated flags remain the runtime's
+responsibility. Recorded fingerprint keys keep their historical spelling.
 
 Do not enable `--spec-type draft-mtp` on 2-physical-core CPU runners.
 Speculative verification at small batch sizes (`M = 4`) misses x86 tiled GEMM
@@ -226,18 +321,9 @@ Earlier alias-blind recording could report long-spelled flags as
 change without a runtime setting changing. Historical records remain valid and
 unchanged; no reader infers missing values from current config.
 
-The daily worker logs its locked-memory limits and raises them with
-`sudo prlimit --memlock=unlimited --pid $$` inside the script that starts the
-server. The command targets that script's own shell, and the server inherits its
-effective limit; a separate workflow step would not carry it over. Each limit
-command captures its error and only warns on failure. Other startup errors
-still stop the job. The log records the effective limit after the attempt,
-not a claim that the operating system locked the model's pages.
-
-`declared_for` is not a sweep knob. It is the sha256 of the entry it sits on,
-and `idhazh.config.refuse_a_model_nothing_could_run` refuses a file where the
-two disagree - so the settings and the markers travel with the weights or the
-config does not open.
+The owned task attempts to raise its locked-memory limit before launching
+the child, which inherits the effective limit. A refusal to raise it is
+reported; it is not evidence that the kernel locked the model's pages.
 
 `--metrics` is written into every committed file and makes llama-server
 publish its counters on `/metrics`. Two of them are what a run is read by:
@@ -268,8 +354,8 @@ gets is unchanged at `n_parallel: 1`, because non-unified KV divides `n_ctx` by
 the `-kvu` help text, read 2026-08-25; both behaviours appear in the run logs
 recorded at [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
-A knob's presence is not evidence that it improves a run. Maintainer-selected
-settings remain labelled unmeasured until a runner measurement records their
+A knob's presence is not evidence that it improves a run. Settings chosen without
+a measurement remain labelled unmeasured until a runner measurement records their
 hardware, date and spread in
 [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md). Setting a value
 claims no speed, memory or quality gain on its own.
@@ -327,44 +413,34 @@ the 9B on 2026-08-27 and the block did not move with it, and the 4B visual
 planner has run on the summarizer's window and the summarizer's 22.1-minute
 request bound since the role existed.
 
-The settings therefore sit on the entry, and the entry carries `declared_for`.
-One digest answers for the settings and the markers together, because both are
-measurements about one model and the repair is the same sentence. Two shapes of
-swap, and it covers both:
-
-- An entry with no settings of its own does not fall back to any. It names
- measured weights and declares nothing they were derived against, and the
- mismatch is refused by name.
-- An entry edited in place keeps its settings, and `declared_for` still names
- the old digest. That is the shape a real swap takes, and it is the one a
- per-entry block alone would not have caught.
-
-Both digests absent is legal and means an entry nobody has measured yet. Nothing
-runs on one: `idhazh.fingerprint.build_inputs` already refuses to record a run
-whose weights have no recorded digest.
+Settings now sit on the entry and never fall back to another preset. A run
+binds its observation to the exact preset bytes and proves the selected
+template and decoder before work. The preset does not claim that its latest
+upstream bytes reproduce an earlier measurement.
 
 ### The turn envelope sits on the entry too, and obeys the same rule
 
-Eight strings decide where a turn opens and closes, how a reply begins, and how
+Eight values decide where a turn opens and closes, how a reply begins, and how
 this model is asked to reason. They
-lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
-global file with no model key, in a package this project writes, holding a fact
-about somebody else's weights. A model whose turns differ was a source edit, and
-a swap that left them behind raised nothing. Six of them are now read off the
-running model's own template and typed nowhere, and the two that cannot
-be - `models.<role>.thinking_close` and `models.<role>.thinking_kwarg` - sit on
-the entry, where `declared_for` pins them to its `sha256`.
+lived in one global file with no model key until 2026-09-13, in a package this
+project writes, holding a fact about somebody else's weights. A model whose turns
+differ was a source edit, and
+a swap that left them behind raised nothing. Seven of them are now
+[read off the running model's own template](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
+and typed nowhere, and the one that cannot
+be - `summarizer.thinking_close` - sits on the entry. The variable that switches reasoning is not one of
+them: it is llama-server's own `enable_thinking`, the same for every model.
 
 | Marker | What it is | Where it comes from |
 | --- | --- | --- |
-| `turn_opening` | opens a turn, with the role substituted into it | the template |
-| `turn_closing` | closes a turn | the template |
-| `reply_opening` | where the model starts writing, reasoning off | the template |
-| `reply_opening_thinking` | the same, reasoning on | the template |
-| `system_role` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
-| `system_joiner` | what separates the two blocks where it folds | the template |
-| `thinking_close` | what the model writes when it stops reasoning | the entry |
-| `thinking_kwarg` | the template variable that turns reasoning on | the entry |
+| `systemOpening` | opens the system turn | the template |
+| `userOpening` | opens a user turn | the template |
+| `closing` | closes a turn | the template |
+| `replyOpening` | where the model starts writing, reasoning off | the template |
+| `thinkingOpening` | the same, reasoning on | the template |
+| `systemPlacement` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
+| `systemJoiner` | what separates the two blocks where it folds | the template |
+| `thinkingClose` | what the model writes when it stops reasoning | the entry's `thinking_close` |
 
 **A template the derivation cannot read refuses the run before item work**, and
 that is what replaced the rule that the four strings were required and had no
@@ -383,17 +459,14 @@ inside the swap that carried it, and would combine two changes in one result
 which is what a run recorded; the envelope sits on `ModelEntry`, which is what a
 person declares. No `model_ref` a run has ever written carries markers, and
 requiring them there would stop this build reading yesterday's day (`CLAUDE.md`
-section 11). What is given up is that `run.json` never says how the turns were
+section 10). What is given up is that `run.json` never says how the turns were
 written - `RunRecord.inputs.prompt_sha256` digests both turns rendered through
 them, so a marker that moved still moves the stamp. Ruled by Fowler,
 2026-09-13.
 
-**The stamp did not move.** `declared_for` reaches no field of
-`PipelineInputs`, so `pipeline_fingerprint` is byte-identical
-across this change and every committed row stays comparable
-([../../architecture/contracts/determinism.md](../../architecture/contracts/determinism.md)).
-Digesting it would have moved the stamp on a swap that `model_sha256` already
-moves.
+The [pipeline fingerprint](../../architecture/contracts/determinism.md)
+continues to describe observed inputs. A different weight identity changes
+that fingerprint; removing a config pin does not rewrite existing rows.
 
 ## Independent corpus configuration
 

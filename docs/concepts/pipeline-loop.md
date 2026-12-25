@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -29,7 +29,7 @@ Each stage consumes one validated payload and emits another. It never reaches in
 - **Every stage is invocable alone**, with a file in and a file out. A stage that can only run as part of the whole pipeline cannot be tested, and is a design error.
 - **Every boundary is a fixture.** Because a payload is plain serializable data, a real captured payload can be replayed in a test with no mocks and no network (Guardrail #7).
 
-The payload shapes are Pydantic models under `backend/idhazh/contracts/`, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
+The payload shapes are Zod schemas under `packages/common-contracts/` or Pydantic models under `backend/idhazh/contracts/`, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
 
 ## The stages
 
@@ -43,7 +43,7 @@ In order, with what each one owns:
 | **Evaluate** | Scoring the summary, and knowing what each score cannot see. See [evaluation.md](evaluation.md). | One eval row per item, appended to the committed ledger. |
 | **Plan a visual** | Deciding whether an item gets a chart or nothing - where "nothing" is a frequent and correct answer. It runs in the worker that summarized the item, after a valid summary, inside that worker's own time limit. When the model gives no answer, the run log separates a request the server refused because the prompt was too long from a server that never answered at all: the item is decided with no visual either way, but only one of the two means a process is down. See [../architecture/publishing/visuals.md](../architecture/publishing/visuals.md). | A visual decision per item, for the items it reached. |
 | **Render** | Producing the visual the planner asked for. A render failure degrades the item to no visual; it never fails the item. | The visual asset, or nothing. |
-| **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/item-health/`. |
+| **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/raw/item-health/`. |
 
 **Collect and Assemble are the only stages that see the whole day.** Everything between them sees exactly one item, which is what allows the middle of the pipeline to run as many independent workers. The TypeScript planner runs Collect, and the Extract of each page it fetches, before any worker starts; it hands the workers one selected-articles file ([Content refresh](../reference/github-actions.md#content-refresh)).
 
@@ -138,12 +138,12 @@ Neither Plan nor Work writes to Git in this mode. See
 
 | Id | Job | Reads | Calls | Leaves |
 | --- | --- | --- | --- | --- |
-| A1 | `plan-feed-ingestion` | `config/sources.json`, the open web, and the planner, `published` and `item-health` ledgers for history | The `planning` listener's `plan-feed-ingestion` operation; the `machine` listener for the host fingerprint and elapsed time | The planner ledgers, committed. The planner's file, and the outputs every later job reads: the day, the artifact id, the worker matrix, the worker timeout (`run.shard_timeout_minutes`), the scorer flag and the llama.cpp build |
+| A1 | `plan-feed-ingestion` | `config/sources.json`, the open web, and the planner, `published` and `item-health` ledgers for history | The `planning` listener's `plan-feed-ingestion` operation; the `machine` listener for the host fingerprint and elapsed time | The planner ledgers, committed. Private outputs admit the selected articles, worker matrix, scorer flag, observed model and selected llama.cpp release |
 | A2 | `require-selected-articles` | The planner's artifact id | Nothing | Nothing. It runs only when the planner left no file, and fails the run so the cause is the planner's |
-| A3 | `work`, one per worker | The verified planner selection, the dispatched shard count and, if enabled, visual history frozen at the checkout revision | The existing text-analysis service and `llama-server`; native Work and Record; one `machine` listener for Work and its terminal serving measurement | Flat `items-<worker>` with completed items even after a shard failure. Verified Work ledgers and traces go to exact-base delivery; performance evidence stays outside the items artifact |
+| A3 | `work`, one per worker | The verified planner selection and model observation, the dispatched shard count and, if enabled, visual history frozen at the checkout revision | The existing text-analysis service and [job-local serving API](../reference/api-routing.md#current-llama-serving-family); native Work and Record; one `machine` listener for Work and its terminal serving measurement | Flat `items-<worker>` with completed items even after a shard failure, and `work-receipts-<worker>`: the verified Work ledgers and traces, sealed for Assembly to land. Work writes nothing to Git; performance evidence stays outside the items artifact |
 | A4 | `assemble` | The planner's file and dispatch count, separately named worker artifacts, and committed ledgers | One owned [Publisher](../reference/api-routing.md#current-digest-publisher-family), which supervises the story and machine listeners and the optional [search encoder](../architecture/text-encoder.md#the-search-encoder) | The checked day under `frontend/public/digest/`, the `published` ledger, the rest of the `item-health` census, `run-shards`, `day-metrics` and the story ledgers, committed. Pages publication is a separate workflow |
-| A5 | `run-model-canaries` | The fixed-text cases in `config/model-guardrails-canaries.json` | The `guardrails` listener's `run-model-canaries`; `llama-server`; the `machine` and `delivery` listeners | `canary-runs` rows for those cases, committed. It starts no model when every case already has a row for the day |
-| A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; `llama-server`; the native Work shard without faithfulness scoring | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
+| A5 | `run-model-canaries` | The fixed-text cases in `config/model-guardrails-canaries.json` | The `guardrails` listener's `run-model-canaries`; the shared serving API; the `machine` and `delivery` listeners | `canary-runs` rows for those cases, committed. It starts no model when every case already has a row for the day |
+| A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; the shared serving API and native Work shard without faithfulness scoring | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
 | A7 | `model-guardrails-judge`, a Council tenant of `llm-council.yml`, nightly | The day's `canary-runs` rows | Its own model, named in `config/judges/model-guardrails-judge.json`; Council collection | `canary-verdicts` rows |
 
 **Table B - Where the measurements live**
@@ -162,6 +162,10 @@ To run them now, see [run the model-guardrails canaries](../how-to/run-the-model
 These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
+- **An item failure is not a worker failure.** A failed summary is sealed on that
+  item with its failure code and the shard continues. The worker fails only when
+  shard control or process ownership cannot finish safely, such as when its
+  model process cannot be reaped.
 - **The worker count follows the selected count.** The planner gives each worker
  up to `partition.shard_size` of the selected articles, within
  `partition.min_shards` and `partition.max_shards`
@@ -184,8 +188,8 @@ These invariants hold regardless of how the batches are sized:
  [../architecture/contracts/determinism.md](../architecture/contracts/determinism.md).
 - **The picture records what it cost.** Each run
   manifest carries `items_routed` and `route_ms`, the total over the items the
-  work stage decided. Those are the wire keys the manifest froze; the Python is
-  `items_decided` and `decision_ms`. `route_ms` is null when nothing decided, which is a
+  work stage decided. Those are the wire keys the manifest froze; the Python
+  `RunRecord` reads them as `items_decided` and `decision_ms`. `route_ms` is null when nothing decided, which is a
   different fact from zero. A picture is decided inside the shard that read the
   article, so it is bounded by `run.shard_timeout_minutes` along with everything
   else the item costs, and it travels inside its item's decision rather than in
@@ -239,7 +243,7 @@ lists every ledger:
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/` | the canary jobs | What did the pipeline do with each planted hostile input? |
-| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as the Python Collect stage recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, the source-health fold reads the feed rows when it is run on demand, and the Data explorer offers the seen rows |
+| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as earlier runs recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, and the Data explorer offers the seen rows |
 
 Three rules hold for all of them:
 
@@ -291,8 +295,7 @@ so it degrades to one planned item instead of failing the run or consuming a slo
 The pipeline records shape. It does not judge newsworthiness. A one-line item can
 be news, and a long article can be empty. Extract therefore records `too_short`,
 `not_prose` and `boilerplate` by default, then lets the item continue. Only a
-paywall, an unsupported form, or genuine missing text stops the item. Authority:
-Maintainer override O3.
+paywall, an unsupported form, or genuine missing text stops the item.
 
 `boilerplate` is inert: it compares a page against lines the same host printed
 elsewhere, and nothing supplies that comparison, so it says no to every page the
@@ -309,7 +312,7 @@ with no reader on the other end.
 - [../architecture/what-still-runs-in-python.md](../architecture/what-still-runs-in-python.md) - which parts of the pipeline still run in Python, what keeping them costs, and what would move them.
 - [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the canary job that sends planted hostile pages through the planner and a worker.
 - [../how-to/run-the-model-guardrails-canaries.md](../how-to/run-the-model-guardrails-canaries.md) - run the canary jobs and the judge now, and read their results.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record, and the source-health view folded from it.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what Extract does to a stranger's bytes, and the tests that check source and output handling.
 - [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md) - what Summarize asks a model for, and where every number in that ask comes from.
 - [../architecture/publishing/layout.md](../architecture/publishing/layout.md) - what Assemble writes, the reader's routes, and retention.

@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -17,6 +17,10 @@ Checks for agents using Git and GitHub. Follow the
 - **A deletion can get swept into an unrelated commit.** `git rm` stages a deletion immediately. The tell is that the deleted path appears beside unrelated files in the staged path list. Confirm the file is tracked first, make deletion the final staging action, then inspect the staged paths:
   ```powershell
   git diff --cached --name-only
+  ```
+- **A commit holds only bare renames after `git add` named a path that no longer exists.** `git add` is all or nothing: one missing pathspec, such as the old name after `git mv`, stages nothing, and the next `git commit` takes only what was staged before. The tell is a stat of `R100` renames with none of your edits. List only the new names, and read the staged set with its status letters before committing:
+  ```powershell
+  git diff --cached --name-status
   ```
 
 ## The shared object store
@@ -120,12 +124,20 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
 
 - Match checks to the candidate commit and inspect individual jobs. Skipped jobs are not passes, even when the run summary is green.
 - Check job status, log availability and verbosity before treating missing output as proof that something did not run.
+- **`gh run view --log` can silently cut off a large log.** Read the full log
+  of one job from its logs endpoint; `gh` fills `{owner}` and `{repo}` itself:
+  ```powershell
+  gh api --allow-escape-sequences 'repos/{owner}/{repo}/actions/jobs/<jobId>/logs'
+  ```
 - `gh run view --job <job-id> --log-failed` can refuse a completed job while
   sibling jobs still run. Confirm completion through the jobs API, then retrieve
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
-- **A failed job ends in a bare exception type and frame numbers, which reads as a lost message; the crash printer never prints one.**
-  `backend/idhazh/event_lines.py` is text-free by design: it writes exception types and `module:line` only, never a message, path or source line. The tell is `Traceback (most recent call last):`, frames such as `idhazh.stages.assemble:301`, then one bare line such as `ValueError`. Open that line at the run's `headSha`, then read the same job's Install step for the version of whatever the line calls, and reproduce under that version to see the message. **A step no summary needs - search vectors or article tags - no longer ends a job this way.** It drops alone and leaves a `<step> dropped` warning annotation on the run page: the same exception type and `module:line`. Both call the search encoder, so the failure is that process's: read its `search-encoder.lifecycle` and `search-encoder.request` events in the same job log ([text-encoder.md](../../architecture/text-encoder.md#the-search-encoder)).
+- **For current Digest publication, read the native Publisher diagnostics in
+  the `assemble` job.** The `digest_publish_failed` event gives the refusal
+  code. For a failed gate, the forwarded diagnostics name the failing step
+  and exit code, not raw subprocess output
+  ([Publisher API](../api-routing.md#current-digest-publisher-family)).
 - **A CI job fails on files the change did not touch, and a fix stays red after its own cause is gone; both come from tools released since the last green run.** CI installs the newest `mypy`, `ruff`, `pytest` and the rest that `pyproject.toml` allows, so one commit can pass one day and fail the next, and two releases can break two steps. The tell: the errors name untouched files, and the failing job's `Successfully installed` line differs from the last green job's in some package. Diff the two lines, and remember a step that fails hides every step after it (pytest never ran behind a failing mypy):
   ```powershell
   gh api repos/<account/repo>/actions/jobs/<job-id>/logs --allow-escape-sequences | Select-String 'Successfully installed'

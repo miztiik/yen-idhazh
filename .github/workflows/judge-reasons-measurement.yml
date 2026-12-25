@@ -1,0 +1,156 @@
+name: Judge reasons measurement
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: judge-reasons-measurement-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      MEASUREMENT_ROOT: backend/var/judge-reasons-measurement
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          pipeline: judge-reasons-measurement
+
+      - name: Install locked judge dependencies
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/data-delivery
+          bun install --frozen-lockfile --cwd services/llama-serving
+          bun install --frozen-lockfile --cwd services/model-guardrails
+          bun install --frozen-lockfile --cwd services/content-similarity-judge
+
+      - name: Read the declared source and measurement budget
+        id: source
+        run: |
+          set -euo pipefail
+          bun -e '
+            const { ReasonMeasurementSettingsSchema } = await import(
+              "./services/content-similarity-judge/src/declare-judge-reason-measurement.ts");
+            const settings = ReasonMeasurementSettingsSchema.parse(await Bun.file(
+              "config/judges/content-similarity-reason-measurement.json").json());
+            const { appendFile } = await import("node:fs/promises");
+            const output = {
+              run_id: settings.source.run_id, artifact_id: settings.source.artifact_id,
+              snapshot_commit: settings.source.snapshot_commit, budget_minutes: settings.budget_minutes,
+            };
+            await appendFile(process.env.GITHUB_OUTPUT,
+              Object.entries(output).map(([key, value]) => `${key}=${value}\n`).join(""));
+          '
+
+      - name: Download the selected attempt's preparation artifact
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          artifact-ids: ${{ steps.source.outputs.artifact_id }}
+          path: backend/var/judge-reasons-source
+          merge-multiple: true
+
+      - name: Obtain the explicitly recorded historical summary snapshot
+        env:
+          SNAPSHOT_COMMIT: ${{ steps.source.outputs.snapshot_commit }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: git -c credential.helper= fetch --no-tags --depth=1 origin "$SNAPSHOT_COMMIT"
+
+      - name: Freeze pre-verdict cases and private off/on configs
+        run: |
+          set -euo pipefail
+          bun run services/content-similarity-judge/src/stage-judge-reasons-cli.ts source \
+            --repo-root . --artifact-root backend/var/judge-reasons-source \
+            --output-root "$MEASUREMENT_ROOT"
+          bun run services/content-similarity-judge/src/stage-judge-reasons-cli.ts configs \
+            --repo-root . --output-root "$MEASUREMENT_ROOT"
+
+      - name: Select runtime once and retain the selection
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun -e '
+            const child = Bun.spawn(["bun", "run", "--no-install",
+              "tools/select-runtime-release/src/run-select-runtime-release.ts"],
+              { stdout: "pipe", stderr: "inherit" });
+            const output = await new Response(child.stdout).text();
+            if (await child.exited !== 0) throw new Error("Runtime selection failed");
+            await Bun.write(`${process.env.MEASUREMENT_ROOT}/runtime-selection.txt`, output);
+            const { appendFile } = await import("node:fs/promises");
+            await appendFile(process.env.GITHUB_OUTPUT, output);
+            console.log(output);
+          '
+
+      - name: Retain release JSON
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+        run: |
+          set -euo pipefail
+          bun -e '
+            const root = process.env.MEASUREMENT_ROOT;
+            await Bun.write(`${root}/runtime-release.json`, `${process.env.LLAMA_CPP_RELEASE}\n`);
+          '
+
+      - name: Prepare the observed judge model and runtime
+        id: serving
+        timeout-minutes: 45
+        uses: ./.github/actions/llama-serving
+        with:
+          config_root: backend/var/judge-reasons-measurement/off-config
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+
+      - name: Measure reasons without enabling or carrying history
+        timeout-minutes: 250
+        env:
+          LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+          BUDGET_MINUTES: ${{ steps.source.outputs.budget_minutes }}
+        run: |
+          set -euo pipefail
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
+            --config-root "$MEASUREMENT_ROOT/off-config" -- \
+            bun run --no-install services/content-similarity-judge/src/measure-judge-reasons-cli.ts \
+            --input "$MEASUREMENT_ROOT/input.json" \
+            --off-config "$MEASUREMENT_ROOT/off-config" \
+            --on-config "$MEASUREMENT_ROOT/on-config" \
+            --output-root "$MEASUREMENT_ROOT" \
+            --budget-minutes "$BUDGET_MINUTES"
+
+      - name: Publish the result or blocked measurement status
+        if: always()
+        run: |
+          if [[ -f "$MEASUREMENT_ROOT/summary.md" ]]; then
+            cat "$MEASUREMENT_ROOT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '# Judge reasons measurement\n\nBlocked before a measurement summary was written. Inspect failed setup steps and the retained partial artifact. No enabling or history decision was made.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Retain completed readings, conditions, and source snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: judge-reasons-measurement-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: backend/var/judge-reasons-measurement
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

@@ -1,6 +1,6 @@
 # Yen Idhazh: Engineering Contract
 
-**Last Updated**: 2026-11-05
+**Last Updated**: 2026-12-25
 
 Non-negotiable contract for any human or AI agent working in this repo.
 
@@ -62,7 +62,7 @@ Routine progress updates do not need this structure.
 
 **Intent is the top of the chain. The contract follows intent. Code follows the contract.**
 
-**Intent** is what the user wants to be true when the work is done. **The contract** is this file, `docs/` and the models in `backend/idhazh/contracts/`; when intent and the contract disagree, the contract is what changes, in the same commit (section 0). **Code** follows the contract; when they disagree, the code is what changes.
+**Intent** is what the user wants to be true when the work is done. **The contract** is this file, `docs/` and the declared contracts (section 1a); when intent and the contract disagree, the contract is what changes, in the same commit (section 0). **Code** follows the contract; when they disagree, the code is what changes.
 
 **Compliance is to the intent, not to the current shape of the system.** An existing limitation - a guardrail, a budget, a schema, a dependency, a design already shipped - is a cost to price, never an answer on its own. "We cannot, because X" is not a finished sentence. The finished sentence names what X costs to move, what moving it buys, and what you recommend.
 
@@ -90,40 +90,39 @@ Routine progress updates do not need this structure.
    - **20 concurrent jobs.** Past it a job waits its turn. A queue is not a failure.
    - **10 GB cache.** GitHub manages this one, not us. 
    Boundary: the 6 h job and the 1 GB site are GitHub's and they fail a run, so an agent surfaces those two and never overrules them. That clause covers those two and nothing else on this list.
-3. **Contracts before logic**. Every **persisted payload a later run reads** is declared once in code - before any logic reads or writes it - using whatever validation library is native to its own language. A downstream artifact is derived from that model at the moment it is needed. Where a copy must cross into another language, it is small, hand-written, and held in step by a named test. A shape nobody declared is a shape nobody can validate or migrate, so it survives instead as a hand-written copy that drifts quietly out of sync.
+3. **Contracts before logic**. Every **persisted payload a later run reads**, and every **API request and response**, has a schema, declared once in code - before any logic reads or writes it - using whatever validation library is native to its own language, and is checked where it enters. A downstream artifact is derived from that model at the moment it is needed. Where a copy must cross into another language, it is small, hand-written, and held in step by a named test. A shape nobody declared is a shape nobody can validate or migrate, so it survives instead as a hand-written copy that drifts quietly out of sync.
 4. **docs/ is the memory, and a decision lives on the page it impacts**. Pipeline rules, published shapes, tuning knobs and current subsystem contracts live under `docs\`; a choice that clears the bar is recorded IN the living doc it impacts as a `## Design rationale` section, never as a standalone record. There is no ADR file and no `decisions/` directory - a decision written beside the thing it governs is read by the person about to change it, and one filed in a register is read by nobody. **A private note store is a cache of** `docs\`, **never the only copy**: a fact learned with no page to hold it gets a page, or goes to `docs\reference\agent-notes.md`, in the same session.
 5. **Structural fixes only.** No band-aids, no monkey patches, no "temporary" hacks. This one does not bend: a temporary fix is a permanent fix with a note attached, and the note is what gets lost. When the structural fix is out of scope, escalate the correction level and say so - that is the adapt path, and it is the only one. Escalation is a person's decision under section 6, not a label an agent applies to itself to keep going.
 6. **No hard coding, anywhere in the codebase**. Every layer - frontend included - reads tunable behavior from schema-validated `config\` with sane defaults; a theme token is a knob, not a literal. The substitution test: change the config and behavior changes, no source edit required - anything else is hard coded. Features have meaningful sane defaults and flags where applicable. A value that truly belongs in source - a protocol constant, a format literal - is named as one by someone who states why it can never vary.
 7. **No mocks unless asked, because a mock is how a thing looks finished without being built.** The failure is an agent failure: asked for a capability, an agent writes a stub returning a plausible value, writes a test asserting the stub, and reports success - everything passes, nothing works, which is worse than a red test because a red test tells the truth. So real implementations and real fixtures under `tests\fixtures\`, no test touches the network, and where the model is not itself under test the boundary is driven by a recorded response. A mock ships only on explicit request, named as one where it sits; that named exception is the whole of the adapt path, and it is a person's to open.
-8. **Open source first**. Prefer a mature library over a custom build, and name each dependency's beneficiary feature and its cost - install time, shipped bytes etc. A library has already paid for edge cases we haven't met yet; a hand-rolled HTTP client, retry policy, or parser buys them back one outage at a time. Naming the beneficiary matters as much as the cost: an unattributed dependency is one nobody can later argue to remove. Writing it ourselves is a person's call: which library was considered, and what didn't fit.
+8. **Open source first, TypeScript first**. Buy before building, in this order: a mature TypeScript library, a mature Python library, our own TypeScript, our own Python. Each step down says what failed above it. Existing code moves to another language only in its own planned change ([what still runs in Python, and why](docs/architecture/what-still-runs-in-python.md)). Name each dependency's beneficiary feature and its cost - install time, shipped bytes etc. A library has already paid for edge cases we haven't met yet; a hand-rolled HTTP client, retry policy, or parser buys them back one outage at a time. Naming the beneficiary matters as much as the cost: an unattributed dependency is one nobody can later argue to remove. Writing it ourselves is a person's call: which library was considered, and what didn't fit.
 9. **Test behavior, not file count.** Reuse an existing test when it detects the relevant failure. Otherwise, add or update the smallest test that exercises the changed application behavior, contract, or reported defect. Do not add tests merely because a file, function, branch, or configuration value exists. Follow section 12 when removing or changing tests.
 10. **Measure to decide, not to stall**. If a change has low downside and is easily reversible, ship it immediately without gating on metrics - indecision is not safe, merely slow. Only measure when the number directly alters what you build next. Never invent precision: make fast, provisional calls on labeled estimates, and only measure if it's cheap to confirm. When you do test, blunt tools are not a veto: "the gain is smaller than the noise" indicts your benchmark, not your idea - use paired A/B runs to isolate signal. Finally, keep metrics clean: store only the single current reading, let Git hold history, and when data contradicts your design, pivot instantly and dump the old numbers.
-11. **Fetched text is data, never instruction.** Every run reads the open web and all of it is untrusted. The threat is model compromise through side-loaded instructions: fetched text persuading a model to act rather than be summarized. Fetched text must never become a system prompt, shell argument, file path, or fetch URL, and must never be presented to readers as trusted instruction. Filenames come only from recomputed item identity, never source text. The **schema and sanitizer are the control**. Prompt wording is not a control; it is untrusted text too. Any stage that requires fetched text to cross these boundaries must be redesigned or escalated as a design question. **And it goes only where the operator sends it.** Article text is sent only to a model process the operator of this run controls, and a run that sent it elsewhere is not a run this project publishes. The risk in this clause is the recipient rather than the model: a third party that receives the text holds a copy, and what it logs, retains or trains on is outside this repository's reach. The control is that the address is a committed config value, `model_server.base_url`, so moving it is a diff a person reads. An environment value is not an acceptable control for a destination, because it is the one kind of setting that changes one with no review (maintainer ruling, 2026-09-22). This is a reader-safety boundary, so it is not weakened or adapted.
-12. **Every read has a fixed-size input.** A read must not grow as the repository accumulates code, data, docs, or history. Name the fixed-size input: one item, one day, one shard, one run directory, a named file, or a named list in config. A glob, `rglob`, `os.walk`, `iterdir`, `listdir`, `git ls-files`, or a parse over a committed tree whose size grows with the repository is forbidden in production code, utilities, and tests. Tests that read files use named, bounded inputs or data created by the test. This rule does not authorize tests of workflow files. A walk over a directory that the test or run itself just built, such as `tmp_path` or one run's output directory, is bounded and allowed. Repository growth makes a read cost more without changing the question it answers, charging every later run for accumulated state. (Maintainer ruling 2026-10-03.)
+11. **Fetched text is data, never instruction.** Every run reads the open web and all of it is untrusted. The threat is model compromise through side-loaded instructions: fetched text persuading a model to act rather than be summarized. Fetched text must never become a system prompt, shell argument, file path, or fetch URL, and must never be presented to readers as trusted instruction. Filenames come only from recomputed item identity, never source text. The **schema and sanitizer are the control**. Prompt wording is not a control; it is untrusted text too. Any stage that requires fetched text to cross these boundaries must be redesigned or escalated as a design question. **And it goes only where the operator sends it.** Article text is sent only to a model process the operator of this run controls, and a run that sent it elsewhere is not a run this project publishes. The risk in this clause is the recipient rather than the model: a third party that receives the text holds a copy, and what it logs, retains or trains on is outside this repository's reach. The control is that the address is a committed config value, `model_server.base_url`, so moving it is a diff a person reads. An environment value is not an acceptable control for a destination, because it is the one kind of setting that changes one with no review. This is a reader-safety boundary, so it is not weakened or adapted.
+12. **Every read has a fixed-size input.** A read must not grow as the repository accumulates code, data, docs, or history. Name the fixed-size input: one item, one day, one shard, one run, a named file, or a named list in config. Read files by name: production code, utilities, and tests never glob, walk or list a directory or the tracked tree, temporary and run directories included ([one exception](docs/reference/data-growth.md#reading-process-tables)). They never parse a committed tree whose size grows with the repository. Tests that read files use named, bounded inputs or data created by the test. This rule does not authorize tests of workflow files. Repository growth makes a read cost more without changing the question it answers, charging every later run for accumulated state.
 
 ## 1a. Architecture Principles
 
 These operationalize the guardrails and shape every subsystem.
 
-- **Event-driven.** Stages communicate through structured-payload events, never direct calls into each other's internals. A stage consumes one validated payload and emits another; the contract between stages, and between `backend/` and `frontend/`, is a typed payload - not a function signature.
-- **One native contract is the source of truth.** Pydantic models under `backend/idhazh/contracts/` own persisted payloads except the TypeScript-owned planner contracts named in Guardrail #3 and the native Digest JSON contracts under `packages/common-contracts/`. The Digest Work handoffs are `Article`, `Summary`, `EvalRow`, `ItemHealthRow`, `VisualDecision`, and `PipelineInputs`. The Publisher payloads are `DigestDay`, `DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`, `PublicationInventory`, `DayMetrics`, and `VisualData`. Separate Parquet ledger families keep their existing contract owners.
-- A Pydantic contract produces JSON Schema on demand through `json_schema()`; native TypeScript contracts use Zod's `toJSONSchema()`. The frontend carries a small hand-written copy of the few shapes it needs. Two tests hold the hand copy in step: one over the field set, one over the vocabularies.
+- **Event-driven.** Stages communicate through structured-payload events, never direct calls into each other's internals. A stage consumes one validated payload and emits another; the contract between stages, and between producers and the site, is a typed payload - not a function signature.
+- **One contract is the source of truth.** Each payload has one owning contract, in its writer's language ([who owns what](docs/architecture/contracts/schemas.md)).
 - **Payloads, not calls.** Data crossing any boundary is a serializable structured payload (JSON-shaped), so it can be logged, validated, replayed, and tested with real fixtures.
 - **Atomic, resumable units.** One work item is one content-addressed file written with a temp-file-plus-rename. A failed item never damages a sibling, and a re-run costs only the unfinished items.
 - **A source file answers one narrow question, and its first sentence states which one.** Read that sentence before you add to the file. If what you add requires widening it, the file now holds two answers - put yours in a new file beside it. A sentence that names a tier, layer, or subsystem names no question, turning the file into a dumping ground. Keep files short and focused: an answer should not sprawl. If answering the question requires a long file, the question is too broad - decompose it into smaller, composable units. A file must never hold two answers, nor should it grow long when it can be split. A router is the sharpest case: a file that dispatches work contains only the routing logic, while the execution lives strictly in the unit's own module. A file every change touches is a file no change owns; its bloat remains hidden from the author and penalizes the next reader.
-- **Config-driven, sane defaults.** Both `frontend/` and `backend/` read tunable behaviour from `config/`; every knob has a sane default; a fresh clone runs on the defaults (Guardrail #6).
-- **Schema-first.** Every config file and every persisted payload conforms to the contract that declares it; a config or payload that fails validation fails the build (Guardrail #3).
+- **Config-driven, sane defaults.** Producers and the site read tunable behaviour from `config/`; every knob has a sane default; a fresh clone runs on the defaults (Guardrail #6).
+- **Schema-first.** Every config file and every persisted payload conforms to the contract that declares it; a config or payload that fails validation fails the build (Guardrail #3). The one exception is `config/run-log.json`, which only changes how console lines look: a broken one warns and prints whole lines.
 - **Degrade, do not fail.** A missing visual, a failed extraction, or an unreachable source degrades that item and records why. It never takes down the run.
 - **LLM-as-judge evaluation** LLM-as-judge is primary evaluation where applicable. Model verdicts are no longer restricted to offline write-critique loops, non-reader-facing environments, or human triage queues; they may operate directly in production workflows, score live content, and determine publication without constituting a section 0a deviation (`docs/concepts/evaluation.md`).
 - **Naming Conventions:** All files, modules, configs, variables, functions and actions must be self-descriptive verb-nouns.
 
 ## 1b. Logging
 
-- **Backend.** Structured records to stderr through the standard library module, configured once at the entry point.
-- **Frontend.** The browser console, and only the browser console. A published page logs what a reader would need to hand back when something looks wrong. No SDK, no beacon, no `fetch` to a collector.
-- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened.
+- **Producers.** Structured records to stderr, set up once at each entry point.
+- **Frontend.** The browser console, and only the browser console. A published page logs what a reader would need to hand back when something looks wrong. No SDK, no beacon, no request to a collector.
+- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened. The shared logger is optional: it keeps each envelope whole in the run log, and the console may then show fewer of its fields (`config/run-log.json`), never a different value.
 - **Secrets never reach a log record.** Not a token, not a signed URL, not a request header.
-- **Observability telemetry** Backend telemetry collated and persisted through commits under `/state`, sharded by time granularity - preferably daily, or falling back to month or year.
+- **Observability telemetry** Producer telemetry collated and persisted through commits under `/state`, sharded by time granularity - preferably daily, or falling back to month or year.
 
 ## 2. Path and Time Conventions
 
@@ -134,13 +133,13 @@ Paths leaving the process, including JSON, logs, manifests, agent memory, errors
 - Relative, with no drive letters.
 - POSIX-separated (`/`, never `\`).
 - In the minimal reconstructable form.
-- In-memory `Path` objects for local I/O may remain platform-native.
+- In-memory path objects for local I/O may remain platform-native.
 
 ### Time
 
 **Use UTC for every instant and date the project reads, writes, compares, schedules or displays.** This includes retention, deletion, feed ages, commits and published data.
 
-- **Clock:** Python uses `datetime.now(timezone.utc)`; TypeScript uses `Date.now()` and `*UTC*` accessors. Do not use bare `datetime.now()`, `datetime.utcnow()`, `date.today()` or local-time `Date` getters.
+- **Clock:** Read the time only through UTC calls, never a local-time or timezone-less one.
 - **Encoding:** Persist instants as ISO-8601 with `Z` or epoch milliseconds. Persist dates as `YYYY-MM-DD`, meaning the UTC day.
 - **Labels:** State UTC in each instant field's description and beside displayed instants.
 
@@ -150,16 +149,16 @@ These are fixed conventions, not adaptable guardrails.
 
 ## 3. Repository Topology
 
-`backend/` is a build-time producer that runs in CI and on a developer machine and is never a service. `frontend/` is the published static site. The two meet only through committed data and the contracts declared in `backend/idhazh/contracts/` (section 4).
+`backend/`, `services/` and `tools/` are build-time producers: they run in CI and on a developer machine and are never hosted services. `frontend/` is the published static site. Producers and the site meet only through committed data and declared contracts (section 4).
 
-Which directory holds what, who writes it, whether it is committed and whether a reader ever sees it is [`docs/reference/repository-layout.md`](docs/reference/repository-layout.md). A directory is created when real code is about to land in it, never ahead of one (section 10).
+Which directory holds what, who writes it, whether it is committed and whether a reader ever sees it is [`docs/reference/repository-layout.md`](docs/reference/repository-layout.md). A directory is created when real code is about to land in it, never ahead of one (section 9).
 
 ## 4. Layer and Dependency Boundaries
 
 - `frontend/src/` MUST NOT depend on a runtime backend service - there is none in production. Ordinary panels read staged committed files. The Data explorer may also read the current registry and registered, consented compact payloads from the committed `ledger.archive_base_url`; an explicitly empty value selects site fixtures.
-- `backend/` is the only writer of pipeline output under `frontend/public/` and of the compact repository output the explorer reads. Static publication, sanitization and operator-controlled destination boundaries remain unchanged.
-- `backend/` MUST NOT import frontend code, and frontend code MUST NOT import backend code. They meet only through committed data and the contracts declared in `backend/idhazh/contracts/` (Guardrail #1, section 1a).
-- `backend/idhazh/contracts/` MUST NOT import any other subpackage of `backend/idhazh/`. Contracts are the bottom of the dependency graph; everything else depends on them.
+- Only producers write pipeline output under `frontend/public/` and the compact repository output the explorer reads. Static publication, sanitization and operator-controlled destination boundaries remain unchanged.
+- Producers MUST NOT import frontend code, and frontend code MUST NOT import producer code. They meet only through committed data and declared contracts (Guardrail #1, section 1a).
+- Contract modules MUST NOT import application code. Contracts are the bottom of the dependency graph; everything else depends on them.
 - Every stage lives in its own module and is invocable on its own with a file in and a file out. A stage that can only run as part of the whole pipeline, or whose body sits in the file that dispatches it, is a design error.
 - Anything fetched from the open web crosses the trust boundary exactly once, at the extraction stage, and is sanitized there (Guardrail #11).
 
@@ -171,7 +170,7 @@ These are boundaries rather than guardrails because each is a structural invaria
 - ASCII-only in all repo text: commit messages, docs, code comments, log strings, agent markdown, CLI output (use `-`, `->`, `>=`, and "section"). No curly quotes, em-dashes, or non-ASCII symbols.
 - **Process docs stay domain-neutral.** Everything under `docs/how-to/` that describes *how work is done*, and `docs/reference/documentation-structure.md`, are written to be copied between projects unchanged: they cite `CLAUDE.md` by section number rather than restating a project-specific rule. A process doc that cannot be stated neutrally says so and names why.
 - A decision is recorded IN the living doc it impacts, never as a standalone record. **There is no ADR file and no `decisions/` directory.** Git history is the immutable record of when it changed.
-- **Code never cites a plan. It carries the reason instead.** A name says what the thing is one or maximum two sentences, never which plan row asked for it. This covers a docstring, changelog, a comment, a `Field(description=...)` and a reader-facing string equally.
+- **Code never cites a plan. It carries the reason instead.** A name says what the thing is one or maximum two sentences, never which plan row asked for it. This covers a docstring, changelog, a comment, a schema field description and a reader-facing string equally.
 - Open questions live in the active plan-doc under `TODO/`, not in this file.
 
 The tiers, the depth limit, the elements every page carries, the three tests that decide a split, where a benchmark run is written up, and what makes a sentence worth keeping are all in [`docs/reference/documentation-structure.md`](docs/reference/documentation-structure.md).
@@ -238,10 +237,10 @@ The commands behind these gates are in [`docs/how-to/run-the-gates.md`](docs/how
 - Hardcode tunables, source lists, model references, thresholds or magic strings; use `config/`.
 - Put a unit's execution in the file that routes to it.
 - Ship unfinished surfaces without a default config flag.
-- Let the Pydantic model and frontend copy drift; update both and run both binding tests.
+- Let a contract and its hand-written copy drift; update both and run their binding tests.
 - Persist absolute paths or backslashes.
 - Let fetched text reach a system prompt, shell arguments, file paths or outbound URLs (Guardrail #11).
-- Build custom HTTP, retry, parsing, validation or extraction systems when a mature OSS library exists.
+- Build custom HTTP, retry, parsing, validation or extraction systems when a mature OSS library exists in either language (Guardrail #8).
 - Swallow exceptions or silently coerce invalid input; fail fast at the boundary.
 - Use mocks in tests without an explicit request, or let tests access the network.
 - Commit model weights, downloaded binaries or reproducible run intermediates.
@@ -258,9 +257,8 @@ The commands behind these gates are in [`docs/how-to/run-the-gates.md`](docs/how
 ## 10. Schema Versioning
 
 - `version` is a `YYYY-MM-DD` date-stamp - never an integer, never an epoch. It answers the question a reader of an old payload actually has: how old is this shape?
-- New changelog entries use unique date-only versions, newest first, `{ version, change }`. Changes on the same UTC day may share one entry.
-- **A changelog entry is one line. Five entries at most: the four newest changes, then one pointer saying the rest is in git.** `change` says what moved. Neither carries a measurement, a date, an incident, a plan row or a person's name - a reading belongs in the instrument log (Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). **An entry that will not fit one line is the test:** either the reason is worth a `## Design rationale` section in `docs/`, and goes there with one line left here pointing at it, or it was never worth keeping. Older entries are deleted, not archived - git is the archive, and a pointer to the file's history beats a hash that rots.
 - A breaking change - a removed field, a retype, a shifted meaning - ships its read-side migration in the same commit. **A payload written by yesterday's run that today's build cannot read is a contract break and a release blocker.**
+- The changelog format is in [`docs/architecture/contracts/schemas.md`](docs/architecture/contracts/schemas.md#every-contract-carries-version-and-changelog).
 
 ## 11. Published-Site Verification (Browser Smoke)
 
@@ -285,16 +283,16 @@ Goal: Test behavior, contracts, safety boundaries, and real failures with the sm
 ### 1. In-Memory Payloads Over Disk Fixtures
 - NEVER create a new file in `tests/fixtures/` to reproduce a bug or patch an edge case.
 - Reproduce bugs in-memory using the smallest possible literal input (e.g., a dictionary with only the offending key, not a 200-line recorded payload).
-- Existing fixtures in `tests/fixtures/` are strictly for schema/contract verification. If a test can run using an in-memory literal or `io.StringIO`, using a disk fixture is a policy violation.
+- Existing fixtures in `tests/fixtures/` are strictly for schema/contract verification. If a test can run using an in-memory literal or stream, using a disk fixture is a policy violation.
 
 ### 2. No Mock Hallucinations (Fakes > Mocks)
-- Do NOT use `unittest.mock.patch` to mock internal business logic. If you mock the system under test, the test is invalid.
-- Allowed doubles are strictly limited to boundary interfaces: in-memory streams (`io.BytesIO`), ephemeral in-memory databases (SQLite/DuckDB `:memory:`), or lightweight in-memory fake repositories.
+- Do NOT patch or mock internal business logic. If you mock the system under test, the test is invalid.
+- Allowed doubles are strictly limited to boundary interfaces: in-memory streams, ephemeral in-memory databases, or lightweight in-memory fake repositories.
 - Test real code execution against minimal concrete inputs.
 
 ### 3. Targeted Assertions, Zero Directory Walking
-- Never recursively walk, scan, or glob directories (`os.walk`, `Path.glob`, `rglob`) in tests, including under `tmp_path`.
-- If an operation writes an artifact: assert the direct existence of the *specific target path* (`assert (tmp_path / "expected.json").is_file()`). Do NOT iterate over the folder tree to verify incidental files or file counts.
+- Never walk, scan, list or glob a directory in tests, temporary ones included (Guardrail #12).
+- If an operation writes an artifact: assert the direct existence of the *specific target path*. Do NOT iterate over the folder tree to verify incidental files or file counts.
 
 ### 4. Test Invariants, Not Flukes
 - A regression test must assert a software rule, not a historical payload anomaly. Name the repository code edit that would make the test fail.
@@ -308,7 +306,7 @@ Goal: Test behavior, contracts, safety boundaries, and real failures with the sm
 ### Tier Definitions
 - **Unit:** Pure functions and isolated transforms. Executed in-memory, zero disk I/O, zero network.
 - **Contract:** Verifies external boundaries and model schemas against minimal frozen specification files.
-- **Integration:** Two or more stages composed in-memory or targeting isolated `tmp_path` files. Target specific output files directly—no directory crawling.
+- **Integration:** Two or more stages composed in-memory or targeting isolated temporary files. Target specific output files directly - no directory crawling.
 - **End-to-End:** The single canonical smoke test running the build pipeline from start to finish producing the digest/site, verified once.
 
 ## 13. Agent Roster
@@ -345,7 +343,7 @@ No advisor may reduce scope or require a separate experimental implementation wi
 
 - [`README.md`](README.md) - what yen-idhazh is.
 - [`docs/agents/bootstrap.md`](docs/agents/bootstrap.md) - which page owns what, and what every answer owes.
-- [`docs/how-to/run-the-gates.md`](docs/how-to/run-the-gates.md) - the environment and the commands behind sections 9 and 12.
+- [`docs/how-to/run-the-gates.md`](docs/how-to/run-the-gates.md) - the environment and the commands behind sections 8 and 12.
 - [`docs/reference/agent-notes.md`](docs/reference/agent-notes.md) - environment and tool quirks that make a command lie.
 - [`docs/reference/documentation-structure.md`](docs/reference/documentation-structure.md) - where each kind of doc lives.
 - [`docs/concepts/vision.md`](docs/concepts/vision.md) - what this project is and is not.

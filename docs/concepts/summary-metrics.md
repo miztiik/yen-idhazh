@@ -1,11 +1,12 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 What a retained measurement says about a summary, an extraction or a run.
 
-The work stage writes summary measurements through `to_eval_row` in
-`backend/idhazh/evals/score.py`. `EvalRow` owns their persisted fields.
+Digest Work writes summary measurements through `buildDigestEvalRow` in
+[build-digest-eval-row.ts](../../services/digest-worker/src/build-digest-eval-row.ts).
+`EvalRow` owns their persisted fields.
 [Evaluation](evaluation.md#faithfulness-scored-twice) defines the HHEM
 faithfulness scores, their window geometry and the confidence thresholds.
 
@@ -15,15 +16,14 @@ Table A
 
 | ID | Column | Meaning and limit |
 | --- | --- | --- |
-| A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. The corpus alone retains its existing ratio cutoff, defined in [summary length](config/summary-length.md#what-training-reads). |
+| A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. |
 | A2 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
 | A3 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |
 | A4 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
 | A5 | `score_ms` | The faithfulness scorer's elapsed milliseconds for this item, not the model's writing clock. Historical zeroes can mean unmeasured, not instant. |
 
-The work stage composes the retained eval row. Assembly reads that row back
-rather than recomputing its scores. Compression and word helpers remain
-model-free and are also used by extraction and length handling.
+Digest Work composes the retained eval row. Assembly reads that row back
+rather than recomputing its scores.
 
 ## The cut flag says the article was cut
 
@@ -44,7 +44,8 @@ measurements, with the windowing limits described in [evaluation](evaluation.md)
 
 ## Two rates that score the run, not a summary
 
-The day-metrics producer, `backend/idhazh/telemetry/publish/day_metrics.py`,
+The publisher's day-metrics builder,
+[build-day-metrics.ts](../../backend/digest-publication/src/build-day-metrics.ts),
 joins the day's item-health extraction records to its published items.
 `DayExtraction` stores counts, not precomputed rates, so a window can sum the
 counts and divide once.
@@ -53,8 +54,8 @@ Table B
 
 | ID | Rate | Numerator and denominator |
 | --- | --- | --- |
-| B1 | `extractable_but_unused_rate` | Published chartable articles without a chart, divided by published chartable articles. Unpublished candidates cannot inflate it. |
-| B2 | `span_integrity_rate` | Articles whose element spans still slice their own characters, divided by articles the extraction pass measured. |
+| B1 | Chartable but not charted | Published chartable articles without a chart, divided by published chartable articles. Unpublished candidates cannot inflate it. |
+| B2 | Span integrity | Articles whose element spans still slice their own characters, divided by articles the extraction pass measured. |
 
 An empty denominator produces null, not zero. Neither rate gates publication.
 Span integrity remains an item-level trust control; a damaged span degrades its
@@ -81,14 +82,13 @@ Historical confidence reasons and copied-source failure tokens remain decodable
 only where an old payload needs them. No archived payload is rewritten, and an
 unknown key or invalid retained value still fails validation.
 
-The summarizer no longer measures or rejects copied text. The corpus retains
-its extraction-suspect and compression checks without a replacement model-score
-gate. The offline prompt loop is removed because all of its promotion targets
-were retired; it has no replacement promotion rule.
+The summarizer no longer measures or rejects copied text, and no model-score
+gate replaces that. The offline prompt loop is removed because all of its
+promotion targets were retired; it has no replacement promotion rule.
 
 ## See also
 
 - [evaluation.md](evaluation.md) - faithfulness, confidence and human labels.
-- [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction and training length cutoffs.
+- [config/summary-length.md](config/summary-length.md) - what gets summarized, and the extraction cutoffs.
 - [../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md](../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md) - retained console consumers.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md) - native contract and compatibility rules.

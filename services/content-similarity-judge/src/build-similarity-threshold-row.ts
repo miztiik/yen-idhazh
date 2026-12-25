@@ -1,4 +1,5 @@
 /** Guard the draw's references and build the learned threshold decisions from settled fit evidence. */
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { decideThresholdMove } from "./decide-threshold-move";
 import { RECOMPUTED_TOLERANCE, type SimilarityPairRow } from "./declare-similarity-pair-row";
 import type { DrawSampling } from "./declare-similarity-preparation";
@@ -9,7 +10,7 @@ import {
 import { fitThresholdCurve, scoreAt, thresholdPull } from "./fit-threshold-curve";
 import { upperFitText } from "./measure-similarity-probability";
 import { GRID_NOISE, type ReviewJudgeKnobs } from "./read-similarity-preparation-settings";
-import { endColumns, runnerColumns } from "./reduce-similarity-night";
+import { runnerColumns } from "./reduce-similarity-night";
 import { adaptiveEvidence, byDate, lookbackDays, newestPairs, nightMeaning } from "./select-threshold-evidence";
 
 export function buildSimilarityThresholdRow(input: {
@@ -52,10 +53,10 @@ export function buildSimilarityThresholdRow(input: {
     const share = rules[`${side}_share_level`], pull = thresholdPull(readingHistory, side, date, rules);
     const fit = fitThresholdCurve(evidence.scores, evidence.answers, pull, rules.pull_spread);
     const estimate = fit === null ? null : scoreAt(fit, share), curve = estimate === null ? null : fit;
-    if (estimate === null && evidence.scores.length) console.info(JSON.stringify({
+    if (estimate === null && evidence.scores.length) process.stdout.write(`${recordEventLine({
       stage: "review-thresholds", date, side, usable: evidence.scores.length,
       reason: new Set(evidence.answers).size === 1 ? "answers_alike" : "fit_did_not_settle",
-    }));
+    })}\n`);
     const previous = followed !== undefined && readingHistory.includes(followed)
       && followed.date === beforeDays.at(-1) ? thresholdBound(followed, side) : null;
     return {
@@ -63,7 +64,7 @@ export function buildSimilarityThresholdRow(input: {
       columns: {
         threshold_before: before, share_level: share, nights_used: evidence.nights, usable_pairs_used: evidence.scores.length,
         window_first_date: evidence.first, curve_intercept: curve?.intercept ?? null, curve_steepness: curve?.steepness ?? null,
-        pull_centre: pull, pull_spread: rules.pull_spread,
+        pull_centre: pull,
         ...decideThresholdMove(side, before, estimate, evidence.scores.length, previous, nearestOther, rules),
       },
     };
@@ -79,6 +80,6 @@ export function buildSimilarityThresholdRow(input: {
     judge_model: stamp?.judge_model ?? null, judge_policy_version: stamp?.judge_policy_version ?? null, config_versions: input.versions,
     ...prefixBound("lower", low.columns), ...prefixBound("upper", high.columns),
     upper_fit_evidence: upperFitText(high.evidence, stamp, high.columns.curve_intercept !== null, config.diagnostics.fit_pair_limit, date, runId),
-    ...endColumns(draw, tonight), ...runnerColumns(input.readings, input.shards),
+    ...runnerColumns(input.readings, input.shards),
   });
 }

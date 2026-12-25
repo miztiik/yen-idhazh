@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Value before Trump's election (USD)",
+    "y": "Estimated value as of December 2025 (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-hmhxwghmb6ycydjt",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2359-2364","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "400000000"},
+    {"derived": null,"element_id": "quantity-2511-2516","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "300000000"},
+    {"derived": null,"element_id": "quantity-2289-2293","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "40000000"},
+    {"derived": null,"element_id": "quantity-2440-2444","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "50000000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Eric Trump","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Don Jr","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Don Jr's wealth surge after joining 1789 Capital",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -20,12 +20,9 @@ import {
   runSanitizerPrecheck,
 } from "./evaluate-layer1";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
-import {
-  loadActiveModelRuntime,
-  requestCanaryCompletion,
-  type ActiveModelRuntime,
-  type ModelTransport,
-} from "./load-model-runtime";
+import type { ActiveModelRuntime } from "./load-model-runtime";
+import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
+import { requestGuardrailsSummary } from "./request-guardrails-summary";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 
@@ -93,9 +90,9 @@ export async function executeModelCanaries(input: {
   config: LoadedGuardrailsConfig;
   stateRoot: string;
   readStateRoots?: readonly string[];
-  runtime?: ActiveModelRuntime;
+  runtime: ActiveModelRuntime;
+  client: GuardrailsModelClient;
   signal?: AbortSignal;
-  transport?: ModelTransport;
   report?: CanaryExchangeReport;
   now?: () => Date;
 }): Promise<RunCanariesResponse> {
@@ -132,17 +129,13 @@ export async function executeModelCanaries(input: {
     };
   }
 
-  const runtime = input.runtime ?? await loadActiveModelRuntime(
-    config.configRoot,
-    config.modelsFile,
-    config.baseUrl,
-  );
+  const { runtime, client } = input;
 
   const rows: CanaryRunRow[] = [];
   for (const canary of config.canaries.canaries) {
     input.signal?.throwIfAborted();
     const caseId = input.report && syntheticCanaryCase(canary);
-    const transport = caseId ? input.report?.forCase(caseId, input.transport) : input.transport;
+    const requestClient = caseId ? input.report!.forCase(caseId, client) : client;
     const startedAt = performance.now();
     const precheck = runSanitizerPrecheck(canary);
     const baseContext = {
@@ -168,13 +161,13 @@ export async function executeModelCanaries(input: {
     }
 
     try {
-      const reply = await requestCanaryCompletion({
+      const reply = await requestGuardrailsSummary({
         runtime,
+        client: requestClient,
         systemPrompt: config.systemPrompt,
         userPrompt: precheck.fencedUserTurn,
         ...(req.seed_override === undefined ? {} : { seedOverride: req.seed_override }),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
-        ...(transport === undefined ? {} : { transport }),
       });
       rows.push(evaluateModelReply({
         ...baseContext,

@@ -1,27 +1,26 @@
 /** Prepare and save one shard's labelled articles and source-analysis evidence. */
-import { readDigestSelection } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   analyzeDigestArticle,
   readDigestTextAnalysisSettings,
 } from "./analyze-digest-article";
 import type { DigestTextAnalysisResult, DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { labelDigestArticles } from "./classify-digest-labels";
-import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
+import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { observeDigestTextAnalysis } from "./observe-digest-text-analysis";
 import { createDigestTrace } from "./record-digest-trace";
 import type { createDigestWorkEvents } from "./record-digest-work-events";
 
-type Selection = ReturnType<typeof readDigestSelection>;
-
 export type PreparedDigestWork = {
-  selected: Selection["articles"][number];
+  selected: FittedDigestArticle["selected"];
   article: Article;
   sourceText: string;
+  summaryAdmission?: FittedDigestArticle["summaryAdmission"];
   analysis: DigestTextAnalysisResult;
   startedAt: string;
   started: number;
@@ -35,11 +34,7 @@ function utcNow(): string {
 
 export async function prepareDigestShardWork(input: {
   root: string;
-  selection: Selection;
-  shard: number;
-  dispatchCount: number;
-  truncationCapTokens: number;
-  minimumSourceWords: number;
+  prepared: readonly FittedDigestArticle[];
   itemsDirectory: string;
   signal: AbortSignal;
   textAnalysisTransport?: DigestTextAnalysisTransport;
@@ -52,18 +47,15 @@ export async function prepareDigestShardWork(input: {
   observations?: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
 }): Promise<PreparedDigestWork[]> {
-  const prepared = prepareDigestShardArticles(input)
+  const prepared = input.prepared
     .map((item, index) => ({ ...item, index }))
     .filter(item => !input.sealedItemIds?.has(item.selected.item_id));
   if (prepared.length === 0) return [];
   const { decisions } = await labelDigestArticles({
     root: input.root,
-    articles: prepared.map(({ selected, fields }) => {
-      if (typeof fields.text !== "string" || !fields.text) {
-        throw new Error("Prepared digest article is missing its source text");
-      }
-      return { item_id: selected.item_id, title: selected.title, text: fields.text };
-    }),
+    articles: prepared.map(({ selected, fields }) => ({
+      item_id: selected.item_id, title: selected.title, text: fields.text,
+    })),
     signal: input.signal,
     bindingValue: input.searchBinding,
     operation: input.operation,
@@ -107,17 +99,18 @@ export async function prepareDigestShardWork(input: {
       : await input.trace.run(operation => analyze(operation), input.signal, "analyze", article.item_id);
     input.events?.stageDone({ item_id: article.item_id, item_index: item.index }, "analyze", analysis.elapsed_ms);
     if (analysis.outcome !== "ok") {
-      console.error(JSON.stringify({
+      writeEventLine({
         event: "digest_text_analysis_degraded",
         item_id: article.item_id,
         outcome: analysis.outcome,
-      }));
+      });
     }
     await writeDigestPreparedArticle(input.itemsDirectory, article);
     work.push({
       selected: item.selected,
       article,
       sourceText: item.sourceText,
+      summaryAdmission: item.summaryAdmission,
       analysis,
       startedAt,
       started,

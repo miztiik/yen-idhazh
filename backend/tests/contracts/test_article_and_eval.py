@@ -10,6 +10,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, read_text
 from idhazh.contracts import derive_url_key
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import Contract
+from idhazh.contracts.base import derive_text_digest as text_digest
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.eval_row import RENAMED_CELLS as EVAL_RENAMED_CELLS
 from idhazh.contracts.eval_row import EvalRow
@@ -17,7 +18,6 @@ from idhazh.contracts.item_health import FailureCode, ItemHealthRow
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual_decision import VisualDecision
-from idhazh.fingerprint import text_digest
 
 from ._fixtures import (
     mutate,
@@ -107,7 +107,7 @@ def test_a_day_still_carrying_the_retired_drawing_path_reads() -> None:
     lands - `check-publication` red, the build red, the release blocked. Driven by
     adding the key to a fixture rather than by counting how many committed days
     still carry it, because a count of a growing collection is a check timed to
-    go red on a date nobody chose (`CLAUDE.md` section 13).
+    go red on a date nobody chose (`CLAUDE.md` section 12).
     """
     payload = json.loads(read_text(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json"))
     carried = 0
@@ -148,8 +148,8 @@ def test_hhem_delta_is_rebuilt_not_trusted() -> None:
         EvalRow.model_validate(payload)
 
 
-#: The four columns the maintainer refused to delete on 2026-08-30, and the two things
-#: each description has to carry. Every one of them is a cell a reader cannot
+#: Four columns kept on purpose, and the two things each description has to
+#: carry. Every one of them is a cell a reader cannot
 #: interpret from its value: a constant that looks like a count, a derived cell
 #: that looks like a measurement, a flag that changed meaning on a fixed date, and
 #: a timing that is not on the path it sits beside. Each entry is
@@ -168,7 +168,7 @@ def test_a_kept_column_says_what_it_holds_and_who_reads_it(
 ) -> None:
     """A column kept for history still has to explain itself.
 
-    The maintainer asked what two of these four meant, which is what a description
+    Two of these four were once unclear to a reader, which is what a description
     that is not doing its job looks like. A test that only checks the field
     exists would have passed on every one of them.
     """
@@ -215,7 +215,7 @@ def test_an_article_shorter_than_the_cap_reads_the_same_length_twice() -> None:
 
 
 def test_an_eval_row_may_not_know_how_long_its_article_was() -> None:
-    """Null and not zero (section 11).
+    """Null and not zero (section 10).
 
     A row written before 2026-08-27 whose article was truncated has no full
     length anywhere: extract discarded the pre-cap body. Zero would claim the

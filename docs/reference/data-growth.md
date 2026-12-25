@@ -1,6 +1,6 @@
 # Data Growth
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-24
 
 What this repository requires of work whose cost rises as the archive grows,
 where each family of that work is heading, and the shortcuts that look like an
@@ -37,7 +37,7 @@ latency quoted as an end-to-end cost is a selection rather than a measurement.
 reconstruct may read everything, and says so in its name and its flags. What is
 refused is an ordinary run paying that cost because nobody named a bound.
 
-## The ruling
+## The rule
 
 Replace repeated history reconstruction with indexed state, immutable run
 outputs, precomputed page facts and explicit changed-partition processing.
@@ -115,6 +115,12 @@ transferred bytes and artefact size - with hardware, date and spread (Guardrail
 **A test proves its own bound by not growing.** Hold code and fixtures fixed, add
 unrelated production history, and the selected inputs and the operation counts
 must not move.
+
+## Reading process tables
+
+Listing `/proc` to find or check a running process is the one directory listing
+[CLAUDE.md](../../CLAUDE.md) Guardrail #12 allows. It holds one machine's running
+processes, not the repository's files, so it does not grow as the archive does.
 
 ## Rejected shortcuts
 

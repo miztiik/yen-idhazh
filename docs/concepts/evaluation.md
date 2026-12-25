@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -94,8 +94,8 @@ naming a number nobody measured.
 
 **The committed rows were rewritten**, by a one-shot utility retired on
 2026-09-13 with the month layout it addressed, in the commit that added the rule
-(`CLAUDE.md` section 11). It recovered rather than guessed. An article under the
-cap **is** the text the model saw - `truncate_to_tokens` returns the body
+(`CLAUDE.md` section 10). It recovered rather than guessed. An article under the
+cap **is** the text the model saw - truncation returns such a body
 unchanged, and `Article.word_count` counts that same string - so its full length
 equals its recorded seen length exactly, and **2,204 rows got a real number
 back**. The **142** rows sitting on the cap were emptied: extract discarded that
@@ -197,7 +197,7 @@ see. **The mark-down wins, and it is not close.**
 **Measured 2026-08-29** over the 117 (premise, summary) pairs the 2026-08-28
 production run scored, each pair scored twice and nothing else varied - once at
 today's `900/150/anchored` geometry, once at a 1,923-word window that holds every
-premise whole. Taken by `backend/utilities/grader_length_bias.py`.
+premise whole. Taken by a one-off script, since removed.
 
 | Windows the article takes today | Items | Today's score minus the whole-article score |
 | --- | ---: | ---: |
@@ -234,7 +234,9 @@ needs to look at.
 **What it does settle is the cost.** A single 1,923-word pass costs **less** than
 today's two or three 900-word passes, not more: 4.278 s against 4.815 s a pass on
 the hardware in the reference page. Whichever way the label queue eventually
-points, a one-slice window is affordable.
+points, a one-slice window is affordable in time; check its
+[memory cost](../architecture/evaluation/digest-faithfulness.md#memory-grows-faster-than-the-word-count)
+as well.
 
 ## Two rules that are easy to break by accident
 
@@ -290,9 +292,8 @@ produces it any more. Like every other confidence reason, it produces no
 reader-facing warning.
 
 Historical `band` cells and scorer identities remain time-of-write records.
-`backend/utilities/reband_scores.py` can report how their `hhem` values grade
-today without rewriting them. Published historical items have no raw HHEM score;
-neither a newer day wrapper nor a newer served-view stamp recovers one.
+Published historical items have no raw HHEM score; neither a newer day wrapper
+nor a newer served-view stamp recovers one.
 
 The checker/verdict bundle is `metrics-6` in newly derived `scorer_version`
 values. Its change identifies the retired native measurements and HHEM-only
@@ -371,8 +372,8 @@ rule said it did.** Over those same 38 rows the first ten deciles run 9, 9, 8, 9
 early gives a roughly balanced sample, and **a partial draw may not be reported
 as stratified.**
 
-**One draw is one `scorer_version`, and that is the whole of the pool rule**
-(maintainer decision, 2026-08-27; completed 2026-09-12). `eligible`, `draw` and
+**One draw is one `scorer_version`, and that is the whole of the pool rule.**
+`eligible`, `draw` and
 `run_days` require the scorer with no default, because the cuts being calibrated
 live inside that string: a row read by a different instrument answers a different
 question. **The pipeline stamp left the draw entirely on 2026-09-12**: nothing
@@ -728,32 +729,34 @@ remove the retained HHEM evaluation or its provenance.
 
 **A re-observation writes no row (2026-08-24).** The page has said since it was written that an item whose inputs did not change writes no row at all, and the writer did not enforce it. The rule was the better one - a ledger of measurements, not of times the pipeline looked - so the code changed. Authority: Fowler, closing known defect 6.
 
-**A fingerprint change restarts the run-day count at zero (2026-08-27).** The requirement above has asked for ten run-days at one `scorer_version` and one `pipeline_fingerprint` since it was written, and the page never said what happens when one of the two moves. The count goes back to zero, and it has to. The fingerprint exists so that ten days of scores are ten days of the *same* pipeline; a count carried across a model swap would average two different systems and present the result as one measurement. This is not a policy bolted on afterwards. `model_sha256` is a declared field of `PipelineInputs` in [`../../backend/idhazh/contracts/fingerprint.py`](../../backend/idhazh/contracts/fingerprint.py), and the stamp was a digest over that model's own serialization, so a model swap could not leave the stamp still - and neither could a reworded prompt, a llama.cpp rebuild, a changed truncation cap, or any other declared input. **Nothing has written that column since 2026-09-12 and the method that produced it went on 2026-09-21**, so this rule now describes the rows already committed rather than a stamp a run still takes; what a live run records instead is named values, one per input ([../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)). Authority: the determinism contract, read rather than argued.
+**A fingerprint change restarts the run-day count at zero (2026-08-27).** The requirement above has asked for ten run-days at one `scorer_version` and one `pipeline_fingerprint` since it was written, and the page never said what happens when one of the two moves. The count goes back to zero, and it has to. The fingerprint exists so that ten days of scores are ten days of the *same* pipeline; a count carried across a model swap would average two different systems and present the result as one measurement. This is not a policy bolted on afterwards. `model_sha256` is a declared field of `PipelineInputs` in [`../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts`](../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts), and the stamp was a digest over that model's own serialization, so a model swap could not leave the stamp still - and neither could a reworded prompt, a llama.cpp rebuild, a changed truncation cap, or any other declared input. **Nothing has written that column since 2026-09-12 and the method that produced it went on 2026-09-21**, so this rule now describes the rows already committed rather than a stamp a run still takes; what a live run records instead is named values, one per input ([../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)). Authority: the determinism contract, read rather than argued.
 
 **The measured reset rate (2026-08-27, `state/scores.csv` and `state/fingerprints.csv` at commit `c08d8b5`).** 2,232 eval rows, written by 18 runs across **5 scored run-days** (`2026-08-22` to `2026-08-26`), carry **5 distinct `pipeline_fingerprint` values** and **4 distinct `scorer_version` values** - one new pipeline stamp per scored day, on average. `2026-08-26` alone carried three different (`scorer_version`, `pipeline_fingerprint`) pairs: the stamp moved at that day's second run and again at its fifth, and the scorer version moved at the fifth with it. Every one of those 2,232 rows names the same `model_id`, `qwen3-8b-q4-k-m` - the model did not change once and the stamp still moved four times, so a model swap is *one* cause of a reset rather than the cause. `state/fingerprints.csv` holds a single row, because the ledger that expands a stamp into its inputs only started on 2026-08-26; four of the five stamps can no longer be expanded at all. Authority: measurement.
 
-**The consequence, and how it was resolved (2026-08-27).** The longest run of consecutive run-days under a single (`scorer_version`, `pipeline_fingerprint`) pair is **3** - `2026-08-24` to `2026-08-26`, under `969b1917...d2b945` - and the pair survived only the first of five runs on the third of those days. Three of ten, once, in the ledger's whole history. Adopting Qwen3.5-9B-Q4_K_M (commit `5d8ba60`, 2026-08-27) moved `model_sha256` and `chat_template_sha256` together, which is the one reset `state/fingerprints.csv` can expand into its cause. At the observed rate of pipeline change, every model or runtime improvement spent the whole window, so the pair requirement was unreachable rather than strict - a live tension between shipping a better pipeline and measuring the one already running. **The maintainer resolved it on 2026-08-27: count run-days at one `scorer_version`, and carry `pipeline_fingerprint` as a reported stratum rather than a disqualification.** The rejected alternative was to freeze the pipeline for ten days; it was declined because the claim it buys expires at the next prompt change, so the freeze would be paid repeatedly, and because a repository shipping several fixes a day cannot stand still that long. What the chosen rule gives up is stated wherever a result is printed: a rate over a pooled draw is a prior with wide bounds, not a calibration, and a stratum under `evaluation.label_min_stratum_rows` may not move a threshold at all. Measured effect on the same ledger: the drawable sample went from 32 of 60 with seven deciles short to **60 of 60**. Nothing here moves a threshold. Authority: maintainer. **Completed 2026-09-12**: the stamp stopped being written at all, so the reported stratum, the mix and `evaluation.label_min_stratum_rows` went with it and a draw is one pool.
+**The consequence, and how it was resolved (2026-08-27).** The longest run of consecutive run-days under a single (`scorer_version`, `pipeline_fingerprint`) pair is **3** - `2026-08-24` to `2026-08-26`, under `969b1917...d2b945` - and the pair survived only the first of five runs on the third of those days. Three of ten, once, in the ledger's whole history. Adopting Qwen3.5-9B-Q4_K_M (commit `5d8ba60`, 2026-08-27) moved `model_sha256` and `chat_template_sha256` together, which is the one reset `state/fingerprints.csv` can expand into its cause. At the observed rate of pipeline change, every model or runtime improvement spent the whole window, so the pair requirement was unreachable rather than strict - a live tension between shipping a better pipeline and measuring the one already running. **The chosen rule is to count run-days at one `scorer_version`, and to carry `pipeline_fingerprint` as a reported stratum rather than a disqualification.** The rejected alternative was to freeze the pipeline for ten days; it was declined because the claim it buys expires at the next prompt change, so the freeze would be paid repeatedly, and because a repository shipping several fixes a day cannot stand still that long. What the chosen rule gives up is stated wherever a result is printed: a rate over a pooled draw is a prior with wide bounds, not a calibration, and a stratum under `evaluation.label_min_stratum_rows` may not move a threshold at all. Measured effect on the same ledger: the drawable sample went from 32 of 60 with seven deciles short to **60 of 60**. Nothing here moves a threshold. **Completed 2026-09-12**: the stamp stopped being written at all, so the reported stratum, the mix and `evaluation.label_min_stratum_rows` went with it and a draw is one pool.
 
 **How a faithfulness sample is drawn (2026-09-22).** Sixty rows, `evaluation.label_draw_per_decile` from each of ten `hhem` deciles, picked by [`../../backend/idhazh/evals/labels.py`](../../backend/idhazh/evals/labels.py) and by nothing else. Four properties carry the design, and each is there for its own reason. **Uniform across deciles, not crowded at the cuts.** The first question these labels answer is a level question - what does `high` mean at all - and a boundary-weighted draw would speak about 0.75 to 0.85 and stay silent about the rest of the ledger. A uniform draw can be re-weighted to the live distribution afterwards; the reverse is not available. **Deterministic by hash** over the address, the words, the instrument and the draw id, so the same ledger and the same draw id give the same sixty rows on any machine. A draw is reproducible rather than remembered, which is what lets two labellers compare notes by position. **One `scorer_version` is the whole pool**, because the cuts being calibrated are spelled inside that string, so a row read by another instrument answers a different question. **A short decile contributes all it has and the shortfall is printed**, because a stratum that quietly borrows from its neighbour is not the stratum it is named after. The strata pick the rows and never order them: the queue comes back in one global `label_id` sort, so the sequence leaks no gradient. What sixty rows cannot buy is a calibration - a rate over a pooled draw is a prior with wide bounds, and the counts it needs first are in the table above. Authority: Andre.
 
-**The roster carries a name, and an agent still does not fill the ledger (2026-09-22).** `evaluation.labellers` was `[]` from the day the instrument was written. The required `labeller` check refused every write, so no label has ever been recorded, and that is what the **0 of 60** on this page has always measured - the roster, never the demand. The list now carries `miztiik`, the one identity this repository commits under ([../../CLAUDE.md](../../CLAUDE.md) section 8). The maintainer changes it by editing one line of `config/idhazh.json`, and no schema moves when they do: the field default is still an empty list, so a clone that supplies its own config still cannot record a verdict. **Adding a name does not make the first sitting an agent's job.** `state/labels.csv` is the only file this project treats as ground truth, and a fabricated row in it would be indistinguishable from a real one - worse than no row, because the whole value of the file is that a machine did not write it. So the change that made the queue runnable wrote no row. It proved the write path end to end against a temporary state root instead, which is what [`../../backend/tests/test_labels.py`](../../backend/tests/test_labels.py) now holds. The first sitting is sixty rows at roughly 90 s each, about 90 minutes in one pass - an estimate, because `seconds_spent` is the only pace this project has ever recorded (Guardrail #10). Authority: maintainer.
+**The roster carries a name, and an agent still does not fill the ledger (2026-09-22).** `evaluation.labellers` was `[]` from the day the instrument was written. The required `labeller` check refused every write, so no label has ever been recorded, and that is what the **0 of 60** on this page has always measured - the roster, never the demand. The list now carries one name, the identity this repository commits under ([../../CLAUDE.md](../../CLAUDE.md) section 7). A person changes it by editing one line of `config/idhazh.json`, and no schema moves when they do: the field default is still an empty list, so a clone that supplies its own config still cannot record a verdict. **Adding a name does not make the first sitting an agent's job.** `state/labels.csv` is the only file this project treats as ground truth, and a fabricated row in it would be indistinguishable from a real one - worse than no row, because the whole value of the file is that a machine did not write it. So the change that made the queue runnable wrote no row. It proved the write path end to end against a temporary state root instead, which is what [`../../backend/tests/test_labels.py`](../../backend/tests/test_labels.py) now holds. The first sitting is sixty rows at roughly 90 s each, about 90 minutes in one pass - an estimate, because `seconds_spent` is the only pace this project has ever recorded (Guardrail #10).
 
 **Four surfaces here were shaped by a ban that is gone, and none of them has been reconsidered (2026-09-24).** [../../CLAUDE.md](../../CLAUDE.md) section 1a makes LLM-as-judge primary evaluation: a model verdict may run in a production workflow, may score live content, and may determine publication. Four things in this repository were built while the opposite was the rule. None of them is dead and none is deletable - every one still runs and still produces something a person or a gate reads - but every one took the shape it has because a model was not allowed to judge, so every one can now be asked a question it could not be asked before.
 
 | What it is | Why it took this shape | What section 1a changes |
 | --- | --- | --- |
-| [`../../backend/idhazh/visual_validator.py`](../../backend/idhazh/visual_validator.py) - nine checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check may call a model and a test reads the module's own imports to prove it | a model judge is permitted. The import guard is the module's own choice now, not a rule |
-| [`../../backend/idhazh/evals/hhem.py`](../../backend/idhazh/evals/hhem.py) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
+| [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
+| [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
 | the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../backend/idhazh/evals/labels.py`](../../backend/idhazh/evals/labels.py), [`../../backend/utilities/label_queue.py`](../../backend/utilities/label_queue.py) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and the CLI has no `--model`, no `--from-file` and no stdin path | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
-| [`../../backend/idhazh/contracts/review_queue.py`](../../backend/idhazh/contracts/review_queue.py) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
+| [`../../services/digest-publisher/src/digest-review-queue.ts`](../../services/digest-publisher/src/digest-review-queue.ts) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 
 **This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the four is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.
 
-**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../backend/idhazh/contracts/story_similarity_threshold_history_row.py`](../../backend/idhazh/contracts/story_similarity_threshold_history_row.py) is the template that records the evidence, the estimate, the gap and the capped move. Authority: nobody. This records what section 1a opened; each of the four is a maintainer decision that has not been asked for.
+**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. This records what section 1a opened; none of the four has been proposed or decided.
 
-**Every eval row is kept for ever, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, re-banding under new thresholds, an exact percentile and any slice its key did not name - and it existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one.
+**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, recalculation under
+new thresholds, an exact percentile and any slice its key did not name - and it
+existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one on its own; a row goes only with its year, 36 calendar months after that year ends ([ledger compaction](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 
-**No index decides which measurements may be filed.** Maintainer decision, 2026-10-04. A lookup under `state/summary-quality-evals-index/` used to refuse any measurement the ledger already held, from any day. It held a copy of the ledger's own keys and nothing else - 16,120 IDs against 16,120 distinct measurements on 2026-10-04 - and every job that filed rows rewrote its shared root and database files. That shared file is what made two jobs racing to push conflict in Git: the four digest runs from 2026-10-03 14:43 UTC to 2026-10-04 08:30 UTC all failed at the step that commits the day, three on conflicts in lookup files and one on a migration the lookup required, and 2026-10-03 needed a manual recovery. What the lookup alone stopped was the same words filed on two different days, and that barely happens: of the 163 repeats it refused in the batches waiting on 2026-10-04, none came from another day, and an article summarised again got different words in 19 of 19 cases. So each job files its own raw file and reads nothing first, as item health does; a read of named days keeps one row per measurement each day, and a whole-ledger read keeps the first one across every day. What this gives up is a rare second row under a later day.
+**No index decides which measurements may be filed.** A lookup under `state/summary-quality-evals-index/` used to refuse any measurement the ledger already held, from any day. It held a copy of the ledger's own keys and nothing else - 16,120 IDs against 16,120 distinct measurements on 2026-10-04 - and every job that filed rows rewrote its shared root and database files. That shared file is what made two jobs racing to push conflict in Git: the four digest runs from 2026-10-03 14:43 UTC to 2026-10-04 08:30 UTC all failed at the step that commits the day, three on conflicts in lookup files and one on a migration the lookup required, and 2026-10-03 needed a manual recovery. What the lookup alone stopped was the same words filed on two different days, and that barely happens: of the 163 repeats it refused in the batches waiting on 2026-10-04, none came from another day, and an article summarised again got different words in 19 of 19 cases. So each job files its own raw file and reads nothing first, as item health does; a read of named days keeps one row per measurement each day, and a whole-ledger read keeps the first one across every day. What this gives up is a rare second row under a later day.
 
 ## Rejected alternatives
 
@@ -778,9 +781,8 @@ so absence is not mistaken for a measured zero.
 ### The scorer is sampled by run, and nothing else is
 
 The rule above said that if the faithfulness scorer ever had to be rationed it
-would be drawn *within* every day. The maintainer ruled otherwise on 2026-08-30, the
-coarser design is the safer one, and the earlier wording is corrected here rather
-than left to disagree with the code.
+would be drawn *within* every day. The coarser design is the safer one, so the
+earlier wording is corrected here rather than left to disagree with the code.
 
 **The unit is the run.** `observability.sample_rate` is the fraction of runs
 whose scorer runs - never the fraction of items, and never the fraction of
@@ -791,7 +793,7 @@ consistent: a per-day figure is a complete measurement of that day or it is
 absent.
 
 **The draw is a digest of the run id**
-([`../../backend/idhazh/evals/sampling.py`](../../backend/idhazh/evals/sampling.py)).
+([`sample-digest-evaluation-run.ts`](../../packages/common-contracts/src/sample-digest-evaluation-run.ts)).
 The id is hashed, its first eight bytes are read as a position in `[0, 1)`, and
 the run is drawn when that position falls below the rate. Three things follow.
 It is reproducible from the committed manifest a year later with no state kept
@@ -806,7 +808,7 @@ has a second, hidden population behind it.
 **Every run records the rate and the draw, whichever way the draw went.**
 `RunRecord` carries `evaluation_enabled`, `evaluation_sample_rate`,
 `evaluation_sampled` and `scorer_version`
-([`../../backend/idhazh/contracts/run_manifest.py`](../../backend/idhazh/contracts/run_manifest.py)).
+([`../../packages/common-contracts/src/schemas/digest-run-manifest.schema.ts`](../../packages/common-contracts/src/schemas/digest-run-manifest.schema.ts)).
 Four facts, because an empty ledger has four causes and an absence looks
 identical for all of them: the switch was off, the run was not drawn, the weights
 would not load, or the run never reached the scorer. `scorer_version` is null
@@ -830,15 +832,15 @@ regression must fail the build.
 
 ## The ledger
 
-Every item produces one row, filed through the ledger door into a committed parquet file ([../architecture/contracts/persistence.md](../architecture/contracts/persistence.md)). It is written by CI, read by the dashboard, and never recomputed at read time (Guardrail #1). The row shape is a contract like any other, versioned and changelogged ([../../CLAUDE.md](../../CLAUDE.md) section 11).
+Every item produces one row, filed through the ledger door into a committed parquet file ([../architecture/contracts/persistence.md](../architecture/contracts/persistence.md)). It is written by CI, read by the dashboard, and never recomputed at read time (Guardrail #1). The row shape is a contract like any other, versioned and changelogged ([../../CLAUDE.md](../../CLAUDE.md) section 10).
 
 Committing the scores rather than deriving them is what makes a claim about last quarter a lookup instead of a re-run against a model that has since changed.
 
 The row shape travels with the file. Every file records the version stamp of the shape its rows were written under, and the door refuses a file written under a newer shape than the build reading it, naming the file and both stamps.
 
 **The ledger records measurements, not runs.** A measurement is its address,
-its output words and its scorer version - `OBSERVATION_KEY` in
-[`../../backend/idhazh/ledger/keys.py`](../../backend/idhazh/ledger/keys.py).
+its output words and its scorer version - the `summary-quality-evals` key in
+[`declare-ledger-settlement.ts`](../../packages/ledger-file-writer/src/declare-ledger-settlement.ts).
 Pipeline version, date, run, article-input digest and item slot are not part of
 it, so a changed output or scorer is a new measurement. The writer reads
 nothing before it files: a work shard and the assemble job each file what they
@@ -884,28 +886,29 @@ proof that production skipped inference; nothing skips
 
 ### Every row is kept, and nothing summarises a month
 
-**Every row of the eval ledger is kept for ever, and nothing summarises a month
-of it.** The rows are the evidence behind every quality claim this project
-publishes, and a chart that wants a monthly figure computes it from the rows
-when it draws. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is
-`forever`, so the `compact-summary-quality-evals` compaction may pack a month's rows into fewer files
-and never drops one, and its `monthly_keep_days` packs a finished year's month
-files into one year file
+**Every row of the eval ledger is kept until yearly expiry, and nothing
+summarises a month of it.** The rows are the evidence behind every quality claim
+this project publishes, and a chart that wants a monthly figure computes it from
+the rows when it draws. The `monthly_window` of
+`config/gardener/compact-summary-quality-evals.json` is `forever`, so the
+`compact-summary-quality-evals` compaction may pack a month's rows into fewer
+files and never drops a month, and its `monthly_keep_days` packs a finished
+year's month files into one year file
 ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#design-rationale)).
+A year goes 36 calendar months after it ends
+([yearly expiry](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
-**Every utility that needs an item-level row reaches every month.**
-`label_queue.py`, `reband_scores.py` and
-`grader_length_bias.py` read the rows through the ledger door, so none of them
-has a month it cannot see.
+**Every retained utility that needs an item-level row reaches every month.**
+`label_queue.py` reads the rows through the ledger door, so it has no month it
+cannot see.
 
-**It ships in dry run.** The `history` job of `.github/workflows/idhazh-gardener.yml` force-pushes `main` on a
-schedule, so a file deleted here stops being recoverable once that prune passes
-over it (`CLAUDE.md` section 8). A live compaction deletes a raw file once its
-rows are packed, so the `compact-summary-quality-evals` compaction prints what a live run would pack
-and packs nothing; turning it on is a one-line commit somebody takes after
-reading that list.
+**It packs live.** The console reads the packed files, so the declaration says
+`dry_run: false`, and a live compaction deletes a raw file once its rows are
+packed. The `history` job of `.github/workflows/idhazh-gardener.yml`
+force-pushes `main` on a schedule, so a deleted file stops being recoverable
+once that prune passes over it (`CLAUDE.md` section 7).
 
 ## See also
 

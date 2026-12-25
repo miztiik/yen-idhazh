@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-21
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -55,6 +55,51 @@ embed the published summaries; later scoring does not reopen the snapshots.
 It also records `sanitizer_sha256`, the SHA-256 of the shared `source-text`
 cleaner's implementation files. Capture and scoring refuse a set whose value
 differs from the running cleaner, so freeze again after an edit to those files.
+
+## Compare optional reasons on a hosted runner
+
+The manual `judge-reasons-measurement.yml` workflow is an operator experiment,
+not a merge gate or a production writer. Select one Council run, attempt and
+digest before inference. Its prepared draw and the historical summary snapshot
+provide actual drawn pairs; committed known-answer pairs are added separately.
+The selection rule and exact inputs are retained before any predictions.
+The workflow never changes the committed explanation flag.
+The source identity, drawn-pair limit and measurement budget live in the
+schema-validated `config/judges/content-similarity-reason-measurement.json`.
+
+The scratch config selects the judge's own preset and admitted server
+overrides. Both comparison conditions use the same owned serving task when
+their effective flags and observed files agree. The runtime release is
+selected once and recorded alongside weight, prompt, schema, policy, config
+and host identities. Article text goes only to the committed loopback
+destination.
+
+The runner captures old1, old2 and new consecutively for each order, alternating
+the first orientation across pairs. Separate NO and UNCLEAR pressure requests
+precede the production comparison so a deadline cannot silently omit them.
+They change only the trusted diagnostic instruction, not the article summaries,
+answer schema or output allowance. Every response and transport failure is
+checkpointed; the overall clock aborts an in-flight call and preserves completed
+evidence. The job reserves time after measurement for artifact upload.
+
+Download the short-retention artifact and read `summary.md`, `conditions.md`,
+`schedule.md` and `readings.jsonl`. Compare canaries and drawn pairs separately:
+old-repeat noise, new against each old, refusals and missingness, key agreement,
+order disagreement, paired completion-token and wall-second differences by
+baseline verdict, and the actual NO/UNCLEAR notes. Fixed call ordering can favor
+later requests through caching; inspect raw cache and prefill timings before
+attributing wall differences solely to the reason.
+
+A partial run is partial evidence, not a pass. A parser refusal is not proof
+that generation was constrained. Even a short, valid answer under deliberate
+length pressure does not prove that the selected runtime's native grammar
+enforced the cap. This harness reports that proof as unmeasured unless separately
+established against the actual composed grammar. Do not enable from this report
+alone or infer history compatibility from stable answers in a small sample.
+Compare added cost with the source attempt's admitted shard deadline and measured
+baseline, not the longer experiment clock. Record the finding on the
+[owning judge page](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md);
+keep raw run data out of Git.
 
 ## Collect labels without showing predictions
 

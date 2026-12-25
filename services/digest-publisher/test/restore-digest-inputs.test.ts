@@ -152,6 +152,27 @@ describe("retained attempt admission", () => {
     }
   });
 
+  test("selects a trusted work-receipts archive per planned shard and leaves out any it cannot trust", () => {
+    const receipts = (id: number, shard: number | string) => artifact(id, `work-receipts-${shard}`);
+    const admitted = admitRetainedInventory(
+      "21", run, inventory(jobs), inventory([...artifacts, receipts(10, 0), receipts(11, 2)]),
+    );
+    expect([...admitted.receipts.keys()]).toEqual([0, 2]);
+    for (const untrusted of [
+      [{ ...receipts(10, 0), expired: true }],
+      [{ ...receipts(10, 0), workflow_run: { id: 21, head_sha: "b".repeat(40) } }],
+      [{ ...receipts(10, 0), created_at: "2026-12-18T23:59:59Z" }],
+      [{ ...receipts(10, 0), digest: "sha256:wrong" }],
+      [receipts(10, 3)],
+      [receipts(10, "00")],
+      [receipts(10, 0), receipts(11, 0)],
+    ]) {
+      const left = admitRetainedInventory("21", run, inventory(jobs), inventory([...artifacts, ...untrusted]));
+      expect(left.receipts.size).toBe(0);
+      expect([...left.workers.keys()]).toEqual([0]);
+    }
+  });
+
   test("refuses a different or incomplete source execution", () => {
     for (const candidate of [
       { ...run, id: 22 }, { ...run, status: "in_progress" }, { ...run, conclusion: "cancelled" },

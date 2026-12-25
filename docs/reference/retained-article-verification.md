@@ -34,12 +34,11 @@ gh workflow run idhazh-pipeline-tests.yaml --ref <reviewed-ref> -f retained_sour
 gh run view <verification-run> --json headSha,jobs,status,conclusion
 ```
 
-This workflow's existing model-server action starts and checks the committed
-runtime and weights. The shared text-analysis-service action starts the local
-text-analysis service before it, as production does, and stops it after the
-replay; a service that will not start does not fail the job. The replay job
-takes its timeout from the existing `budget_minutes` setting, not a separate
-verification budget.
+The plan supplies the observed production preset and selected archive.
+The [shared serving task](ci-model-runtime.md) verifies those files and owns
+the model during replay. The text-analysis action starts and stops its local
+service as in production; an unavailable service does not fail the job.
+Replay uses the existing `budget_minutes`, not a separate verification budget.
 
 ## Source validation
 
@@ -68,20 +67,12 @@ Preparation logs the validated platform source metadata. Fresh calls separately
 log their native `WriterIdentity`, naming the replay execution, attempt and
 checked-out commit. The old producer commit need not equal the replay commit.
 
-The two jobs call one program, `backend/utilities/replay_article_calls.py`:
-
-```text
-prepare --source-run <run> --item-ids <ids> [--candidate-models-file <file>]
-run --source-run <run> --item-ids <ids> --selection-file <file> --execution <replay run>
-```
-
-`prepare` prints, and appends to the step's outputs, `date=`,
-`selection_file=source/selected-articles.json` and `budget_minutes=`. The
-workflow hands `selection_file` to `run`. `--source-run` must be a positive run
-ID in both; only `prepare` uses it to download anything. `run` builds its prompts
-from cleaned text, so its step runs under `run-listener-task.ts`; `prepare` does
-not clean anything
-([how a command gets the listener](source-text-api.md#run-a-command-that-cleans)).
+Both jobs call `services/digest-worker/scripts/replay-article-calls.ts`.
+`prepare` accepts the named source run and item IDs from the dispatch and
+emits the day, selection filename and time budget. `run` validates that
+selection and the exact retained articles before opening the serving task.
+Only `prepare` downloads an artifact. `run` uses the native Work cleaner
+and never fetches article pages.
 
 ## Native outputs and failures
 
@@ -103,12 +94,12 @@ retention window. All replay files stay below the private directory
   `<item-id>.text-analysis.log` with the caller's span diagnostics.
 - `outputs/<item-id>/assets/`: compiled numeric chart data at the native
   relative asset path. This directory is not a publication tree.
-- `llama-server.log`: the owned runtime's log.
+- `llama-server.log`: safe events from the owned serving task.
 - `text-analysis.log`: the text-analysis service's log, events without article text.
 
-The adapter supplies a configured `ItemRecorder` and explicit capture/render
-roots to the real `summarize_one_item()`, after asking the text-analysis service
-for the article's mentions and sentence offsets as the work stage does. Without
+Replay uses the native Work request, recorder and renderer with explicit
+private output roots. It asks the text-analysis service for the article's
+mentions and sentence offsets as scheduled Work does. Without
 verified sentence evidence, the replay uses the existing summary-only request;
 pattern readings alone cannot furnish a chart request. The
 [caller's `text analysis result` record](../architecture/text-analysis/text-analysis-api.md#one-service-one-bounded-listener)

@@ -1,6 +1,6 @@
 # Where every drawn figure came from
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-25
 
 Every number a reader reads off an axis has exactly one of two origins, and this
 page is the whole of that promise: it is characters the article itself wrote, or
@@ -25,10 +25,11 @@ who decides a picture at all is [visuals.md](visuals.md).
 Every figure a reader reads off an axis resolves one of two ways. It is a **Tier 1 element** - the
 characters the article itself wrote, cut at a span anybody can re-slice - or it is a **derived
 value**, arithmetic code performed over Tier 1 elements, carrying a chain back to every one of them.
-There is no third way, and `DisplayedValue` in `backend/idhazh/contracts/derived.py` is that sentence
-written as a shape: exactly one of the two, never both, never neither. A figure that resolves to
-nothing does not load, so the walk over a plan proves the resolver never reaches for the exception
-rather than proving nobody happened to write one.
+There is no third way for a figure, and `DisplayedValueSchema` in
+`backend/visuals/src/declare-derived-value.ts` is that sentence written as a shape: a figure is
+exactly one of the two, and only a label role may carry the model's own wording instead. A figure
+that resolves to nothing does not load, so the walk over a plan proves the resolver never reaches
+for the exception rather than proving nobody happened to write one.
 
 **The model cites readings and roles; code resolves them.** Code looks up
 quantity and date references and re-slices labels from the article's own
@@ -37,11 +38,11 @@ characters; it does not prove a comparison is meaningful.
 
 **Five functions, and the list is closed.** Its shortness is the guarantee rather than a starting
 point: the model picks a form and cites its evidence, but it cannot name a
-function or write a numeric operand, and has no numeric field in its reply -
-`contracts/visual.py` refuses to import if the plan grows one. So the worst a prompt injection can
-do stays "pick the wrong source readings, interpretation or form". A sixth
-function is a maintainer decision and `contracts/derived.py` raises at import if one appears, which is
-why the argument for the list being short is written beside the constant rather than only here.
+function or write a numeric operand, and has no numeric field in its reply
+(`digestVisualReplySchema` in `services/digest-worker/src/prepare-digest-visual-plan.ts`). So the
+worst a prompt injection can do stays "pick the wrong source readings, interpretation or form". A
+sixth function is a deliberate change to the closed enum in `DerivedValueSchema`
+(`packages/common-contracts/src/schemas/visual-data.schema.ts`).
 
 | Function | Reads | Produces | What its chain records beyond function, version and inputs |
 | --- | --- | --- | --- |
@@ -65,9 +66,8 @@ how a formatting rule becomes permission to state a figure the article never gav
 
 The line is drawn on **scale, not spelling**. `tonne` and `t` are two names for one unit, so a
 channel holding both draws them unchanged and the axis label picks a spelling - that is formatting.
-`kt` beside them is a thousand-fold difference, and moving it earns a chain. On the committed
-`units-convert` plan, which passes all ten validator checks and was not drawable before this, that
-is one converted mark out of three.
+`kt` beside them is a thousand-fold difference, and moving it earns a chain. A plan holding two
+tonne bars and one kilotonne bar draws one converted mark out of three.
 
 Nothing is lost, which is what makes conversion safe here. An element's Tier 1 `span_excerpt` is the
 article's own characters and is never overwritten, so a reader who wants the figure the article
@@ -114,7 +114,8 @@ unchanged arithmetic stamps intact.
 
 ### A histogram's marks are its bins, and the check counted its inputs
 
-Every other type draws one mark per element in the channel `TypeRules` names, so counting that
+Every other type draws one mark per element in the channel `TYPE_RULES` names
+(`backend/visuals/src/declare-visual-vocabulary.ts`), so counting that
 channel counts the marks. A histogram does not: its `bins` channel holds the values being
 distributed, and the bars a reader counts are `visuals.histogram_bins` of them. Until 2026-09-09
 `enough_data` counted the channel for every type, so a histogram was admitted or refused on a
@@ -144,7 +145,7 @@ marks a chart may draw" and a histogram's bars are marks.
 A histogram's bars are counts rather than figures the article wrote, so
 `visuals.histogram_bins` sets their number. It defaults to three and stays
 inside the existing two-to-eight mark window. The model cannot choose the bin
-count or the rule: `idhazh.derived_values` divides the range into equal-width
+count or the rule: `backend/visuals/src/resolve-visual-values.ts` divides the range into equal-width
 bins, includes each lower edge, excludes each upper edge except the final one,
 and stamps that arithmetic with `DERIVED_VALUE_VERSION`.
 
@@ -165,16 +166,16 @@ validator names, and only values that crowd into one end of their own range get 
 
 ### The resolver refuses with a value, because the caller degrades
 
-`resolve_displayed_values` returns a `Resolution`: the figures it drew, or one `Refusal` naming the
-check that stopped it. It is the counterpart of the validator's `Rejection` and it exists for the
+`resolveDisplayedValues` returns a `Resolution`: the figures it drew, or one refusal naming the
+check that stopped it. It is the counterpart of the validator's rejection and it exists for the
 same reason - a refusal that cannot say which rule fired is a rule nobody can retire, tune or show to
 work.
 
-**It returns rather than raises because the empty bin above is reachable on a plan the validator
-passed.** Thirteen of the fourteen refusals restate one of the ten checks, so a caller meeting one of
-those resolved a plan it never validated - this run's own arithmetic being wrong. The fourteenth,
-`values_have_spread`, is the resolver's own: values crowding into one end of their own range leave a
-bar empty with a figure for every bin, and no check above refuses that. The paragraph above says the
+**It returns rather than throws because the empty bin above is reachable on a plan the validator
+passed.** Almost every refusal restates one of the validator's checks, so a caller meeting one of
+those resolved a plan it never validated - this run's own arithmetic being wrong. `values_have_spread`
+is the resolver's own: values crowding into one end of their own range leave a
+bar empty with a figure for every bin, and no validator check refuses that. The paragraph above says the
 item degrades and publishes no picture, and a caller can only do that if the refusal is something it
 reads off the return. A caller that has to remember a `try` is a caller who will one day not, and the
 `try` it forgets takes a whole day's digest off the air to punish one story - the trade `CLAUDE.md`
@@ -183,10 +184,10 @@ section 1a already refuses.
 **The two empty-bin causes carry different names, and the difference is what an operator acts on.**
 `enough_values_for_bins` says the article was thin; `values_have_spread` says
 `visuals.histogram_bins` is set higher than the article's figures can fill. Folded into one name,
-every empty bar reads as the knob. The functions and the helpers under them still raise
-`DerivedValueError`, which now carries the same check name - reaching `convert` with two units that
+every empty bar reads as the knob. The functions and the helpers under them still throw
+`DerivedValueError`, which carries the same check name - a conversion between two units that
 do not measure the same thing is a bug rather than an article with a problem, and the boundary a
-stage calls is the one place that turns the raise into a refusal.
+stage calls is the one place that turns the throw into a refusal.
 
 ## Arithmetic stamps, and none of them is a config key
 
@@ -195,14 +196,14 @@ edit without editing the table it stamps is a stamp that lies, and every derived
 it lies with it. Which units measure the same thing is arithmetic - a kilotonne is a thousand tonnes
 whatever anybody configures - so the table and its date-stamp stay in code, for the second of the two
 reasons the role table stays there. The first reason does not carry over: the unit table references no
-Python enum, so a JSON copy of it would be readable in a way a copy of the role table is not.
+vocabulary enum, so a JSON copy of it would be readable in a way a copy of the role table is not.
 
 | Stamp | Stamps | Recorded by | Where |
 | --- | --- | --- | --- |
-| `PLAN_VOCABULARY_VERSION` | which roles a type may fill | `VisualPlan.plan_version` | `visual_vocabulary.py` |
-| `UNIT_TABLE_VERSION` | which units measure the same thing, and by what factor | a `convert` chain | `visual_vocabulary.py` |
-| `DERIVED_VALUE_VERSION` | the original four functions and the binning rule | original arithmetic chains | `derived_values.py` |
-| `NEGATIVE_MAGNITUDE_VERSION` | selected negative magnitudes and their optional normalization | a `negative_magnitude` chain | `derived_values.py` |
+| `PLAN_VOCABULARY_VERSION` | which roles a type may fill | `VisualPlan.plan_version` | `declare-visual-vocabulary.ts` |
+| `UNIT_TABLE_VERSION` | which units measure the same thing, and by what factor | a `convert` chain | `declare-visual-vocabulary.ts` |
+| `DERIVED_VALUE_VERSION` | the original four functions and the binning rule | original arithmetic chains | `declare-derived-value.ts` |
+| `NEGATIVE_MAGNITUDE_VERSION` | selected negative magnitudes and their optional normalization | a `negative_magnitude` chain | `declare-derived-value.ts` |
 
 **Row 3 shipped one stamp over two tables and it is split here, because the two answer different
 questions to different readers.** `plan_version_current` compares a plan against
@@ -229,7 +230,7 @@ unused encodings, and repeated label or annotation references add no figures.
 The same resolution supplies the marks, the alternative text and the evidence.
 Reporting never resolves the plan again and never calls a model.
 
-`ChartEvidence` in `backend/idhazh/contracts/chart_evidence.py` holds
+`ChartEvidenceSchema` in `packages/common-contracts/src/schemas/visual-decision.schema.ts` holds
 `displayed_values`, `derived_values`, `trusted_values`, `derived_value_rate`
 and `trusted_data_ratio`. The decision carries it as `chart_evidence`.
 The compiler retains each numeric mark's source element or derived chain in
@@ -256,19 +257,20 @@ distinct from an unmeasured run. Earlier run records are not remeasured.
 It is here, tested and complete, because shipping the list four short of its own definition would be
 the widening this contract exists to prevent, arriving as an omission.
 
-## The two provenance invariants, ruled
+## The two provenance invariants
 
-Both were declared build-failing where they were first written, and neither had been ruled against
-`CLAUDE.md` section 1a's "degrade, do not fail". They are ruled here, and neither ruling changes what
+Both were declared build-failing where they were first written, and neither had been checked against
+`CLAUDE.md` section 1a's "degrade, do not fail". They are settled here, and neither rule changes what
 a corpus build does today.
 
-- **`derived_provenance_complete` degrades the item.** A plan whose drawn figure resolves neither to
+- **Incomplete provenance degrades the item.** A plan whose drawn figure resolves neither to
  a Tier 1 element nor to a derived value with a complete chain is refused by the validator, the item
  publishes with no picture, and the check that refused it is recorded - because taking a whole day's
  digest off the air to punish one story is the trade section 1a already refuses.
-- **`span_integrity_pass` breaks the build on its write side and degrades the item on its read
- side.** That is what `ElementTable.span_drift` already does, and it is the three-part regime the
- element table shipped with rather than one build-failing gate.
+- **Span integrity breaks the build on its write side and degrades the item on its read
+ side.** Extraction raises `SpanDriftError` when an excerpt does not match the article text, and the
+ item-health measure records `span_integrity: false` for the item instead, rather than one
+ build-failing gate.
 
 **The span invariant is the exception because it is the only one asked on both sides of a boundary,
 not because span drift is graver.** A producer cut every excerpt out of the string it hashed moments
@@ -282,7 +284,7 @@ boundary, not the invariant.
 
 | Option | Why rejected |
 | --- | --- |
-| A fifth derived function | The list's shortness is the guarantee. `contracts/derived.py` raises at import if one appears, so adding one is a maintainer decision taken in the open rather than a widening that arrives as a diff. |
+| A sixth derived function | The list's shortness is the guarantee. The list is one closed enum in `DerivedValueSchema`, so adding one is a deliberate change made in the open rather than a widening that arrives unnoticed. |
 | `visuals.unit_table_version` as a config key | A stamp an operator can edit without editing the table it stamps is a stamp that lies, and every derived value that recorded it lies with it. |
 | A tenth validator check for a histogram's bin count | It would fire on every histogram of every run for one config edit. The same fault is caught once, where the config loads, and named there. |
 | Letting a derived value take another derived value as an input | A chain that nests can be complete at each hop and still name no element at the bottom, which is the one thing this contract exists to refuse. |

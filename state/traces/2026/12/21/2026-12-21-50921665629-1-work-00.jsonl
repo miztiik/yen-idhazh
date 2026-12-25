@@ -1,0 +1,1 @@
+{"trace_id":"a026ac5e0d096e22009aa63bad758f08","span_id":"62c51d4874817e7e","parent_id":"95d4cd507419ded8","name":"analyze","kind":"span","started_at":"2026-12-21T23:36:30.761Z","duration_ms":100,"attributes":{"run_id":"2026-12-21-50921665629","shard":0,"outcome":"error"}}

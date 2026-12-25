@@ -1,6 +1,6 @@
 # Model throughput and why it drifts inside a run
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 What the two model rates mean, why the slow half of a run is slow, which CPU
 runtime choices govern throughput, and what a change in either rate is allowed
@@ -42,9 +42,9 @@ digest path, Turn 1 (summary and editorial classification) writes to `summary_*`
 writes to `label_*` (`call_1`).
 
 **The five flat item cells equal the sum over recorded calls.** The contract
-enforces this identity so pooled readers (`day_metrics`, console aggregations
-and `reconcile_prefill.py`) stay consistent regardless of whether an item made
-one call or two.
+enforces this identity so pooled readers - day metrics and console
+aggregations - stay consistent regardless of whether an item made one call or
+two.
 
 **Per-call stopwatches isolate server wait.** `label_ms` and `summary_ms` are
 client wall-clock timers around each HTTP request; subtracting `prefill_ms +
@@ -60,10 +60,10 @@ also exposes cumulative counters on `/metrics` (`llamacpp:prompt_tokens_total`,
 `llamacpp:tokens_predicted_seconds_total`, `llamacpp:n_tokens_max`).
 
 Each `work` shard records its final serving counters as a `model-serving` row
-in `task-performance`. `backend/utilities/reconcile_prefill.py` reconciles
-pooled ledger totals against those server counters using the
-[Hardware attribution rule](../publishing/console-machine.md#what-may-not-be-pooled),
-keeping the client-side ledger verifiable by an independent instrument.
+in `task-performance`. The console's native reader uses those packed counters
+by the host identity and falls back to a historical host row only when no
+serving row exists, following the
+[hardware attribution rule](../publishing/console-machine.md#what-may-not-be-pooled).
 
 ### A reply the stage refused used to be missing from one side of this check
 
@@ -83,9 +83,12 @@ is never slowed by previous articles' text.
 
 ## The window is checked before the call is sent
 
-`backend/idhazh/classify/dag.py` estimates whether the served context can hold
-the summary request, reserving its answer before reasoning. An oversized item
-records `context_exceeded` before paying for a prefill and truncated decode.
+Digest Work counts the rendered summary request with the served tokenizer
+and checks the live slot size. It caps the answer to the remaining room.
+When the request is over `summarize.max_prompt_tokens` or would fill the slot,
+it sends a shorter prefix of the article, cut at a paragraph break, or at a
+word when no paragraph fits. If not even one word fits, it records
+`context_exceeded` without sending that completion.
 
 The visual request has a separate check. It includes the original article,
 the visual instructions and readings, and room for its answer, not the
@@ -93,13 +96,13 @@ summary reply. When the first request reports usage, the worker also checks
 its input tokens plus the visual addendum and answer allowance. If it does not
 fit, the worker records `not_reachable` without sending Turn 2 or losing the
 summary.
-After server readiness, the worker also tokenizes the empty instruction scaffold via
-`/tokenize` and logs remaining article headroom against the configured slot
+When reporting prompt budgets, the worker tokenizes the instruction scaffold
+through the serving API and reports the remaining room against the live slot
 context.
 
 ## The write rate still falls through a run, and the cause is the ordering
 
-`stage_work` processes each shard's items shortest source first so a
+Native Work processes each shard's items shortest source first so a
 clock-limited shard leaves its longest items unworked rather than its quickest.
 Because later items in a shard carry longer prompts and longer replies, average
 decode throughput trends downward over the second half of a shard:

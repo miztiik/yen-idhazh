@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -20,8 +19,8 @@ import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idh
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
-import { defaultModelTransport } from "@idhazh/model-guardrails/model-runtime";
-import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import { ARTICLE_VERSION, ARTICLE_WRITE_VERSION, ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
@@ -32,7 +31,9 @@ import { assembleDigestDay } from "../../../backend/digest-publication/src/assem
 import { readCurrentDigestShards } from "../../digest-publisher/src/read-current-digest-shards";
 import { countDigestShard } from "../../feed-ingest-plan/scripts/count-digest-shard";
 import { recordDigestShard } from "../src/record-digest-shard";
-import { createDigestModelExchange, requestDigestSummary } from "../src/digest-model-exchange";
+import { requestDigestSummary, type DigestModelExchange } from "../src/digest-model-exchange";
+import { fitDigestSummaryArticle } from "../src/fit-digest-summary-article";
+import { prepareDigestShardArticles } from "../src/prepare-digest-shard-articles";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
 import { runDigestShard } from "../src/run-digest-shard";
 import { createDigestMachine } from "../src/record-digest-performance";
@@ -47,13 +48,21 @@ import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
 import { readWorkflowDigestShard } from "../scripts/read-workflow-digest-shard";
 import { recordDigestShardLaunch } from "../scripts/record-digest-shard";
 import { readRetainedWorkVisualAttempts, retainWorkVisualAttempt } from "../scripts/retain-work-visual-attempts";
-import { digestTracePaths } from "../src/record-digest-trace";
+import { digestTracePaths, deriveWorkReceipt } from "../../digest-publisher/src/derive-work-receipt-scopes";
+import { isPlainArchiveMemberName } from "../../digest-publisher/src/read-retained-archive";
+import { stageWorkReceiptsArchive } from "../src/stage-work-receipts-archive";
+import {
+  WORK_RECEIPTS_MANIFEST_FILE, WorkReceiptsManifestSchema,
+} from "@idhazh/common-contracts/schemas/work-receipts-manifest";
 import { createDigestWorkEvents } from "../src/record-digest-work-events";
 import { verifyDigestRecordFiles } from "../src/prepare-digest-record-delivery";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
 import { prepareDigestVisualAttemptRecorder } from "../src/prepare-digest-visual-attempt-recorder";
 import { createDigestCaptureWriter } from "../src/write-digest-private-capture";
 import { resolveDigestPrivateDirectories } from "../src/resolve-digest-private-directories";
+import { recordedDigestExchange, recordedDigestServing, recordedModelClient } from "./recorded-digest-serving";
+import { readDigestReplayIds, readReplayArticles, readReplaySelection } from "../src/read-retained-digest-inputs";
+import { runRetainedDigestCalls } from "../src/run-retained-digest-calls";
 
 const temporaryRoots: string[] = [];
 const exec = promisify(execFile);
@@ -391,7 +400,7 @@ test("native Work prepares and records a selected article using recorded service
   const { selection, selectedArticlesPath, writer, dispatchCount, shard } = await admitPlannerHttpArtifact(repo, root, false);
   expect(selection.articles).toHaveLength(1);
   const selected = selection.articles[0]!;
-  const initial = await createDigestModelExchange(repo);
+  const initial = await recordedDigestExchange(repo);
   const stateRoot = join(root, "state");
   const itemsDirectory = join(root, "native-items");
   const performanceDirectory = join(root, "performance");
@@ -407,7 +416,6 @@ test("native Work prepares and records a selected article using recorded service
     onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount, shard, writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
     textAnalysisTransport: async (_url, init) => {
       analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
       return Response.json({
@@ -417,7 +425,7 @@ test("native Work prepares and records a selected article using recorded service
         ],
       });
     },
-    modelTransport: async (url, payload) => {
+    serving: await recordedDigestServing(repo, async (url, payload) => {
       if (url.endsWith("/apply-template")) return recordedTemplate(payload);
       if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
       summaryMessages = payload.messages as { role: string; content: string }[];
@@ -436,7 +444,7 @@ test("native Work prepares and records a selected article using recorded service
         timings: { prompt_ms: 1, predicted_ms: 2, cache_n: 18 },
         id_slot: 0, tokens_cached: 64,
       };
-    },
+    }),
   });
   expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
   const tracePath = join(performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
@@ -448,12 +456,14 @@ test("native Work prepares and records a selected article using recorded service
   expect(traceText).not.toContain(selected.article_text);
   const retainedArticle = await Bun.file(join(itemsDirectory, `${selected.item_id}.article.json`)).json();
   expect(retainedArticle).toMatchObject({
+    version: ARTICLE_WRITE_VERSION,
     item_id: selected.item_id, url_key: selected.url_key, canonical_url: selected.canonical_url,
     text: selected.article_text, source_word_count: selected.article_text.split(/\s+/u).length,
     extractor_version: selected.extractor_version, sanitizer_version: selected.sanitizer_version,
     section_id: null, tags: ["chips"],
   });
   expect(retainedArticle).not.toHaveProperty("vertical");
+  expect(retainedArticle).not.toHaveProperty("context_cropped");
   const retainedSummary = SummarySchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.summary.json`)).json());
   expect(retainedSummary).toMatchObject({ item_id: selected.item_id, url_key: selected.url_key, status: "ok" });
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
@@ -496,10 +506,80 @@ test("native Work skips a real empty planner HTTP artifact without opening servi
   expect(await runDigestShard({
     ...admitted, itemsDirectory, performanceDirectory: join(root, "performance"),
     signal: new AbortController().signal, searchBinding: null,
-    modelTransport: unexpectedService, readModelProps: unexpectedService, textAnalysisTransport: unexpectedService,
+    textAnalysisTransport: unexpectedService,
   })).toEqual({ planned: 0, completed: 0, abandoned: 0 });
   expect(await Bun.file(join(itemsDirectory, "inputs.json")).exists()).toBe(false);
 }, PLANNER_AND_WORK_TEST_TIMEOUT_MS);
+
+test("retained replay uses the named Article bytes in request order and keeps fresh partial Work", async () => {
+  const root = await temporaryRoot();
+  const repo = resolve(import.meta.dir, "../../../");
+  const recording = await writeRecording(root);
+  const selection = readReplaySelection(await readFile(recording.selectedArticlesPath));
+  const selected = [recording.interrupted, recording.first];
+  const ids = readDigestReplayIds(selected.map(item => item.item_id).join(","), 2);
+  expect(() => readDigestReplayIds(`${ids[0]},${ids[0]}`, 2)).toThrow("must be unique");
+  const files = new Map(selected.map((item, index) => {
+    const text = `Saved article text ${index} reports that energy use fell, but the latest survey remains provisional.`;
+    return [item.item_id, Buffer.from(JSON.stringify({
+      ...articleOf(item), text, word_count: text.split(" ").length, source_word_count: text.split(" ").length,
+    }))];
+  }));
+  const admitted = readReplayArticles(selection, ids, files);
+  expect(admitted.map(item => item.bytes)).toEqual(ids.map(id => files.get(id)!));
+  expect(() => readReplayArticles(selection, ids, new Map(ids.map(id => [id, files.get(ids[0]!)!]))))
+    .toThrow("differs from its planned identity");
+  const initial = await recordedDigestExchange(repo);
+  const sent: string[] = [];
+  const serving = await recordedDigestServing(repo, async (url, payload) => {
+    if (url.endsWith("/apply-template")) return recordedTemplate(payload);
+    if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+    sent.push(recordedTemplate(payload).prompt);
+    if (sent.length === 1) throw new ServingApiError("MODEL_TIMED_OUT");
+    return {
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+        title: "Researchers measure building energy use",
+        summary: "Researchers reported that electricity use fell, while noting that weather and occupancy could change the result.",
+        classification: {
+          article_kind: initial.taxonomy.article_kinds[0]!.id,
+          sentiment: initial.taxonomy.sentiments[0]!.id,
+          stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+        },
+      }) } }],
+      usage: { prompt_tokens: 90, completion_tokens: 42 },
+    };
+  });
+  const outputs = join(root, "outputs");
+  await mkdir(outputs);
+  const writer = { ...recordInput(recording).writer, run_id: `${selection.date}-987654321` };
+  await expect(runRetainedDigestCalls({
+    root: repo, outputs, selection, admitted, writer, serving,
+    deadline: performance.now() + 60_000, signal: new AbortController().signal,
+    textAnalysisTransport: async () => new Response(null, { status: 503 }),
+  })).rejects.toThrow(`Retained Digest failed for selected items: ${ids[0]}`);
+  expect(sent).toHaveLength(2);
+  for (const [index, { article }] of admitted.entries()) {
+    expect(sent[index]).toContain(article.text!);
+    expect(sent[index]).not.toContain(selected[index]!.article_text);
+    const item = join(outputs, article.item_id);
+    const inputs = await Bun.file(join(item, "items", "inputs.json")).json();
+    expect(inputs).toMatchObject({
+      model_sha256: serving.binding.model_observation.files[0]!.content_id.digest,
+      extractor_version: article.extractor_version,
+    });
+    const summary = await Bun.file(join(item, "items", `${article.item_id}.summary.json`)).json();
+    expect(summary).toMatchObject({ item_id: article.item_id,
+      status: index === 0 ? "failed" : "ok", failure_code: index === 0 ? "model_timed_out" : null });
+    expect(await Bun.file(join(item, "items", `${article.item_id}.health.json`)).json())
+      .toMatchObject({ run_id: writer.run_id, item_index: index });
+    expect(await Bun.file(join(item, "captures", `${article.item_id}.summary.json`)).json())
+      .toMatchObject({ prompt: expect.stringContaining(article.text!), reply: index === 0 ? null : expect.any(String) });
+    expect(await Bun.file(join(item, "items", `${article.item_id}.article.json`)).exists()).toBe(false);
+  }
+  const succeeded = admitted[1]!.article.item_id;
+  expect(await Bun.file(join(outputs, succeeded, "items", `${succeeded}.visual.json`)).json())
+    .toMatchObject({ none_reason: "not_reachable", asked_the_model: true });
+});
 
 test.each(["model_unreachable", "model_timed_out"] as const)(
   "native Work seals each item after a silent completion: %s", async failure => {
@@ -507,45 +587,27 @@ test.each(["model_unreachable", "model_timed_out"] as const)(
     const recording = await writeRecording(root);
     const itemsDirectory = join(root, "native-items");
     const asked: string[] = [];
-    const requestTimeoutMs = 1000;
-    const model = createServer((request, response) => {
-      request.resume();
-      request.on("end", () => {
-        asked.push(`${request.method} ${request.url}`);
-        if (failure === "model_unreachable") response.destroy();
-        else {
-          const deadline = setTimeout(() => response.destroy(), requestTimeoutMs * 5);
-          response.once("close", () => clearTimeout(deadline));
-        }
-      });
-    });
-    await new Promise<void>((ready, reject) => {
-      model.once("error", reject);
-      model.listen(0, "127.0.0.1", ready);
-    });
-    try {
-      const address = model.address();
-      if (!address || typeof address === "string") throw new Error("The model replay has no loopback port");
+    const repo = resolve(import.meta.dir, "../../../");
       const result = await runDigestShard({
-        ...recordInput(recording), root: resolve(import.meta.dir, "../../../"),
+        ...recordInput(recording), root: repo,
         configDirectory: undefined, itemsDirectory, performanceDirectory: join(root, "performance"),
         faithfulness: false, signal: new AbortController().signal, searchBinding: null,
-        readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
         textAnalysisTransport: async () => Response.json({
           features: [
             { feature: "entities", status: "complete", data: { mentions: [] } },
             { feature: "sentences", status: "complete", data: { sentences: [] } },
           ],
         }),
-        modelTransport: async (url, payload, _timeout, signal) => {
+        serving: await recordedDigestServing(repo, async (url, payload) => {
           const path = new URL(url).pathname;
           if (path === "/apply-template") return recordedTemplate(payload);
           if (path === "/tokenize") return { tokens: Array(90).fill(1) };
-          return defaultModelTransport(`http://127.0.0.1:${address.port}${path}`, payload, requestTimeoutMs, signal);
-        },
+          asked.push(path);
+          throw new ServingApiError(failure === "model_unreachable" ? "MODEL_UNREACHABLE" : "MODEL_TIMED_OUT");
+        }),
       });
       expect(result).toEqual({ planned: 2, completed: 2, abandoned: 0 });
-      expect(asked).toEqual(Array(2).fill("POST /v1/chat/completions"));
+      expect(asked).toEqual(Array(2).fill("/v1/chat/completions"));
       for (const selected of [recording.first, recording.interrupted]) {
         const summary = SummarySchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.summary.json`)).json());
         expect(summary).toMatchObject({ item_id: selected.item_id, status: "failed", failure_code: failure, call_2: null });
@@ -554,12 +616,6 @@ test.each(["model_unreachable", "model_timed_out"] as const)(
         const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.health.json`)).json());
         expect(health).toMatchObject({ item_id: selected.item_id, outcome: "failed", code: failure, model_calls: null });
       }
-    } finally {
-      await new Promise<void>((done, reject) => {
-        model.close(error => error ? reject(error) : done());
-        model.closeAllConnections();
-      });
-    }
   },
 );
 
@@ -582,10 +638,10 @@ test("model work takes the shortest sources first and keeps selection order for 
     startedAt: `${selection.date}T12:00:00Z`, started: performance.now(), ready: performance.now(), index,
   }));
   await Promise.all(work.map(({ article }) => writeDigestPreparedArticle(itemsDirectory, article)));
-  const exchange = await createDigestModelExchange(resolve(import.meta.dir, "../../.."), async url => {
+  const exchange = await recordedDigestExchange(resolve(import.meta.dir, "../../.."), async url => {
     if (url.endsWith("/apply-template")) return { prompt: "recorded prompt" };
     if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
-    throw new Error("Model server returned HTTP 503");
+    throw new ServingApiError("MODEL_REFUSED");
   });
   exchange.contextWindowTokens = 32768;
   const modelOrder: string[] = [];
@@ -612,12 +668,18 @@ test("model work takes the shortest sources first and keeps selection order for 
   expect(lines.join("")).not.toContain(work[0]!.article.canonical_url);
 });
 
-test("Work cancellation resumes only verified same-launch members", async () => {
+test("Work cancellation resumes only verified same-launch context crops", async () => {
   const root = await temporaryRoot();
   const recording = await writeRecording(root);
+  const excerpt = recording.first.article_text;
+  const caveat = "The report did not audit the figures.";
+  const fullText = `${excerpt}\n\n${caveat}`;
+  const selection = readDigestSelection(await Bun.file(recording.selectedArticlesPath).json(), 1);
+  for (const article of selection.articles) article.article_text = fullText;
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selection));
   const itemsDirectory = join(root, "new-items");
   const repo = resolve(import.meta.dir, "../../../");
-  const initial = await createDigestModelExchange(repo);
+  const initial = await recordedDigestExchange(repo);
   const configRoot = join(repo, "config");
   const probes = await loadConfig(join(configRoot, "host-probes.json"));
   const taskSettings = await loadTaskPerformanceSettings(join(configRoot, "idhazh.json"));
@@ -687,6 +749,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const retainVisual = retainWorkVisualAttempt(join(root, "performance"));
   let cancelAfterVisual = true;
   let calls = 0;
+  const slotContext = 32768;
   const launch = {
     root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
     performanceDirectory: join(root, "performance"),
@@ -697,11 +760,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     },
     dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
     faithfulness: false, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
-    textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string> }) => {
+    textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string>; body: string }) => {
       if (!profileStarted) analysisBeforeProfile = true;
       const request = readTraceContext(init.headers);
       if (request === undefined) throw new Error("Missing Work request context");
+      expect(JSON.parse(init.body).text).toBe(excerpt);
       return Response.json({
         features: [
           { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -709,16 +772,20 @@ test("Work cancellation resumes only verified same-launch members", async () => 
         ],
       }, { headers: writeTraceContext(createChildContext(request)) });
     },
-    modelTransport: async (url: string, payload: Record<string, unknown>) => {
+    serving: await recordedDigestServing(repo, async (url, payload) => {
       if (url.endsWith("/apply-template")) {
         const messages = payload.messages as { role: string; content: string }[];
         return { prompt: messages.map(message =>
           `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
         ).join("") + "<|im_start|>assistant" };
       }
-      if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+      if (url.endsWith("/tokenize")) {
+        return { tokens: Array(String(payload.content).includes(caveat) ? slotContext : 90).fill(1) };
+      }
+      expect(recordedTemplate(payload).prompt).toContain(excerpt);
+      expect(recordedTemplate(payload).prompt).not.toContain(caveat);
       calls += 1;
-      if (!cancelAfterVisual && calls === 2) throw new Error("Recorded model exchange failed");
+      if (!cancelAfterVisual && calls === 2) throw new ServingApiError("NOT_OWNED");
       return {
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
           title: "Wind output rises",
@@ -731,7 +798,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
         }) } }],
         usage: { prompt_tokens: 90, completion_tokens: 42 },
       };
-    },
+    }, { contextTokens: slotContext }),
   };
   await expect(runDigestShard({ ...launch, signal: controller.signal, recording: workRecording })).rejects.toThrow();
   expect(profileStarted).toBe(true);
@@ -767,7 +834,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const originalTaskTime = (await stat(taskPath)).mtimeMs;
   await rm(join(recording.stateRoot, ...written.files[0].path.split("/")));
   expect(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).exists()).toBe(true);
-  expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.article.json`)).exists()).toBe(true);
+  for (const article of selection.articles) {
+    expect(await Bun.file(join(itemsDirectory, `${article.item_id}.article.json`)).json()).toMatchObject({
+      version: ARTICLE_VERSION, context_cropped: true, text: excerpt, truncated: true, truncated_at_tokens: null,
+    });
+  }
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists()).toBe(false);
   const recorded = await recordDigestShardLaunch({
     ...recordInput(recording), configDirectory: configRoot, itemsDirectory, stateRoot: sealedRoot,
@@ -803,6 +874,30 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(evidence.scopes.find(scope => scope.name === "item-health")?.paths).toEqual(["state/raw/item-health/2026/12/18"]);
   expect(evidence.scopes.find(scope => scope.name === "work")?.paths).toEqual([workReceipt.targetPath]);
   expect(warnings).toEqual([]);
+  const ledgerCatalog = parseLedgerCatalog(await Bun.file(join(configRoot, "ledgers.json")).json());
+  const sealed = await stageWorkReceiptsArchive({
+    catalog: ledgerCatalog, date: "2026-12-18", writer, receipts: evidence.receipts,
+    roots: { state: sealedRoot, performance: launch.performanceDirectory }, directory: join(root, "sealed-receipts"),
+  });
+  expect(sealed.members.every(isPlainArchiveMemberName)).toBe(true);
+  const manifest = WorkReceiptsManifestSchema.parse(
+    await Bun.file(join(sealed.directory, WORK_RECEIPTS_MANIFEST_FILE)).json(),
+  );
+  expect(manifest.files.map(file => file.scope).sort()).toEqual(evidence.receipts.map(receipt => receipt.scope).sort());
+  for (const receipt of evidence.receipts) {
+    const entry = manifest.files.find(file => file.scope === receipt.scope);
+    if (!entry) throw new Error(`No manifest entry for ${receipt.scope}`);
+    const derived = deriveWorkReceipt({
+      catalog: ledgerCatalog, date: manifest.date, writer: manifest.writer,
+      entry: { scope: entry.scope, fileId: entry.file_id },
+    });
+    expect({ ...derived.receipt, fileSha256: entry.sha256 }).toEqual(receipt);
+    const observedScope = evidence.scopes.find(scope => scope.name === receipt.scope);
+    if (!observedScope) throw new Error(`No scope for ${receipt.scope}`);
+    expect(derived.scope).toEqual(observedScope);
+    expect(createHash("sha256").update(await readFile(join(sealed.directory, derived.member))).digest("hex"))
+      .toBe(entry.sha256);
+  }
   const trace = join(launch.performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceBytes = await readFile(trace);
   await writeFile(trace, `${traceBytes.toString("utf8")}{`);
@@ -857,8 +952,8 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
   await expect(runDigestShard({
     ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
-  })).rejects.toThrow("selected input");
-  selected.articles[0].article_text = recording.first.article_text;
+  })).rejects.toThrow("selected source prefix and word counts");
+  selected.articles[0].article_text = fullText;
   await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
   const secondRoot = join(root, "second-listener-state");
   let secondPosts = 0;
@@ -957,25 +1052,21 @@ test("Work retains wind decisions before scoring and seals items without optiona
       await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
     }
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
-    const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
-    const fullText = `${text} The report also described grid expansion.`;
+    const text = "Wind output reached 1,000 MW in 2023.\n\nIt reached 1,200 MW in 2024.\n\nIt reached 900 MW in 2025.";
+    const fullText = `${text}\n\nThe report also described grid expansion.`;
     rawSelection.articles[0].article_text = fullText;
     await writeFile(recording.selectedArticlesPath, JSON.stringify(rawSelection));
     const selection = readDigestSelection(rawSelection, 1);
     const selected = selection.articles[0]!;
     const words = text.split(/\s+/u).length;
-    const article = ArticleSchema.parse({
-      ...articleOf(recording.first), text, word_count: words,
-      source_word_count: fullText.split(/\s+/u).length, truncated: true, truncated_at_tokens: 30,
-    });
-    const initial = await createDigestModelExchange(resolve(import.meta.dir, "../../../"));
+    const initial = await recordedDigestExchange(resolve(import.meta.dir, "../../../"));
     const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
     const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
       const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
       return { text: sentence, start_char: start, end_char: start + Array.from(sentence).length };
     });
     const table = extractDigestVisualElements({
-      item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
+      item_id: selected.item_id, canonical_url: selected.canonical_url, text, mentions: [],
       label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
     });
     const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
@@ -992,18 +1083,29 @@ test("Work retains wind decisions before scoring and seals items without optiona
     let calls = 0;
     let summaryMessages: { role: string; content: string }[] = [];
     let visualMessages: { role: string; content: string }[] = [];
-    const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: "1024" } });
+    const replyLimit = 1024;
+    const fittingPromptTokens = 90;
+    const contextWindowTokens = replyLimit + fittingPromptTokens;
+    const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: String(replyLimit) } });
+    const countedPrompts: string[] = [];
     const exchange = {
-      ...initial, visuals, contextWindowTokens: 32768,
-      runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: Number(inputs.sampling.max_tokens) } },
+      ...initial, visuals, contextWindowTokens,
+      runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: replyLimit } },
       onModelCall: createDigestCaptureWriter({
         directory: captureDirectory, markers: captureMarkers, keepPrompt: true, keepReply: true,
       }),
-      transport: async (url: string, payload: Record<string, unknown>) => {
+      client: recordedModelClient(async (url, payload) => {
         if (url.endsWith("/apply-template")) return recordedTemplate(payload);
-        if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+        if (url.endsWith("/tokenize")) {
+          const prompt = String(payload.content);
+          countedPrompts.push(prompt);
+          return { tokens: Array(prompt.includes("The report also") ? contextWindowTokens : fittingPromptTokens).fill(1) };
+        }
         calls += 1;
-        if (calls === 1) summaryMessages = payload.messages as typeof summaryMessages;
+        if (calls === 1) {
+          summaryMessages = payload.messages as typeof summaryMessages;
+          expect(payload.max_tokens).toBe(replyLimit);
+        }
         if (calls === 2) visualMessages = payload.messages as typeof visualMessages;
         const reply = calls === 1 ? {
           title: "Wind output rises",
@@ -1018,9 +1120,9 @@ test("Work retains wind decisions before scoring and seals items without optiona
           choices: [calls === 2 && outcome === "chart"
             ? { finish_reason: "length", message: { content: `${JSON.stringify(reply).slice(0, -1)},"model_reason":"Unfinished` } }
             : { finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
-          usage: { prompt_tokens: 90, completion_tokens: 42 },
+          usage: { prompt_tokens: fittingPromptTokens, completion_tokens: 42 },
         };
-      },
+      }),
     };
     const scores: string[] = [];
     const completed: DigestRecordCompletedFile[] = [];
@@ -1030,13 +1132,20 @@ test("Work retains wind decisions before scoring and seals items without optiona
       onCompleted: file => { completed.push(file); },
     });
     const controller = new AbortController();
+    const [extracted] = prepareDigestShardArticles({
+      selection, shard: 0, dispatchCount: 1, truncationCapTokens: 30, minimumSourceWords: 1,
+    });
+    const fitted = await fitDigestSummaryArticle({
+      item: extracted!, exchange, shardDeadline: performance.now() + 60_000, signal: controller.signal,
+    });
+    const article = ArticleSchema.parse({ ...fitted.fields, section_id: null, tags: [] });
     await writeDigestPipelineInputs(itemsDirectory, inputs);
     await writeDigestPreparedArticle(itemsDirectory, article);
     const processing = processDigestShardWork({
       selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
       contextTokens: inputs.n_ctx,
       work: [{
-        selected, article, sourceText: fullText, index: 0,
+        selected, article, sourceText: fitted.sourceText, summaryAdmission: fitted.summaryAdmission, index: 0,
         startedAt: "2026-12-18T12:00:00Z", started: performance.now(), ready: performance.now(),
         analysis: {
           mentions: [], sentences, outcome: "ok", elapsed_ms: 0, http_status: 200,
@@ -1060,6 +1169,18 @@ test("Work retains wind decisions before scoring and seals items without optiona
     });
     if (outcome === "cancel") await expect(processing).rejects.toThrow();
     else await processing;
+    const savedArticle = await Bun.file(join(itemsDirectory, `${article.item_id}.article.json`)).json();
+    expect(savedArticle).toMatchObject({
+      text, version: ARTICLE_VERSION, context_cropped: true, truncated: true, truncated_at_tokens: 30,
+      word_count: words, source_word_count: fullText.split(/\s+/u).length,
+    });
+    expect(countedPrompts).toHaveLength(3);
+    expect(countedPrompts[0]).toContain("The report also");
+    expect(countedPrompts.at(-1)).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
+    expect(summaryMessages[1]!.content).toContain(text);
+    expect(summaryMessages[1]!.content).not.toContain("grid expansion");
+    expect(await Bun.file(join(itemsDirectory, `${article.item_id}.summary.json`)).json())
+      .toMatchObject({ status: "ok", source_truncated: true });
     if (outcome === "telemetry-unavailable") {
       expect(completed).toHaveLength(0);
       expect(await recordDigestShard({ ...recordInput(recording), itemsDirectory })).toMatchObject({
@@ -1087,14 +1208,20 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const visualCapture = await Bun.file(join(captureDirectory, `${article.item_id}.label.json`)).json();
     expect(visualMessages.map(message => message.role)).toEqual(["system", "user"]);
     expect(visualMessages[0]).toEqual(summaryMessages[0]);
-    expect(visualMessages[1]!.content).toStartWith(`${summaryMessages[1]!.content}\n\n`);
+    const summaryTurn = summaryMessages[1]!.content;
+    expect(visualMessages[1]!.content).toStartWith(`${summaryTurn.slice(0, summaryTurn.lastIndexOf("\n\n"))}\n\n`);
+    expect(visualMessages[1]!.content).not.toContain("Write the summary in about");
     const rendered = recordedTemplate({ messages: visualMessages }).prompt;
     expect(visualCapture.prompt).toBe(rendered);
     expect(visualCapture.prompt_sha256).toBe(createHash("sha256").update(rendered, "utf8").digest("hex"));
     expect(visualCapture.prompt).not.toContain("Wind output increased over two years");
     expect(visualCapture.cost.kind).toBe("visual_plan");
     const evalRow = await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).json();
-    expect(evalRow).toMatchObject({ hhem: 0.9, hhem_full: 0.8 });
+    expect(evalRow).toMatchObject({
+      hhem: 0.9, hhem_full: 0.8, truncation_flagged: true,
+      source_words: words, source_words_before_cap: fullText.split(/\s+/u).length,
+      source_digest: createHash("sha256").update(text, "utf8").digest("hex"),
+    });
     expect(evalRow).not.toHaveProperty("coherence");
     const evidenceName = createHash("sha256")
       .update([evalRow.url_key, evalRow.output_digest, evalRow.scorer_version].join("|")).digest("hex");
@@ -1141,6 +1268,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
       expect(assembled).toMatchObject({ itemsPlanned: 2, itemsPublished: 1, itemsFailed: 1 });
       expect(assembled.day?.items[0]).toMatchObject({
         item_id: article.item_id, visual: { data_path: decision.data_path },
+        reader_note: expect.stringContaining("We could only read the first "),
       });
       expect(assembled.chartWrites).toEqual([{ path: decision.data_path, bytes: new TextEncoder().encode(decision.spec) }]);
     } else {
@@ -1154,19 +1282,19 @@ test("Work retains wind decisions before scoring and seals items without optiona
 test("private capture flags preserve failed calls without inventing replies", async () => {
   const root = await temporaryRoot();
   const article = articleOf(selectedArticle(1));
-  const base = await createDigestModelExchange(resolve(import.meta.dir, "../../../"));
+  const base = await recordedDigestExchange(resolve(import.meta.dir, "../../../"));
   for (const [keepPrompt, keepReply] of [[true, false], [false, true], [false, false]] as const) {
     const directory = join(root, `${keepPrompt}-${keepReply}`);
     await mkdir(directory);
     const calls: unknown[] = [];
-    const exchange: Awaited<ReturnType<typeof createDigestModelExchange>> = {
+    const exchange: DigestModelExchange = {
       ...base,
       contextWindowTokens: 32768,
-      transport: async url => {
+      client: recordedModelClient(async url => {
         if (url.endsWith("/apply-template")) return { prompt: "recorded prompt" };
         if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
         throw new TypeError("recorded connection failure");
-      },
+      }),
       onModelCall: createDigestCaptureWriter({
         directory, markers: captureMarkers, keepPrompt, keepReply, measurePrompt: true,
       }),
@@ -1194,11 +1322,11 @@ test("private capture flags preserve failed calls without inventing replies", as
     const exchange = {
       ...base,
       contextWindowTokens: 32768,
-      transport: async (url: string) => url.endsWith("/apply-template") ? { prompt: "recorded prompt" }
+      client: recordedModelClient(async url => url.endsWith("/apply-template") ? { prompt: "recorded prompt" }
         : url.endsWith("/tokenize") ? { tokens: Array(10).fill(1) } : ({
         choices: [{ finish_reason: "length", message: { content: text } }],
         usage: { prompt_tokens: 10, completion_tokens: 2 },
-      }),
+      })),
       onModelCall: createDigestCaptureWriter({ directory, markers: captureMarkers, keepPrompt, keepReply }),
     };
     await expect(requestDigestSummary({ exchange, article, signal: new AbortController().signal }))
@@ -1256,6 +1384,29 @@ test("Record files sealed rows and leaves an interrupted unsealed item untouched
     await Bun.file(join(recording.itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists(),
   ).toBe(false);
   expect(recording.first.item_id).not.toBe(recording.interrupted.item_id);
+});
+
+test("Record accepts a sealed context crop and leaves the saved excerpt untouched", async () => {
+  const recording = await writeRecording(await temporaryRoot());
+  const prefix = join(recording.itemsDirectory, recording.first.item_id);
+  const text = "Wind power increased from 20 MW to 40 MW";
+  const articleBytes = JSON.stringify({
+    ...articleOf(recording.first), version: ARTICLE_VERSION, context_cropped: true,
+    text, word_count: 9, source_word_count: 12, truncated: true,
+  });
+  await Promise.all([
+    writeFile(`${prefix}.article.json`, articleBytes),
+    writeFile(`${prefix}.summary.json`, JSON.stringify({ ...summaryOf(recording.first), source_truncated: true })),
+    writeFile(`${prefix}.eval.json`, JSON.stringify({
+      ...evalOf(recording.first), truncation_flagged: true, source_words: 9, source_words_before_cap: 12,
+      source_digest: createHash("sha256").update(text).digest("hex"),
+    })),
+  ]);
+
+  expect(await recordDigestShard(recordInput(recording))).toMatchObject({
+    status: "written", items_recorded: 1, eval_rows_recorded: 1,
+  });
+  expect(await readFile(`${prefix}.article.json`, "utf8")).toBe(articleBytes);
 });
 
 test("native commands accept trusted launch files and report bounded results", async () => {

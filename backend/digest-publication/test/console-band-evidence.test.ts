@@ -53,9 +53,9 @@ test("fixed-point prose uses Python's binary tie-to-even formatting", () => {
 });
 test("source decisions use publications plus source failures and exclude retired feeds", () => {
   const found = voicesCandidates([
-    { retired: false, reliability_reads: 3, reliability: 0.5, publications: 28, source_failures: 2 },
-    { retired: false, reliability_reads: 0, reliability: 1, publications: 2, source_failures: 1 },
-    { retired: true, reliability_reads: 3, reliability: 0.5, publications: 0, source_failures: 0 },
+    { retired: false, reliability_articles: 3, reliability: 0.5, publications: 28, source_failures: 2 },
+    { retired: false, reliability_articles: 0, reliability: 1, publications: 2, source_failures: 1 },
+    { retired: true, reliability_articles: 3, reliability: 0.5, publications: 0, source_failures: 0 },
   ], 0.5, 30);
   expect(found.map(candidate => candidate.text)).toEqual([
     "1 feed discounted to the floor", "1 of 2 sources too thin to judge",

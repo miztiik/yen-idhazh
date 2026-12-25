@@ -1,15 +1,18 @@
 # Summary generator API
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 Which prepared inputs, summary results and listener controls does the independent
 TypeScript generation API expose?
 
 ## Entry point and ownership
 
-`services/summary-generator/src/start-api-server.ts` starts the Bun listener.
+`services/summary-generator/src/start-api-server.ts` starts the listener on the
+[shared server code](serve-pipeline-apis.md#diagnostics-and-current-task-evidence),
+which logs every request it answers. The owned command writes those lines and the
+handler's diagnostics to the console and to `backend_ts_server_log.log`.
 The standard `Request`/`Response` handler and shared native transport also run
-under Node/tsx. Only the listener adapter calls Bun APIs.
+under Node/tsx. Only the shared server code calls Bun APIs.
 The API generates a summary from supplied text. It does not fetch a URL,
 shorten input, classify attitudes, sample the machine or write private reports.
 The [independent caller](summary-generator-caller.md) owns those workflow tasks.
@@ -153,12 +156,12 @@ already own these waits. Its pre-handler body ceiling uses JavaScript's exact
 integer byte capacity so the configured handler can return JSON refusals and
 trace carriers instead of a framework-only empty response.
 
-The selected model, deadline and destination still come from the existing
-Python request-declaration exporter and committed `model_server.base_url`.
-Environment values cannot select a different model or destination.
-Native request JSON, sampling and template dictionaries remain open pass-through;
-only application-owned messages and decoding controls are protected locally.
-Native server flags, verbosity and metrics stay in the selected model file.
+The generator loads request settings for the admitted preset and sends
+requests through the [leased serving client](api-routing.md#current-llama-serving-family).
+The shared owner sets the model and destination; the domain API cannot
+replace either. Sampling and template dictionaries retain the allowed
+pass-through fields, but cannot override application-owned messages or
+decoding controls. Server flags, verbosity and metrics stay in the preset.
 
 API diagnostics contain only operation identities, safe codes, elapsed time
 and effective-prompt digests, never source bodies, prompts, raw replies or secrets.

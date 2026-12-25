@@ -1,7 +1,9 @@
 /** Read the turn envelope from the model's own template before using source text. */
 import { createHash } from "node:crypto";
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
-import type { ActiveModelRuntime, ModelTransport } from "@idhazh/model-guardrails/model-runtime";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import type { RenderModelTemplateRequest } from "@idhazh/llama-serving/contracts";
+import type { DigestServingClient } from "./read-digest-serving-model";
 
 const SYSTEM = "You are a probe.";
 const USER = "Answer with the one word this shape allows.";
@@ -117,18 +119,20 @@ export function digestTurnMarkersSha256(markers: DigestTurnMarkers): string {
 }
 
 export async function deriveDigestTurnMarkers(input: {
-  runtime: ActiveModelRuntime;
+  chatTemplateKwargs: Readonly<Record<string, unknown>>;
   thinkingClose: string | null;
-  transport: ModelTransport;
+  client: Pick<DigestServingClient, "render">;
   signal: AbortSignal;
 }): Promise<DigestTurnMarkers> {
-  const render = async (messages: { role: string; content: string }[], thinking: boolean) => {
-    const kwargs = { ...input.runtime.chatTemplateKwargs };
-    if (input.runtime.thinkingKey != null) kwargs[input.runtime.thinkingKey] = thinking;
-    const result = await input.transport(
-      `${input.runtime.baseUrl}/apply-template`,
-      { messages, ...(Object.keys(kwargs).length ? { chat_template_kwargs: kwargs } : {}) },
-      input.runtime.timeoutMs,
+  const render = async (messages: RenderModelTemplateRequest["messages"], thinking: boolean) => {
+    const result = await input.client.render(
+      {
+        messages,
+        ...buildReasoningRequestFields({
+          chatTemplateKwargs: input.chatTemplateKwargs,
+          thinking,
+        }),
+      },
       input.signal,
     );
     if (typeof result.prompt !== "string" || !result.prompt) {
@@ -136,9 +140,9 @@ export async function deriveDigestTurnMarkers(input: {
     }
     return result.prompt;
   };
-  const turns = [{ role: "system", content: SYSTEM }, { role: "user", content: USER }];
+  const turns: RenderModelTemplateRequest["messages"] = [{ role: "system", content: SYSTEM }, { role: "user", content: USER }];
   const plain = await render(turns, false);
-  const thinking = input.runtime.thinkingKey == null ? plain : await render(turns, true);
+  const thinking = await render(turns, true);
   const history = await render([
     { role: "user", content: USER },
     { role: "assistant", content: REPLY },

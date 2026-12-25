@@ -32,6 +32,12 @@ function positive(value: Row[string] | undefined): number | null {
 	return number !== null && number > 0 ? number : null;
 }
 
+export function recordedPromptCapacity(row: Row): number | null {
+	const context = positive(row.n_ctx_configured), parallel = positive(row.n_parallel);
+	const capacity = context === null || parallel === null ? null : context / parallel;
+	return capacity !== null && Number.isFinite(capacity) && capacity > 0 ? capacity : null;
+}
+
 export function summaryContext(rows: readonly Row[], calendar: readonly string[]) {
 	const buckets = new Map(calendar.map((date) => [date, {
 		recorded: 0, measured: 0, peak: null as PromptPeak | null, slots: new Map<number, SlotSamples>()
@@ -47,10 +53,8 @@ export function summaryContext(rows: readonly Row[], calendar: readonly string[]
 		if (used === null) continue;
 		prompts.push(used);
 		day.recorded++;
-		const context = positive(row.n_ctx_configured), parallel = positive(row.n_parallel);
-		if (context === null || parallel === null) continue;
-		const capacity = context / parallel;
-		if (!Number.isFinite(capacity) || capacity <= 0) continue;
+		const capacity = recordedPromptCapacity(row);
+		if (capacity === null) continue;
 		const share = used / capacity;
 		if (day.peak === null || share > day.peak.share || (share === day.peak.share && used > day.peak.used)) {
 			day.peak = { used, capacity, share };

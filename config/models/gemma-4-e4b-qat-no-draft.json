@@ -1,15 +1,12 @@
 {
   "summarizer": {
     "arch": "gemma4",
-    "byte_count": 4215695776,
-    "declared_for": "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
     "file": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
     "hf_base_repo": "google/gemma-4-E4B-it-qat-q4_0-unquantized",
     "id": "gemma-4-e4b-it-qat-ud-q4-k-xl",
     "quantisation": "UD-Q4_K_XL",
     "repo": "unsloth/gemma-4-E4B-it-qat-GGUF",
     "request_timeout_minutes": 22.1,
-    "revision": "8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265",
     "sampling": {
       "temperature": 0.2,
       "top_p": 0.95,
@@ -50,11 +47,9 @@
       "--slot-prompt-similarity": 0.1,
       "--threads-batch": 4
     },
-    "sha256": "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
     "thinking_close": "<channel|>",
-    "thinking_kwarg": "enable_thinking",
     "chat_template_kwargs": {},
     "reasoning_delimiters": null
   },
-  "version": "2026-09-23"
+  "version": "2026-12-22"
 }

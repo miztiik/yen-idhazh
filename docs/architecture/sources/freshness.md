@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-25
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planner makes before any model loads.
 
@@ -90,17 +90,13 @@ No run rewrites a row another run filed. A mutable `published` flag would turn a
 
 ### The published ledger files by day, and the read carries a cover
 
-The published ledger files by day: one day per digest date. That day mirrors the day the rows are derived from, and its dedupe read carries `collect.published_window_days`, a cover the committed config sets to 730, or two years. `ledger.load_published` opens the days in range and no others, so the guard answers "was this address published inside the cover?" at a cost that does not grow with the history; `-1` reads every held month, one at a time. The gardener loader refuses a compaction that keeps fewer days than the cover reads ([what the loader refuses](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)).
+The published ledger files by day: one day per digest date. That day mirrors the day the rows are derived from, and its dedupe read carries `collect.published_window_days`, a cover the committed config sets to 730, or two years. The publication step opens the days in range and no others (`readPublishedUrlKeys` in [`settle-story-clusters-candidate.ts`](../../../services/cluster-stories/src/settle-story-clusters-candidate.ts)), so the guard answers "was this address published inside the cover?" at a cost that does not grow with the history; with `-1` it reads from the configured first ledger year. The gardener loader refuses a compaction that keeps fewer days than the cover reads ([what the loader refuses](../../concepts/config/idhazh-gardener.md#what-the-loader-refuses)).
 
 **The grain is a day.** The digest tree is already day-partitioned and every published row is derived from one of those days, so one partition rule covers both. Taking a day off the record names one day, where a month file would need a row deleted inside it and an append-only ledger cannot express a deletion. And two runs never share a file: the ledger door gives each writer a file of its own ([persistence.md](../contracts/persistence.md)).
 
-The unbounded read holds one held month's rows and the answer while it reads, however long the history grows.
-`backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time`
-checks that it asks for each held month. It does not measure peak memory.
-
 **The row carries no address, and the address is recoverable.** `PublishedRow` holds `url_key`, `published_on` and `item_id`; nothing on the read path opens an address. A person who wants the address back does a two-step join, and the answer is exact:
 
-1. Read that day's rows with `ledger.load_days(state, LedgerName.PUBLISHED,
+1. Read that day's rows with `native_ledger.load_days(state, LedgerName.PUBLISHED,
  [day], model=PublishedRow)`. The files are parquet, so a grep no longer finds
  a row. A row gives `published_on` and `item_id`.
 2. Open `frontend/public/digest/<YYYY>/<MM>/<DD>/digest.json` for that date and
@@ -252,7 +248,7 @@ The price is a wider read before the first fetch, bounded by the cover rather th
 - [planner-feed-history.md](planner-feed-history.md) - the planner's own first-sight and feed-health evidence.
 - [discovery.md](discovery.md) - how a feed enters the catalog and how the source set changes.
 - [../contracts/schemas.md](../contracts/schemas.md) - the row contracts under `state/`, and the rule that decides when a ledger shards.
-- [health.md](health.md) - the saved feed-health and retirement rows, and the source-health view folded from them.
+- [health.md](health.md) - the saved feed-health and retirement rows, and the source-health view.
 - [../contracts/determinism.md](../contracts/determinism.md) - the recorded input manifest that makes "this re-run changed nothing" checkable.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the stages, and which of them see the whole day.
 - [../../concepts/config.md](../../concepts/config.md) - where these knobs live and the knob-versus-fact rule.

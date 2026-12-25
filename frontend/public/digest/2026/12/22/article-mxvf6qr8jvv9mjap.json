@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Priced multiple of forward sales (valuation)",
+    "y": "Market capitalization"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mxvf6qr8jvv9mjap",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1523-1537","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "1540000000000"},
+    {"derived": null,"element_id": "quantity-1542-1556","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "$","value": "20030000000"},
+    {"derived": null,"element_id": "quantity-1333-1335","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "13"},
+    {"derived": null,"element_id": "quantity-1390-1391","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "2"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "1","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "2","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Tesla","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Rivian","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Rivian vs Tesla valuation multiples",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

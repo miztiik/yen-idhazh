@@ -6,11 +6,11 @@ context or a publisher quietly rewriting an article at the same URL all move an
 output without moving a single line of this repository. So the inputs are
 enumerated by name, and `PipelineInputs` is that enumeration.
 
-**It is a record and never a key.** No run, no pool, no window and no published
-number turns on these values: a run whose inputs moved is counted, averaged and
-published exactly as one whose inputs held still. They were a digest that gated
+**Movement is a record and never a key.** A run whose verified inputs moved is
+counted, averaged and published exactly as one whose inputs held still.
+These values were a digest that gated
 a skip nobody wired and keyed an eval window that never opened, and both jobs
-were deleted on 2026-09-10 by maintainer decision. What survives is the reading.
+were deleted. What survives is the reading.
 
 `FingerprintRow` and `state/fingerprints.csv` were what the digest half left
 behind. Both were deleted on 2026-09-13 with the field itself.
@@ -19,7 +19,7 @@ behind. Both were deleted on 2026-09-13 with the field itself.
 from __future__ import annotations
 
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, Self
 
 from pydantic import Field, model_validator
 
@@ -27,6 +27,7 @@ from idhazh.contracts.base import (
     Model,
     Sha256,
 )
+from idhazh.contracts.llama_model_evidence import ModelObservation
 
 #: What this project called each runtime flag before the model file started
 #: carrying llama-server's own spelling. A day written under the old names is
@@ -109,7 +110,7 @@ def _flags_under_their_own_spelling(recorded: dict[str, str]) -> dict[str, str]:
 
 
 class PipelineInputs(Model):
-    """Every input that can move an output, and nothing that cannot.
+    """Inputs that can move an output, with provenance for the observed files.
 
     This is the recorded input manifest. It hangs off `RunRecord.inputs`, it is
     read by a person and by the one alarm that compares two runs, and nothing
@@ -125,6 +126,11 @@ class PipelineInputs(Model):
     """
 
     model_sha256: Sha256
+    model_observation: ModelObservation | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The verified files in serving order; absent if Work did not record them.",
+    )
     quantisation: str = Field(min_length=1)
     runtime_build: str = Field(
         min_length=1, description="The llama.cpp build the weights were decoded by."
@@ -200,6 +206,8 @@ class PipelineInputs(Model):
         """
         if not isinstance(data, dict):
             return data
+        if "model_observation" in data and data["model_observation"] is None:
+            raise ValueError("an unrecorded model observation must be absent")
         moved: dict[str, Any] = {}
         sampling = data.get("sampling")
         if isinstance(sampling, str):
@@ -209,6 +217,19 @@ class PipelineInputs(Model):
             moved["runtime_flags"] = _flags_under_their_own_spelling(_split_joined(flags))
         return {**data, **moved} if moved else data
 
+    @model_validator(mode="after")
+    def _primary_identity_agrees(self) -> Self:
+        observation = self.model_observation
+        if observation is not None and observation.files[0].content_id.digest != self.model_sha256:
+            raise ValueError("primary SHA-256 differs from the model observation")
+        return self
+
+    def comparable_values(self) -> dict[str, Any]:
+        values = self.model_dump(mode="json")
+        if self.model_observation is not None:
+            values["model_observation"] = self.model_observation.companion_identities()
+        return values
+
     def changed_inputs(self, previous: PipelineInputs) -> tuple[str, ...]:
         """Which named inputs differ from an earlier run's, in declaration order.
 
@@ -216,6 +237,10 @@ class PipelineInputs(Model):
         names rather than one digest: a digest affords equality and nothing else,
         which is a gate's only operation.
         """
-        mine = self.model_dump(mode="json")
-        theirs = previous.model_dump(mode="json")
-        return tuple(name for name in type(self).model_fields if mine[name] != theirs[name])
+        mine = self.comparable_values()
+        theirs = previous.comparable_values()
+        return tuple(
+            name for name in type(self).model_fields
+            if mine.get(name) != theirs.get(name)
+            and (name != "model_observation" or (name in mine and name in theirs))
+        )

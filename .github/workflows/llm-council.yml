@@ -4,13 +4,12 @@ name: LLM-COUNCIL
 # active in `judge_names` in `config/llm_council.json` to pick its work for the day, fans out over one job a
 # tenant a shard, and settles what came back.
 #
-# **Council, not judges, and the name is about where this goes** (maintainer,
-# 2026-09-18). Today the units shard a list and never confer, so on today's
-# shape `judges` would be the more literal word. What is coming is not one
-# question: autotune argues a case and needs something to adjudicate it - a
-# judge, a jury or a plain heuristic - and some of those paths will put a person
-# in the loop. One roof for all of them, named for the room rather than for the
-# one job being done in it this month.
+# **Council, not judges, and the name is about where this goes.** Today the units
+# shard a list and never confer, so on today's shape `judges` would be the more
+# literal word. What is coming is not one question: autotune argues a case and
+# needs something to adjudicate it - a judge, a jury or a plain heuristic - and
+# some of those paths will put a person in the loop. One roof for all of them,
+# named for the room rather than for the one job being done in it this month.
 #
 # **The venue names no tenant.** Every verb below is the council's own and every
 # ledger it commits is named by the tenants themselves, so a repository with no
@@ -45,6 +44,8 @@ concurrency:
 
 env:
   COUNCIL_RETAIN_REPORT_EVIDENCE: 'true'
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
   job_bounds:
@@ -103,6 +104,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   draw:
     needs: job_bounds
     env:
@@ -153,18 +157,6 @@ jobs:
         run: |
           set -euo pipefail
           bun run --no-install tools/council-caller/src/plan-council-run.ts night-plan \
-            | tee /dev/stderr >> "$GITHUB_OUTPUT"
-
-      # Model-free selections need no release lookup. Model cells share this
-      # exact archive selection, including on a failed-job retry.
-      - id: runtime
-        name: Say which llama.cpp build this run installs
-        if: join(fromJSON(steps.plan.outputs.selection).judges.*.model.models_file, '') != ''
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # How long one unit may take, read from the one file that says so. A job
@@ -226,6 +218,16 @@ jobs:
           bun run --no-install tools/council-caller/src/plan-council-run.ts matrix \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
+      - id: runtime
+        name: Select one published llama.cpp archive for the ready model cells
+        if: always() && !cancelled() && steps.fanout.outputs.matrix != '' && contains(fromJSON(steps.fanout.outputs.matrix).*.runs_model, true)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
       - name: Bind planner evidence to this attempt
         if: always()
         continue-on-error: true
@@ -244,6 +246,9 @@ jobs:
           # next scheduled run even started, which threw away the work of a run
           # that died between judging and committing.
           retention-days: 3
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   judge:
     env:
@@ -321,21 +326,17 @@ jobs:
           COUNCIL_COMMIT: ${{ github.sha }}
         run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts describe >> "$GITHUB_OUTPUT"
 
-      - id: weights
-        name: Cache weights and runtime
+      - name: Cache the observed model files and runtime archive
         if: steps.model.outputs.cache_key != ''
         uses: actions/cache@v6
         with:
-          path: |
-            backend/models
-            backend/bin
+          path: ${{ steps.model.outputs.cache_paths }}
           key: ${{ steps.model.outputs.cache_key }}
 
-      - name: Fetch and verify the selected archive and pinned weights
+      - name: Fetch and verify the selected archive and observed weights
         if: steps.model.outputs.cache_key != ''
         env:
           COUNCIL_COMMIT: ${{ github.sha }}
-          COUNCIL_MODEL_CACHE_HIT: ${{ steps.weights.outputs.cache-hit }}
         run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts fetch
 
       # One cell is one tenant, so the in-process deadline the verb computes is
@@ -376,6 +377,9 @@ jobs:
           # a unit's verdicts outlive the run that produced them.
           retention-days: 3
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   save_council_results:
     permissions:
       contents: write
@@ -398,7 +402,6 @@ jobs:
           sparse-checkout: |
             config
             .github
-            backend/idhazh/llm
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -406,6 +409,7 @@ jobs:
             services/data-delivery
             services/host-fingerprints
             services/host-probes
+            services/llama-serving
             services/model-guardrails
             services/content-similarity-judge
             services/task-performance
@@ -500,3 +504,6 @@ jobs:
           path: backend/var/council
           if-no-files-found: warn
           retention-days: 3
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

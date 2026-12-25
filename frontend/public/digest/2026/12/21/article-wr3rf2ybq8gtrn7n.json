@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Market index (21 Dec 2026)",
+    "y": "Change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-wr3rf2ybq8gtrn7n",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "South Korea","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Taiwan","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Japan (Nikkei)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "China (CSI300)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2343-2345","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-7757-7759","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "3"},
+    {"derived": null,"element_id": "quantity-2480-2484","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "1.5"},
+    {"derived": null,"element_id": "quantity-7894-7898","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "1.5"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Asia-Pacific markets on the final trading week before Christmas",
+  "type": "dot",
+  "version": "2026-11-25"
+}

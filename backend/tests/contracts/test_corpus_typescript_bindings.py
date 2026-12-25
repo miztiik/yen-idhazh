@@ -146,9 +146,21 @@ def article_cases() -> list[dict[str, Any]]:
         key: value for key, value in ok.items()
         if key not in {"vertical", "desk", "secondary_desk", "lenses", "source_url", "carried_by"}
     } | {"section_id": None, "tags": ["chips"]}
+    cropped = current | {
+        "version": Article.schema_version(), "context_cropped": True, "truncated": True,
+        "text": "Saved excerpt.", "word_count": 2, "source_word_count": 4, "truncated_at_tokens": None,
+    }
     cases = [
         *fixtures,
         current, current | {"section_id": "ai", "tags": []},
+        cropped, cropped | {"truncated_at_tokens": 3}, current | {"context_cropped": False},
+        cropped | {"version": current["version"]},
+        {key: value for key, value in cropped.items() if key != "version"},
+        cropped | {"truncated": False}, cropped | {"word_count": 0}, cropped | {"word_count": 4},
+        cropped | {"source_word_count": None},
+        cropped | {"context_cropped": "true"}, cropped | {"context_cropped": 1},
+        cropped | {"context_cropped": None},
+        cropped | {"status": "extract_failed", "title_source": None, "failure_detail": "Recorded"},
         current | {"vertical": None}, current | {"tags": ["chips", "chips"]},
         {key: value for key, value in current.items() if key != "section_id"},
         {key: value for key, value in current.items() if key != "tags"},
@@ -204,6 +216,7 @@ def bindings() -> dict[str, Any]:
     assert bun, "Install Bun to run the corpus native binding gate"
     script = """
 import { z } from 'zod';
+import { CorpusFaultReasonSchema } from '@idhazh/common-contracts';
 import * as corpus from './src/declare-corpus-contracts.ts';
 import { SavedArticleSchema, SavedArticleFieldsSchema } from './src/read-saved-articles.ts';
 import { CorpusSettingsSchema, loadCorpusSettings } from './src/load-corpus-settings.ts';
@@ -226,7 +239,7 @@ output.dataset_roots = cases.dataset_roots.map(dataset_root =>
 );
 output.request = [{}, {max_items:1}, {max_items:0}, {path:'private'}, {max_items:1.5}]
   .map(value => corpus.HarvestCorpusRequestSchema.safeParse(value).success);
-output.faults = corpus.CorpusFaultReasonSchema.options.map(code => {
+output.faults = CorpusFaultReasonSchema.options.map(code => {
   const fault = new corpus.CorpusFault(code);
   return {code:fault.code, message:fault.message, isError:fault instanceof Error};
 });
@@ -246,6 +259,8 @@ def test_corpus_persisted_shapes_and_metadata_match(bindings: dict[str, Any]) ->
         native = model.json_schema()
         typescript = bindings[name]["schema"]
         if name == "SavedArticle":
+            assert typescript["version"] == native["version"]
+            assert native["properties"]["version"]["default"] == "2026-12-08"
             # Pydantic default_factory omits a schema default; Zod emits its concrete value.
             for field in ("events", "entities"):
                 native["properties"][field]["default"] = []
@@ -308,14 +323,7 @@ DATASET_ROOTS = [
 ]
 
 
-def test_native_and_python_agree_on_the_configured_dataset_root(bindings: dict[str, Any]) -> None:
-    from idhazh.corpus_location import require_corpus_root
-
+def test_native_settings_accept_only_a_dataset_root_inside_the_corpus(
+    bindings: dict[str, Any]
+) -> None:
     assert bindings["dataset_roots"] == [True, False, False, False, False, False, False, False]
-    for candidate, accepted in zip(DATASET_ROOTS, bindings["dataset_roots"], strict=True):
-        settings = {"dataset_root": candidate}
-        if accepted:
-            assert require_corpus_root(settings) == candidate
-        else:
-            with pytest.raises(ValueError, match="dataset_root"):
-                require_corpus_root(settings)

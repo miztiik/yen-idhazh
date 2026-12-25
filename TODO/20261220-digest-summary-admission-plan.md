@@ -33,11 +33,11 @@ Table C - Status Reckoner
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | A1 - Count the exact request and identify server context refusals | - | A | DONE | digest-token-counting | - | - |
-| 2 | A2 - Give the summary only the room it has | 1 | B | PENDING | - | - | - |
-| 3 | A3 - Read a saved context-cropped Article | 2 | C | PENDING | - | - | - |
-| 4 | A3 - Prepare one fitting excerpt before saving or sending it | 3 | D | PENDING | - | - | - |
-| 5 | A4 - Ask for grounded prose instead of a placeholder | 2 | E | PENDING | - | - | - |
-| 6 | A5 - Keep editorial metadata out of reader prose | 2 | F | PENDING | - | - | - |
+| 2 | A2 - Give the summary only the room it has | 1 | B | DONE | digest-answer-room | - | - |
+| 3 | A3 - Read a saved context-cropped Article | 2 | C | DONE | digest-crop-readers | - | - |
+| 4 | A3 - Prepare one fitting excerpt before saving or sending it | 3 | D | DONE | digest-crop-writer | - | - |
+| 5 | A4 - Ask for grounded prose instead of a placeholder | 2 | E | DONE | digest-placeholder-replies | - | - |
+| 6 | A5 - Keep editorial metadata out of reader prose | 2 | F | DONE | digest-editorial-label-guard | - | - |
 
 ## 2. A1 - Measure and label
 

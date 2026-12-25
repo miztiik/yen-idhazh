@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   BOUNDED_JUDGE_POLICY_VERSION,
   CHAT_JUDGE_POLICY_VERSION,
+  EXPLANATION_JUDGE_POLICY_VERSION,
   ContentSimilarityEvaluationConfigSchema,
   createSimilarityHoldoutPair,
   deriveEvaluationCaseSha256,
@@ -42,6 +43,48 @@ import {
 } from "../src/index";
 
 const FIXTURES_ROOT = join(import.meta.dir, "../../../tests/fixtures/contracts");
+
+test("retired Python evaluation refusal cases remain enforced by the native authority", async () => {
+  const fixture = async (stem: string) => JSON.parse(await readFile(join(FIXTURES_ROOT, stem, "example.json"), "utf8"));
+  const labels = EvaluationLabelsSchema.parse({
+    version: "2026-11-05", set_sha256: "a".repeat(64), rubric: "A rubric.",
+    rubric_sha256: deriveEvaluationTextDigest("A rubric."), annotations: [],
+  });
+  expect(() => EvaluationLabelsSchema.parse({ ...labels, rubric: "Another rubric." })).toThrow();
+  const annotation = {
+    case_id: "b".repeat(64), input_sha256: "c".repeat(64), reviewer_key: "reviewer-a",
+    role: "primary", origin: "human", verdict: "YES", marked_at: "2026-11-05T00:00:00Z",
+  };
+  expect(() => EvaluationLabelsSchema.parse({
+    ...labels, annotations: [annotation, { ...annotation, role: "independent" }],
+  })).toThrow();
+  const report = await fixture("content-similarity-judge-evaluation-report");
+  const { report_settings: _settings, ...withoutSettings } = report;
+  expect(() => EvaluationReportSchema.parse(withoutSettings)).toThrow();
+  expect(EvaluationReportSchema.shape.report_settings).toBe(ContentSimilarityEvaluationConfigSchema);
+  const reading = {
+    verdict: null, grammar_applied: false, refusal_reason: "missing_emission",
+    prompt_tokens: 1, completion_tokens: 1, elapsed_seconds: 0.1,
+    first_token_margin: null, first_token_window: null, thinking_spans: 0,
+    request_json: ["{}"], raw_response: ['{"content":"YES"}'],
+  };
+  expect(EvaluationReadingSchema.parse(reading).verdict).toBeNull();
+  for (const changed of [
+    { verdict: "NO" }, { refusal_reason: null }, { prompt_tokens: true },
+    { completion_tokens: -1 }, { elapsed_seconds: Infinity },
+    { thinking_spans: 2 }, { request_json: ["null"] },
+  ]) expect(() => EvaluationReadingSchema.parse({ ...reading, ...changed })).toThrow();
+  const run = await fixture("content-similarity-judge-evaluation-run");
+  expect(() => EvaluationRunSchema.parse({ ...run, state: "captured" })).toThrow();
+  for (const changed of [{ state: "measured" }, { blockers: [] }, { streams: report.streams.slice(0, 1) }]) {
+    expect(() => EvaluationReportSchema.parse({ ...report, ...changed })).toThrow();
+  }
+  for (const badCount of [-1, true, 1.5, "1"]) {
+    const invalid = structuredClone(report);
+    invalid.streams[0].case_count = badCount;
+    expect(() => EvaluationReportSchema.parse(invalid)).toThrow();
+  }
+});
 
 test("committed evaluation schema examples round-trip byte-for-byte and reject unknown keys", async () => {
   const cases = [
@@ -265,6 +308,20 @@ test("evaluation labels, readings, runs, and reports enforce provenance and poli
     version: CHAT_JUDGE_POLICY_VERSION,
     judge_policy_version: CHAT_JUDGE_POLICY_VERSION,
   }).success).toBe(false);
+
+  for (const policy of [CHAT_JUDGE_POLICY_VERSION, EXPLANATION_JUDGE_POLICY_VERSION]) {
+    const reading = { ...boundedReading, first_token_margin: null, first_token_window: null };
+    const run = { ...historicalBounded, version: EVALUATION_RUN_VERSION, judge_policy_version: policy,
+      cases: [{ ...historicalBounded.cases[0]!, forward: reading }] };
+    expect(EvaluationRunSchema.parse(run).judge_policy_version).toBe(policy);
+    for (const change of [{ usage_reported: undefined }, { first_token_margin: 0.5 },
+      { first_token_window: '[["YES",-0.1]]' },
+      { request_json: ["{}", "{}"], raw_response: ["{}", "{}"] }]) {
+      expect(EvaluationRunSchema.safeParse({ ...run,
+        cases: [{ ...run.cases[0], forward: { ...reading, ...change } }] }).success).toBe(false);
+    }
+    expect(EvaluationRunSchema.safeParse({ ...run, version: BOUNDED_JUDGE_POLICY_VERSION }).success).toBe(false);
+  }
 
   // Legacy split policy omits usage_reported and requires thinking_spans + 1 requests.
   const legacyRun = EvaluationRunSchema.parse({

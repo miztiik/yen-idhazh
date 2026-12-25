@@ -128,7 +128,7 @@ function readingMatchesPolicy(
     : [caseEntry.left, caseEntry.right];
   const expectedRequest = runtime.buildRequest(left.summary, right.summary);
   if (reading.request_json[0] !== JSON.stringify(expectedRequest)) return false;
-  const reply = classifyChatReply(reading.raw_response[0]!);
+  const reply = classifyChatReply(reading.raw_response[0]!, runtime.judge.explanation);
   if (reading.usage_reported !== reply.usageReported) return false;
   return (
     reading.verdict === reply.verdict
@@ -508,8 +508,7 @@ export async function scoreSimilarityEvaluationFiles(input: {
 }): Promise<{ report: EvaluationReport; path: string }> {
   const configDir = input.configDir ?? DEFAULT_CONFIG_DIR;
   const repoRoot = input.repoRoot ?? REPO_ROOT;
-  const [runtime, tuning, setBytes, runBytes, labelBytes] = await Promise.all([
-    loadOfflineSimilarityRuntime(configDir),
+  const [tuning, setBytes, runBytes, labelBytes] = await Promise.all([
     loadSimilarityEvaluationTuning(configDir),
     readFile(resolve(input.setPath)),
     readFile(resolve(input.runPath)),
@@ -518,6 +517,7 @@ export async function scoreSimilarityEvaluationFiles(input: {
   const evaluation = EvaluationSetSchema.parse(JSON.parse(decodeUtf8(setBytes)));
   const labels = labelBytes === null ? null : EvaluationLabelsSchema.parse(JSON.parse(decodeUtf8(labelBytes)));
   const run = EvaluationRunSchema.parse(JSON.parse(decodeUtf8(runBytes)));
+  const runtime = await loadOfflineSimilarityRuntime(configDir, { repoRoot, recorded: run.model });
   const report = scoreSimilarityEvaluation({
     evaluation,
     labels,

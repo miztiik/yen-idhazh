@@ -67,7 +67,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Final, cast
+from typing import Any, Final, cast, overload
 
 from idhazh.contracts.base import LedgerContract, StalePayloadError
 from idhazh.contracts.file_envelope import Format, Period, Tier
@@ -76,9 +76,11 @@ from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import keys, paths, raw_files
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
+from idhazh.ledger.keys import DoorContract
 from idhazh.ledger.persist import (
     LedgerStoredRow,
-    load_stored,
+    load_registered_stored,
     read_registered_envelope,
     rows_for_model,
 )
@@ -345,6 +347,7 @@ def list_ledger_files(
     )
 
 
+@overload
 def load_ledger_rows[C: LedgerContract](
     state_dir: Path,
     ledger: LedgerName,
@@ -352,7 +355,20 @@ def load_ledger_rows[C: LedgerContract](
     model: type[C],
     key: tuple[str, ...] | None = None,
     registry: paths.DoorRegistry | None = None,
-) -> list[C]:
+) -> list[C]: ...
+
+
+@overload
+def load_ledger_rows(
+    state_dir: Path, ledger: LedgerName, *, model: JudgeLedgerDeclaration,
+    key: tuple[str, ...] | None = None, registry: paths.DoorRegistry | None = None,
+) -> list[dict[str, Any]]: ...
+
+
+def load_ledger_rows[C: LedgerContract](
+    state_dir: Path, ledger: LedgerName, *, model: type[C] | JudgeLedgerDeclaration,
+    key: tuple[str, ...] | None = None, registry: paths.DoorRegistry | None = None,
+) -> list[C] | list[dict[str, Any]]:
     """This ledger's current rows, oldest first, settled once across every kind of file.
 
     `model` must be the contract the door table in `ledger/keys.py` pairs with
@@ -365,10 +381,17 @@ def load_ledger_rows[C: LedgerContract](
         raise ValueError(f"{ledger.value} history is read by the TypeScript planner")
     if key is None:
         paired = keys.door_contract(ledger)
-        if paired is not model:
+        if paired != model:
+            expected_name = (
+                paired.schema_stem
+                if isinstance(paired, JudgeLedgerDeclaration) else paired.__name__
+            )
+            requested_name = (
+                model.schema_stem if isinstance(model, JudgeLedgerDeclaration) else model.__name__
+            )
             raise ValueError(
-                f"{ledger.value} rows are {paired.__name__} in the door table in "
-                f"idhazh/ledger/keys.py, and this read asked for {model.__name__}"
+                f"{ledger.value} rows are {expected_name} in the door table in "
+                f"idhazh/ledger/keys.py, and this read asked for {requested_name}"
             )
         key = keys.door_key(ledger)
     found = list_ledger_files(state_dir, ledger, registry=registry)
@@ -457,17 +480,17 @@ def held_days(
     return sorted(days)
 
 
-def _stored_or_skipped[C: LedgerContract](
+def _stored_or_skipped(
     state_dir: Path,
     path: Path,
     *,
     ledger: LedgerName,
-    model: type[C],
+    model: DoorContract,
     read_status: LedgerReadStatus | None = None,
 ) -> list[LedgerStoredRow]:
     """One file's rows beside their identity, or none with a warning naming it."""
     try:
-        return list(load_stored([path], model=model))
+        return load_registered_stored([path], ledger=ledger, model=model)
     except ValueError as refusal:
         if ledger is LedgerName.STORY_CLUSTERS:
             raise
@@ -481,13 +504,13 @@ def _stored_or_skipped[C: LedgerContract](
         return []
 
 
-def _compact_rows[C: LedgerContract](
+def _compact_rows(
     state_dir: Path,
     ledger: LedgerName,
     period: Period,
     covers: str,
     *,
-    model: type[C],
+    model: DoorContract,
     registry: paths.DoorRegistry | None = None,
     read_status: LedgerReadStatus | None = None,
 ) -> list[LedgerStoredRow]:
@@ -510,9 +533,9 @@ def _compact_rows[C: LedgerContract](
     )
 
 
-def _accepted_compact_rows[C: LedgerContract](
+def _accepted_compact_rows(
     state_dir: Path, period: Period, entry: CompactEntry, *,
-    model: type[C], registry: paths.DoorRegistry | None,
+    model: DoorContract, registry: paths.DoorRegistry | None,
 ) -> list[LedgerStoredRow]:
     """Validate the indexed cluster file before it can supply accepted state."""
     which = LedgerName.STORY_CLUSTERS
@@ -538,7 +561,7 @@ def _accepted_compact_rows[C: LedgerContract](
         and hashlib.sha256(path.read_bytes()).hexdigest() != entry.file_sha256
     ):
         raise ValueError(f"{path.name}: cluster compact bytes disagree with the index")
-    rows: list[LedgerStoredRow] = list(load_stored([path], model=model))
+    rows = load_registered_stored([path], ledger=which, model=model)
     revisions = {
         (held.day, cast(StoryClustersRow, held.row).observation_revision)
         for held in rows
@@ -548,6 +571,7 @@ def _accepted_compact_rows[C: LedgerContract](
     return rows
 
 
+@overload
 def load_days[C: LedgerContract](
     state_dir: Path,
     ledger: LedgerName,
@@ -557,7 +581,23 @@ def load_days[C: LedgerContract](
     registry: paths.DoorRegistry | None = None,
     key: tuple[str, ...] | None = None,
     read_status: LedgerReadStatus | None = None,
-) -> list[C]:
+) -> list[C]: ...
+
+
+@overload
+def load_days(
+    state_dir: Path, ledger: LedgerName, days: Collection[str], *, model: JudgeLedgerDeclaration,
+    registry: paths.DoorRegistry | None = None, key: tuple[str, ...] | None = None,
+    read_status: LedgerReadStatus | None = None,
+) -> list[dict[str, Any]]: ...
+
+
+def load_days[C: LedgerContract](
+    state_dir: Path, ledger: LedgerName, days: Collection[str], *,
+    model: type[C] | JudgeLedgerDeclaration,
+    registry: paths.DoorRegistry | None = None, key: tuple[str, ...] | None = None,
+    read_status: LedgerReadStatus | None = None,
+) -> list[C] | list[dict[str, Any]]:
     """Read the settled payloads of named days, without their writer identity."""
     rows = load_stored_days(
         state_dir, ledger, days, model=model, registry=registry, key=key, read_status=read_status
@@ -565,12 +605,12 @@ def load_days[C: LedgerContract](
     return rows_for_model(rows, model=model)
 
 
-def load_stored_days[C: LedgerContract](
+def load_stored_days(
     state_dir: Path,
     ledger: LedgerName,
     days: Collection[str],
     *,
-    model: type[C],
+    model: DoorContract,
     registry: paths.DoorRegistry | None = None,
     key: tuple[str, ...] | None = None,
     read_status: LedgerReadStatus | None = None,
@@ -599,10 +639,17 @@ def load_stored_days[C: LedgerContract](
         raise ValueError(f"{ledger.value} history is read by the TypeScript planner")
     if key is None:
         paired = keys.door_contract(ledger)
-        if paired is not model:
+        if paired != model:
+            expected_name = (
+                paired.schema_stem
+                if isinstance(paired, JudgeLedgerDeclaration) else paired.__name__
+            )
+            requested_name = (
+                model.schema_stem if isinstance(model, JudgeLedgerDeclaration) else model.__name__
+            )
             raise ValueError(
-                f"{ledger.value} rows are {paired.__name__} in the door table in "
-                f"idhazh/ledger/keys.py, and this read asked for {model.__name__}"
+                f"{ledger.value} rows are {expected_name} in the door table in "
+                f"idhazh/ledger/keys.py, and this read asked for {requested_name}"
             )
         key = keys.door_key(ledger)
     wanted = sorted(set(days))

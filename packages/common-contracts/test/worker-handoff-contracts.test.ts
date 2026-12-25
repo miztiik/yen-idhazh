@@ -30,7 +30,28 @@ test("Article reads retained legacy payloads and the current label variant", () 
   expect(ArticleSchema.safeParse({ ...common, section_id: null }).success).toBe(false);
 
   const { version: _version, ...unstampedCommon } = common;
-  expect(ArticleSchema.parse({ ...unstampedCommon, section_id: null, tags: [] }).version).toBe(ARTICLE_VERSION);
+  const unstamped = ArticleSchema.parse({ ...unstampedCommon, section_id: null, tags: [] });
+  expect(unstamped.version).toBe("2026-12-08");
+  expect(unstamped).not.toHaveProperty("context_cropped");
+});
+
+test("Article requires a strict marker, supported version and shorter text for a context crop", () => {
+  const source = fixture("article/ok.json");
+  const cropped = {
+    ...source, version: ARTICLE_VERSION, context_cropped: true, text: "Saved excerpt.",
+    word_count: 2, source_word_count: 4, truncated: true, truncated_at_tokens: null,
+  };
+  expect(ArticleSchema.parse(cropped)).toMatchObject({ context_cropped: true, truncated_at_tokens: null });
+  expect(ArticleSchema.parse({ ...cropped, truncated_at_tokens: 3 }).truncated_at_tokens).toBe(3);
+  expect(ArticleSchema.parse({ ...source, context_cropped: false }).context_cropped).toBe(false);
+  for (const invalid of [
+    { context_cropped: "true" }, { context_cropped: 1 }, { context_cropped: null },
+    { version: source.version }, { version: undefined }, { truncated: false },
+    { source_word_count: null }, { word_count: 0 }, { word_count: 4 },
+    { status: "extract_failed", title_source: null, failure_detail: "Recorded extract failure" },
+  ]) {
+    expect(ArticleSchema.safeParse({ ...cropped, ...invalid }).success).toBe(false);
+  }
 });
 
 test("Article preserves retained failures and rejects identity, state, and label contradictions", () => {

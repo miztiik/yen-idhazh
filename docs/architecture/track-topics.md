@@ -1,0 +1,219 @@
+# Topics, events and consolidated digests
+
+**Last Updated**: 2026-12-25
+
+How does a window of published stories become topics, events across days and one
+consolidated summary per event? The `track-topics` service builds that map; it
+publishes nothing on the site.
+
+## The hierarchy
+
+| Level | What it holds | How it is formed |
+| --- | --- | --- |
+| Topic | A broad subject over the window | BERTopic clusters over story groups, named by the local model |
+| Event | One happening, followed across days | Story groups linked by vector similarity and shared names |
+| Story group | Reports of the same story | The published day's own `same_story_as` and `also_ran_earlier` links |
+| Digest | One consolidated summary of an event | The local model, checked against the reports it summarises: the central one, the newest and a spread between |
+
+A repeated story is not dropped as a duplicate. Its reports become the inputs of
+one digest, which also says what each report adds and where reports disagree.
+
+## One run
+
+1. **Read** the last `window_days` published days by name, and the map the last
+   run saved.
+2. **Embed** every story once with EmbeddingGemma-2 and the clustering prefix,
+   through the [job-local text encoder](text-encoder.md).
+3. **Group** reports with the published links, and pick each group's most
+   central report.
+4. **Fit or update topics** ([which run does which](#running-every-day)). A fit
+   runs BERTopic on one report per group: UMAP to 5 dimensions, HDBSCAN, then
+   keywords. An update keeps the saved topics and places only new groups.
+   Groups that fit no topic stay unassigned.
+5. **Link events** across days with a second set of vectors (the similarity
+   prefix) and the [story-cluster anchor checks](cluster-stories.md).
+6. **Name** new topics (below) and **digest** new or changed multi-report events
+   with the local summary model, and score digests with the
+   [faithfulness scorer](evaluation/digest-faithfulness.md). After a fit, the
+   names are written back into the saved BERTopic model. The model then writes a
+   **briefing** of 3 to 5 sentences from the biggest events.
+7. **Score** the map: each name against its topic's centre, then every measure
+   against its target.
+8. **Report** ([what it shows](#the-report)).
+
+Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
+
+## Running every day
+
+The `Track topics` workflow runs at 23:30 UTC, after the last digest run of the
+day. The map it saves is the only state the next run reads.
+
+| Run | When | What happens to topics |
+| --- | --- | --- |
+| Update | Every day without a fit | Saved topics stay; a new story group joins the topic whose centre is closest, above that topic's own cut-off, or stays unassigned |
+| Fit | No saved map, another encoder or settings version, 7 days since the last fit, or drift | Clusters again from scratch |
+
+Drift means at least 50 new story groups of which more than 40% fit no topic;
+the next run then fits. All four values are in `config/track-topics.json`.
+
+A fitted topic keeps its `topic_key` and first day when it holds most of a saved
+topic's stories, and its name too when 80% of the shared stories agree. Keys come
+from story ids, never from the model. A saved digest is reused until its event
+gains a report or loses one it read. A new model or prompt writes every name and
+digest again.
+
+## What a run keeps
+
+| What | Where | For |
+| --- | --- | --- |
+| The map | `topic-state` artifact, 90 days | The next run |
+| Report and run summary | `topic-report` artifact, 90 days | Reading |
+| Fitted BERTopic model, after a fit | `topic-model` artifact, 90 days | Inspection and reuse |
+| Story vectors | Actions cache | Not encoding a story twice |
+| Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
+
+Each stage runs as a measured task: the first captures the runner's
+fingerprint, and each files its duration and outcome. A measurement that fails
+never stops the stage.
+
+## How a topic is named (LimTopic)
+
+Following LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)), the
+model sees each topic's KeyBERT keywords and its **topic sentences**: the first
+sentence of each of BERTopic's three most representative stories. With one
+example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
+Sentences from several stories keep the name about the topic rather than one
+article. A reply that does not parse, or a title that is a sentence, names the
+topic from its keywords and records why.
+
+## The report
+
+One HTML file with five tabs and no script, opened from the `topic-report`
+artifact. Its words come from the run: the briefing, topic names and event
+digests from the local model; keywords and topic sentences from BERTopic.
+
+| Tab | Shows |
+| --- | --- |
+| Overview | The briefing, counts, health, the biggest events with reports per day, stories per day, largest topics |
+| Events | Each digest with who, where, when and why, what each report adds, disagreements and a timeline |
+| Topics | Every topic's name, keywords, topic sentences, events and newest stories |
+| Health | Every measure against its target, digest faithfulness, refusals, clustering variants |
+| Run | Time per stage, the machine, the models and settings |
+
+The workflow's run page shows a Markdown summary: health, briefing, biggest
+events, a chart of minutes per stage and the checks.
+
+## Where Python is, and why
+
+BERTopic and the fit scores are the only Python. No mature TypeScript library
+covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` provide parts of it,
+without class-based TF-IDF, representative-document selection or model saving.
+The workers (`services/track-topics/worker/`) receive vectors in a file and ask
+the TypeScript parent to embed words over stdin and stdout. BERTopic is
+installed without its declared dependencies, so PyTorch is never installed.
+`gensim` computes topic coherence.
+
+## Settings
+
+`config/track-topics.json` holds every tunable value; a fresh clone runs on it.
+The [API reference](../reference/track-topics-api.md) lists the methods.
+
+## The quality measures
+
+| Measure | Target | What a miss suggests |
+| --- | --- | --- |
+| Unassigned share | 15% to 30% | Clusters too loose, or too strict |
+| Silhouette, on the 5D projection | 0.35 or more | Topics blur into each other |
+| DBCV (density-based cluster validity) | 0.25 or more | Poor density separation |
+| Coherence (C_v) | 0.55 or more | Keywords that do not occur together |
+| Keyword variety | 75% or more | Topics recycle the same words |
+| Largest topic share | 15% or less | One catch-all topic |
+| Name faithfulness (median cosine of name and summary to the topic centre) | 0.65 or more | Names drifting from their stories |
+| Replies parsed | 98% or more | The prompt or the model is unstable |
+| Digests passed | 90% or more | Summaries failing the fact checks |
+| New groups unassigned, on an update | 40% or less | Events the saved topics do not cover; the next run fits |
+
+The map also counts pairs of stories inside a topic that are near copies
+(cosine 0.90 or more) or related (0.65 to 0.90). Targets are read from the
+configuration and never used to choose output. On an update, silhouette, DBCV and
+coherence are those of the last fit.
+
+## Design rationale
+
+**The saved map is the state.** It already holds every topic's centre, cut-off,
+keywords and name, so a second store would only repeat it. A map of another
+format version is not read: the run fits instead. That departs from the usual
+read-side migration, because one run rebuilds the state from published days.
+
+**Daily updates, weekly fits.** A daily fit would rename topics every day and
+seeded UMAP differs between runner CPUs. Updates keep names steady and cost a
+fraction of a fit; the drift rule catches news the old topics miss. BERTopic's
+own `transform` on a saved model also assigns by cosine to the topic centre.
+
+**EmbeddingGemma-2 instead of MiniLM.** It separates themes and events better,
+reads 8,192 tokens against 256, and Assembly already embeds stories with it.
+The cost is time: roughly ten times slower per story on a runner.
+
+**One vote per story group.** Fitting on every report would let one syndicated
+story become a topic of its own.
+
+**Settings that differ from a textbook BERTopic recipe.** Each is deliberate:
+
+- `min_df` is counted over stories. BERTopic applies its vectorizer to one
+  joined document per topic, where `min_df=2` deletes every term used by only
+  one topic.
+- `KeyBERTInspired` is passed in a list with maximal marginal relevance. Alone,
+  BERTopic 0.17 reads representative-document vectors by the wrong index.
+- The language is `multilingual`, because the English mode strips hyphens and
+  accents before counting.
+- A story group joins a saved topic by cosine to its centre. The cut-off is the
+  topic's own 5th percentile, never under 0.5.
+- No fixed duplicate or same-event bands: the published links already mark
+  repeats, and event links need shared names below 0.88 similarity. Words that
+  belong to one written name, such as a given name and surname, a place and its
+  short form, or a name and its initials, count as one shared name.
+- A keyword whose words all appear in a higher-ranked keyword is dropped.
+
+**No two-dimensional projection.** The report lists topics, events and stories;
+a scatter plot adds little to reading them.
+
+**Event linking is tuned on one window.** Replayed on a 14-day window of 6,039
+story groups against 37 hand-labelled report pairs, linking at 0.88 and, with
+shared names, at 0.85 joins 16 of 17 same-event pairs and wrongly joins 4 of 20
+different-event pairs; a 0.80 floor joined 14 and 13. Average linkage scored the
+same and costs more code. Templated daily reports, such as city gold prices,
+still join into one series.
+
+**Clusters hold at least 15 story groups.** On 20 labelled story pairs from one
+window, `min_cluster_size` 30 with `min_samples` 4 put 6 of 9 unrelated pairs in
+one topic (renewables with US politics); 15 with 5 put none, splitting only
+solar from grid and hydrogen. Seeded UMAP also differs between runner CPUs: on
+identical vectors, three runs gave 53, 42 and 42 topics at 30/4, and 93, 92 and
+92 at 15/5. The report's clustering variants table still shows 30/4.
+
+**A false event link is the main risk.** A digest of two different events can
+read well and still pass a faithfulness check, because each sentence has some
+supporting report. The controls are the anchor checks, the per-report
+additions and the source headlines shown beside every digest.
+
+**A digest is checked sentence by sentence against all its reports.** A merged
+sentence draws on several reports, so no single one need support it. The
+weakest sentence decides, and a refused draft stays in the map and the report.
+`compromise`, already used by feed planning, splits the sentences. The briefing
+passes the same number and faithfulness checks against the digests it reads, or
+the report shows none.
+
+**Fetched text.** Titles and summaries reach the model only inside the untrusted
+fence, replies are bound by a JSON schema, and the report escapes all story
+text. A headline or summary with a figure no report states is refused, and any
+other field with one is dropped. A report's date digits count only inside a
+written date.
+
+**Reply length caps sit far above the asked lengths.** The grammar ends a string
+at its cap mid-word, so the prompt asks for short text and any field that still
+reaches its cap is cut back to a whole sentence.
+
+## See also
+
+- [How the local cluster API proposes event membership](cluster-stories.md)
+- [What still runs in Python](what-still-runs-in-python.md)

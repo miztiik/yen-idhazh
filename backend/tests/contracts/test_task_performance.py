@@ -12,31 +12,24 @@ from typing import Any, Final
 
 import pytest
 from pydantic import ValidationError
+from support.native_compaction import compact
 from support.paths import CONFIG_DIR, REPO_ROOT
 
-from idhazh import config, ledger
+from idhazh import ledger
 from idhazh.contracts import AppConfig
-from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Compression, Period
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.task_performance import (
-    COUNCIL_TASK_PERFORMANCE_VERSION,
     MACHINE_RAM_TASK_PERFORMANCE_VERSION,
     NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
     TASK_PERFORMANCE_VERSION,
     TaskCgroupReading,
     TaskPerformanceRow,
 )
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.period_inputs import paths_for_task
-from idhazh.gardener.tasks import compaction
 from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.persist import file_columns
-from utilities.migrate_task_performance_columns import migrate_raw_day
 
 pytestmark = pytest.mark.contract
 
@@ -86,60 +79,16 @@ def write_raw(
     return [state.joinpath(*path.split("/")) for path in json.loads(completed.stdout)]
 
 
-def test_raw_migration_reissues_receipts_without_changing_measured_cells(tmp_path: Path) -> None:
-    state = tmp_path / ledger.STATE_DIRNAME
-    original, native = write_raw(state, 2, {
-        "version": COUNCIL_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
-        "pipeline_name": "council", "task_name": "serve-judge", "shard": 2,
-        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
-        "server_prompt_tokens": 0, "server_prompt_seconds": 3.25, "server_context_peak_tokens": 1927,
-    }, {
-        "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
-        "pipeline_name": "council", "task_name": "serve-other", "shard": 2,
-        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
-        "llamacpp:prompt_tokens_total": 3, "llamacpp:prompt_seconds_total": 0.5,
-    })
-    native_bytes = native.read_bytes()
-    (prior,) = ledger.load_stored([original], model=TaskPerformanceRow)
-    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 1
-    assert not original.exists()
-    (held,) = [file for file in ledger.read_day_files(state, LEDGER, DAY) if file.path != native]
-    assert native.read_bytes() == native_bytes
-    (migrated,) = ledger.load_stored([held.path], model=TaskPerformanceRow)
-    assert migrated.identity == prior.identity
-    assert migrated.row.model_dump(exclude={"version"}) == prior.row.model_dump(exclude={"version"})
-    assert held.envelope.row_schema_version == migrated.row.version == TASK_PERFORMANCE_VERSION
-    schema = parquet.read_footer_schema(held.path)[1]
-    assert {"llamacpp:prompt_tokens_total", "llamacpp:n_tokens_max"} <= set(schema.names)
-    assert "server_prompt_tokens" not in schema.names
-    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 0
-
-
 def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_path: Path) -> None:
     state = tmp_path / ledger.STATE_DIRNAME
-    task = config.compaction_task(LEDGER)
-    settings = config.load_gardener()
-    policy = settings.tasks[task]
-    assert isinstance(policy, CompactionPolicy)
-    # Retain the live age rules; catch up the intervening empty days in fewer passes.
-    policy = policy.model_copy(update={"max_periods_per_run": 64})
+    task = f"compact-{'-'.join(ledger.door_folders(LEDGER))}"
 
     def pack(today: date, *, month: str | None = None) -> None:
-        period_range = (month, month) if month is not None else None
-        outcome = compaction.run(TaskContext(
-            state_dir=state, repo_root=tmp_path, today=today, policy=policy,
-            run_id=f"{today.isoformat()}-9", attempt=1, job=ServerJob.RUN_TASKS, shard=0,
-            git_sha="b" * 40,
-            owned_folders=tuple(name for name in policy.owns if (tmp_path / name).is_dir()),
-            listing=FileListing.from_disk(
-                tmp_path, policy.owns, paths=paths_for_task(
-                    tmp_path, task, policy, period_range, today=today,
-                ),
-            ),
-            first_ledger_year=settings.config.first_ledger_year,
-            operator_range=period_range, period_range=period_range,
-        ))
-        assert outcome.fault is None, outcome
+        # Retain the live age rules; catch up the intervening empty days in fewer passes.
+        compact(
+            tmp_path, task, today, changes={"max_periods_per_run": 64},
+            period_range=(month, month) if month is not None else None,
+        )
 
     common = {
         "version": TaskPerformanceRow.schema_version(), "date": DAY,

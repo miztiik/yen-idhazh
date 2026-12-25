@@ -1,4 +1,5 @@
 /** File the admitted shards' exact pair batch and count runner reports before reviewing history. */
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { PAIR_LEDGER } from "./declare-similarity-history";
 import { readSimilarityPairRows, SimilarityPairRowContract, type SimilarityPairRow } from "./declare-similarity-pair-row";
@@ -46,7 +47,7 @@ function admittedPairs(input: SimilaritySettlementInput, draw: readonly Similari
     if (row.cosine !== original.cosine || row.headline !== original.headline || row.scorer_model !== original.scorer_model
       || row.cosine_weight !== original.cosine_weight) throw new DrawMismatch("filed_scoring_terms_mismatch");
   }
-  const batch = fillSamplingChance(rows);
+  const batch = fillSamplingChance(rows).map(row => ({ ...row, version: SimilarityPairRowContract.schemaVersion }));
   return { batch, readings, verdictFiles };
 }
 
@@ -60,7 +61,7 @@ export async function fileSimilarityPairs(input: SimilaritySettlementInput, draw
   const { batch, readings, verdictFiles } = admitted;
   const persisted = await input.save(PAIR_LEDGER, SimilarityPairRowContract, batch, PRODUCER);
   const filed = persisted || batch.length === 0 ? batch : null;
-  console.info(JSON.stringify({ stage: "file-pair-verdicts", date: cell.date, run_id: cell.run_id,
-    shards_expected: cell.shards, shards_present: verdictFiles, rows_filed: persisted ? batch.length : 0, runners_reported: readings.length }));
+  process.stdout.write(`${recordEventLine({ stage: "file-pair-verdicts", date: cell.date, run_id: cell.run_id,
+    shards_expected: cell.shards, shards_present: verdictFiles, rows_filed: persisted ? batch.length : 0, runners_reported: readings.length })}\n`);
   return { filed, persisted: persisted && batch.length > 0, readings };
 }

@@ -1,6 +1,6 @@
 # What the truncation cap costs
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-25
 The truncation cap removes words from an article before the model ever reads
 them, and nothing about a published summary says it happened. The console says
 it in four places across three routes, and this page is what each of them is
@@ -124,7 +124,7 @@ constant satisfies both.
 
 **Two columns went, and what a reader loses is named.** `Share cut` is gone: it
 was dashed below `console.min_attempts_for_rate`, it was explicitly not the sort
-key, and a rate ranking was already ruled wrong here. What is lost is the share
+key, and a rate ranking is wrong here. What is lost is the share
 as a number - a source at 55 percent and one at 12 percent now read the same
 until their two counts are compared, and both counts are on the row.
 `Cut short` and `Articles` are gone as columns and are the row's own label,
@@ -178,10 +178,10 @@ state - so the heading and the count agree today. The day a non-chart visual
 publishes for real, either the count widens or the heading narrows;
 `frontend/tests/console.spec.ts` holds the count to charts and says so.
 
-**Two manifest keys spell a stage the Python no longer calls it, and that is
+**Two manifest keys keep an older name for the stage, and that is
 deliberate.** `route_ms` and `items_routed` are published in fifteen days of
-`run.json`, so the wire keeps the old spelling while the Python behind them is
-`decision_ms` and `items_decided`
+`run.json`, so the wire keeps that spelling, and the Python `RunRecord` reads them
+as `decision_ms` and `items_decided`
 ([../contracts/schemas.md](../contracts/schemas.md)). Anybody tidying the
 mismatch renames a persisted field.
 ## See also

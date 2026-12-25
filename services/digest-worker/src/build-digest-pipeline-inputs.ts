@@ -7,14 +7,9 @@ import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import type { PipelineInputs } from "@idhazh/common-contracts/schemas/pipeline-inputs";
-import {
-  assertNoAmbientProxy,
-  GuardrailsModelFileSchema,
-  loadActiveModelRuntime,
-} from "@idhazh/model-guardrails/model-runtime";
-import type { ActiveModelRuntime } from "@idhazh/model-guardrails/model-runtime";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
-import { buildDigestStaticRequestDefinitions, digestCachePrompt } from "./digest-model-exchange";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { buildDigestStaticRequestDefinitions } from "./digest-model-exchange";
 import type { DigestModelExchange } from "./digest-model-exchange";
 import {
   deriveDigestTurnMarkers,
@@ -26,20 +21,16 @@ import { reportDigestWorkBudget } from "./report-digest-work-budget";
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { digestMeasurementToken } from "./record-digest-item-timing";
 import { renderDigestPrompt } from "./count-digest-prompt-tokens";
+import { requireDigestReadiness } from "./read-digest-serving-model";
 
-const UNRECORDED_BUILD = "build-not-recorded";
 const UNRECORDED_TEMPLATE = "chat-template-not-recorded";
 const SET_FLAG = "set";
 const RUNTIME_DEFAULT = "runtime-default";
-const MAX_PROPS_BYTES = 1_048_576;
 
 const AppSettingsSchema = z.object({
-  model_server: z.object({ base_url: z.string().url() }),
-  models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/u),
   extract: z.object({ truncation_cap_tokens: z.number().int().positive() }),
 });
 
-const QuantisationSchema = z.string().min(1);
 const PositiveIntegerSchema = z.number().int().positive().safe();
 const SamplingValueSchema = z.union([
   z.string(),
@@ -79,99 +70,12 @@ const RuntimeFlagAliases = [
   ["--no-reasoning-preserve", ["--no-reasoning-preserve"]],
 ] as const;
 
-type PropsReader = (
-  url: string,
-  timeoutMs: number,
-  signal: AbortSignal,
-) => Promise<Record<string, unknown>>;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function configuredLoopbackBase(value: string): string {
-  const address = new URL(value);
-  if (
-    address.protocol !== "http:"
-    || address.hostname !== "127.0.0.1"
-    || address.username !== ""
-    || address.password !== ""
-    || address.pathname !== "/"
-    || address.search !== ""
-    || address.hash !== ""
-  ) throw new Error("Digest model traffic must use the committed loopback model address");
-  return address.origin;
-}
-
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8")) as unknown;
-}
-
-export async function readDigestModelPropsResponse(response: Response): Promise<Record<string, unknown>> {
-  if (response.status === 404) {
-    await response.body?.cancel();
-    return {};
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`Digest model props returned HTTP ${response.status}`);
-  }
-  if (response.body === null) throw new Error("Digest model props response has no body");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > MAX_PROPS_BYTES) {
-        await reader.cancel();
-        throw new Error("Digest model props response exceeded the byte limit");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch (error) {
-    throw new Error("Digest model props response is not valid UTF-8 JSON", { cause: error });
-  }
-  if (!isRecord(parsed)) throw new Error("Digest model props response is not a JSON object");
-  return parsed;
-}
-
-async function defaultPropsReader(
-  url: string,
-  timeoutMs: number,
-  signal: AbortSignal,
-): Promise<Record<string, unknown>> {
-  assertNoAmbientProxy();
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: "GET",
-      redirect: "manual",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    if (error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")) {
-      return {};
-    }
-    throw error;
-  }
-  return readDigestModelPropsResponse(response);
 }
 
 function pythonFixedFour(value: number): string {
@@ -358,18 +262,6 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-function compareRuntime(left: ActiveModelRuntime, right: ActiveModelRuntime): void {
-  const fields: (keyof ActiveModelRuntime)[] = [
-    "modelId", "modelSha256", "baseUrl", "timeoutMs", "sampling",
-    "chatTemplateKwargs", "thinkingEnabled", "thinkingKey", "reasoningDelimiters",
-  ];
-  for (const field of fields) {
-    if (serializeDigestWorkerJson(left[field]) !== serializeDigestWorkerJson(right[field])) {
-      throw new Error(`Digest model exchange runtime differs from its verified setting ${field}`);
-    }
-  }
-}
-
 /**
  * Build the shard manifest from the loaded model, its own server observations,
  * the derived turn envelope, and the article-free native request definitions.
@@ -381,7 +273,6 @@ export async function buildDigestPipelineInputs(input: {
   articles: readonly Article[];
   signal: AbortSignal;
   environment?: Record<string, string | undefined>;
-  readProps?: PropsReader;
   reportPromptBudget?: boolean;
   onTurnMarkers?: (markers: DigestTurnMarkers) => void;
   onRuntimeFacts?: (facts: DigestItemHealthMeasurements) => void;
@@ -389,53 +280,27 @@ export async function buildDigestPipelineInputs(input: {
   if (input.articles.length === 0) throw new Error("Digest pipeline inputs require a planned shard article");
   const configRoot = input.configDirectory ?? join(input.root, "config");
   const app = AppSettingsSchema.parse(await readJson(join(configRoot, "idhazh.json")));
-  const baseUrl = configuredLoopbackBase(app.model_server.base_url);
-  if (baseUrl !== input.exchange.runtime.baseUrl) {
-    throw new Error("Digest model exchange address differs from the committed model address");
-  }
-
-  const modelText = await readFile(join(configRoot, app.models_file), "utf8");
+  const { runtime, client } = input.exchange;
+  const modelText = await readFile(join(configRoot, runtime.modelsFile), "utf8");
+  if (sha256(modelText) !== runtime.presetSha256) throw new Error("Digest preset changed after serving admission");
   const { model: rawModel, sources: numberSources } = parseModelWithNumberSources(modelText);
-  const modelFile = GuardrailsModelFileSchema.parse(rawModel);
   const rawSummarizer = isRecord(rawModel) && isRecord(rawModel.summarizer)
     ? rawModel.summarizer
     : undefined;
   if (rawSummarizer === undefined) throw new Error("Digest model configuration has no summarizer entry");
   if (!isRecord(rawSummarizer.server)) throw new Error("Digest model configuration has no server block");
-  const quantisation = QuantisationSchema.parse(rawSummarizer.quantisation);
-  const model = modelFile.summarizer;
-  if (model.declared_for !== model.sha256 || model.sha256 !== input.exchange.runtime.modelSha256) {
-    throw new Error("Digest model weights differ from their verified model declaration");
-  }
-  if (model.id !== input.exchange.runtime.modelId) {
-    throw new Error("Digest model identity differs from its verified model declaration");
-  }
-  const verifiedRuntime = await loadActiveModelRuntime(configRoot, app.models_file, baseUrl);
-  compareRuntime(input.exchange.runtime, verifiedRuntime);
-  if (input.exchange.runtime.cachePrompt !== digestCachePrompt(model.server)) {
-    throw new Error("Digest model exchange cache setting differs from its verified server configuration");
-  }
-
   const articles = input.articles.map(article => ArticleSchema.parse(article));
   const extractorVersions = new Set(articles.map(article => article.extractor_version));
   const sanitizerVersions = new Set(articles.map(article => article.sanitizer_version));
   if (extractorVersions.size !== 1 || sanitizerVersions.size !== 1) {
     throw new Error("Digest shard articles must share one extractor and sanitizer version");
   }
-  const propsReader = input.readProps ?? defaultPropsReader;
-  const props = await propsReader(`${baseUrl}/props`, input.exchange.runtime.timeoutMs, input.signal);
-  const liveContext = z.object({
-    default_generation_settings: z.object({ n_ctx: PositiveIntegerSchema }),
-  }).safeParse(props);
-  if (!liveContext.success) throw new Error("Digest model props must report a positive safe slot context");
-  input.exchange.contextWindowTokens = liveContext.data.default_generation_settings.n_ctx;
-  const chatTemplate = typeof props.chat_template === "string" && props.chat_template.length > 0
-    ? props.chat_template
-    : UNRECORDED_TEMPLATE;
+  input.signal.throwIfAborted();
+  const ready = requireDigestReadiness(runtime, await client.readiness());
+  input.exchange.contextWindowTokens = ready.context_tokens;
+  const chatTemplate = ready.chat_template || UNRECORDED_TEMPLATE;
   const markers = await deriveDigestTurnMarkers({
-    runtime: input.exchange.runtime,
-    thinkingClose: model.thinking_close,
-    transport: input.exchange.transport,
+    chatTemplateKwargs: runtime.chatTemplateKwargs, thinkingClose: runtime.thinkingClose, client,
     signal: input.signal,
   });
   input.onTurnMarkers?.(markers);
@@ -446,29 +311,27 @@ export async function buildDigestPipelineInputs(input: {
   const renderedPrompts: string[] = [];
   for (const messages of definitions.promptVariants) {
     renderedPrompts.push(await renderDigestPrompt({
-      runtime: input.exchange.runtime, transport: input.exchange.transport, messages,
-      ...(Object.keys(input.exchange.runtime.chatTemplateKwargs).length > 0
-        ? { chatTemplateKwargs: input.exchange.runtime.chatTemplateKwargs }
-        : {}),
+      client, messages, chatTemplateKwargs: runtime.chatTemplateKwargs,
       signal: input.signal,
     }));
   }
   if (input.reportPromptBudget) {
     try {
       await reportDigestWorkBudget({
-        exchange: input.exchange, props, prompts: renderedPrompts,
+        exchange: input.exchange, windowTokens: ready.context_tokens, prompts: renderedPrompts,
         articleTokens: app.extract.truncation_cap_tokens, signal: input.signal,
       });
     } catch {
       input.signal.throwIfAborted();
-      console.error(JSON.stringify({ event: "digest_prompt_budget_unavailable" }));
+      writeEventLine({ event: "digest_prompt_budget_unavailable" });
     }
   }
   const environment = input.environment ?? process.env;
   const inputs = {
-    model_sha256: model.sha256,
-    quantisation,
-    runtime_build: environment.LLAMA_CPP_BUILD?.trim() || UNRECORDED_BUILD,
+    model_sha256: runtime.modelSha256,
+    model_observation: runtime.observation,
+    quantisation: runtime.quantisation,
+    runtime_build: runtime.runtimeBuild,
     chat_template_sha256: sha256(chatTemplate),
     prompt_sha256: sha256(serializeDigestWorkerJson(renderedPrompts)),
     turn_markers_sha256: digestTurnMarkersSha256(markers),
@@ -476,20 +339,20 @@ export async function buildDigestPipelineInputs(input: {
     truncation_cap_tokens: app.extract.truncation_cap_tokens,
     sampling: spellSampling(rawModel, numberSources),
     runtime_flags: runtimeFlagSpelling(rawSummarizer.server, numberSources),
-    n_ctx: readUniqueSetting(model.server, "n_ctx"),
-    n_batch: readUniqueSetting(model.server, "n_batch"),
-    n_ubatch: readUniqueSetting(model.server, "n_ubatch"),
-    n_threads: readUniqueSetting(model.server, "n_threads"),
+    n_ctx: readUniqueSetting(runtime.server, "n_ctx"),
+    n_batch: readUniqueSetting(runtime.server, "n_batch"),
+    n_ubatch: readUniqueSetting(runtime.server, "n_ubatch"),
+    n_threads: readUniqueSetting(runtime.server, "n_threads"),
     runner_class: runnerClass(environment),
     extractor_version: articles[0]!.extractor_version,
     sanitizer_version: articles[0]!.sanitizer_version,
   };
   const validated = PipelineInputsSchema.parse(inputs);
   if (input.onRuntimeFacts !== undefined) {
-    const parallel = model.server["--parallel"] ?? model.server["-np"];
-    const loadMode = model.server["--load-mode"] ?? model.server["-lm"];
-    const temperature = typeof model.sampling.temperature === "number" && model.sampling.temperature >= 0
-      ? model.sampling.temperature : null;
+    const parallel = runtime.server["--parallel"] ?? runtime.server["-np"];
+    const loadMode = runtime.server["--load-mode"] ?? runtime.server["-lm"];
+    const temperature = typeof runtime.sampling.temperature === "number" && runtime.sampling.temperature >= 0
+      ? runtime.sampling.temperature : null;
     input.onRuntimeFacts({
       model_quantisation: digestMeasurementToken(validated.quantisation),
       n_ctx_configured: validated.n_ctx, n_threads: validated.n_threads, n_batch: validated.n_batch,

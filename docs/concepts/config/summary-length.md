@@ -1,10 +1,10 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-25
 
 The knobs that decide how much of an article is read, whether it is summarized
-at all, what a digest summary needs to publish, and which length ratio a
-training candidate must clear. The truncation cap bounds what the model sees.
+at all, and what a digest summary needs to publish. The truncation cap bounds
+what the model sees.
 The digest checks a minimum after the reply, but never trims a summary to fit.
 What a knob is, and what is not one, is
 [../config.md](../config.md).
@@ -26,25 +26,16 @@ Extraction has three shape and access control groups:
 
 The `extract.reject_*` switches default to false: record the selected signal
 without rejecting. The committed `config/idhazh.json` turns `reject_too_short`
-on. It rejects short text when the page cannot show that extraction got the
-whole piece. It does not reject a confirmed complete article or abstract for
-length alone. Either outcome still records `too_short`.
-
-Python extraction compares the sanitized full body against page evidence
-before applying the model input cap. An exact match, ignoring whitespace and
-Unicode composition, can establish `article` from JSON-LD or microdata
-`articleBody`, or from an article container whose heading matches the page
-title. An explicit JSON-LD or microdata `abstract` matching the whole body
-identifies an abstract, not a full paper. A conflicting fuller declaration,
-insufficient evidence, or a clipped download leaves form `unknown`.
-Publisher identity and word count alone establish nothing. Paywall and other
-configured quality refusals still apply. The extractor follows no links to
-full text.
+on. The TypeScript parser carries no evidence that it got the whole piece, so it
+rejects every short text, and `source_form` stays `unknown`
+([extraction quality](../../architecture/sources/extraction-quality.md)).
+Paywall and other configured quality refusals still apply. The extractor follows
+no links to full text.
 
 `extract.min_source_words` is the shortest body, in words, that stops carrying
 `too_short`. An accepted shorter piece is recorded as `brief` on its article.
 The floor counts the **source body**, before `extract.truncation_cap_tokens`
-cuts it. The TypeScript parser [keeps its existing quality rules](../../architecture/sources/extraction-quality.md).
+cuts it.
 
 ## What summary length decides
 
@@ -66,16 +57,35 @@ Rejections are counted in [item health](../../architecture/sources/item-health.m
 
 ## What the prompt states
 
-The `summarize` block in `config/idhazh.json` holds the soft prompt numbers
-substituted into `config/prompts/write-digest-summary.txt` at render time:
-`max_verbatim_words` (longest quoted phrase), `max_title_words` (headline word
-guide), `max_paragraphs` (soft paragraph ceiling), `min_sentences_per_paragraph`
-and `max_sentences_per_paragraph` (sentence band per paragraph), and
-`target_max_words` (soft total word guide). All six are advisory prompt
-instructions, never post-decode cuts or rejection gates. Whether the call asks
-for a plan at all is `visuals.enabled_kinds`: a pipeline-test case that runs
-the summary-only path sets that list empty, and an empty list is what takes the
-plan fields off the call's grammar.
+The `summarize` block in `config/idhazh.json` holds the numbers the digest's
+summary request is built from. All but one are advisory prompt instructions,
+never post-decode cuts or rejection gates. The exception is
+`max_prompt_tokens` (default 10,000): when the rendered request counts more
+tokens than this, Work sends a shorter prefix of the article, cut at a paragraph
+break, or at a word when no paragraph fits, leaves the headline out, and records
+`context_cropped`
+([the window check](../../architecture/summarize/prompt.md#the-output-budget)).
+
+- `config/prompts/write-digest-summary.txt`, the system text every item shares,
+  takes `max_verbatim_words` (longest quoted phrase) and `max_title_words`
+  (headline word guide).
+- `config/prompts/request-summary-length.txt` is one line added after each
+  article. The worker computes the word count from the article's words, counted
+  on the text sent after the input cap:
+  `summary_words_ceiling * (1 - exp(-summary_share_of_source * words / summary_words_ceiling))`.
+  A short article is asked for about `summary_share_of_source` (default 0.2) of
+  its words, and the ask tapers smoothly toward `summary_words_ceiling`
+  (default 200) without passing it. The line asks for paragraphs of about
+  `words_per_paragraph` (default 60), each `min_sentences_per_paragraph` to
+  `max_sentences_per_paragraph` sentences.
+
+  | Article words | 200 | 800 | 1,500 | 5,000 |
+  | --- | --- | --- | --- | --- |
+  | Words asked | 36 | 110 | 155 | 199 |
+
+Whether the call asks for a plan at all is `visuals.enabled_kinds`: a
+pipeline-test case that runs the summary-only path sets that list empty, and an
+empty list is what takes the plan fields off the call's grammar.
 
 ## Design rationale
 
@@ -89,6 +99,16 @@ was missing. A band nobody asks the model for indicates nothing, so the per-size
 bands, the overshoot policy and the title word range were deleted rather than
 kept as hints. Rejected: keeping the bands as a line on the console, which would
 be a number with no producer behind it.
+
+**The asked length is a share of the source that tapers to a ceiling, not a
+fixed band.** One band such as "at most 180 words" asks a short note and a long
+study for the same length, so one is padded and the other squeezed. A plain
+share has the opposite fault: a long article is asked for a summary of thousands
+of words, which the model cannot write inside the request timeout. The taper
+keeps the typical article's ask close to the plain share and bends long ones
+toward the ceiling, so no article sits against a hard edge. The line follows the
+article, so the system text stays identical across items and the chart request
+still reuses the system text and article as its prefix.
 
 **One setting answers whether the call plans a picture.** `summarize.asks_for_a_visual_plan`
 was a second spelling of `visuals.enabled_kinds`: only the prompt stamp read it, and an

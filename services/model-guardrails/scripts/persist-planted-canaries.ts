@@ -3,6 +3,8 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { SlugSchema, writeTraceContext } from "@idhazh/common-contracts";
+import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { PERSIST_CANARY_RESULTS_PATH } from "../src/api-paths";
@@ -53,7 +55,7 @@ export function readPickedCanaryIds(text: string | undefined): string[] {
 
 /**
  * Reads `CANARY_IDS` (the pick step's `canary_ids`), `RUNNER_TEMP` and `WORKER_ITEMS_ROOT` (a checkout-relative
- * directory); commits only when `COMMIT_CANARIES` is `true`. Every picked case gets a row, however little ran.
+ * directory), plus Plan's model observation and runtime release. Commits only when `COMMIT_CANARIES` is `true`.
  */
 export async function persistPlantedCanaries(input: { root: string; env: Environment; signal: AbortSignal }) {
   const { root, env } = input;
@@ -62,6 +64,10 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
   const execution = readGuardrailsExecution(env, identity, { taskName: PLANTED_CANARIES_TASK, defaultPipeline: "digest" });
   const request = PersistCanaryResultsRequestSchema.parse({ run_id: runId, canary_ids: readPickedCanaryIds(env.CANARY_IDS) });
   const scope = readPlantedResultsScope(root, env, execution);
+  const plantedModel = {
+    observation: ModelObservationSchema.parse(JSON.parse(env.LLAMA_MODEL_OBSERVATION ?? "null")),
+    release: LlamaRuntimeReleaseSchema.parse(JSON.parse(env.LLAMA_CPP_RELEASE ?? "null")),
+  };
 
   const directory = join(root, PERSIST_DIRECTORY);
   const scratchState = join(directory, SCRATCH_STATE);
@@ -85,6 +91,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
         run,
         signal: taskSignal,
         canaryResults: scope,
+        plantedModel,
         request: async (origin, requestSignal, failure) => {
           const reply = await fetch(new URL(PERSIST_CANARY_RESULTS_PATH, origin), {
             method: "POST",
@@ -125,7 +132,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
 
   const status = written?.response.status ?? "error";
   const outcomes = written?.response.outcomes ?? null;
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_canaries_persisted",
     status,
     run_id: runId,
@@ -133,7 +140,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
   return { status, outcomes, targets, delivery };
 }
 

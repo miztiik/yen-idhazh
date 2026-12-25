@@ -1,7 +1,8 @@
 /** Which server outcomes were observed during this task, separately from its API result? */
 import { z } from "zod";
-import { DateStampSchema, OperationMetadataSchema, PositiveCountSchema } from "@idhazh/common-contracts";
+import { CloudEventSchema, DateStampSchema, OperationMetadataSchema, PositiveCountSchema } from "@idhazh/common-contracts";
 import { ApiGroupSchema, ApiReadySchema } from "./declare-api-identity";
+import { PIPELINE_API_EVENT_SOURCE } from "./declare-event-source";
 import type { ApiGroup } from "./declare-api-identity";
 import { ListenerAddressSchema } from "./load-settings";
 export { ApiGroupSchema } from "./declare-api-identity";
@@ -107,6 +108,10 @@ export const ServerEventDataSchema = z.strictObject({
     { version: "2026-11-04", change: "Omit process IDs from server diagnostic payloads." },
   ],
 });
+export const ServerLifecycleEventSchema = CloudEventSchema.safeExtend({
+  source: z.literal(PIPELINE_API_EVENT_SOURCE), type: z.literal(SERVER_LIFECYCLE_EVENT_TYPE), data: ServerEventDataSchema,
+});
+export type ServerLifecycleEvent = z.infer<typeof ServerLifecycleEventSchema>;
 export function serverEvidenceFilename(group: ApiGroup): string {
   return `hono-server-${ApiGroupSchema.parse(group)}.json`;
 }

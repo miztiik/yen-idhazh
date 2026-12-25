@@ -18,6 +18,7 @@ from typing import Annotated, Any, ClassVar, Final, Self
 from pydantic import (
     Field,
     SerializerFunctionWrapHandler,
+    StrictBool,
     StringConstraints,
     model_serializer,
     model_validator,
@@ -47,6 +48,7 @@ UNTRUSTED_LINE_MAX: Final = 500
 UntrustedLine = Annotated[str, StringConstraints(min_length=1, max_length=UNTRUSTED_LINE_MAX)]
 CURRENT_ARTICLE_LABEL_FIELDS = frozenset({"section_id", "tags"})
 LEGACY_ARTICLE_LABEL_FIELDS = frozenset({"vertical", "desk", "secondary_desk", "lenses"})
+ARTICLE_WRITE_VERSION: Final = "2026-12-08"
 
 
 class ArticleStatus(StrEnum):
@@ -79,6 +81,11 @@ class Article(Contract):
     __schema_stem__: ClassVar[str] = "article"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-20",
+            change="Accept a marked context crop without changing unmarked Article writes.",
+            why="Readers can validate the saved excerpt before Work starts writing it.",
+        ),
+        ChangelogEntry(
             version="2026-12-08",
             change="Read current section and tag decisions without legacy feed labels.",
             why="Prepared articles can leave feed labels, offered URL and carrier count unknown.",
@@ -92,11 +99,6 @@ class Article(Contract):
             version="2026-12-03",
             change="Record page-observed source form, including unknown.",
             why="A feed does not establish what the extractor read.",
-        ),
-        ChangelogEntry(
-            version="2026-10-20",
-            change="Source classification accepts open kind and numeric tier identifiers.",
-            why="Registry membership can change without invalidating recorded payloads.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -177,14 +179,13 @@ class Article(Contract):
         ),
     )
     text: str | None = Field(default=None, description="Sanitized text. Never republished.")
-    word_count: int = Field(default=0, ge=0, description="Words in `text`, after the cap.")
+    word_count: int = Field(default=0, ge=0, description="Words in `text`, after either cut.")
     source_word_count: int | None = Field(
         default=None,
         ge=0,
         description=(
-            "Words in the extracted body before `extract.truncation_cap_tokens` cut it. "
-            "A count, never the text: the pre-cap body is not kept and is not ours to "
-            "republish. None on a payload written before the field existed."
+            "Words in the extracted body before the extraction cap or context crop. "
+            "A count, never the text. None on a payload written before the field existed."
         ),
     )
     corroborated_word_count: int | None = Field(
@@ -212,6 +213,10 @@ class Article(Contract):
     )
     truncated: bool = False
     truncated_at_tokens: int | None = Field(default=None, ge=1)
+    context_cropped: StrictBool = Field(
+        default_factory=bool,
+        description="Whether the model's input limit shortened the saved text. Absent means false.",
+    )
 
     published_at: Timestamp | None = None
     fetched_at: Timestamp
@@ -224,6 +229,10 @@ class Article(Contract):
 
     extractor_version: str = Field(min_length=1)
     sanitizer_version: str = Field(min_length=1)
+
+    @classmethod
+    def _unstamped_version(cls) -> str:
+        return ARTICLE_WRITE_VERSION
 
     @model_validator(mode="before")
     @classmethod
@@ -260,6 +269,8 @@ class Article(Contract):
         current = CURRENT_ARTICLE_LABEL_FIELDS.intersection(self.model_fields_set)
         for key in LEGACY_ARTICLE_LABEL_FIELDS if current else CURRENT_ARTICLE_LABEL_FIELDS:
             data.pop(key, None)
+        if "context_cropped" not in self.model_fields_set:
+            data.pop("context_cropped", None)
         return data
 
     @model_validator(mode="after")
@@ -290,8 +301,17 @@ class Article(Contract):
             and ItemStage.FETCH not in FAILURE_CODE_STAGES[self.failure_code]
         ):
             raise ValueError("article failure_code must belong to fetch or extract")
-        if self.truncated != (self.truncated_at_tokens is not None):
-            raise ValueError("truncated and truncated_at_tokens must agree")
+        if self.context_cropped and (
+            self.version != self.schema_version()
+            or self.status is not ArticleStatus.OK
+            or self.source_word_count is None
+            or not 0 < self.word_count < self.source_word_count
+        ):
+            raise ValueError(
+                "a context crop requires the crop version and a shorter usable article"
+            )
+        if self.truncated != (self.truncated_at_tokens is not None or self.context_cropped):
+            raise ValueError("truncated must agree with the extraction cap or context crop")
         if self.source_word_count is not None and self.source_word_count < self.word_count:
             raise ValueError("source_word_count counts the body before the cap, so it is not less")
         if len(set(self.lenses)) != len(self.lenses):

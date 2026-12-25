@@ -21,7 +21,6 @@
 	import { roundBarTopPath, roundBarTopRadius } from '$lib/charts/round-bar-top';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
-	import Icon from '$lib/icons/Icon.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import type { SeriesBar, SeriesGeometry } from './dateSeries';
@@ -48,14 +47,17 @@
 		hover = undefined,
 		inspected = null,
 		picked = null,
+		held = null,
 		tintPicked = false,
-		pinBadge = false,
 		plotBackground,
 		plotMarks,
+		plotOverlay,
+		plotTop,
 		roundStackTops = true,
 		markInspectedPoints = false,
 		markPickedPoints = false,
 		sharedReadout = false,
+		footnote = true,
 		onInspect,
 		onPick,
 		onClear
@@ -83,21 +85,27 @@
 		hover?: HoverReadout;
 		/** An externally hovered day column shared across sibling plots in a group. */
 		inspected?: number | null;
-		/** The day a caller holds open, highlighted on the plot. */
+		/** A caller-provided resting column; not proof of a pin. */
 		picked?: number | null;
+		/** The column the operator has explicitly held open. */
+		held?: number | null;
 		tintPicked?: boolean;
-		/** Mark the held column with a pin even while another column is inspected. */
-		pinBadge?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
 		/** Extra marks belonging to the same day columns and value axis. */
 		plotMarks?: Snippet<[SeriesGeometry]>;
+		/** Marks drawn over the bars, under the settings boundaries and the tracker. */
+		plotOverlay?: Snippet<[SeriesGeometry]>;
+		/** Marks that must not be hidden by a line or a dot. */
+		plotTop?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
 		/** Mark the inspected column on lines that otherwise have no dots. */
 		markInspectedPoints?: boolean;
 		/** Also mark the day supplied by the caller, as in synchronized plots. */
 		markPickedPoints?: boolean;
 		sharedReadout?: boolean;
+		/** False drops the tooltip's "Also shown on the page" line. */
+		footnote?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
@@ -143,9 +151,11 @@
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
 	const activeHover = $derived(selected ?? inspected);
-	const shown = $derived(activeHover ?? picked);
+	const resting = $derived(held ?? picked);
+	const shown = $derived(activeHover ?? resting);
 	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? activeHover : null);
-	const tracker = $derived(tintPicked ? activeHover : shown);
+	const tracker = $derived(activeHover ?? (tintPicked || held !== null ? null : picked));
+	const tinted = $derived(activeHover ?? (held === null ? picked : null));
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
@@ -302,6 +312,7 @@
 	<EmptyState drawing={empty} {height} {width} {name} {label} />
 {:else}
 	{@const box = geometry.frame}
+	{@const columns = geometry.columns}
 	<div class="date-series-plot" data-readout-columns={supplied?.columns.length}
 		data-readout-none={supplied === null ? 'This kept caller provides no separate strip; agreed with Susan' : undefined}
 		data-model-rule={declaration?.value} data-model-rule-name={name} data-model-rule-none={declaration?.none}
@@ -318,8 +329,8 @@
 			data-chart-type="dateSeries"
 			data-chart-name={name}
 			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
-			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
-				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
+			use:pointerReadout={{ marks, width: box.width, selected, resting: resting === null ? undefined : showing,
+				hover: hover ?? { name, readout: withEvents, footnote }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
 			{#if hatch !== null && geometry.bars.some((bar) => bar.hatched)}
@@ -336,29 +347,32 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if picked !== null && geometry.columns[picked] !== undefined && (pinBadge || !markInspectedPoints || activeHover === null)}
+			{#snippet heldColumn(layer: 'band' | 'pin')}
+				{#if held !== null}
+					<ChartCrosshair
+						x={columns[held]}
+						top={box.top}
+						bottom={box.bottom}
+						bandWidth={selectionBandWidth}
+						bandLeft={box.left}
+						bandRight={box.right}
+						pinned
+						{layer}
+						bandAttributes={{ 'data-date-series-held': String(held) }}
+					/>
+				{/if}
+			{/snippet}
+			{@render heldColumn('band')}
+			{#if tinted !== null && tinted !== held}
 				<ChartCrosshair
-					x={geometry.columns[picked]}
+					x={geometry.columns[tinted]}
 					top={box.top}
 					bottom={box.bottom}
 					bandWidth={selectionBandWidth}
 					bandLeft={box.left}
 					bandRight={box.right}
-					pinned
 					layer="band"
-					bandAttributes={{ 'data-date-series-held': String(picked) }}
-				/>
-			{/if}
-			{#if activeHover !== null && activeHover !== picked && geometry.columns[activeHover] !== undefined}
-				<ChartCrosshair
-					x={geometry.columns[activeHover]}
-					top={box.top}
-					bottom={box.bottom}
-					bandWidth={selectionBandWidth}
-					bandLeft={box.left}
-					bandRight={box.right}
-					layer="band"
-					bandAttributes={geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
+					bandAttributes={activeHover !== null && geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
 				/>
 			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
@@ -527,6 +541,7 @@
 						data-stack-work={mark.date} data-work-value={mark.work} />
 				{/each}
 			{/if}
+			{@render plotOverlay?.(geometry)}
 
 			{#each guides as rule (rule.label)}
 				<line x1={box.left} x2={box.right} y1={rule.y} y2={rule.y} stroke="var(--chart-marker)" stroke-dasharray="3 3" data-series-guide={rule.at} />
@@ -542,18 +557,9 @@
 				x={tracker === null ? null : geometry.columns[tracker]}
 				top={box.top}
 				bottom={box.bottom}
-				bandWidth={selectionBandWidth}
-				pinned={activeHover === null && picked !== null}
 				layer="line"
 				attributes={{ 'data-date-series-guide': '' }}
 			/>
-			{#if pinBadge && picked !== null && geometry.columns[picked] !== undefined}
-				<g transform="translate({geometry.columns[picked]}, {box.top})" data-chart-pin-badge
-					aria-hidden="true" pointer-events="none" style="color: var(--pin-band-color, var(--color-accent))">
-					<circle r="8" fill="var(--color-surface)" stroke="currentColor" />
-					<g transform="translate(-5, -5)"><Icon id="pin" size={10} /></g>
-				</g>
-			{/if}
 			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
 				{#each geometry.lines as series, index (series.label)}
 					{@const stops = series.strokeStops ?? []}
@@ -561,7 +567,7 @@
 					{@const end = stops.at(-1)?.x ?? 0}
 					{@const gradient = end > start ? `${name}-trace-${index}` : undefined}
 					{@const stroke = gradient === undefined ? `var(${series.token})` : `url(#${gradient})`}
-					{@const strokeWidth = series.guide ? 'var(--console-chart-axis-width)' : LINE}
+					{@const strokeWidth = series.guide || series.thin ? 'var(--console-chart-axis-width)' : LINE}
 					{#if gradient !== undefined}
 						<defs>
 							<linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1={start} x2={end} y1="0" y2="0">
@@ -575,9 +581,12 @@
 						{#if geometry.reconciliation}
 							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
 						{/if}
+						<!-- A round cap lengthens each dash by the line width, so a dashed line would draw solid. -->
 						<path d={series.path} fill="none" {stroke} stroke-width={strokeWidth}
-							stroke-dasharray={series.guide ? '3 3' : series.dotted ? '1 3' : undefined}
-							data-series-guide={series.guide ? '' : undefined} data-series-line={series.label} />
+							stroke-dasharray={series.guide ? '3 3' : series.dash ?? (series.dotted ? '1 3' : undefined)}
+							style:stroke-linecap={series.dash ? 'butt' : undefined}
+							data-series-guide={series.guide ? '' : undefined} data-series-thin={series.thin ? '' : undefined}
+							data-series-line={series.label} />
 					{/if}
 					{#if series.marker === 'none'}
 						{#each series.points.filter((point) => point.alone) as point}
@@ -588,7 +597,8 @@
 					{/if}
 				{/each}
 				{#each geometry.lines.filter((series) => !series.guide && series.marker !== 'none') as series (series.label)}
-					{@const activeSlot = activeHover === null ? null : (geometry.keys?.[activeHover] ?? geometry.dates[activeHover])}
+					{@const ringed = markPickedPoints ? shown : activeHover}
+					{@const activeSlot = ringed === null ? null : (geometry.keys?.[ringed] ?? geometry.dates[ringed])}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => (point.slotKey ?? point.date) === activeSlot}
 						attributes={(point) => ({ 'data-series-day': point.date, ...(point.slotKey ? { 'data-series-slot': point.slotKey } : {}), 'data-series-point': series.label,
@@ -612,6 +622,8 @@
 			{#each guides as rule (rule.label)}
 				<text class="guide-label" x={rule.x} y={rule.labelAt} dy={rule.dy} text-anchor={rule.anchor} fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
 			{/each}
+			{@render plotTop?.(geometry)}
+			{@render heldColumn('pin')}
 		</svg>
 		{#if geometry.rules.length > 0}
 			<p class="guide-caption">

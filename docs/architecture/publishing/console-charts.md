@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-25
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -239,7 +239,7 @@ publish private manifests to restore a removed frontend helper.
 - These records explain results. They must not exclude rows, change scores or gate publication.
 
 The producer's manifest fields are owned by
-[the input contract](../../../backend/idhazh/contracts/fingerprint.py).
+[the input contract](../../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts).
 Keep those recorded meanings rather than copying them into new telemetry fields.
 
 ## How the rule is drawn
@@ -258,8 +258,9 @@ oldest plotted day draws no separator because no earlier setup is visible.
 Each chart declares `data-model-rule="yes"` with its displayed span and a
 `data-model-rule-line` per visible boundary, or `data-model-rule="no"` with a
 written `data-model-rule-none` reason. A supported chart with no boundary says so
-through `data-model-rule-empty`. The declaration distinguishes an intentional
-absence from a forgotten marker.
+through `data-model-rule-empty`, except on Hardware, where the missing line is
+the answer and only gaps in what could be marked are written. The declaration
+distinguishes an intentional absence from a forgotten marker.
 
 ## Verification
 

@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -29,6 +29,7 @@ Table A - Production instruction files
 | A3 | `summarize_article` | `prompts/generate-summary.txt` |
 | A4 | `compare_articles` | `prompts/compare-articles.txt` |
 | A5 | `classify_digest_editorial` | `prompts/classify/digest-editorial.txt` |
+| A6 | `request_summary_length` | `prompts/request-summary-length.txt` |
 
 Production rendering reads with universal newlines. The inline classification
 template excludes its file's final newline; no other whitespace is trimmed.
@@ -44,8 +45,8 @@ fields, so the file's output example does not change them. Configured templates
 may still use the validated substitution values.
 Independent reference datasets retain their own
 [split and verification procedure](../../how-to/measure-a-classifier.md).
-The digest reads A1, adds A5 when the taxonomy offers all three classification
-vocabularies, and reads A2 only when asking for a chart.
+The digest reads A1 and A6, adds A5 when the taxonomy offers all three
+classification vocabularies, and reads A2 only when asking for a chart.
 The comparison judge and its stamp use A4's full rendered instructions.
 Offline judge capture and saved-evidence validation use that same selected file,
 so their recorded identity cannot describe instructions from another root.
@@ -61,7 +62,17 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-The `summarize` block in `config/idhazh.json` supplies soft guides substituted into `config/prompts/write-digest-summary.txt` at render time. By default the prompt asks for at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose word for word. Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says.
+The `summarize` block in `config/idhazh.json` supplies soft guides substituted
+into the digest's prompt files at render time. The prompt asks the summary to
+open with the most important fact the title leaves out, and for prose, not
+placeholders. The
+[length line](../../concepts/config/summary-length.md#what-the-prompt-states)
+asks each article for a share of its own words (20 percent for short ones,
+tapering toward 200 words for long ones, by default) in
+paragraphs of 2 to 3 sentences, without padding short sources. A reply that
+passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose
+word for word. Its whitespace is tidied as
+[the next section](#paragraphs-follow-the-models-prose) says.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
@@ -70,23 +81,24 @@ Do not cut a reply to fit. A sentence splitter cannot find a safe cut, because a
 ## Paragraphs follow the model's prose
 
 There is no paragraph-count cap or word threshold for a paragraph break.
-The transient draft model (`SummaryDraft`) decodes `summary: str`
-(non-empty, `extra="forbid"`), and `parse_draft` runs `normalize_prose()` so
-the persisted `Summary.summary` contract and the frontend remain unchanged.
+The strict reply schema (`DraftSchema` in the
+[summary builder](../../../services/digest-worker/src/build-digest-summary.ts))
+takes a non-empty `title` and `summary` and refuses unknown fields.
+[`normalizeSummaryProse`](../../../packages/common-contracts/src/schemas/summary.schema.ts)
+tidies the prose, so the persisted `Summary.summary` contract and the frontend
+remain unchanged.
 One blank line (`\n\n`) separates paragraphs. Prose normalization rejoins a
 lone newline, collapses repeated blank lines, drops whitespace-only blocks, and
-replaces other control characters with spaces. Recorded drafts written under
-the temporary `paragraphs: list[str]` shape remain readable on the read side
-when `summary` is absent.
+replaces other control characters with spaces.
 
 Preserve every nonempty prose paragraph.
 
 The digest prompt (`config/prompts/write-digest-summary.txt`) asks for concise
 continuous prose with explicit `\n\n` breaks between paragraphs inside the
-`"summary"` JSON string, substituting its paragraph, sentence, title, and soft
-word targets from `config/idhazh.json` (`summarize.*`, defaulting to 1 to 3
-paragraphs of 2 to 4 sentences and at most 180 words) so summaries avoid both
-single-block walls of text and verbose multi-paragraph sprawl. It forbids
+`"summary"` JSON string, and the per-article
+[length line](../../concepts/config/summary-length.md#what-the-prompt-states)
+states how many paragraphs, so summaries avoid both single-block walls of text
+and verbose multi-paragraph sprawl. It forbids
 straight double quotes (`"`) inside `title` and `summary` (paraphrase speech;
 use single quotes `'...'` when a short term must be quoted) so constrained JSON
 decoding does not close a string mid-sentence.
@@ -110,24 +122,26 @@ grammar.
 
 ## One summary request, with a separate visual request when needed
 
-[classify/calls.py](../../../backend/idhazh/classify/calls.py) builds each item's
-requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
-runs up to two requests on the same model slot:
+[The Digest exchange](../../../services/digest-worker/src/digest-model-exchange.ts)
+builds the requests, and [Work](../../../services/digest-worker/src/process-digest-shard-work.ts)
+sends up to two through the same job-local model:
 
 - **Turn 1 (summary + editorial classification, every item):**
   - **One chat request:** the runtime renders the messages and applies the strict
-    JSON schema to the answer. For a thinking preset it closes reasoning inside
+    JSON schema to the answer. When the run thinks it closes reasoning inside
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
-    as reader fields and asks for the main finding in the prose even if it is
-    in the title. `classify/digest-editorial.txt` puts editorial labels only in
+    as reader fields and asks the summary to add to the title, not repeat what
+    the reader has just read. `classify/digest-editorial.txt` puts editorial labels only in
     `classification`, explicitly excludes a label section from `summary`, and
     inserts `$stance_questions` from the active axes in `config/taxonomy.json`.
     The default does not repeat label definitions: the schema supplies the
     allowed choices. Alternate templates can still request `$article_kinds`,
     `$sentiments`, or `$stance_axes` definitions. No chart instructions.
   - **User turn:** one sanitized, fenced block containing the headline and
-    article body, with zero `ev`/`dt` evidence lines.
+    article body, with zero `ev`/`dt` evidence lines, then the
+    `request-summary-length.txt` line with this article's word and paragraph
+    ask.
   - **Reply schema:** required `title`, `summary`, and `classification` when
     the taxonomy offers active classification vocabularies. Inside
     `classification`, `article_kind`, `sentiment`, and all active `stances` are
@@ -138,8 +152,9 @@ runs up to two requests on the same model slot:
     classification metadata even when the object is missing. Only a trailing
     duplicate of a validated value can be removed; other assignments fail.
     No `ev`/`dt` snippets are in this turn.
-  - **Code stance gate and logging:** `backend/idhazh/classify/editorial.py`
-    validates `config/taxonomy.json` vocabulary and gates stances solely on the
+  - **Code stance gate and logging:** The
+    [summary builder](../../../services/digest-worker/src/build-digest-summary.ts)
+    checks the active taxonomy and gates stances solely on the
     active article kind. Missing classification or missing, null, or unknown kind
     logs a warning by item ID, not reply text. Valid prose still produces a
     summary, with no kind or stances and with sentiment retained if validated.
@@ -147,14 +162,17 @@ runs up to two requests on the same model slot:
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
   - **Shared prefix:** sends the same system instructions and fenced article
-    to `/v1/chat/completions` without the summary or classification reply. The
-    prompt still starts with the same source for prefix caching.
+    through the same serving API without the length line or the summary and
+    classification reply. The prompt still starts with the same source for
+    prefix caching.
   - **User turn:** after the article, `plan-visual.txt` names the reachable
     chart forms and precedes separate fenced snippets with `ev` quantity IDs
     and `dt` date IDs. No instruction follows the snippets. The runtime
     enforces the strict `response_format.json_schema` visual shape.
-  - **Reply schema:** `VisualPlanDraft` (`visual`, `model_reason`). Turn 2's
-    measured wall time and output tokens are recorded directly (`visual_plan_ms`,
+  - **Reply schema:** a strict object of `visual` and an optional
+    `model_reason`, built by
+    [`digestVisualReplySchema`](../../../services/digest-worker/src/prepare-digest-visual-plan.ts).
+    Turn 2's measured wall time and output tokens are recorded directly (`visual_plan_ms`,
     `visual_plan_ms_is_estimate = false`, `visual_plan_tokens_written`), and a
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
@@ -231,13 +249,14 @@ reachable roles, not whether the story deserves that chart.
 Preparation re-slices the selected readings from the original element
 table over `Article.text`.
 A mention whose offsets do not cut those words is dropped. The
-[element contract](../extraction/elements.md#the-two-kinds-only-a-labeller-can-find)
+[element contract](../extraction/elements.md#what-the-text-analysis-service-adds)
 owns those meanings and the anchoring rules.
 
 ### What is in the prompt bytes, and who wrote each part
 
 The running template supplies the structural turn markers. The active model
-entry supplies the thinking marker and template keyword. Preserve required
+entry supplies the thinking marker; the switch that asks for reasoning is
+llama-server's own `enable_thinking`, the same for every model. Preserve required
 whitespace when reconstructing prompts, and check the derived envelope before
 processing items.
 
@@ -286,14 +305,28 @@ source block. Cached tokens still occupy context; do not omit them. The
 startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
-Native Work also renders and counts each actual summary request before sending
-the unchanged completion body. The live slot window comes from the shard's
-single server properties read; a missing or invalid window stops startup.
+Native Work renders and counts each actual summary request before sending it.
+The live slot window comes from the shard's single server properties read; a
+missing or invalid window stops startup. A request within
+[`summarize.max_prompt_tokens`](../../concepts/config/summary-length.md#what-the-prompt-states)
+that leaves at least one output token is sent with the whole prepared article,
+thinking or not. The summary reply limit is reduced only when the remaining
+room is smaller than the configured limit. A request over the cap, or one with
+no reply token left, makes Work render and count shorter paragraph prefixes of
+the sanitized body, within the extraction word cap, and take the longest one
+within the cap that leaves room for the configured reply limit (a thinking run
+needs only the cap). If no paragraph prefix fits, it cuts at a word instead.
+This happens before comparing a same-launch resume, assigning labels, analyzing
+the text or saving the Article. That same excerpt goes to the summary, optional
+chart and seen-text score. After preparation, only full-source scoring uses
+the original body.
+If not even one word fits, generation does not start and the item records
+`context_exceeded`. If the search hits the earlier of the request and shard
+deadlines, it records `model_timed_out` rather than guessing an excerpt.
 The item log compares this count with the completion's reported prompt tokens,
 including cached tokens, and warns when the values disagree or usage is absent.
-It records count and generation-call times and signed room without changing
-admission. A native HTTP 400 context refusal records only safe numeric counts,
-never server text.
+It records count and generation-call times and signed room. A native HTTP 400
+context refusal records only safe numeric counts, never server text.
 
 The pre-call gate remains an estimate, not a certificate for every request: a measured
 scaffold and word rate, the chart addendum's UTF-8 bytes, and each request's
@@ -305,21 +338,25 @@ retained production replies and a constructed source-cap input measures those
 requests only; a repeated long source and its historical reply do not establish
 universal fit or present-day planning quality. Capacity diagnostics do not
 change admission, suppress a visual, reduce a response cap or replace existing
-summary-first handling.
+summary-first handling. The exact summary admission above does not change the
+chart request or its guard.
 
 A reply the output budget cuts inside the summary fails as `output_truncated`; one cut
 inside the answer about a chart keeps its summary, as [above](#summary-before-visual). A retry needs a deliberate input change and a configured attempt policy; repeating an identical deterministic request is not recovery.
 
 ## The shape is not the whole check
 
-After parsing, `to_summary` enforces publishability.
+The worker checks publishability after parsing.
 
+- Native Digest Work checks decoded title and summary lines before whitespace
+  normalization joins them. It recognizes keys after turning control characters
+  into spaces, but removes only trailing assignments that match the validated
+  labels without that folding and leave publishable prose. Title assignments,
+  quoted or unquoted classification headings, unmatched or embedded
+  assignments, and metadata-only replies fail as `bad_shape`. Ordinary mentions
+  inside prose and the structured classification stay unchanged.
 - Reject a normalized summary with no letters or digits as `bad_shape`.
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
-- In a classified digest reply, remove and log trailing standalone metadata
-  lines only when their values match the validated classification and prose
-  remains. Refuse other standalone classification assignments in the summary
-  or title as `bad_shape`. Ordinary mentions inside prose are not assignments.
 - For digest replies, measure the normalized summary after classification cleanup
   and reject it as `summary_too_short` if it falls below
   [`summarize.min_summary_chars`](../../concepts/config/summary-length.md#what-summary-length-decides).
@@ -329,18 +366,20 @@ After parsing, `to_summary` enforces publishability.
 
 ## Reasoning and answer in one request
 
-Reasoning is enabled by the model's declared closing marker. The chat runtime
-closes the reasoning span and applies the reply schema to the answer in the
-same request. The worker does not replay reasoning as a prompt.
+Reasoning is enabled by the model's declared closing marker, unless the digest's
+optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional)
+turns it off. `on` there needs the marker and is refused without it. The chat
+runtime closes the reasoning span and applies the reply schema to the answer in
+the same request. The worker does not replay reasoning as a prompt.
 
-Discard reasoning before the reply reaches a persisted payload, reader surface or later article-level continuation. With no declared marker, reject unexpected reasoning. Check both inline thinking blocks and a separate reasoning channel, and inspect every inline block rather than only the first.
+Discard reasoning before the reply reaches a persisted payload, reader surface or later article-level continuation. With no marker, whether the model declares none or `summarizer_reasoning` is off, reject unexpected reasoning. Check both inline thinking blocks and a separate reasoning channel, and inspect every inline block rather than only the first.
 
 Assess published summaries with the [evaluation policy](../../concepts/evaluation.md);
 a protocol change does not establish a quality gain.
 
 ## Model compatibility is mechanical
 
-Derive template keyword names and turn structure from the model declaration. Do not rely on an instruction inserted into article text to change reasoning mode.
+Derive turn structure from the model's own template and its thinking marker from its declaration; the reasoning switch is llama-server's `enable_thinking` for every model. Do not rely on an instruction inserted into article text to change reasoning mode.
 
 Re-tokenize the complete rendered requests for a candidate model. Recorded incumbent fixtures prove parser behavior, not another model's template, context fit or live responses.
 
@@ -355,11 +394,11 @@ Re-tokenize the complete rendered requests for a candidate model. Recorded incum
 | Certainty | Preserve the difference between proposal, forecast, claim and result |
 | Faithfulness | Preserve source facts, names and figures without invention |
 | Quoting | Paraphrase speech; forbid straight double quotes inside JSON fields and use single quotes for short quoted terms |
-| Voice | Plain, neutral third-person prose in cohesive 2 to 5 sentence paragraphs separated by `\n\n` |
+| Voice | Plain, neutral third-person prose in cohesive 2 to 3 sentence paragraphs separated by `\n\n` |
 
 ## The title is ours, and the source's is only a fallback
 
-Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body. Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
+Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body; a shortened article goes to the model without it ([why](#design-rationale)). Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
 
 An absent source headline does not block summarization. The article keeps that
 absence; the generated title belongs to the summary, not to the source.
@@ -381,6 +420,30 @@ Changing prompt wording or policy changes this identity. The digest makes the ch
 Prompt changes affect new work, not frozen published days. Do not rebuild the archive as an incidental part of a prompt edit. An evaluation harness must exercise the same request construction and transport as the production path it claims to assess.
 
 ## Design rationale
+
+**Why the summary request is capped at 10,000 tokens.** Reading the prompt and
+writing the reply share one request timeout, 22.1 minutes for the current
+preset. Measured 2026-12-25 on hosted runners, the slowest read rate was
+10.9 tokens a second (AMD EPYC 7763) and the slowest write rate 1.72 (Intel
+Xeon 8573C), so a 10,000-token prompt and a 200-word summary finish in about
+20 minutes. A 27,764-token paper took 17 minutes only to read on faster
+processors. The cap counts the served tokenizer's tokens, not words, because
+science text costs nearly twice as many tokens a word as news. Only the few
+longest articles are cut, at a paragraph break, and each records
+`context_cropped`.
+
+**A shortened article goes without its headline.** A headline can name people
+or events whose paragraphs were cut, and the model then invents facts about
+them. On 2026-12-25 a roundup of deaths was cut before the entries for two
+actors its headline named, and the model gave them dates and ages that were not
+in the text, although the system prompt forbids outside facts. The start of the
+text still states the topic.**The opening line does not stop openings restating the headline.** It asks for a
+fact the title leaves out, but the model writes its title first and then opens on
+the same event: 19 of 20 openings sampled on 2026-12-23 restated the headline, no
+better than under the earlier ask for a sentence that "adds to" the title. Test
+any further wording side by side on the same articles before shipping it.
+Grounding and the placeholder ban have their own lines in the prompt, so this line
+does not repeat them.
 
 Do not spend a model request on names alone. The first of the two calls the pipeline used to make only labelled what
 code could already find: on 66 captured articles it took 3.67 of 7.04 hours of model time
@@ -416,22 +479,19 @@ and call flows, not one shared summary instruction or a scanned prompt registry.
 The exact evidence spans stay in the backend. These invariants prove the
 transport and refusal rules, not the model's live chart selection rate.
 
-**Why `SummaryDraft` decodes a single `summary: str` with explicit `\n\n` breaks and single quotes.**
-Decoding an unbounded `paragraphs: list[str]` array created a grammar trap on
+**Why the summary reply carries a single `summary` string with explicit `\n\n` breaks and single quotes.**
+Decoding an unbounded array of `paragraphs` strings created a grammar trap on
 combined summary-and-visual calls: after a paragraph string closed, the grammar
 admitted either `,` (another paragraph element) or `]}` (exit to `visual`), so
 the model emitted pipeline vocabulary (`visual_type_null`, `model_reason_null`)
 and escaped JSON as extra summary paragraphs on 30 of 260 items across 4 runs on
-2026-11-27 (0 of 400 on 2026-11-26 under `summary: str`), while also splitting
-clean prose into choppy 1-to-2 sentence paragraphs. Reverting `SummaryDraft` to
-`summary: str` then removed the array-comma ambiguity while keeping the
+2026-11-27 (0 of 400 on 2026-11-26 under a single `summary` string), while also splitting
+clean prose into choppy 1-to-2 sentence paragraphs. Going back to
+a single `summary` string then removed the array-comma ambiguity while keeping the
 single-quote rule against premature JSON string closure
 (42 of 400 truncated on 2026-11-26 before the rule) and explicitly instructing
-literal `\n\n` paragraph breaks across three soft depth bands so constrained
-JSON decoding produces balanced 2-to-5 sentence paragraphs without walls of
-text. The current summary request has no `visual` field. Read-side compatibility
-for recorded `paragraphs: list[str]` payloads is
-kept without touching persisted `Summary.summary`, digests, or the frontend.
+literal `\n\n` paragraph breaks so constrained JSON decoding produces balanced
+paragraphs without walls of text. The current summary request has no `visual` field.
 
 **Why non-prose `ev`/`dt` IDs, one-line local snippets, and `reading`-before-`label` decode order.**
 Prose-like `q`/`d` IDs combined with the verb "Cite" caused models to leak

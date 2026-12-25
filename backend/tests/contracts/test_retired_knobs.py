@@ -56,7 +56,7 @@ def test_the_council_block_is_refused_naming_its_own_file() -> None:
 
 
 def test_a_config_still_carrying_a_removed_knob_is_refused_by_name() -> None:
-    """Decision 2: a removed knob fails loudly and names what to use instead.
+    """A removed knob fails loudly and names what to use instead.
 
     Every model here forbids unknown keys, so all three names already failed -
     with "extra inputs are not permitted", which does not tell an operator where
@@ -71,12 +71,12 @@ def test_a_config_still_carrying_a_removed_knob_is_refused_by_name() -> None:
         (
             "observability",
             "keep_months",
-            "series.full-grain.value in config/gardener/telemetry-aggregate.json",
+            "yearly_keep_months in config/gardener/compact-item-health.json",
         ),
         (
             "observability",
             "hard_delete_after_months",
-            "series.aggregate in config/gardener/telemetry-aggregate.json",
+            "yearly_keep_months in config/gardener/compact-item-health.json",
         ),
         ("collect", "quarantine_after_failures", "availability_strikes_before_rest"),
     ):

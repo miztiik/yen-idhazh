@@ -1,6 +1,6 @@
 # How the query door answers a panel
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-24
 
 The query door is the one module a console panel calls to read a committed
 ledger: `slice()` for rows and `ledgerReach()` for how far a ledger reaches, both
@@ -81,7 +81,7 @@ of four nothings without inspecting an error:
 first day, or the ledger's first day when the span starts before it. The days
 before a ledger began are outside the ledger, not missing from it, so the door
 cuts them and names the day it answered from, as the Data explorer does
-([its cut](how-the-query-door-answers-a-written-question.md#compact-selection-and-failure)). The
+([its cut](how-the-query-door-answers-a-written-question.md#compact-selection-live-overlay-and-failure)). The
 span's end stays where it was asked to end, so no caller clamps its span to a
 ledger's first day.
 
@@ -182,6 +182,10 @@ written once, so `compactBytes()` requests it with `cache: 'default'` and the
 browser HTTP cache may keep it for as long as that version names it. A year
 file read by byte range is asked for at that address with one more part,
 `read`, which no earlier read used.
+
+Whole data files are asked for with `priority: 'low'`. A page can want many at
+once over one connection, and without the hint the engine's own code, which no
+query can run without, waits behind them.
 
 ### The packed-to-live handoff
 
@@ -293,6 +297,30 @@ each one, where the cold-load design allows four serial round trips in all.
 
 Whole-file data and core wasm can progress independently after file selection;
 neither should wait for the other.
+
+### What panel controls can safely repeat
+
+Panel Refresh uses the route's declared query and its current filed bounds,
+including a preceding filed day when the chart requires one. It revalidates
+the named ledger indexes, allows missing files to retry and bypasses the
+settled query answer. Already registered, versioned files remain reusable.
+An eligible ledger also joins the shared live manifest check. A newly seen
+live generation remains available to the route-level refresh; a panel click
+does not broadcast a route refresh. Compatible reads still coalesce through the
+query window. A failed, partial or superseded answer leaves the chart and its
+query explanation untouched, as does a result that shortens verified
+coverage, adds a lost day, or increases the number of files set aside.
+
+The optional DuckDB Query disclosure comes from the successful execution,
+not chart metadata or hand-authored samples. It renders the same explicit
+selection, date limits and predicates over the registered Explorer alias
+instead of engine-local file names. Coalesced panels can show a shared column
+union; different reads remain separate statements. The browser does not
+persist this evidence. A skipped scan, a missing or partial record, a table
+not consented for Explorer, and a calculation with no portable registered
+statement have no query disclosure. A query outside Explorer's date or
+address limits can be copied but not opened as a link. Explorer independently
+reads its own source and may not hold the same version of the files.
 
 ## How far a ledger reaches
 
@@ -478,7 +506,7 @@ bytes. The raw-day tier added these listings and writer files:
 58 files, 721,224 bytes; `item-health` 2 listings and 30 files, 1,841,816 bytes;
 `published` 1 listing and 7 files, 87,595 bytes; `seen` 2 listings and 5 files,
 234,524 bytes; and `summary-quality-evals` 3 listings and 50 files, 1,433,599
-bytes. That reading is not a gate; `idhazh site-weight` is the gate and the cap
+bytes. That reading is not a gate; the built-site check is the gate and the cap
 is the platform limit.
 
 ## How a year file is read by byte range
@@ -586,7 +614,7 @@ range bounds and distinguishes quiet periods, lost data, and holes.
 the query engine, `@duckdb/duckdb-wasm`, taken at a caret range like every other
 dependency. Nothing pins it: the door's oracle runs against whatever version is
 installed, so an upgrade that breaks a query or the add-on below turns that test
-red on the pull request that raised the version (maintainer ruling, 2026-09-28).
+red on the pull request that raised the version.
 `frontend/tests/chart-vocabulary.spec.ts` holds that to one importer, holds every
 panel to `ledger.ts`, and holds `sliceFromDisk()` to the modules under
 `frontend/src/lib/server/`.
@@ -656,15 +684,19 @@ Node build does.
 ## Where the parquet reader comes from
 
 **The engine downloads it, the way DuckDB-Wasm does on any site.** The engine
-links only DuckDB's core functions, so the first query over parquet makes it fetch
-the parquet add-on - `<repository>/v<DuckDB version>/wasm_eh/parquet.duckdb_extension.wasm`,
+links only DuckDB's core functions, so it fetches the parquet add-on -
+`<repository>/v<DuckDB version>/wasm_eh/parquet.duckdb_extension.wasm`,
 3,218,307 bytes for DuckDB 1.5.4 and 522,051 with brotli - and it checks the
-add-on's signature before loading it. `<repository>` is
+add-on's signature before loading it. In a browser, `engine.ts` asks for it with
+`LOAD parquet` as soon as the engine starts and does not wait, so the download
+runs while data files arrive; the worker answers in order, so a query over
+parquet still waits for it. In Node the first query over parquet asks.
+`<repository>` is
 `ledger.engine_extension_repository` in `config/idhazh.json`, DuckDB's own host by
 default. `engine.ts` tells the engine that address with `SET
 custom_extension_repository`, and the page's `connect-src` admits its origin
 through `engineOrigins()` in `frontend/asset-base.js`, so one edit moves both.
-Maintainer ruling, 2026-09-28: this is normal DuckDB-Wasm behaviour, and the site
+This is normal DuckDB-Wasm behaviour, and the site
 allows it.
 
 Measured 2026-09-28 with a throwaway page that starts the engine the way
@@ -719,8 +751,7 @@ copies and every Node test would pass. Weighed and refused on 2026-09-29.
 or removed answers `unreachable` rather than reading the indexes again and
 retrying once. The retry is about twenty lines, and it would move a page's first
 and newest day under panels already drawn. It is the move if an open tab is ever
-seen answering `unreachable` after a deploy; nothing has shown one yet. Ruled on
-2026-09-29.
+seen answering `unreachable` after a deploy; nothing has shown one yet.
 
 **A year file is read by byte range, and a day or month file is fetched whole.**
 A year file holds twelve months, so fetching it whole to draw one month pays for
@@ -741,8 +772,7 @@ this engine does, and it keeps 3.2 MB off the site and a download step out of th
 build. What it costs is one more origin in `connect-src`, and the engine's
 signature check is what makes that origin safe to admit. Serving a copy from this
 site, checked against a digest in `config/`, with the native engine for the Node
-half, was the alternative weighed on 2026-09-28; the maintainer ruled for the normal
-design.
+half, was the alternative weighed on 2026-09-28 and not taken.
 
 **Files are read by column name.** A day written before a column existed reads
 that column as null. A column no file in the span holds reads as null in every
@@ -782,8 +812,7 @@ reach's first day, so a new panel that forgot to clamp drew a fault for every
 young ledger. Refusing such a span as a request error was weighed too; it turns
 a normal state into an error that every caller must avoid by reading the reach
 first. The cut moves only the start, and only later: the span's end stays where
-the caller put it. Fowler, 2026-10-05, under the maintainer's ruling of that day that
-a ledger's first day never moves a window.
+the caller put it: a ledger's first day never moves a window. Fowler, 2026-10-05.
 
 **How far a ledger is packed is the newest day any index names.** The packing
 moves a closed month's days out of `daily.json`, so `daily.json` can name no day
@@ -797,7 +826,7 @@ rows stop.** The build-time reader used to count its span back from the newest
 packed day and, when the newest packed days held no row, read further back until
 it found some, so a record that stopped writing still drew its last rows and its
 window moved into the past. Every window now ends on the site's newest published
-day (maintainer ruling of 2026-10-05), and the reader asks the door for that window
+day, and the reader asks the door for that window
 and nothing earlier. Where the rows stop is a fact the indexes already hold, so
 the reach names it as `lastRows` and no day before the window is read. It is a
 period, not always a day: once a record's last rows are packed into a month or a

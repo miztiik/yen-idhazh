@@ -1,30 +1,36 @@
-/** Own the Actions Work shard from admitted selection through local evidence delivery. */
+/** Own the Actions Work shard from admitted selection through sealed evidence; it writes nothing to Git. */
 import { appendFile, mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Sha256Schema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
+import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
+import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { z } from "zod";
-import { deliverWorkReceipts } from "../../digest-publisher/src/deliver-work-receipts";
 import { loadDigestPublisherSettings } from "../../digest-publisher/src/read-digest-publisher-settings";
-import { SafePersistDataCommitterSchema } from "../../../packages/data-delivery/src/index";
 import { runRecordingTask } from "../../host-probes/src/api/run-recording-task";
-import { runShardMemory } from "../../host-probes/src/diagnostics/shard-memory-cli";
+import { recordShardMemory } from "../../host-probes/src/diagnostics/shard-memory";
 import { prepareTaskCgroup } from "../../host-probes/src/task-cgroup/own-task-cgroup";
 import { readCgroupToken, TASK_CGROUP_ENV } from "../../host-probes/src/task-cgroup/task-cgroup-source";
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
+import { admitDigestServing, requireObservedDigestPlan } from "../src/admit-digest-serving";
+import { proveDigestServing } from "../src/prove-digest-serving";
+import { digestWorkTraceContext } from "../src/read-digest-work-selection";
+import { retainDigestServingLifecycle } from "../src/retain-digest-serving-lifecycle";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
-import { captureWorkModel, closeAndRecordWorkModel, RuntimeOutcomeSchema, warnWork } from "./close-work-model";
+import { recordOwnedDigestServing, warnWork } from "./record-owned-digest-serving";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
-import { readWorkDeliveryEvidence, WORK_RECEIPT_ROOTS } from "./read-work-receipts";
+import { WORK_RECEIPT_ROOTS } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { readWorkflowDigestShard } from "./read-workflow-digest-shard";
-import { recordDigestShardLaunch } from "./record-digest-shard";
+import { recordWorkShardEvidence } from "./record-work-shard-evidence";
 import { runDigestShardLaunch } from "./run-digest-shard";
 
 const JOB_PATH = "backend/var/digest-work";
 const MINUTE_MS = 60_000;
-const Phase = z.enum(["prepare", "work", "run-owned", "close-model", "record"]);
+const Phase = z.enum(["prepare", "work", "run-owned", "record"]);
 type Layout = ReturnType<typeof workLayout>;
 
 function workLayout(root: string) {
@@ -70,6 +76,12 @@ async function bindWork(layout: Layout, signal: AbortSignal, prepare = false) {
 
 async function prepare(layout: Layout, signal: AbortSignal) {
   const { trusted, settings, visuals } = await bindWork(layout, signal, true);
+  if (trusted.plan !== undefined) requireObservedDigestPlan(trusted.plan);
+  const admitted = trusted.hasItems ? admitDigestServing(process.env, trusted.plan) : undefined;
+  if (admitted !== undefined) {
+    const preset = await readServingPreset({ configRoot: layout.configDirectory });
+    requireMatchingModelObservation(preset, admitted.observation);
+  }
   await mkdir(layout.scratch, { mode: 0o700 });
   await mkdir(layout.performanceDirectory, { mode: 0o700 });
   if (trusted.hasItems && visuals.downgrade_enabled) {
@@ -93,99 +105,84 @@ async function prepare(layout: Layout, signal: AbortSignal) {
     } catch { warnWork("work_cgroup_or_memory_unavailable"); }
   }
   await appendFile(z.string().min(1).parse(process.env.GITHUB_ENV),
-    `WORK_SELECTION_SHA256=${trusted.selectionHash}\nWORK_MEMORY_ENABLED=${memory}\n`);
+    `WORK_SELECTION_SHA256=${trusted.selectionHash}\nWORK_MEMORY_ENABLED=${memory}\n`
+    + (admitted === undefined ? "" : [
+      `LLAMA_MODEL_OBSERVATION=${JSON.stringify(admitted.observation)}`,
+      `LLAMA_CPP_RELEASE=${JSON.stringify(admitted.release)}`, "",
+    ].join("\n")));
   const faithfulness = shouldScoreDigestRun(settings.observability, trusted.writer.run_id, trusted.faithfulness);
   await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT),
-    `has_items=${trusted.hasItems}\nfaithfulness=${faithfulness}\n`);
+    `has_items=${trusted.hasItems}\nfaithfulness=${faithfulness}\n`
+    + (admitted === undefined ? "" : [
+      `llama_cpp_build=${admitted.release.build}`, `llama_cpp_release=${JSON.stringify(admitted.release)}`,
+      `model_observation=${JSON.stringify(admitted.observation)}`, "",
+    ].join("\n")));
 }
 
 async function work(layout: Layout, signal: AbortSignal) {
   const { trusted } = await bindWork(layout, signal);
   if (!trusted.hasItems) return 0;
   const memoryEnabled = z.enum(["true", "false"]).parse(process.env.WORK_MEMORY_ENABLED) === "true";
-  const runtime = RuntimeOutcomeSchema.parse(process.env.MODEL_SERVER_OUTCOME);
-  const samplerStop = new AbortController();
-  const diagnostics = runtime === "success" && memoryEnabled ? (async () => {
-    try {
-      const probes = await loadProbeConfig(join(layout.configDirectory, "host-probes.json"));
-      await runShardMemory("sample", probes, layout.root, process.env, samplerStop.signal);
-      await runShardMemory("finish", probes, layout.root);
-    } catch { warnWork("shard_memory_unavailable"); }
-  })() : undefined;
-  try {
-    const writer = trusted.writer;
-    return await runRecordingTask({
-      root: layout.root, env: process.env,
-      command: [process.execPath, fileURLToPath(import.meta.url), "run-owned"],
-      configure: () => ({
-        execution: {
-          run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest", shard: writer.shard,
-          git_sha: writer.git_sha, accounting_days: [trusted.date], runner_job: "work",
-        },
-        memoryEnabled, taskCgroup: "digest-work",
-      }),
-    });
-  } finally {
-    samplerStop.abort();
-    await diagnostics;
-  }
+  const writer = trusted.writer;
+  return runRecordingTask({
+    root: layout.root, env: process.env,
+    command: [process.execPath, fileURLToPath(import.meta.url), "run-owned"],
+    configure: () => ({
+      execution: {
+        run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest", shard: writer.shard,
+        git_sha: writer.git_sha, accounting_days: [trusted.date], runner_job: "work",
+      },
+      memoryEnabled, taskCgroup: "digest-work",
+    }),
+  });
 }
 
 async function runOwned(layout: Layout, signal: AbortSignal) {
   const { trusted, work } = await bindWork(layout, signal);
-  const runtime = RuntimeOutcomeSchema.parse(process.env.MODEL_SERVER_OUTCOME);
-  let outcome = runtime;
-  try {
-    if (runtime === "success") {
-      console.log(JSON.stringify(await runDigestShardLaunch(work, signal)));
-    } else if (runtime === "skipped" && trusted.hasItems) {
-      throw new Error("The assigned Work shard did not start its model");
-    }
-  } catch (error) {
-    if (runtime === "success") outcome = signal.aborted ? "cancelled" : "failure";
-    throw error;
-  } finally {
-    await closeAndRecordWorkModel({
-      ...layout, ...work, date: trusted.date,
-      outcome: signal.aborted && runtime !== "skipped" ? "cancelled" : outcome,
-      modelId: runtime === "success" ? process.env.WORK_MODEL_ID : undefined,
-    });
-  }
+  if (!trusted.hasItems) return;
+  const admitted = admitDigestServing(process.env, trusted.plan);
+  const root = layout.root;
+  const configRoot = layout.configDirectory;
+  const { value, serving } = await runAdmittedServing({
+    ...admitted, root, configRoot, signal, context: digestWorkTraceContext(trusted.plan),
+    prove: task => proveDigestServing(root, configRoot, task),
+    retainLifecycle: retainDigestServingLifecycle(root),
+    async use(task) {
+      const stop = new AbortController();
+      const diagnostics = process.env.WORK_MEMORY_ENABLED !== "true" ? undefined : (async () => {
+        try {
+          const probes = await loadProbeConfig(join(configRoot, "host-probes.json"));
+          const receipt = await recordShardMemory(probes, {
+            root, signal: AbortSignal.any([stop.signal, task.signal]),
+          }, task.modelPin);
+          writeEventLine({ event: "shard_memory_completed", ...receipt });
+        } catch { warnWork("shard_memory_unavailable"); }
+      })();
+      try {
+        return { result: await runDigestShardLaunch(work, task.signal, task) };
+      } catch (cause) {
+        return { failure: { cause } };
+      } finally {
+        stop.abort();
+        await diagnostics;
+      }
+    },
+  });
+  await recordOwnedDigestServing({
+    ...layout, ...work, date: trusted.date, modelId: admitted.observation.model_id, serving,
+    outcome: signal.aborted ? "cancelled" : value.failure === undefined ? "success" : "error",
+  });
+  if (value.failure !== undefined) throw value.failure.cause;
+  process.stdout.write(`${JSON.stringify(value.result)}\n`);
 }
 
 async function record(layout: Layout, signal: AbortSignal) {
-  const { trusted, settings, record } = await bindWork(layout, signal);
-  let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
-  let recordError: { cause: unknown } | undefined;
-  try {
-    const recorded = await recordDigestShardLaunch(record);
-    recordFiles = recorded.completed_files;
-    console.log(JSON.stringify({ event: "digest_shard_recorded", status: recorded.status,
-      items_planned: recorded.items_planned, items_recorded: recorded.items_recorded,
-      eval_rows_recorded: recorded.eval_rows_recorded }));
-  } catch (error) {
-    warnWork("sealed_record_refused");
-    recordError = { cause: error };
-  }
-  const { scopes, receipts } = await readWorkDeliveryEvidence({
-    ...layout, date: trusted.date, writer: trusted.writer, recordFiles, warn: warnWork,
+  const { trusted, record } = await bindWork(layout, signal);
+  const { recordError } = await recordWorkShardEvidence({
+    layout, date: trusted.date, writer: trusted.writer, record, warn: warnWork,
     assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === trusted.shard)
       .map(article => article.item_id)),
   });
-  const writesAllowed = z.enum(["true", "false"]).parse(process.env.WORK_DELIVERY_ALLOWED) === "true";
-  if (writesAllowed && trusted.plan !== undefined) throw new Error("Independent Work cannot deliver Git writes");
-  if (receipts.length === 0 || !writesAllowed) {
-    if (recordError) throw recordError.cause;
-    return;
-  }
-  const control = { deadline: performance.now() + settings.run.shard_timeout_minutes * MINUTE_MS, signal };
-  const { limits, retry } = await loadDigestPublisherSettings({ repository: layout.root, revision: trusted.writer.git_sha, control });
-  const result = await deliverWorkReceipts({
-    repository: layout.root, sourceRoot: layout.scratch, scratchParent: layout.scratch, control, limits, retry,
-    committer: SafePersistDataCommitterSchema.parse(await Bun.file(join(layout.configDirectory, "data-delivery.json")).json()),
-    message: `work: ${trusted.date} shard ${trusted.shard}`, job: trusted.writer, date: trusted.date, scopes, receipts,
-  });
-  console.log(JSON.stringify({ event: "digest_work_delivery_completed", result }));
   if (recordError) throw recordError.cause;
 }
 
@@ -208,14 +205,12 @@ if (import.meta.main) {
     if (phase === "prepare") await prepare(layout, signal);
     else if (phase === "work") process.exitCode = await work(layout, signal);
     else if (phase === "run-owned") await runOwned(layout, signal);
-    else if (phase === "close-model") await captureWorkModel(layout.root, layout.performanceDirectory,
-      RuntimeOutcomeSchema.parse(process.env.MODEL_SERVER_OUTCOME));
     else await record(layout, signal);
   } catch (error) {
     const code: unknown = error instanceof Error ? Reflect.get(error, "code") : undefined;
-    console.error(JSON.stringify({ event: "digest_work_job_failed", phase,
+    writeEventLine({ event: "digest_work_job_failed", phase,
       reason: typeof code === "string" && /^[a-z0-9_]+$/iu.test(code)
-        ? code : error instanceof Error ? error.name : "unknown" }));
+        ? code : error instanceof Error ? error.name : "unknown" });
     process.exitCode = 1;
   } finally {
     if (stopped !== undefined) process.exitCode = stopped;

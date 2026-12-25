@@ -68,19 +68,21 @@ test.describe('the quarantine rule, without a browser', () => {
         expect(resting([{ ...failure, checkedAt: '2026-08-30T12:00:00Z' }, skip], 1)).toBeNull();
         expect(streak([failure, skip])).toBe(1);
         const view: SourceHealthView = {
+            version: '2026-12-24',
             generated_at: failure.checkedAt.slice(0, 19) + 'Z', run_id: failure.runId,
             headline_sentence: 'Observation order is not known.', reliability_floor: 0,
             reliability_window_days: 1, min_complete_days: 1, complete_dates: 0,
             yield_readable: false, first_date: null, last_date: null,
+            yield_alarm_point: 0.5, yield_alarm_min_decisions: 1, dwell_days: 1, auto_retire: false, dwell_dates: [],
             sources: [{
-                source_id: 'recorded-feed', title: 'Recorded feed', vertical: 'ai',
-                permission: 'allowed', availability: 'unavailable', retired: false,
+                source_id: 'recorded-feed', title: 'Recorded feed',
+                availability: 'unavailable', retired: false,
                 retired_on: null, opportunities: 0, publications: 0, source_failures: 0,
-                reliability: 0, reliability_reads: 1,
+                reliability: 0, reliability_articles: 1, recent_days: [], days_under_the_mark: 0, retires_on: null,
             }],
         };
         expect(sourceHealth(view, 1)?.withheld).toBe(0);
-        view.sources[0]!.permission = 'unavailable';
+        view.sources[0]!.availability = 'failing';
         expect(sourceHealth(view, 1)?.withheld).toBe(1);
     });
     test('an answer that carried nothing is a failure, and a polite refusal is not', () => {

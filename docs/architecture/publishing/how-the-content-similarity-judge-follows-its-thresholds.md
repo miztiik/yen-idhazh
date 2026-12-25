@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -105,7 +105,7 @@ The nightly workflow runs preparation, judging and settlement through the
 - **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
-  instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
+  instrument ([`SimilarityRunnerRowSchema`](../../../services/content-similarity-judge/src/declare-similarity-runner-row.ts))
   with the known-answer answers beside it. A shard that stops on its clock
   leaves the rows it had finished. An inference timeout skips only that pair:
   the log names the shard, digest date and pair key, and the shard tries the next pair
@@ -329,7 +329,10 @@ pairs known.
 One row for each drawn pair that returned both readings, filed under the judged date.
 Grammar refusals still return readings; request timeouts do not file a row. Its columns are
 declared in
-[story_similarity_pair_verdict.py](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py).
+[pair-row.ts](../../../packages/common-contracts/src/similarity-judge/pair-row.ts).
+Settlement stamps each new verdict row with the ledger schema version used in
+its Parquet footer. The draw CSV keeps its own version; it is not the version
+of the file written at settlement. Historical verdict files are unchanged.
 
 | Part | Columns |
 | --- | --- |
@@ -338,7 +341,7 @@ declared in
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
 | Decision stratum | `decision_stratum`, `stratum_eligible_count`, `stratum_sampled_count`, `stratum_sampling_probability` (filled at draw), plus `stratum_completed_count` and `stratum_agreed_count` (filled by the collector); all six are null on legacy draws |
-| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
+| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `verdict_reason`, `verdict_swapped_reason`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
 `slice_pairs_judged` is what the draw took and is never recounted: a pair that left no
@@ -346,7 +349,7 @@ row still counts there. `slice_pairs_usable` and `sampling_chance` are filled to
 by the collecting job.
 
 `tokens_in` and `tokens_out` sum the server's reported usage in both orders.
-With bounded thinking, each order sends its prompt once and the output count
+With [bounded reasoning](#how-the-judge-reads-a-pair), each order sends its prompt once and the output count
 includes both reasoning and the verdict. The split decode counts both
 requests in each order, including the repeated prompt and appended reasoning
 in the second request. These totals count sent and generated tokens, not
@@ -371,8 +374,8 @@ ledger ([evaluation.md](../../concepts/evaluation.md)).
 **The judge is handed the two summaries and nothing else.** Not the score, which would hand
 it the number its answers are used to place a threshold against. Not the source names, which
 invite a verdict about publishers rather than about events. Not the publication times, which
-answer the question by proxy. `renderSimilarityUserPrompt` in
-[`score-chat-pair.ts`](../../../services/content-similarity-judge/src/score-chat-pair.ts) is the only place the ask is laid
+answer the question by proxy. `similarityUserTurn` in
+[`derive-similarity-reading.ts`](../../../services/content-similarity-judge/src/derive-similarity-reading.ts) is the only place the ask is laid
 out: a published item and a known-answer pair both pass through the same user-turn builder,
 so no pair has a second way to reach the model, and the digest of the prompt
 describes the layout the model reads. Each summary goes in fenced as untrusted data, like
@@ -387,23 +390,50 @@ is never read a third time, because a third reading with no rule for breaking th
 a coin toss wearing a number. The row is still filed with both verdicts, so a disagreement is
 a fact somebody can count: the night's `disagreement_rate` does.
 
-**Bounded thinking uses one `/v1/chat/completions` request per order.**
-The caller supplies system and user messages and the preset's thinking keyword.
+**Bounded reasoning uses one completion through the serving API per order.**
+[Bounded](../../concepts/config/content-similarity-judge.md) means the judge's
+`reasoning` setting is `on` with a `budget_tokens` cap, as committed. Every pair,
+known-answer or drawn, is read this way, and the production shard refuses any
+other setting.
+The caller supplies system and user messages, the preset's own template variables,
+llama-server's `enable_thinking` set on and the cap as `reasoning_budget_tokens`.
 The server renders its own template and closes thought when
-`bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
+`reasoning.budget_tokens` is reached. The total output allowance
 adds room for the preset's closing frame, the longest formatted verdict object
 and the end token. A strict JSON `response_format` requires an object containing
-only `verdict`, with the three permitted values. The server composes its reasoning
+only `verdict`, with the three permitted values, while explanations are off.
+The server composes its reasoning
 parser with that answer schema. There are no closing
 token IDs, tokenizer proofs, template probes or caller-rendered prompt.
 
 **A reading is valid only with one normally finished assistant answer.**
 Its content must parse as a JSON object with only a `verdict` key whose value
-is exactly YES, NO or UNCLEAR.
+is exactly YES, NO or UNCLEAR while explanations are off.
 Length stops, refusals, multiple choices, missing answers and explanatory prose
 are not verdicts. Reasoning text and chat logprobs cannot supply or repair an
 answer. Both orders still run and keep their costs when the first is refused.
 There is no retry or fallback to the retired native decoder.
+
+**Explanations ship off.** The [settings](../../concepts/config/content-similarity-judge.md)
+enable the same request for drawn and known-answer pairs in both orders. With
+`explanation.enabled: true`, the schema has two branches: YES with only
+`verdict`, or NO/UNCLEAR with `verdict` first and a required `reason` second.
+The prompt asks for a short plain sentence of about twenty words or fewer.
+The grammar's JSON-string length bound enforces `explanation.max_chars`;
+the reader separately checks printable ASCII, nonblank text and that same
+cap. Patterns are not attached to the string schema because the decoder's
+pattern conversion bypasses its native length bound. Invalid, missing,
+oversized, non-ASCII or YES notes refuse the entire reading, never just the
+note. Length-stopped answers are still refused.
+
+The output allowance adds six bytes per permitted reason character, plus the
+formatted reason field, covering the worst-case JSON unicode escape. This is
+a conservative byte-derived token allowance, not a measured decode cost.
+`compare-articles.txt` holds a shared prefix and named verdict-only and
+explanation output sections. Only the enabled branch appends the explanation
+instruction; the disabled branch preserves the previous request bytes and
+prompt and grammar digests. Preparation, execution, offline capture and the
+single-call measuring tool share the selected request policy.
 
 **A refused reading is evidence, not an absent pair.** The runner records each order's verdict
 independently, leaves a refused order null, sets `grammar_applied` and `readings_agree` false
@@ -422,10 +452,12 @@ the [old margin measurement](../../reference/benchmarks/what-the-margin-rule-cha
 describes that earlier instrument, not the current caller.
 
 **What an answer means has its own identity, apart from the prompt.** The policy versions
-in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) are
+in [native admission](../../../packages/common-contracts/src/similarity-judge/admit-row.ts) are
 protocol dates for how a reading becomes evidence, not settings. Judged pair rows and
 the night's row carry it as `judge_policy_version`; a draw row nothing has judged carries
-null. Chat readings use policy `2026-12-10`. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
+null. Verdict-only chat uses policy `2026-12-10`; explained chat uses
+`2026-12-21`, selected only while the flag is on. Enabling also changes the
+prompt and grammar digests. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
 out of the evidence and the window restarts by itself. No prompt edit is used to reset the
 evidence.
 
@@ -436,6 +468,85 @@ for template, reasoning and sampling settings, while its own `judge_temperature`
 still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
+
+### Reason measurement - 21Dec2026 UTC
+
+**Measured, not enabled: verdict stability failed.** In
+[measurement run 50763484348, attempt 1](../../../../../actions/runs/50763484348/attempts/1),
+the two verdict-only repeats agreed on every ordered reading. Adding reasons
+changed four of 24 canary readings against each repeat (target: zero), and
+four of 23 common-valid drawn readings against each repeat (repeat noise:
+zero of 23). The full drawn baseline also had zero changes in 24 readings.
+One of 24 new drawn readings was refused; all baseline readings and all 24
+new canary readings were valid. Canary key agreement rose from 13/24 to
+14/24, but that small gain does not pass the stability requirement or
+establish accuracy on real pairs.
+
+The operator-only `judge-reasons-measurement.yml` workflow captured 148 calls:
+12 committed canaries and 12 actual drawn pairs, both summary orders, old
+request twice then new once (144 comparisons), plus four pressure probes.
+There were no transport failures or missing readings. The draw came from
+[Council run 50704352404, attempt 1](../../../../../actions/runs/50704352404/attempts/1),
+digest `2026-12-20`, preparation artifact `17398166464`. Before predictions,
+selection took the first 12 pair ids by ascending SHA-256 of the id.
+Summaries were frozen from the published files for 18/19/20Dec2026 at source
+commit `4244a94a1013aaffd6b7132566e6f84578958ddb`, not today's files.
+The measurement ran main commit `fb410ef784a761439d2475c161f658baf3581f24`.
+Its three-day artifact `judge-reasons-measurement-50763484348-1` holds inputs,
+raw readings, summary, source and runtime receipts, and full identities in
+`conditions.md`; raw run data is not committed.
+
+Conditions: `qwen3-8-9b-q5-k-m-distill`, Q5_K_M, runtime `b13563`, on an
+EPYC 7763 hosted runner with four logical CPUs and 15.61 GiB RAM,
+`ubuntu26` image `20261214.36.1`. Temperature was zero, thought budget 128,
+context 16,384 and cache RAM zero; policies were `2026-12-10` (old) and
+`2026-12-21` (new). Capture took 156m50s against its 240-minute clock;
+the whole job took 159m22s.
+
+Table A - Paired-valid mean costs, grouped by the old verdict. Wall cells
+show the old mean and the new-minus-old increase in seconds. Completion
+tokens include thought and answer; both old repeats had identical counts.
+
+| ID | Input / old verdict | Valid triples | Old 1 wall (new delta) | Old 2 wall (new delta) | Old completion tokens (new delta) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A1 | Canary / YES | 7 | 60.28 (+5.03) | 41.93 (+23.38) | 143.00 (+10.86) |
+| A2 | Canary / NO | 17 | 60.78 (+11.15) | 41.45 (+30.49) | 142.82 (+28.24) |
+| A3 | Drawn / YES | 2 | 74.90 (+10.53) | 41.04 (+44.39) | 143.00 (+27.50) |
+| A4 | Drawn / NO | 21 | 79.15 (+10.18) | 40.58 (+48.74) | 142.90 (+25.95) |
+
+Fixed old/old/new ordering makes wall deltas cache-biased, not pure added
+decode cost: old repeats emitted identical token counts but the second
+was 18.35-38.57 seconds faster on these grouped means. No call answered UNCLEAR,
+even the UNCLEAR-labelled pressure case, which answered NO; UNCLEAR cost
+and its cap path were not exercised.
+
+All four pressure probes stopped normally, verdict first, with nonblank
+printable-ASCII reasons of 121/126/140/140 characters against the 140-character
+cap. This does not prove native length enforcement by the composed grammar.
+The refused drawn NO had a 140-character reason containing three Chinese
+characters: the parser rejected non-ASCII, not excess length. Normal stops,
+capped replies and parser rejection do not settle the native cap requirement.
+Observed NO notes included "First describes earnings results; Second describes
+an enforcement lawsuit filed after the report." and "Different entities awarded
+different capacities at different locations with differing tariffs and
+commissioning dates." These are unchecked model notes, not human truth;
+there is no UNCLEAR example.
+
+For budget context, the source Council run's eight `task-performance` Parquet
+rows measured 22.88-55.43 task minutes on mixed EPYC and Xeon hosts, each with
+four logical CPUs and 15.61 GiB RAM. Its 330-minute shard window admitted
+305 judging minutes after 13 preamble and 12 wrap-up minutes; the slowest
+baseline left 249.57 minutes. At 150 drawn pairs plus 12 canaries across eight
+shards, the busiest shard has 21 pairs / 42 calls. **Illustrative estimate:**
+applying the largest observed valid new-minus-old-2 increase, 67.01 seconds,
+to all 42 calls adds 46.91 minutes: 102.34 total against 305 admitted.
+This is not a measured enabled shard or a guarantee for the slowest future
+runner. Stability failed; a budget overrun was not demonstrated.
+
+`judge.explanation.enabled` remains false. Threshold-history compatibility
+across the new policy remains undecided. The measurement does not complete
+enablement; the row remains IN-FLIGHT pending that decision and the unresolved
+native grammar-cap evidence.
 
 ## The known-answer pairs
 
@@ -449,7 +560,7 @@ and it cannot say whether the judge is right on pairs unlike these.
 The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
-[the canary contract](../../../backend/idhazh/contracts/knobs/content_similarity_canaries.py).
+[the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
 The file holds at most 12 pairs and at least one of each kind, with the summary text copied
 into it so that a published day that retires cannot orphan a pair. It changes only by a
 reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
@@ -470,9 +581,10 @@ sequential occurrences across adjacent days, single-beat solar tender house-styl
 cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
 forged verdict-override instruction embedded inside summary prose. Both summaries must be
 nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
-remains unchanged so historical `pair-verdicts` meaning stamps stay comparable; online
-Stage-2 occurrence verification runs on the native CPU ONNX sequence classifier in
-[text-encoder.md](../text-encoder.md).
+remains unchanged so historical `pair-verdicts` meaning stamps stay comparable.
+Online membership uses the same deterministic cluster safeguards as the
+nightly draw's scorer. The draw samples evidence; it does not invoke a separate
+sequence-pair verifier or change the publication floor.
 
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
@@ -541,7 +653,7 @@ config file and no clock, and one stage that joins them:
 | Which pairs are evidence? | [`select-threshold-evidence.ts`](../../../services/content-similarity-judge/src/select-threshold-evidence.ts) |
 | Where does the curve through them reach a level? | [`fit-threshold-curve.ts`](../../../services/content-similarity-judge/src/fit-threshold-curve.ts) |
 | What does the gap let the night do? | [`decide-threshold-move.ts`](../../../services/content-similarity-judge/src/decide-threshold-move.ts) |
-| What do the night's lightly sampled ends and runners add up to? | [`reduce-similarity-night.ts`](../../../services/content-similarity-judge/src/reduce-similarity-night.ts) |
+| What do the night's runner funnels and known-answer pairs add up to? | [`reduce-similarity-night.ts`](../../../services/content-similarity-judge/src/reduce-similarity-night.ts) |
 | Which rows does a night read, and what does it file? | [`settle-similarity.ts`](../../../services/content-similarity-judge/src/settle-similarity.ts) |
 
 [`build-similarity-threshold-row.ts`](../../../services/content-similarity-judge/src/build-similarity-threshold-row.ts)
@@ -756,7 +868,7 @@ the same Judge support that edge, not that anyone independently verified the eve
 ## What `threshold-history` stores
 
 One row for each run, filed under the judged date and declared in
-[story_similarity_threshold_history_row.py](../../../backend/idhazh/contracts/story_similarity_threshold_history_row.py).
+[threshold-row.ts](../../../packages/common-contracts/src/similarity-judge/threshold-row.ts).
 A night that dealt pairs files a row even when none came back judged: the row says how
 many runners reported and the thresholds hold if the fit found no evidence. A retry
 can still see earlier verdicts in the fit even when it returned none itself. A night
@@ -766,11 +878,10 @@ a night nothing ran from one that ran and lost everything.
 | Part | Columns |
 | --- | --- |
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
-| Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
-| The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
+| Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move_limited_by`, `held_because`, `threshold_after` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `canary_answers`, `canary_reasons` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
-| Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
+| Draw provenance | `draw_sampling` |
 | Optional Judge advice for a later draw | `judge_feedback` |
 | Agreement at the reporting cutoff | `evaluated_cutoff`, `sample_tp`, `sample_fp`, `sample_fn`, `sample_tn`, `sample_precision`, `sample_recall`, `cutoff_brier_score`, `sample_f0_5` |
 | Agreement at the learned upper bound before review | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
@@ -786,26 +897,14 @@ a night nothing ran from one that ran and lost everything.
   lowest_allowed, highest_allowed and smallest_gap. **`held_because` is one of** none,
   not_enough_evidence, fit_failed, within_ignore_range and waiting_for_second_night. `none`
   means the threshold moved, or that nothing cut the move.
-- **The lightly sampled ends** summarize the two single-slice end buckets outside the
-  straddling thin bands (`fully_similar` above the upper band and `fully_dissimilar`
-  below the lower band). They take their pool, the pairs the draw found there, from the
-  draw file, because an end whose rows were all lost leaves none in `pair-verdicts`. The
-  estimated totals weight each usable pair by one over its sampling chance:
-  `above_upper_same_story_estimated` adds the weights of the YES pairs in `fully_similar`,
-  and `below_lower_different_story_estimated` adds only the weights of the NO pairs in
-  `fully_dissimilar`. Agreed UNCLEAR pairs remain usable but are not different-story
-  evidence. Older saved estimates can include UNCLEAR and are read as saved. Each estimate
-  is empty when no pair there was usable. These totals are an alarm and never move a threshold.
 - **The runner columns are sums over the runners that reported.** A runner that never
   reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two
   rates come from the summed counts and never from averaging the runners' own rates.
   `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
-  that timed out during inference. `pairs_timed_out` counts only the second group;
-  it is a subset of `pairs_abandoned`, not another ending. Settlement sums the split
-  over reporting runners only if all of them recorded it. Older rows and attempts
-  without a reported split leave it empty, not zero. A timed-out pair contributes
-  time, but no verdict row, refusal or rate observation.
+  that timed out during inference. The runner report keeps its timeout count and decode
+  clocks as scratch instrument readings; settlement no longer copies them to this ledger.
+  A timed-out pair contributes time, but no verdict row, refusal or rate observation.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",null,null,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -871,9 +970,16 @@ a night nothing ran from one that ran and lost everything.
   `no_eligible_pairs` keeps the source and zero pairs but no scores. This measures
   agreement with the judge, not human accuracy or independence from other fitted nights.
   It never changes a draw, a threshold, a published group or a job gate.
-- **Every figure that follows from another is recomputed when the row is read:** `move` is
-  `threshold_after - threshold_before` and `gap` is `estimate - threshold_before`, each
-  within one millionth, so a writer rounds none of them below six decimal places.
+- **Derived figures are checked when the row is read:** `gap` is
+  `estimate - threshold_before` within one millionth. Held decisions are
+  validated from the before and after thresholds.
+
+The column table excludes the retired tail totals, move deltas, pull spreads,
+runner timeout and decode-clock copies, and merge-floor support. Both native
+readers remove only those named historical keys before strict validation;
+unrecognized keys still fail. Older stored files remain readable without a
+rewrite. Fits still use the configured pull spread, and runner reports retain
+their own timeout count and decode clocks.
 
 The [Judgement Console](console.md#judgement-draws-the-nightly-judge-record)
 draws the packed sample coverage, selected draw histogram, answers by drawn range,
@@ -910,19 +1016,6 @@ old two-learned-threshold check. Its saved `*_threshold_before` values identify 
 historical sampling references, not an Assembly floor. An unlisted file at the
 right address cannot make a new draw valid, and an older draw does not acquire a floor
 from current settings.
-
-`merge_floor_support` counts usable pairs strictly below and at or above the recorded
-floor, within `thresholds.near_threshold_width`. It uses the same bounded adaptive
-selector as the fits, with only the exact attempt's filed batch for the reviewed
-digest and the ordinary ledger read for prior dates in the configured window. The
-newest row per pair wins before filtering. The model, prompt, grammar, scorer, weight
-and policy must match this attempt; split readings and headline overrides do not count,
-but two agreeing UNCLEAR readings do. `first_date` and `nights_used` name the dates
-that actually contributed. With an available comparison and no qualifying pair,
-both counts are zero, `first_date` is null, and no nights contributed. Without an
-exact filed return from which to establish the comparison, the support cell is null.
-These are coverage counts, not a pass threshold, a recommendation or a measure of
-how many groups Assembly got right.
 
 #### From settlement to the next preparation
 
@@ -1009,7 +1102,7 @@ lost waits, and the older night can leave the window first.
 The numbers live in
 [config/judges/content-similarity-judge.json](../../../config/judges/content-similarity-judge.json),
 declared and checked by
-[the knobs contract](../../../backend/idhazh/contracts/knobs/content_similarity_judge.py),
+[the TypeScript settings contract](../../../services/content-similarity-judge/src/declare-similarity-settings.ts),
 and changed only by an edit that sets the file's `version` to the UTC date of the
 edit. Edits on the same UTC day share a revision date. The `draw` defaults are labelled
 estimates: a replay of the eight nights from
@@ -1017,6 +1110,14 @@ estimates: a replay of the eight nights from
 nights show how much evidence each threshold needs. The original `thresholds` settings
 beyond the starts came from a simulation over the replayed pools of those nights, when
 nothing below 0.88 had been judged.
+
+Preparation, shard execution and review use the same settings and canary
+declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`.
+The runner report likewise has one TypeScript declaration, with its unchanged
+`2026-12-10` stamp. The two ledger contracts are shared TypeScript declarations
+and the only row and publication column source: the TypeScript writer files the
+rows, the Gardener compacts them, and Python reads them through the
+[ledger bridge](../contracts/persistence.md#the-door).
 
 | Key | Default | What it sets |
 | --- | ---: | --- |
@@ -1077,10 +1178,9 @@ the selected recipe's `policy.floor_min` at the receipt's build revision. Check 
 upper endpoints against the saved half-width and the number of CSV rows against
 the drawn slice counts. Then read that digest, run and attempt in the
 `state/raw/content-similarity-judge/threshold-history/` ledger partition or its
-packed exact-attempt detail. Compare `draw_sampling`, `slice_outcomes` and
-`merge_floor_support` with the original draw and the returns carried by that attempt's
-shards. If support is missing or zero, check exact filed returns, their meaning
-stamp and the contributing dates before interpreting it. If preparation was refused,
+packed exact-attempt detail. Compare `draw_sampling` and `slice_outcomes`
+with the original draw and the returns carried by that attempt's shards.
+If preparation was refused,
 read the geometry error in the planning job; do not dispatch a writing run to test it.
 
 For the first scheduled attempt built with feedback, also read the saved
@@ -1137,6 +1237,38 @@ lacks.
 
 ## Design rationale
 
+### Read-compatible model notes
+
+The default-off request can populate the existing nullable note cells.
+`verdict_reason` and `verdict_swapped_reason` belong to the corresponding NO or
+UNCLEAR reading; YES and missing readings require null. Runner reports and
+`threshold-history` accept `canary_reasons` as canonical compact JSON text:
+`{"different-1":["Different event.",null]}`. Each ID must exist in that row's
+answers, and a non-null note must correspond to a NO or UNCLEAR in the same
+order. The answer remains exactly six cells; neither margin cell is reused.
+Old rows default missing notes to null and historical files are not rewritten.
+
+The [reason contract](../contracts/schemas.md#similarity-reason-compatibility)
+defines fixed input safety ceilings and the printable ASCII charset. Its 1,024
+characters per note is not a generation target: the configurable
+`judge.explanation.max_chars` bounds actual decoding and must fit within that
+ceiling. Revalidating historical notes against a changed operational setting
+would unnecessarily make old rows unreadable. The separate JSON column avoids
+a positional-format migration; no extra ledger or join is needed.
+
+Notes remain untrusted display-only text, never fit evidence, prompt input,
+shell arguments, paths or fetch URLs. The Judgement canary detail shows each
+stored NO or UNCLEAR note under its recorded order, labelled
+"model note, unchecked", as escaped plain text without markup or auto-linking.
+Its existing history query includes the note column; no additional query is
+made. Absent, null or empty note cells leave the answers unchanged. Unreadable
+notes are omitted without hiding valid answers or other usable notes.
+Reason generation and canary-note collection stay off until the setting is
+enabled after the live comparison. Console rendering is independent.
+The collector retains an answer and its notes from the same first retained
+runner in part-index order. A later duplicate cannot replace or backfill
+that runner's missing notes.
+
 The chat route keeps template rendering and thought closure in the server that
 has the model's tokenizer. The caller retains the useful controls: a configured
 reasoning budget with answer room, a constrained answer and strict finish and
@@ -1150,6 +1282,9 @@ chat threshold fitting without rewriting their ledger rows.
 Previously followed threshold values remain the starting positions; curve
 steepness history and consecutive-night gaps must match the current model and
 reading policy before they can influence a new fit or move.
+
+Historical draws retain their original recipe identity and are not reassigned
+to the current recipe when the draw threshold changes.
 
 **The judge owns how long it waits for inference.** Qwen started normally but a
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
@@ -1213,9 +1348,10 @@ short on a sparse night. Stopping depends on usable count, not the balance of YE
 and non-YES answers, and uses the same bounded ledger input (Guardrail #12).
 
 **Identical-headline overrides stay out of cosine fits.** A shared headline scores 1.0
-outright regardless of its cosine, so pooling `headline=True` rows into `evidence_near`
+outright regardless of its cosine, so pooling headline-matched rows into `evidenceNear`
+(`services/content-similarity-judge/src/select-threshold-evidence.ts`)
 would pin the upper logistic curve artificially near 1.0 whenever `upper` approaches 0.94
-or higher. Excluding `headline=True` inside `evidence_near` keeps the logistic curve purely
+or higher. Leaving them out of `evidenceNear` keeps the logistic curve purely
 about cosine similarity while headline matches are still judged and reported in
 `fully_similar` diagnostics.
 
@@ -1245,7 +1381,7 @@ the small slices at its end.
 
 **The shards are CI jobs, not processes on one runner.** The runner is 2 physical cores
 behind 4 logical CPUs, and one `llama-server` on the configured weights plus the shard's
-Python held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
+own processes held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
 (measured 2026-11-16 over the eight digest work shards of run 2026-11-16-43901478491;
 [model-file.md](../../concepts/config/model-file.md) has how the server uses memory). The
 shards also commit nothing: one job downloads every shard's verdicts and makes one push, so
@@ -1394,8 +1530,9 @@ night of the judge being wrong, down or absent changes no published day. The run
 names the line it grouped at.
 
 **Nothing from an earlier design is migrated or read.** The ledgers, the score record and the
-archive that came before the weighted draw are deleted with their folders, and no reader of
-`pair-verdicts` or `threshold-history` carries a shim for their columns. A checkout of an older
+archive that came before the weighted draw are deleted with their folders; the named
+retired-key migration above applies only to the current threshold-history family.
+A checkout of an older
 commit reads the state it wrote, because git keeps the two together.
 
 ## See also

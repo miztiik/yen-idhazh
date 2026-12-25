@@ -1,11 +1,10 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
-I Feed is the project name for this design. The maintainer supplied the intent on
-2026-09-09. This page recommends what to build for this app. Its settings and
+I Feed is the project name for this design. This page recommends what to build for this app. Its settings and
 methods can change as we learn. No scoring values have been calibrated, and no
 improvement has yet been measured.
 
@@ -113,7 +112,7 @@ earns those opportunities. A rising internal score is not the objective.
 | --- | --- | --- |
 | 1 | Treat membership and execution as earned. | A newcomer gets a bounded trial. Evidence can increase, reduce, suspend or end its allocation. Keep its identity and history after removal. |
 | 2 | Keep facts, assessments and decisions distinguishable. | Actual HTTP results, timings and counts are observations. Quality is an assessment. Eligibility and allocation are policy decisions made from both. |
-| 3 | Make scoring methods replaceable and combinable. | Deterministic Python, LLM and human assessments can have different influence on different signals. Python computes the composite; that does not imply every assessment is deterministic. |
+| 3 | Make scoring methods replaceable and combinable. | Deterministic code, LLM and human assessments can have different influence on different signals. Code computes the composite; that does not imply every assessment is deterministic. |
 | 4 | Give new sources a starting belief, not a lifetime advantage. | Use a reference median for ordinary sources and configurable higher quality priors for official, trusted or human-curated sources. Distinguish a favorable prior from earned confidence. |
 | 5 | Let evidence and starting advantages age. | Recent sustained delivery matters more than old success. Quiet weekly feeds lose evidence freshness, not receive invented failure observations. |
 | 6 | Reward useful delivery and charge attributable waste. | Include lost selection slots, wasted requests and wasted model work. Keep their units and causes separate. More output or cheaper prose is not automatically better journalism. |
@@ -180,10 +179,10 @@ unknown. An already-running selection keeps the state revision it read.
 
 | Live input | Next-run effect | What does not follow |
 | --- | --- | --- |
-| Distinct articles repeatedly refuse permitted access | Could support an evidence-scoped restriction only after D5 approval. | HTTP 403 does not prove a paywall, and three retries are not three articles. |
+| Distinct articles repeatedly refuse permitted access | Could support an evidence-scoped restriction only once the restriction rules are settled. | HTTP 403 does not prove a paywall, and three retries are not three articles. |
 | Readable, substantive material arrives | Update the applicable delivery and assessed-quality estimates. | A successful summary is not proof that the source's claims are true. |
 | Our model fails after usable extraction | Record model cost and pipeline failure; retain the successful source-side outcome. | Do not turn our failure into source misconduct. |
-| A permitted feed poll offers no new eligible URLs | Could inform a next-poll time after the D5 cadence rule is approved. | No rate-to-interval formula is approved; do not record a failed article opportunity that was never allocated. |
+| A permitted feed poll offers no new eligible URLs | Could inform a next-poll time once the poll cadence rule is settled. | No rate-to-interval formula exists yet; do not record a failed article opportunity that was never allocated. |
 
 Golden examples are regression anchors, not the evidence base for these live
 updates. A slower quality review uses a bounded rotating sample of recent
@@ -372,9 +371,8 @@ current behavior. Include age and possible drift bias in any claimed interval;
 do not attach a standard Beta or UCB confidence label to arbitrary blended,
 correlated assessments without validating its assumptions.
 
-Python owns this arithmetic in production. The approved isolated TypeScript
-exception covers only the nonsemantic operational-waste score; it does not
-change production planning or authorize qualitative scoring. LLM and human
+Code owns this arithmetic in production, and this proposal authorizes no
+qualitative scoring. LLM and human
 assessment outputs retain their method, rubric, model/prompt or reviewer
 revision. Topic classification is a separate output from numeric assessment.
 Changing its accepted labels can still change coverage allocation, so its
@@ -407,7 +405,7 @@ exploration allowance instead of ranking every feed by raw posting volume.
 Apply due times before requesting RSS. Permission checks and retries still
 consume the polling budget. Conditional HTTP requests are excluded from Plan
 67; ordinary feed polls may transfer an unchanged body again. Reducing those
-network bytes and time needs a separate maintainer-approved design. No poll means
+network bytes and time needs a separate design. No poll means
 unknown new arrivals, never an observed zero.
 
 The maximum gap needs a freshness decision. With today's 24-hour article age
@@ -492,8 +490,7 @@ or daily participation would change its meaning and needs a contract revision.
 
 The isolated TypeScript planner's
 [structured exclusions](feed-harvesting.md#inputs-and-identity) preserve the
-configured editorial intent without matching unrelated query text. This does not change
-the Python runtime. Identity-changing query cleanup and migration are removed
+configured editorial intent without matching unrelated query text. Identity-changing query cleanup and migration are removed
 from this delivery; the [identity contract](../contracts/identity.md) remains
 unchanged.
 
@@ -554,8 +551,7 @@ before adding a database, approximate index or contextual-bandit predictor.
 Validate scale with built varied catalogs and finite samples, not by treating
 copies of one feed as independent evidence.
 
-Shard and worker efficiency stay a separate question, and the maintainer raised it
-beside I Feed on 2026-09-09. Today the planner selects the day's articles before
+Shard and worker efficiency stay a separate question from I Feed. Today the planner selects the day's articles before
 any worker starts, the worker count follows the selected count
 ([partitioning](feed-partitioning.md#allocation-and-persistence)), and a worker with
 no assigned article skips model startup
@@ -575,7 +571,7 @@ For confirmed paywalls, stop ordinary work on the evidenced scope promptly.
 Do not infer a whole-publisher restriction from one paid article, or infer a
 paywall from HTTP 403 alone. Periodic permitted access probes can test recovery
 without generating summaries. Decay toward a neutral score does not clear an
-unresolved restriction. The approved pause and recovery thresholds are recorded
+unresolved restriction. The pause and recovery thresholds are recorded
 in the [feedback contract](../contracts/feed-ingest-feedback.md); scope
 escalation and human/automatic authority remain open.
 
@@ -616,7 +612,7 @@ rewrite the source list. Its filename is secondary. Preserve the catalog's
 policy can delegate catalog transitions, but runtime state and catalog state
 need an explicit reconciliation procedure rather than two conflicting answers.
 
-Maintainer ruling, 2026-10-24 UTC: set `added_on` to the
+Set `added_on` to the
 UTC date a feed first enters the catalog. Leave absent legacy dates and
 retirement reasons unknown; do not infer them. A newly retired feed has
 `retired_on` and an open lowercase `retirement_reason`; an existing retired
@@ -659,7 +655,7 @@ so automatic score refresh is not advertised as automatic model improvement.
 
 All three can have configurable action authority. Formula revisions can be
 selected automatically from evaluated alternatives where delegated; they do
-not require self-modifying, untested Python. The current implementation contains
+not require self-modifying, untested code. The current implementation contains
 none of this new tuning loop.
 
 ### Detect drift without confusing its cause
@@ -700,7 +696,7 @@ settings can also share a limit, such as a minimum combined quality weight.
 Small weight changes can reorder many feeds, so also limit how much work a
 trial can affect.
 
-For settings $\theta$ and the approved baseline $\theta^0$, define:
+For settings $\theta$ and the baseline $\theta^0$, define:
 
 $$
 \Theta=\{\theta: \ell_j\le\theta_j\le u_j,
@@ -813,13 +809,13 @@ disprove defects; only independent outcome evidence can justify improvement.
 
 ## Design rationale
 
-The maintainer requested a unified, tunable model rather than unrelated fixes.
+The aim is a unified, tunable model rather than unrelated fixes.
 Editor, Andre, Carmack and Fowler were consulted. The composite is useful
 because it can control allocation; the component evidence remains necessary
 because the remedy depends on what failed. An RSS response alone cannot justify
 continued article work, and rank-only demotion may still spend the same slots.
 
-The maintainer also clarified that Python-only scoring is a possible starting mode,
+Code-only scoring is a possible starting mode,
 not a permanent architecture restriction. Hybrid deterministic, LLM and human
 assessment is within the design space. Classification and qualitative numeric
 assessment are separate capabilities with separately tunable influence.
@@ -865,7 +861,7 @@ scope. After the first delivery is agreed, write an execution plan under
 `TODO/` that links here for decisions and contains the ordered changes and
 checks. Do not create a second competing design or repeat the paper search.
 
-The maintainer clarified on 2026-09-09 that every-run feedback is core delivery, not
+Every-run feedback is core delivery, not
 later tuning work. Live evidence must affect the next allocation. Quiet feeds
 should cost fewer polls without becoming quality failures. Rolling live audits
 complement small regression anchors; a golden set alone cannot represent the
@@ -887,10 +883,10 @@ The
 [planning completion boundary](feed-ingest-audit.md#partial-results-and-boundaries)
 separates isolated output proof from those downstream responsibilities.
 
-Python news-pipeline producer/consumer migration, console migration to the
-derived ledgers, and retirement of global `feed-health` and
-`frontend/public/source-health.json` remain deferred. Keep the legacy outputs
-until all named Python and console consumers are migrated and verified.
+Console migration to the
+derived ledgers and retirement of global `feed-health` remain deferred. Keep
+the legacy outputs until every named console consumer is migrated
+and verified.
 Planner storage validation and compaction do not complete that migration.
 
 Conditional feed requests, cached bodies and `304` recovery remain excluded;
@@ -899,7 +895,7 @@ cleanup is removed, not an outstanding migration. The
 [current curation rules](feed-curation.md) govern the isolated planner, not
 this separate catalog proposal. Watchlist, theme and repeated-URL priority
 are not additional requirements of this proposal. Reopening any of these
-choices requires a separate maintainer decision.
+choices is its own change.
 
 ### What the next design pass must settle
 
@@ -907,7 +903,7 @@ The [deferred controls](../contracts/feed-ingest-feedback.md#deferred-controls)
 retain their unresolved contract and policy decisions. The broader questions
 below do not expand that scope: qualitative assessment and automatic formula
 tuning remain excluded. Unavailable measurements are not zeros or invented model verdicts.
-Authority follows [CLAUDE.md](../../../CLAUDE.md) section 14.
+Authority follows [CLAUDE.md](../../../CLAUDE.md) section 13.
 
 | # | Decision to settle | Authority |
 | --- | --- | --- |
@@ -931,11 +927,11 @@ writing them as a plan earlier states decisions nobody made.
 | Existing location | Where to continue |
 | --- | --- |
 | [packages/feed-probe](../../../packages/feed-probe/) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
-| [source_health.py](../../../backend/idhazh/telemetry/publish/source_health.py) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
+| [build-source-health-view.ts](../../../services/digest-publisher/src/build-source-health-view.ts) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
 | [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
-| [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
-| [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; Python matcher changes and identity-changing query cleanup are not authorized here. |
-| [test_discover.py](../../../backend/tests/test_discover.py) and [test_publish_source_health.py](../../../backend/tests/test_publish_source_health.py) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
+| [source.schema.ts](../../../packages/common-contracts/src/schemas/source.schema.ts) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
+| [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; identity-changing query cleanup is not authorized here. |
+| [build-source-health-view.test.ts](../../../services/digest-publisher/test/build-source-health-view.test.ts) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
 
 Preserve the maintainer's ability to augment, replace and retire metrics. A metric
 definition names its meaning, unit, direction, range, evidence source, version

@@ -265,6 +265,23 @@ test('the Canaries panel keeps three timelines and exact selected-day answers wi
 	expect(measured.match(/\d\/2 matched/g)).toEqual(['2/2 matched', '0/2 matched', '2/2 matched']);
 	expect(measured).toMatch(/Expected: UNCLEAR\s+\u00b7\s*Original: NO\s+\u00b7 Reversed: NO/);
 	expect(measured).not.toContain('<table');
+	expect(measured).not.toContain('model note, unchecked');
+	const hostile = '<img src=x onerror=alert(1)> https://example.test/?a=1&b=2';
+	const notes = plot([{ ...canaryReference, canary_reasons: JSON.stringify({
+		'same-1': ['YES note stays hidden.', 'YES note stays hidden.'],
+		'unclear-1': [hostile, 'Another event.']
+	}) }]);
+	expect(notes).toContain('Original model note, unchecked:');
+	expect(notes).toContain('&lt;img src=x onerror=alert(1)');
+	expect(notes).toContain('https://example.test/?a=1&amp;b=2');
+	expect(notes).toContain('Reversed model note, unchecked:');
+	expect(notes).toContain('Another event.');
+	expect(notes).not.toContain('<img');
+	expect(notes).not.toContain('href="https://example.test/');
+	expect(notes).not.toContain('YES note stays hidden.');
+	for (const canary_reasons of [null, '', '{}']) {
+		expect(plot([{ ...canaryReference, canary_reasons }])).not.toContain('model note, unchecked');
+	}
 	expect(plot([{ ...canaryReference, canary_expectations: null }])).toContain('The observed answers are not graded.');
 	expect(plot([])).not.toContain('data-chart-type="canaryTimeline"');
 });

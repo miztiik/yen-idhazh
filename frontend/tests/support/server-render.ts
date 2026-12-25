@@ -21,7 +21,7 @@ import { render as renderComponent } from 'svelte/server';
 import type { Component } from 'svelte';
 import ts from 'typescript';
 import { NUMBER_FORMAT_CONTEXT } from '../../src/lib/number-format-context';
-import { iconsConfig, numberFormatConfig } from '../../src/lib/server/config';
+import { consoleConfig, iconsConfig, numberFormatConfig } from '../../src/lib/server/config';
 
 /** Supply the same configured context as the page layout to standalone renders. */
 export function renderConfigured(
@@ -30,6 +30,9 @@ export function renderConfigured(
 ) {
 	if (typeof (globalThis as { __ICON_STROKE_PX__?: number }).__ICON_STROKE_PX__ !== 'number') {
 		Object.assign(globalThis, { __ICON_STROKE_PX__: iconsConfig().stroke_px });
+	}
+	if (typeof (globalThis as { __SHOW_PANEL_QUERY__?: boolean }).__SHOW_PANEL_QUERY__ !== 'boolean') {
+		Object.assign(globalThis, { __SHOW_PANEL_QUERY__: consoleConfig().show_panel_query });
 	}
 	return renderComponent(component, {
 		...options,
@@ -49,7 +52,10 @@ const SHARED_COMPONENTS: readonly (readonly [string, string, string, readonly Re
 	['$lib/components/Reserved.svelte', 'src/lib/components/Reserved.svelte', 'Reserved', []],
 	['$lib/charts/d3/EmptyState.svelte', 'src/lib/charts/d3/EmptyState.svelte', 'EmptyState', []],
 	['$lib/components/HeadlineMetric.svelte', 'src/lib/components/HeadlineMetric.svelte', 'HeadlineMetric', []],
+	['$lib/components/PanelActions.svelte', 'src/lib/components/PanelActions.svelte', 'PanelActions', []],
+	['$lib/components/PanelQueryPopover.svelte', 'src/lib/components/PanelQueryPopover.svelte', 'PanelQueryPopover', []],
 	['$lib/components/PinChip.svelte', 'src/lib/components/PinChip.svelte', 'PinChip', []],
+	['$lib/components/ChartMethod.svelte', 'src/lib/components/ChartMethod.svelte', 'ChartMethod', []],
 	['$lib/icons/Icon.svelte', 'src/lib/icons/Icon.svelte', 'Icon', [['./generated', '$lib/icons/generated']]]
 ];
 const SHARED_RUNE_MODULES = [

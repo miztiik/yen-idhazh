@@ -5,6 +5,11 @@ import * as yauzl from "yauzl";
 
 type ZipLimits = { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
 
+/** A member name is one plain file name, never a path. */
+export function isPlainArchiveMemberName(name: string): boolean {
+  return name !== "" && name !== "." && name !== ".." && !/[/\\:\0]/.test(name);
+}
+
 export async function readRetainedArchive(
   archive: Uint8Array, limits: ZipLimits, only?: ReadonlySet<string>,
   signal?: AbortSignal,
@@ -32,7 +37,7 @@ export async function readRetainedArchive(
         const name = entry.fileName;
         const type = (entry.externalFileAttributes >>> 16) & 0o170000;
         expanded += entry.uncompressedSize;
-        if (!name || name === "." || name === ".." || /[/\\:\0]/.test(name)
+        if (!isPlainArchiveMemberName(name)
           || names.has(name) || (type !== 0 && type !== 0o100000)
           || (entry.externalFileAttributes & 0x10) !== 0
           || entry.uncompressedSize > limits.maxFileBytes

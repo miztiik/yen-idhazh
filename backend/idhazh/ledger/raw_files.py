@@ -10,7 +10,8 @@ because a partial attempt cannot replace previously recorded facts. The door
 writes both files and removes neither, and it says that choosing between them
 is a reader's job. This module is that job, done once, so no reader invents its
 own version of it: `settle_rows` keeps rows per unit and key according to the
-ledger's rule, and both the ledger's reader and compaction call it.
+ledger's rule, and the ledger's reader calls it. The TypeScript compaction
+settles the same files by the same rules, and a test holds the two equal.
 
 **Oldest first, and the order is written down rather than inherited.** Files
 sort by the day they cover, then by the instant they were written, then by
@@ -20,19 +21,17 @@ leaned on that would change its answer the day the name grammar did.
 
 **A reader names the days it wants, or reads every day a ledger has a folder
 for (Guardrail #12).** `ledger/ledger_files.py` reads the days no compact index
-names and nothing else, and the compaction reads one day at a time. What an
-unbounded read costs grows with the files: one per writer per day that has not
-been compacted yet, and a parquet file's envelope is read from its footer
-without its rows. `docs/concepts/growing-reads.md` lists the reads.
+names and nothing else. What an unbounded read costs grows with the files: one
+per writer per day that has not been compacted yet, and a parquet file's
+envelope is read from its footer without its rows. `docs/concepts/growing-reads.md`
+lists the reads.
 
-**A reader skips a file this build cannot read, with one warning that names it;
-the compaction moves it aside instead.** A file under a newer row shape, a row
-today's model refuses, a file that is not a ledger file at all, or one filed in
-the wrong folder is a `ValueError`. A reader that stopped on it would cost the
-run its day to protect one row. The compaction must never delete a file it
-could not read, so `read_day_folder` names each such file beside the rest of the
-day, for the compaction to move aside, and `read_day_files` raises on the first,
-for a reader that deletes what it read. Only `ValueError` is caught. A missing
+**A reader skips a file this build cannot read, with one warning that names it.**
+A file under a newer row shape, a row today's model refuses, a file that is not a
+ledger file at all, or one filed in the wrong folder is a `ValueError`. A reader
+that stopped on it would cost the run its day to protect one row. A reader that
+deletes what it read must never delete a file it could not read, so
+`read_day_files` raises on the first one. Only `ValueError` is caught. A missing
 parquet engine raises `ImportError`, and that must stop the run: skipping every
 file for it would read as a ledger with no history.
 """
@@ -42,7 +41,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import Any, NamedTuple, cast
 
 from idhazh import day_partition
 from idhazh.contracts.base import Contract
@@ -200,9 +199,8 @@ def read_day_folder(
 ) -> DayFolder:
     """One day's raw files oldest first, and each entry of its folder this build cannot read.
 
-    For the compaction, which moves a file it cannot read aside rather than
-    delete it unread, and packs the rest of the day. A day with no folder holds
-    nothing.
+    For a reader that reports what it could not read and goes on with the rest.
+    A day with no folder holds nothing.
     """
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} raw files require the TypeScript ledger reader")
@@ -267,19 +265,19 @@ def read_registered_day_files(
     return list(read_day_files(state_dir, ledger, day, registry=registry))
 
 
-def _cells(row: Contract) -> dict[str, str]:
+def _cells(row: Contract | dict[str, Any]) -> dict[str, str]:
     """A row's cells as a CSV line spells them, which is what a preference rule reads."""
     spelled = getattr(row, "csv_row", None)
     if callable(spelled):
         return cast("dict[str, str]", spelled())
     return {
         name: "" if value is None else str(value)
-        for name, value in row.model_dump(mode="json").items()
+        for name, value in (row if isinstance(row, dict) else row.model_dump(mode="json")).items()
     }
 
 
 def _say_what_was_dropped(
-    record: tuple[str, ...], kept: Contract, dropped: Contract
+    record: tuple[str, ...], kept: Contract | dict[str, Any], dropped: Contract | dict[str, Any]
 ) -> None:
     """Name each cell the dropped row filled and the kept row left empty.
 
@@ -296,7 +294,7 @@ def _say_what_was_dropped(
             )
 
 
-def settle_rows[C: Contract](
+def settle_rows[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...], *,
     preserve_host_history: bool = False,
 ) -> list[StoredRow[C]]:
@@ -350,7 +348,10 @@ def settle_rows[C: Contract](
         for held in rows:
             if current[held.identity.unit_id] != (held.identity.attempt, position):
                 continue
-            record = tuple(str(getattr(held.row, name)) for name in key)
+            record = tuple(
+                str(held.row[name] if isinstance(held.row, dict) else getattr(held.row, name))
+                for name in key
+            )
             incumbent = kept.get(record)
             if incumbent is None:
                 kept[record] = held
@@ -362,7 +363,7 @@ def settle_rows[C: Contract](
     return list(kept.values())
 
 
-def _settle_cluster_observations[C: Contract](
+def _settle_cluster_observations[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]],
 ) -> list[StoredRow[C]]:
     """Preserve every accepted (date, observation_revision) in ascending order."""
@@ -385,7 +386,7 @@ def _settle_cluster_observations[C: Contract](
     return [kept[record] for record in sorted(kept)]
 
 
-def _settle_harvest_attempts[C: Contract](
+def _settle_harvest_attempts[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...],
 ) -> list[StoredRow[C]]:
     """Preserve each attempt before work-unit ranking can discard an earlier outcome."""
@@ -402,7 +403,7 @@ def _settle_harvest_attempts[C: Contract](
     return list(kept.values())
 
 
-def _settle_host_rows[C: Contract](
+def _settle_host_rows[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], *, preserve_history: bool
 ) -> list[StoredRow[C]]:
     # A keyed row from another task cannot supersede this one, even if an old
@@ -427,6 +428,10 @@ def _settle_host_rows[C: Contract](
         if winner is dropped:
             continue
         if preserve_history:
+            if not isinstance(dropped.row, (HostFingerprintRow, HostHardwareRow)) or not isinstance(
+                winner.row, (HostFingerprintRow, HostHardwareRow)
+            ):
+                raise ValueError("host settlement requires a declared host row")
             old = dropped.original_host_cells or dropped.row.model_dump(mode="json")
             new = winner.original_host_cells or winner.row.model_dump(mode="json")
             if old["version"] != HOST_HARDWARE_VERSION and any(
@@ -444,7 +449,7 @@ def _settle_host_rows[C: Contract](
     return list(kept.values())
 
 
-def _settle_run_shards[C: Contract](
+def _settle_run_shards[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...]
 ) -> list[StoredRow[C]]:
     """Last filed numeric count, using original envelope order through every packing.
@@ -477,12 +482,12 @@ def settle_registered_rows(
     files: Sequence[Sequence[LedgerStoredRow]], key: tuple[str, ...], *, ledger: LedgerName,
     preserve_host_history: bool = False,
 ) -> list[LedgerStoredRow]:
-    """Settle a Python-owned ledger; planner rows are owned by TypeScript."""
+    """Settle original-protocol rows, including dictionaries admitted by native judge contracts."""
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} rows require the TypeScript ledger owner")
-    legacy_files: list[list[StoredRow[Contract]]] = []
+    legacy_files: list[list[LedgerStoredRow]] = []
     for rows in files:
-        original: list[StoredRow[Contract]] = []
+        original: list[LedgerStoredRow] = []
         for held in rows:
             if not isinstance(held, StoredRow):
                 raise ValueError("original settlement requires its original stored identities")

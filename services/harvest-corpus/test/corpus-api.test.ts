@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRootContext, deriveDigestItemId } from "@idhazh/common-contracts";
+import { ARTICLE_VERSION } from "@idhazh/common-contracts/schemas/article";
 import { createHash } from "node:crypto";
 import { CORPUS_VERSION, CorpusSealSchema, CorpusSnapshotSchema, CorpusStartupSchema } from "../src/declare-corpus-contracts";
 import { CorpusSettingsSchema } from "../src/load-corpus-settings";
@@ -66,7 +67,7 @@ function article(n: number, canonical = `https://example.org/article/${n}`) {
   };
 }
 
-test("the update route keeps distinct clean bodies from different configured publishers", async () => {
+test("the update route keeps distinct clean legacy and context-cropped bodies", async () => {
   const { root, startup, app: original } = await setup();
   const downloads = join(root, "backend", "var", "downloads");
   await mkdir(downloads);
@@ -75,10 +76,13 @@ test("the update route keeps distinct clean bodies from different configured pub
   const other = {
     ...unknownCarrier,
     item_id: deriveDigestItemId(unknownCarrier.url_key),
-    version: "2026-12-08",
+    version: ARTICLE_VERSION,
     source_id: "former-feed",
     section_id: null,
     tags: ["chips"],
+    source_word_count: 8,
+    truncated: true,
+    context_cropped: true,
   };
   await writeFile(join(downloads, "ai-01.article.json"), "{bad");
   for (const input of [
@@ -103,11 +107,12 @@ test("the update route keeps distinct clean bodies from different configured pub
     expect(seal.observation).toMatchObject({
       status: "prepared", rows_before: 0, rows_after: 2, new_rows: 2, evicted_rows: 0,
       observed_items: 8, eligible_articles: 3, invalid_items: 1, fetch_failed_items: 1,
-      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 1,
+      extract_failed_items: 1, quality_rejected_items: 1, truncated_candidates: 2,
     });
     const result = await readCorpusSnapshot(join(root, "backend", "var", "output", "corpus"), settings, new AbortController().signal);
     expect(result.parts.flatMap(part => part.rows.map(row => row.text)).sort()).toEqual([good.text, other.text].sort());
     expect(result.parts.flatMap(part => part.rows).find(row => row.url_key === good.url_key)?.truncated).toBe(true);
+    expect(result.parts.flatMap(part => part.rows).find(row => row.url_key === other.url_key)?.truncated).toBe(true);
     expect(seal.update).not.toBeNull();
     expect(result.manifestSha256).toBe(seal.update!.manifest_sha256);
     expect(events.at(-1)?.data).toEqual(seal.observation);

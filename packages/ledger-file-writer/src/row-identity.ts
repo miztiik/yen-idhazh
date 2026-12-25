@@ -1,22 +1,29 @@
-/** Applies Python ledger row precedence, ranked-cell refusal, and read-side identity validation. */
+/** Applies Python ledger row precedence, writer-identity refusal, and read-side identity validation. */
 import { CandidateIdSchema, RowIdentitySchema } from "@idhazh/common-contracts";
 import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import type { LedgerPeriod } from "./ledger-types";
 
-const RANKED_IDENTITY_CELLS = ["attempt", "unit_id", "pipeline_name", "task_name"] as const;
+const WRITER_CELLS = ["unit_id", "run_id", "attempt", "job", "pipeline_name", "task_name", "shard"] as const;
 // These raw ledger contracts store the run described by the row, not the filing run.
-const SOURCE_RUN_LEDGERS = new Set<RowIdentity["ledger"]>(["summary-quality-evals", "item-health", "run-shards"]);
+const SOURCE_RUN_LEDGERS: ReadonlySet<unknown> = new Set<RowIdentity["ledger"]>([
+  "summary-quality-evals", "item-health", "run-shards", "pair-verdicts", "threshold-history",
+]);
+
+// The writer and the readers share this comparison, so a raw row is refused before it is written.
+function listWriterContradictions(
+  row: Record<string, unknown>, writer: WriterIdentity, unitId: string,
+): string[] {
+  const expected = { ...writer, unit_id: unitId };
+  return WRITER_CELLS.filter((cell) =>
+    !(cell === "run_id" && SOURCE_RUN_LEDGERS.has(row.ledger)) && row[cell] !== expected[cell]);
+}
 
 export function rawRowMatchesWriter(
   row: RowIdentity, writer: WriterIdentity, unitId: string,
 ): boolean {
   // Readers verify the row's ledger and period against the envelope before this comparison.
-  return row.unit_id === unitId
-    && (SOURCE_RUN_LEDGERS.has(row.ledger) || row.run_id === writer.run_id)
-    && row.attempt === writer.attempt && row.job === writer.job
-    && row.pipeline_name === writer.pipeline_name && row.task_name === writer.task_name
-    && row.shard === writer.shard;
+  return listWriterContradictions(row, writer, unitId).length === 0;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -28,17 +35,6 @@ function validateStoredIdentity(row: Record<string, unknown>): void {
     Object.keys(RowIdentitySchema.shape).map((key) => [key, row[key]]),
   );
   RowIdentitySchema.parse(identity);
-}
-
-function refuseRankedContradictions(
-  row: Record<string, unknown>,
-  stamped: Record<string, unknown>,
-): void {
-  for (const key of RANKED_IDENTITY_CELLS) {
-    if (Object.hasOwn(row, key) && row[key] !== stamped[key]) {
-      throw new Error(`ledger row contradicts its writer identity at ${key}`);
-    }
-  }
 }
 
 export function buildIdentityCells(
@@ -67,9 +63,15 @@ export function buildStoredRawRow(
   identity: WriterIdentity,
   generatedUnitId: string,
 ): Record<string, unknown> {
-  const stamped = buildIdentityCells(ledger, covers, identity, generatedUnitId);
-  refuseRankedContradictions(row, stamped);
-  const stored = { ...stamped, ...row };
+  const stored = { ...buildIdentityCells(ledger, covers, identity, generatedUnitId), ...row };
+  const contradicted = [
+    ...(stored.ledger === ledger ? [] : ["ledger"]),
+    ...(stored.covers === covers ? [] : ["covers"]),
+    ...listWriterContradictions({ ...stored, ledger }, identity, generatedUnitId),
+  ];
+  if (contradicted.length > 0) {
+    throw new Error(`ledger row contradicts its writer identity at ${contradicted.join(", ")}`);
+  }
   validateStoredIdentity(stored);
   return stored;
 }
@@ -104,7 +106,7 @@ export function buildStoredCompactRow<T extends object>(
   return stored;
 }
 
-const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
+export const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
   "discovered-articles": ["url_key"],
   "selected-articles": ["run_id", "attempt", "url_key"],
   "rejected-articles": ["run_id", "attempt", "candidate_id"],

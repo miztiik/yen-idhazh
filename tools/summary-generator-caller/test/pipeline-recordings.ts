@@ -1,16 +1,23 @@
-/** How does the actual native request boundary replay a named response without sockets? */
+/** How does the typed request boundary replay a named response without sockets? */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Writable } from "node:stream";
 import type { buildModelRequest } from "../../../services/summary-generator/src/services/model-request.service.js";
-import { loadModelRuntime, type ModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
-import type { CompletionFetch } from "../../../services/summary-generator/src/services/request-completion.service.js";
-import { repositoryRoot } from "../../../services/summary-generator/test/model-recordings.js";
+import { loadModelRuntime } from "../../../services/summary-generator/src/config/load-model-runtime.js";
+import type { SendHttpRequest } from "../../../services/summary-generator/src/api/read-http-body.js";
+import {
+  readRecordedBinding, replayServingReply, repositoryRoot, servingEnvironment,
+} from "../../../services/summary-generator/test/model-recordings.js";
 
 export type RecordedCall = {
   url: string; headers: Record<string, string>; data: ReturnType<typeof buildModelRequest>;
 };
-type RecordedModel = { runtime: ModelRuntime; calls: RecordedCall[]; send: CompletionFetch };
+type RecordedModel = {
+  runtime: Awaited<ReturnType<typeof loadModelRuntime>>;
+  calls: RecordedCall[];
+  connectModel: ReturnType<typeof replayServingReply>;
+  environment: ReturnType<typeof servingEnvironment>;
+};
 export async function withRecordedModel<T>(
   root: string, run: (recording: RecordedModel) => Promise<T>,
   options: { fixture?: string; waitForCalls?: number } = {},
@@ -19,7 +26,7 @@ export async function withRecordedModel<T>(
     options.fixture ?? "tests/fixtures/typescript-metadata/summarizer-model-response.json"));
   const calls: RecordedCall[] = [];
   const pending: ((response: Response) => void)[] = [];
-  const send: CompletionFetch = async request => {
+  const send: SendHttpRequest = async request => {
     calls.push({
       url: request.url,
       headers: Object.fromEntries(request.headers),
@@ -34,7 +41,11 @@ export async function withRecordedModel<T>(
       }
     });
   };
-  return run({ runtime: loadModelRuntime(root), calls, send });
+  const binding = await readRecordedBinding(root);
+  return run({
+    runtime: await loadModelRuntime(binding, root), calls,
+    connectModel: replayServingReply(binding, send), environment: servingEnvironment(binding),
+  });
 }
 
 export function recordOutput() {

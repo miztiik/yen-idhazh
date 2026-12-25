@@ -15,7 +15,7 @@ import { pageKeeper, type ByteSource, type EngineOpener, type PageKeeper, type W
 import { daysBetween, filesFor, namesFile, newestFile, newestNamed } from '../src/lib/data/slice';
 import { cellOf, rowsFor, SliceValueError, statementFor } from '../src/lib/data/slice-query';
 import { dataPath as catalogDataPath, indexPath as catalogIndexPath, readSlice } from '../src/lib/data/slice-reader';
-import { checkedRequest, LEDGER_FAULTS, SliceRequestError, type LedgerName, type SliceOptions, type SliceResult } from '../src/lib/data/slice-shapes';
+import { checkedRequest, LEDGER_FAULTS, SliceRequestError, type LedgerName, type PanelReadQuery, type SliceOptions, type SliceResult } from '../src/lib/data/slice-shapes';
 import { engineExtensionRepository, explorerConfig } from '../src/lib/server/config';
 import { diskBytes, reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { buildFeedLedgers, FEED_LEDGERS, stageFeedLedgers } from './support/feed-ledgers';
@@ -24,6 +24,7 @@ import { configuredCatalog } from '../src/lib/data/configured-catalog';
 import { buildLedger, compactIndex } from './support/ledger-lifecycle';
 import { questionReader } from '../src/lib/data/question-reader';
 import { compactWriteReader } from '../src/lib/data/compact-file-writes';
+import { preservesPanelReading } from '../src/lib/console/refresh-panel-queries';
 
 /**
  * THE ORACLE for the query door: a request is answered through exactly the
@@ -144,6 +145,7 @@ test('both query doors expose one native serving column across old and new files
 	const db = await nodeEngine(locate, engineExtensionRepository());
 	const native = 'llamacpp:prompt_tokens_total';
 	const files: string[] = [];
+	const job = "operator's note?";
 	try {
 		for (const [day, column, tokens] of [
 			['2026-12-09', 'server_prompt_tokens', 0], ['2026-12-10', native, 42]
@@ -151,19 +153,67 @@ test('both query doors expose one native serving column across old and new files
 			const output = info.outputPath(`${day}.parquet`);
 			const safeOutput = output.replaceAll('\\', '/').replaceAll("'", "''");
 			mkdirSync(path.dirname(output), { recursive: true });
-			await db.rows(`COPY (SELECT '${day}' AS "date", ${tokens} AS "${column}") TO '${safeOutput}' (FORMAT PARQUET)`, []);
+			await db.rows(`COPY (SELECT '${day}' AS "date", ${tokens} AS "${column}",
+				'operator''s note?' AS job) TO '${safeOutput}' (FORMAT PARQUET)`, []);
 			files.push(await db.register(new Uint8Array(readFileSync(output))));
 		}
-		const span = { from: '2026-12-09', to: '2026-12-10', columns: [native], where: [] };
+		const span: Required<SliceOptions> = {
+			from: '2026-12-09', to: '2026-12-10', columns: [native],
+			where: [{ column: 'job', op: 'in', value: [job, 'another job'] }]
+		};
 		const expected = [{ [native]: 0 }, { [native]: 42 }];
-		expect(await rowsFor(db, files, span, span.to, () => {}, undefined, undefined, undefined, 'task-performance'))
+		const reads: PanelReadQuery[] = [];
+		expect(await rowsFor(db, files, span, span.to, () => {}, undefined, undefined, undefined, 'task-performance',
+			(read) => reads.push(read)))
 			.toEqual(expected);
 		await createOwnedView(db, 'task-performance', files.map(name => ({ name, window: null })), false);
-		expect(await db.rows('SELECT * EXCLUDE ("date") FROM "task-performance" ORDER BY "date"', [])).toEqual(expected);
+		expect(reads).toHaveLength(1);
+		expect(reads[0].sql).toContain('FROM "task-performance"');
+		expect(reads[0].sql).toContain('"job" IN (\'operator\'\'s note?\', \'another job\')');
+		expect(await db.rows(reads[0].sql, [])).toEqual(expected);
 	} finally {
 		await dropOwnedViews(db);
 		await db.drop(files);
 	}
+});
+
+test('a panel reread forgets only its named indexes and failed files', async () => {
+	const far = dataPath(LEDGER, 'daily', '2026-09-02');
+	const otherIndex = indexPath('item-health', 'daily');
+	const rules: Record<string, Rule> = { [far]: { status: 404 }, [otherIndex]: { status: 404 } };
+	const source = recorded(rules);
+	const engine = counted();
+	const kept = freshPage(source.fetcher, engine);
+	const selection: SliceOptions = { from: '2026-09-01', to: '2026-09-02', columns: ['job'] };
+	try {
+		await kept.index(otherIndex);
+		expect((await readSlice(kept, LEDGER, { ...selection, to: selection.from })).state).toBe('ok');
+		expect((await readSlice(kept, LEDGER, selection)).state).toBe('unreachable');
+		delete rules[far];
+		kept.recheck([DAILY_INDEX], `compact/${LEDGER}/`);
+		expect((await readSlice(kept, LEDGER, selection)).state).toBe('ok');
+		await kept.index(otherIndex);
+		const visits = (path: string) => source.asked.filter((ask) => ask.path === path).length;
+		expect(visits(DAILY_INDEX)).toBe(2);
+		expect(visits(otherIndex)).toBe(1);
+		expect(visits(far)).toBe(2);
+		expect(visits(dataPath(LEDGER, 'daily', '2026-09-01'))).toBe(1);
+	} finally { await kept.release(); }
+});
+
+test('a panel reread keeps the displayed file-backed answer if native gaps grow within the same dates', async () => {
+	const kept = freshPage(recorded().fetcher);
+	const range: SliceOptions = { from: '2026-09-01', to: '2026-09-02', columns: ['job'] };
+	try {
+		const displayed = await readSlice(kept, LEDGER, range);
+		if (displayed.state !== 'ok') throw new Error('Expected the fixture to supply rows for both days.');
+		expect(preservesPanelReading({ ...displayed, lostDays: [range.to] }, displayed, range.to)).toBe(false);
+		const period = '2026-09';
+		const knownGap = { ...displayed, setAside: { [period]: 1 } };
+		expect(preservesPanelReading({ ...displayed, setAside: { [period]: 2 } }, knownGap, range.to)).toBe(false);
+		expect(preservesPanelReading(knownGap, knownGap, range.to)).toBe(true);
+		expect(preservesPanelReading(displayed, knownGap, range.to)).toBe(true);
+	} finally { await kept.release(); }
 });
 
 test('native SQL discovery, not saved hints, selects consented compact dependencies', async () => {
@@ -381,6 +431,7 @@ interface Asked {
 	path: string;
 	version: string | null;
 	cache: RequestCache | undefined;
+	priority: RequestPriority | undefined;
 	headers: Record<string, string>;
 	/** What the recorded response answered: a status, or a fetch that threw. */
 	answered: number | 'throw';
@@ -412,6 +463,7 @@ function recorded(rules: Record<string, Rule> = {}, state: string = STATE, prefi
 			path: relative,
 			version: address.searchParams.get('v'),
 			cache: init.cache,
+			priority: init.priority,
 			headers: headersOf(init.headers),
 			answered: answer === 'throw' ? 'throw' : answer.status
 		});
@@ -1009,7 +1061,7 @@ test.describe('the four states, before the engine is needed', () => {
 		expect(warned.join('\n')).toContain('arrived as 13638 bytes and its entry says 13639');
 	});
 
-	test('a staged index revalidates, and a data file uses the version its entry names', async () => {
+	test('a staged index revalidates, and a data file is asked for by its entry version at low priority', async () => {
 		const { fetcher, asked } = recorded();
 		await readSlice(freshPage(fetcher), LEDGER, ask('2026-08-30', '2026-09-01'));
 		// The fixture's month entry for 2026-08 holds 3 rows in 13,639 bytes, and its day entry
@@ -1022,9 +1074,11 @@ test.describe('the four states, before the engine is needed', () => {
 		for (const one of asked) {
 			if (one.path.endsWith('.json')) {
 				expect(one, one.path).toMatchObject({ cache: 'no-cache', version: null });
+				expect(one.priority, one.path).toBeUndefined();
 			} else {
 				expect(one.version, one.path).toBe(versions[one.path]);
 				expect(one.cache, one.path).toBeUndefined();
+				expect(one.priority, one.path).toBe('low');
 			}
 		}
 	});

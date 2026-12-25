@@ -13,5 +13,14 @@
     "score_cost_second_word_band": 160,
     "score_cost_third_word_band": 200,
     "input_cut_example_limit": 5
+  },
+  "polarity": {
+    "summaries": "no-agreed-direction",
+    "part": "lower-is-better",
+    "part-pct": "lower-is-better",
+    "per-item": "lower-is-better",
+    "minutes": "no-agreed-direction",
+    "too-long": "lower-is-better",
+    "failed": "lower-is-better"
   }
 }

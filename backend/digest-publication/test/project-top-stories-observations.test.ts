@@ -4,17 +4,17 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  HistoricalSelectedTopStoryRowSchema, InitialSelectedTopStoryRowSchema,
+  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
+  SelectedTopStoryRowSchema, SelectionRunRowSchema,
+} from "@idhazh/common-contracts";
 import { persistLedger, readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { TopStoriesPolicySchema } from "../../../services/cluster-stories/src/declare-top-stories-client-contracts";
 import { selectTopStories } from "../../../services/top-stories/src/select-top-stories";
 import { serializeDigestDay } from "../src/serialize-digest-artifacts";
 import { digestTopStoriesPolicy, projectTopStoriesObservations } from "../src/project-top-stories-observations";
-import {
-  InitialSelectedTopStoryRowSchema, HistoricalSelectedTopStoryRowSchema,
-  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
-  SelectedTopStoryRowSchema, SelectionRunRowSchema,
-} from "../src/top-stories-ledger-rows";
 
 test("retains the Python config digest and zero-lead row in real Parquet", async () => {
   const config = JSON.parse(await readFile(resolve(import.meta.dir, "../../../config/idhazh.json"), "utf8"));

@@ -1,8 +1,9 @@
 /** Read both orders of one pair through server-managed bounded-reasoning chat. */
 import { z } from "zod";
-import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
-import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
-import { readChatVerdict, VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import { ServingApiError } from "@idhazh/llama-serving/contracts";
+import type { GenerateModelCompletionRequest, GenerateModelCompletionResponse } from "@idhazh/llama-serving/contracts";
+import { readChatVerdict, verdictJsonSchema } from "./read-chat-verdict";
 import type { SimilarityConfig } from "./read-similarity-config";
 import {
   similarityBoundedReading,
@@ -10,8 +11,6 @@ import {
   similarityUserTurn,
 } from "./derive-similarity-reading";
 
-const CHAT_RESPONSE_BYTES = 1_048_576;
-const ObjectReply = z.record(z.string(), z.unknown());
 const Count = z.int().nonnegative();
 const ConflictingControls = new Set([
   "grammar", "grammar_triggers", "response_format", "json_schema", "logprobs", "top_logprobs", "max_completion_tokens", "n_cmpl",
@@ -35,56 +34,57 @@ export class IncompletePair extends Error {
 
 export function similarityChatRequest(config: SimilarityConfig, left: string, right: string) {
   const { judge, model, system } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking);
+  const envelope = similarityBoundedReading(model, judge.reasoning.budget_tokens, judge.explanation);
   const { max_tokens: _max, ...sampling } = model.sampling;
   const controls = {
-    model: model.id, max_tokens: envelope.limit, n: 1, stream: false,
+    model: model.id, max_tokens: envelope.limit, n: 1, stream: false as const,
     cache_prompt: !Object.hasOwn({ ...model.server, ...judge.server_overrides }, "--no-cache-prompt"),
-    response_format: { type: "json_schema", json_schema: {
-      name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
+    response_format: { type: "json_schema" as const, json_schema: {
+      name: "similarity_verdict", strict: true, schema: verdictJsonSchema(judge.explanation),
     } }, stop: [],
-    reasoning_budget_tokens: envelope.budget, reasoning_budget_message: "",
-    chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
+    ...buildReasoningRequestFields({
+      chatTemplateKwargs: model.chat_template_kwargs,
+      thinking: true,
+      budgetTokens: envelope.budget,
+    }),
     messages: [
-      { role: "system", content: system },
-      { role: "user", content: similarityUserTurn(left, right) },
+      { role: "system" as const, content: system },
+      { role: "user" as const, content: similarityUserTurn(left, right) },
     ],
   };
   if (Object.keys(sampling).some(key => key in controls || ConflictingControls.has(key))) {
     throw new Error("The similarity sampler overrides a chat judge control");
   }
-  return { ...sampling, temperature: judge.judge_temperature, ...controls };
+  return { ...sampling, temperature: judge.judge_temperature, ...controls } satisfies GenerateModelCompletionRequest;
 }
 
-export function chatPairReader(config: SimilarityConfig, deadline: number, signal: AbortSignal) {
-  const { judge, model, system, origin } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking);
+export type SimilarityChatTransport = (
+  request: ReturnType<typeof similarityChatRequest>, signal?: AbortSignal,
+) => Promise<GenerateModelCompletionResponse>;
+
+export function chatPairReader(
+  config: SimilarityConfig, deadline: number, signal: AbortSignal, transport: SimilarityChatTransport,
+) {
+  const { judge, model, system } = config;
+  const envelope = similarityBoundedReading(model, judge.reasoning.budget_tokens, judge.explanation);
   const stamp = {
-    ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar), thinking_spans: 1,
+    ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar, judge.explanation), thinking_spans: 1,
   };
   const completionTimeoutMs = (judge.request_timeout_minutes ?? model.request_timeout_minutes) * 60_000;
   const checkTime = () => {
     signal.throwIfAborted();
     if (performance.now() >= deadline) throw new ChatDeadline();
   };
-  async function send(body: object, timeout: number) {
+  async function send(body: ReturnType<typeof similarityChatRequest>, timeout: number) {
     checkTime();
-    assertNoAmbientProxy();
     const left = deadline - performance.now();
     const limit = AbortSignal.timeout(Math.max(1, Math.floor(Math.min(timeout, left))));
     try {
-      const response = await fetch(`${origin}/v1/chat/completions`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-        redirect: "error", timeout: false, signal: AbortSignal.any([signal, limit]),
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error("Similarity chat operation failed");
-      }
-      return ObjectReply.parse(await readOwnedResponse(response, CHAT_RESPONSE_BYTES));
+      return await transport(body, AbortSignal.any([signal, limit]));
     } catch (error) {
       signal.throwIfAborted();
       if (limit.aborted) throw (left <= timeout ? new ChatDeadline(true) : new ChatTimeout());
+      if (error instanceof ServingApiError && error.code === "MODEL_TIMED_OUT") throw new ChatTimeout();
       throw error;
     }
   }
@@ -102,7 +102,7 @@ export function chatPairReader(config: SimilarityConfig, deadline: number, signa
         spent.tokensIn += sent;
         spent.tokensOut += made;
         spent.usage &&= usage.success;
-        return { ...readChatVerdict(reply), sent };
+        return { ...readChatVerdict(reply, judge.explanation), sent };
       } finally {
         const call = (performance.now() - started) / 1000;
         spent.seconds += call;

@@ -11,8 +11,9 @@ import type { SupervisionSettings } from "./load-settings";
 import { SERVER_EVIDENCE_VERSION, serverEvidenceFilename, serverLogFilename } from "./server-evidence";
 import type { CurrentServerEvidence, ServerEvidence } from "./server-evidence";
 import { createServerEventWriter } from "./write-server-event";
-import type { ApiDiagnostic } from "./write-server-event";
+import type { ApiDiagnostic, EventAnnotation } from "./write-server-event";
 import type { ApiGroup } from "./server-evidence";
+import type { CloudEvent } from "@idhazh/common-contracts";
 
 export async function superviseApiTask<T, Profile, Failure extends HttpChildFailure, NativeData = never>(input: {
   root: string; startup: ApiHostStartup & { group: ApiGroup }; kind: HttpChildKind;
@@ -20,6 +21,8 @@ export async function superviseApiTask<T, Profile, Failure extends HttpChildFail
   supervision: SupervisionSettings; maxControlBytes: number;
   evidenceSchema: z.ZodType<ServerEvidence<Profile>>;
   decodeDiagnostic: (raw: unknown) => ApiDiagnostic<Profile, NativeData>;
+  // Opt-in lines to write beside each native event the child relays; see `createServerEventWriter`.
+  annotateEvent?: (event: CloudEvent<NativeData>) => EventAnnotation;
   ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<ApiReadiness>;
   awaitRequestSettlement?: boolean;
   request: (origin: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
@@ -30,6 +33,7 @@ export async function superviseApiTask<T, Profile, Failure extends HttpChildFail
   const logger = createServerEventWriter({
     directory, source: PIPELINE_API_EVENT_SOURCE, group: input.startup.group, run: startup.run,
     decode: input.decodeDiagnostic,
+    ...(input.annotateEvent === undefined ? {} : { annotate: input.annotateEvent }),
   });
   const started = performance.now();
   const evidence: CurrentServerEvidence<Profile> = {

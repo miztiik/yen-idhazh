@@ -13,12 +13,14 @@ import { appendIdentityColumns, describeObjectSchema } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
 import { digestRows } from "./parquet/row-digest";
-import { parquetFieldMismatch } from "./parquet/read-verified-table";
+import { parquetFieldMismatch, verifyParquetRows } from "./parquet/read-verified-table";
 import type { LogicalField, LogicalType } from "./parquet/row-digest";
 import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
 import type { z } from "zod";
 import { LedgerHistoryReadError } from "./ledger-history-error";
 import { rawRowMatchesWriter } from "./row-identity";
+import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
+import { checkSimilarityJudgeFields, readSimilarityJudgeRows } from "./read-similarity-judge-rows";
 
 let initialization: ReturnType<typeof initializeParquet> | undefined;
 export type ReadLedgerFile<T extends object> = Readonly<{
@@ -163,6 +165,25 @@ export async function readLedgerParquet<T extends object>(
     throw new LedgerHistoryReadError("Parquet ledger differs from the requested contract");
   }
   const table = tableFromIPC(parseParquet(() => readParquet(bytes)).intoIPCStream());
+  const writer = envelope.identity;
+  const unit = createUnitId({
+    ledger, covers: envelope.covers, runId: writer.run_id, job: writer.job,
+    pipelineName: writer.pipeline_name, taskName: writer.task_name, shard: writer.shard, producer: writer.producer,
+  });
+  if (unit !== envelope.unit_id || createFileId({
+    unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms,
+  }) !== envelope.file_id) throw new LedgerHistoryReadError("Parquet file or unit identifier differs from its writer");
+  if (envelope.tier === "raw" && basename(path) !== `${envelope.file_id}.parquet`) {
+    throw new LedgerHistoryReadError("Raw filename differs from its envelope file identifier");
+  }
+  const judge = similarityJudgeLedgerContract(ledger);
+  if (judge !== undefined) {
+    const verified = verifyParquetRows(table, envelope.content_sha256,
+      (message, cause) => new LedgerHistoryReadError(message, { cause }));
+    checkSimilarityJudgeFields(verified.fields, envelope, judge);
+    const rows = readSimilarityJudgeRows(verified.rows, envelope, judge) as StoredLedgerRow<T>[];
+    return { envelope, rows, bytes: bytes.byteLength, file_sha256: Bun.CryptoHasher.hash("sha256", bytes, "hex") };
+  }
   const layout = (schema: z.ZodType) => appendIdentityColumns(describeObjectSchema(schema).fields, envelope.version);
   const candidates = Array.isArray(expected)
     ? expected.filter(candidate => candidate.schemaVersion === envelope.row_schema_version
@@ -178,17 +199,6 @@ export async function readLedgerParquet<T extends object>(
     }
   } else if (envelope.row_schema_version !== contract.schemaVersion) {
     throw new LedgerHistoryReadError("Parquet row schema version differs from the requested contract");
-  }
-  const writer = envelope.identity;
-  const unit = createUnitId({
-    ledger, covers: envelope.covers, runId: writer.run_id, job: writer.job,
-    pipelineName: writer.pipeline_name, taskName: writer.task_name, shard: writer.shard, producer: writer.producer,
-  });
-  if (unit !== envelope.unit_id || createFileId({
-    unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms,
-  }) !== envelope.file_id) throw new LedgerHistoryReadError("Parquet file or unit identifier differs from its writer");
-  if (envelope.tier === "raw" && basename(path) !== `${envelope.file_id}.parquet`) {
-    throw new LedgerHistoryReadError("Raw filename differs from its envelope file identifier");
   }
   const columns = projectionContract !== undefined ? table.schema.fields.map(logicalField)
     : layout(contract.schema);

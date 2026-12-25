@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-25
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -140,8 +140,9 @@ output is complete, the day and its fragments stay unchanged. A corrected day
 may take that no-op, but a fresh item cannot rebuild it from pre-correction
 fragments.
 
-**Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
-fragment's saved band and reason remain unchanged even when today's confidence
+**Recovery reuses a sealed confidence decision.** When recovery passes a retained
+fragment (`retainedFragment` in `prepare-digest-run-fragment.ts`), its saved band
+and reason remain unchanged even when today's confidence
 policy would grade the saved evaluation differently. The comparison still
 requires every other item field, run identity, planned count and failed-item
 list to match, and the fragment to hold no vertical plan. An old item's band
@@ -231,7 +232,7 @@ an address when reading historical repeats.
 
 Five pages came off it. It answered at least six questions at about 26,700 tokens, which made it the heaviest page the routing table could send an agent to once the config, frontend and visuals pages were cut the same day. One section titled "The month search index" had grown to 34 percent of the page and held the whole shell-and-fetch migration under it - the served day's contract, the 116 deleted documents, the topic routes, the day routes and the cap date - so a reader who came to ask what a month shard costs had to read past four route migrations to find out.
 
-The stem keeps the question somebody arrives with - where does a file go, what is a reader's address, and what is a day - and each child keeps one of the others. The cost is real and is the usual one: a ruling whose page nobody can guess now costs a table lookup, where before it cost a long scroll ([../../reference/documentation-structure.md](../../reference/documentation-structure.md)). Authority: Fowler.
+The stem keeps the question somebody arrives with - where does a file go, what is a reader's address, and what is a day - and each child keeps one of the others. The cost is real and is the usual one: a rule whose page nobody can guess now costs a table lookup, where before it cost a long scroll ([../../reference/documentation-structure.md](../../reference/documentation-structure.md)). Authority: Fowler.
 
 ## Rejected alternatives
 
@@ -250,8 +251,7 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 | A title-derived slug in a URL | Titles originate in fetched text, and fetched text never becomes a URL (Guardrail #11). |
 | Filing the run blocks under `frontend/public/` | Everything in that tree is copied verbatim into the deploy, so they would be served, crawlable, and a second whole copy of every story on a site Pages refuses over 1 GB. |
 | A wall-clock `generated_at` on the folded day | Two folds of one set of blocks would emit different bytes, which puts an add/add conflict back on the one file every reader opens. |
-| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count `discover.resting` reads to show a feed as resting on the console band and in the source-health fold. |
-| A duplicate-run guard in `build_manifest` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
+| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count the console band and the source-health fold read to show a feed as resting. |
 | Reusing the render-failure state to mark a prune | One field carrying two different facts, which is the band-aid Guardrail #5 forbids. |
 
 ## See also
@@ -273,4 +273,4 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 - [frontend.md](frontend.md) - the routes these addresses resolve to.
 - [../contracts/schemas.md](../contracts/schemas.md) - the payload contracts and the versioning rules a deletion has to honour.
 - [../../concepts/config.md](../../concepts/config.md) - where the retention knobs live and the build-time versus shipped-config rule.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 11) and git hygiene (section 8).
+- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 10) and git hygiene (section 7).

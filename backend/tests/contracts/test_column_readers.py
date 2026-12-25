@@ -17,12 +17,11 @@ rotted is found by the suite rather than by the next person to read it.
 
 - Whether the named surface still DRAWS the value. It checks the file still
   names the column, which a file can do in a dead branch. The browser check is
-  what reads the page (CLAUDE.md section 12).
+  what reads the page (CLAUDE.md section 11).
 - Whether a column is EMPTY on every committed row. That answer costs a walk of
-  the whole archive, which section 13 forbids a test, and it has a fuse besides:
+  the whole archive, which section 12 forbids a test, and it has a fuse besides:
   an assertion that a column is empty goes red on the day it first fills, which
-  is a date on the calendar rather than an edit anybody made. It lives in
-  `backend/utilities/empty_column_census.py` instead.
+  is a date on the calendar rather than an edit anybody made.
 
 Every read here is over the declared list and is fixed in size: one file open per
 named reader, about twenty of them, whatever the archive has grown to.
@@ -165,7 +164,7 @@ def test_a_named_reader_exists_and_still_names_its_columns(
 
     The file is read here rather than at import so that an unreadable path fails
     this test alone, naming the path, instead of raising while the module loads
-    and taking every test in the file with it (CLAUDE.md section 13).
+    and taking every test in the file with it.
     """
     faults: list[str] = []
     for reader, columns in readers.items():

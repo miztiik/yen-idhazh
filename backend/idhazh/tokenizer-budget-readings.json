@@ -1,0 +1,21 @@
+{
+  "version": "2026-12-23",
+  "definitions": {
+    "value": 658,
+    "subject": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+    "taken_on": "2026-09-14",
+    "measures": "every taxonomy definition sentence together, in tokens",
+    "method": "joined all 23 definitions in config/taxonomy.json and counted 658 tokens through the model server's /tokenize endpoint.",
+    "when_it_fires": "when weights or taxonomy definitions change, tokenize the joined definitions again and recalculate DefinitionText's character bound.",
+    "why_a_number": "provides evidence for the persisted definition-length bound."
+  },
+  "tokens_per_word": {
+    "value": 1.3628,
+    "subject": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+    "taken_on": "2026-09-14",
+    "measures": "tokens a word, used to spend a token cap as a word count at the cut",
+    "method": "tokenized article bodies from the first 200 corpus rows through /tokenize and divided total tokens by total words.",
+    "when_it_fires": "when weights change or truncation cuts too much, run measure-digest-budgets.ts read on a bounded corpus sample.",
+    "why_a_number": "converts a token budget to the word count used for truncation."
+  }
+}

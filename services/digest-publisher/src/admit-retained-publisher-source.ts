@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { WorkEvidenceSource } from "./admit-work-receipts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
 import { restoreRetainedDigest } from "./download-retained-digest";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
@@ -48,6 +49,11 @@ export async function admitRetainedPublisherSource(input: {
     const writer = authority.authorize(input.request, admission);
     return {
       admission, writer, directory: restored.directory,
+      workEvidence: {
+        receipts: restored.workReceipts,
+        run: { runId: restored.selection.run_id, attempt: restored.source.attempt, date: restored.selection.date },
+        revision: restored.source.revision,
+      } satisfies WorkEvidenceSource,
       dispose: () => rm(destination, { recursive: true, force: true }),
     };
   } catch (error) {

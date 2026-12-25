@@ -242,7 +242,7 @@
 		return newest === null ? null : { day: newest.day, item: newest };
 	});
 	const hoveredSlotIndex = $derived(findSlotIndex(daySelection.hovered));
-	const pinnedSlotIndex = $derived(daySelection.isPinned ? findSlotIndex(daySelection.pinned) : null);
+	const pinnedSlotIndex = $derived(findSlotIndex(daySelection.pinned));
 
 	function handleInspect(column: number | null) {
 		if (column === null) {
@@ -500,7 +500,7 @@
 		return idx >= 0 ? idx : null;
 	});
 	const pinnedJudgeIndex = $derived.by(() => {
-		if (!daySelection.isPinned || daySelection.pinned === null) return null;
+		if (daySelection.pinned === null) return null;
 		const idx = dates.indexOf(daySelection.pinned.day);
 		return idx >= 0 ? idx : null;
 	});
@@ -581,11 +581,7 @@
 			? judgePurityAnswer !== null && judgePurityAnswer !== 'pending' && judgeReadings.length > 0
 			: panelReady
 	);
-	const toolbarPinDay = $derived(
-		daySelection.isPinned
-			? (activeTab === 'purity' ? daySelection.pinned?.day ?? null : activeSelection?.day ?? null)
-			: null
-	);
+	const toolbarPinDay = $derived(daySelection.pinned?.day ?? null);
 	const toolbarHeading = $derived(
 		activeTab === 'purity'
 			? formatJudgeSelectionHeading(activeJudgeReading, daySelection.active?.day ?? null)
@@ -675,7 +671,7 @@
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
 					inspected={hoveredSlotIndex}
-					picked={pinnedSlotIndex}
+					held={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -773,7 +769,7 @@
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
 					inspected={hoveredSlotIndex}
-					picked={pinnedSlotIndex}
+					held={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -798,7 +794,7 @@
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -820,7 +816,7 @@
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -844,7 +840,7 @@
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -866,7 +862,7 @@
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -907,7 +903,7 @@
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
 					inspected={hoveredSlotIndex}
-					picked={pinnedSlotIndex}
+					held={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -985,7 +981,7 @@
 						height={Math.round(chart.height_px * 0.88)}
 						readoutMaxShare={chart.readout_max_share}
 						inspected={hoveredSlotIndex}
-						picked={pinnedSlotIndex}
+						held={pinnedSlotIndex}
 						onInspect={handleInspect}
 						onPick={handlePick}
 						onClear={handleClear}
@@ -1034,7 +1030,7 @@
 						height={wideBox.height}
 						readoutMaxShare={chart.readout_max_share}
 						inspected={hoveredJudgeIndex}
-						picked={pinnedJudgeIndex}
+						held={pinnedJudgeIndex}
 						onInspect={handleJudgeInspect}
 						onPick={handleJudgePick}
 						onClear={handleClear}
@@ -1056,7 +1052,7 @@
 							height={Math.round(chart.height_px * 0.88)}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredJudgeIndex}
-							picked={pinnedJudgeIndex}
+							held={pinnedJudgeIndex}
 							onInspect={handleJudgeInspect}
 							onPick={handleJudgePick}
 							onClear={handleClear}
@@ -1103,7 +1099,7 @@
 							height={wideBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredJudgeIndex}
-							picked={pinnedJudgeIndex}
+							held={pinnedJudgeIndex}
 							onInspect={handleJudgeInspect}
 							onPick={handleJudgePick}
 							onClear={handleClear}
@@ -1155,7 +1151,7 @@
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
 					inspected={hoveredSlotIndex}
-					picked={pinnedSlotIndex}
+					held={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -1178,7 +1174,7 @@
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -1198,7 +1194,7 @@
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							inspected={hoveredSlotIndex}
-							picked={pinnedSlotIndex}
+							held={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}

@@ -1,5 +1,5 @@
 name: Council runtime
-description: Install the locked Council CLI, its owned services, and the shared publication runtime.
+description: Install the locked Council CLI, its judge services, and the shared serving and publication packages.
 inputs:
   publisher_runtime_ready:
     description: The caller has already installed the Digest Publisher runtime.
@@ -19,7 +19,7 @@ runs:
         PUBLISHER_RUNTIME_READY: ${{ inputs.publisher_runtime_ready }}
       run: |
         set -euo pipefail
-        packages=(services/content-similarity-judge tools/council-caller)
+        packages=(services/content-similarity-judge services/llama-serving tools/council-caller)
         if [ "$PUBLISHER_RUNTIME_READY" != true ]; then
           packages=(services/serve-pipeline-apis services/host-fingerprints services/task-performance
                     services/host-probes services/data-delivery services/model-guardrails "${packages[@]}")

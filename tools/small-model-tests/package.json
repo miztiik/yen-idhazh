@@ -1,0 +1,22 @@
+{
+  "name": "@idhazh/small-model-tests",
+  "version": "2026.12.24",
+  "private": true,
+  "type": "module",
+  "description": "Run the configured small models over test articles on hosted runners, time each task and report the answers. Reuses the serve-litert server, the host fingerprint and task performance APIs and the shared text sanitiser; Zod validates. No browser bundle.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery-api": "link:../../services/data-delivery",
+    "@idhazh/host-probes": "link:../../services/host-probes",
+    "@idhazh/serve-litert": "link:../../services/serve-litert",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

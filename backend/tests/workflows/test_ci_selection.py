@@ -48,16 +48,16 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
             },
         ),
         (
             "push",
-            ["backend/idhazh/discover.py"],
+            ["backend/idhazh/config.py"],
             {
                 "code": "true", "bun": "false", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
             },
         ),
         (
@@ -66,7 +66,16 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/llama-serving/src/own-native-model.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "false", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "false", "track_topics": "true", "workflow_files": "false",
             },
         ),
         (
@@ -75,7 +84,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "true", "tooling": "false",
                 "text_encoder": "true", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
             },
         ),
         (
@@ -84,7 +93,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "true",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
             },
         ),
         (
@@ -93,7 +102,61 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "true",
+                "gardener": "false", "track_topics": "false", "workflow_files": "true",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/gardener/src/plan-gardener-shards.ts"],
+            {
+                "code": "true", "bun": "false", "logic": "false", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/serve-pipeline-apis/src/create-api-app.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "false", "tooling": "false",
+                "text_encoder": "true", "faithfulness": "true", "unieval": "false",
+                "gardener": "true", "track_topics": "true", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["config/gardener-service.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["config/appearance.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["config/pipeline-tests.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/task-performance/src/persist-task-performance.ts"],
+            {
+                "code": "true", "bun": "false", "logic": "true", "tooling": "false",
+                "text_encoder": "true", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "track_topics": "true", "workflow_files": "false",
             },
         ),
         (
@@ -102,7 +165,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "false", "bun": "false", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
             },
         ),
     ],

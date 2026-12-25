@@ -1,15 +1,17 @@
 /** How are exactly one sealed Plan and one indexed Work attempt admitted without discovery or substitution? */
+import { isDeepStrictEqual } from "node:util";
 import {
-  DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE,
+  DIGEST_MODEL_OBSERVATION_SELECTION_VERSION, DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE,
   DigestWorkEvidenceSchema, WORK_EVIDENCE_FILE, type DigestArtifactReference,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { readSealedDigestSelection } from "@idhazh/common-contracts/read-sealed-digest-selection";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import type { DigestWorkerMembers } from "../../../backend/digest-publication/src/read-digest-worker-items";
 import {
-  createDigestHandoffActions, digestShardArtifactName, digestStageArtifactName, sameDigestArtifact,
-  type DigestHandoffActions,
+  createDigestHandoffActions, digestReceiptsArtifactName, digestShardArtifactName, digestStageArtifactName,
+  sameDigestArtifact, type DigestHandoffActions,
 } from "./read-digest-handoff-actions";
+import type { WorkEvidenceSource } from "./admit-work-receipts";
 import type { DigestArchiveLimits } from "./read-digest-actions-artifacts";
 import { readRetainedArchive } from "./read-retained-archive";
 import { verifyRetainedArchive } from "./restore-digest-inputs";
@@ -22,7 +24,7 @@ export type DigestHandoffBinding = {
 };
 
 export class DigestPlanMismatch extends Error {
-  constructor() { super("Work evidence names a different Plan or selection"); }
+  constructor(message = "Work evidence names a different Plan or selection") { super(message); }
 }
 
 function json(bytes: Uint8Array) {
@@ -103,15 +105,49 @@ export function createDigestHandoffReader(input: DigestHandoffBinding & {
     }
     if (assigned.size > 0 && !completedShards.some(shard =>
       shard.members.some(member => member.name.endsWith(".article.json")))) throw new Error("No retained worker output");
+    // Receipts are evidence: one that cannot be verified or fetched costs only its own shard's evidence.
+    const receiptArchives = new Map<number, Uint8Array>();
+    let receiptsUnavailable = false;
+    for (const { shard, receipts } of index.shards) {
+      if (receipts === null) continue;
+      try {
+        await work.verifyArtifact(receipts, digestReceiptsArtifactName(workRef, shard), jobs[shard]!);
+        const archive = { id: Number(receipts.artifact_id), digest: `sha256:${receipts.archive_sha256}` };
+        const bytes = await actions.readZip(archive);
+        verifyRetainedArchive(archive, bytes);
+        receiptArchives.set(shard, bytes);
+      } catch {
+        signal.throwIfAborted();
+        receiptsUnavailable = true;
+      }
+    }
     const admission = admitDigestInput({
       source: { runId: workRef.run_id, attempt: workRef.attempt, revision: work.revision },
       planSource: { runId: plan.ref.run_id, attempt: plan.ref.attempt, revision: plan.seal.writer.git_sha },
       faithfulnessRequested: plan.seal.controls.faithfulness,
       selection: plan.selection, dispatchCount, accountingDate: index.date, completedShards,
     });
+    if (plan.seal.version === DIGEST_MODEL_OBSERVATION_SELECTION_VERSION) {
+      const expected = plan.seal.controls.model_observation;
+      const inputs = admission.workers.inputs;
+      const observed = inputs?.model_observation;
+      if (observed === undefined
+        ? expected.files.length > 1 || (inputs !== null && inputs.model_sha256 !== expected.files[0].content_id.digest)
+        : !isDeepStrictEqual(observed, expected)) {
+        throw new DigestPlanMismatch("Verified Work model observation is missing or differs from the sealed Plan");
+      }
+    }
     const { traceId: planTrace, spanId: planSpan } = plan.seal.trace;
     const { traceId: workTrace, spanId: workSpan } = index.trace;
-    return { admission, links: [{ traceId: planTrace, spanId: planSpan }, { traceId: workTrace, spanId: workSpan }] };
+    const workEvidence: WorkEvidenceSource = {
+      receipts: { archives: receiptArchives, unavailable: receiptsUnavailable },
+      run: { runId: index.writer.run_id, attempt: workRef.attempt, date: index.date },
+      revision: work.revision,
+    };
+    return {
+      admission, workEvidence,
+      links: [{ traceId: planTrace, spanId: planSpan }, { traceId: workTrace, spanId: workSpan }],
+    };
   }
   return { readPlan, readHandoff };
 }

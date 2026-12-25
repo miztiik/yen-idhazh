@@ -13,19 +13,20 @@
     "test": "bun test --timeout 30000 test"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/faithfulness-scorer": "file:../faithfulness-scorer",
-    "@idhazh/host-probes": "file:../host-probes",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-    "@idhazh/model-guardrails": "file:../model-guardrails",
-    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
-    "@idhazh/task-performance": "file:../task-performance",
-    "@idhazh/text-encoder": "file:../text-encoder",
-    "@idhazh/visuals": "file:../../backend/visuals",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/faithfulness-scorer": "link:../faithfulness-scorer",
+    "@idhazh/host-probes": "link:../host-probes",
+    "@idhazh/harvest-corpus": "link:../harvest-corpus",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/llama-serving": "link:../llama-serving",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "@idhazh/task-performance": "link:../task-performance",
+    "@idhazh/text-encoder": "link:../text-encoder",
+    "@idhazh/visuals": "link:../../backend/visuals",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.0",
+    "@types/bun": ">=1.5.0",
     "typescript": "^5.9.3"
   }
 }

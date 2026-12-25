@@ -75,7 +75,7 @@ function collectCanonicalPairs(
   }
 
   const nearFloorMin = Math.min(
-    scoring.recipe.verification.candidate_floor,
+    scoring.recipe.draw_near_floor_min,
     scoring.recipe.policy.floor_min - scoring.recipe.draw.thin_band_half_width,
   );
 

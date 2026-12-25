@@ -1,5 +1,9 @@
 /** Dispatch one admitted Council cell to its compiled, owned scoring service. */
+import { isDeepStrictEqual } from "node:util";
+import { SelectedModelSchema } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import type { ServingTaskClient } from "@idhazh/llama-serving/admitted-task";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
@@ -10,7 +14,6 @@ import {
   readCouncilBytesWithProof,
 } from "@idhazh/serve-pipeline-apis/council-files";
 import { readDeliveredCouncilReadyReceipt } from "./council-integrity-admission";
-import type { OwnedProcess } from "@idhazh/host-probes/profile";
 import { councilJudgeInventory, councilProcessPins } from "./council-process-inventory";
 import { CouncilIntegrityMismatch, councilIntegrityDiagnostic, writeCouncilIntegrityRefusal } from "./council-integrity-refusal";
 import { loadCouncilCell } from "./load-council-cell";
@@ -19,6 +22,7 @@ import { measureCouncilJudge } from "./record-council-judge-task";
 import type { ReadyCouncilWorker } from "./record-council-judge-task";
 import { requestGuardrailsWorker } from "./request-guardrails-worker";
 import { requestSimilarityWorker } from "./request-similarity-worker";
+import { verifyCouncilSelection } from "./verify-council-selection";
 import { appendShardEvents, exportPreparedShard, exportVerifiedShard, utcStamp, writeFailedShard } from "./write-council-shard-bundle";
 import type { ShardExit, ShardExport } from "./write-council-shard-bundle";
 
@@ -35,10 +39,9 @@ function mismatch(error: unknown, cause: "ready-receipt-bytes" | "prepared-input
 export async function runCouncilShard(input: {
   root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; request?: typeof requestGuardrailsWorker;
   cancellation?: AbortSignal;
-  assertModelOwnership?: () => void;
-  modelPin?: OwnedProcess;
+  serving?: Pick<ServingTaskClient, "binding"> & { client: Pick<ServingTaskClient["client"], "readiness"> };
 }): Promise<number> {
-  const { root, env, signal, assertModelOwnership } = input;
+  const { root, env, signal, serving } = input;
   const cancellation = input.cancellation ?? signal;
   const timing = { started: performance.now(), startedAt: utcStamp() };
   const uptimeStartMs = councilHostUptimeMs();
@@ -48,6 +51,16 @@ export async function runCouncilShard(input: {
   let preparationSha256: string | undefined;
   let exported: ShardExport | undefined;
   let failed: ShardExit | undefined;
+  const assertModelOwnership = async () => {
+    if (serving === undefined) throw new PreparedWorkRefused("Council work requires a serving lease");
+    const live = await serving.client.readiness();
+    const { model_observation: observation, llama_cpp_release: release } = serving.binding;
+    if (live.model_id !== observation.model_id || live.preset_sha256 !== observation.preset_sha256
+      || live.weights_sha256 !== observation.files[0].content_id.digest || live.runtime_build !== release.build) {
+      throw new PreparedWorkRefused("Council serving lease does not identify the verified model");
+    }
+    return live;
+  };
 
   async function fileFailure(error: unknown): Promise<ShardExit> {
     const code = attempted ? 1 : 2;
@@ -67,7 +80,7 @@ export async function runCouncilShard(input: {
         if (attempted) await writeFailedShard(root, witness.cell, trial, timing);
       }
     } catch (filingError) {
-      process.stderr.write(`${JSON.stringify({ event: "council_shard_filing_failed", error: errorName(filingError) })}\n`);
+      writeEventLine({ event: "council_shard_filing_failed", error: errorName(filingError) });
     }
     return code;
   }
@@ -80,11 +93,11 @@ export async function runCouncilShard(input: {
     const workSignal = worker.signal;
     return measureCouncilJudge({
       root, env, startup, pid: worker.pid, signal: workSignal,
-      ...(pins === undefined ? {} : { owned: councilJudgeInventory(pins, role, worker.pid, input.modelPin) }),
+      ...(pins === undefined ? {} : { owned: councilJudgeInventory(pins, role, worker.pid, serving?.binding.model_process) }),
       execute: async progress => {
         try {
           workSignal.throwIfAborted();
-          assertModelOwnership?.();
+          await assertModelOwnership();
           attempted = true;
           const reply = await worker.request().catch(async error => {
             if (error instanceof PreparedWorkRefused && !workSignal.aborted) attempted = false;
@@ -119,14 +132,17 @@ export async function runCouncilShard(input: {
       throw new PreparedWorkRefused("Council event file does not match this cell");
     }
     signal.throwIfAborted();
-    if (admitted.judge.model === null) {
-      throw new PreparedWorkRefused("The compiled worker requires a selected model");
+    if (admitted.model === null || serving === undefined
+      || !isDeepStrictEqual(admitted.model.observation, serving.binding.model_observation)) {
+      throw new PreparedWorkRefused("The compiled worker requires the draw's exact observed model lease");
     }
-    const model = admitted.judge.model;
     const deadline_uptime_ms = uptimeStartMs + admitted.budgetMs;
     const planner = await requireCouncilPlannerDownload(root, admitted.selection);
+    await verifyCouncilSelection(root, planner, admitted.selection);
     const original = await readDeliveredCouncilReadyReceipt(root, planner, cell, trial);
     preparationSha256 = original.preparedBytes.sha256;
+    const { weights_sha256 } = await assertModelOwnership();
+    const model = SelectedModelSchema.parse({ ...admitted.model.selected, weights_sha256 });
     const checkReceipt = () => readCouncilBytesWithProof(root,
       `${COUNCIL_DIRECTORY}/${slots.invocation}/${slots.receipt}`, original.preparedBytes)
       .catch(error => { throw mismatch(error, "ready-receipt-bytes"); });
@@ -142,7 +158,7 @@ export async function runCouncilShard(input: {
         identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
       });
       const { code, outcome } = await requestSimilarityWorker({
-        root, prepared: startup, signal,
+        root, prepared: startup, signal, servingBinding: serving.binding,
         use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
           const checked = await checkPrepared();
           const verified = await verifySimilarityOutput(root, startup, result, checked)
@@ -163,7 +179,7 @@ export async function runCouncilShard(input: {
       identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
     });
     const { code, outcome } = await (input.request ?? requestGuardrailsWorker)({
-      root, prepared: startup, signal,
+      root, prepared: startup, signal, servingBinding: serving.binding,
       use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
         const checked = await checkPrepared();
         return exportPreparedShard({
@@ -177,7 +193,7 @@ export async function runCouncilShard(input: {
     if (exported !== undefined) {
       try { await exported.discard(); }
       catch (cleanup) {
-        process.stderr.write(`${JSON.stringify({ event: "council_shard_rollback_failed", error: errorName(cleanup) })}\n`);
+        writeEventLine({ event: "council_shard_rollback_failed", error: errorName(cleanup) });
       }
     }
     return failed ?? await fileFailure(error);

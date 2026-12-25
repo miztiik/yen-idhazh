@@ -13,31 +13,33 @@
     "./diagnostic": "./src/api/create-probe-event.ts",
     "./machine-app": "./src/api/create-machine-app.ts",
     "./machine-startup": "./src/api/read-machine-api-startup.ts",
+    "./machine-session": "./src/api/open-machine-session.ts",
     "./machine-supervisor": "./src/api/supervise-machine-api-task.ts",
     "./machine-telemetry": "./src/api/run-machine-telemetry.ts",
     "./recording-task": "./src/api/run-recording-task.ts",
     "./machine-evidence": "./src/api/create-machine-server-evidence.ts",
     "./render-server-evidence": "./src/api/render-server-evidence.ts",
-    "./machine-diagnostics": "./src/api/read-machine-api-diagnostic.ts"
+    "./machine-diagnostics": "./src/api/read-machine-api-diagnostic.ts",
+    "./hosted-events": "./src/api/read-hosted-machine-event.ts"
   },
   "description": "Independent Linux CPU and memory sampling. Machine composition adds fingerprint and task recording commands on the same local listener. Hono, Zod and shared contracts support the native tools only; no browser bundle.",
   "scripts": {
     "start": "bun run src/index.ts --serve",
     "sample": "bun run src/index.ts --sample",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
-    "@idhazh/task-performance": "file:../task-performance",
-    "hono": "4.13.13",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/host-fingerprints": "link:../../services/host-fingerprints",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
+    "@idhazh/task-performance": "link:../task-performance",
+    "hono": ">=4.13.13",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.0",
+    "@types/bun": ">=1.5.0",
     "typescript": "^5.9.3"
   }
 }

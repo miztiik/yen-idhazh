@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  deriveDigestTurnMarkers,
   digestTurnMarkersFromRenderings,
   digestTurnMarkersSha256,
 } from "../src/derive-digest-turn-markers";
@@ -32,6 +33,21 @@ test("derives the supported template envelope and its stable digest", () => {
   expect(digestTurnMarkersSha256(markers)).toBe(
     "90ed7082379b27a029e8bec7edf1076ff85307c0419738af0b49879408c55ef1",
   );
+});
+
+test("asks the live template with the thinking switch off, on, then off again", async () => {
+  const answers = [renderings.plain, renderings.thinking, renderings.history];
+  const switches: unknown[] = [];
+  await deriveDigestTurnMarkers({
+    chatTemplateKwargs: {},
+    thinkingClose: null,
+    client: { render: async payload => {
+      switches.push(payload.chat_template_kwargs);
+      return { prompt: answers[switches.length - 1]! };
+    } },
+    signal: new AbortController().signal,
+  });
+  expect(switches).toEqual([{ enable_thinking: false }, { enable_thinking: true }, { enable_thinking: false }]);
 });
 
 test("refuses a template that repeats its preamble or uses uncleanable role markers", () => {

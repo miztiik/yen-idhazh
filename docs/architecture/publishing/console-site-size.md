@@ -1,6 +1,6 @@
 # What the digest payload costs to grow
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-25
 
 The Pipelines panel leads with measured digest payload bytes per published
 article. Its publishing-day estimate applies to the digest payload only.
@@ -49,5 +49,5 @@ independent.
 ## See also
 
 - [Pipelines readings](what-the-pipelines-route-draws.md)
-- [Run manifest contract](../../../backend/idhazh/contracts/run_manifest.py)
+- [Run manifest contract](../../../packages/common-contracts/src/schemas/digest-run-manifest.schema.ts)
 - [Site size check](../../how-to/run-the-gates.md#the-frontend-gates)

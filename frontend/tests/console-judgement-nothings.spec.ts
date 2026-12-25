@@ -1,5 +1,7 @@
 /** Does Judgement distinguish an absent read, a null reading and a real zero? */
 import { expect, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { judgeCanaries } from '../src/lib/console/judge-canaries';
 import { judgeMetricTrend } from '../src/lib/console/judge-metric-trends';
 import {
@@ -10,7 +12,7 @@ import { judgeDrawTrialQuery, judgeHistoryQuery, precedingJudgeDraw, reachJudgeH
 import { createQueryWindow } from '../src/lib/console/queries/window';
 import { panelSourceNotes } from '../src/lib/console/source-notes';
 import { daysInWindow } from '../src/lib/charts/viewport';
-import type { LedgerReach, SliceResult } from '../src/lib/data/ledger';
+import type { LedgerReach, Row, SliceResult } from '../src/lib/data/ledger';
 import { dateSeries } from '../src/lib/charts/d3/dateSeries';
 import { frame, MARGIN } from '../src/lib/charts/frame';
 import { readoutView } from '../src/lib/charts/readout-view';
@@ -38,7 +40,11 @@ test('the judge picker reaches a live reading past its compact records and names
 	const published = '2026-11-27', gap = '2026-11-28', liveDay = '2026-11-29';
 	const liveGeneratedAt = '2026-11-30T08:00:00Z';
 	const recorded: LedgerReach = { state: 'ok', first: published, through: liveDay, lastRows: null, fault: null };
-	const rows = [published, liveDay].map((date) => ({ date, run_id: '2026-11-30-10', attempt: 2 }));
+	const rows = [published, liveDay].map((date) => ({
+		date, run_id: '2026-11-30-10', attempt: 2,
+		canary_answers: '{"different":["NO","UNCLEAR"]}',
+		canary_reasons: '{"different":["Different events.",null]}'
+	}));
 	const coverage: SliceResult['coverage'] = {
 		served: [{ from: published, to: published, source: 'staged' }, { from: liveDay, to: liveDay, source: 'live' }],
 		issues: [{ from: gap, to: gap, source: 'live', reason: 'day-unlisted' }],
@@ -58,6 +64,10 @@ test('the judge picker reaches a live reading past its compact records and names
 	const answer = await queries.sliceOnce(judgeHistoryQuery, range);
 	const calendar = daysInWindow({ start: range.from, end: range.to });
 	const readings = latestJudgeReadings(answer.rows);
+	expect(judgeHistoryQuery.columns).toContain('canary_reasons');
+	expect(judgeCanaries(readings.get(liveDay)!.cells).items[0]).toMatchObject({
+		originalReason: 'Different events.', reversedReason: null
+	});
 	expect(selectedJudgeDate(calendar, null, readings)).toBe(liveDay);
 	expect(selectedJudgeDate(calendar, published, readings)).toBe(published);
 	const narrow = (await reachJudgeHistory(1, queries.routeReach)).range;
@@ -189,4 +199,45 @@ test('each saved pair counts once, with reversal, invalid reply and no reply dis
 	expect(legacy.groups.YES.expected).toBe(0);
 	expect(legacy.items[0]).toMatchObject({ expected: null, original: 'YES', reversed: 'YES', outcome: 'Not graded' });
 	expect(judgeCanaries({ ...cells, canary_expectations: '{"a":"MAYBE"}' }).keyState).toBe('invalid');
+});
+
+test('canary notes tolerate absent and empty cells and preserve valid siblings beside malformed notes', () => {
+	const cells = { canary_answers: '{"a":["NO","UNCLEAR"],"b":["YES",null],"c":["NO","NO"]}' };
+	const notes: Row[] = [{}, { canary_reasons: null }, { canary_reasons: '' }, { canary_reasons: '{}' },
+		{ canary_reasons: 'not json' }, { canary_reasons: '[]' }];
+	for (const held of notes) {
+		const result = judgeCanaries({ ...cells, ...held });
+		expect(result.items.map(({ originalReason, reversedReason }) => [originalReason, reversedReason]))
+			.toEqual([[null, null], [null, null], [null, null]]);
+		expect(result.items[0].band).toBe('changed');
+	}
+	const result = judgeCanaries({ ...cells, canary_reasons: JSON.stringify({
+		a: [{ instruction: 'not text' }, 'Too little detail.'],
+		b: ['Not eligible for YES.', 'Not eligible without a verdict.'],
+		c: ['Wrong tuple length.'],
+		extra: ['Never displayed.', null]
+	}) });
+	expect(result.items.map(({ originalReason, reversedReason }) => [originalReason, reversedReason]))
+		.toEqual([[null, 'Too little detail.'], [null, null], [null, null]]);
+});
+
+test('the canary note reader matches the native reason text contract', () => {
+	const candidates = [null, '', 'Different events.', ' ', '<b>literal</b> https://example.test/',
+		'~'.repeat(1024), '~'.repeat(1025), 'line\nbreak', '\u001f', '\u007f', '\u00e9', 42];
+	const repo = resolve('..');
+	const accepted: boolean[] = JSON.parse(execFileSync('bun', ['-e', [
+		'import { ReasonText } from "./src/similarity-judge/reasons.ts";',
+		'const values = await Bun.stdin.json();',
+		'console.log(JSON.stringify(values.map(value => ReasonText.safeParse(value).success)));'
+	].join('\n')], { cwd: resolve(repo, 'packages/common-contracts'),
+		input: JSON.stringify(candidates), encoding: 'utf8' }));
+	for (const [index, reason] of candidates.entries()) {
+		const result = judgeCanaries({
+			canary_answers: '{"different":["NO","UNCLEAR"]}',
+			canary_reasons: JSON.stringify({ different: [reason, reason] })
+		}).items[0];
+		expect([result.originalReason, result.reversedReason]).toEqual(
+			accepted[index] ? [reason, reason] : [null, null]
+		);
+	}
 });

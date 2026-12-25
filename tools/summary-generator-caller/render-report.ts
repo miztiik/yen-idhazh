@@ -1,6 +1,6 @@
 /** Which summary and saved event identities belong in the private job report? */
 import fs from "node:fs";
-import type { Writable } from "node:stream";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import type { RecordedSummaryStructuredOutput } from "./contracts/analysis-result.schema.js";
 import type { RecordedPipelineEvent } from "./contracts/pipeline-event.schema.js";
 
@@ -18,7 +18,7 @@ export function renderGithubStepSummary(
   modelName: string,
   result: RecordedSummaryStructuredOutput,
   events: RecordedPipelineEvent[],
-  options: { summaryPath?: string; diagnostic?: Pick<Writable, "write">; writeNotice?: boolean } = {},
+  options: { summaryPath?: string; diagnostic?: { write(text: string): unknown }; writeNotice?: boolean } = {},
 ): void {
   const tm = result.token_metrics;
   const sm = result.swap_metrics;
@@ -29,10 +29,11 @@ export function renderGithubStepSummary(
   const completionRate = formatMeasurement(tm.completion_tokens_per_second, "tokens/sec");
   const legacy = !Object.hasOwn(tm, "version");
   const legacyWarning = "Historical measurements are shown as recorded; zeroes may mean unavailable data and stage times may include whole-request timing.";
+  const processMemory = (value: number) => formatMeasurement(sm.server_pid === null ? null : value, "MB");
 
   if (options.writeNotice !== false) {
-    (options.diagnostic ?? process.stderr).write(
-      `::notice title=AI Pipeline Succeeded::Input: ${promptRate} (${promptCount}) | Output: ${completionRate} (${completionCount}) | Time: ${(tm.total_duration_ms / 1000).toFixed(1)}s | Peak swap: ${sm.peak_server_swap_mb} MB${legacy ? ` | ${legacyWarning}` : ""}\n`,
+    (options.diagnostic ?? { write: writeLogText }).write(
+      `::notice title=AI Pipeline Succeeded::Input: ${promptRate} (${promptCount}) | Output: ${completionRate} (${completionCount}) | Time: ${(tm.total_duration_ms / 1000).toFixed(1)}s | Peak swap: ${processMemory(sm.peak_server_swap_mb)}${legacy ? ` | ${legacyWarning}` : ""}\n`,
     );
   }
 
@@ -79,10 +80,10 @@ export function renderGithubStepSummary(
     `| Id | Metric | Measured Value | Health Status |`,
     `| :--- | :--- | :--- | :--- |`,
     `| C1 | **Linux \`vm.swappiness\`** | **\`${sm.swappiness}\`** | ${sm.swappiness <= 10 ? "Low Paging (Optimized)" : "High Paging"} |`,
-    `| C2 | **Server Process PID** | \`${sm.server_pid ?? ""}\` | Background Daemon |`,
-    `| C3 | **Server RAM (RSS)** | **${sm.server_vm_rss_mb} MB** | In Physical Memory |`,
-    `| C4 | **Peak Process Swap** | **${sm.peak_server_swap_mb} MB** | ${sm.peak_server_swap_mb > 0 ? "Process Swapped" : "0 MB (Zero Process Swap)"} |`,
-    `| C5 | **Final Process Swap** | **${sm.final_server_swap_mb} MB** | Current Swap Allocation |`,
+    `| C2 | **Server Process PID** | \`${sm.server_pid ?? NOT_REPORTED}\` | Private process identity |`,
+    `| C3 | **Server RAM (RSS)** | **${processMemory(sm.server_vm_rss_mb)}** | In Physical Memory |`,
+    `| C4 | **Peak Process Swap** | **${processMemory(sm.peak_server_swap_mb)}** | Peak observed allocation |`,
+    `| C5 | **Final Process Swap** | **${processMemory(sm.final_server_swap_mb)}** | Current Swap Allocation |`,
     `| C6 | **Swap Written to SSD** | **${sm.swap_bytes_written_mb} MB** | Pages Paged Out |`,
     `| C7 | **Swap Read from SSD** | **${sm.swap_bytes_read_mb} MB** | Pages Paged In |`,
     `| C8 | **Total System Swap Used** | \`${sm.system_swap_used_mb} MB / ${sm.system_swap_total_mb} MB\` | Allocated Swapfile Space |`,

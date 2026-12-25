@@ -12,7 +12,7 @@ import { MachineServerEvidenceSchema } from "./create-machine-server-evidence";
 import { readMachineApiDiagnostic } from "./read-machine-api-diagnostic";
 
 export async function superviseMachineApiTask<T>(input: {
-  root: string; startup: MachineApiStartup; serverEntry?: string; signal?: AbortSignal;
+  root: string; startup: MachineApiStartup; serverEntry?: string; signal?: AbortSignal; awaitRequestSettlement?: boolean;
   request: (origin: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
 }): Promise<T> {
   const startup = MachineApiStartupSchema.parse(input.startup);

@@ -1,4 +1,6 @@
 /** How does a caller obtain one persisted fingerprint through its own loopback listener? */
+import { writeTraceContext } from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
 import { FingerprintRequestSchema } from "../config";
 import type { SelectedSettings, ServiceConfig } from "../config";
 import type { PersistenceOptions } from "../persist-fingerprint";
@@ -45,6 +47,7 @@ export async function captureLocalFingerprint(
 
 export async function requestFingerprint(
   origin: string | URL, input: unknown, config: ServiceConfig, settings: SelectedSettings, signal?: AbortSignal,
+  context?: OperationMetadata,
 ) {
   const request = FingerprintRequestSchema.parse(input);
   const base = new URL(origin);
@@ -58,7 +61,9 @@ export async function requestFingerprint(
   if (health.enabled !== enabled) throw new Error("Fingerprint health differs from the selected instrument controls");
   const response = FingerprintResponseSchema.parse(await readResponse(
     await fetch(new URL(FINGERPRINT_PATH, base), {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request),
+      method: "POST",
+      headers: { "content-type": "application/json", ...(context === undefined ? {} : writeTraceContext(context)) },
+      body: JSON.stringify(request),
       redirect: "error", timeout: false, ...(signal === undefined ? {} : { signal }),
     }), config.max_input_bytes,
   ));

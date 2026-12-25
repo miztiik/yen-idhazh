@@ -251,7 +251,7 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "frontend/src/lib/data/token-deviation-query.ts": (
             "n_threads", "n_batch", "model_quantisation", "temperature",
-            "label_budget_tokens", "summary_budget_tokens", "run_visual_decision",
+            "summary_budget_tokens",
         ),
         "frontend/src/lib/console/model/work.ts": ("version",),
         "frontend/src/lib/server/payload.ts": ("detail",),
@@ -260,8 +260,7 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "summary_output_tokens",
             "visual_plan_tokens_written",
         ),
-        "backend/utilities/server_memory_mark.py": ("llama_rss_peak_bytes",),
-        "backend/idhazh/visual_population.py": (
+        "services/digest-worker/src/read-digest-visual-history.ts": (
             "planned_type", "rendered_type", "downgrade_depth", "marks",
         ),
     }
@@ -279,20 +278,20 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
 #: whole mechanism - it cannot stop an orphan being created, only stop one being
 #: created silently.
 #:
-#: Measured 2026-09-21 by `backend/utilities/empty_column_census.py` and by a
-#: search of every surface under `frontend/src` and `backend/utilities`. One of
-#: these is worse than unread: `failed_field` is also empty on all 14,026
-#: committed rows, so it has neither a reader nor a writer and the census exits
-#: non-zero naming it.
+#: Measured 2026-09-21 by a one-off census and by a search of every surface under
+#: `frontend/src` and `backend/utilities`. One of these is worse than unread:
+#: `failed_field` is also empty on all 14,026 committed rows, so it has neither a
+#: reader nor a writer.
 UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
         "Watchlist catches retained without their day-count view": (
             "watchlist_hit",
             "on_front_page",
         ),
-        "Processor-steal and paging readings retained without Hardware views": (
+        "Processor-steal, paging and peak-memory readings retained without Hardware views": (
             "cpu_steal_pct",
             "llama_major_faults",
+            "llama_rss_peak_bytes",
             "os_mem_cached_bytes",
             "weights_pinned",
         ),
@@ -331,6 +330,10 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "which desk the article was filed under on the day the item ran": (
             "vertical",
+        ),
+        "what output budget the retired first call ran under, and who asked for a chart": (
+            "label_budget_tokens",
+            "run_visual_decision",
         ),
         "how many model calls an item made, and how long it waited on the server": (
             "model_calls",
@@ -377,10 +380,10 @@ class ItemStage(StrEnum):
     those two is an ending, and neither is exhaustive - `publish_day_metrics`
     times three of these names and one emitter writes one of them.
 
-    Declaration order is the funnel a person reads down, and
-    `retention.compact_month` sorts a month's groups by it. The order is free to
-    change: this is a `StrEnum`, so the wire value is the string and never the
-    position.
+    Declaration order is the funnel a person reads down, and the gardener's
+    item-health fold sorts a month's groups by its TypeScript copy of it. The
+    order is free to change: this is a `StrEnum`, so the wire value is the string
+    and never the position.
     """
 
     PLAN = "plan"
@@ -458,7 +461,8 @@ class ElementClass(StrEnum):
 
     The query rests on the element table's Tier 1 fields alone - `kind`, `value`
     and `unit` - so it is byte-exact and carries no model judgement.
-    `idhazh.elements.classify` is the query; this is its vocabulary, and
+    `classifyElements` in `backend/visuals/src/measure-digest-visual-extraction-health.ts`
+    is the query; this is its vocabulary, and
     `docs/architecture/extraction/elements.md` is the page that owns it.
 
     **It is declared here rather than beside the element contract**, with the
@@ -595,58 +599,6 @@ FAILURE_CODE_STAGES: Final[Mapping[FailureCode, frozenset[ItemStage]]] = Mapping
         FailureCode.UNKNOWN: TERMINAL_STAGES,
     }
 )
-
-#: The failures that say nothing about the source, so a source-health read
-#: ignores them.
-#:
-#: **`BOILERPLATE` is here because it cannot fire.** `extract.boilerplate_ratio`
-#: compares a page to lines the same host printed elsewhere, and nothing supplies
-#: that second set, so it divides by an empty set and answers 0.0 on every page.
-#: A ledger that fed it shipped on 2026-09-17 and was reverted the same day: over
-#: a full run it moved the signal zero times, against 12,917 committed rows with
-#: no `boilerplate` cell among them. A signal that cannot fire must not count
-#: against a publisher - the only thing it could do is be wrong.
-#:
-#: **`CONTAMINATED` is here because it rides on an `ok` row and because it is
-#: our extractor failing rather than the publisher.** Its outcome already spares
-#: it, because `counts_against_source` charges nothing that reached the digest;
-#: naming it here says it stays free on the day somebody turns its switch on.
-#: `TOO_SHORT` is the one shape signal not on this list, because the committed
-#: config turns its switch on and a rejected stub IS the publisher's doing.
-#: The page does carry the article, and
-#: the same page yields it correctly when read through the container its own
-#: markup names; a front page laid out beside the story is ordinary news-site
-#: furniture. The argument the other way is real - a publisher whose pages
-#: reliably defeat extraction is a worse source - and it loses on evidence, not
-#: on principle: the ratio this signal rests on is a line drawn through 41 pages
-#: of one day, and `collect.availability_strikes_before_rest` is 5, so charging
-#: it to the source would rest a quarantine on that line. Worth asking again once
-#: a full run has said how often it fires.
-SOURCE_NEUTRAL_FAILURE_CODES: Final[frozenset[FailureCode]] = frozenset(
-    {
-        FailureCode.NOT_ATTEMPTED,
-        FailureCode.ROBOTS_DENIED,
-        FailureCode.ROBOTS_UNREACHABLE,
-        FailureCode.BLOCKED_ADDRESS,
-        FailureCode.HTTP_RATE_LIMITED,
-        FailureCode.BOILERPLATE,
-        FailureCode.CONTAMINATED,
-        FailureCode.MODEL_UNREACHABLE,
-        FailureCode.MODEL_REFUSED,
-        FailureCode.MODEL_TIMED_OUT,
-        FailureCode.SHARD_OUT_OF_TIME,
-        FailureCode.CONTEXT_EXCEEDED,
-        FailureCode.NOT_PROSE,
-        FailureCode.OUTPUT_TRUNCATED,
-        FailureCode.LABELS_TRUNCATED,
-        FailureCode.BAD_SHAPE,
-        FailureCode.SUMMARY_TOO_SHORT,
-        FailureCode.LENGTH_OUT_OF_RANGE,
-        FailureCode.COPIED_SOURCE,
-        FailureCode.LEAKED_ADDRESS,
-    }
-)
-
 
 class ItemHealthRow(Contract):
     """One item, one run, one terminal outcome."""
@@ -1449,25 +1401,10 @@ class ItemHealthRow(Contract):
         )
         return self
 
-    @property
-    def counts_against_source(self) -> bool:
-        """Does this failure count against the source in later source-health reads?
-
-        A row that reached the digest never counts, whatever code it carries. A
-        shape signal can ride on an `ok` row, and charging a feed for a story it
-        published would read the signal as a verdict when it is only evidence.
-        This is what spares a feed registered as publishing abstracts: its short
-        items still publish, so `too_short` on its rows stays free even though
-        the same code charges an ordinary feed whose item was rejected.
-        """
-        if self.code is None or self.outcome is ItemOutcome.OK:
-            return False
-        return self.code not in SOURCE_NEUTRAL_FAILURE_CODES
-
     @model_validator(mode="before")
     @classmethod
     def _without_the_columns_this_row_stopped_naming(cls, data: Any) -> Any:
-        """The read-side migration `CLAUDE.md` section 11 owes a removed column.
+        """The read-side migration `CLAUDE.md` section 10 owes a removed column.
 
         A work shard seals one of these payloads the moment it finishes an item,
         and a later job of the same run reads it back hours afterwards. A column
@@ -1561,11 +1498,11 @@ class ItemHealthRow(Contract):
         the summary slot and leaves the label slot empty, and rows that fill both
         stay valid.
 
-        The sum rule is what lets every reader that pools these cells -
-        `reconcile_prefill`, `publish_day_metrics`, `publish_console_band` and the
-        console's own pooled rates - stay correct with no edit of its own the day a
-        second call starts being recorded. A row that recorded one call and left
-        the total at that call's numbers would send all four quietly wrong.
+        The sum rule keeps every reader that pools these cells - publication,
+        the console band and the console's own pooled rates - consistent without
+        an edit the day a second call starts being recorded. A row that recorded
+        one call and left the total at that call's numbers would send every
+        pooled reader quietly wrong.
         """
         filled = 0
         for slot in CALL_SLOTS:

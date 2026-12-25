@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createChildContext, createRootContext } from "@idhazh/common-contracts";
 import { loadFaithfulnessCallerSettings } from "./contracts/faithfulness-wire.schema";
 import {
+  CompleteObservedPreparationSchema,
   derivePhaseStatus,
   GenerationReceiptSchema,
   PhaseEvidenceSchema,
@@ -24,7 +25,7 @@ import type {
   UnievalScorerEvidence,
 } from "./contracts/summary-eval-artifacts.schema";
 import { loadUnievalCallerSettings } from "./contracts/unieval-wire.schema";
-import { generateNativeSummary, probeServerTurnMarkers } from "./derive-turn-markers";
+import { generateNativeSummary } from "./derive-turn-markers";
 import {
   bindEvaluationRequests,
   createEmptyPairOutcomes,
@@ -34,17 +35,14 @@ import {
   readPreparedRun, runFaithfulnessAssetPrepSubprocess, runUnievalResourcePrepSubprocess,
 } from "./prepare-evaluation-run";
 import { readManualInputs } from "./read-dispatch-inputs";
-import { verifyStagedSelection } from "./select-evaluation-model";
+import { SummaryServingSession } from "./open-summary-serving";
 import type { FaithfulnessSupervisorFn } from "./supervise-faithfulness-api";
-import { SupervisedLlamaServer } from "./supervise-llama-server";
-import type { LlamaCommandOverride } from "./supervise-llama-server";
 import { SupervisedMachineTask } from "./supervise-machine-task";
 import type { MachineTaskCommandOverride } from "./supervise-machine-task";
 import type { UnievalCommandSpec } from "./supervise-unieval-api";
 import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 
 export interface PhaseRuntimeOverrides {
-  readonly llamaCommand?: LlamaCommandOverride;
   readonly machineCommand?: MachineTaskCommandOverride;
   readonly prepareFaithfulness?: () => Promise<void>;
   readonly prepareUnieval?: () => Promise<void>;
@@ -61,8 +59,8 @@ export async function collectWorkflowPhase(options: {
 }): Promise<PhaseEvidence> {
   const root = resolve(options.root);
   const env = options.env ?? process.env;
-  const { prepared, selected, settings } = readPreparedRun(root, env);
-  if (prepared.status !== "complete") {
+  const { prepared, settings } = readPreparedRun(root, env);
+  if (prepared.status !== "complete" || prepared.selected === null) {
     const first = prepared.errors[0];
     if (first !== undefined) {
       throw new WorkflowError(first.code, first.phase, first.service, first.http_status, first.source_code);
@@ -90,7 +88,8 @@ export async function collectWorkflowPhase(options: {
   let faithfulnessSnapshot: FaithfulnessScorerEvidence | null = null;
   let unievalSnapshot: UnievalScorerEvidence | null = null;
 
-  let llamaSupervisor: SupervisedLlamaServer | null = null;
+  let llamaSupervisor: SummaryServingSession | null = null;
+  let serving: Awaited<ReturnType<SummaryServingSession["start"]>> | null = null;
   let machineTask: SupervisedMachineTask | null = null;
 
   const buildPhaseSnapshot = (): PhaseEvidence => {
@@ -175,16 +174,13 @@ export async function collectWorkflowPhase(options: {
     }
 
     if (options.phase === "generation") {
-      verifyStagedSelection(outputDir, selected);
-      llamaSupervisor = new SupervisedLlamaServer(
-        root,
-        prepared,
-        selected,
-        settings,
-        options.overrides?.llamaCommand,
-      );
-      await llamaSupervisor.start(options.signal);
-      await llamaSupervisor.waitReady(options.signal);
+      const observed = CompleteObservedPreparationSchema.safeParse(prepared);
+      if (!observed.success) throw new WorkflowError("RECEIPT_INVALID", "input");
+      llamaSupervisor = new SummaryServingSession({
+        root, prepared: observed.data, settings, context: phaseOperation,
+        signal: options.signal ?? new AbortController().signal,
+      });
+      serving = await llamaSupervisor.start();
     }
 
     try {
@@ -213,20 +209,19 @@ export async function collectWorkflowPhase(options: {
     }
 
     if (options.phase === "generation") {
-      if (llamaSupervisor === null || llamaSupervisor.loaded === null) {
+      if (serving === null) {
         throw new WorkflowError("STARTUP_IDENTITY_MISMATCH", "generation", "llama");
       }
-      llamaSupervisor.assertAlive("health");
-      const markers = await probeServerTurnMarkers(selected, settings, options.signal);
-      llamaSupervisor.assertAlive("generation");
+      serving.signal.throwIfAborted();
       receipt = await generateNativeSummary({
         inputs,
         prepared,
-        selected,
-        loaded: llamaSupervisor.loaded,
-        markers,
+        selected: serving.model,
+        loaded: serving.loaded,
+        markers: serving.markers,
+        client: serving.client,
         settings,
-        signal: options.signal,
+        signal: serving.signal,
       });
       receiptSha256 = writeJsonResult(join(outputDir, "generation.json"), GenerationReceiptSchema, receipt);
     } else {
@@ -328,8 +323,7 @@ export async function collectWorkflowPhase(options: {
     if (options.phase === "generation") {
       if (llamaSupervisor !== null) {
         try {
-          await llamaSupervisor.close();
-          llamaStopped = true;
+          llamaStopped = await llamaSupervisor.close();
         } catch (error) {
           llamaStopped = false;
           phaseErrors.push(

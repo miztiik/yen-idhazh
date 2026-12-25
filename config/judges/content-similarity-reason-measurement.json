@@ -1,0 +1,19 @@
+{
+  "version": "2026-12-21",
+  "changelog": [
+    {"version": "2026-12-21", "change": "Declare the fixed reason measurement source, sample limit and execution budget."}
+  ],
+  "budget_minutes": 240,
+  "sample_limit": 12,
+  "source": {
+    "run_id": "50704352404",
+    "run_identity": "2026-12-21-50704352404",
+    "run_attempt": 1,
+    "digest_date": "2026-12-20",
+    "artifact_id": "17398166464",
+    "artifact_name": "council-selection-2026-12-20",
+    "snapshot_commit": "4244a94a1013aaffd6b7132566e6f84578958ddb",
+    "draw_member": "runs/2026-12-21-50704352404/1/2026-12-20/selection/content-similarity-judge/2026-12-20-content-similarity-judge.merge-floor.csv",
+    "receipt_member": "runs/2026-12-21-50704352404/1/2026-12-20/preparation/content-similarity-judge/receipt.json"
+  }
+}

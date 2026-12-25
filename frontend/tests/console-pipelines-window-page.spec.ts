@@ -2,6 +2,7 @@
 import { expect, test } from './support/door-page';
 import { serverCompiler } from './support/server-render';
 import { resolve } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { render } from 'svelte/server';
 import { daysInWindow, windowOfDays } from '../src/lib/charts/viewport';
@@ -15,6 +16,7 @@ import { shortDate } from '../src/lib/format';
 import { ITEM_HEALTH_COLUMNS, SCORE_COLUMNS } from '../src/lib/server/ledger-rows';
 import { hydrated, setWindow, routeHref } from './support/console-window/controls';
 import { THROUGH, FIRST, dayBefore, nativeRow, timedRow, packedPipelines, servePipelines, settled } from './support/pipelines-ledgers';
+import { decodeQuestion } from '../src/lib/console/explorer/address';
 
 const cases = [
 	{ state: 'two items failed and one was timed', timed: 1, failures: 2 },
@@ -156,6 +158,98 @@ test('the timing key follows the painted marks, not the unplotted call details',
 	await expect(plot.locator('[data-trend-outline]')).toHaveCount(0);
 });
 
+test('panel actions disclose the settled SQL and isolate failed or overtaken refreshes', async ({ page }, info) => {
+	const newest = new Date(Date.now()).toISOString().slice(0, 10);
+	const earlier = dayBefore(newest, 1);
+	const root = await packedPipelines(info.outputPath('panel-refresh'), [
+		{ covers: earlier, rows: [timedRow(earlier)] },
+		{ covers: newest, rows: [timedRow(newest), nativeRow(newest, { stage: 'fetch', outcome: 'failed', item_id: 'failed' })] }
+	]);
+	const path = resolve(root, 'compact', 'item-health', 'index', 'daily.json');
+	const valid = readFileSync(path);
+	const daily = /\/state\/compact\/item-health\/index\/daily\.json$/;
+	let indexRequests = 0;
+	page.on('request', (request) => {
+		if (daily.test(new URL(request.url()).pathname)) indexRequests++;
+	});
+	await servePipelines(page, root);
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto(routeHref('pipelines'));
+	await hydrated(page);
+	await setWindow(page, 7);
+	await page.locator('#where-the-time-went').scrollIntoViewIfNeeded();
+	await settled(page);
+
+	const panel = page.locator('[data-console-panel-id="item-time-split"]');
+	const sibling = page.locator('[data-console-panel-id="failure-mix"]');
+	const chart = panel.locator('.date-series-plot');
+	const siblingChart = sibling.locator('.date-series-plot');
+	const refresh = panel.getByRole('button', { name: 'Refresh', exact: true });
+	const status = panel.locator('[data-panel-refresh-status]');
+	await expect(chart).toHaveAttribute('data-readout-columns', '2');
+	await expect(siblingChart).toHaveAttribute('data-readout-columns', '2');
+
+	const requestsBeforeDisclosure = indexRequests;
+	const query = panel.getByRole('button', { name: 'DuckDB Query', exact: true });
+	await query.hover();
+	await expect(query).toHaveAttribute('aria-expanded', 'false');
+	await query.press('Enter');
+	const disclosure = panel.locator('[data-panel-query-popover]');
+	await expect(disclosure).toBeVisible();
+	const sql = await disclosure.locator('pre code').innerText();
+	const href = await disclosure.getByRole('link', { name: 'Open in Data Explorer' }).getAttribute('href');
+	const address = new URL(href!, page.url()).searchParams;
+	expect(sql).toContain('FROM "item-health"');
+	expect(address.get('from')).toBe(earlier);
+	expect(address.get('end')).toBe(newest);
+	expect(await decodeQuestion(address.get('q')!)).toBe(sql);
+	await disclosure.getByRole('button', { name: 'Copy SQL' }).click();
+	await expect(disclosure.getByRole('status')).toHaveText('SQL copied.');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sql);
+	expect(indexRequests).toBe(requestsBeforeDisclosure);
+	await disclosure.getByRole('button', { name: 'Close query' }).click();
+	await expect(query).toBeFocused();
+
+	const panelHeight = (await panel.boundingBox())?.height;
+	writeFileSync(path, 'not a compact index');
+	await refresh.click();
+	await expect(status).toHaveText('Could not refresh. Previous readings are unchanged.');
+	await expect(chart).toHaveAttribute('data-readout-columns', '2');
+	await expect(siblingChart).toHaveAttribute('data-readout-columns', '2');
+	expect((await panel.boundingBox())?.height).toBe(panelHeight);
+	expect(indexRequests).toBe(requestsBeforeDisclosure + 1);
+	writeFileSync(path, valid);
+
+	let release: () => void = () => {};
+	const held = new Promise<void>((done) => { release = done; });
+	let arrived: () => void = () => {};
+	const requested = new Promise<void>((done) => { arrived = done; });
+	// Not `times: 1`: an expiring last page route releases the held request before the context route answers.
+	let holding = true;
+	await page.route(daily, async (request) => {
+		if (holding) {
+			holding = false;
+			arrived();
+			await held;
+		}
+		await request.fallback();
+	});
+	try {
+		await refresh.click();
+		await requested;
+		await expect(status).toHaveText('Refreshing...');
+		await setWindow(page, 1);
+	} finally {
+		release();
+	}
+	await settled(page);
+	await expect(chart).toHaveAttribute('data-readout-columns', '1');
+	await expect(status).toBeEmpty();
+	await refresh.click();
+	await expect(status).toHaveText('Refreshed');
+	await expect(siblingChart).toHaveAttribute('data-readout-columns', '1');
+});
+
 test('THE ORACLE: before a script reads the window, each panel holds its waiting box and says nothing of the window', async ({ page }) => {
 	const document = await (await page.request.get(routeHref('pipelines'))).text();
 	for (const name of ['failure-mix', 'item-time-split']) expect(document).toContain(`data-reserved="${name}"`);
@@ -217,6 +311,7 @@ test('a rule stated over 14 days prints no median in a 7-day window', async ({ p
 	await page.goto(routeHref('pipelines'));
 	await hydrated(page);
 	const section = page.locator('[data-windowed="chart-drawing"]');
+	await page.locator('#what-reached-the-digest').scrollIntoViewIfNeeded();
 	await section.scrollIntoViewIfNeeded();
 	await setWindow(page, 14);
 	await expect(section.locator('[data-window-too-narrow="chart-drawing"]')).toHaveCount(0);

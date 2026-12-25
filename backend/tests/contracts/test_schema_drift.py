@@ -1,6 +1,6 @@
 """Does every Python-owned persisted shape still read back the way it was written?
 
-The round trip through every fixture, and the release blocker section 11 names:
+The round trip through every fixture, and the release blocker section 10 names:
 a payload yesterday's run wrote has to load today.
 
 The schema each contract describes is computed here rather than read off disk.
@@ -110,13 +110,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
                 "task_cgroup": None,
                 **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
-        elif contract.__schema_stem__ in (
-            "story-clusters-row",
-            "story-similarity-pair-verdict",
-            "story-similarity-runner-report",
-            "story-similarity-threshold-history-row",
-            "story-similarity-score-pool",
-        ):
+        elif contract.__schema_stem__ == "story-clusters-row":
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
             expected = {
@@ -279,7 +273,7 @@ def load_summary(payload: dict[str, Any]) -> Contract:
 
 
 def test_a_payload_written_before_a_field_existed_still_reads() -> None:
-    """Section 11's release blocker, tested against the key rather than the stamp.
+    """Section 10's release blocker, tested against the key rather than the stamp.
 
     A payload from before the summarizer wrote titles has no `title` key at all.
     It must still load, and its committed `output_digest` must still verify -
@@ -328,7 +322,7 @@ def test_a_historical_visual_without_a_kind_still_reads_as_a_chart() -> None:
     [("digest-day", "two-runs.json"), ("digest-view", "one-day.json")],
 )
 def test_a_published_day_that_still_carries_key_points_reads(stem: str, fixture: str) -> None:
-    """Section 11's release blocker, for a field that left a frozen payload.
+    """Section 10's release blocker, for a field that left a frozen payload.
 
     Every day published before 2026-09-24 carries `key_points` on every item,
     and a published day is never rewritten. `extra="forbid"` would refuse one
@@ -347,7 +341,7 @@ def test_a_published_day_that_still_carries_key_points_reads(stem: str, fixture:
 
 
 def test_a_run_record_a_real_run_wrote_still_reads_after_the_blocks_split() -> None:
-    """Section 11's release blocker, asked of a payload a run really published.
+    """Section 10's release blocker, asked of a payload a run really published.
 
     The settings became two plain mappings on 2026-09-21. Every record written
     before that carries one typed block under the old key, with the spellings
@@ -358,7 +352,7 @@ def test_a_run_record_a_real_run_wrote_still_reads_after_the_blocks_split() -> N
 
     One file, copied out of the archive rather than read from it: a test that
     walked the published days would cost more every day the pipeline runs and go
-    red on a date nobody chose (`CLAUDE.md` section 13).
+    red on a date nobody chose (`CLAUDE.md` section 12).
     """
     payload = json.loads(read_text(FIXTURES_DIR / "run-manifest" / RETIRED_OPTION_RECORD))
     carried = [

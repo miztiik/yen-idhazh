@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Commodity / type of payment",
+    "y": "Price per unit (\u20b9)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-b3h071ran1msqj9g",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "DAP, international cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "DAP, domestic price for farmers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Urea, global ceiling price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Urea, domestic price for farmers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-6383-6389","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000"},
+    {"derived": null,"element_id": "quantity-6466-6472","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1300"},
+    {"derived": null,"element_id": "quantity-6510-6516","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "3000"},
+    {"derived": null,"element_id": "quantity-6554-6558","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "300"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Fertiliser prices Modi cited at Hapur rally",
+  "type": "dot",
+  "version": "2026-11-25"
+}

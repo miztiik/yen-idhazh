@@ -1,76 +1,59 @@
 /** Admit only the job's verified Record, machine and trace bytes to Work delivery. */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
+  HOST_HARDWARE_VERSION, HostHardwareRowSchema,
   ReadTaskPerformanceRowSchema, Sha256Schema, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { WORK_TRACE_SCOPE } from "@idhazh/common-contracts/schemas/work-receipts-manifest";
 import { verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
 import { readPrivateRawDay, regularLedgerPath } from "@idhazh/ledger-file-writer";
-import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
-import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
-import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/deliver-work-receipts";
+import { verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
+import {
+  dayPath, deriveWorkReceipt, digestTracePaths, hostFingerprintWriter, HOST_FINGERPRINT_LEDGER, RECORD_LEDGER_NAMES,
+  registration, taskPerformanceWriter, TASK_PERFORMANCE_LEDGER, VISUAL_ATTEMPT_LEDGER, WORK_RECEIPT_ROOTS, WORK_TASK_NAMES,
+} from "../../digest-publisher/src/derive-work-receipt-scopes";
+import type { DerivedWorkReceipt, WorkReceiptEntry } from "../../digest-publisher/src/derive-work-receipt-scopes";
+import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/verify-work-receipts";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
-import { digestTraceLifecycle, digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
-import { digestVisualAttemptWriter } from "../src/record-digest-visual-attempt";
+import { digestTraceLifecycle, readSealedDigestTrace } from "../src/record-digest-trace";
 import { readRetainedWorkVisualAttempts } from "./retain-work-visual-attempts";
 
-export const WORK_RECEIPT_ROOTS = { state: "state", performance: "performance" } as const;
-const VISUAL_ATTEMPT_LEDGER = "visual-design-attempts";
-const RECORD_LEDGER_NAMES = ["item-health", "summary-quality-evals", VISUAL_ATTEMPT_LEDGER] as const;
-const TASK_NAMES = ["work", "serve-summarizer", "encode-search-texts", "score-faithfulness-window", "run-ner-spacy"] as const;
 const HOST_ROW = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
 type ScopeInput = { date: string; writer: WriterIdentity; configDirectory: string };
 type Evidence = { receipts: WorkDeliveryReceipt[]; scopes: WorkWriteScope[] };
-
-function registration(catalog: LedgerCatalog, name: string): LedgerRegistration {
-  const entry = catalog.require(name);
-  const family = catalog.families.find(group => group.ledgers.includes(entry));
-  if (!family || entry.grain !== "raw-and-compact") {
-    throw new Error(`Work requires a registered raw ledger: ${name}`);
-  }
-  return { name, family: family.name, grain: entry.grain, prefix: entry.prefix.split("/"),
-    lifecycle_status: family.lifecycle_status };
-}
-
-function dayPath(entry: LedgerRegistration, date: string): string {
-  return ["raw", ...entry.prefix, ...date.split("-")].join("/");
-}
-
-function expectedWriter(writer: WriterIdentity, fields: Pick<WriterIdentity, "task_name" | "job" | "producer">) {
-  return { ...writer, ...fields };
-}
 
 async function fileHash(root: string, path: string) {
   const file = await regularLedgerPath(root, path, "file", () => new Error("Work receipt does not name a private file"));
   return createHash("sha256").update(await readFile(file)).digest("hex");
 }
 
+function derive(catalog: LedgerCatalog, input: ScopeInput, entry: WorkReceiptEntry): DerivedWorkReceipt {
+  return deriveWorkReceipt({ catalog, date: input.date, writer: input.writer, entry });
+}
+
+/** Admit what the reader observed only when it is exactly where the shared derivation puts that file. */
 function addReceipt(
-  evidence: Evidence, scope: WorkWriteScope, root: keyof typeof WORK_RECEIPT_ROOTS,
-  path: string, sha256: string, input: ScopeInput,
+  evidence: Evidence, derived: DerivedWorkReceipt, root: keyof typeof WORK_RECEIPT_ROOTS,
+  path: string, sha256: string,
 ) {
-  evidence.scopes.push(scope);
-  evidence.receipts.push({
-    sourcePath: `${WORK_RECEIPT_ROOTS[root]}/${path}`, targetPath: `state/${path}`,
-    fileSha256: sha256, scope: scope.name, writer: scope.writer, date: input.date, shard: scope.writer.shard,
-  });
+  if (derived.receipt.sourcePath !== `${WORK_RECEIPT_ROOTS[root]}/${path}`) {
+    throw new Error("Work receipt path differs from its derivation");
+  }
+  evidence.scopes.push(derived.scope);
+  evidence.receipts.push({ ...derived.receipt, fileSha256: sha256 });
 }
 
 export async function readWorkHostReceipt(
   input: ScopeInput & { performanceDirectory: string }, catalog: LedgerCatalog,
 ) {
-  const entry = registration(catalog, "host-fingerprint");
-  if (input.writer.pipeline_name !== "digest" || input.writer.task_name !== "work" || input.writer.job !== "work") {
-    throw new Error("Host proof requires a Work identity");
-  }
-  const writer = { ...input.writer, pipeline_name: input.writer.pipeline_name,
-    task_name: input.writer.task_name, producer: HOST_FINGERPRINT_PRODUCER };
+  const entry = registration(catalog, HOST_FINGERPRINT_LEDGER);
+  const writer = hostFingerprintWriter(input.writer);
   let receipt;
   for await (const file of readPrivateRawDay(input.performanceDirectory, entry, input.date, HOST_ROW)) {
     if (receipt !== undefined || !isDeepStrictEqual(file.envelope.identity, writer)) {
@@ -94,8 +77,7 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
   const registryPath = join(input.configDirectory, "ledgers.json");
   const catalog = parseLedgerCatalog(await Bun.file(registryPath).json());
   const evidence: Evidence = { receipts: [], scopes: [] };
-  const recordWriter = { ...input.writer, producer: "stages.record" };
-  const recordScopes = RECORD_LEDGER_NAMES.map(name => ({
+  const recordScopes = [...RECORD_LEDGER_NAMES, VISUAL_ATTEMPT_LEDGER].map(name => ({
     name, day: dayPath(registration(catalog, name), input.date),
   }));
   const seenRecord = new Set<string>();
@@ -110,14 +92,13 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
       throw new Error("Record output falls outside its registered Work shard scope");
     }
     const visualId = scope.name === VISUAL_ATTEMPT_LEDGER ? Sha256Schema.parse(file.visual_id) : undefined;
-    const writer = visualId === undefined ? recordWriter : digestVisualAttemptWriter(input.writer, visualId);
     const name = visualId === undefined ? scope.name : `${scope.name}:${visualId}`;
-    const target = visualId === undefined ? `state/${scope.day}` : `state/${path}`;
-    if (!isDeepStrictEqual(file.writer, writer) || seenRecord.has(name)) {
+    const derived = derive(catalog, input, { scope: name, fileId: file.receipt.file_id });
+    if (!isDeepStrictEqual(file.writer, derived.scope.writer) || seenRecord.has(name)) {
       throw new Error("Record output has a foreign or duplicate Work writer");
     }
     seenRecord.add(name);
-    addReceipt(output, { name, paths: [target], writer }, "state", file.source_path, file.file_sha256, input);
+    addReceipt(output, derived, "state", file.source_path, file.file_sha256);
   }
   for (const file of input.recordFiles) addRecordFile(file, evidence, false);
 
@@ -132,8 +113,9 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
   try {
     const host = await readWorkHostReceipt(input, catalog);
     if (host.receipt !== undefined) {
-      addReceipt(evidence, { name: "host-fingerprint", paths: [`state/${host.day}`], writer: host.writer },
-        "performance", host.receipt.path, await fileHash(input.performanceDirectory, host.receipt.path), input);
+      addReceipt(evidence,
+        derive(catalog, input, { scope: HOST_FINGERPRINT_LEDGER, fileId: basename(host.receipt.path, ".parquet") }),
+        "performance", host.receipt.path, await fileHash(input.performanceDirectory, host.receipt.path));
       hostUnitId = host.receipt.unit_id;
     }
   } catch {
@@ -141,19 +123,19 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
   }
 
   try {
-    const entry = registration(catalog, "task-performance");
+    const entry = registration(catalog, TASK_PERFORMANCE_LEDGER);
     const day = dayPath(entry, input.date);
     const tasks: Evidence = { receipts: [], scopes: [] };
     const seenTasks = new Set<string>();
     for await (const file of readPrivateRawDay<StoredTaskPerformanceRow>(
       input.performanceDirectory, entry, input.date, TaskPerformanceRawContracts,
     )) {
-      const task = TASK_NAMES.find(name => name === file.envelope.identity.task_name);
+      const task = WORK_TASK_NAMES.find(name => name === file.envelope.identity.task_name);
       if (task === undefined || seenTasks.has(task) || file.rows.length !== 1) {
         throw new Error("Work Task Performance evidence has an unknown or duplicate task");
       }
       seenTasks.add(task);
-      const writer = expectedWriter(input.writer, { task_name: task, producer: TASK_PERFORMANCE_PRODUCER, job: null });
+      const writer = taskPerformanceWriter(input.writer, task);
       const row = ReadTaskPerformanceRowSchema.parse(file.rows[0]?.row);
       const kind = task === "serve-summarizer" ? "model-serving" : "workflow-task";
       if (row.date !== input.date || row.run_id !== writer.run_id || row.pipeline_name !== writer.pipeline_name
@@ -176,8 +158,8 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
           task_name: task, shard: writer.shard, git_sha: writer.git_sha,
         }, row, receipt: file.receipt,
       });
-      addReceipt(tasks, { name: task, paths: [`state/${path}`], writer }, "performance", path,
-        await fileHash(input.performanceDirectory, path), input);
+      addReceipt(tasks, derive(catalog, input, { scope: task, fileId: file.envelope.file_id }), "performance", path,
+        await fileHash(input.performanceDirectory, path));
     }
     evidence.receipts.push(...tasks.receipts);
     evidence.scopes.push(...tasks.scopes);
@@ -196,8 +178,8 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
     });
     if (file !== undefined) {
       if (trace.status !== "active") throw new Error("Work trace belongs to an inactive ledger");
-      addReceipt(evidence, { name: "traces", paths: [paths.target_path], writer: input.writer },
-        "performance", paths.source_path, file.file_sha256, input);
+      addReceipt(evidence, derive(catalog, input, { scope: WORK_TRACE_SCOPE, fileId: null }),
+        "performance", paths.source_path, file.file_sha256);
     }
   } catch {
     input.warn("trace_evidence_refused");

@@ -30,6 +30,7 @@ export async function buildCouncilMatrix(input: {
         run_id, attempt, git_sha, date, judge_id: tenant, shard: 0, shards,
       }, trial);
       if (prepared?.receipt.state !== "ready") continue;
+      if (judge.model !== null && (!("model_observation" in judge.model) || judge.model.model_observation === null)) continue;
       for (let shard = 0; shard < shards; shard++) {
         matrix.push(CouncilMatrixCellSchema.parse({ tenant, date, shard, shards, runs_model: judge.model !== null }));
       }

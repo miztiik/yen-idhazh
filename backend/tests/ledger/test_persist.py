@@ -30,9 +30,9 @@ from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_t
 
 from idhazh import ledger
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, Model, RunId, ServerJob
-from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.eval_row import EvalRow
+from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.file_envelope import (
     Compression,
@@ -42,6 +42,7 @@ from idhazh.contracts.file_envelope import (
     Tier,
     WriterIdentity,
 )
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import (
     HOST_HARDWARE_VERSION,
     HostFingerprintRow,
@@ -49,7 +50,6 @@ from idhazh.contracts.host_fingerprint import (
 )
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import filenames, json_lines, parquet
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.persist import file_columns
@@ -68,7 +68,7 @@ A_SHA: Final = "0735031c2a9e4b8f1d6c3a5e7b9d0f2a4c6e8b1d"
 #: Which ledger each fixture contract is written into. The door does not tie a
 #: contract to a ledger, so this only has to be a real, active one.
 LEDGER_OF: Final[dict[type[Contract], LedgerName]] = {
-    VisualPruneRow: LedgerName.VISUAL_PRUNES,
+    FeedHealthRow: LedgerName.FEED_HEALTH,
     FeedRetirementRow: LedgerName.FEED_RETIREMENTS,
     HostFingerprintRow: LedgerName.HOST_FINGERPRINT,
     EvalRow: LedgerName.SUMMARY_QUALITY_EVALS,
@@ -217,6 +217,15 @@ def _fixture_rows(model: type[Contract]) -> list[Contract]:
     return list(fixture_rows(model))
 
 
+def _cleanup_samples() -> list[dict[str, Any]]:
+    """The recorded cleanup rows the committed raw files hold, as plain JSON."""
+    folder = CONTRACT_FIXTURES_DIR / "visual-prune-row"
+    return [
+        json.loads(read_text(folder / f"{name}.json"))
+        for name in ("fuse-tripped", "policy-off")
+    ]
+
+
 def _identity(*, attempt: int = 1, job: ServerJob = ServerJob.ASSEMBLE) -> WriterIdentity:
     return WriterIdentity(
         run_id=A_RUN, attempt=attempt, job=job, shard=3, producer="tests.ledger", git_sha=A_SHA
@@ -257,7 +266,7 @@ def test_a_short_lived_parquet_reader_prints_the_expected_row_count() -> None:
         text=True,
         check=False,
     )
-    assert result.stdout.strip() == str(len(_fixture_rows(VisualPruneRow)))
+    assert result.stdout.strip() == str(len(_cleanup_samples()))
 
 
 @pytest.mark.parametrize("fmt", list(Format), ids=[fmt.value for fmt in Format])
@@ -471,10 +480,18 @@ def test_nested_read_side_migration_runs_under_both_engines(fmt: Format, tmp_pat
 
 @pytest.mark.parametrize("fmt", list(Format), ids=[fmt.value for fmt in Format])
 def test_the_files_an_earlier_engine_wrote_still_load(fmt: Format) -> None:
-    """A file yesterday's build committed has to read today (CLAUDE.md section 11)."""
-    committed = FIXTURES_DIR / "parquet" / f"visual-prunes-raw-2026-09-06.{fmt.value}"
+    """A file yesterday's build committed has to read today (CLAUDE.md section 10).
 
-    assert ledger.load([committed], model=VisualPruneRow) == _fixture_rows(VisualPruneRow)
+    The older file lacks the columns added since, which is why each stored row is
+    compared on the recorded row's own cells.
+    """
+    committed = FIXTURES_DIR / "parquet" / f"visual-prunes-raw-2026-09-06.{fmt.value}"
+    samples = _cleanup_samples()
+
+    assert [
+        {name: row.get(name) for name in sample}
+        for row, sample in zip(_stored(committed), samples, strict=True)
+    ] == samples
     assert ledger.read_envelope(committed).ledger is LedgerName.VISUAL_PRUNES
 
 
@@ -487,9 +504,9 @@ def test_every_file_carries_a_whole_envelope_that_round_trips_byte_for_byte(
 ) -> None:
     (written,) = ledger.persist(
         tmp_path,
-        _fixture_rows(VisualPruneRow),
-        ledger=LedgerName.VISUAL_PRUNES,
-        covers="2026-09-06",
+        _fixture_rows(FeedHealthRow),
+        ledger=LedgerName.FEED_HEALTH,
+        covers="2026-08-23",
         identity=_identity(),
         fmt=fmt,
     )
@@ -522,7 +539,7 @@ def test_every_file_carries_a_whole_envelope_that_round_trips_byte_for_byte(
             "compression",
         )
     }, "a raw file carries every key but period and built_from"
-    assert envelope.row_schema_version == VisualPruneRow.schema_version()
+    assert envelope.row_schema_version == FeedHealthRow.schema_version()
     assert envelope.writer == (parquet if fmt is Format.PARQUET else json_lines).__name__
 
 
@@ -533,9 +550,9 @@ def test_the_filename_is_the_file_id_and_both_identifiers_recompute(
     """The oracle: name, envelope and column agree, and each identifier is recomputable."""
     (written,) = ledger.persist(
         tmp_path,
-        _fixture_rows(VisualPruneRow),
-        ledger=LedgerName.VISUAL_PRUNES,
-        covers="2026-09-06",
+        _fixture_rows(FeedHealthRow),
+        ledger=LedgerName.FEED_HEALTH,
+        covers="2026-08-23",
         identity=_identity(),
         fmt=fmt,
     )
@@ -573,19 +590,19 @@ def test_two_attempts_at_one_unit_are_two_files_and_the_union_keeps_the_second(
     keeping the highest attempt per unit holds attempt 2's rows only - even when
     attempt 2 wrote fewer rows than attempt 1.
     """
-    rows = _fixture_rows(VisualPruneRow)
+    rows = _fixture_rows(FeedHealthRow)
     first = ledger.persist(
         tmp_path,
         rows,
-        ledger=LedgerName.VISUAL_PRUNES,
-        covers="2026-09-06",
+        ledger=LedgerName.FEED_HEALTH,
+        covers="2026-08-23",
         identity=_identity(attempt=1),
     )
     second = ledger.persist(
         tmp_path,
         rows[:1],
-        ledger=LedgerName.VISUAL_PRUNES,
-        covers="2026-09-06",
+        ledger=LedgerName.FEED_HEALTH,
+        covers="2026-08-23",
         identity=_identity(attempt=2),
     )
     newest: dict[object, tuple[int, Path]] = {}
@@ -600,7 +617,7 @@ def test_two_attempts_at_one_unit_are_two_files_and_the_union_keeps_the_second(
     first_envelope = ledger.read_envelope(first[0])
     second_envelope = ledger.read_envelope(second[0])
     assert first_envelope.unit_id == second_envelope.unit_id
-    assert ledger.load([path for _, path in newest.values()], model=VisualPruneRow) == rows[:1]
+    assert ledger.load([path for _, path in newest.values()], model=FeedHealthRow) == rows[:1]
 
 
 def test_pack_v8_packs_the_worked_example() -> None:
@@ -746,8 +763,8 @@ def test_a_period_that_held_nothing_is_still_a_file_with_every_column(tmp_path: 
     built = ledger.render_period(
         tmp_path,
         [],
-        model=VisualPruneRow,
-        ledger=LedgerName.VISUAL_PRUNES,
+        model=FeedHealthRow,
+        ledger=LedgerName.FEED_HEALTH,
         period=Period.DAILY,
         covers="2026-09-06",
         identity=_identity(job=ServerJob.RUN_TASKS),
@@ -756,24 +773,25 @@ def test_a_period_that_held_nothing_is_still_a_file_with_every_column(tmp_path: 
 
     assert not built.path.exists(), "rendering writes nothing"
     columns = pyarrow.parquet.read_schema(pyarrow.BufferReader(built.data)).names
-    assert set(VisualPruneRow.model_fields) - {"version"} <= set(columns)
+    assert set(FeedHealthRow.model_fields) - {"version"} <= set(columns)
     assert {"unit_id", "attempt", "covers"} <= set(columns)
     assert parquet.read(built.data)[1] == []
 
 
 def test_a_row_naming_another_try_than_its_writer_is_refused(tmp_path: Path) -> None:
     """The union ranks on `attempt`, so a row's own may not contradict the writer that files it."""
-    (row,) = _fixture_rows(CollectionPruneRow)[:1]
-    assert isinstance(row, CollectionPruneRow)
-    mismatched = row.model_copy(update={"attempt": 1})
+    row = HarvestCorpusRun(
+        version="2026-12-06", run_id=A_RUN, attempt=1, date="2026-09-24", digest_date="2026-09-24",
+        observed_at_utc="2026-09-24T00:00:00Z", trigger="scheduled", status="unchanged", input_coverage="read",
+    )
 
     with pytest.raises(ValueError, match="a row names attempt 1 and its writer is 2"):
         ledger.persist(
             tmp_path,
-            [mismatched],
-            ledger=LedgerName.GARDENER,
-            covers=mismatched.date,
-            identity=_identity(attempt=2, job=ServerJob.RUN_TASKS),
+            [row],
+            ledger=LedgerName.HARVEST_CORPUS_RUNS,
+            covers=row.date,
+            identity=_identity(attempt=2),
         )
     assert not tmp_path.exists() or not any(tmp_path.rglob("*.*"))
 
@@ -858,7 +876,7 @@ def test_a_compact_write_refuses_a_period_of_the_wrong_shape_before_anything_is_
 
 
 def test_one_file_holds_rows_of_one_contract(tmp_path: Path) -> None:
-    mixed = [*_every_column_rows(), *_fixture_rows(VisualPruneRow)]
+    mixed = [*_every_column_rows(), *_fixture_rows(FeedHealthRow)]
 
     with pytest.raises(TypeError, match="one file holds rows of one contract"):
         ledger.persist(
@@ -946,18 +964,18 @@ def _rewritten(path: Path, **envelope: str) -> Path:
 def test_a_file_written_under_a_newer_shape_is_refused_naming_both_stamps(tmp_path: Path) -> None:
     (written,) = ledger.persist(
         tmp_path,
-        _fixture_rows(VisualPruneRow),
-        ledger=LedgerName.VISUAL_PRUNES,
-        covers="2026-09-06",
+        _fixture_rows(FeedHealthRow),
+        ledger=LedgerName.FEED_HEALTH,
+        covers="2026-08-23",
         identity=_identity(),
         fmt=Format.JSON,
     )
     _rewritten(written, schema_version="2099-01-01")
 
     with pytest.raises(ValueError, match="2099-01-01") as refused:
-        ledger.load([written], model=VisualPruneRow)
+        ledger.load([written], model=FeedHealthRow)
 
-    assert VisualPruneRow.schema_version() in str(refused.value)
+    assert FeedHealthRow.schema_version() in str(refused.value)
     assert written.name in str(refused.value)
 
 
@@ -1028,7 +1046,7 @@ def test_a_refused_rows_own_value_never_reaches_the_traceback(tmp_path: Path) ->
     `str(ValueError)` is not the only door: `traceback.format_exception` walks
     the chained cause and prints its text whole, which an uncaught crash or a
     `logger.exception` call would do too. The row's own value must stay out of
-    that text as well (Guardrail #11; plan maintainer fold, 2026-10-07).
+    that text as well (Guardrail #11).
     """
     canary = "CANARY-9f2a-an-articles-fetched-title"
     (written,) = ledger.persist(

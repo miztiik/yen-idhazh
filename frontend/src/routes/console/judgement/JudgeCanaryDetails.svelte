@@ -49,6 +49,12 @@
 						<span>Expected: {item.expected ?? 'No usable key'} &middot;
 							Original: {item.original ?? absent} &middot; Reversed: {item.reversed ?? absent}</span>
 						<span class="outcome">{item.outcome}</span>
+						{#if item.originalReason !== null}
+							<p class="model-note"><span class="model-note-label">Original model note, unchecked:</span> {item.originalReason}</p>
+						{/if}
+						{#if item.reversedReason !== null}
+							<p class="model-note"><span class="model-note-label">Reversed model note, unchecked:</span> {item.reversedReason}</p>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -72,4 +78,6 @@
 		overflow-wrap: anywhere;
 	}
 	.outcome { margin-inline-start: auto; color: var(--color-text-secondary); }
+	.model-note { flex-basis: 100%; }
+	.model-note-label { color: var(--color-text-secondary); }
 </style>

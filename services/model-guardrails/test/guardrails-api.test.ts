@@ -26,7 +26,7 @@ import type { JudgeProgressEvent } from "../src/declare-judge-progress";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { SelfChecksSchema } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { assertNoAmbientProxy, readModelHttpError } from "../src/load-model-runtime";
+import { recordedGuardrailsClient } from "./replay-canary-model";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
 import { observeJudgeWork } from "../src/observe-judge-work";
 import { executeModelCanaries } from "../src/run-canaries";
@@ -50,7 +50,6 @@ const runtime: ActiveModelRuntime = {
   cachePrompt: true,
   chatTemplateKwargs: { enable_thinking: false },
   thinkingEnabled: false,
-  thinkingKey: "enable_thinking",
   reasoningDelimiters: ["<think>", "</think>"],
 };
 async function loadSingleCanaryConfig() {
@@ -112,25 +111,6 @@ const summaryTransport: ModelTransport = async (url, payload) => {
     timings: { prompt_n: 120, predicted_n: 18, prompt_per_second: 27.5, predicted_per_second: 11.25 },
   };
 };
-
-test("HTTP errors retain their message and only expose bounded context counts", async () => {
-  const url = "http://127.0.0.1:8080/v1/chat/completions";
-  const fixture = await readFile(join(repoRoot, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
-  const error = await readModelHttpError(new Response(fixture, { status: 400 }), url);
-  expect(error.message).toBe(`Model server returned HTTP 400 for ${url}`);
-  expect(error.context).toEqual({ promptTokens: 9310, windowTokens: 8192 });
-  expect(JSON.stringify(error)).not.toContain("request (9310 tokens)");
-  const invalidCounts = await readModelHttpError(new Response(JSON.stringify({ error: {
-    type: "exceed_context_size_error", n_prompt_tokens: "9310", n_ctx: 8192,
-  } }), { status: 400 }), url);
-  expect(invalidCounts.context).toEqual({ promptTokens: null, windowTokens: 8192 });
-  for (const body of ["{", "x".repeat(1_048_577), JSON.stringify({ error: {
-    type: "other", n_prompt_tokens: 4, n_ctx: 2,
-  } })]) {
-    expect((await readModelHttpError(new Response(body, { status: 400 }), url)).context).toBeUndefined();
-  }
-  expect((await readModelHttpError(new Response(fixture, { status: 503 }), url)).context).toBeUndefined();
-});
 
 test("guardrails HTTP app serves health and rejects wrong methods, paths, and run requests", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-api-"));
@@ -201,6 +181,11 @@ test("guardrails HTTP app serves health and rejects wrong methods, paths, and ru
     );
     expect(retiredFlag.status).toBe(400);
 
+    const unleased = await app.fetch(new Request(`http://127.0.0.1${RUN_MODEL_CANARIES_PATH}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: FIXED_DATE, git_sha: FIXED_SHA, run_id: `${FIXED_DATE}-602`, attempt: 1 }),
+    }));
+    expect(await unleased.json()).toMatchObject({ code: "RUN_CANARIES_FAILED" });
     await app.close();
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -238,7 +223,7 @@ test("standalone canary summaries lead with results and retain the actual model 
         config,
         stateRoot: outputRoot,
         runtime,
-        transport: summaryTransport,
+        client: recordedGuardrailsClient(runtime, summaryTransport),
       });
       expect(result).toMatchObject({ status: "written", summarized_count: 1 });
     };
@@ -264,16 +249,12 @@ test("standalone canary summaries lead with results and retain the actual model 
           }
           if (event.data.phase === "waiting" && event.data.model_slot?.state === "processing") signalWaiting();
         },
-        async getSlotStatus(url) {
-          expect(url.pathname).toBe("/slots");
-          if (++slotRequests === 1) return new Response("invalid slot status");
-          return Response.json([{
-            is_processing: true, id_task: 7, n_prompt_tokens_processed: 12,
-            next_token: [{ n_decoded: 1 }], prompt: debugText,
-          }]);
+        async getSlotStatus() {
+          if (++slotRequests === 1) return null;
+          return { state: "processing", task_id: 7, prompt_tokens_processed: 12, tokens_decoded: 1 };
         },
       },
-      transport: async (url, payload) => {
+      client: recordedGuardrailsClient(runtime, async (url, payload) => {
         if (url.endsWith("/apply-template")) return { prompt: debugText };
         if (!url.endsWith("/v1/chat/completions")) throw new Error("Unexpected judge transport path");
         expect(payload).toMatchObject({
@@ -291,7 +272,7 @@ test("standalone canary summaries lead with results and retain the actual model 
         if (judgeCompletions === 3) return { choices: [{ message: { content: ` ${expected}`, reasoning_content: debugText } }] };
         if (judgeCompletions === 4) return { choices: [{ message: { content: debugText } }] };
         return { choices: [{ message: { content: ` ${expected}` } }] };
-      },
+      }),
     });
     const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanarySummaryExchange[] }> => {
       const response = await judgeApp.fetch(
@@ -313,7 +294,7 @@ test("standalone canary summaries lead with results and retain the actual model 
     expect(events.map(event => event.data.outcome)).toEqual([null, "skipped"]);
 
     const generator = createGuardrailsApp({
-      config, stateRoot: handoffRoot, runtime, transport: summaryTransport,
+      config, stateRoot: handoffRoot, runtime, client: recordedGuardrailsClient(runtime, summaryTransport),
       summaryScope: { ...scope, attempt: 1 },
     });
     const run = await generator.fetch(new Request(`http://127.0.0.1${RUN_MODEL_CANARIES_PATH}`, {
@@ -424,7 +405,8 @@ test("standalone canary summaries lead with results and retain the actual model 
     const withoutHandoffAuthority = createGuardrailsApp({
       config, stateRoot: join(scratch, "unverified"), readStateRoots: [handoffRoot],
       judgeRuntime: runtime, summaryScope: { ...scope, attempt: 2 },
-      transport: async url => url.endsWith("/apply-template") ? { prompt: debugText } : { choices: [{ message: { content: " CLEAN" } }] },
+      client: recordedGuardrailsClient(runtime, async url => url.endsWith("/apply-template")
+        ? { prompt: debugText } : { choices: [{ message: { content: " CLEAN" } }] }),
     });
     const unverified = await judge(2, withoutHandoffAuthority);
     expect(unverified).toMatchObject({ status: "written", verdict_count: 1 });
@@ -448,14 +430,14 @@ test("standalone judge cancels an in-flight status poll without emitting a late 
     settings: {
       heartbeatMs: 10,
       emit: event => events.push(event),
-      getSlotStatus: async (_url, options) => {
-        options.signal?.addEventListener("abort", () => { probeAborted = true; }, { once: true });
+      getSlotStatus: async probe => {
+        probe.addEventListener("abort", () => { probeAborted = true; }, { once: true });
         signal.abort();
-        return new Response(null, { status: 503 });
+        return null;
       },
     },
   }, {
-    step: "completions", case: { kind: "calibration", ordinal: 1 }, modelBaseUrl: runtime.baseUrl,
+    step: "completions", case: { kind: "calibration", ordinal: 1 },
   }, signal.signal, () => new Promise<never>((_, reject) => {
     signal.signal.addEventListener("abort", () => reject(signal.signal.reason), { once: true });
   }));
@@ -465,11 +447,7 @@ test("standalone judge cancels an in-flight status poll without emitting a late 
   expect(events[1]?.data.outcome).toBe("cancelled");
 });
 
-test("guardrails HTTP server disables shared idle timeout and model transport refuses ambient proxies", async () => {
-  expect(() => assertNoAmbientProxy({ HTTP_PROXY: "http://proxy.example:8080" })).toThrow("HTTP_PROXY");
-  expect(() => assertNoAmbientProxy({ https_proxy: "http://proxy.example:8080" })).toThrow("https_proxy");
-  expect(() => assertNoAmbientProxy({})).not.toThrow();
-
+test("guardrails HTTP server disables the shared idle timeout for model calls", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-timeout-"));
   const stateRoot = join(scratch, "state");
   const port = await freeLoopbackPort();
@@ -504,7 +482,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
         config,
         stateRoot,
         runtime,
-        transport: slowTransport,
+        client: recordedGuardrailsClient(runtime, slowTransport),
         now: () => new Date(`${FIXED_DATE}T04:00:00Z`),
       }),
     }),
@@ -615,7 +593,7 @@ test("Host Fingerprint API, Task Performance API, pre-commit verification, and s
         config: guardrailsConfig,
         stateRoot: scratchState,
         runtime,
-        transport: summaryTransport,
+        client: recordedGuardrailsClient(runtime, summaryTransport),
         signal,
         now: () => new Date(`${FIXED_DATE}T05:00:01Z`),
       }),

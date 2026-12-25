@@ -63,3 +63,6 @@ export const VisualAttemptRowSchema = z.strictObject({
 });
 
 export type VisualAttemptRow = z.infer<typeof VisualAttemptRowSchema>;
+export const VisualAttemptRowContract = {
+  schema: VisualAttemptRowSchema, schemaVersion: VISUAL_ATTEMPT_ROW_VERSION,
+} as const;

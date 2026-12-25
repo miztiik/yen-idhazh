@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { OperationMetadataSchema, type OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   calculatePushBackoffMs, commitPreparedBatch, PreparedBatchDeliveryError, SafePersistDataCommitterSchema,
 } from "@idhazh/data-delivery";
@@ -10,6 +11,7 @@ import type { RetryDigestSearch } from "../../../backend/digest-publication/src/
 import { admitPublisherSource } from "./admit-publisher-source";
 import { DIGEST_PUBLISH_VERSION, PublishDigestRequestSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
+import { landAdmittedWorkEvidence } from "./land-admitted-work-evidence";
 import { preparePublisherCandidate } from "./prepare-publisher-candidate";
 import { preparePublisherExecutionConfig, readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
@@ -36,7 +38,7 @@ async function reportCleanupFailure(
   try {
     await close();
   } catch {
-    console.error(JSON.stringify({ code }));
+    writeEventLine({ code });
   }
 }
 
@@ -47,8 +49,13 @@ export async function executeAdmittedPublisher(input: {
   settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>;
   control: import("./publisher-base-git").PublisherBaseControl & { signal: AbortSignal };
   performance: import("./record-publisher-performance").PublisherPerformance;
+  /** Work evidence the landing confirmed (by state-relative path to byte count) and the admitted files the band may read. */
+  workEvidence?: {
+    landed: Readonly<Record<string, number>>;
+    files: readonly { path: string; bytes: Uint8Array }[];
+  };
 }) {
-  const { prepared, request, source, settings, control, performance } = input;
+  const { prepared, request, source, settings, control, performance, workEvidence } = input;
   const { signal } = control;
   const root = prepared.authority.repository;
   const revision = prepared.authority.revision;
@@ -79,6 +86,7 @@ export async function executeAdmittedPublisher(input: {
         source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
         completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
         ...(previousSearch === undefined ? {} : { previousSearch }),
+        ...(workEvidence === undefined ? {} : { landedEvidence: workEvidence.landed, workFiles: workEvidence.files }),
       });
       return { snapshot, committer, preparedCandidate };
     } catch (error) {
@@ -189,8 +197,13 @@ export async function executePublisherCommand(input: {
           input.onLinked?.(run.context);
           handoffAdmitted = true;
         }
+        const workEvidence = "workEvidence" in source && source.workEvidence !== undefined
+          ? await landAdmittedWorkEvidence({
+            prepared, evidence: source.workEvidence, mode: request.mode, settings, intake, control,
+          }) : undefined;
         return await executeAdmittedPublisher({
           prepared: { ...prepared, startup: { ...prepared.startup, run } }, request, source, settings, control, performance,
+          ...(workEvidence === undefined ? {} : { workEvidence }),
         });
       } finally {
         const dispose = source.dispose;

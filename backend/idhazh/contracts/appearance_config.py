@@ -11,12 +11,12 @@ The shapes `UiConfig`, `ConsoleConfig` and `AssistConfig` are imported from
 moved; the contract did not fork. `AppConfig` keeps its `ui`, `console` and
 `assist` fields so a config an earlier run wrote still validates, and the
 frontend loader prefers this file and falls back to those (CLAUDE.md section
-11).
+10).
 
-Every knob here has bounds, and the bounds are the point. The 2026-08-28
-advisory ruling against putting the frame width in config argued that a frame
-set to 300px would need a code change to still look right. That is true of an
-unvalidated number and false of a validated one: `frame.reading_max_px` cannot
+Every knob here has bounds, and the bounds are the point. The objection to
+putting the frame width in config was that a frame set to 300px would need a
+code change to still look right. That is true of an unvalidated number and
+false of a validated one: `frame.reading_max_px` cannot
 be set below 960, so no reachable value breaks the design. The contract is the
 answer to the objection, not a refusal of the knob.
 """
@@ -616,6 +616,7 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent digest multi-outlet lead knobs use declared defaults; "
+                "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
                 "Extract, failure stages, Run health, Operations, Hardware L3, "
@@ -634,6 +635,11 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-22",
+            change="Add console.show_panel_query and console_style.layout panel action sizes.",
+            why="Older appearance files show the query button and inherit the button sizes.",
+        ),
+        ChangelogEntry(
             version="2026-12-15",
             change="Add Console chart_crosshair color for green guides and side-outlined bands.",
             why="Older appearance files inherit theme-tuned botanical green crosshair defaults.",
@@ -647,11 +653,6 @@ class AppearanceConfig(Contract):
             version="2026-12-09",
             change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
             why="Older appearance files inherit headline delta defaults without repainting charts.",
-        ),
-        ChangelogEntry(
-            version="2026-12-08",
-            change="Add Console heading roles, collapsible rail width, and panel elevation.",
-            why="Older appearance files inherit new heading, rail, and elevation defaults.",
         ),
         ChangelogEntry(
             version="2026-09-30",

@@ -105,6 +105,8 @@
 	--chart-7: #e07ce8;
 	--chart-8: #94a3b8;
 	--chart-spread-mix: 0.30;
+	--chart-candle-mix: 0.24;
+	--chart-wash-opacity: 0.085;
 	--route-line-reserve: 3;
 
 	--series-1: var(--chart-1);
@@ -274,6 +276,8 @@
 	--chart-7: #c026d3;
 	--chart-8: #64748b;
 	--chart-spread-mix: 0.30;
+	--chart-candle-mix: 0.24;
+	--chart-wash-opacity: 0.085;
 	--route-line-reserve: 3;
 
 	--series-1: var(--chart-1);

@@ -1,202 +1,63 @@
 # How the machine's work is drawn, and what may not be pooled
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-23
 
-The Hardware route and the run timeline draw one machine's work. One measurement
-shapes all of it: **a run does not get one machine.** Measured 2026-09-17 over
-the committed shard records - 380 rows, 95 runs, 19 dates - **86 of the 90 runs
-that name a processor drew more than one kind of processor**. Kinds per run: one
-on 4 runs, two on 39, three on 43, four on 4. Inside a single run the read rate
-between the fastest and the slowest machine runs 1.00x to 6.08x, median 2.32x,
-and 45 of the 86 exceed 2x. Run `2026-09-12-34689544296` read at 59.71 tokens a
-second on one shard's machine and 9.83 on another's.
+A run can get different processors on its different shards. Show jobs, tasks
+and serving measurements at the grain that recorded them. A run can have a
+token total, but it does not have one processor. The
+[Hardware publication contract](../../architecture/publishing/console-machine.md)
+owns the calculations and source ledgers.
 
-So the rules below are not a preference about charts. **A figure pooled across
-the machines of one run is wrong on 95.6 percent of runs**, and it was the most
-quotable number on the route.
+## Runners use one capacity colour per cache size
 
-What each panel is and where its data comes from is
-[../../architecture/publishing/console-machine.md](../../architecture/publishing/console-machine.md).
-The chart rules these panels obey are
-[the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md).
+- Use one rounded stack per UTC day and the same L3 colours in the run stacks
+  beneath it. Order each stack by the recorded counts, largest at the bottom.
+  Paint groups by exact bytes, even though their labels use MiB. Missing L3
+  stays neutral; measured zero is not missing.
+- The key sits directly under the daily chart and counts the chosen day's
+  jobs. Run columns are named `Run N`. Selecting a run does not shift the
+  daily chart, and no job list is drawn under either plot.
+- Separate prefill and decode on their own scales, prefill first. Use separate
+  workload/model traces and name them in the key. Colour can identify a
+  processor and cache pair in the overlay, but only labels establish the
+  model and workload. Use solid Digest and dotted Council lines; neither
+  placement frequency nor serving extremes stand for CPU efficiency.
 
-## A machine is a colour and a name, and no rate is pooled across two of them
+## Resource use separates time, cores and memory
 
-- **The machine is the unit, and no pooled speed headline survives.** Hardware
- now draws Reading and Writing separately, as ranked comparisons against the
- reference machine of each run. The reference is the kind with most qualifying
- articles; its name breaks a tie. Each article is normalized against that run's
- reference middle before a kind's typical seconds are quoted. Missing reference
- readings stay unqualified. The old machine-split boards and their write-cost
- headline are no longer Hardware drawings.
-- **Shards that recorded no machine are their own group and are never merged
- into a named one.** 24 of the 380 committed rows have no processor name, and
- folding them into a machine attributes somebody else's seconds to it.
-- **A machine without a name cannot become the reference.** It does not acquire
- another machine's speed by pooling. Hardware names the missing comparable work.
-- **A run that drew one machine says so too.** That is a good state, 4 of 90,
- and the panel reads as one rather than as a panel with a missing spread.
-- **Daily placement history groups jobs by exact reported L3 bytes across CPU
- vendors.** MiB is a display conversion, not a grouping rounded to a bin.
- The widest bounded host query fixes colour positions across presets. Known
- capacities use their configured fills; other capacities sample the chart
- palette. Daily counts, not darkness or capacity, determine stack and key order.
- Missing L3 is a separate neutral `L3 not measured` group; measured zero stays
- `0 MiB L3`. CPU names and versioned fingerprint qualifiers remain in job
- details. Equal capacities do not imply equal topology or performance.
-- **These are recorded job counts, not independently identified machines.**
- A fingerprint groups reported characteristics, not physical hosts. Repeated
- rows remain counted as jobs. The ledger contains no L2 capacity, so no L2
- aggregate is offered and the limitation is printed beside the chart.
-- **Each measured capacity gets one flat fill.** The stack, job squares,
- legend and readouts share the same paint from the Console's categorical
- slots. Colour does not carry speed, utilization, health or probability.
-- **The name is on the row, always.** Colour here encodes a fact, so it is
- semantic and may never be the only carrier of it. The rankings use named rows,
- not a scatter that cannot carry a name per mark.
-- **A count of jobs is a count and never a rate.** No percentage, no
- probability, no pie: what the next job will draw is precisely what the
- processor lottery refuses to quote. Under `console.fleet_min_rows` placements
- it is **one square a job**, a column a day - a bar over a handful of
- placements reads as "this much" and invites a rate the count cannot support,
- while a square a job reads as "these ones", because every mark is a job a
- reader can point at. A day's squares stand as a block no wider than the
- busiest day's is tall, so a day's height is its count and kinds with the most
- jobs fill from the bottom. **It switches at 160 as a
- declared estimate and not a measurement** - see the design rationale below.
-- **Over that floor the count is one bar a day, split by the reported L3 capacity
- that ran its jobs, largest daily count at the bottom.** The panel's title asks which
- machines ran our jobs, day by day, and a ranked list answers which is biggest
- rather than what is changing. Rank each day independently, not by a whole-window
- series total or machine speed. **Only days
- that recorded a placement are drawn** - a zero-height day would say the
- platform gave us nothing that day, and a day the record never reached says
- nothing at all.
-- **Every observed capacity remains visible, with no speed-based folds.**
- The legend below the plot lists the selected day's counts in the same
- bottom-to-top order as the stack. Without a selection it shows the newest day.
- Selecting a day opens all capacity counts, known zeros and actual jobs
- under their own qualified CPU names, with each job's reported L3.
- The held day stays outlined; phone job details wrap instead of scrolling.
-- **Framing and hover are compact, not incomplete.** Keep the title, one
- context line and the capacity/swatch key. Only small-cohort mode adds `One square
- per job.` Below the plot are the selected UTC day and total recorded jobs,
- without a selection instruction. Hover shows the date, total and full split
- in stack order, with a swatch for each reported L3 group, never a colour code.
- Keyboard/touch selection exposes complete counts and speed
- notes plus run, job or pipeline/task, shard, machine, L3 and prompt speed. An
- unmatched or incomplete serving reading leaves the job visible with speed not
- recorded; it never becomes a duration or changes the L3 colours.
-- **The machine mix reads after mount through the shared query reader.** Its
- window is the route's own, ending on the common item-health, host-fingerprint
- and run-shards evidence day, and
- the door starts it no earlier than the day the record began. It asks only for the columns it draws. Changing the window keeps
- whole files already read, and a late answer cannot replace a newer selection.
- The widest host query fixes the capacity and identity universes, but the document carries
- no fleet rows. The drill-through uses the rows
- already fetched for the window. `data-readout-fetched` declares that this
- panel's strip arrives with those rows and is absent from the initial document.
-- **The machine mix draws four distinct empty states.** Loading keeps the
- chart's reserved height and shimmer. A covered window without jobs is quiet;
- an unpublished ledger is missing; a hole, failed fetch or engine failure is
- unreachable and uses the warning tint. Lost evidence is not a recorded zero.
- The heading and note always stay. The shared
- [query-reader contract](../../architecture/publishing/how-the-query-door-answers-a-panel.md)
- owns the fault names and file rules.
+- Task CPU and elapsed shard time answer different questions. Show each sum
+  and unit separately. In Processor use, fewer average cores reads as better,
+  and a dotted line marks the configured processor limit.
+- Time per article shows the middle shard of each run or UTC day, not one
+  point per shard: hundreds of shard points are unreadable. The band spans
+  the 10th to 90th percentile shard. Never pool article and verdict times.
+- Shard memory comes last and plots RAM left, not RAM used: used RAM filled
+  almost every column. The line is the least any measured shard had left, and
+  the shading reaches the shard with the most. The axis is logarithmic, so
+  gigabytes left on a tight run and on a roomy one both stay readable. Two
+  dashed lines mark the runner's capacity and the room guide; the guide is
+  neutral ink so it cannot read as an orange settings-change line. The list
+  names the tightest shards, with a bar for each one's share left, and lets the
+  operator choose which sampled process peaks to inspect. The key sits under
+  them.
+- An individual process's resident peak may overlap another sample in memory
+  or occur at a different time. Do not stack or sum process peaks. No memory
+  row or no process sample is an explicit absence, not a zero.
 
-**A panel title may not name a machine as if a run had one.** "The host under
-the newest run" let the page carry one processor string for the whole of its
-life, and that framing is why a panel summing four counters across three
-machines read as correct for weeks. **A run is not a machine** is the most
-load-bearing fact on this route, and a title that hides it hides everything under
-it.
+## Model panels move together without moving the plot
 
-## Design rationale: show hardware phase means without mistaking them for CPU speed
-
-**Time for the same work by CPU** leads with run-adjusted medians and 90th
-percentiles. The per-phase reference line names the reference CPU's median,
-its fixed token workload and the estimated time in seconds. The ranking
-requires comparable rows with the reference CPU in the same run and groups by
-CPU, not L3.
-
-**Measured time by CPU and L3 cache** is visible beneath the adjusted estimates. One stacked
-bar per full CPU model and reported L3 cache size combines shards with
-measurable paired phases, even without a reference CPU in the same run.
-Each phase is its total measured seconds divided by the group's qualifying
-article count. The two means add to the mean model-processing seconds per
-article on one shared scale, not elapsed job time. Rows put the lowest
-observed seconds per article first. Neither shard means nor
-medians are averaged: shards process different article counts, and separate
-phase medians need not add to a median total. Prefill processes fresh prompt
-tokens; decode generates output tokens.
-Hardware uses the same green prefill and pink decode in both CPU comparisons
-as in its Read and Written token chart. Names distinguish the phases when a
-small segment cannot be read by colour alone.
-
-Each phase shows its mean seconds per article, share of the group's paired phase time,
-and summed tokens divided by summed phase seconds in matching phase-coloured
-text. Each group's article and distinct shard counts, full CPU model and
-reported L3 size in MiB are printed beside the bars.
-The host join uses the same dated
-run, generic pipeline/task (or legacy job) and shard identity as article cost,
-never a CPU-name lookup. Group only after that join: the same CPU with a
-different L3 size stays separate. Missing L3 is labelled unrecorded and never
-merged into a known-cache group; conflicting readings form explicitly labelled
-disagreement groups, not a selected value. A recorded zero remains zero.
-Missing host metadata does not hide measured phases.
-An overlay would make a run-adjusted median and an observed mean look like
-readings from the same population. Even within one CPU, an article can qualify
-for one view and not the other. Per-article means remove article-count
-differences, but differing token workloads make them unsuitable as CPU speed
-rankings. A separately headed chart keeps that different question visible
-without making the estimates and observed means look interchangeable.
-Missing shard identities and incomplete or non-positive paired timings are
-excluded and counted, never converted to zero. The item query includes machine
-identity cells and the existing host query includes L3 bytes. No persisted
-fields are added.
-
-## The two memory timelines answer different questions
-
-Both timelines use the same UTC day axis and configured GiB guide. A bar
-starts at zero and stops at held RAM; the gap to its dashed capacity mark
-is available RAM. Only the top of a bar is rounded. A capacity above the
-guide is marked at the guide. Its exact value and overage stay in the reading.
-Missing observations leave gaps; measured zero still has a baseline mark.
-
-**What is holding the machine's memory** uses the highest held RAM sampled
-at an article end that day. Stack the model server's anonymous RAM, other
-held RAM, and the worker's anonymous RAM. The three parts add to held RAM,
-not capacity. An absent anonymous reading leaves one unsplit held bar. If
-the parts exceed held RAM, keep that bar unsplit and print the difference
-rather than making the readings appear to agree.
-
-The two horizontal bars use total resident RAM from that same article-end
-sample. They share a zero origin and show their exact readings separately.
-Mapped and shared pages may also be available to the kernel. The bars can
-overlap, so neither belongs in the stack and they cannot be added. Hover
-identifies the article and sample time, including swap where it was recorded.
-
-**Articles with the least memory left** uses each day's lowest available
-sample taken during an article's work. It fills total minus that reading,
-not the article's own usage or necessarily the article-end sample above.
-A warmer fill means more RAM held on the shared scale. Hover names the
-article and source, and neither plot substitutes the other's sample.
-
-The compact key prints the inspected values next to their marks without
-repeating dates. The circled information mark explains the selection and
-scale. See [Interpreting machine memory](../../reference/pipeline-cost.md#how-much-of-the-runners-memory-a-run-needs)
-for what the instruments measure.
-
-## The two rates on a shard row are measured before they are drawn
-
-Reading and writing are two series on one board, so the 20x rule binds: they
-share one domain while the larger is under 20x the smaller, and past that writing
-takes its own. The board measures the ratio dynamically from the run it is
-drawing and prints it, rather than hardcoding a model-specific range.
-
-The rate domain is the largest rate on the board and never a round number. A
-shard reading at a quarter of its neighbour draws a quarter-length bar, which is
-the reading the panel exists for.
+- Share one selected run or UTC day between prompt use and prompt extremes,
+  and a second selection between cache and the two token plots. The compact
+  caret control steps only through recorded positions. An explicit pin holds
+  the headlines, even while another column has a hover tooltip.
+- Prompt slots of different capacities stay separate. The candle has
+  min-to-max whiskers, a shaded P90-to-P99 body, a P95 line and a separate
+  capacity mark. Never shade the gap from the longest prompt to capacity.
+  Report exact peak use and room from the same tightest slot.
+- Cache boxes show the spread of the individual shares. A separate pool meter
+  shows the total share. Read and Written have their own scales and tooltips.
+  A deviation triangle points away from the earlier mean. A warning is a
+  reason to inspect the cohort, not a verdict on the model or hardware.
 
 ## A run's elapsed windows and item work answer different questions
 
@@ -213,98 +74,10 @@ busy/idle stretches are not recorded by this instrument.
 Keep whole-run duration and cost coverage beside their headlines. A missing
 measurement is not zero, and an item missing an endpoint can still have a
 recorded cost. Never label work divided by elapsed time as simultaneous items
-or busy shards.
-
-Selecting a row opens a paginated article inspector, retaining exact recorded
-readings and start-time ordering without a default row per article. The
-inspector's stage averages use the shared complete-cohort reconciliation;
-nested calls are non-additive details. Stage colors retain their shared
-quantity tokens. Signed gaps remain readings, not invented chronological
-regions.
-
-## Design rationale
-
-**Read/write token volume keeps every recorded run.** Two categorical traces
-share one token scale: Read is solid and Written dashed. Monotone-X
-interpolation passes through the actual values without invented extrema; it
-does not average or smooth measurements. Every reading has a dot, with an
-outline at the inspected run. Written markers are hollow. The cache chart
-uses the same green for Read fresh, with plum for Cached rather than Written
-pink. `runTicks` thins repeated UTC date labels
-without dropping runs. The axis explicitly says run sequence, not elapsed time.
-
-The existing readout snaps to an actual run for pointer, tap and keyboard
-selection. It prints exact Read/Written values, full run ID, UTC date and
-measured versus recorded articles. Rest and Escape use the last known run,
-even when unmeasured. Run total and actual Median per article are radios over
-one in-memory answer. No anomaly threshold, baseline or failure-colour verdict
-is implied by either trace.
-
-**Hardware has no opening verdict.** The Clock agreement panel compared the
-item ledger's read rate with the model server's own counters against a 5 percent
-allowance. Nothing else on the route read its answer: a run is refused by
-identity and count rules (`hostHalvesConflict`, `machineCounters`), never by that gap.
-The two readings are still recorded and `machineCounters` keeps no copy of the
-comparison. The [prompt audit](../../architecture/summarize/throughput.md#the-read-rate-is-checked-against-the-server-and-it-holds)
-compares them offline. The count needed to refuse an impossible shard index comes
-only from the recorded manifest count, through the narrow `run-shards` ledger.
-Unknown remains unknown; neither observed machines nor configuration supplies
-that denominator.
-
-**Requests and memory now answer different questions.** Context draws label and
-summary request distributions against recorded per-slot limits, not a run strip
-that conflates calls. Two positive readings is the smallest distribution floor;
-the route knob names that cost. Closest-to-memory ranks the tightest held reading
-of each dated article against its own total machine memory. Memory-held retains
-its process-overlap brackets. The removed prompt-to-memory carry was speculative:
-the ledger has no call-boundary measurement that attributes memory separately to
-read and written tokens. It is not moved to another panel.
-
-**All dated comparisons name settings changes.** A changed date with no measured
-column is named in words as an undrawn rule. No marks is not evidence that the
-model did not change. The five tail plots still share one scale and one rule.
-
-**The window needs no full-record context band.** It always ends at the newest
-day, and the route prints its dates; another band would repeat that context.
-
-**The job list closes with Close, Escape or selecting the same day.** Outside
-clicks do not discard a deliberate selection, and closing returns focus to the
-chart.
-
-**Sparse windows keep the reserved plot space and small job squares.** Enlarging
-a few jobs would make the same count look different when the window changes.
-
-**`console.fleet_min_rows` ships at 160 and 160 is a declared estimate, not a
-measurement.** The share behind it is measured: the rarest of six machine kinds
-held 11 of 356 committed counter rows, 3.1 percent. The row count is not.
-`console.min_attempts_for_rate` already sets five placements as the floor under
-a rate, and five at 3.1 percent needs about 162 rows, so 160 is that arithmetic
-rounded. It justifies nothing about the shape of the page: above the gate the
-counts are bars, below it the same counts are a square a job, and both say the
-same thing. What would settle it is a seventh machine kind arriving - every share
-drops, the rarest gets rarer and the bar rises - so the number is re-derived
-from the committed rows rather than argued with.
-
-**Reported L3 capacity is the useful ordered reading of placement history.**
- CPU model categories hid the cache comparison behind many unrelated hues.
- Combining vendors by exact cache bytes answers the available question without
- claiming equivalent performance or unique host counts. Closely spaced tints
- obscure the boundaries between capacity groups, especially in narrow stacks.
- Sampling the full configured palette separates those groups; numerical legend
- order carries rank instead of darkness. Daily count ranking may move
- segments without changing their capacity colour.
-
-L2 aggregation requires a separately declared and collected L2-capacity field;
-historical L2 cannot be inferred from L3 or CPU names. Unique physical-machine
-counts would additionally require reliable host identity evidence, not the
-existing hardware fingerprint. Neither new measurement is part of this view.
+or busy shards. Article inspections keep the exact readings and reconcile
+stage averages over the same complete cohort.
 
 ## See also
 
-- [../console-design.md](../console-design.md) - what a figure may say, and in what words.
-- [the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md) - the thirteen rules these panels obey.
-- [the-mark-shapes-a-panel-may-reach-for.md](the-mark-shapes-a-panel-may-reach-for.md) - the range mark and the two-named-ends mark these panels draw.
-- [../../architecture/publishing/console-machine.md](../../architecture/publishing/console-machine.md) - what each Hardware panel is, and where its data comes from.
-- [../../architecture/publishing/run-timeline.md](../../architecture/publishing/run-timeline.md) - the ledger the timeline reads.
-- [../../reference/host-metrics.md](../../reference/host-metrics.md) - every machine column, and what it reads.
-- [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - the instrument log the console never quotes from.
+- [Console chart rules](the-rules-every-console-chart-obeys.md).
+- [Interpreting machine memory](../../reference/pipeline-cost.md#how-much-of-the-runners-memory-a-run-needs).

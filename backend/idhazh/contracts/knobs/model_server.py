@@ -1,13 +1,12 @@
-"""Which server does this run send an article to?
+"""Read committed local-service addresses in current and historical settings.
 
 One value. `CLAUDE.md` Guardrail #11 says article text goes only to a model
 process this run's operator controls, and that the address is a committed config
 value rather than an environment one - an environment value is the one kind of
 setting that moves with nobody reading a diff.
 
-The grammar sits here rather than in the loader, so every path that validates
-this config refuses a bad address and the rule has one home. Nothing in
-`idhazh.llm` reads config; it takes the resolved address from its caller.
+The native serving owner checks the live model destination. Python retains the
+address grammar for app settings and the text-analysis client.
 """
 
 from __future__ import annotations
@@ -55,20 +54,6 @@ def resolve_base_url(declared: str, knob: str = BASE_URL_KNOB) -> str:
     if port is None:
         raise ValueError(f"{knob} must name a port, not {declared!r}")
     return urlunsplit((parts.scheme, parts.netloc, "", "", ""))
-
-
-def port_of_base_url(declared: str) -> int:
-    """The port the server command binds, read back out of the address.
-
-    It is here rather than at each caller because it is a fact about this
-    field's grammar: `resolve_base_url` above is what guarantees the port is
-    there, and `urlsplit(...).port` is `int | None` whatever that guarantee
-    says. One narrowing, beside the rule it relies on.
-    """
-    port = urlsplit(resolve_base_url(declared)).port
-    if port is None:  # pragma: no cover - resolve_base_url has already refused this
-        raise ValueError(f"model_server.base_url must name a port, not {declared!r}")
-    return port
 
 
 def is_loopback(base_url: str) -> bool:

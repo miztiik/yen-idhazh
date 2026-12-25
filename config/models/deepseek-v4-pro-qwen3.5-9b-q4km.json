@@ -1,15 +1,12 @@
 {
   "summarizer": {
     "arch": "qwen35",
-    "byte_count": 5780091840,
-    "declared_for": "ac5d620cfed58673d911c32b0beceaf05d98886657f8e48232ef5752c2d97170",
     "file": "deepseek-v4-pro-qwen3.5-9b-q4_k_m.gguf",
     "hf_base_repo": "Jackrong/DeepSeek-V4-Pro-Qwen3.5-9B",
     "id": "deepseek-v4-pro-qwen3-5-9b-q4-k-m",
     "quantisation": "Q4_K_M",
     "repo": "EsmondH/DeepSeek-V4-Pro-Qwen3.5-9B-Q4_K_M-GGUF",
     "request_timeout_minutes": 22.1,
-    "revision": "4e76eb9a37eaabcfbfc4d7b878d9b2a6dd04d2b4",
     "sampling": {
       "temperature": 0.2,
       "top_p": 0.95,
@@ -50,11 +47,9 @@
       "--slot-prompt-similarity": 0.1,
       "--threads-batch": 4
     },
-    "sha256": "ac5d620cfed58673d911c32b0beceaf05d98886657f8e48232ef5752c2d97170",
     "thinking_close": "\n</think>\n\n",
-    "thinking_kwarg": "enable_thinking",
     "chat_template_kwargs": {},
     "reasoning_delimiters": ["<think>", "</think>"]
   },
-  "version": "2026-10-25"
+  "version": "2026-12-22"
 }

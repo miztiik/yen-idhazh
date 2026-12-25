@@ -1,11 +1,11 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
 It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md),
-whose model the package's second, optional process [serves to Python callers](#the-search-encoder).
+whose model the package's second, optional process [serves to other callers](#the-search-encoder).
 
 ## Install and prepare
 
@@ -19,8 +19,9 @@ installation and checks.
 
 `config/text-encoder/settings.json` selects the default preset. The
 [text-only FP32 preset](../../config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json)
-pins the export revision, runtime versions, dimensions, context, thread count,
-prefix and SHA-256 of every file the loader needs. Preparation downloads
+fixes the export revision, dimensions, context, thread count, prefix and SHA-256
+of every file the loader needs, and states the oldest runtime versions it
+accepts. Preparation downloads
 only the FP32 graph, its separate weight file, and the named config and
 tokenizer files. It stages verified bytes atomically; the listener checks the
 manifest again and loads from disk only. The loader follows the
@@ -63,24 +64,9 @@ An admitted input gets one forward and a normalized, finite vector. The
 reply retains order and includes the actual export/preset identity and
 reconciled work counts.
 
-The listener also mounts `/api/2026-12-11/verify-story-pairs`
-(`declare-verifier-contracts.ts`, `load-verifier-model.ts`,
-`verify-story-pairs.ts`) for bounded Stage-2 sequence-pair event verification.
-`config/text-encoder/settings.json` selects the pinned FP32 cross-encoder preset
-(`config/text-encoder/presets/ms-marco-minilm-l6-v2-onnx-fp32.json`, about 91.7
-MB total across graph, weights and tokenizer, `logit_1way` head, `max_tokens:
-512`, `max_verify_work_tokens: 98304`). When `verifier_preset_file` is `null`,
-or when an isolated draw-only root stages only the primary encoder without the
-verifier preset or directory, the route returns HTTP 200 with `status:
-"unavailable"` and zero forwards without marking the encoder failed; tampered or
-partial verifier bytes still fail startup. When the verified local ONNX
-sequence-classification preset is active, `verifyStoryPairs` tokenizes both
-`(left, right)` and `(right, left)` without truncation (`context_exceeded` when
-either exceeds `max_tokens`, `budget_exhausted` past pair or time caps), maps
-bidirectional probabilities to `same_event`, `different_event` or
-`insufficient_evidence` with exact-substring evidence quotes, and emits
-`text-encoder.verify` CloudEvents containing counts and timings only. No
-previous routes or alternate model are served.
+Only the vector-encoding, health and schema routes are served. The retired
+`/api/2026-12-11/verify-story-pairs` path returns 404; it has no model preset,
+asset loader or alternate inference path.
 
 The cluster recipe preserves the full 8,192-token cap including the prefix
 and special tokens. The cluster caller batches complete texts within the
@@ -112,8 +98,9 @@ state or authorize a release.
 ## The search encoder
 
 The search encoder is a second process in this package. It serves 384-wide
-vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors from the weights a reader's tab queries them with. It is
+vectors from the int8 MiniLM the browser also loads, so the digest publisher and
+other callers write and measure search vectors with the weights a reader's tab
+queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
@@ -231,9 +218,12 @@ The package exports `superviseSearchEncoder` and `requestSearchVectors` for an
 owned native caller. The supervisor gives the caller its verified binding; the
 client reads the listener from committed config, checks the binding against the
 committed model and limits, and verifies the returned identity and vector count.
-Requests are bounded and cancellable. An unavailable encoder or skipped text
-raises `SearchVectorsUnavailable`; invalid settings or an identity mismatch
-remain errors, not an optional degradation.
+Requests are bounded and cancellable. The client cuts each text to the process's
+`max_text_chars` code points before it sends: the model reads only the first
+`max_tokens` tokens, so the cut changes no vector unless those tokens span more
+than the cap, and a long article is encoded instead of skipped. An unavailable
+encoder or a skipped text raises `SearchVectorsUnavailable`; invalid settings or
+an identity mismatch remain errors, not an optional degradation.
 
 The caller supplies its operation context, and the client sends a distinct
 child context for each HTTP batch. The optional `onMatchedResponseContext`
@@ -251,8 +241,9 @@ environment; no environment value can name another address. Its `encode(texts)` 
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
 `max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
 search vectors, the vector backfill and the retrieval tool, and
-`classification_encoding.max_tokens` for article tags. The work shard uses the
-client for [article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
+`classification_encoding.max_tokens` for article tags. The digest work shard calls the
+same route from TypeScript for
+[article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad
@@ -297,23 +288,13 @@ instrument.
 
 ## Design rationale
 
-Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
-1.30.0, 4 intra-op threads) across 18 real multi-outlet and false-merge pairs
-from the 2026-12-13 through 2026-12-15 digests selected
-`cross-encoder/ms-marco-MiniLM-L6-v2` (`91.0 MB` FP32 weights, `139.5 ms/pair`
-over 30 forwards) over `cross-encoder/nli-deberta-v3-xsmall` (`284.2 MB` FP32,
-`401.8 ms/pair`) and `cross-encoder/quora-distilroberta-base` (`328.6 MB` FP32,
-`401.1 ms/pair`). Standard MNLI entails only when every detail in the hypothesis
-follows from the premise, so multi-outlet breaking reports with updated casualty
-counts or distinct outlet sentences scored `< 0.04` entailment (`0.99`
-contradiction on `13` vs `11` casualties; `5/5` false splits under
-non-entailment cutoffs), and `quora-distilroberta-base` scored `< 0.01` on
-3 of 8 true breaking events. `ms-marco-MiniLM-L6-v2` scored `0.971` to `0.9998`
-bidirectional mean probability on 16 of 18 true pairs (`>= 0.620` on all 18,
-`0/18` false splits at `binary_different_max: 0.42`) while rejecting cross-event
-summit and hub leaks (`0.049` to `0.326 <= 0.42`), cutting weight download by
-`68.0%` (`91.0 MB` vs `284.2 MB`) and pair latency by `65.3%` (`139.5 ms` vs
-`401.8 ms`) so 160 pairs fit inside the 25-second Stage-2 cap.
+The sequence-pair verifier was removed rather than left behind as an inactive
+route or optional model. Membership continues to use the owned primary encoder
+and deterministic cluster guards; Council's prior lower draw cutoff is retained
+as `draw_near_floor_min` and legacy recipe inputs are translated at the native
+reader. The recipe identity changes with the new setting, so Council applies its
+existing matching-history rule and historical editions are not relabeled or
+regrouped.
 
 The search encoder is its own process, not a route family of the text encoder,
 because the two differ in kind: the text encoder is required and about 1.12 GB,
@@ -348,6 +329,23 @@ binding is the opposite case, an optional process that is not there, so it raise
 first request, inside the step. The copy of the binding is closed, because both sides must
 agree on all of it; the copy of an answer holds only the fields Python reads, so the
 TypeScript owner can add one without breaking a caller.
+
+The TypeScript client cuts each text to the committed `max_text_chars` and reports a
+skip as `SearchVectorsUnavailable`, instead of sending whole texts and failing on a
+skip. One Work shard held a single article of 92,675 characters against the
+65,536-character cap. The process skipped it, the client raised a plain error, and
+the shard stopped before any model call, so its only article got no item. A shard's
+articles share one request with every label target, so one skipped text would have
+stopped them all. The cut reuses the setting already committed beside the process: it
+follows a swapped encoder with that setting, adds no field, and the model still reads
+the same first `max_tokens` tokens. A skip that still happens, an empty text, raises the
+signal both callers already turn into a fallback: the Work shard labels by phrase and
+Digest publication records its search status as unavailable. What this does not remove:
+the client counts texts, not bytes, so a batch of near-cap texts of three-byte
+characters could exceed `max_body_bytes` and be refused with a plain error; the next
+move is to batch by bytes. Rejected: a characters-per-token setting derived from the
+token cap, typed per-text results, and truncation inside the process, which refuses an
+oversize body before it reads any text.
 
 ## See also
 

@@ -1,16 +1,18 @@
 # Icon provenance
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-22
 
 ## Source
 
 [Lucide](https://lucide.dev), version `0.544.0` of `lucide-static`, downloaded 2026-08-29.
+The four filled marks listed below follow Material Symbols shapes.
 
 ## Licence
 
-The upstream SVGs use ISC. Lucide is a fork of Feather Icons. The licence text
-ships with the upstream package and permits use, copying and modification with
-the copyright notice retained.
+The upstream Lucide SVGs use ISC. Lucide is a fork of Feather Icons. The licence
+text ships with the upstream package and permits use, copying and modification
+with the copyright notice retained.
+Material Symbols use the Apache License, Version 2.0.
 
 ```
 Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of
@@ -29,7 +31,7 @@ The explorer's three further chart choices use unmodified Lucide 0.544.0 sources
 `shape-days` from Lucide `calendar-check`, SHA-256 is `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`;
 `shape-flow` from Lucide `split`, SHA-256 is `ff1bca7cff2e92d35251d641fe1e36eb5c0393f5a96e0878bfd8d633ba4cdd84`.
 
-Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `list-refresh` from `refresh-cw`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
+Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
 package is NOT a dependency: it was installed once to extract these files and
 removed. Data explorer density added `ledgers` from Lucide `database`,
 `query-editor` from `square-terminal` and `column-list` from `columns-3`.
@@ -48,10 +50,19 @@ The reading page's return control uses `go-top` from Lucide
 The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
 and `source-code` from `code-xml` in the same version.
-The Pipelines destination uses `workflow` from Lucide `workflow` (ISC / Feather MIT, unmodified from v0.544.0) and the Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
+The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
+The `pipelines` and `hardware` destination glyphs are original project artwork
+with no upstream source. `pipelines` draws two linked stages and `hardware` a
+processor package with its pins, in the same 24-unit box and `currentColor`
+stroke.
 The `council` glyph is original project artwork with no upstream source. Its
 three figures identify the Council panel and use the same box and stroke as the
 rest of the set.
+Filled marks, drawn with `fill="currentColor"` in the same 24-unit box:
+`runners`, `resource-use` and `model-performance` (the Hardware tabs) and
+`panel-refresh` (the panel refresh button) follow Material Symbols shapes.
+`panel-query` (the panel query button) is original project artwork, a stroked
+terminal window.
 The `gardener-compact` glyph is original project artwork with no upstream
 source. It draws horizontal inward compaction around a centre rule using open
 non-touching chevrons with no filled triangles, inside the same 24-unit box and

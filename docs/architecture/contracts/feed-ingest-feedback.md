@@ -1,6 +1,6 @@
 # Feed-ingest feedback
 
-**Last Updated**: 2026-11-02
+**Last Updated**: 2026-12-24
 
 Which actual feed work informs a later selection?
 The planner records per-run, per-feed facts for each actual UTC work day in
@@ -90,7 +90,8 @@ selection-input or selected-output cap.
 
 ### Restrictions and recovery
 
-The approved but inactive policy pauses only the evidenced source or endpoint
+The restriction policy is designed but inactive. It pauses only the evidenced
+source or endpoint
 after 3 consecutive confirmed source-side failures within a configured window.
 Known success resets that streak; unknown and pipeline outcomes neither count
 nor reset it. An article refusal affects only that article.
@@ -107,7 +108,7 @@ source, oldest due first, with ties by stable source ID then endpoint identity.
 This is not a request budget or ordinary-work cap. Recovery restores limited
 trial access, not catalog membership or permanent-retirement authority.
 
-The policy-state contract is still unapproved. Current run-count rest cannot
+The policy-state contract is not settled yet. Current run-count rest cannot
 retain pause deadlines, check purpose and recovery progress beyond bounded
 evidence. Do not encode those meanings in failure codes or reliability.
 Before implementation, settle the configured window, the known-outcome
@@ -119,10 +120,10 @@ and versioning rules; the earlier clean break grants no new deletion permission.
 
 ### Polling and operational review
 
-Adaptive polling still needs an approved formula, budget, maximum discovery
+Adaptive polling still needs a settled formula, budget, maximum discovery
 gap and coverage trade-off before it can suppress a feed request. Quiet feeds
 are not source failures. Operational review is a no-go for implementation
-until its caller, cadence, authority and independent evidence are approved.
+until its caller, cadence, authority and independent evidence are settled.
 Neither higher internal scores nor generated fixtures prove a live
 feedback-and-next-consumer loop.
 

@@ -4,10 +4,9 @@ import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import type { EncoderPreset } from "../src/declare-encoder-contracts";
-import type { VerifierPreset } from "../src/declare-verifier-contracts";
 import { loadEncoderConfig, readEncoderOptions } from "../src/load-encoder-config";
-import { verifyVerifierAssets } from "../src/load-verifier-model";
 import {
   checkAssetContents, EncoderAssetError, isMissingPath, requireAssetDirectory, verifyEncoderAssets,
 } from "../src/verify-encoder-assets";
@@ -95,63 +94,17 @@ export async function prepareAssets(preset: EncoderPreset, assets: string, timeo
   }
 }
 
-export async function prepareVerifierAssets(preset: VerifierPreset, assets: string, timeoutMs: number): Promise<void> {
-  const target = resolve(assets);
-  try {
-    await verifyVerifierAssets(preset, target);
-    return;
-  } catch (error) {
-    if (!(error instanceof EncoderAssetError) || error.code !== "ASSETS_MISSING") throw error;
-  }
-
-  const parent = dirname(target);
-  let staging: string | undefined;
-  try {
-    await prepareParent(parent);
-    const candidate = join(parent, `.verifier-assets-${randomUUID()}`);
-    await mkdir(candidate, { mode: 0o700 });
-    staging = candidate;
-    await mkdir(join(staging, "onnx"));
-    const revisionUrl = `${HUB_ORIGIN}/${preset.model_id}/resolve/${preset.revision}`;
-    for (const asset of preset.assets) await downloadAsset(revisionUrl, asset, staging, timeoutMs);
-    try {
-      await rename(staging, target);
-      staging = undefined;
-    } catch {
-      await verifyVerifierAssets(preset, target);
-    }
-  } catch (error) {
-    if (error instanceof EncoderAssetError && error.code !== "ASSETS_MISSING") throw error;
-    throw new EncoderAssetError("ASSET_STAGE_FAILED");
-  } finally {
-    if (staging) {
-      try {
-        await rm(staging, { recursive: true, force: true });
-      } catch {
-        throw new EncoderAssetError("ASSET_STAGE_FAILED");
-      }
-    }
-  }
-}
-
 if (import.meta.main) {
   try {
     const options = readEncoderOptions(Bun.argv.slice(2), false);
     if (options.help) {
-      console.log("Usage: bun run prepare-assets [--root PATH] [--settings PATH] [--preset PATH] [--assets PATH]");
+      process.stdout.write("Usage: bun run prepare-assets [--root PATH] [--settings PATH] [--preset PATH] [--assets PATH]\n");
     } else {
-      const config = await loadEncoderConfig({ ...options, requireVerifier: true });
+      const config = await loadEncoderConfig(options);
       await prepareAssets(config.preset, config.assets, config.settings.asset_timeout_ms);
-      if (config.verifier !== null) {
-        await prepareVerifierAssets(
-          config.verifier.preset,
-          config.verifier.assets,
-          config.settings.asset_timeout_ms,
-        );
-      }
     }
   } catch (error) {
-    console.error(error instanceof EncoderAssetError
+    writeLogLine(error instanceof EncoderAssetError
       ? `Encoder assets (${error.code}): ${error.message}`
       : "Invalid encoder preparation options or configuration.");
     process.exitCode = 1;

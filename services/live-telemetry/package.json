@@ -1,0 +1,27 @@
+{
+  "name": "@idhazh/live-telemetry",
+  "version": "2026.12.23",
+  "private": true,
+  "type": "module",
+  "description": "Job-local API that builds the live telemetry snapshot of uncompacted ledger days, pushes it to its orphan branch and records each run. Hono, Zod and shared contracts host and validate it; the shared ledger writer packs each day and data delivery files the run record; no published-site bytes.",
+  "exports": {
+    "./contracts": "./src/declare-live-contracts.ts",
+    "./paths": "./src/declare-api-paths.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery": "link:../../packages/data-delivery",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

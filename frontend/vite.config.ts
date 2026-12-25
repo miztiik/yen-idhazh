@@ -8,6 +8,7 @@ import { queryEngineAssetModule } from './scripts/query-engine-assets';
 import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
 const chart = chartConfig();
+const consoleKnobs = consoleConfig();
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit(), queryEngineAssetModule()],
@@ -67,7 +68,9 @@ export default defineConfig({
 		// Where Data explorer reads uncompacted live telemetry snapshots; empty disables live reads.
 		__LIVE_BASE_URL__: JSON.stringify(ledgerLiveBaseUrl()),
 		__LIVE_MAX_TAIL_DAYS__: JSON.stringify(ledgerLiveMaxTailDays()),
-		__CONSOLE__: JSON.stringify({ shared: consoleConfig(), routes: routeConsoles(), hover_readout: chart.hover_readout }),
+		__CONSOLE__: JSON.stringify({ shared: consoleKnobs, routes: routeConsoles(), hover_readout: chart.hover_readout }),
+		// Its own constant, so a false value removes the query popover from the bundle.
+		__SHOW_PANEL_QUERY__: JSON.stringify(consoleKnobs.show_panel_query),
 		__OPERATIONS_CHART__: JSON.stringify({ tick_density: chart.tick_density, readout_max_share: chart.readout_max_share }),
 		__OPERATIONS_CORPUS__: JSON.stringify(operationsCorpusConfig()),
 		__OPERATIONS_GARDENER__: JSON.stringify(operationsGardenerConfig()),

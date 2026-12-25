@@ -40,9 +40,14 @@
   },
   "flush_every_pairs": 1,
   "judge_temperature": 0.0,
-  "bounded_thinking": {
-    "max_reasoning_tokens": 128
+  "reasoning": {
+    "mode": "on",
+    "budget_tokens": 128
+  },
+  "explanation": {
+    "enabled": false,
+    "max_chars": 140
   },
   "request_timeout_minutes": 30,
-  "version": "2026-12-13"
+  "version": "2026-12-22"
 }

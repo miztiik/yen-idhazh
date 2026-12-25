@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -48,8 +48,8 @@ Table A - Evaluator operations
 
 The application and diagnostic-event schemas are `2026-12-17`, UniEval's health
 schema remains `2026-11-04`, its request schema is `2026-11-08`, and its result
-schema is `2026-11-09`. Retired Python HHEM and coverage routes return HTTP 404
-without aliases or redirects.
+schema is `2026-11-09`. The evaluator serves no HHEM or coverage route; those
+paths return HTTP 404 without aliases or redirects.
 The [application reference](summary-evaluator-api.md) owns strict live
 validation, `2026-11-08` and `2026-11-07` settings readers, local refusals and
 listener settings.
@@ -320,13 +320,10 @@ the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api
 ## Current text-encoder family
 
 The independent job-local text encoder uses the fixed HTTP date `2026-12-08`
-for vector encoding, health and schema, and `2026-12-11` for optional Stage-2
-sequence-pair verification. Its native route constants and strict schemas live in
-`services/text-encoder/src/declare-encoder-contracts.ts` and
-`services/text-encoder/src/declare-verifier-contracts.ts`.
-The vector payload schema date remains `2026-12-08`; the pair-verification
-payload schema date is `2026-12-11`. The previous encoder
-route family returns 404 without an alias.
+for vector encoding, health and schema. Its native route constants and strict
+schemas live in `services/text-encoder/src/declare-encoder-contracts.ts`.
+The previous encoder route family returns 404 without an alias. The retired
+`/api/2026-12-11/verify-story-pairs` route is not served.
 
 Table K - Text-encoder operations
 
@@ -335,9 +332,8 @@ Table K - Text-encoder operations
 | K1 | POST | `/api/2026-12-08/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
 | K2 | GET | `/api/2026-12-08/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
 | K3 | GET | `/api/2026-12-08/get-text-encoder-schema` | OpenAPI derived from the native Zod schemas; no interactive UI. |
-| K4 | POST | `/api/2026-12-11/verify-story-pairs` | Bounded bidirectional sequence-pair event verification, or HTTP 200 `unavailable` when `verifier_preset_file` is `null`. |
 
-All four require the private job lease and return uncached responses.
+All three require the private job lease and return uncached responses.
 Browser origins, foreign hosts, redirects and per-request model or purpose
 selection are refused. The encoder does not cluster stories or persist vectors;
 existing publication and search paths are unchanged.
@@ -356,13 +352,13 @@ Table L - Prepared Content Similarity operation
 | --- | --- | --- | --- |
 | L1 | POST | `/api/2026-12-06/score-prepared-similarity-shard` | Score the admitted draw slice and return its outcome, costs, and measured verdict and instrument file bytes. |
 
-The caller starts one owned child with the selected model pin, exact
+The caller starts one owned child with the admitted model observation, exact
 preparation digest, cell identity, output slots, and deadline. The request
 echoes the cell and digest and can only shorten the remaining time. It cannot
 choose files, pass summaries, select another model, or grant publication
 rights. The scorer reads the prepared draw and its bounded published-day
-window. It sends role messages to `/v1/chat/completions`; the model server
-renders its template and tokenizes the result. One admitted request is
+window. It sends role messages through the leased serving API; the owned
+model renders its template and tokenizes the result. One admitted request is
 attempted once, including on an ambiguous reply. The collector still owns
 threshold review and publication.
 
@@ -429,7 +425,7 @@ Table O - Faithfulness-scorer operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for the digest worker's Python client. |
+| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for native Digest Work. |
 | O2 | POST | `/api/2026-12-17/evaluate-faithfulness` | Plan anchored whitespace word windows, reduce scores by maximum, reuse identical full sources, and return body-free outcomes and model identity. |
 | O3 | GET | `/api/2026-12-17/get-faithfulness-health` | Read observed service readiness, PID, queue depth and verified ONNX model identity (`200` when ready, `503` otherwise). |
 | O4 | GET | `/api/2026-12-17/get-faithfulness-schema` | Read the OpenAPI 3.1 document and JSON Schemas derived on demand via `z.toJSONSchema()`. |
@@ -462,7 +458,7 @@ Table P - Search-encoder operations
 All three require the private job lease (`x-idhazh-search-encoder-lease`),
 forbid browser origins and foreign hosts, and return uncached responses. A
 request's `max_tokens` runs from 3 (`[CLS]`, one token and `[SEP]`) to the
-model's own position capacity, so both Python caps (`assist.max_tokens` and
+model's own position capacity, so both configured caps (`assist.max_tokens` and
 `classification_encoding.max_tokens`) stay where they are. A longer text is
 truncated at the cap, never refused; only an empty text and a text past
 `max_text_chars` are skipped in-band (`EMPTY_TEXT`, `TEXT_TOO_LARGE`).
@@ -487,7 +483,9 @@ permissions. A lost response does not close the child or replay the command.
 The owner waits within the original deadline for that invocation's private
 terminal result, or reports that it is unavailable.
 
-The owner forwards validated diagnostics separately from the terminal result.
+The owner forwards validated diagnostics separately from the terminal result,
+including its search encoder's events and the warnings its ledger and
+search-index code print. Any other line is refused as `CHILD_DIAGNOSTIC_INVALID`.
 Site budget warnings report the measured size, configured budget and remaining
 headroom. Failed gates name the step and exit code without forwarding raw
 subprocess output.
@@ -511,14 +509,126 @@ unconfirmed push. Only an unconfirmed push names the candidate commit; it
 does not claim to have published.
 See [workflows](github-actions.md#assembly-recovery) for the supported caller.
 
+## Current Gardener family
+
+The job-local Gardener verifies its child over the private startup pipe and
+loopback, as the Publisher does. Each route requires the private lease and
+rejects browser origins and foreign hosts. The role a child is started with
+decides which command route it serves: health and schema go to every role, and
+a route outside the role's list is a 404. Route constants and strict Zod v4
+contracts live in `services/gardener/src/declare-gardener-protocol.ts`; its
+bounds live in `config/gardener-service.json`.
+
+Table R - Gardener operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. When the startup carries a control run id, the route also [times and keeps evidence of its own run](gardener-api.md#measure-the-plan). |
+| R2 | GET | `/api/2026-12-21/get-gardener-health` | The role, the native PID, and whether the child has taken its one command. |
+| R3 | GET | `/api/2026-12-21/get-gardener-schema` | OpenAPI of the routes that role serves, derived from the native Zod contracts, without a UI. |
+| R4 | POST | `/api/2026-12-21/run-gardener-shard` | [Run one planned shard](gardener-api.md#run-a-shard) of the wake's tasks and land what it did; only the `run-tasks` role is served it. When the startup says `measure`, the route also [times its tasks and lands their evidence](gardener-api.md#measure-a-shard). A long-running route: it holds its connection open for the minutes the shard takes. The `run-tasks` job calls it. |
+| R5 | POST | `/api/2026-12-21/publish-gardener-fingerprints` | Check the control evidence the run's plan and history jobs uploaded, and land it, with the append job's own, as one commit on `main`; only the `publish-fingerprints` role is served it. A long-running route: it holds its connection open for the landing ([how](gardener-api.md#publish-the-control-evidence)). |
+| R6 | GET | `/api/2026-12-21/get-corpus-squash-due` | [Say whether the corpus squash is due](gardener-api.md#check-whether-the-squash-is-due); only the `history-check` role is served it. No body and no parameter. The `history` job calls it. |
+| R7 | POST | `/api/2026-12-21/rewrite-corpus-history` | [Rewrite the history](gardener-api.md#rewrite-the-history): squash the old history of `main` and force-push it under a lease; only the `history-rewrite` role is served it. The body is `{}`. A long-running route. The `history` job calls it on a due day. |
+
+The [Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes and
+their statuses, and the owner programs that call the plan, shard, publish, history
+check and history rewrite routes.
+
+## Current llama serving family
+
+The job-local serving listener verifies one owned native model before it admits
+requests. A private lease binds the caller to that listener; no operation can
+select a model file, recipient, or process. The Zod routes and their OpenAPI
+description live in `services/llama-serving/src/declare-serving-api.ts`.
+
+Table S - Llama serving operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| S1 | GET | `/api/2026-12-23/get-model-readiness` | Proved model, runtime, slot and template facts. |
+| S2 | POST | `/api/2026-12-23/render-model-template` | Render the supplied turns without decoding. |
+| S3 | POST | `/api/2026-12-23/tokenize-model-text` | Count or inspect tokens using the loaded tokenizer. |
+| S4 | POST | `/api/2026-12-23/generate-model-completion` | One bounded, non-streaming generation request. |
+| S5 | GET | `/api/2026-12-23/read-model-slots` | Read the admitted slot projection, or report it unavailable. |
+| S6 | GET | `/api/2026-12-23/get-llama-serving-schema` | Describe the native contracts without a UI. |
+
+Completion replies preserve the native probability values and token bytes
+when reported. A sampled `prob` is not rewritten into a `logprob`, and a
+missing probability window does not become a measured zero.
+An explicit refusal, native error marker or unexpected call marker is not
+stripped from an otherwise valid completion. Call arguments and native
+error details do not cross the adapter.
+
+While a completion (S4) runs, the listener reads the slot and logs a
+[progress event](ci-model-runtime.md#one-owner-spans-startup-inference-and-shutdown)
+with the tokens read and written.
+
+## Current serve-litert family
+
+`services/serve-litert` answers for one LiteRT model on the job's loopback. Its
+paths and contracts are declared in
+`services/serve-litert/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-litert.md) lists the operations.
+
+## Current pages publication family
+
+`services/pages-publication` decides whether a Pages run publishes and records
+how the run ended. Its paths are declared in
+`services/pages-publication/src/declare-api-paths.ts`, its payloads in
+`declare-publication-contracts.ts`, and its committed bounds and data-only paths
+in `config/pages-publication.json`.
+
+Table T - Pages publication operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| T1 | POST | `/api/2026-12-23/decide-pages-publication` | Decide from the event, the default branch and, for automatic runs, bounded CI and deployment evidence. A refusal publishes nothing: `PAGES_INVALID_REQUEST`, `PAGES_BODY_TOO_LARGE`, `PAGES_GITHUB_UNAVAILABLE`, `PAGES_GITHUB_ANSWER_INVALID` or `PAGES_DECISION_FAILED`. |
+| T2 | POST | `/api/2026-12-23/record-pages-publication` | Write the run's `pages-publications` row and, unless the listener was started without delivery, land that one new file on `main`. The answer names the delivery outcome; the workflow entry fails its step when the file did not land. Refusals: `PAGES_INVALID_REQUEST`, `PAGES_BODY_TOO_LARGE` or `PAGES_RECORD_FAILED`. |
+| T3 | GET | `/api/2026-12-23/get-pages-publication-health` | Configured request bounds, without GitHub or Git reads. |
+| T4 | GET | `/api/2026-12-23/get-pages-publication-schema` | The request, result and refusal JSON Schemas of both operations. |
+
+Each decision writes one `pages_publication_decided` or
+`pages_publication_failed` CloudEvent to stderr, plus
+`pages_publication_evidence_unusable` when an evidence commit or the corpus
+settings cannot be read. Each record writes one
+`pages_publication_record_finished` or `pages_publication_failed` event. None
+holds a token, a reply body or an exception text.
+
+## Current live telemetry family
+
+`services/live-telemetry` builds the intraday snapshot, pushes it to its orphan
+branch and records each run
+([live telemetry snapshots](../architecture/publishing/live-telemetry.md)). Its
+paths are declared in `services/live-telemetry/src/declare-api-paths.ts`, its
+payloads in `declare-live-contracts.ts`, and its committed bounds in
+`config/live-telemetry.json`.
+
+Table U - Live telemetry operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| U1 | POST | `/api/2026-12-23/name-live-delivery` | Name the cache key that would prove the live branch already covers this checkout, or none. |
+| U2 | POST | `/api/2026-12-23/publish-live-snapshot` | Build, compare and push the snapshot. The final pass, given the landed run record, also names the delivery key. |
+| U3 | POST | `/api/2026-12-23/record-live-run` | Write the run's `live-telemetry-runs` row and, unless the listener was started without delivery, land it on `main`. |
+| U4 | GET | `/api/2026-12-23/get-live-telemetry-health` | Configured request bounds, without Git reads. |
+| U5 | GET | `/api/2026-12-23/get-live-telemetry-schema` | The request, result and refusal JSON Schemas. |
+
+A refusal is `LIVE_INVALID_REQUEST`, `LIVE_BODY_TOO_LARGE`,
+`LIVE_BRANCH_REFUSED` (`HTTP 409`), `LIVE_NAME_FAILED`, `LIVE_PUBLISH_FAILED`
+or `LIVE_RECORD_FAILED`. Commands write `live_delivery_named`,
+`live_snapshot_published`, `live_snapshot_input_skipped`,
+`live_run_record_finished` or `live_telemetry_failed` CloudEvents to stderr.
+None holds a token, a reply body or an exception text; `live_telemetry_failed`
+names only the error classes and typed codes behind the refusal.
+
 ## Upstream native-protocol exception
 
-Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
-measurements can use `/apply-template` and `/tokenize`; runtime probes use
-`/props`, `/health`, `/metrics` and `/v1/models`. These paths implement an
-external protocol, not a first-party route family. Callers use the native
-server directly at the committed `model_server.base_url`; they do not add
-evaluator aliases or translate these paths into repository-dated operations.
+Only the serving adapter calls llama-server's native protocol. Completion,
+template rendering, tokenization and slot inspection use its native routes
+internally. The owner uses native health, identity and metrics checks for
+startup and shutdown. Workload callers use Table S and never choose the
+address of the native server.
 See the [CI model runtime policy](ci-model-runtime.md) for runtime selection
 and launch.
 
@@ -534,6 +644,7 @@ implementation.
 - [summary-evaluation-workflow.md](summary-evaluation-workflow.md) - direct native generation and evaluator clients.
 - [summary-generator-api.md](summary-generator-api.md) - prepared-text generation and its independent listener.
 - [serve-pipeline-apis.md](serve-pipeline-apis.md) - shared process identity and owned-child lifetime.
+- [gardener-api.md](gardener-api.md) - the Gardener's roles, lease, refusal codes and owner program.
 - [feed-operator-api.md](../architecture/sources/feed-operator-api.md) - planner and delivery operations and native control flow.
 - [text-analysis-api.md](text-analysis-api.md) - multilingual extraction routes and payloads.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.

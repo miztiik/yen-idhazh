@@ -1,17 +1,18 @@
 /** Prepare named Council inputs and exercise the real TypeScript admission commands. */
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   CANARY_RUN_VERSION, CanaryRunRowContract, CanaryRunRowSchema, CouncilPreparationReceiptSchema,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow } from "@idhazh/common-contracts";
+import { LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
-import { RECORDED_COUNCIL_SERVER_HELP } from "../src/bind-council-model";
+import { resolveModelObservation } from "@idhazh/llama-serving/model-observation";
+import { runCouncilPlanning } from "../src/plan-council-run";
 import { recordedGuardrails } from "./replay-guardrails-replies";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { sealCouncilReport } from "../src/seal-council-report";
@@ -29,6 +30,18 @@ const CANDIDATE = {
   generated_title: "Inference server benchmark",
   generated_summary: "Example Lab published benchmark results reporting a 40 percent increase in throughput.",
 };
+const RecordedModelHeaders = new Map([
+  ["/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", [
+    "x-repo-commit", "980b060c40a8539ac159e0501a3e0f66a6365af3",
+    "x-linked-etag", "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
+    "x-linked-size", "6716356800",
+  ]],
+  ["/empero-ai/Qwen3.8-9B-Distill-GGUF/resolve/main/Qwen3.8-9B-Q5_K_M.gguf", [
+    "x-repo-commit", "760121cd70bb4c36b2b5ec58eb765e0df5987efe",
+    "x-linked-etag", "c6667345d4e45d8cddca3c8e997a483a4f9ae04ee9402273c24e959dee7173dc",
+    "x-linked-size", "6642543936",
+  ]],
+]);
 
 const safeEnv = { ...process.env };
 for (const key of Object.keys(safeEnv)) {
@@ -60,21 +73,37 @@ export function localCouncil(root: string, env: NodeJS.ProcessEnv, verb: string,
     verb, ...args], expected);
 }
 
+export async function planRecordedCouncil(root: string, env: NodeJS.ProcessEnv, options: {
+  tonight?: string; expected?: number; refuse?: string; onRead?: (file: string) => void;
+} = {}) {
+  const result = await runCouncilPlanning({
+    root, env, program: "night-plan", signal: new AbortController().signal,
+    ...(options.tonight === undefined ? {} : { tonight: options.tonight }),
+    observe: input => resolveModelObservation(input, async url => {
+      options.onRead?.(url.pathname);
+      const headers = RecordedModelHeaders.get(url.pathname);
+      if (options.refuse === input.preset.models_file || headers === undefined) return { status: 404, headers: [] };
+      return { status: 302, headers };
+    }),
+  });
+  if (result.code !== (options.expected ?? 0)) throw new Error(`Council planning exited ${result.code}`);
+  return { stdout: Buffer.from(Object.entries(result.output).map(([key, value]) => `${key}=${value}\n`).join("")) };
+}
+
 export function output(text: Buffer, key: string): string {
   const line = text.toString().split(/\r?\n/).find(line => line.startsWith(`${key}=`));
   if (line === undefined) throw new Error(`Council did not emit ${key}`);
   return line.slice(key.length + 1);
 }
 
-export async function oracleArchive(scratchRoot = tmpdir()) {
+export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) {
   await mkdir(scratchRoot, { recursive: true });
   const scratch = await mkdtemp(join(scratchRoot, "cc-"));
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard, similarity] = await Promise.all([
+  const [app, guard] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
-    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
     "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
@@ -83,11 +112,11 @@ export async function oracleArchive(scratchRoot = tmpdir()) {
     "data-delivery.json", "data-delivery-service.json", "push-retry.json", "model-guardrails-canaries.json",
     "canaries/model-guardrails/manifest.json",
     "judges/content-similarity-canaries.json", guardrails, content,
-    app.models_file, app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
-    guard.models_file, guard.self_checks_file, guard.prompt_file, similarity.models_file,
+    app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
+    guard.self_checks_file, guard.prompt_file,
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
-    RECORDED_COUNCIL_SERVER_HELP, ...Array.from(inputs, name => `config/${name}`));
+    ...Array.from(inputs, name => `config/${name}`));
   return { scratch, archive };
 }
 
@@ -97,9 +126,21 @@ async function putFile(root: string, path: string, bytes: string | Uint8Array) {
   await writeFile(target, bytes);
 }
 
+export async function stageCurrentServingConfig(root: string) {
+  const configRoot = join(root, "config");
+  const pointers = await Promise.all(["idhazh.json", `judges/${GUARDRAILS_JUDGE_ID}.json`, `judges/${CONTENT}.json`]
+    .map(name => Bun.file(join(configRoot, name)).json()));
+  const names = new Set(["llama-serving.json", ...pointers.map(pointer => LlamaModelsFileSchema.parse(pointer.models_file))]);
+  for (const name of names) {
+    const destination = join(configRoot, name);
+    await mkdir(dirname(destination), { recursive: true });
+    await cp(join(ROOT, "config", name), destination);
+  }
+}
+
 export async function prepareOracle(input: {
   scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial" | "split"; shards?: number;
-  empty?: boolean; reporting?: boolean; measurePreparation?: boolean; failure?: "selection" | "load";
+  empty?: boolean; reporting?: boolean; measurePreparation?: boolean; failure?: "selection" | "load" | "observation";
   evidence?: "unreadable" | "linked";
 }) {
   const { mode } = input;
@@ -107,6 +148,7 @@ export async function prepareOracle(input: {
   const root = await mkdtemp(join(input.scratch, `${mode[0]}-`));
   const origin = join(root, "..", `${root.split(/[\\/]/).at(-1)}.git`);
   command(root, gitEnv, ["tar", "-xf", input.archive]);
+  await stageCurrentServingConfig(root);
   const guardrailsPath = `config/judges/${GUARDRAILS_JUDGE_ID}.json`;
   const judge = await Bun.file(join(root, guardrailsPath)).json();
   await putFile(root, guardrailsPath, JSON.stringify({
@@ -170,20 +212,23 @@ export async function prepareOracle(input: {
     }),
     row(`${DAY}-4103`, "summarized"),
   ];
-  const seed = input.empty ? undefined : await persistLedger({
-    ledger: "canary-runs", rowContract: CanaryRunRowContract, rows,
-    outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
-    ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
-    writerContext: {
-      run_id: SOURCE_RUN, attempt: 1, job: null, pipeline_name: "model-guardrails",
-      task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
-    },
-  });
-  git(root, "init", "-q", "--initial-branch=main");
-  if (seed !== undefined) {
+  // As in production, each canary run files its own rows.
+  const seedPaths: string[] = [];
+  for (const sourceRow of input.empty ? [] : rows) {
+    const seed = await persistLedger({
+      ledger: "canary-runs", rowContract: CanaryRunRowContract, rows: [sourceRow],
+      outputRoot: join(root, "state"), registryEntry: config.canaryRunsRegistration,
+      ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DAY },
+      writerContext: {
+        run_id: sourceRow.run_id, attempt: 1, job: null, pipeline_name: "model-guardrails",
+        task_name: "run-model-canaries", shard: 0, producer: "fixture.canary_runs", git_sha: "a".repeat(40),
+      },
+    });
     if (seed.status !== "written") throw new Error("Oracle seed was not written");
-    git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
+    seedPaths.push(...seed.files.map(file => `state/${file.path}`));
   }
+  git(root, "init", "-q", "--initial-branch=main");
+  if (seedPaths.length > 0) git(root, "add", "--", ...seedPaths);
   git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
   // Planning reads the working tree and settlement reads the pinned commit, so a file that only the commit holds
   // is evidence that only settlement can see.
@@ -212,9 +257,10 @@ export async function prepareOracle(input: {
   const base = "backend/var/council";
   const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
   const judges = JSON.stringify(mode.startsWith("mixed") || mode === "split" ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]);
-  const draft = localCouncil(root, {
+  const similarity = await Bun.file(join(root, "config", "judges", `${CONTENT}.json`)).json();
+  const draft = await planRecordedCouncil(root, {
     ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: judges,
-  }, "night-plan");
+  }, input.failure === "observation" ? { refuse: similarity.models_file } : {});
   const selection = output(draft.stdout, "selection");
   const prepareEnv = { ...env, COUNCIL_SELECTION: selection, COUNCIL_EVENT_FILE: plannerEvent };
   async function clearInvocation() {

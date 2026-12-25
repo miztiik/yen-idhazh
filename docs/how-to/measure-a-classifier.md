@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -65,8 +65,7 @@ A near-duplicate the two collections hold under two different addresses is a
 different problem, and none of these checks claims to catch it.
 
 **There is no `train/` split.** A train split in the same directory invites
-fine-tuning on the measurement set, and that contamination is silent (maintainer
-decision, 2026-09-10).
+fine-tuning on the measurement set, and that contamination is silent.
 
 ## Building it
 
@@ -77,19 +76,20 @@ built for that request.
 
 ```powershell
 python backend/utilities/build_reference_dataset.py plan --day 2026-09-01
-python backend/utilities/build_reference_dataset.py split
+python backend/utilities/build_reference_dataset.py split --extractor <reader identity>
 python backend/utilities/build_reference_dataset.py verify
 ```
 
-`split` records the cleaner's identity on each row, so run it under the machine
-listener that serves the cleaner. `plan` and `verify` do not reach it:
-`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split`
+`split` records the reader's and the cleaner's identity on each row. Name the
+reader that produced the text with `--extractor`, and run `split` under the
+machine listener that serves the cleaner. `plan` and `verify` do not reach it:
+`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split --extractor <reader identity>`
 ([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 
-- **`plan`** walks every committed day, subtracts the fine-tuning window and its
-  holdout, and takes at most `reference_dataset.rows_per_domain_max` articles
-  from each registrable domain, round-robin. Without that cap the set is the two
-  largest wire services and a tail.
+- **`plan`** reads the days named with `--day`, drops every address the set
+  already holds, and takes at most `reference_dataset.rows_per_domain_max`
+  articles from each registrable domain, round-robin. Without that cap the set is
+  the two largest wire services and a tail.
 - **`split`** draws the split and **refuses to write anything** if any check
   above fails. It names what failed.
 - **`verify`** re-runs every check over what is committed, and adds one more: the
@@ -97,12 +97,10 @@ listener that serves the cleaner. `plan` and `verify` do not reach it:
   reading of a text, so a text edited in place makes its label a reading of
   nothing.
 
-`plan` is the one growing read and it is a verb a person types, never a step
-anything schedules (Guardrail #12). Measured 2026-09-13 on an Intel Core
-i7-1265U: 23 committed days, 24,244,409 bytes, 9,278 items, 1.3 seconds. It
-rises by about one day and 1 MB every day the pipeline runs. Nothing repeats it:
-the tests are driven from `tests/fixtures/reference-dataset/`, and `verify`
-reads only the frozen set and the capped fine-tuning window.
+`plan` reads only the days it is given (Guardrail #12). Measured 2026-09-13 on an
+Intel Core i7-1265U over 23 committed days: 24,244,409 bytes, 9,278 items, 1.3
+seconds. The tests are driven from `tests/fixtures/reference-dataset/`, and
+`verify` reads only the frozen set.
 
 ## What the set is not a fair sample of
 
@@ -129,9 +127,8 @@ All 641 rows were labelled on 2026-09-13 against `config/taxonomy.json` version
 `2026-09-12`, through `backend/utilities/label_reference_dataset.py`, which
 refuses any value the committed vocabulary does not name.
 
-**Agents wrote those labels, at the maintainer's direction and on the maintainer's behalf,
-and the maintainer ruled the rows record `labelled_by` of `human`** (maintainer decision,
-2026-09-13, `CLAUDE.md` section 0). Every article was read in full. What that
+**Agents wrote those labels, standing in for a person, and the rows record
+`labelled_by` of `human`.** Every article was read in full. What that
 costs a measurement is on the set's own datasheet under "Who wrote the labels",
 and it is the first thing to read before quoting a figure taken here.
 
@@ -174,7 +171,7 @@ into the stronger measurement.
 
 ## See also
 
-- [`../../CLAUDE.md`](../../CLAUDE.md) - Guardrail #10 for what a number owes, Guardrail #12 for the growing read, section 13 for why no test walks this set.
+- [`../../CLAUDE.md`](../../CLAUDE.md) - Guardrail #10 for what a number owes, Guardrail #12 for the growing read, section 12 for why no test walks this set.
 - [`../concepts/evaluation.md`](../concepts/evaluation.md) - how quality is measured in this project, and what a judge may not do.
 - [`../../CLAUDE.md`](../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
 - [`../reference/harvest-corpus-api.md`](../reference/harvest-corpus-api.md) - clean article storage, separate from this frozen measurement set.

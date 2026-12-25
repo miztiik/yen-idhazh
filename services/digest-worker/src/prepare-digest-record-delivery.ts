@@ -12,7 +12,7 @@ import { VisualAttemptRowSchema, VISUAL_ATTEMPT_ROW_VERSION } from "@idhazh/comm
 import { PersistedLedgerFileSchema, verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
-import { digestVisualAttemptWriter } from "./record-digest-visual-attempt";
+import { digestVisualAttemptWriter } from "../../digest-publisher/src/derive-work-receipt-scopes";
 
 const DIGEST_RECORD_DELIVERY_LEDGERS = ["item-health", "summary-quality-evals", "visual-design-attempts"] as const;
 const RECORD_PRODUCER = "stages.record";

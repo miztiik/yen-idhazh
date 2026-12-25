@@ -117,10 +117,9 @@ def test_a_payload_written_before_the_split_still_validates() -> None:
 def test_a_row_that_records_one_call_may_not_keep_the_other_call_s_total() -> None:
     """The rule that lets every pooled reader stay folded and stay correct.
 
-    `reconcile_prefill` compares this ledger's summed tokens against the model
-    server's own job totals inside 5 percent, and the server counts every call
-    it answered. A row recording one call and leaving the total at that call's
-    numbers would put it permanently red with nothing wrong.
+    The model server counts every call it answered. A row recording one call
+    and leaving the total at that call's numbers would undercount the item and
+    make every pooled reader wrong.
     """
     first, second = _two_calls()
     row = ItemHealthRow.model_validate(
@@ -184,7 +183,7 @@ def test_a_shard_written_under_the_retired_headings_still_reads() -> None:
 
     The old spelling is put back on a built row rather than counted in the
     committed tree, because a test that counted rows still carrying it would go
-    red on the day the last one aged out (`CLAUDE.md` section 13).
+    red on the day the last one aged out (`CLAUDE.md` section 12).
     """
     first, second = _two_calls()
     fields = ("prefill_ms", "decode_ms", "input_tokens", "output_tokens", "cached_tokens")
@@ -246,7 +245,7 @@ def test_the_canary_writes_every_column_the_feed_health_ledger_defines(tmp_path:
     no reviewed mapping; this canary does not invent one.
 
     The read is over the raw files this call just filed - two days - rather
-    than over anything a run appends to (`CLAUDE.md` section 13).
+    than over anything a run appends to (`CLAUDE.md` section 12).
     """
     build_canary_day.health(tmp_path)
     days = ledger.held_days(tmp_path, LedgerName.FEED_HEALTH)

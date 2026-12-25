@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-25
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -9,7 +9,7 @@ How a feed enters the catalog and how its identity survives a change in source o
 article intake. `config/sources.json` supplies endpoints, identities, weights
 and lifecycle, not topics. Denied or rejected responses are recorded by the
 planner, not handed to digest workers as articles. There is no source quota by
-section and no Python acquisition fallback. The digest workers read the planner's
+section and no second acquisition path. The digest workers read the planner's
 selected-articles file for that run; they do not open feeds.
 
 Pipeline tests read their explicitly named inputs with the planner's own code. A
@@ -23,8 +23,8 @@ publication. Saved editions and retained replay continue to use their recorded
 identities and inputs without refetch. The script needs Bun and the planner's
 locked install: `bun install --frozen-lockfile --cwd services/feed-ingest-plan`.
 
-The sections below describe saved Python ranking evidence unless they explicitly
-name current feed admission or the published leading stories.
+The sections below describe the ranking evidence saved on older items unless
+they explicitly name current feed admission or the published leading stories.
 
 ## Sources are tiered, and the tier is scaled by the feed's own weight
 
@@ -44,7 +44,7 @@ Multiplying rather than adding is what makes the weight mean something: a weight
 
 The weight is also the reversible half of retirement. Drop a source to 0.5, watch what changes, then retire it - one field, no payload touched.
 
-The consequence worth stating plainly: **a link aggregator is never a source of articles.** `config/sources.json` lists the two aggregator feeds under `salience`, apart from `feeds`, and no run reads them now. The former Python collection read each one only to vote for a URL already in the pool, and a saved item's `on_front_page` records that vote (null on new items). It never discovered, because a site with no subject taxonomy cannot be asked for a subject.
+The consequence worth stating plainly: **a link aggregator is never a source of articles.** `config/sources.json` lists the two aggregator feeds under `salience`, apart from `feeds`, and no run reads them now. When they were read, each only voted for a URL already in the pool, and a saved item's `on_front_page` records that vote (null on new items). They never discovered, because a site with no subject taxonomy cannot be asked for a subject.
 
 ### A speculative term ships with the condition that retires it
 
@@ -59,18 +59,23 @@ Raising a weight is never the repair here. A story on an aggregator's front page
 
 ## One address per story
 
-Deduplication is the whole point of collecting from many feeds, and it only works if the same article arriving three ways produces one address. Canonicalisation is therefore a load-bearing step, not tidying:
+Deduplication is the whole point of collecting from many feeds, and it only works
+if the same article arriving by two feeds produces one address. Canonicalisation
+is therefore a load-bearing step, not tidying. Production follows the TypeScript
+[resource address rule](../contracts/identity.md#typescript-resource-addresses):
+it removes the fragment and keeps the query, a leading `www.` and a trailing
+slash as the serializer emits them.
+
+The labelling tools key a page by a rule of their own, in
+`backend/idhazh/canonicalise_url.py`:
 
 - The scheme and host are lowercased, a default port is dropped, and a leading `www.` goes. These are the same server.
 - Campaign and click identifiers are stripped. They differ per referrer for the same article, so leaving them in means one story arrives as several.
 - The fragment goes; a trailing slash goes from a non-root path.
 - **What remains of the query is kept and sorted.** Stripping every parameter would be simpler and wrong: on plenty of sites the query *is* the article.
 
-Known Python limitation: `backend/idhazh/discover.py` decodes retained query
-pairs and rejoins them without URL encoding. `?a=x%26b%3Dy` and `?a=x&b=y`
-therefore become the same address and `url_key`. Retaining a parameter does not
-preserve encoded delimiters. Native TypeScript follows its separate
-[resource address rule](../contracts/identity.md#typescript-resource-addresses).
+That rule rejoins retained query pairs without URL encoding, so `?a=x%26b%3Dy`
+and `?a=x&b=y` become one address there.
 
 Identity is the digest of the canonical address, and it lives in a payload field - never in a path, a filename or a URL. Paths are for humans and for globs.
 
@@ -111,9 +116,9 @@ Current runs use [TypeScript screening and ranking](feed-curation.md#fixed-score
 The digest keeps the verified selection order instead of ranking the articles
 again.
 
-Legacy Python scores combined the best carrier's authority, a flat
+Scores saved on older items combined the best carrier's authority, a flat
 carriage step, watchlist and lens bonuses, and decayed recency. Each term is
-read as recorded; null means the old producer did not record it.
+read as recorded; null means the producer did not record it.
 `RunRecord.rank_version` identifies the run's scoring version: it reads
 `selected-articles-<file schema version>` for a run recorded now. The
 [published item reference](../publishing/what-a-published-item-says-about-itself.md)
@@ -355,7 +360,7 @@ publisher can allow every ordinary crawler and name a list of AI training bots i
 refuses. We are none of those user agents, so the fetch is allowed - but `corpus/`
 commits article text as training samples, so the
 publisher's stated intent and one of our uses point in opposite directions. This
-is recorded rather than resolved: the maintainer takes that call, and if it goes the
+is recorded rather than resolved; if it goes the
 other way the fix is one `retired_on`.
 
 ## Design rationale
@@ -364,7 +369,7 @@ other way the fix is one `retired_on`.
 publish both reporting and its own announcements. Feed tiers still rank source
 authority, but never substitute for article evidence in the leading block.
 
-**The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2). Authority: maintainer, 2026-08-24, closing known defect 7.
+**The affiliate-page control sits at collection, not at the score.** An affiliate review that summarizes faithfully separates "the summary is wrong" from "the item should not be here" - every instrument in the eval ledger compares our summary to the article, and all of them pass. Collection is also the cheapest place a rejection can happen: a blocked address is never fetched, never summarized and never scored (Guardrail #2).
 
 Source coverage is a catalog question, not a requirement for an article to
 receive a section. The former feed floor and per-desk counterfactual rank
@@ -397,11 +402,11 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 - [freshness.md](freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../publishing/autotune-entity-linking.md](../publishing/autotune-entity-linking.md) - **the watchlist is a term list a person writes, so an alias nobody wrote down is an entity nobody finds.** That page is where a fitted match would be argued, and it records that relationships between entities have no definition yet; it is a stub today.
 - [../../concepts/placement.md](../../concepts/placement.md) - what the day does with these scores: one order over every story, and the frame over its head.
-- [health.md](health.md) - what the saved feed rows say, and what the saved source-health view folds from them.
+- [health.md](health.md) - what the saved feed rows say, and what the source-health view publishes.
 - [feed-availability.md](feed-availability.md) - the planner's rest and retirement rules.
 - [trust-boundary.md](trust-boundary.md) - what happens to the text once a discovered link is fetched.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the Collect stage and the invariants that hold across all stages.
 - [../../concepts/config.md](../../concepts/config.md) - where the feed lists and caps live, and the knob-versus-identifier rule.
 - [../contracts/schemas.md](../contracts/schemas.md) - the contracts these vocabularies are enums in, and the versioning rules.
 - [../../concepts/principles.md](../../concepts/principles.md) - config-driven with sane defaults, and degrade rather than fail.
-- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 11).
+- [../../../CLAUDE.md](../../../CLAUDE.md) - the engineering contract, including schema versioning (section 10).

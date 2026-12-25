@@ -23,7 +23,7 @@
 	{#if kind === 'limit'}
 		<svg viewBox="0 0 12 12" aria-hidden="true">
 			<rect x="0.8" y="0.8" width="10.4" height="10.4" rx="1.4" fill="none" stroke="var(--chart-axis)" stroke-width="1.3" />
-			<circle cx="6" cy="6" r="2.35" fill="var(--operation-failed)" />
+			<circle cx="6" cy="6" r="2.35" fill="var(--operation-limit)" />
 		</svg>
 	{:else if kind === 'deferred'}
 		<svg viewBox="0 0 12 12" aria-hidden="true">

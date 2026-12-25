@@ -12,6 +12,7 @@
 	import type { DailySeriesPoint } from '$lib/console/compute-day-delta';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { emptyState } from '$lib/charts/d3/empty';
+	import type { MovementPolarity } from '$lib/charts/theme';
 	import { MARGIN, chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { shortDate } from '$lib/format';
@@ -20,7 +21,7 @@
 	import type { ConsoleConfig, ChartConfig } from '$lib/server/config';
 	import { formatNumber } from '$lib/number-format';
 	import { useNumberFormat } from '$lib/number-format-context';
-	let { rows, ruleRows, knobs, chart, rule, calendar, nativeState, rulesState, rulesWindow, ruleCoverage = null, commonCoverage = null, daySelection }: {
+	let { rows, ruleRows, knobs, chart, rule, calendar, nativeState, rulesState, rulesWindow, ruleCoverage = null, commonCoverage = null, daySelection, polarity }: {
 		rows: Row[]; ruleRows: Row[]; knobs: ConsoleConfig; chart: ChartConfig; rule: ModelRule;
 		calendar?: readonly string[];
 		nativeState: PanelState; rulesState: PanelState;
@@ -28,6 +29,7 @@
 		ruleCoverage?: TimeWindow | null;
 		commonCoverage?: TimeWindow | null;
 		daySelection?: DaySelection<string>;
+		polarity: MovementPolarity;
 	} = $props();
 	const localSelection = createDaySelection<string>();
 	const selection = $derived(daySelection ?? localSelection);
@@ -78,7 +80,7 @@
 		<HeadlineMetric
 			series={dailyTotals}
 			index={headlineIndex}
-			polarity="lower-is-better"
+			{polarity}
 			pinnedDay={pinnedIndex === null ? null : selection.pinned}
 			onClearPin={() => selection.clear()}
 			formatValue={(value) => formatNumber(value, numberFormat, { exact: true })}
@@ -91,7 +93,7 @@
 	readout={geometry === null ? null : { ...geometry.readout, columns: geometry.dates.map(shortDate) }}
 	readoutMaxShare={chart.readout_max_share}
 	inspected={hoveredIndex}
-	picked={pinnedIndex}
+	held={pinnedIndex}
 	onInspect={(column) => selection.hover(column === null || geometry === null ? null : geometry.dates[column] ?? null)}
 	onPick={(column) => { const day = geometry?.dates[column]; if (day !== undefined) selection.pin(day); }}
 	onClear={() => selection.clear()} />

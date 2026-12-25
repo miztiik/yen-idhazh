@@ -3,7 +3,9 @@ import { appendFile, link, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { RelPathSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
+import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
 import { loadDigestPublisherSettings } from "../../digest-publisher/src/read-digest-publisher-settings";
 import {
@@ -11,18 +13,21 @@ import {
   SUMMARY_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX,
 } from "../src/digest-item-members";
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
+import { admitDigestServing } from "../src/admit-digest-serving";
+import { proveDigestServing } from "../src/prove-digest-serving";
+import { countDigestTrialShards, listDigestTrialShards } from "../src/derive-digest-trial-matrix";
+import { digestTrialCaseLayout, readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 import { classifyDigestConnectionFailure } from "../src/classify-digest-connection-failure";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
-import { readWorkDeliveryEvidence, WORK_RECEIPT_ROOTS } from "./read-work-receipts";
+import { recordWorkShardEvidence } from "./record-work-shard-evidence";
+import { WORK_RECEIPT_ROOTS } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { readWorkflowDigestShard } from "./read-workflow-digest-shard";
-import { recordDigestShardLaunch } from "./record-digest-shard";
 import { runDigestShardLaunch } from "./run-digest-shard";
 
 const MemberSuffixes = [ARTICLE_MEMBER_SUFFIX, SUMMARY_MEMBER_SUFFIX, EVAL_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX, HEALTH_MEMBER_SUFFIX];
 const Case = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
-const TrialLedgerPrefix = "pipeline-tests";
 
 async function shareTrialItems(input: { itemIds: readonly string[]; from: string; to: string }) {
   await mkdir(input.to, { recursive: true });
@@ -55,6 +60,7 @@ async function runPrivateShard(
     args: [...args], strict: true, allowPositionals: true, options: {
       "selected-articles": { type: "string" }, date: { type: "string" }, shard: { type: "string" },
       "dispatch-count": { type: "string" }, faithfulness: { type: "string" }, "test-case": { type: "string" },
+      runner: { type: "string" },
     },
   });
   const [mode] = z.tuple([z.enum(["canary", "trial", "prepare-trial"])]).parse(positionals);
@@ -70,12 +76,21 @@ async function runPrivateShard(
     actions: process.env, signal,
   });
   const { date, writer, dispatchCount, shard, selectedArticlesPath } = trusted;
-  const configDirectory = trial === undefined ? join(root, "config") : join(root, "backend", "var", "test-cases", trial, "config");
+  const configDirectory = trial === undefined ? join(root, "config") : digestTrialCaseLayout(root, trial).configRoot;
   const faithfulness = trial !== undefined && trusted.faithfulness;
   if (mode === "prepare-trial") {
+    const policy = await readDigestTrialPolicy(root);
+    const testCase = policy.test_cases.find(entry => entry.enabled && entry.id === trial);
+    const runner = z.string().regex(/^(0|[1-9]\d*)$/u).transform(Number).pipe(z.int().nonnegative()).parse(values.runner);
+    const held = testCase === undefined ? [] : listDigestTrialShards(policy, testCase, runner);
+    if (held.length === 0 || dispatchCount !== countDigestTrialShards(policy)) {
+      throw new Error("The trial runner is outside the configured matrix");
+    }
+    const hasItems = trusted.selection.articles.some(({ worker_assignment }) =>
+      worker_assignment !== null && held.includes(worker_assignment));
     const { observability } = await readDigestWorkSettings(configDirectory);
     const effective = shouldScoreDigestRun(observability, writer.run_id, faithfulness);
-    await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\n`);
+    await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\nhas_items=${hasItems}\n`);
     return;
   }
   if (!trusted.hasItems) return { planned: 0, completed: 0, abandoned: 0 };
@@ -101,38 +116,31 @@ async function runPrivateShard(
   const common = { selectedArticlesPath, dispatchCount, itemsDirectory, shard, writer };
   let result;
   try {
-    result = await runDigestShardLaunch({
+    const launch = {
       ...common, root, configDirectory, performanceDirectory, visualHistoryPath, faithfulness,
       ...(trial === undefined ? {} : { visualAttemptStateRoot: stateRoot }),
-    }, signal);
+    };
+    if (trial === undefined) {
+      result = (await runAdmittedServing({
+        ...admitDigestServing(process.env), root, configRoot: configDirectory, signal,
+        prove: task => proveDigestServing(root, configDirectory, task),
+        use: task => runDigestShardLaunch(launch, task.signal, task),
+      })).value;
+    } else {
+      result = await runDigestShardLaunch(launch, signal);
+    }
   } finally {
     if (trial !== undefined) {
-      let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
       try {
-        const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory });
-        recordFiles = record.completed_files;
-      } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
-      }
-      try {
-        const { receipts } = await readWorkDeliveryEvidence({
-          configDirectory, date, writer, performanceDirectory, recordFiles, stateRoot,
+        await recordWorkShardEvidence({
+          layout: { scratch, configDirectory: join(root, "config"), performanceDirectory, stateRoot },
+          date, writer, record: { ...common, stateRoot, configDirectory: join(root, "config") },
           assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
             .map(article => article.item_id)),
-          warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),
+          warn: stage => writeEventLine({ event: "trial_work_evidence_unavailable", stage }),
         });
-        for (const receipt of receipts) {
-          const parts = receipt.targetPath.split("/").slice(1);
-          const target = receipt.scope === "traces"
-            ? join(root, "state", "raw", "traces", TrialLedgerPrefix, trial, ...parts.slice(1))
-            : join(root, "state", "raw", TrialLedgerPrefix, trial, ...parts.slice(1));
-          await mkdir(dirname(target), { recursive: true });
-          const source = await regularLedgerPath(scratch, receipt.sourcePath, "file",
-            () => new Error("Trial output receipt is not a plain file"));
-          await link(source, target);
-        }
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" }));
+        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" });
       }
     }
   }
@@ -152,14 +160,14 @@ if (import.meta.main) {
   process.on("SIGTERM", stop);
   try {
     const result = await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal);
-    if (result !== undefined) console.log(JSON.stringify(result));
+    if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     const cancelled = controller.signal.aborted;
-    console.error(JSON.stringify({
+    writeEventLine({
       event: "private_digest_shard_failed",
       cancelled,
       failure_kind: cancelled ? undefined : classifyDigestConnectionFailure(error),
-    }));
+    });
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", stop);

@@ -21,7 +21,8 @@ import {
   bisectRight,
   type JudgeDecisionStratum,
 } from "../src/declare-similarity-preparation";
-import { RUNNER_COLUMNS } from "../src/declare-similarity-runner-row";
+import { RUNNER_COLUMNS, SimilarityRunnerRowSchema } from "../src/declare-similarity-runner-row";
+import { runnerColumns } from "../src/reduce-similarity-night";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
 import { SimilarityThresholdRowSchema, type SimilarityThresholdRow } from "../src/declare-similarity-threshold-row";
 import { recipeScorer } from "../src/identify-similarity-score";
@@ -31,7 +32,7 @@ import { loadSimilaritySettlement } from "../src/settle-similarity";
 import type { SimilaritySettlementInput } from "../src/settle-similarity";
 import { shaText } from "../src/similarity-digests";
 import { capturedWrites, PinnedHistory, ROOT, withScratch } from "./similarity-settlement-fixtures";
-import { SimilarityPairRowSchema } from "../src/declare-similarity-pair-row";
+import { SimilarityPairRowContract, SimilarityPairRowSchema } from "../src/declare-similarity-pair-row";
 import { currentPairs, meaningOf } from "../src/select-threshold-evidence";
 import { buildSimilarityThresholdRow } from "../src/build-similarity-threshold-row";
 
@@ -44,6 +45,23 @@ type Review = Awaited<ReturnType<typeof readSimilarityReviewSettings>>;
 type Work = Omit<SimilaritySettlementInput, "save">;
 const asCell = (date: string, run_id: string, attempt = 1, shards = 1): Cell =>
   ({ date, run_id, attempt, judge_id: SIMILARITY_JUDGE_ID, git_sha: "0".repeat(40), shard: 0, shards });
+
+test("canary notes follow the retained answer's runner, never a later duplicate", () => {
+  const runner = (index: number, notes: boolean) => SimilarityRunnerRowSchema.parse({
+    date: "2026-12-20", run_id: "2026-12-20-1", work_part_index: index,
+    pairs_dealt: 0, pairs_valid: 0, pairs_agreed: 0, pairs_unreadable: 0, pairs_refused: 0, pairs_abandoned: 0,
+    judge_policy_version: "2026-12-21",
+    canary_answers: JSON.stringify({ "different-1": ["NO", "UNCLEAR", null, null, 10, index] }),
+    canary_reasons: notes ? JSON.stringify({ "different-1": [`Runner ${index}.`, null] }) : null,
+  });
+  const winner = runner(0, true), later = runner(1, true);
+  const merged = runnerColumns([later, winner], 2);
+  expect(merged.canary_answers).toBe(winner.canary_answers);
+  expect(merged.canary_reasons).toBe(winner.canary_reasons);
+  const withoutNotes = runnerColumns([later, runner(0, false)], 2);
+  expect(withoutNotes.canary_reasons).toBeNull();
+  expect(runnerColumns([], 2).canary_reasons).toBeNull();
+});
 
 function rendered(columns: readonly string[], objects: readonly object[]) {
   return stringify([...objects], { header: true, columns: [...columns],
@@ -63,7 +81,8 @@ function prepare(
   const version = options.oldColumns ? "2026-11-18" : DRAW_VERSION;
   const stratumSet = new Set<string>(STRATUM_DRAW_COLUMNS);
   const columns = options.oldColumns
-    ? DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out" && !stratumSet.has(name))
+    ? DRAW_COLUMNS.filter(name => !["tokens_in", "tokens_out", "verdict_reason", "verdict_swapped_reason"].includes(name)
+      && !stratumSet.has(name))
     : DRAW_COLUMNS;
   const draft = [];
   let dealt = 0;
@@ -249,7 +268,8 @@ test("frozen advice replays the original raw and packed attempts through retries
   expect(upperFeedback(afterRepair.row)).toEqual(repair);
   const lost = await settle(draw({ ...later, attempt: 3 }, [[0.835, "NO"]], 400, { noReturns: true }));
   expect(lost.row).toMatchObject({ sample_status: "measured", pairs_returned: 0, runners_reported: 0,
-    merge_floor_support: null, canary_kappa: null });
+    canary_kappa: null });
+  expect(lost.row).not.toHaveProperty("merge_floor_support");
 });
 
 test("mature bounded history moves thresholds and measures the exact returned cohort", async () => withScratch(async scratch => {
@@ -269,8 +289,9 @@ test("mature bounded history moves thresholds and measures the exact returned co
     await writeFile(join(configRoot, rel), await readFile(join(CONFIG, rel)));
   }
   const settings = await readSimilarityReviewSettings(configRoot);
-  const { judge } = settings, history = new PinnedHistory();
+  const { judge } = settings, history = new PinnedHistory(), oldHistory = new PinnedHistory();
   const settle = await nightlySettlement(configRoot, history);
+  const settleWithOldColumns = await nightlySettlement(configRoot, oldHistory);
   const canaries = Object.fromEntries((await settings.readCanaries()).pairs.map(one => [one.id, one.expected]));
   const scores: Pair[] = [
     [0.651, "NO"], [0.659, "NO"], [0.665, "NO"], [0.675, "YES"], [0.682, "YES"], [0.695, "YES"],
@@ -284,14 +305,40 @@ test("mature bounded history moves thresholds and measures the exact returned co
   const reviews: SimilarityThresholdRow[] = [];
   for (const [i, date] of days.entries()) {
     const cell = asCell(date, `2026-12-05-${101 + i}`, 1, i === 3 ? 2 : 1);
-    const { row, pairRows } = await settle(prepare(cell, scores, i * 100, judge, lower, i === 0 ? judge.thresholds.upper_start : 0.85, {
+    const work = prepare(cell, scores, i * 100, judge, lower, i === 0 ? judge.thresholds.upper_start : 0.85, {
       legacy: i === 0, oldColumns: i === 0, omit: i === 3 ? 6 : undefined,
       repeat: i === 3 ? { index: 13, identity: 213 } : undefined,
       pool: [100 + i, 80 + i * 2, 18, 9 + i], canaries,
-    }));
+    });
+    const { row, pairRows } = await settle(work);
+    expect((await settleWithOldColumns(work)).row).toEqual(row);
+    const oldColumns = {
+      lower_move: row.lower_threshold_after - row.lower_threshold_before,
+      upper_move: row.upper_threshold_after - row.upper_threshold_before,
+      lower_pull_spread: judge.thresholds.pull_spread, upper_pull_spread: judge.thresholds.pull_spread,
+      above_upper_pairs_available: 2, above_upper_pairs_usable: 1, above_upper_same_story_estimated: 2,
+      below_lower_pairs_available: 2, below_lower_pairs_usable: 1, below_lower_different_story_estimated: 2,
+      pairs_timed_out: row.pairs_abandoned, decode_seconds_total: 1, decode_seconds_slowest_runner: 1,
+      merge_floor_support: row.draw_sampling === null ? null : canonicalSimilarityJson({
+        width: jsonFloat(judge.thresholds.near_threshold_width), first_date: row.date, nights_used: 1,
+        usable_below: 1, usable_at_or_above: 1,
+      }, false),
+    };
+    for (const key of Object.keys(oldColumns)) expect(row).not.toHaveProperty(key);
+    // Both the null-writing generation and populated older rows normalize to today's row.
+    const oldNulls = { ...row, ...Object.fromEntries(Object.keys(oldColumns).map(key => [key, null])) };
+    const oldPopulated = { ...row, ...oldColumns };
+    expect(SimilarityThresholdRowSchema.parse(row)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.parse(oldNulls)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.parse(oldPopulated)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.safeParse({ ...oldPopulated, lower_mvoe: 0 }).success).toBe(false);
+    oldHistory.add(cell, [{ ledger: "threshold-history", rows: [
+      // Store unnormalized columns so settlement's raw AND packed readers exercise migration.
+      { ...oldPopulated, version: i === 0 ? "2026-11-18" : row.version },
+    ] }]);
     if (i === 0) {
       expect(pairRows[0]).toMatchObject({
-        version: "2026-11-18",
+        version: SimilarityPairRowContract.schemaVersion,
         tokens_in: null,
         tokens_out: null,
         decision_stratum: null,
@@ -299,13 +346,16 @@ test("mature bounded history moves thresholds and measures the exact returned co
         stratum_agreed_count: null,
       });
     }
-    if (i === 2) history.pack("threshold-history", date);
+    if (i === 2) {
+      history.pack("threshold-history", date);
+      oldHistory.pack("threshold-history", date);
+    }
     reviews.push(row);
     lower = row.lower_threshold_after;
   }
   const [first, moved, packed, current] = reviews as [SimilarityThresholdRow, SimilarityThresholdRow, SimilarityThresholdRow, SimilarityThresholdRow];
   expect(first).toMatchObject({
-    draw_sampling: null, pairs_timed_out: null, score_drift_status: "insufficient_baseline",
+    draw_sampling: null, score_drift_status: "insufficient_baseline",
     lower_held_because: "not_enough_evidence", lower_pull_centre: judge.thresholds.pull_start_steepness,
     decision_strata_outcomes: null, estimated_false_merge_rate: null, estimated_missed_merge_rate: null,
   });
@@ -315,7 +365,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   // The learned pull starts from config, then uses the median of established prior fits.
   expect(packed.lower_pull_centre).toBe((first.lower_curve_steepness! + moved.lower_curve_steepness!) / 2);
   expect(current).toMatchObject({
-    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_timed_out: 1, pairs_refused: 1, pairs_agreed: 18,
+    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_refused: 1, pairs_agreed: 18,
     canary_kappa: 1, score_drift_status: "measured", judge_probability_status: "measured",
     sample_status: "measured", sample_tp: 6, sample_fp: 3, sample_fn: 4, sample_tn: 4,
   });
@@ -342,7 +392,9 @@ test("a mismatched learned lower threshold does not roll back pair filing", asyn
   expect(failure).toBeInstanceOf(Error);
   expect(failure).not.toBeInstanceOf(PreparedWorkRefused);
   expect((failure as Error).message).toContain("prepared lower threshold differs");
-  expect(writes.map(write => write.ledger)).toEqual(["pair-verdicts"]);
+  expect(writes).toMatchObject([{
+    ledger: "pair-verdicts", rows: [{ version: SimilarityPairRowContract.schemaVersion }],
+  }]);
   const refused = prepare(cell, [[0.81, "NO"]], 0, judge, judge.thresholds.lower_start, 0.85);
   const { cell: owner, files, outcome } = refused.shards[0]!;
   const { runner } = similaritySlots(cell, false);

@@ -1,6 +1,7 @@
 /** How is one month of validated digest days projected into its search index? */
 import { SearchIndexSchema } from "@idhazh/common-contracts/schemas/search-index";
 import type { SearchIndex as MonthSearchIndex, SearchIndexEntry } from "@idhazh/common-contracts/schemas/search-index";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   SEARCH_DIMENSIONS, SEARCH_DTYPE, SEARCH_VECTOR_SCALE, vectorBytes,
 } from "./pack-digest-vectors";
@@ -31,13 +32,13 @@ export function buildMonthSearchIndex(
     const block = day.embeddings;
     const matches = block && block.model_id === model_id && block.dimensions === dimensions && block.dtype === dtype;
     if (block && !matches) {
-      console.warn(JSON.stringify({ event: "search-index.incompatible-embeddings", date: day.date, model_id: block.model_id, dimensions: block.dimensions, dtype: block.dtype }));
+      writeEventLine({ event: "search-index.incompatible-embeddings", date: day.date, model_id: block.model_id, dimensions: block.dimensions, dtype: block.dtype });
     }
     for (const item of day.items) {
       const encoded = matches ? block.vectors[item.item_id] : undefined;
       const raw = encoded === undefined ? null : vectorBytes(encoded, dimensions);
       if (encoded !== undefined && raw === null) {
-        console.warn(JSON.stringify({ event: "search-index.invalid-vector", date: day.date, item_id: item.item_id, dimensions }));
+        writeEventLine({ event: "search-index.invalid-vector", date: day.date, item_id: item.item_id, dimensions });
       }
       const entry: SearchIndexEntry = {
         date: day.date, item_id: item.item_id, title: item.title, vector: raw === null ? null : offset,

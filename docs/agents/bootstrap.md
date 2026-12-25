@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -17,7 +17,7 @@ Then read the one page that owns the thing you are changing.
 
 | What you are changing | What owns it |
 | --- | --- |
-| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then the model under `backend/idhazh/contracts/` |
+| A persisted shape or API message - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then its declared contract ([who owns what](../architecture/contracts/schemas.md)) |
 | The query door running an operator-written ledger question | [`../architecture/publishing/how-the-query-door-answers-a-written-question.md`](../architecture/publishing/how-the-query-door-answers-a-written-question.md) |
 | Live intraday telemetry snapshots, the orphan branch, or live overlay precedence | [`../architecture/publishing/live-telemetry.md`](../architecture/publishing/live-telemetry.md) |
 | A published page | [`../concepts/design-system.md`](../concepts/design-system.md), and the surface's own code |
@@ -28,6 +28,7 @@ Then read the one page that owns the thing you are changing.
 | Which jobs one digest run has, what each reads, calls and writes, and where its measurements live | [`../concepts/pipeline-loop.md`](../concepts/pipeline-loop.md#one-digest-run-job-by-job) |
 | What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
+| Serving a LiteRT model beside llama.cpp | [`../architecture/serve-litert.md`](../architecture/serve-litert.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | Checking a model or pipeline change on the production path | [`../reference/github-actions.md`](../reference/github-actions.md#pipeline-tests) |
@@ -35,7 +36,7 @@ Then read the one page that owns the thing you are changing.
 | Adding a workflow that commits output, or changing its publisher | [`../architecture/publishing/committing.md`](../architecture/publishing/committing.md), especially "Adopting the publisher in another workflow" |
 | Recording a workflow job's machine or elapsed time | [`../reference/host-metrics.md`](../reference/host-metrics.md) |
 | What refuses a day before it is committed, or adding a rule that does | [`../architecture/publishing/what-stops-a-broken-day-being-published.md`](../architecture/publishing/what-stops-a-broken-day-being-published.md) |
-| The gardener, or how a ledger's daily, monthly and yearly files are packed and dropped | [`../architecture/publishing/idhazh-gardener.md`](../architecture/publishing/idhazh-gardener.md) for how a wake runs its tasks and lands their commit, [`../architecture/publishing/ledger-compaction.md`](../architecture/publishing/ledger-compaction.md) for the compaction |
+| The gardener, or how a ledger's daily, monthly and yearly files are packed and dropped | [`../architecture/publishing/idhazh-gardener.md`](../architecture/publishing/idhazh-gardener.md) for how a wake runs its tasks and lands their commit, [`../architecture/publishing/ledger-compaction.md`](../architecture/publishing/ledger-compaction.md) for the compaction, [`../reference/gardener-api.md`](../reference/gardener-api.md) for the job-local service its jobs call |
 | A read whose input may grow with the repository | [`../../CLAUDE.md`](../../CLAUDE.md), Guardrail #12 |
 | A rough item on a to-do list that is not a plan yet | [`../how-to/take-an-item-to-plan.md`](../how-to/take-an-item-to-plan.md) - intent, then the way, then the contracts, then the sequence |
 | A word you do not recognise | [`../concepts/glossary.md`](../concepts/glossary.md) for a machinery word, [`../concepts/taxonomy.md`](../concepts/taxonomy.md) for a word put on a story |

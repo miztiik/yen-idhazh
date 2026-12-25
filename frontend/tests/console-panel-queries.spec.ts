@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { FLEET_COLUMNS } from '../src/lib/charts/fleet';
 import { platformMixQuery, runShardsQuery, slowerOnSameWorkQuery } from '../src/lib/console/queries/machine';
 import { summaryLengthQuery } from '../src/lib/console/queries/model';
 import { compareRuns, failedRuleQuery, hostKey, joinItemHosts, newestRunRows } from '../src/lib/console/queries/shared';
@@ -40,7 +39,11 @@ import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
 import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import {
+	describeGardenerTasks, GARDENER_RECOVERIES, GARDENER_STOPS, gardenerHoverFacts, gardenerOutcomes, gardenerReports
+} from '../src/lib/console/operations/gardener-reports';
+import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
+import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
@@ -248,20 +251,21 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 		task: 'workflow-artifacts', dry_run: true, stopped_because: 'ceiling', selected: 25, deleted: 10,
 		work_ended_at: '2026-11-15T07:12:00Z', candidates_seen: 33, recovered: '[]'
 	};
-	const compact = { ...artifact, shard: 0, task: 'compact-gardener', dry_run: false,
+	const compact = { ...artifact, date: '2026-11-16', run_id: '2026-11-16-2', task: 'compact-gardener', dry_run: false,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: '2026-11-08',
 		work_ended_at: '2026-11-16T00:01:00Z' };
+	const complete = { ...compact, date: '2026-11-19', run_id: '2026-11-19-4',
+		work_ended_at: '2026-11-19T00:01:00Z', duration_ms: 1079, stopped_because: 'exhausted',
+		fault: null, resume_from: null };
 	const { byDay } = gardenerReports([
 		artifact,
 		compact,
 		{ ...compact, shard: 1 },
-		{ ...compact, work_ended_at: '2026-11-17T00:01:00Z' },
+		{ ...compact, date: '2026-11-17', run_id: '2026-11-17-3', work_ended_at: '2026-11-17T00:01:00Z' },
 		{ ...compact, task: 'prune-reports', stopped_because: 'ceiling', fault: null },
 		{ ...compact, task: 'compact-articles', stopped_because: 'failed', fault: 'raised' },
-		{ ...compact, shard: 0, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
-			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' },
-		{ ...compact, shard: 1, work_ended_at: '2026-11-19T00:02:00Z', stopped_because: 'exhausted',
-			fault: null, resume_from: null, recovered: '[]' }
+		{ ...complete, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' },
+		{ ...complete, shard: 1, work_ended_at: '2026-11-19T00:02:00Z', recovered: '[]' }
 	]);
 	const calendar = ['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'];
 	const outcomes = gardenerOutcomes(calendar, byDay, {
@@ -277,21 +281,20 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 	expect(outcomes.totals).toEqual({
 		cleanDays: 1, partialDays: 2, alertDays: 2, unreadDays: 1, awaitingDays: 0, readableDays: 5
 	});
-	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toEqual([
+	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toMatchObject([
 		{
-			shard: 0,
-			task: 'compact-gardener',
-			mark: 'recovered',
-			badgeKey: 'recovered',
-			badgeWord: 'Recovery',
-			explain: 'Self-healed inline: existing file restored to index (2026-09).'
-		}
+			mark: 'complete',
+			report: { shard: 0, task: 'compact-gardener', durationMs: 1079,
+				recovery: [{ label: 'Existing file restored to index', subject: '2026-09' }] }
+		},
+		{ mark: 'complete', report: { shard: 1, task: 'compact-gardener', recovery: [] } }
 	]);
 	const hover = gardenerHoverFacts(outcomes.summaries, new Map([
 		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025' }]
 	]));
 	expect(hover[4]?.facts.map((fact) => ({ label: fact.label, swatchMark: fact.swatchMark }))).toEqual([
 		{ label: 'Tasks finished', swatchMark: 'complete' },
+		{ label: 'Attempts reported', swatchMark: undefined },
 		{ label: 'Shards reported', swatchMark: 'complete' },
 		{ label: 'Recovery', swatchMark: 'recovered' },
 		{ label: 'Monthly rollup', swatchMark: 'monthly' },
@@ -312,6 +315,45 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
+});
+
+test('Gardener keeps runs and retries separate and leaves a cross-midnight shard on its wake day', () => {
+	const day = '2026-12-22';
+	const nextDay = '2026-12-23';
+	const task: Row = {
+		date: day, run_id: `${day}-1`, attempt: 1, job: 'run-tasks', shard: 0, task: 'compact-gardener',
+		work_ended_at: `${day}T20:00:00Z`, dry_run: false, stopped_because: 'exhausted', recovered: '[]'
+	};
+	const { byDay } = gardenerReports([
+		{ ...task, stopped_because: 'failed', fault: 'raised' },
+		{ ...task, attempt: 2, shard: 1, work_ended_at: `${day}T21:00:00Z` },
+		{ ...task, run_id: `${day}-2`, work_ended_at: `${day}T23:59:00Z` },
+		{ ...task, run_id: `${day}-2`, shard: 1, work_ended_at: `${nextDay}T00:01:00Z` }
+	]);
+	const [summary, next] = gardenerOutcomes([day, nextDay], byDay, { expectedShards: 2 }).summaries;
+	expect(summary).toMatchObject({ runs: 3, state: 'failed', shardsReported: 4, expectedReports: 6 });
+	expect(summary.attempts.map(({ key, state, shardStates }) => ({ key, state, shardStates }))).toEqual([
+		{ key: `${day}-2/1`, state: 'complete', shardStates: ['complete', 'complete'] },
+		{ key: `${day}-1/2`, state: 'partial', shardStates: ['missing', 'complete'] },
+		{ key: `${day}-1/1`, state: 'failed', shardStates: ['failed', 'missing'] }
+	]);
+	expect(next.runs).toBe(0);
+});
+
+test('the console names every stop and recovery word the Gardener writes', () => {
+	expect([...GARDENER_STOPS]).toEqual(StopReasonSchema.options);
+	expect([...GARDENER_RECOVERIES]).toEqual(RecoveryNoteSchema.options);
+});
+
+test('Gardener widens a busy day instead of shrinking away its attempt matrices', () => {
+	const attempts = Array.from({ length: 90 }, () => 1);
+	attempts[88] = 7;
+	const plot = layoutGardenerAttempts(1100, 24, attempts);
+	expect(plot.width).toBeGreaterThan(1100);
+	expect(plot.days[88].width).toBeGreaterThanOrEqual(7 * plot.pitch);
+	expect(plot.days[88].width).toBeGreaterThan(plot.days[89].width);
+	expect(plot.matrix.cols * plot.matrix.rows).toBeGreaterThanOrEqual(24);
+	expect(plot.matrix.widthPx).toBeLessThan(plot.pitch);
 });
 
 function activityNotesClean(lines: unknown) { return lines; }
@@ -470,7 +512,6 @@ function host(day: string): Row {
 		fingerprint: '0123456789abcdef', fingerprint_version: 2,
 		unit_id: 'e0d16ee0-85e9-54c9-8581-855fe862dc20', attempt: 1,
 		cpu_model: 'machine-a', l3_cache_bytes: 32 * 2 ** 20, cpu_logical_processors: 8,
-		server_prompt_tokens: 200, server_prompt_seconds: 1,
 		cores: null, threads: null, mhz_max: null, mhz_at_probe: null
 	};
 }
@@ -605,10 +646,8 @@ test('the real three-ledger door anchors at the oldest end and asks each ledger 
 	expect(platformMixQuery.columns).toEqual([
 		'version', 'date', 'run_id', 'job', 'pipeline_name', 'task_name', 'shard', 'fingerprint', 'fingerprint_version',
 		'unit_id', 'attempt', 'cpu_model', 'l3_cache_bytes', 'cpu_logical_processors',
-		'server_prompt_tokens', 'server_prompt_seconds',
 		'cores', 'threads', 'mhz_max', 'mhz_at_probe'
 	]);
-	expect(platformMixQuery.columns).toEqual(expect.arrayContaining([...FLEET_COLUMNS]));
 });
 
 test('item-only timing panels share the newest article day despite lagging hardware records', async ({}, info) => {
@@ -653,7 +692,7 @@ test('item-only timing panels share the newest article day despite lagging hardw
 	expect(rankedList(view.rows, { max: 1 })?.rows.map((row) => row.label)).toEqual(['long - source']);
 	expect(view.rows.every((row) => row.segments === undefined)).toBe(true);
 	for (const id of ['machine-cards', 'processor-lost', 'disk-reads', 'slowest-articles']) expect(PANEL_QUERIES).not.toHaveProperty(id);
-	expect(PANEL_QUERIES['article-cost'].map((query) => query.name)).toEqual(['articleCostQuery', 'articleCostHostsQuery']);
+	expect(PANEL_QUERIES['article-cost'].map((query) => query.name)).toEqual(['readyTaskQuery']);
 });
 
 test('structured fetch predicates cross the real door rather than filtering the answer afterward', async ({}, info) => {
@@ -902,7 +941,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const base = { ...item('2026-09-25'), attempt: 1 };
 	const hosts = [
 		host('2026-09-25'),
-		{ ...host('2026-09-25'), job: 'assemble', server_prompt_tokens: 999 }
+		{ ...host('2026-09-25'), job: 'assemble', cpu_model: 'machine-c' }
 	];
 	const items = [
 		base, { ...base, machine_job: '' },
@@ -913,7 +952,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const joined = joinItemHosts(items, hosts);
 	expect(joined.rows).toHaveLength(7);
 	expect(joined.unmatched).toBe(4);
-	expect(joined.rows.slice(0, 3).map((row) => row.host?.server_prompt_tokens)).toEqual([200, 200, 999]);
+	expect(joined.rows.slice(0, 3).map((row) => row.host?.cpu_model)).toEqual(['machine-a', 'machine-a', 'machine-c']);
 	expect(hostKey(base, true)).toBe(hostKey(hosts[0]));
 	expect(() => hostKey({ ...base, machine_shard: false }, true)).toThrow('shard');
 });

@@ -1,0 +1,37 @@
+/** Which name and email does a history commit carry, read from the checkout's committed publication identity? */
+import { z } from "zod";
+import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
+import { nameContractRule } from "./name-contract-rule";
+import { readCommittedJson } from "./read-committed-json";
+
+// The committed file that names who authors and commits generated output.
+const IDENTITY_FILE = "config/data-delivery.json";
+
+// The two patterns Python's `DataDeliveryIdentity` holds the file to. A name never starts or ends with
+// whitespace and never holds an angle bracket or a control character, so it cannot break out of the author
+// line of a commit; an email is a plain address.
+export const PublicationIdentitySchema = z.strictObject({
+  name: z.string().regex(/^[^\s<>\x00-\x1f\x7f](?:[^<>\x00-\x1f\x7f]*[^\s<>\x00-\x1f\x7f])?$/u),
+  email: z.string().regex(/^(?:[A-Za-z0-9_+'-]+\.)*[A-Za-z0-9_+'-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/),
+});
+export type PublicationIdentity = z.infer<typeof PublicationIdentitySchema>;
+
+/**
+ * Read the identity from `repo`, the checkout that is rewritten. It is a committed config file and is read
+ * as data; the refusal names the file and a closed rule, never the text it held.
+ */
+export async function readPublicationIdentity(repo: string): Promise<PublicationIdentity> {
+  const identity = PublicationIdentitySchema.safeParse(await readCommittedJson(repo, IDENTITY_FILE));
+  if (!identity.success) throw new GardenerDeclarationRefusal(IDENTITY_FILE, nameContractRule(PublicationIdentitySchema, identity.error));
+  return identity.data;
+}
+
+/** Both identities set explicitly, so no setting of the machine or the runner can override either. */
+export function buildIdentityEnvironment(identity: PublicationIdentity): Record<string, string> {
+  return {
+    GIT_AUTHOR_NAME: identity.name,
+    GIT_AUTHOR_EMAIL: identity.email,
+    GIT_COMMITTER_NAME: identity.name,
+    GIT_COMMITTER_EMAIL: identity.email,
+  };
+}

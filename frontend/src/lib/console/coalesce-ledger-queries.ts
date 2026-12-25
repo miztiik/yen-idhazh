@@ -128,13 +128,14 @@ export function planCoalescedGroups<Id extends string>(
 /** Run one slice per compatible group through the query window and project each ask's exact columns. */
 export function coalesceLedgerQueries<Id extends string>(
 	asks: readonly CoalescedAsk<Id>[],
-	reader: CoalesceReader = defaultReader
+	reader: CoalesceReader = defaultReader,
+	refresh = false
 ): ReadonlyMap<Id, CoalescedRead> {
 	const results = new Map<Id, CoalescedRead>();
 	const uncached: CoalescedAsk<Id>[] = [];
 
 	for (const ask of asks) {
-		const cached = reader.heldSlice(ask.query, ask.range);
+		const cached = refresh ? null : reader.heldSlice(ask.query, ask.range);
 		if (cached !== null) {
 			results.set(ask.id, { held: cached, promise: Promise.resolve(cached) });
 		} else {
@@ -143,7 +144,7 @@ export function coalesceLedgerQueries<Id extends string>(
 	}
 
 	for (const group of planCoalescedGroups(uncached)) {
-		const cached = reader.heldSlice(group.query, group.range);
+		const cached = refresh ? null : reader.heldSlice(group.query, group.range);
 		if (cached !== null) {
 			for (const ask of group.asks) {
 				const projected = group.needsProjection ? projectSlice(cached, ask.query.columns) : cached;
@@ -151,7 +152,7 @@ export function coalesceLedgerQueries<Id extends string>(
 			}
 			continue;
 		}
-		const shared = reader.sliceOnce(group.query, group.range);
+		const shared = reader.sliceOnce(group.query, group.range, refresh);
 		for (const ask of group.asks) {
 			const promise = group.needsProjection
 				? shared.then((answer) => projectSlice(answer, ask.query.columns))

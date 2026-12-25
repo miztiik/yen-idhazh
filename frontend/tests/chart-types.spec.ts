@@ -65,8 +65,7 @@ async function compileDrawing(name: string): Promise<{ default: Component<Record
 		[`$lib/components/${child}.svelte`, `./${child}.server.mjs`] as const
 	]);
 	for (const [child, file] of files) await compiled(file, child, rewrites);
-	const file = name === 'MachinePhases' ? 'src/lib/console/machine/MachinePhases.svelte'
-		: ['RankedList', 'KpiCard', 'ChartReadout', 'FailureList', 'TimeHistogram', 'StageTimings'].includes(name)
+	const file = ['RankedList', 'KpiCard', 'ChartReadout', 'FailureList', 'TimeHistogram', 'StageTimings'].includes(name)
 		? `src/lib/components/${name}.svelte` : `src/lib/charts/d3/${name}.svelte`;
 	const module = await compiled(file, name, rewrites);
 	return import(pathToFileURL(module).href);
@@ -91,37 +90,6 @@ test('a range shares the divisor with ends and named rules; short rows rank last
 	expect(html).toContain('data-chart-type="rankedList"');
 	expect(html).toContain('data-readout-none=');
 	expect(html).toContain('inline-size: 10.0000%; background: var(--chart-measure)');
-});
-
-test('CPU and L3 mean-time bars rank fastest first and keep shares, weighted rates and sample counts', async () => {
-	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
-		cpu_model: 'cpu-a', input_tokens: 700, cached_tokens: 100, output_tokens: 300, prefill_ms: 5000, decode_ms: 3000 };
-	const props = { numberFormat, rows: [item,
-		{ ...item, machine_shard: 1, input_tokens: 300, output_tokens: 100, prefill_ms: 1000, decode_ms: 1000 },
-		{ ...item, machine_shard: 2, input_tokens: 300, output_tokens: 100, prefill_ms: 1000, decode_ms: 1000 }
-	], hosts: [
-		...[0, 1].map((shard) => ({ date: item.date, run_id: item.run_id, job: 'work', shard,
-			cpu_model: 'Intel(R) Xeon(R) measured', l3_cache_bytes: 48 * 1024 * 1024 }))
-	] };
-	const html = await draw('MachinePhases', props);
-	const rows = html.split('data-ranked-row=').slice(1).map((row) => row.split('</li>')[0]);
-	expect(rows).toHaveLength(2);
-	const [fastest, slower] = rows;
-	expect(fastest).toContain('cpu-a; L3 not recorded');
-	expect(fastest).toContain('>2 s/article</span>');
-	expect(fastest).toContain('inline-size: 20.0000%');
-	expect(fastest).toContain('--chart-filled-width: 40.0000%');
-	expect(slower).toContain('Prefill 60%');
-	expect(slower).toContain('Decode 40%');
-	expect(slower).toContain('133 tokens/s');
-	expect(slower).toContain('100 tokens/s');
-	expect(slower).toContain('>5 s/article</span>');
-	expect(slower).toContain('Intel(R) Xeon(R) measured; L3 48 MiB');
-	expect(slower).toContain('2 articles; 2 shards');
-	expect(html.match(/data-ranked-max="5"/g)).toHaveLength(1);
-	expect(html).not.toContain('<details');
-	expect(html).toContain('Measured time by CPU and L3 cache');
-	expect(await draw('MachinePhases', { ...props, rows: [] })).toContain('No article has a recorded shard identity and complete positive phase timings.');
 });
 
 test('a ranked row refuses mixed marks and a range without its article floor', () => {
@@ -166,6 +134,26 @@ test('settings and checker share a boundary, keep both readout rows, and never p
 	expect(await draw('DateSeries', { ...common, geometry })).toContain('data-readout="contract"');
 });
 
+test('only an explicitly held date draws pin marks, even while another date is inspected', async () => {
+	const geometry = dateSeries([counted], { ...options, rule: declined })!;
+	const props = { ...common, geometry, picked: 2, tintPicked: true, markInspectedPoints: true };
+	const resting = await draw('DateSeries', props);
+	expect(resting).toContain('data-chart-selection-band="hover"');
+	expect(resting).not.toMatch(/data-chart-selection-(?:cap|sides)/);
+
+	const inspecting = await draw('DateSeries', { ...props, held: 0, inspected: 2 });
+	expect(inspecting).toContain('data-date-series-held="0"');
+	expect(inspecting).toContain('data-chart-selection-cap');
+	expect(inspecting).toContain('data-chart-selection-sides');
+	expect(inspecting).toContain(`x1="${geometry.columns[2]}" x2="${geometry.columns[2]}" y1="${geometry.frame.top}" y2="${geometry.frame.bottom}" data-chart-crosshair`);
+});
+
+test('columns sharing a date keep their own names on the axis', () => {
+	const points = [{ date: '2026-09-01', key: 'a', value: 1 }, { date: '2026-09-01', key: 'b', value: 2 }];
+	const geometry = dateSeries([{ ...counted, points }], { ...options, rule: declined, names: ['Run 1', 'Run 2'] });
+	expect(geometry?.ticks.map((tick) => tick.text)).toEqual(['Run 1', 'Run 2']);
+});
+
 test('held steps, point-only readings and a collapsed spread retain their drawing', () => {
 	const trend = points.map(({ date, value }) => ({ date, value }));
 	const [band, step, guide, dots] = dateSeries([
@@ -174,12 +162,40 @@ test('held steps, point-only readings and a collapsed spread retain their drawin
 		{ label: 'Guide', token: '--chart-1', points: trend, lineStyle: 'step-guide' },
 		{ label: 'Dots', token: '--chart-1', points: trend, lineStyle: 'points' }
 	], options)!.lines;
-	expect(band.path).toMatch(/^M[^A-Z]+L[^A-Z]+L[^A-Z]+$/);
+	expect(band.path).toBe(dateSeries([{ ...counted, points: trend }], options)!.lines[0]!.path);
 	expect(band.spread.startsWith(band.path)).toBe(true);
 	expect(step.path.match(/L/g)).toHaveLength(4);
 	expect(guide).toMatchObject({ path: step.path, dotted: true });
 	expect(dots.path).toBe('');
 	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
+});
+
+test('a band explained in its own reading adds no edge rows and must state its range', () => {
+	const trend = points.map((point) => ({ ...point, shown: `${point.spread.low}-${point.spread.high}` }));
+	const geometry = dateSeries([{ ...counted, points: trend, spreadLabels: 'in-reading' }], options)!;
+	expect(geometry.readout.series.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.lines[0]!.spread).not.toBe('');
+	expect(() => dateSeries([{ ...counted, spreadLabels: 'in-reading' }], options)).toThrow(/range/);
+});
+
+test('a tooltip-only series sets the axis and the readout and draws nothing', () => {
+	const longest: SeriesInput = {
+		label: 'Longest', token: '--chart-1', tooltipOnly: true,
+		points: [{ date: '2026-09-01', value: 900, shown: 'Max 900' }]
+	};
+	const geometry = dateSeries([counted, longest], options)!;
+	expect(geometry.lines.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.axis.domain[1]).toBeGreaterThanOrEqual(900);
+	expect(geometry.readout.series.at(-1)?.values[0]).toBe('Max 900');
+});
+
+test('a dashed line has square ends, so its gaps are drawn', async () => {
+	const solid: SeriesInput = { label: 'Solid', token: '--chart-1', points: points.map(({ date, value }) => ({ date, value })) };
+	const geometry = dateSeries([solid, { ...solid, label: 'Dashed', token: '--chart-2', dash: '3 2' }], options);
+	const html = await draw('DateSeries', { ...common, geometry });
+	const line = (label: string) => html.match(new RegExp(`<path[^>]*data-series-line="${label}"[^>]*>`))![0];
+	expect(line('Dashed')).toContain('stroke-linecap: butt');
+	expect(line('Solid')).not.toContain('stroke-linecap');
 });
 
 test('a first-column boundary stays inside the frame; no changes print their note; short declines fail', async () => {
@@ -201,7 +217,7 @@ test('a first-column boundary stays inside the frame; no changes print their not
 
 });
 
-test('ascending percentage stacks rank each slot independently without extending past 100%', () => {
+test('percentage stacks rank each slot independently without extending past 100%', () => {
 	const changing = dateSeries([
 		{ label: 'A', token: '--chart-1' as const, points: [
 			{ date: '2026-09-01', value: 1 / 11 * 100 }, { date: '2026-09-02', value: 9 / 11 * 100 }
@@ -212,12 +228,12 @@ test('ascending percentage stacks rank each slot independently without extending
 		{ label: 'C', token: '--chart-3' as const, points: [
 			{ date: '2026-09-01', value: 1 / 11 * 100 }, { date: '2026-09-02', value: 1 / 11 * 100 }
 		] }
-	], { ...options, stacked: true, stackOrder: 'ascending', stackTies: 'series', rule: declined, domain: [0, 100] });
+	], { ...options, stacked: true, stackOrder: 'descending', stackTies: 'series', rule: declined, domain: [0, 100] });
 	const at = (label: string, date: string) => changing!.bars.find((bar) => bar.label === label && bar.date === date)!;
-	expect(at('A', '2026-09-01').y).toBeGreaterThan(at('B', '2026-09-01').y);
-	expect(at('B', '2026-09-02').y).toBeGreaterThan(at('A', '2026-09-02').y);
+	expect(at('B', '2026-09-01').y).toBeGreaterThan(at('A', '2026-09-01').y);
+	expect(at('A', '2026-09-02').y).toBeGreaterThan(at('B', '2026-09-02').y);
 	expect(changing?.axis.domain).toEqual([0, 100]);
-	expect(at('B', '2026-09-01').y).toBeCloseTo(box.top);
+	expect(at('C', '2026-09-01').y).toBeCloseTo(box.top);
 });
 
 

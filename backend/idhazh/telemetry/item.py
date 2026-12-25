@@ -15,15 +15,35 @@ from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
 from pathlib import Path
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from idhazh import config, ledger
+from idhazh import native_ledger
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener.retention_files import first_kept_day
-from idhazh.ledger.filenames import PRE_IDENTITY_TRACE
+from idhazh.first_kept_day import Window, first_kept_day
 from idhazh.telemetry.spans import Span
-from idhazh.telemetry.traces import TRACE_SUFFIX, committed_trace_path
+from idhazh.telemetry.traces import (
+    PRE_IDENTITY_TRACE,
+    TRACE_SUFFIX,
+    committed_trace_day_path,
+    committed_trace_path,
+    parse_trace_segment_name,
+)
+
+
+class _TraceDeclaration(BaseModel):
+    """The one key of the trace task's declaration this command reads."""
+
+    window: Window
+
+
+def _trace_window(config_dir: Path) -> Window:
+    name = f"gardener/{LedgerName.TRACES.value}.json"
+    try:
+        text = (config_dir / name).read_text(encoding="utf-8")
+        return _TraceDeclaration.model_validate_json(text).window
+    except (FileNotFoundError, ValidationError) as error:
+        raise ValueError(f"config/{name} is refused: {error}") from error
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -32,12 +52,12 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _files(state: Path, date: str) -> list[tuple[str, int, str, int, Path]]:
     found: list[tuple[str, int, str, int, Path]] = []
-    for path in ledger.path(state, LedgerName.TRACES, date).glob(f"*{TRACE_SUFFIX}"):
+    for path in committed_trace_day_path(state, date).glob(f"*{TRACE_SUFFIX}"):
         if PRE_IDENTITY_TRACE.fullmatch(path.stem):
             ordinal, shard = path.stem.split("-")
             found.append((f"{date}-{ordinal}", 0, "unknown", int(shard), path))
             continue
-        writer = ledger.parse_segment_name(path, suffix=TRACE_SUFFIX)
+        writer = parse_trace_segment_name(path)
         expected = committed_trace_path(state, **writer._asdict())
         if path != expected:
             raise ValueError(f"{path.name} names a run outside the requested UTC day")
@@ -128,12 +148,16 @@ def report(
     if requested.isoformat() != date:
         raise ValueError("--date takes a YYYY-MM-DD UTC day")
     current = today if today is not None else datetime.now(UTC).date()
-    policy = config.load_gardener(config_dir).tasks[LedgerName.TRACES.value]
     first_kept = first_kept_day(
-        policy.window, current, days_back=lambda days: current - timedelta(days=days - 1)
+        _trace_window(config_dir),
+        current,
+        days_back=lambda days: current - timedelta(days=days - 1),
     )
     health = [
-        row for row in ledger.load_days(state, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow)
+        row
+        for row in native_ledger.load_days(
+            state, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow
+        )
         if row.item_id == item_id
     ]
     yield f"Item {item_id} on {date} UTC"

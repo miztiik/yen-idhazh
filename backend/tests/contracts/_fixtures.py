@@ -15,7 +15,6 @@ from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig
 from idhazh.contracts.base import Contract
 from idhazh.contracts.knobs.models import ModelsConfig
-from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
@@ -23,7 +22,6 @@ from idhazh.contracts.watchlist import Watchlist
 BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
 IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
-    "corpus-squash-checkpoint": {"version": "2026-12-06", "last_run": "2026-11-29"},
     "harvest-corpus-run": {
         "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
         "date": "2026-12-06", "digest_date": "2026-12-05",
@@ -45,7 +43,6 @@ IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
 CONFIG_FILES: dict[str, type[Contract]] = {
     "appearance.json": AppearanceConfig,
     "idhazh.json": AppConfig,
-    "pipeline-tests.json": PipelineTestsConfig,
     "sources.json": Sources,
     "taxonomy.json": Taxonomy,
     "watchlist.json": Watchlist,
@@ -59,13 +56,6 @@ FIXTURE_FILES: Final = (
     "article/fetch-failed.json",
     "article/ok.json",
     "article/truncated.json",
-    "collection-prune-row/a-compaction-that-recovered-three-periods.json",
-    "collection-prune-row/a-dry-walk-that-counted-past-its-ceiling.json",
-    "collection-prune-row/a-live-fold-beside-a-dry-window.json",
-    "collection-prune-row/a-live-walk-past-a-member-github-kept.json",
-    "collection-prune-row/a-pass-github-did-not-answer.json",
-    "collection-prune-row/ceiling-reached.json",
-    "collection-prune-row/exhausted-dry-run.json",
     "compact-index/a-daily-index.json",
     "compact-index/a-lost-day.json",
     "compact-index/a-month-with-lost-days.json",
@@ -73,10 +63,6 @@ FIXTURE_FILES: Final = (
     "compact-index/a-yearly-index.json",
     "compact-index/an-empty-day.json",
     "console-band/newest-day.json",
-    "content-similarity-judge-evaluation-set/example.json",
-    "content-similarity-judge-evaluation-labels/example.json",
-    "content-similarity-judge-evaluation-run/example.json",
-    "content-similarity-judge-evaluation-report/example.json",
     "council-run-record/a-migrated-count-that-had-nothing-to-do.json",
     "council-run-record/a-part-that-ran-the-model.json",
     "council-run-record/a-part-that-raised.json",
@@ -108,26 +94,18 @@ FIXTURE_FILES: Final = (
     "host-fingerprint-row/a-machine-that-reported-nothing.json",
     "host-fingerprint-row/every-reading-taken.json",
     "host-fingerprint-row/a-model-serving-reading.json",
-    "icon-manifest/the-committed-set.json",
     "item-health-row/extract-too-short.json",
     "item-health-row/published-with-elements.json",
     "item-health-row/published.json",
     "item-health-row/summarize-model-unreachable.json",
-    "item-health-summary-row/nothing-was-timed.json",
-    "item-health-summary-row/published-day.json",
     "label-row/supported.json",
     "label-row/unsupported.json",
-    "live-index/two-ledgers.json",
-    "live-telemetry-run-row/pushed.json",
     "story-grouping-row/folded-articles.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",
     "model-guardrails-canary-run/summarized.json",
     "model-guardrails-canary-verdict/clean.json",
-    "pages-publication-row/deployed.json",
-    "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
-    "publication-receipt/completed-writes.json",
     "published-row/one-item.json",
     "raw-day-index/a-json-format-day.json",
     "raw-day-index/a-populated-day.json",
@@ -151,18 +129,10 @@ FIXTURE_FILES: Final = (
     "selected-top-story-row/multi-outlet-lead.json",
     "selection-run-row/api-run.json",
     "similarity-holdout-pair/two-stories-a-person-marked-apart.json",
-    "source-health-view/four-facts.json",
     "sources/two-verticals.json",
     "story-candidate-vector-state/generated-new-candidate-only.json",
     "story-candidate-vector-unit/generated-float32-unit.json",
     "story-pinned-encoder-candidate/generated-unknown-legacy-control.json",
-    "story-similarity-draw-sampling/partition-with-an-off-grid-floor.json",
-    "story-similarity-judge-feedback/frozen-upper-proposal.json",
-    "story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
-    "story-similarity-runner-report/a-runner-that-read-its-pairs.json",
-    "story-similarity-runner-report/a-runner-that-was-dealt-nothing.json",
-    "story-similarity-score-pool/small-pool.json",
-    "story-similarity-threshold-history-row/a-night-that-held-both-thresholds.json",
     "summary/failed.json",
     "summary/ok.json",
     "summary/titled.json",
@@ -186,8 +156,6 @@ FIXTURE_FILES: Final = (
     "visual-decision/none.json",
     "visual-plan/bar-chart.json",
     "visual-plan/declined.json",
-    "visual-prune-row/fuse-tripped.json",
-    "visual-prune-row/policy-off.json",
     "watchlist/seeded.json",
 )
 
@@ -252,12 +220,6 @@ DOC_ONE_URL = REPO_ROOT / "docs" / "how-to" / "troubleshoot-one-url.md"
 
 def backticked(text: str) -> set[str]:
     return set(re.findall(r"`([a-z_]+)`", text))
-
-
-def paragraph_after(text: str, lead: str) -> str:
-    _, found, rest = text.partition(lead)
-    assert found, f"the page no longer says {lead!r}"
-    return rest.split("\n\n", 2)[1]
 
 
 # The one `app-config` fixture. Its name is its invariant: every knob in it holds
@@ -345,27 +307,6 @@ def entry_with(**fields: Any) -> dict[str, Any]:
     return payload
 
 
-def swapped_summarizer() -> dict[str, Any]:
-    """The committed model file with `summarize` pointed at other weights.
-
-    Every field an operator edits to swap a model IN PLACE, and nothing else.
-    Since 2026-09-14 that is no longer the swap an operator makes - a swap is a
-    second file and one pointer line - but it is still the edit this refusal
-    exists to catch, because it is what somebody does when they mean to move
-    fast in the file they already have open.
-    """
-    raw = committed_models_raw()
-    raw["summarizer"] |= {
-        "id": "some-other-model-q4-k-m",
-        "repo": "someone/Other-GGUF",
-        "file": "Other-Q4_K_M.gguf",
-        "revision": "f" * 40,
-        "sha256": "1" * 64,
-        "hf_base_repo": None,
-    }
-    return raw
-
-
 def desk(**overrides: Any) -> dict[str, Any]:
     """One vertical of a plan, spelled the way an earlier build wrote it."""
     return {"id": "ai", "considered": 40, "planned": 5, "live_feeds": 3, **overrides}
@@ -391,7 +332,7 @@ def a_day_missing(names: tuple[str, ...], where: str = "items") -> tuple[str, in
     """The committed-day fixture with `names` removed from every `where` entry.
 
     The read-side migration each of these checks is a property of one payload
-    (`CLAUDE.md` section 11), and the committed tree was parsed once per
+    (`CLAUDE.md` section 10), and the committed tree was parsed once per
     published day to re-ask it. Worse, each of those walks counted how many
     entries still LACK the field and failed at zero - a fuse timed to the day the
     last unmigrated payload ages out of retention, which is a date rather than a
