@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { CloudEventSchema, createCloudEvent } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { ApiGroupSchema } from "./declare-api-identity";
 import { PIPELINE_API_EVENT_SOURCE } from "./declare-event-source";
 
 export const REQUEST_COMPLETION_EVENT_TYPE = "api_request_completed";
@@ -10,9 +9,13 @@ export const REQUEST_COMPLETION_EVENT_VERSION = "2026-12-25";
 const completionContract = {
   version: REQUEST_COMPLETION_EVENT_VERSION,
   readCompatibility: "current_only; the process that supervises the server relays it",
-  changelog: [{ version: REQUEST_COMPLETION_EVENT_VERSION, change: "Record every request a server answers." }],
+  changelog: [{
+    version: REQUEST_COMPLETION_EVENT_VERSION,
+    change: "Record every request a server answers, under any plain server name.",
+    why: "A new server logs its requests without a change to shared code.",
+  }],
 };
-export const ServerNameSchema = z.enum([...ApiGroupSchema.options, "cluster-stories", "summary-generator"]);
+export const ServerNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export type ServerName = z.infer<typeof ServerNameSchema>;
 // Only plain route text is logged. Anything else, a query string included, is left out rather than quoted.
 const RoutePathSchema = z.string().max(256).regex(/^\/[A-Za-z0-9/._-]*$/);
