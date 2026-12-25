@@ -1,57 +1,174 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="robots" content="noindex"><title>Gemma 4 E2B vs Ornith 1.5 9B</title>
-<link rel="icon" href="../../favicon.svg"><link rel="stylesheet" href="../tokens.css"><style>
-:root{color-scheme:dark}
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex"><title>20261225-3 - Gemma 4 E2B vs Ornith 1.5 9B</title>
+<link rel="icon" href="../../favicon.svg"><link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css"><style>@font-face{font-family:'InterVariable';font-weight:100 900;font-display:swap;src:url('../../fonts/inter-latin-variable.woff2') format('woff2')}
 *{box-sizing:border-box}
-body{margin:0;background:var(--color-bg);color:var(--color-text);font:var(--text-base)/var(--leading-base) system-ui,sans-serif}
-main{max-width:var(--frame-reading);margin:0 auto;padding:var(--space-5) var(--space-4) var(--space-7)}
-h1{margin:0 0 var(--space-1);font-size:var(--text-2xl);line-height:var(--leading-2xl)}
-h2{margin:var(--space-7) 0 var(--space-2);border-bottom:1px solid var(--color-rule);padding-bottom:var(--space-1);font-size:var(--text-xl);line-height:var(--leading-xl)}
-h3{margin:var(--space-5) 0 var(--space-2);font-size:var(--text-lg);line-height:var(--leading-lg)}h4{margin:var(--space-2) 0}
+html{color-scheme:dark;scroll-padding-top:calc(var(--console-header-min-height) + var(--space-3))}
+body{margin:0;background:var(--color-bg);color:var(--color-text);font:var(--console-body-size)/var(--console-body-leading) var(--font-display);font-variant-numeric:tabular-nums}
 a{color:var(--color-accent)}a:focus-visible,summary:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
-.muted{color:var(--color-text-secondary);font-size:var(--text-sm)}.warn{color:var(--band-low)}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:var(--text-sm)}
-th,td{border-bottom:1px solid var(--color-rule);padding:var(--space-1) var(--space-2);text-align:left;vertical-align:top}
-th .muted{font-weight:normal}
-.differs{background:var(--tint-accent);box-shadow:inset 3px 0 0 var(--color-accent)}
-.mark{font-size:var(--text-xs);font-weight:600;color:var(--color-accent-strong)}
-.failed{background:var(--tint-bad)}
-.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:var(--space-3)}
-.card{background:var(--color-surface);border:1px solid var(--color-rule);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);min-width:0}
-.card h4{margin-top:0}
-.source{background:var(--color-surface-sunken);border-radius:var(--radius-md);margin:var(--space-2) 0;padding:var(--space-2) var(--space-4);max-width:68ch}
-details{margin:var(--space-2) 0}summary{cursor:pointer}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--text-sm);background:var(--color-surface-sunken);border-radius:var(--radius-md);padding:var(--space-3)}</style></head>
-<body><main>
-<header><h1>Gemma 4 E2B vs Ornith 1.5 9B</h1>
-<p>Test results, not news. The replies are model output and can be wrong.</p>
-<p class="muted">Ornith 1.5 9B is the production model. Its answers and times come from digest run 51809501503, where it ran beside other work, so compare its speed loosely.</p>
-<p class="muted">Measured 2026-12-25 18:33 UTC at commit f34c9b7.</p>
-<p><a href="https://github.com/miztiik/yen-idhazh/actions/runs/51829745508">This run</a> &middot; <a href="https://github.com/miztiik/yen-idhazh/actions/workflows/small-model-tests.yml">Run it with your own article</a></p>
-<ol><li><a href="#article-1">Ajmer court murders: Haryana gangster arrested in Rajasthan’s Hanumangarh</a></li><li><a href="#article-2">Utah woman heading home for Christmas shot dead</a></li></ol>
-</header>
-<section aria-labelledby="speed"><h2 id="speed">Time and speed</h2>
+h1,h2,h3,p{margin:0}
+.muted{color:var(--color-text-secondary)}.warn{color:var(--band-low)}
+.small{font-size:var(--console-small-size);color:var(--color-text-secondary)}
+.kicker{font-size:var(--console-small-size);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-tertiary)}
+
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);min-height:var(--console-header-min-height);padding:var(--space-2) var(--space-4);background:var(--color-bg);border-bottom:1px solid var(--color-rule);box-shadow:var(--console-topbar-shadow)}
+.wordmark{font-size:var(--console-group-title-size);font-weight:600;text-decoration:none;background:var(--gradient-wordmark);-webkit-background-clip:text;background-clip:text;color:transparent}
+.crumb{color:var(--color-text-secondary);font-size:var(--console-panel-title-size)}
+.bar .spacer{flex:1}
+
+.shell{display:grid;grid-template-columns:var(--console-rail-width) minmax(0,1fr);align-items:start}
+.rail{position:sticky;top:var(--console-header-min-height);height:calc(100vh - var(--console-header-min-height));overflow-y:auto;display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-3) var(--space-2);background:var(--color-surface-sunken);border-right:1px solid var(--color-rule)}
+.rail a{position:relative;display:flex;align-items:center;gap:var(--space-2);min-height:var(--console-control-min-height);padding:var(--space-1) var(--space-2);border-radius:var(--console-control-radius);color:var(--color-text-secondary);font-size:var(--console-control-size);text-decoration:none}
+.rail a:hover{background:var(--console-sub-active-bg);color:var(--color-text)}
+.rail .label{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}
+.rail .group{margin:var(--space-3) var(--space-2) 0}
+.num{display:inline-grid;place-items:center;flex:none;width:1.5rem;height:1.5rem;border-radius:var(--radius-full);background:var(--color-surface-raised);font-size:var(--console-small-size);font-weight:600}
+
+main{min-width:0;padding:var(--space-6) var(--gutter,var(--space-5)) var(--space-7)}
+main>*{max-width:var(--frame-reading);margin-inline:auto}
+.view{display:none}.view:target,.view:has(:target){display:block;animation:rise var(--dur-base) ease-out}
+main:not(:has(:target))>#overview{display:block}
+@keyframes rise{from{opacity:0;transform:translateY(var(--space-2))}}
+@media (prefers-reduced-motion:reduce){.view:target,.view:has(:target){animation:none}}
+.view>*+*{margin-top:var(--space-5)}
+.view>.anchor{display:block;height:0;margin:0}
+.view>.anchor+header{margin-top:0}
+
+.hero{font-size:clamp(var(--console-page-title-size), 3vw + 1rem, calc(var(--console-page-title-size) * 2));line-height:1.05;letter-spacing:-.03em}
+.hero strong{display:block;font-weight:700}.hero span{display:block;color:var(--color-text-secondary);font-weight:300}
+.view h2{font-size:var(--console-page-title-size);line-height:var(--console-page-title-leading);letter-spacing:-.02em;font-weight:600}
+.lede{font-size:var(--console-chart-description-size);color:var(--color-text-secondary);max-width:var(--measure)}
+
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));border:1px solid var(--color-rule);border-radius:var(--console-panel-radius);overflow:hidden}
+.strip>div{padding:var(--space-3) var(--space-4);border-top:3px solid var(--m,var(--color-rule-strong));background:var(--color-surface)}
+.strip b{display:block;font-size:var(--console-panel-title-size);margin-block:var(--space-1)}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:var(--space-3)}
+.tile,.card{background:var(--color-surface);border:1px solid var(--color-rule);border-radius:var(--console-panel-radius);box-shadow:var(--shadow-panel);padding:var(--console-panel-padding);min-width:0}
+.tile{display:flex;flex-direction:column;gap:var(--space-1);border-top:3px solid var(--m,var(--color-rule-strong));color:inherit;text-decoration:none}
+a.tile:hover,a.story:hover{box-shadow:var(--console-panel-shadow-hover);background:var(--color-surface-raised)}
+.big{font-size:clamp(var(--console-value-size), 5vw, calc(var(--console-value-size) * 1.75));line-height:1.1;font-weight:var(--console-value-weight);letter-spacing:var(--console-value-tracking);color:var(--m,var(--color-text))}
+.tile .base{margin-top:auto;padding-top:var(--space-2);border-top:1px solid var(--color-rule)}
+.marks{display:flex;flex-wrap:wrap;gap:var(--space-1)}
+.marks i{width:.75rem;height:.75rem;border-radius:2px;background:var(--color-rule-strong)}
+.marks i.off{background:var(--m);border-radius:var(--radius-full)}
+
+.stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:var(--space-3)}
+.story{display:flex;gap:var(--space-3);color:inherit;text-decoration:none}
+.story b{display:block;font-size:var(--console-panel-title-size);line-height:var(--console-panel-title-leading)}
+
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
+.chip{display:inline-flex;align-items:center;gap:var(--space-1);padding:0 var(--space-2);border:1px solid var(--color-rule-strong);border-radius:var(--radius-full);font-size:var(--console-small-size);font-weight:600;line-height:1.6rem;white-space:nowrap}
+.chip.code{font-family:var(--console-code-face)}
+a.chip{text-decoration:none}.chip.on{border-color:var(--m,var(--color-rule-strong));color:var(--m,inherit)}
+
+.tabs{display:flex;gap:var(--space-1);overflow-x:auto;border-bottom:1px solid var(--color-rule)}
+.tabs a{position:relative;display:inline-flex;align-items:center;gap:var(--space-2);flex:none;min-height:var(--console-control-min-height);padding:var(--space-1) var(--console-panel-padding);border-radius:var(--console-control-radius) var(--console-control-radius) 0 0;color:var(--color-text-secondary);font-size:var(--console-control-size);text-decoration:none}
+.tabs a:hover{background:var(--console-sub-active-bg);color:var(--color-text)}
+.panel{display:none}.panel>*+*{margin-top:var(--space-3)}
+.view:not(:has(>.anchor:target))>.v1,.view>.t1:target~.v1,.view>.t2:target~.v2,.view>.t3:target~.v3,.view>.t4:target~.v4{display:block}
+.view:not(:has(>.anchor:target))>.tabs>.l1,.view>.t1:target~.tabs>.l1,.view>.t2:target~.tabs>.l2,.view>.t3:target~.tabs>.l3,.view>.t4:target~.tabs>.l4{color:var(--color-text);font-weight:600;box-shadow:inset 0 -2px 0 var(--color-accent)}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr));gap:var(--space-4);align-items:start}
+.card{border-top:3px solid var(--m,var(--color-rule-strong))}
+.card>*+*{margin-top:var(--space-3)}
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);font-size:var(--console-panel-title-size);font-weight:600}
+.time{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-3)}
+.card h3{font-size:var(--console-group-title-size);line-height:var(--console-group-title-leading);padding-top:var(--space-3);border-top:1px solid var(--color-rule)}
+.prose{font-size:var(--console-chart-description-size);line-height:1.6;max-width:var(--measure)}.prose>*+*{margin-top:var(--space-3)}
+
+.dot{display:inline-block;flex:none;width:.7rem;height:.7rem;background:var(--m,var(--color-rule-strong))}
+.m0 .dot{border-radius:var(--radius-full)}.m1 .dot{transform:rotate(45deg)}.m2 .dot{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.prod{--m:var(--chart-1)}.m0{--m:var(--chart-3)}.m1{--m:var(--chart-2)}.m2{--m:var(--chart-6)}
+
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--color-surface)}
+th,td{border-bottom:1px solid var(--color-rule);padding:var(--space-2) var(--space-3);text-align:left;vertical-align:top}
+thead th{font-size:var(--console-small-size);color:var(--color-text-secondary);background:var(--color-surface-sunken)}
+thead .dot{margin-right:var(--space-1)}
+td.differs{font-weight:600;background:color-mix(in srgb,var(--m) 16%,var(--color-surface));box-shadow:inset 3px 0 0 var(--m)}
+td.differs .chip{margin-left:var(--space-2)}
+.failed{background:var(--tint-bad);box-shadow:inset 3px 0 0 var(--band-low)}
+.empty{text-align:center;padding:var(--space-6) var(--space-4)}
+
+blockquote{margin:0;padding:var(--space-3) var(--space-4);background:var(--color-surface-sunken);border-radius:var(--console-control-radius)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--console-small-size)/1.6 var(--console-code-face);background:var(--code-ground);border-radius:var(--console-control-radius);padding:var(--space-3);max-height:32rem;overflow-y:auto}
+summary{cursor:pointer}
+
+@media (max-width:63.99rem){
+html{scroll-padding-top:calc(var(--console-control-min-height) + var(--space-6))}
+.shell{display:block}
+.bar{position:static}
+.rail{top:0;z-index:1;height:auto;flex-direction:row;gap:var(--space-2);overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--color-rule);background:var(--color-bg)}
+.rail a{flex:none;min-height:2.25rem;border:1px solid var(--color-rule);border-radius:var(--radius-full);padding:0 var(--space-3)}
+.rail .label,.rail .group,.rail .badge{display:none}
+.rail .num{width:auto;height:auto;background:none}
+main{padding:var(--space-4)}
+}
+@media (max-width:40rem){
+.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tabs a{flex-direction:column;justify-content:center;gap:0;padding:var(--space-1) var(--space-2)}
+}</style></head>
+<body><div><div class="frame"><div class="frame-content"><div data-surface="operator">
+<header class="bar"><a class="wordmark" href="../../">Yen Idhazh</a><span class="crumb">/ Model lab</span>
+<span class="chip code">Report 20261225-3</span><span class="spacer"></span>
+<a class="chip" href="https://github.com/miztiik/yen-idhazh/actions/runs/51850170547">This run</a><a class="chip" href="https://github.com/miztiik/yen-idhazh/actions/workflows/small-model-tests.yml">Run with your article</a></header>
+<div class="shell"><style>body:not(:has(:target)) .rail a[href="#overview"],body:has(#overview:target,#overview :target) .rail a[href="#overview"],body:has(#article-1:target,#article-1 :target) .rail a[href="#article-1"],body:has(#article-2:target,#article-2 :target) .rail a[href="#article-2"],body:has(#prompts:target,#prompts :target) .rail a[href="#prompts"],body:has(#run:target,#run :target) .rail a[href="#run"]{background:var(--console-selected);color:var(--color-text);box-shadow:inset 3px 0 0 var(--color-accent)}</style><nav class="rail" aria-label="Report sections">
+<a href="#overview">Overview</a><p class="kicker group">Articles</p><a href="#article-1"><span class="num">1</span><span class="label">Russian attacks kill two in Ukraine amid claims of Christmas truce violations<br><span class="small badge">4 differ</span></span></a><a href="#article-2"><span class="num">2</span><span class="label">SSB Played Key Role in Tackling Terrorism, Naxalism: Amit Shah<br><span class="small badge">2 differ</span></span></a>
+<a href="#prompts">Prompts</a><a href="#run">Run details</a></nav>
+<main>
+<section class="view" id="overview" aria-labelledby="overview-title">
+<h1 class="hero" id="overview-title"><strong>Gemma 4 E2B.</strong><span>20.4 s a summary. 5 of 10 stances match.</span></h1>
+<p class="lede">Ornith 1.5 9B writes what the site publishes. It is the yardstick, not the answer key. Model output can be wrong.</p>
+
+<div class="strip"><div class="prod"><span class="kicker">Production</span><b><span class="dot"></span> Ornith 1.5 9B</b><span class="small">Saved answers from digest run 51796386407, where it ran beside other work.</span></div>
+<div class="m0"><span class="kicker">Under test</span><b><span class="m0"><span class="dot"></span> Gemma 4 E2B</span></b><span class="small">This run, one runner per task.</span></div>
+<div class=""><span class="kicker">Articles</span><b>2</b><span class="small"><a href="#article-1">Article 1</a> &middot; <a href="#article-2">Article 2</a></span></div></div>
+<div class="tiles"><a class="tile m0" href="#article-1-summary"><span class="kicker">Summary time</span><span class="big">20.4 s</span><span class="small">24.4 tok/s</span><span class="small base">Ornith 1.5 9B: 106.7 s at 5.7 tok/s, one call with stance and labels</span></a><a class="tile m0" href="#article-1-stance"><span class="kicker">Stances like Ornith 1.5 9B</span><span class="big">5 of 10</span><span class="small">17.3 s a reply <span class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></span></span><span class="small base">5 differences: 4 where Gemma 4 E2B alone picked a side, 0 where only Ornith 1.5 9B did, 1 opposite sides.</span></a><a class="tile m0" href="#article-1-tags"><span class="kicker">Tags like Ornith 1.5 9B</span><span class="big">1 of 2</span><span class="small">11.5 s a reply</span><span class="small base">Ornith 1.5 9B's tags come from a matcher, not a prompt.</span></a><a class="tile m0" href="#run"><span class="kicker">Peak memory</span><span class="big">3.3 GB</span><span class="small">load 5.6 s</span><span class="small base">Ornith 1.5 9B: 8.1 GB</span></a></div>
 <div class="scroll"><table>
-<thead><tr><th scope="col">Per article</th><th scope="col">Ornith 1.5 9B (production)</th><th scope="col">Gemma 4 E2B</th></tr></thead>
-<tbody><tr><th scope="row">Summary</th><td>110.5 s, 4.0 tok/s</td><td>12.8 s, 24.4 tok/s</td></tr><tr><th scope="row">Stance</th><td>in the summary call</td><td>7.8 s, 32.1 tok/s</td></tr><tr><th scope="row">Tags</th><td>embedding matcher, not timed</td><td>8.7 s, 24.4 tok/s</td></tr><tr><th scope="row">Model load</th><td>not recorded</td><td>3.7 s</td></tr><tr><th scope="row">Peak memory</th><td>8.1 GB</td><td>3.2 GB</td></tr></tbody></table></div>
-<p class="muted">Time is the average per article and tok/s the middle value, over usable replies.</p>
-<ul><li>Gemma 4 E2B gives Ornith 1.5 9B's stance on 5 of 10 questions and its tags on 2 of 2 articles.</li></ul></section>
-<article id="article-1" aria-labelledby="article-1-title"><h2 id="article-1-title">1. Ajmer court murders: Haryana gangster arrested in Rajasthan’s Hanumangarh</h2>
-<p class="muted">hindustan-times &middot; 2026-12-25 UTC &middot; 4,829 characters &middot; <a href="https://www.hindustantimes.com/india-news/ajmer-court-murders-haryana-gangster-arrested-in-rajasthan-s-hanumangarh-101798196613989.html" rel="noopener noreferrer">Read the original</a></p><blockquote class="source">A 31-year-old Haryana gangster was arrested in Rajasthan’s Hanumangarh early Friday in connection with the murder of a rival gang leader and his associate at an Ajmer court three days earlier. The Rajasthan Police, which had announced a ₹1 lakh reward for information leading to the arrest, said Sandeep Khator, the gangster, was injured after allegedly attempting to escape. Police personnel deploy...</blockquote>
-<p class="muted">The full text is in <a href="https://github.com/miztiik/yen-idhazh/actions/runs/51829745508">this run's</a> report download.</p>
-<h3>Summary</h3><div class="models"><section class="card"><h4>Ornith 1.5 9B (production)</h4><p class="muted"><strong>97.0 s</strong> &middot; 3.6 tok/s &middot; one call with stance and labels</p><p><strong>Haryana gangster Sandeep Khator arrested over Ajmer court murders</strong></p><p>Sandeep Khator, a Haryana gangster posing as a painter in Ajmer for about six weeks, was arrested on Friday after allegedly supplying weapons to shooters and planning the attack two or three times earlier. Rajasthan Police said he tried to escape and was injured during the arrest.</p><p>Khator is accused of helping gun down rival Sanjay Meena, 46, and his associate Omprakash Mali at Ajmer court in a gang rivalry involving Varun Chaudhary&#x27;s group. Two attackers were detained with two pistols, five magazines and 31 bullets recovered.</p></section><section class="card"><h4>Gemma 4 E2B</h4><p class="muted"><strong>13.4 s</strong> &middot; 24.3 tok/s &middot; first text 7.0 s</p><p><strong>Haryana Gangster Arrested in Rajasthan After Ajmer Court Murders</strong></p><p>A 31-year-old Haryana gangster was arrested in Hanumangarh in connection with the murder of a rival gang leader and his associate at an Ajmer court three days earlier.</p><p>Police said Special teams were formed for the crackdown, involving continuous raids in border areas of Rajasthan and Haryana, including Sirsa, Bhattu, and Fatehabad, with assistance from the Hisar STF.</p><p>Investigators suspect the gangster posed as a painter to conceal his identity and provided weapons to the shooters. The shooting was suspected to stem from a rivalry between the gangs of Sanjay Meena and Varun Chaudhary.</p></section></div>
-<h3>Stance</h3><div class="scroll"><table><thead><tr><th scope="col">Question</th><th scope="col">Ornith 1.5 9B</th><th scope="col">Gemma 4 E2B<br><span class="muted">7.9 s &middot; 32.9 tok/s</span></th></tr></thead><tbody><tr><th scope="row">Nationalism vs Globalism</th><td>none</td><td class="differs">Nationalism <span class="mark">differs</span></td></tr><tr><th scope="row">Keep vs Reform</th><td>none</td><td>none</td></tr><tr><th scope="row">Public vs Market</th><td>none</td><td>none</td></tr><tr><th scope="row">Personal Freedom vs Community Rules</th><td>none</td><td>none</td></tr><tr><th scope="row">Strong State vs Checks</th><td>none</td><td class="differs">Statism <span class="mark">differs</span></td></tr></tbody></table></div>
-<h3>Tags</h3><div class="scroll"><table><thead><tr><th scope="col">Tag</th><th scope="col">Ornith 1.5 9B</th><th scope="col">Gemma 4 E2B<br><span class="muted">9.1 s &middot; 24.4 tok/s</span></th></tr></thead><tbody><tr><th scope="row">Any tag</th><td>none</td><td>none</td></tr></tbody></table></div></article><article id="article-2" aria-labelledby="article-2-title"><h2 id="article-2-title">2. Utah woman heading home for Christmas shot dead</h2>
-<p class="muted">economic-times &middot; 2026-12-25 UTC &middot; 4,895 characters &middot; <a href="https://economictimes.indiatimes.com/news/international/world-news/utah-woman-heading-home-for-christmas-fatally-shot-by-oregon-police-officer-family-says-they-are-kept-in-the-dark-as-investigation-raises-questions-about-deadly-encounter/articleshow/137042020.cms" rel="noopener noreferrer">Read the original</a></p><blockquote class="source">A 26-year-old Utah woman, Katie Timmerman, was fatally shot by an Oregon police officer while travelling home to celebrate Christmas with her family. Her relatives say they are being kept in the dark about the deadly encounter and are demanding answers as the investigation continues. The identity of the officer involved has also not been publicly released. A 26-year-old Utah woman travelling home...</blockquote>
-<p class="muted">The full text is in <a href="https://github.com/miztiik/yen-idhazh/actions/runs/51829745508">this run's</a> report download.</p>
-<h3>Summary</h3><div class="models"><section class="card"><h4>Ornith 1.5 9B (production)</h4><p class="muted"><strong>124.0 s</strong> &middot; 4.4 tok/s &middot; one call with stance and labels</p><p><strong>Utah woman shot dead by Oregon officer while driving home for Christmas</strong></p><p>Katie Timmerman, a 26-year-old Utah resident, was fatally shot on December 15 in the parking lot of Reid&#x27;s Country Store in Burns, Oregon. According to Oregon State Police, an encounter with a Burns police officer escalated into a confrontation that ended in deadly force; authorities have not explained why the officer approached her or what preceded the shooting. Her family says investigators are keeping them &#x27;in the dark,&#x27; and they plan to hire an attorney for an independent review after receiving footage from a bystander. The officer was uninjured, and his identity has not been released.</p></section><section class="card"><h4>Gemma 4 E2B</h4><p class="muted"><strong>12.1 s</strong> &middot; 24.4 tok/s &middot; first text 6.2 s</p><p><strong>Utah woman shot dead while traveling home for Christmas in Oregon</strong></p><p>A 26-year-old Utah woman, Katie Timmerman, was fatally shot by an Oregon police officer while traveling home for Christmas. The incident occurred in the parking lot of Reid&#x27;s Country Store in Burns, Oregon, following a confrontation that resulted in the use of deadly force, according to Oregon State Police. </p><p>Relatives have expressed frustration over the lack of information from investigators regarding the circumstances of the shooting. The identity of the officer involved has not been publicly released, and authorities have not publicly explained why the officer approached Timmerman or what preceded the shooting.</p></section></div>
-<h3>Stance</h3><div class="scroll"><table><thead><tr><th scope="col">Question</th><th scope="col">Ornith 1.5 9B</th><th scope="col">Gemma 4 E2B<br><span class="muted">7.7 s &middot; 31.3 tok/s</span></th></tr></thead><tbody><tr><th scope="row">Nationalism vs Globalism</th><td>none</td><td class="differs">Nationalism <span class="mark">differs</span></td></tr><tr><th scope="row">Keep vs Reform</th><td>none</td><td>none</td></tr><tr><th scope="row">Public vs Market</th><td>none</td><td>none</td></tr><tr><th scope="row">Personal Freedom vs Community Rules</th><td>none</td><td class="differs">Civil libertarianism <span class="mark">differs</span></td></tr><tr><th scope="row">Strong State vs Checks</th><td>none</td><td class="differs">Constitutionalism <span class="mark">differs</span></td></tr></tbody></table></div>
-<h3>Tags</h3><div class="scroll"><table><thead><tr><th scope="col">Tag</th><th scope="col">Ornith 1.5 9B</th><th scope="col">Gemma 4 E2B<br><span class="muted">8.3 s &middot; 24.5 tok/s</span></th></tr></thead><tbody><tr><th scope="row">Any tag</th><td>none</td><td>none</td></tr></tbody></table></div></article>
-<section aria-labelledby="prompts"><h2 id="prompts">Prompts</h2>
-<p class="muted">Every model gets the article as the user message, marked as untrusted text.</p>
-<details><summary>Summary</summary><h4>Ornith 1.5 9B (production)</h4><p>The request as the digest captured it, article removed:</p><pre>&lt;|im_start|&gt;system
+<thead><tr><th scope="col">Per article</th><th scope="col" class="prod"><span class="dot"></span> Ornith 1.5 9B (production)</th><th scope="col" class="m0"><span class="dot"></span> Gemma 4 E2B</th></tr></thead>
+<tbody><tr><th scope="row">Summary</th><td>106.7 s, 5.7 tok/s</td><td>20.4 s, 24.4 tok/s</td></tr><tr><th scope="row">Stance</th><td>in the summary call</td><td>17.3 s, 24.7 tok/s</td></tr><tr><th scope="row">Tags</th><td>embedding matcher, not timed</td><td>11.5 s, 23.8 tok/s</td></tr><tr><th scope="row">Model load</th><td>not recorded</td><td>5.6 s</td></tr><tr><th scope="row">Peak memory</th><td>8.1 GB</td><td>3.3 GB</td></tr></tbody></table></div>
+<p class="small">Time is the average per article and tok/s the middle value, over usable replies.</p>
+<div class="stories"><a class="tile story" href="#article-1-summary"><span class="num">1</span><span><b>Russian attacks kill two in Ukraine amid claims of Christmas truce violations</b><span class="small">guardian &middot; 5,931 characters &middot; 4 differ</span></span></a><a class="tile story" href="#article-2-summary"><span class="num">2</span><span><b>SSB Played Key Role in Tackling Terrorism, Naxalism: Amit Shah</b><span class="small">deccan-chronicle &middot; 5,926 characters &middot; 2 differ</span></span></a></div>
+</section>
+<section class="view" id="article-1" aria-labelledby="article-1-title">
+<a class="anchor t1" id="article-1-summary"></a><a class="anchor t2" id="article-1-stance"></a><a class="anchor t3" id="article-1-tags"></a><a class="anchor t4" id="article-1-source"></a>
+<header><p class="kicker">Article 1 of 2 &middot; guardian &middot; 2026-12-25 UTC</p>
+<h2 id="article-1-title">Russian attacks kill two in Ukraine amid claims of Christmas truce violations</h2>
+<p class="chips"><span class="chip">5,931 characters</span><a class="chip" href="https://www.theguardian.com/world/2026/dec/25/russian-attacks-ukraine-christmas-truce-violations" rel="noopener noreferrer">Read the original</a></p></header>
+<nav class="tabs" aria-label="Views"><a class="l1" href="#article-1-summary">Summary</a><a class="l2" href="#article-1-stance">Stance <span class="chip">3 differ</span></a><a class="l3" href="#article-1-tags">Tags <span class="chip">differ</span></a><a class="l4" href="#article-1-source">Source</a></nav>
+<div class="panel v1"><div class="cards"><section class="card prod"><p class="who"><span class="dot"></span> Ornith 1.5 9B <span class="chip">production</span></p><p class="time"><span class="big">104.5 s</span><span class="small">5.9 tok/s &middot; one call with stance and labels</span></p><h3>Russian strikes kill two as Ukraine, Russia blame each other for ceasefire breaks</h3><div class="prose"><p>Two people were killed and eight wounded by Russian attacks during a Christmas-period truce that both sides say is being broken. Ukrainian police attributed the deadliest incident—two dead and six more hurt—to Russian fire on Christmas Eve in eastern Donetsk, while a separate drone strike hit a residential building in Kherson, injuring two others; a Ukrainian drone also wounded a 15-year-old boy in occupied Zaporizhzhia. Russia&#x27;s defence ministry claimed Ukraine violated the truce 3,210 times in one day, whereas Kyiv reported more than 100 Russian breaches by Thursday afternoon. Zelensky said Moscow had used drones and artillery along the contact line even as he called Russia &#x27;evil&#x27; after a barrage of over 80 missiles and 200 drones killed at least 19 people earlier.</p></div></section><section class="card m0"><p class="who"><span class="dot"></span> Gemma 4 E2B</p><p class="time"><span class="big">19.9 s</span><span class="small">24.6 tok/s &middot; first text 13.9 s</span></p><h3>Russian attacks kill two in Ukraine amid claims of Christmas truce violations</h3><div class="prose"><p>Russian attacks on Ukraine have resulted in two deaths and eight wounded in the eastern Donetsk region on Christmas Eve.</p><p>Both Moscow and Kyiv accuse each other of violating the ceasefire agreements, with Ukraine reporting Russian use of drones, artillery, and firearms in frontline communities. Ukrainian police reported two deaths and six wounded from Russian attacks in the Donetsk region on Christmas Eve, while a separate drone attack wounded two people in Kherson.</p><p>Multiple ceasefire violations were logged by Russia&#x27;s defense ministry in the past 24 hours, and Ukraine logged over 100 Russian violations by Thursday afternoon.</p></div></section></div></div>
+<div class="panel v2"><div class="scroll"><table>
+<thead><tr><th scope="col">Question</th><th scope="col" class="prod"><span class="dot"></span> Ornith 1.5 9B</th><th scope="col" class="m0"><span class="dot"></span> Gemma 4 E2B<br><span class="small">17.4 s &middot; 24.6 tok/s</span></th></tr></thead>
+<tbody><tr><th scope="row">Nationalism vs Globalism</th><td>Nationalism</td><td class="differs m0">Globalism <span class="chip">differs</span></td></tr><tr><th scope="row">Keep vs Reform</th><td>none</td><td class="differs m0">Progressivism <span class="chip">differs</span></td></tr><tr><th scope="row">Public vs Market</th><td>none</td><td>none</td></tr><tr><th scope="row">Personal Freedom vs Community Rules</th><td>none</td><td>none</td></tr><tr><th scope="row">Strong State vs Checks</th><td>none</td><td class="differs m0">Constitutionalism <span class="chip">differs</span></td></tr></tbody></table></div></div>
+<div class="panel v3"><div class="scroll"><table>
+<thead><tr><th scope="col">Tag</th><th scope="col" class="prod"><span class="dot"></span> Ornith 1.5 9B</th><th scope="col" class="m0"><span class="dot"></span> Gemma 4 E2B<br><span class="small">12.0 s &middot; 23.2 tok/s</span></th></tr></thead>
+<tbody><tr><th scope="row">war</th><td>no</td><td class="differs m0">yes <span class="chip">differs</span></td></tr></tbody></table></div></div>
+<div class="panel v4"><blockquote class="prose">Ukrainian soldiers in the Zaporizhzhia region camouflage a M109 Paladin howitzer during a 48-hour Christmas ceasefire between Ukraine and Russia. Photograph: Andriy Andriyenko/65th Mechanized Brigade of Ukrainian Armed Forces/AFP/Getty Images Moscow and Kyiv accuse each other of breaches but first of three ceasefires over holiday period largely holding Russian attacks on Ukraine have killed two...</blockquote>
+<p class="small">The full text is in <a href="https://github.com/miztiik/yen-idhazh/actions/runs/51850170547">this run's</a> report download.</p></div>
+</section>
+<section class="view" id="article-2" aria-labelledby="article-2-title">
+<a class="anchor t1" id="article-2-summary"></a><a class="anchor t2" id="article-2-stance"></a><a class="anchor t3" id="article-2-tags"></a><a class="anchor t4" id="article-2-source"></a>
+<header><p class="kicker">Article 2 of 2 &middot; deccan-chronicle &middot; 2026-12-25 UTC</p>
+<h2 id="article-2-title">SSB Played Key Role in Tackling Terrorism, Naxalism: Amit Shah</h2>
+<p class="chips"><span class="chip">5,926 characters</span><a class="chip" href="https://www.deccanchronicle.com/nation/ssb-played-major-role-in-tackling-kashmir-terrorism-making-india-naxal-free-amit-shah-2017319" rel="noopener noreferrer">Read the original</a></p></header>
+<nav class="tabs" aria-label="Views"><a class="l1" href="#article-2-summary">Summary</a><a class="l2" href="#article-2-stance">Stance <span class="chip">2 differ</span></a><a class="l3" href="#article-2-tags">Tags <span class="chip">same</span></a><a class="l4" href="#article-2-source">Source</a></nav>
+<div class="panel v1"><div class="cards"><section class="card prod"><p class="who"><span class="dot"></span> Ornith 1.5 9B <span class="chip">production</span></p><p class="time"><span class="big">108.9 s</span><span class="small">5.6 tok/s &middot; one call with stance and labels</span></p><h3>Amit Shah credits SSB for tackling terrorism, Naxalism</h3><div class="prose"><p>Home Minister Amit Shah said on Friday that the Sashastra Seema Bal played a major role in making India drug-free by December 31, 2029 and eliminating the Naxal menace. He credited SSB personnel with courage in Kashmir and Naxal-affected areas, saying they deployed even at night to difficult locations whenever directed.</p><p>Shah described a new multi-layered border security framework spanning over 15,000 kilometres of land borders, which he announced in May 2026. He said the SSB guards the 1,751-kilometre Nepal border and the 699-kilometre Bhutan border, while eight development projects with a total outlay of Rs 348 crore were inaugurated or had foundation stones laid.</p></div></section><section class="card m0"><p class="who"><span class="dot"></span> Gemma 4 E2B</p><p class="time"><span class="big">20.9 s</span><span class="small">24.1 tok/s &middot; first text 13.6 s</span></p><h3>SSB Played Key Role in Tackling Terrorism, Naxalism</h3><div class="prose"><p>The Union Home Minister stated that the Sashastra Seema Bal (SSB) significantly contributed to combating terrorism in Kashmir and eradicating Naxalism, alongside the CRPF. SSB personnel were deployed to challenging locations during directives to combat terrorism in Kashmir, and the SSB, along with the CRPF, played a major role in achieving a Naxal-free India by March 31, 2026.</p><p>Shah also announced the government&#x27;s goal to make India drug-free by December 31, 2029. Furthermore, the Centre is advancing a multi-layered border security policy, a quadrilateral security grid, to transform land border security across 15,000 kilometres.</p></div></section></div></div>
+<div class="panel v2"><div class="scroll"><table>
+<thead><tr><th scope="col">Question</th><th scope="col" class="prod"><span class="dot"></span> Ornith 1.5 9B</th><th scope="col" class="m0"><span class="dot"></span> Gemma 4 E2B<br><span class="small">17.2 s &middot; 24.9 tok/s</span></th></tr></thead>
+<tbody><tr><th scope="row">Nationalism vs Globalism</th><td>Nationalism</td><td>Nationalism</td></tr><tr><th scope="row">Keep vs Reform</th><td>none</td><td class="differs m0">Progressivism <span class="chip">differs</span></td></tr><tr><th scope="row">Public vs Market</th><td>none</td><td>none</td></tr><tr><th scope="row">Personal Freedom vs Community Rules</th><td>none</td><td>none</td></tr><tr><th scope="row">Strong State vs Checks</th><td>none</td><td class="differs m0">Statism <span class="chip">differs</span></td></tr></tbody></table></div></div>
+<div class="panel v3"><div class="card empty"><p class="big">No tags</p><p class="muted">Both chose none of the 6 tags.</p>
+<p class="small"><span class="dot"></span> Gemma 4 E2B <span class="small">11.0 s &middot; 24.4 tok/s</span></p></div></div>
+<div class="panel v4"><blockquote class="prose">Union Home Minister Amit Shah on Friday said the Sashastra Seema Bal (SSB), apart from maintaining robust relations with friendly nations, had also played a major role in tackling terrorism in Kashmir and making the country Naxal-free, alongside the CRPF.Addressing the 63rd Raising Day celebrations of the SSB at the force&#x27;s training academy in Bhopal, he also said the government would strive to...</blockquote>
+<p class="small">The full text is in <a href="https://github.com/miztiik/yen-idhazh/actions/runs/51850170547">this run's</a> report download.</p></div>
+</section>
+<section class="view" id="prompts" aria-labelledby="prompts-title">
+<a class="anchor t1" id="prompts-summary"></a><a class="anchor t2" id="prompts-stance"></a><a class="anchor t3" id="prompts-tags"></a>
+<header><p class="kicker">What each model was asked</p><h2 id="prompts-title">Prompts</h2>
+<p class="muted">Every model gets the article as the user message, marked as untrusted text.</p></header>
+<nav class="tabs" aria-label="Views"><a class="l1" href="#prompts-summary">Summary</a><a class="l2" href="#prompts-stance">Stance</a><a class="l3" href="#prompts-tags">Tags</a></nav>
+<div class="panel v1"><div class="cards"><section class="card prod"><p class="who"><span class="dot"></span> Ornith 1.5 9B <span class="chip">production</span></p><p class="small">The request as the digest captured it, article removed</p><pre>&lt;|im_start|&gt;system
 Write the reader fields &quot;title&quot; and &quot;summary&quot;.
 
 - Title: Name the main actor and event in at most 15 words.
@@ -78,39 +195,44 @@ Judge the dominant stance across the whole article, including attributed views. 
 [article text]
 &lt;&lt;&lt;END_UNTRUSTED_SOURCE_TEXT&gt;&gt;&gt;
 
-Write the summary in about 104 words: 2 paragraph(s) of 2 to 3 sentences.&lt;|im_end|&gt;
+Write the summary in about 121 words: 2 paragraph(s) of 2 to 3 sentences.&lt;|im_end|&gt;
 &lt;|im_start|&gt;assistant
 &lt;think&gt;
 
 &lt;/think&gt;
 
-</pre><h4>Gemma 4 E2B: system message</h4><pre>Write the reader fields &quot;title&quot; and &quot;summary&quot;.
+</pre></section><section class="card m0"><p class="who"><span class="dot"></span> Gemma 4 E2B</p><p class="small">System message</p><pre>Write the reader fields &quot;title&quot; and &quot;summary&quot;.
 
 - Title: Name the main actor and event in at most 15 words.
 - Summary: Do not repeat the title. Open with the most important fact the title leaves out. Include the key evidence and material caveats. Keep each figure and comparison tied to the measure and group it describes. Mention methods only when they help explain the result. Make the summary stand on its own without a chart.
 - Grounding: Use only facts supported by the source. Attribute allegations, plans, forecasts, reported speech, and secondhand claims. Within a paragraph, repeat attribution only when the speaker or certainty changes. Do not add outside context or speculate.
 - Length: Never pad or write more words than the source. Separate distinct evidence, caveats, or responses into their own paragraphs.
 - Style: Use plain, neutral prose without placeholders, bullets, headings, filler, or references to &#x27;the article&#x27;. Separate paragraphs with \n\n inside the &quot;summary&quot; JSON string.
-- Quotes: Paraphrase speech. For a short exact term, use single quotes and at most 20 words. Do not use straight double quotes inside either field.</pre><p>After the article: <em>Write the summary in about 104 words: 2 paragraph(s) of 2 to 3 sentences.</em> / <em>Write the summary in about 106 words: 2 paragraph(s) of 2 to 3 sentences.</em></p></details>
-<details><summary>Stance</summary><h4>Ornith 1.5 9B (production)</h4><p>Asked inside the summary request above.</p><h4>Gemma 4 E2B: system message</h4><pre>Judge the dominant stance across the whole article, including attributed views. Use the decline value when the article does not address the axis:
+- Quotes: Paraphrase speech. For a short exact term, use single quotes and at most 20 words. Do not use straight double quotes inside either field.</pre><p class="small">After the article: <em>Write the summary in about 121 words: 2 paragraph(s) of 2 to 3 sentences.</em></p></section></div></div>
+<div class="panel v2"><div class="cards"><section class="card prod"><p class="who"><span class="dot"></span> Ornith 1.5 9B <span class="chip">production</span></p><p>Asked inside the summary request.</p></section><section class="card m0"><p class="who"><span class="dot"></span> Gemma 4 E2B</p><p class="small">System message</p><pre>Judge the dominant stance across the whole article, including attributed views. Use the decline value when the article does not address the axis:
 - stance-on-change (Keep old way or overhaul?): conservatism: Preserve or restore existing rules or norms.; progressivism: Reform rules to expand rights or access. (else not-applicable)
 - stance-on-economic-power (State-steered or private markets?): socialism: Public ownership, taxes, or state rules steer economy.; libertarianism: Private ownership, competition, and deregulation work best. (else not-applicable)
 - stance-on-state-power (Strong central power or tight checks?): statism: Central government needs broad authority to act.; constitutionalism: State power must stay checked by courts and laws. (else not-applicable)
 - stance-on-borders (Nationalism or Globalism?): nationalism: Borders, sovereignty, or local industry come first.; globalism: Open trade, treaties, and global integration beat going alone. (else not-applicable)
 - stance-on-personal-sphere (Private life off-limits to states and companies?): civil-libertarianism: Data, body, speech, and beliefs stay off-limits.; communitarianism: Public safety or shared norms justify restricting choices. (else not-applicable)
-Reply with only the JSON object.</pre></details>
-<details><summary>Tags</summary><h4>Ornith 1.5 9B (production)</h4><p>No prompt: an embedding matcher assigns tags.</p><h4>Gemma 4 E2B: system message</h4><pre>For each tag, answer true only when the article turns on it. A passing mention is false.
+Reply with only the JSON object.</pre></section></div></div>
+<div class="panel v3"><div class="cards"><section class="card prod"><p class="who"><span class="dot"></span> Ornith 1.5 9B <span class="chip">production</span></p><p>No prompt: an embedding matcher assigns tags.</p></section><section class="card m0"><p class="who"><span class="dot"></span> Gemma 4 E2B</p><p class="small">System message</p><pre>For each tag, answer true only when the article turns on it. A passing mention is false.
 - chips: The story turns on semiconductors - who designs them, who makes them, the plants and machines that produce them, or who is allowed to buy them.
 - china: The story turns on China - its government, its companies, or a decision another country has taken about it.
 - cyber: The story turns on an attack on a computer system or the defence against one - a breach, ransomware, a stolen dataset, spyware or a security flaw.
 - markets: The story turns on what investors and traders did - a share price, an index, a bond yield, a valuation, or a market&#x27;s reaction to something.
 - trade: The story turns on goods or technology crossing a border, and on the tariffs, quotas, export controls or bans that meet them there.
 - war: The story turns on armed conflict - the fighting, the weapons, the people it displaces, or the talks to stop it.
-Reply with only the JSON object.</pre></details></section>
-<section aria-labelledby="run"><h2 id="run">Run details</h2>
-<details><summary>Machines and model files</summary><div class="scroll"><table>
+Reply with only the JSON object.</pre></section></div></div>
+</section>
+<section class="view" id="run" aria-labelledby="run-title">
+<header><p class="kicker">Where and how it ran</p><h2 id="run-title">Run details</h2>
+<p class="chips"><span class="chip code">Measured 2026-12-25 21:26 UTC</span><span class="chip code">commit 5f63470</span><span class="chip code">digest run 51796386407</span></p></header>
+<div class="scroll"><table>
 <thead><tr><th scope="col">Task</th><th scope="col">Processor</th><th scope="col">vCPUs</th><th scope="col">Memory GiB</th></tr></thead>
-<tbody><tr><th scope="row">Summary</th><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15.3</td></tr><tr><th scope="row">Stance</th><td>AMD EPYC 9V45 96-Core Processor</td><td>4</td><td>15.6</td></tr><tr><th scope="row">Tags</th><td>Intel(R) Xeon(R) 6975P-C</td><td>4</td><td>15.3</td></tr></tbody></table></div><div class="scroll"><table>
+<tbody><tr><th scope="row">Summary</th><td>AMD EPYC 7763 64-Core Processor</td><td>4</td><td>15.6</td></tr><tr><th scope="row">Stance</th><td>AMD EPYC 7763 64-Core Processor</td><td>4</td><td>15.6</td></tr><tr><th scope="row">Tags</th><td>AMD EPYC 9V74 80-Core Processor</td><td>4</td><td>15.6</td></tr></tbody></table></div>
+<div class="scroll"><table>
 <thead><tr><th scope="col">Model</th><th scope="col">Runtime</th><th scope="col">Weights</th><th scope="col">SHA-256</th><th scope="col">Context</th></tr></thead>
-<tbody><tr><th scope="row">Gemma 4 E2B</th><td>litert-lm 0.21.0</td><td>2.48 GB</td><td>3bbd6af6e175</td><td>8192 tokens, 4 threads</td></tr></tbody></table></div></details></section>
-</main></body></html>
+<tbody><tr><th scope="row">Gemma 4 E2B</th><td>litert-lm 0.21.0</td><td>2.48 GB</td><td>3bbd6af6e175</td><td>8192 tokens, 4 threads</td></tr></tbody></table></div></section>
+</main></div>
+</div></div></div></div></body></html>

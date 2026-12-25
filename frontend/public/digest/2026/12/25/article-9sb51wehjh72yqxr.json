@@ -1,0 +1,50 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Share of women with an account"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m4",
+      "m5"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-9sb51wehjh72yqxr",
+  "marks": [
+    {"derived": null,"element_id": "quantity-977-978","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "1"},
+    {"derived": null,"element_id": "quantity-1128-1129","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "9"},
+    {"derived": null,"element_id": "quantity-55-56","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "4"},
+    {"derived": null,"element_id": "quantity-72-74","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "10"},
+    {"derived": null,"element_id": "date-965-969","mark_id": "m4","source_text": null,"text": "2011","time": "2011","unit": null,"value": null},
+    {"derived": null,"element_id": "date-1115-1119","mark_id": "m5","source_text": null,"text": "2024","time": "2024","unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Women with an account","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Denominator of 1 in X","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Women's Account Ownership Under Jan Dhan",
+  "type": "slope",
+  "version": "2026-11-25"
+}

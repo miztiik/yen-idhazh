@@ -1,7 +1,7 @@
 /** Stage only the changed manifest counts against the verified publication base. */
 import { join } from "node:path";
 import { runShardsContract } from "@idhazh/common-contracts";
-import { recordDigestRunShards } from "../../../backend/digest-publication/src/record-digest-run-shards";
+import { recordDigestRunShards } from "@idhazh/ledger-file-writer";
 import { materializeVerifiedLedgerDay } from "./materialize-verified-ledger-day";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
 

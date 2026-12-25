@@ -1,10 +1,11 @@
 /** Expose registered ledger readers, writers and file identities. */
 export { persistLedger } from "./persist-ledger";
+export { recordDigestRunShards } from "./record-digest-run-shards";
+export type { DigestRunShardManifest } from "./record-digest-run-shards";
 export { writeAtomically } from "./atomic-file";
 export { persistRawLedger } from "./persist-raw";
 export { persistCompactLedger } from "./persist-compact";
 export { PersistedLedgerFileSchema } from "./ledger-file-receipt";
-export { LedgerWriteSkippedSchema } from "./declare-skipped-write";
 export type {
   LedgerPeriod,
   LedgerRegistration,
@@ -30,6 +31,7 @@ export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { countParquetRows } from "./parquet/count-footer-rows";
 export { parseLedgerFilePath } from "./parse-ledger-file-path";
 export type { LedgerFileLocation } from "./parse-ledger-file-path";
+export { compactPathSegments } from "./ledger-paths";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 export {
   checkParquetFields, decodeParquetRows, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
@@ -97,6 +99,8 @@ export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-i
 
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { admitStoredLedgerRow } from "./admit-stored-ledger-row";
+export type { StoredRowAdmission } from "./admit-stored-ledger-row";
 export { openStoredLedgerFile } from "./open-stored-ledger-file";
 export type { OpenedStoredLedgerFile } from "./open-stored-ledger-file";
 export { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";

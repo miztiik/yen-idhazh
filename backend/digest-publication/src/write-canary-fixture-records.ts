@@ -59,7 +59,8 @@ export async function writeCanaryFixtureRecords(
     await writeFixtureFile(join(indexRoot, `${month}.bin`), vectors);
     entryCount += index.entries.length;
   }
-  return { months: months.length, entries: entryCount };
+  if (metrics.write === null) throw new Error(`No day metrics were written for ${date}`);
+  return { months: months.length, entries: entryCount, day_metrics: metrics.write.path };
 }
 
 const consoleFacts = z.strictObject({
