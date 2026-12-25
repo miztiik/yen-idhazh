@@ -5,7 +5,6 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fleetJobs } from '../src/lib/charts/fleet';
 import { platformMixQuery, servingSpeedQuery } from '../src/lib/console/queries/machine';
 import { createOwnedView, dropOwnedViews } from '../src/lib/data/ask-reader';
 import { nodeEngine } from '../src/lib/data/engine';
@@ -49,7 +48,7 @@ test.beforeAll(() => {
 	staged = path.join(build, 'static');
 });
 
-test('Hardware and the audit prefer one paired observation and keep hosts without a match', async () => {
+test('the audit and the console band prefer one paired observation and keep hosts without a match', async () => {
 	const state = path.join(staged, 'state');
 	const hosts = await sliceFromDisk(state, platformMixQuery.ledger, {
 		...platformMixQuery, from: EARLIER, to: TODAY
@@ -59,22 +58,9 @@ test('Hardware and the audit prefer one paired observation and keep hosts withou
 	});
 	expect([hosts.state, serving.state]).toEqual(['ok', 'ok']);
 	expect(hosts.rows).toContainEqual(expect.objectContaining({
-		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work',
-		server_prompt_tokens: null, server_prompt_seconds: null,
+		version: '2026-11-26', run_id: `${TODAY}-2`, task_name: 'work'
 	}));
 	expect(serving.rows).toHaveLength(5);
-	const jobs = fleetJobs(hosts.rows, serving.rows);
-	expect(jobs).toHaveLength(16);
-	expect(fleetJobs(hosts.rows)).toHaveLength(jobs.length);
-	const work = (run: string) => jobs.filter((job) => job.runId === run &&
-		(job.taskName ?? job.job) === 'work').sort((a, b) => a.shard! - b.shard!);
-	expect(work(`${TODAY}-2`).map((job) => job.rate)).toEqual([30, 962 / 83.73]);
-	expect(work(`${YESTERDAY}-1`).map((job) => job.rate)).toEqual([1300 / 117.74, 860 / 78.18]);
-	expect(work(`${TODAY}-1`).map((job) => job.rate)).toEqual([null, null]);
-	expect(work(`${EARLIER}-1`).map((job) => job.rate)).toEqual([null, null]);
-	expect(jobs.find((job) => job.pipelineName === 'council')).toMatchObject({
-		rate: null, councilSpeed: { prefill: 40, generation: 4 }
-	});
 
 	const audit = [
 		'import json, sys',

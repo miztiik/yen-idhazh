@@ -400,18 +400,12 @@ stock scheme without its build tools fails rather than falling back.
 `theme.gradient_enabled` controls the Console wordmark independently of the
 plot palette. On uses the shared wordmark gradient; off uses the Console
 accent. It never shades categorical chart marks or their swatches.
-`machine_colour_floor_share` remains a setting of the ordered speed ramp, not
-of the capacity fills.
 
-`machine_colour_stops` still supplies the whole-record median-speed groups used
-by the compact legend groups and folds; it does not select category colours or
-stack positions. Each day's stack orders that day's machine counts descending,
-largest at the bottom; identity colours stay fixed as positions change.
-`absent_hatch_degrees` still controls retained absent-reading hatches, but
-missing machine speed no longer replaces an identified machine's fill.
-`fleet_dot_max_px` limits each job square when placements fall below
-`fleet_min_rows`
-([console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md](../console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md)).
+`machine_colour_stops`, `machine_colour_floor_share`, `fleet_top_kinds`,
+`fleet_dot_max_px` and `absent_hatch_degrees` pass validation, but no published
+page reads them. Runner stacks order each day's L3 groups by job count, largest
+at the bottom, and keep one colour per capacity
+([how the machines' work is drawn](../console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md)).
 
 ## Reader surface
 
