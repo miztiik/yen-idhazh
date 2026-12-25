@@ -16,6 +16,7 @@ import {
 import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
+import { writeLogLine, writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   createFileId, createUnitId, decodeParquetTable, initializeParquetWasm, parquetFieldMismatch, parquetHistoricalFieldMismatch,
   readLedgerParquetEnvelope, readVerifiedParquetRows, validatePlannerFiles, writeAtomically,
@@ -741,8 +742,8 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
   if (checked.length === 0 && plannerInputs.length === 0) {
     throw fail("Published site contains no registered Parquet ledgers");
   }
-  console.log(`published-columns checked ${checked.length + plannerInputs.length} registered Parquet file(s)`);
-  console.log(`host-evidence verified ${hostRowsVerified} host row(s)`);
+  process.stdout.write(`published-columns checked ${checked.length + plannerInputs.length} registered Parquet file(s)\n`);
+  process.stdout.write(`host-evidence verified ${hostRowsVerified} host row(s)\n`);
 }
 
 function reportSiteWeight(
@@ -766,12 +767,12 @@ function reportSiteWeight(
     .map(([name, bytes]) => `${name} ${(bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`)
     .join(", ");
 
-  console.log(
+  process.stdout.write(
     `site-weight ${inventory.total_bytes} bytes (${sizeMb.toFixed(1)} MB) in ${files.length} files; ` +
     `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap; ` +
-    `${inventory.total_items} published items across ${inventory.dates.length} UTC day(s)`,
+    `${inventory.total_items} published items across ${inventory.dates.length} UTC day(s)\n`,
   );
-  if (largestDirectories) console.log(`site-weight by directory: ${largestDirectories}`);
+  if (largestDirectories) process.stdout.write(`site-weight by directory: ${largestDirectories}\n`);
   if (sizeMb > capMb) {
     throw fail(
       `Published site is ${sizeMb.toFixed(2)} MB, exceeding the ${capMb} MB Pages cap by ` +
@@ -779,10 +780,11 @@ function reportSiteWeight(
     );
   }
   if (sizeMb > budgetMb) {
-    console.warn(
+    // The publisher matches this line exactly, and Bun colours what console.error prints on a colour terminal.
+    writeLogText(
       `::warning title=Published site approaching the Pages cap::published site is ` +
       `${sizeMb.toFixed(0)} MB, past the ${budgetMb} MB alarm point, with ` +
-      `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap`,
+      `${headroomMb.toFixed(0)} MB left to the ${capMb} MB Pages cap\n`,
     );
   }
 }
@@ -828,7 +830,7 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   try {
     await runCli();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    writeLogLine(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }
 }

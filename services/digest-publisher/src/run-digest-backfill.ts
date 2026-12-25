@@ -3,6 +3,8 @@ import { mkdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CommitShaSchema, createRootContext } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { ServerRunSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -75,12 +77,12 @@ async function runDigestBackfill(signal: AbortSignal) {
             root: repository, day, today, binding, operation: run.context, signal: ownedSignal,
           });
           if (repaired !== null) repairs.push(repaired);
-          console.log(JSON.stringify({
+          process.stdout.write(`${recordEventLine({
             event: "vector-backfill.day", date: day.date,
             status: repaired !== null ? "repaired" : day.date === today ? "open" : "complete",
             items: day.items.length, vectors_before: Object.keys(day.embeddings?.vectors ?? {}).length,
             vectors_after: Object.keys((repaired ?? day).embeddings?.vectors ?? {}).length,
-          }));
+          })}\n`);
         }
         return { repairs, modelId: binding.encoder.model_id };
       },
@@ -112,7 +114,7 @@ async function runDigestBackfill(signal: AbortSignal) {
       repository, configRoot, scratchParent, dates, draft, committer, retry: settings.retry, limits: settings.limits,
       budgetMs, signal,
     });
-    console.log(JSON.stringify({ event: "vector-backfill.delivery", ...result }));
+    process.stdout.write(`${recordEventLine({ event: "vector-backfill.delivery", ...result })}\n`);
     const stateInputs = await resolvePublishedSiteStateInputs({
       repository, observedTip: result.observed_tip, scratchParent, control: control(), limits: settings.limits,
     });
@@ -131,7 +133,7 @@ if (import.meta.main) {
   try {
     await runDigestBackfill(controller.signal);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    writeLogLine(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", interrupt);

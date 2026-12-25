@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
@@ -130,10 +131,10 @@ if (import.meta.main) {
     const seal = await runCorpusTask({
       root: process.cwd(), startup, ...(values["max-items"] === undefined ? {} : { maxItems: Number(values["max-items"]) }),
     });
-    console.log(JSON.stringify(seal));
+    process.stdout.write(`${JSON.stringify(seal)}\n`);
     process.exitCode = seal.observation.status === "failed" ? 2 : 0;
   } catch {
-    console.error(JSON.stringify({ code: "CORPUS_TASK_FAILED" }));
+    writeEventLine({ code: "CORPUS_TASK_FAILED" });
     process.exitCode = 2;
   }
 }

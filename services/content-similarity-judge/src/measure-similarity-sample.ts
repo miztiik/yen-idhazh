@@ -1,4 +1,5 @@
 /** Measure outcomes, cutoffs and ranked scores only from this attempt's exact filed batch. */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
 import { DecisionStrataOutcomes, SliceOutcomes } from "./declare-similarity-diagnostics";
@@ -65,8 +66,8 @@ export function sampleColumns(draw: readonly SimilarityPairRow[], filed: readonl
   } catch (error) {
     if (!(error instanceof DrawMismatch || error instanceof z.ZodError)) throw error;
     const sample_status = filed === null ? "not_filed" : "draw_mismatch";
-    console.warn(JSON.stringify({ stage: "review-thresholds", date, run_id: runId, sample_status,
-      reason: error instanceof DrawMismatch ? error.message : "invalid_slice_outcomes" }));
+    writeEventLine({ stage: "review-thresholds", date, run_id: runId, sample_status,
+      reason: error instanceof DrawMismatch ? error.message : "invalid_slice_outcomes" });
     return { ...known, sample_status };
   }
 }

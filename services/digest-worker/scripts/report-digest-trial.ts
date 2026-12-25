@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { DigestItemIdSchema } from "@idhazh/common-contracts";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { SummarySchema } from "@idhazh/common-contracts/schemas/summary";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { ARTICLE_MEMBER_SUFFIX, HEALTH_MEMBER_SUFFIX, SUMMARY_MEMBER_SUFFIX } from "../src/digest-item-members";
 import { parseDigestMember, readOptionalDigestMember } from "../src/read-digest-sealed-item";
@@ -58,10 +59,11 @@ if (import.meta.main) {
   const expected = z.string().transform(value => value.split(/\s+/u).filter(Boolean).sort())
     .pipe(z.array(DigestItemIdSchema).min(1)).parse(process.env.EXPECTED_ITEM_IDS);
   const { markdown, unsummarized } = await reportDigestTrial(root, await readDigestTrialPolicy(root), expected);
-  console.log(markdown);
+  // The workflow appends stdout to the run page, so only the report goes there.
+  process.stdout.write(`${markdown}\n`);
   // Articles that all stopped before the model answered say nothing about the model, so the job fails.
   if (unsummarized.length > 0) {
-    console.error(`no article came back summarized, so these test cases said nothing about the model: ${unsummarized.join(", ")}`);
+    writeLogLine(`no article came back summarized, so these test cases said nothing about the model: ${unsummarized.join(", ")}`);
     process.exitCode = 1;
   }
 }

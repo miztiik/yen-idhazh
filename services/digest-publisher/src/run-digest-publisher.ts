@@ -3,6 +3,7 @@ import { mkdtemp, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { CommitShaSchema, createRootContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
 import { materializePublishedInputs } from "../../../backend/digest-publication/src/materialize-published-inputs";
@@ -106,7 +107,7 @@ async function runDigestPublisher(signal: AbortSignal) {
       actions,
     },
   }).finally(() => appendCorpusPerformance?.());
-  console.log(JSON.stringify(reply));
+  process.stdout.write(`${JSON.stringify(reply)}\n`);
   if (reply.status === "refused") {
     process.exitCode = 2;
     return;
@@ -135,9 +136,9 @@ if (import.meta.main) {
     const code = error instanceof PublisherTaskError ? error.code
       : controller.signal.aborted && error === controller.signal.reason ? "CANCELLED" : "PUBLISHER_TASK_FAILED";
     if (code === "INPUT" || code === "CANCELLED") {
-      console.log(JSON.stringify({ version: DIGEST_PUBLISH_VERSION, status: "refused", code }));
+      process.stdout.write(`${JSON.stringify({ version: DIGEST_PUBLISH_VERSION, status: "refused", code })}\n`);
     } else {
-      console.error(JSON.stringify({ code }));
+      writeEventLine({ code });
     }
     process.exitCode = 2;
   } finally {

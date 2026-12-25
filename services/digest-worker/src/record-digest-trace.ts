@@ -7,6 +7,7 @@ import { createChildContext, DigestItemIdSchema, OperationMetadataSchema, RelPat
 import type { OperationMetadata, WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { regularLedgerPath, writeAtomically } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { digestTracePaths, TRACE_LEDGER } from "../../digest-publisher/src/derive-work-receipt-scopes";
@@ -59,10 +60,10 @@ export async function readDigestTracingEnabled(configDirectory: string, enabled:
     const catalog = parseLedgerCatalog(await Bun.file(join(configDirectory, "ledgers.json")).json());
     const { family, status } = digestTraceLifecycle(catalog);
     if (status === "active") return true;
-    console.error(JSON.stringify({ event: "ledger_write_skipped", ledger: TRACE_LEDGER,
-      family, lifecycle_status: status, row_count: 0 }));
+    writeEventLine({ event: "ledger_write_skipped", ledger: TRACE_LEDGER,
+      family, lifecycle_status: status, row_count: 0 });
   } catch {
-    console.error(JSON.stringify({ event: "digest_trace_unavailable", stage: "registry" }));
+    writeEventLine({ event: "digest_trace_unavailable", stage: "registry" });
   }
   return false;
 }

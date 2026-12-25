@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { SelectedModelSchema } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ServingTaskClient } from "@idhazh/llama-serving/admitted-task";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
@@ -79,7 +80,7 @@ export async function runCouncilShard(input: {
         if (attempted) await writeFailedShard(root, witness.cell, trial, timing);
       }
     } catch (filingError) {
-      process.stderr.write(`${JSON.stringify({ event: "council_shard_filing_failed", error: errorName(filingError) })}\n`);
+      writeEventLine({ event: "council_shard_filing_failed", error: errorName(filingError) });
     }
     return code;
   }
@@ -192,7 +193,7 @@ export async function runCouncilShard(input: {
     if (exported !== undefined) {
       try { await exported.discard(); }
       catch (cleanup) {
-        process.stderr.write(`${JSON.stringify({ event: "council_shard_rollback_failed", error: errorName(cleanup) })}\n`);
+        writeEventLine({ event: "council_shard_rollback_failed", error: errorName(cleanup) });
       }
     }
     return failed ?? await fileFailure(error);

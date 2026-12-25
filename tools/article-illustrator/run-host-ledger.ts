@@ -2,6 +2,7 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadSettings as loadFingerprintSettings } from "@idhazh/host-fingerprints/config";
 import { captureMachineFingerprint, loadHostFingerprintRegistration } from "@idhazh/host-probes/machine-telemetry";
 import { withMachineRecording } from "@idhazh/host-probes/recording-task";
@@ -27,7 +28,7 @@ async function capture(root: string, env: NodeJS.ProcessEnv) {
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
       });
       if (result === undefined || result.status === "disabled") {
-        console.log(`Host fingerprint disabled for ${scope.task}.`);
+        process.stdout.write(`Host fingerprint disabled for ${scope.task}.\n`);
         return;
       }
       const verified = await verifyHostOutput(result, join(root, stateRoot), scope, registration);
@@ -40,7 +41,7 @@ async function capture(root: string, env: NodeJS.ProcessEnv) {
       const outputs = env.GITHUB_OUTPUT;
       if (!outputs) throw new IllustratorError("Host capture output destination is missing.");
       await appendFile(outputs, `artifact=${scope.artifact}\ndirectory=${directory}\n`);
-      console.log(`Recorded host fingerprint for ${scope.task}.`);
+      process.stdout.write(`Recorded host fingerprint for ${scope.task}.\n`);
     },
   });
 }
@@ -64,7 +65,7 @@ async function publish(root: string, env: NodeJS.ProcessEnv) {
   const configRoot = join(root, "config");
   const fingerprint = await loadFingerprintSettings(join(configRoot, "idhazh.json"));
   if (!fingerprint.observability.host_fingerprint) {
-    console.log("Host fingerprint ledger capture is disabled.");
+    process.stdout.write("Host fingerprint ledger capture is disabled.\n");
     return 0;
   }
   const registration = await loadHostFingerprintRegistration(configRoot);
@@ -94,7 +95,7 @@ async function publish(root: string, env: NodeJS.ProcessEnv) {
     await writeAtomically(target, verified.bytes);
     files.push(verified.file);
   }
-  if (missing.length) console.error(`::warning title=Host fingerprints missing::${missing.join(", ")}`);
+  if (missing.length) writeLogLine(`::warning title=Host fingerprints missing::${missing.join(", ")}`);
   if (!files.length) throw new IllustratorError("No verified host fingerprints to commit.");
   const { deliverDataOverHttp } = await import("@idhazh/data-delivery-api");
   const result = await deliverDataOverHttp({
@@ -106,7 +107,7 @@ async function publish(root: string, env: NodeJS.ProcessEnv) {
     message: `article-illustrator: host fingerprints for ${run.date} run ${run.id}`,
   });
   if (result.commit === null) throw new IllustratorError("Host fingerprint ledger commit was not confirmed.");
-  console.log(`Host fingerprint ledger: ${result.files}/${scopes.length} files on main (${result.commit}).`);
+  process.stdout.write(`Host fingerprint ledger: ${result.files}/${scopes.length} files on main (${result.commit}).\n`);
   if (env.GITHUB_STEP_SUMMARY) {
     await appendFile(env.GITHUB_STEP_SUMMARY, `Host fingerprints on main: ${result.files}/${scopes.length}. Commit: \`${result.commit}\`.\n\n`);
   }
@@ -124,7 +125,7 @@ if (import.meta.main) {
   } catch (error) {
     const code = error instanceof Error && "code" in error && typeof error.code === "string" && /^[A-Z0-9_]+$/.test(error.code)
       ? ` (${error.code})` : "";
-    console.error(error instanceof IllustratorError ? error.message : `Illustrator host fingerprint operation failed${code}.`);
+    writeLogLine(error instanceof IllustratorError ? error.message : `Illustrator host fingerprint operation failed${code}.`);
     process.exitCode = 1;
   }
 }

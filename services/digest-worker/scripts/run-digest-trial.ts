@@ -2,6 +2,7 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DateStampSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
 import { runTrustedServingCommand, ServingCommandFailed } from "../../llama-serving/src/run-trusted-serving-command";
@@ -85,12 +86,11 @@ if (import.meta.main) {
       },
     });
     await rename(run, caseRun);
-    console.log(JSON.stringify({ event: "digest_trial_shards_worked", case: id, runner: input.RUNNER, shards,
-      elapsed_ms: Math.round(performance.now() - started) }));
+    writeEventLine({ event: "digest_trial_shards_worked", case: id, runner: input.RUNNER, shards,
+      elapsed_ms: Math.round(performance.now() - started) });
   } catch (error) {
-    console.error(JSON.stringify({ event: "digest_trial_failed", case: id, runner: input.RUNNER,
-      serving_failure: servingFailure,
-      reason: error instanceof DigestTrialRefused ? error.message : error instanceof Error ? error.name : "unknown" }));
+    writeEventLine({ event: "digest_trial_failed", case: id, runner: input.RUNNER, serving_failure: servingFailure,
+      reason: error instanceof DigestTrialRefused ? error.message : error instanceof Error ? error.name : "unknown" });
     process.exitCode = error instanceof ServingCommandFailed ? error.exitCode : 1;
   } finally {
     process.off("SIGTERM", stop);

@@ -2,6 +2,7 @@
 import { stat, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { AccountingDaySchema, RunIdSchema } from "@idhazh/common-contracts";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import {
   openCouncilLedgerReader,
   readPrivateRawDay,
@@ -955,7 +956,7 @@ export async function runReplayThresholdAdviceCli(
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
 
   if (argv.includes("--help") || argv.includes("-h")) {
     writeOut(`${USAGE}\n`);
