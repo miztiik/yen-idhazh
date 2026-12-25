@@ -37,8 +37,8 @@ from idhazh.ledger import ledger_files
 from idhazh.ledger.persist import persist
 
 #: How far back a health read looks, in days the ledger holds. Not a policy - just
-#: enough history to reach into last month, so the source-health view and the
-#: console band can fold the failures a feed ran up across a month boundary.
+#: enough history to reach into last month, so a reader can fold the failures a
+#: feed ran up across a month boundary.
 HEALTH_WINDOW_DAYS: Final = 31
 
 

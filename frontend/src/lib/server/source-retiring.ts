@@ -89,7 +89,7 @@ export interface Retiring {
  *
  * `null` rather than 0 for a source nobody has asked: 0 of 0 is not zero, and a
  * page that prints 0 percent for it makes an accusation the record cannot
- * support. The same rule `SourceHealthRow.source_yield` applies in Python.
+ * support.
  */
 function shareOf(publications: number, decisions: number): number | null {
 	return decisions > 0 ? publications / decisions : null;
@@ -126,9 +126,9 @@ function dayWord(count: number): string {
  * under the mark in the run the producer counted.
  *
  * Walking back from the newest square, it passes `daysUnder` squares under the
- * mark and every square between them that decided nothing. `dwell()` in
- * `backend/idhazh/telemetry/publish/source_health.py` walks the same days the
- * same way, so a change to one is a change to the other. A day that decided
+ * mark and every square between them that decided nothing. `daysUnderTheMark` in
+ * `services/digest-publisher/src/build-source-health-view.ts` walks the same days
+ * the same way, so a change to one is a change to the other. A day that decided
  * nothing breaks no run, so a run can span more squares than its count. The count
  * is the producer's; this walk only finds where that run begins.
  *
@@ -164,7 +164,7 @@ function countdownReadout(
 	];
 	if (row.daysUnder > 0) {
 		said.push(`Under the mark for ${row.daysUnder} ${dayWord(row.daysUnder)} running - ${row.daysUnder} of ${dwellDays}.`);
-		if (row.retiresOn && !row.retired) said.push(`The saved run projected ${row.retiresOn} if yield stayed below the threshold.`);
+		if (row.retiresOn && !row.retired) said.push(`The run projected ${row.retiresOn} if yield stayed below the threshold.`);
 	}
 	return said.join(' ');
 }
