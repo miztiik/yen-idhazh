@@ -103,7 +103,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `backend/var/council/` | Inside `backend/var/`, and named here for the same reason. **Everything one judging night carries between its jobs, and the only thing it carries**: the workflow uploads this directory and nothing else, so a file a tenant writes outside it is thrown away with the runner. One date a directory, and inside it a slot each for what was picked, what was judged, what the units measured and how each unit ended. A file is named `<date>-<tenant>-<unit>`, so eight units cannot land on one path and a file merged out of eight artifacts still says who wrote it. Nothing here is ever committed - a drawn row carries no verdict yet and the units rewrite it, while a row reaches the `content-similarity-judge/pair-verdicts` ledger once, through the ledger door, already judged, and is never edited afterwards |
 | `frontend/build/` | The built bundle. Pages rebuilds it from source on every deploy |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
-| `frontend/static/lab/` | Staged from the committed report pages under `frontend/public/lab/` at build time. A copy is not a source |
+| `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens they link. A copy is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |
 
 Deleting any of them costs a re-download or a rebuild and nothing else. That is

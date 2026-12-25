@@ -26,4 +26,7 @@ test("the report page shows every task's replies as text, never as markup", () =
   expect(page).toContain("No result from: tags.");
   expect(page).toContain("cut at the token limit");
   expect(page).toContain("default-src 'none'");
+  // The site build stages the tokens one level up; the policy has to let that stylesheet load.
+  expect(page).toContain('<link rel="stylesheet" href="../tokens.css">');
+  expect(page).toContain("style-src 'self'");
 });

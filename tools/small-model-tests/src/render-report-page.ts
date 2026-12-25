@@ -7,20 +7,20 @@ export type PageLinks = { run: string; runForm: string } | null;
 const escape = Bun.escapeHTML;
 const TASK_TITLES: Record<TaskName, string> = { summarize: "Summaries", stance: "Stances", tags: "Tags" };
 
+// Every colour, size and space is a site token; the site build stages tokens.css one level above the page.
 const STYLE = `
-:root{color-scheme:light dark;--bg:#fbfaf8;--card:#fff;--text:#1c1b19;--muted:#66625b;--line:#e3ded5;--accent:#8a4b08;--warn:#9f1d1d}
-@media (prefers-color-scheme:dark){:root{--bg:#151412;--card:#1e1c19;--text:#ece8e1;--muted:#a8a298;--line:#34302a;--accent:#f0b06a;--warn:#ff9b9b}}
+:root{color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
-main{max-width:72rem;margin:0 auto;padding:1.5rem 1rem 3rem}
-h1{margin:0 0 .25rem}h2{margin:2.5rem 0 .75rem;border-bottom:1px solid var(--line);padding-bottom:.25rem}
-a{color:var(--accent)}a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.muted{color:var(--muted)}.warn{color:var(--warn)}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{border-bottom:1px solid var(--line);padding:.35rem .6rem;text-align:left;white-space:nowrap}
-.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.75rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.75rem 1rem;min-width:0}
-.card h4{margin:0 0 .5rem}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:1rem}dd{margin:0;text-align:right}
+body{margin:0;background:var(--color-bg);color:var(--color-text);font:var(--text-base)/var(--leading-base) system-ui,sans-serif}
+main{max-width:var(--frame-reading);margin:0 auto;padding:var(--space-5) var(--space-4) var(--space-7)}
+h1{margin:0 0 var(--space-1)}h2{margin:var(--space-7) 0 var(--space-3);border-bottom:1px solid var(--color-rule);padding-bottom:var(--space-1)}
+a{color:var(--color-accent)}a:focus-visible,summary:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.muted{color:var(--color-text-secondary)}.warn{color:var(--band-low)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:var(--text-sm)}
+th,td{border-bottom:1px solid var(--color-rule);padding:var(--space-1) var(--space-2);text-align:left;white-space:nowrap}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:var(--space-3)}
+.card{background:var(--color-surface);border:1px solid var(--color-rule);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);min-width:0}
+.card h4{margin:0 0 var(--space-2)}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:var(--space-4)}dd{margin:0;text-align:right}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}`;
 
 const table = (caption: string, head: string[], rows: string[][]) => `<div class="scroll"><table>
@@ -101,9 +101,9 @@ export function renderReportPage(results: readonly ShardResult[], input: {
   ]);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex"><title>Small model tests</title>
-<link rel="icon" href="../../favicon.svg"><style>${STYLE}</style></head>
+<link rel="icon" href="../../favicon.svg"><link rel="stylesheet" href="../tokens.css"><style>${STYLE}</style></head>
 <body><main>
 <header><h1>Small model tests</h1>
 <p>Test results, not news. The replies are model output and can be wrong.</p>
