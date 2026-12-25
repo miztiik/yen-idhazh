@@ -13,27 +13,28 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Final
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger import read_header as _read_header
+from idhazh.evals.csv_file import read_header as _read_header
 
-#: What makes two rows the same measurement. `idhazh.ledger.OBSERVATION_KEY` is
-#: the definition and this is the name this module has always called it; the
-#: compaction settles a day's segments on the same tuple.
-OBSERVATION_KEY: Final = ledger.OBSERVATION_KEY
+#: What makes two rows the same measurement. The native ledger declaration
+#: and this operator identity use the same tuple.
+OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
 
 
 def records(state_dir: Path) -> Iterator[dict[str, str]]:
     """Every row the eval ledger holds now, oldest day first, as a CSV line spells it.
 
-    The whole ledger, read through the door and settled once
-    (`ledger.load_ledger_rows`). Unbounded on purpose and declared: every caller
+    The whole ledger, read through the native door and settled once.
+    Unbounded on purpose and declared: every caller
     is an operator's pass that has to see every measurement
     (`docs/concepts/growing-reads.md`).
     """
-    for row in ledger.load_ledger_rows(state_dir, LedgerName.SUMMARY_QUALITY_EVALS, model=EvalRow):
+    for row in native_ledger.load_ledger_rows(
+        state_dir, LedgerName.SUMMARY_QUALITY_EVALS, model=EvalRow
+    ):
         yield row.csv_row()
 
 
@@ -62,6 +63,8 @@ def file_measurements(
     Each row is filed under the day its own `date` names. A write into a paused
     family files nothing and returns 0.
     """
+    from idhazh import ledger
+
     filed = list(rows)
     written = ledger.persist(
         state_dir,

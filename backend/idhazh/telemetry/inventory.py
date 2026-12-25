@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.month_partition import month_of
@@ -105,7 +105,9 @@ def outcomes(state_root: Path, *, date: str) -> list[str]:
     A day the ledger never recorded holds no row, which is not a fault: a run
     that planned nothing that day wrote nothing that day.
     """
-    rows = ledger.load_days(state_root, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow)
+    rows = native_ledger.load_days(
+        state_root, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow
+    )
     if not rows:
         return [f"{date}: the item-health ledger recorded no item"]
 

@@ -41,10 +41,11 @@ from itertools import count
 from pathlib import Path
 from typing import Any
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.base import DATE_PATTERN
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.ledger_registry import STATE_DIRNAME
 from idhazh.llm.reasoning import split_reasoning
 
 #: The calls a run captures, in the order it makes them. A viewer that sorted
@@ -275,15 +276,17 @@ def from_ledger(state: Path, day: str) -> dict[str, Row]:
     reply, so a capture that carries them wins and this fills what it left empty.
 
     One named day of the item-health ledger, read once for the whole directory
-    through the ledger door and settled the way every reader of it is
-    (`ledger.load_days`). A read whose cost grows with the archive has to justify
+    through the native operator door and settled the same way every reader of
+    it is. A read whose cost grows with the archive has to justify
     itself (Guardrail #12), and one that reads the same day once an item is just
     slow. The last matching row wins: a day can hold two runs over one item, and
     the later one is the one a reader downloading today's artifact is asking
     about.
     """
     found: dict[str, Row] = {}
-    for row in ledger.load_days(state, LedgerName.ITEM_HEALTH, [day], model=ItemHealthRow):
+    for row in native_ledger.load_days(
+        state, LedgerName.ITEM_HEALTH, [day], model=ItemHealthRow
+    ):
         line = row.csv_row()
         calls: dict[str, tuple[Cost, Split | None, str]] = {}
         for call in CALL_ORDER:
@@ -982,7 +985,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--state",
         type=Path,
-        default=Path(ledger.STATE_DIRNAME),
+        default=Path(STATE_DIRNAME),
         help="the state tree the item-health ledger sits under (default: state)",
     )
     parser.add_argument("--out", type=Path, help="write markdown here instead of to the terminal")
