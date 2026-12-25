@@ -70,7 +70,7 @@
 {#each panels as id (id)}
 	{#if id === 'prompt-reuse'}
 		<Panel {id} title="How much of each prompt was already cached" heading="h3"
-			help={REUSE_HELP} state={stateOf(cache)} partialNotes={cacheNotes} reserved={reserve}>
+			help={REUSE_HELP} state={stateOf(cache)} partialNotes={cacheNotes} reserved={reserve} actionsOnTitle>
 			{#snippet actions()}{@render controls(id)}{/snippet}
 			{#if calls.some((call) => call.points.some((point) => point !== null))}
 				<div class="halves">

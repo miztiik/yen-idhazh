@@ -102,7 +102,7 @@
 </script>
 
 <Panel id="read-against-written" title="What a run reads against what it writes" heading="h3"
-	{help} state={stateOf(answer)} partialNotes={notes} reserved={reserve}>
+	{help} state={stateOf(answer)} partialNotes={notes} reserved={reserve} actionsOnTitle>
 	{#snippet actions()}
 		{@render controls('read-against-written')}
 	{/snippet}

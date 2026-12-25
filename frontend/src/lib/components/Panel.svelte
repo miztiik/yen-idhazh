@@ -489,6 +489,18 @@
 		.panel-tools .panel-action-group {
 			justify-content: flex-start;
 		}
+
+		/* A title-row toggle takes the next row and lines up like the other panels'. */
+		.panel-head > .panel-actions:has(:global([role='radiogroup'])) {
+			flex: 1 0 100%;
+			flex-wrap: nowrap;
+			align-items: flex-start;
+			margin-block: 0;
+		}
+
+		.panel-head > .panel-actions:has(:global([role='radiogroup'])) .panel-action-group {
+			justify-content: flex-start;
+		}
 	}
 
 	.panel-block.wide, .panel-block[data-panel-verdict='route'] { grid-column: 1 / -1; }
