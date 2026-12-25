@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for that source, and how a turn is written for it.
@@ -12,7 +12,7 @@ preset in their own settings. What a knob is, and what is not one, is
 ## `config/models/<name>.json` - one file per model, and a pointer
 
 A file with a `small_model` block is a preset for
-[the small-model server](../../architecture/serve-small-model.md), not for
+[serve-litert](../../architecture/serve-litert.md), not for
 `models_file`, which refuses it.
 
 One preset names the source repository and filename, the server flags, the request settings and the one turn marker the template cannot supply. It does not select a commit, digest or size. The run observes and verifies the bytes separately. `config/idhazh.json` selects the preset through `models_file`; it can also set the digest's [`summarizer_reasoning`](#a-stages-reasoning-setting).

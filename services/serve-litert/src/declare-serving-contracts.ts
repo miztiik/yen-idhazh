@@ -1,10 +1,14 @@
-/** What may the small-model server accept and return, and which settings shape it? */
+/** What may the LiteRT server accept and return, and which settings shape it? */
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 
-export const SMALL_MODEL_API_VERSION = "2026-12-24";
-export const SMALL_MODEL_SETTINGS_VERSION = "2026-12-24";
-export const SMALL_MODEL_CHANGELOG = [{
+export const LITERT_API_VERSION = "2026-12-25";
+export const LITERT_SETTINGS_VERSION = "2026-12-24";
+export const LITERT_CHANGELOG = [{
+  version: "2026-12-25",
+  change: "Rename the API to serve-litert; its schema route is get-litert-schema.",
+  why: "Name the service for the runtime it serves.",
+}, {
   version: "2026-12-24",
   change: "Add the small-model settings, preset and completion contracts.",
   why: "Serve one small model behind llama-serving-shaped requests and replies.",
@@ -16,7 +20,7 @@ const Nonnegative = z.number().nonnegative();
 const Port = z.int().min(1).max(65_535);
 
 export const ServingSettingsSchema = z.strictObject({
-  version: z.literal(SMALL_MODEL_SETTINGS_VERSION),
+  version: z.literal(LITERT_SETTINGS_VERSION),
   hostname: z.literal("127.0.0.1"),
   port: Port,
   engine_port: Port,
@@ -29,7 +33,7 @@ export const ServingSettingsSchema = z.strictObject({
 export type ServingSettings = z.infer<typeof ServingSettingsSchema>;
 
 export const ModelPresetSchema = z.strictObject({
-  version: z.literal(SMALL_MODEL_SETTINGS_VERSION),
+  version: z.literal(LITERT_SETTINGS_VERSION),
   small_model: z.strictObject({
     id: SlugSchema,
     runtime: z.literal("litert-lm"),
@@ -126,9 +130,9 @@ export class ServingError extends Error {
   }
 }
 
-const path = (operation: string) => `/api/${SMALL_MODEL_API_VERSION}/${operation}`;
+const path = (operation: string) => `/api/${LITERT_API_VERSION}/${operation}`;
 export const ROUTES = {
   readiness: path("get-model-readiness"),
   complete: path("generate-model-completion"),
-  schema: path("get-small-model-schema"),
+  schema: path("get-litert-schema"),
 } as const;

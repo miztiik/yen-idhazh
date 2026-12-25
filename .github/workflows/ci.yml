@@ -221,7 +221,7 @@ jobs:
             services/llama-serving
             services/model-guardrails
             services/pages-publication
-            services/serve-small-model
+            services/serve-litert
             services/summary-generator
             services/top-stories
             services/harvest-corpus

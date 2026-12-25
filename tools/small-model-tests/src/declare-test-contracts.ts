@@ -1,14 +1,13 @@
 /** What do the small-model test settings and one shard's result hold? */
 import { SlugSchema } from "@idhazh/common-contracts";
-import { CompletionResponseSchema, ReadinessSchema } from "@idhazh/serve-small-model/contracts";
-import { EngineSpeedSchema } from "@idhazh/serve-small-model/engine-speed";
+import { CompletionResponseSchema, ReadinessSchema } from "@idhazh/serve-litert/contracts";
 import { z } from "zod";
 
 export const TEST_VERSION = "2026-12-25";
 export const TEST_CHANGELOG = [{
   version: "2026-12-25",
-  change: "Test median-length digest articles against the production answers instead of committed examples; time each reply; name models and bound the published excerpt.",
-  why: "Fictional examples said nothing about real articles, and nothing showed what production answered.",
+  change: "Test median-length digest articles against the production answers instead of committed examples; time each reply; name models and bound the published excerpt; remove the engine benchmark.",
+  why: "Fictional examples said nothing about real articles, nothing showed what production answered, and no run used the benchmark.",
 }, {
   version: "2026-12-24",
   change: "Add the small-model test settings and shard results.",
@@ -38,7 +37,6 @@ export const TestSettingsSchema = z.strictObject({
   excerpt_chars: Positive.describe("How much of each article the published page shows; the run's download holds all of it."),
   model_names: z.record(z.string(), z.string().min(1)).describe("Model id to the name the report shows."),
   tasks: z.strictObject({ summarize: TaskSettingsSchema, stance: TaskSettingsSchema, tags: TaskSettingsSchema }),
-  engine_benchmark: z.strictObject({ prefill_tokens: Positive, decode_tokens: Positive }).nullable(),
   artifact_retention_days: z.int().min(1).max(90),
 });
 export type TestSettings = z.infer<typeof TestSettingsSchema>;
@@ -96,7 +94,6 @@ export type Answer = z.infer<typeof AnswerSchema>;
 export const ModelResultSchema = z.strictObject({
   preset: z.string().min(1),
   readiness: ReadinessSchema.nullable(),
-  engine_speed: EngineSpeedSchema.nullable(),
   peak_memory_bytes: Positive.nullable(),
   error: z.string().nullable(),
   answers: z.array(AnswerSchema),

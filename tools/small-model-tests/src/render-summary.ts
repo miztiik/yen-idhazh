@@ -20,8 +20,6 @@ export function speedCells(model: ModelResult) {
   return {
     load_s: fixed(model.readiness ? model.readiness.load_ms / 1000 : null),
     peak_gb: fixed(model.peak_memory_bytes === null ? null : model.peak_memory_bytes / 1e9),
-    bench_prefill: fixed(model.engine_speed?.prefill_tokens_per_second),
-    bench_decode: fixed(model.engine_speed?.decode_tokens_per_second),
     first_text_s: fixed(median(model.answers.map(answer => answer.timings && answer.timings.prompt_ms / 1000))),
     decode: fixed(median(model.answers.map(answer => answer.timings?.predicted_per_second))),
     valid: `${valid}/${model.answers.length}`,
@@ -29,15 +27,11 @@ export function speedCells(model: ModelResult) {
 }
 
 export function renderSpeedTable(results: readonly ShardResult[]): string {
-  // The runtime's benchmark columns appear only when one ran.
-  const benchmarked = results.some(result => result.models.some(model => model.engine_speed !== null));
-  const bench = (cells: string[]) => benchmarked ? cells : [];
-  const head = ["Task", "Model", "CPU", "Load s", "Peak GB", ...bench(["Benchmark prefill tok/s", "Benchmark decode tok/s"]),
-    "First text s", "Decode tok/s", "Schema-valid"];
+  const head = ["Task", "Model", "CPU", "Load s", "Peak GB", "First text s", "Decode tok/s", "Schema-valid"];
   const rows = results.flatMap(result => result.models.map(model => {
     const cell = speedCells(model);
     return [result.task, escapeText(modelName(model)), escapeText(result.host?.cpu_model ?? "-"), cell.load_s, cell.peak_gb,
-      ...bench([cell.bench_prefill, cell.bench_decode]), cell.first_text_s, cell.decode, cell.valid];
+      cell.first_text_s, cell.decode, cell.valid];
   }));
   const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
   return [line(head), line(head.map(() => "---")), ...rows.map(line)].join("\n") + "\n";

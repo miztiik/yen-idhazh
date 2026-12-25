@@ -124,7 +124,7 @@ ${block("Stance", production("<p>Asked inside the summary request above.</p>") +
 ${block("Tags", production("<p>No prompt: an embedding matcher assigns tags.</p>") + small("tags"))}</section>`;
 }
 
-function runDetails(context: PageContext, settings: TestSettings): string {
+function runDetails(context: PageContext): string {
   const runners = TASK_ORDER.flatMap(task => {
     const host = context.results.find(result => result.task === task)?.host;
     return host ? [[TASK_TITLES[task], host.cpu_model ?? "not recorded", String(host.cpu_logical_processors ?? "-"),
@@ -135,13 +135,9 @@ function runDetails(context: PageContext, settings: TestSettings): string {
     context.name(id), `${ready.runtime} ${ready.runtime_version}`, `${fixed(ready.weights_bytes / 1e9, 2)} GB`,
     ready.weights_sha256.slice(0, 12), `${ready.context_tokens} tokens, ${ready.cpu_threads} threads`,
   ]);
-  const benchmarks = settings.engine_benchmark ? context.results.flatMap(result => result.models.flatMap(model =>
-    model.engine_speed ? [[`${TASK_TITLES[result.task]}: ${context.name(modelName(model))}`,
-      fixed(model.engine_speed.prefill_tokens_per_second), fixed(model.engine_speed.decode_tokens_per_second)]] : [])) : [];
   return `<section aria-labelledby="run"><h2 id="run">Run details</h2>
 ${block("Machines and model files", table(["Task", "Processor", "vCPUs", "Memory GiB"], runners)
-    + table(["Model", "Runtime", "Weights", "SHA-256", "Context"], weights)
-    + (benchmarks.length ? table(["Runtime benchmark", "Prefill tok/s", "Decode tok/s"], benchmarks) : ""))}</section>`;
+    + table(["Model", "Runtime", "Weights", "SHA-256", "Context"], weights))}</section>`;
 }
 
 export function renderReportPage(input: {
@@ -178,7 +174,7 @@ ${speedTable(context, set)}
 ${agreements ? `<ul>${agreements}</ul>` : ""}</section>
 ${set.articles.map((article, index) => renderArticle(context, article, index)).join("")}
 ${prompts(context, set)}
-${runDetails(context, settings)}
+${runDetails(context)}
 </main></body></html>
 `;
 }
