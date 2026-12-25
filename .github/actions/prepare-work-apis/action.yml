@@ -54,7 +54,8 @@ runs:
       run: |
         bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
         bun run --cwd services/faithfulness-scorer prepare-assets
-        bun run --cwd services/faithfulness-scorer test:model
+        # A self-test's events are not the run's, so it keeps no run log.
+        IDHAZH_RUN_LOG= bun run --cwd services/faithfulness-scorer test:model
 
     - name: Install and check the committed search encoder
       id: search-encoder
@@ -64,7 +65,7 @@ runs:
         ONNXRUNTIME_NODE_INSTALL: skip
       run: |
         bun install --frozen-lockfile --cwd services/text-encoder
-        bun run --cwd services/text-encoder test:search-model
+        IDHAZH_RUN_LOG= bun run --cwd services/text-encoder test:search-model
 
     # The outcome, not the output: a step that failed under `continue-on-error` still reports `failure` here.
     - name: Name the APIs that prepared
