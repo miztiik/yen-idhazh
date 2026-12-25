@@ -651,7 +651,7 @@ folder, a deletion the commit listing never held, a path outside what its tasks'
 declarations permit. It reads each path's baseline once from the commit the shard
 ran on, which the checkout's `HEAD` must still be, and hands the record, every
 path the shard's live tasks wrote and deleted, every report its tasks filed and
-the commit message to [native main delivery](committing.md#deliver-completed-python-output-to-main),
+the commit message to [native main delivery](committing.md#deliver-completed-files-to-main),
 `landCompletedMainBatch` in `packages/data-delivery`. Each attempt fetches `main`
 and builds the commit in an index file of its own: `main`'s tree read in, each
 write's new content set, each deletion taken out by its name. So a file the
@@ -821,7 +821,7 @@ An unavailable opening can leave a closed task unlinked. Disabled or paused
 recording, unreached work and profiles that cannot close leave no task file.
 A runner stopped before upload might not deliver even a completed reading.
 The publication runtime is required, but machine collection remains optional.
-[The native publisher](committing.md#deliver-completed-python-output-to-main)
+[The native publisher](committing.md#deliver-completed-files-to-main)
 appends the verified files on the current `main`, even if the history job
 replaced its ancestry. Each file keeps its producing revision. No verified
 files means no commit. The appender cannot replace a different blob, delete

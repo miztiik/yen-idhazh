@@ -63,7 +63,6 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.machine_panels import MachinePanels
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.reference_dataset import (
     ReferenceCollectionMetadata,
@@ -154,7 +153,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     MachinePanels,
     CanaryRunRow,
     CanaryVerdictRow,
-    PipelineTestsConfig,
     PinnedEncoderCandidate,
     PublicationInventory,
     RawDayIndex,
