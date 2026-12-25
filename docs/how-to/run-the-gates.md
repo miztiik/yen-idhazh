@@ -389,20 +389,6 @@ The [API reference](../reference/gliner-api.md) owns payload and configuration
 details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
 native lifecycle and diagnostic safety.
 
-### Log calls in TypeScript
-
-Every line a TypeScript process logs goes through `writeEventLine`,
-`writeLogLine` or `writeLogText` in `packages/common-contracts`
-([run log](../reference/serve-pipeline-apis.md#run-log)). CI fails on any other
-use of `console`, `process.stderr`, `Bun.stderr` or a write to file descriptor 2
-in the folders the check names. `process.stdout` stays free for results a later
-step reads.
-
-```powershell
-npm ci --ignore-scripts --prefix .\tools\check-log-writes
-npm run --prefix .\tools\check-log-writes check
-```
-
 ### Independent TypeScript packages and services
 
 Use Bun 1.5.0 or newer; the workflows take the newest release. Internal
