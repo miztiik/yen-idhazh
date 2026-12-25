@@ -19,6 +19,7 @@ export async function stageDigestObservations(input: {
   candidateManifest?: unknown;
   /** Admitted Work files that may not be on the base yet; see `materializeConsoleInputs`. */
   workFiles?: readonly { path: string; bytes: Uint8Array }[];
+  sourceHealthDays?: Parameters<typeof materializeConsoleInputs>[0]["sourceHealthDays"];
   admission: CensusInput["admission"];
   writer: CensusInput["writer"];
   settings: CensusInput["settings"];
@@ -34,6 +35,7 @@ export async function stageDigestObservations(input: {
     today: admission.selection.date, windowDays: input.windowDays,
     candidateManifest: input.candidateManifest, candidateDayPending: true,
     ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),
+    ...(input.sourceHealthDays === undefined ? {} : { sourceHealthDays: input.sourceHealthDays }),
   });
   signal.throwIfAborted();
   const stateRoot = join(snapshot.outputRoot, "state");

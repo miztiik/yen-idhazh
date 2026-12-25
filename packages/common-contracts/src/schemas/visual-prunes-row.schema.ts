@@ -4,27 +4,49 @@ import {
   CountSchema, DateStampSchema, RunIdSchema, SchemaVersionSchema, reject,
 } from "./primitives";
 
-// backend/idhazh/contracts/visual_prune.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
+// One row per pass of the Gardener's `visual-prune` task that walks its tree, dry run or not, filed into the
+// `visual-prunes` ledger. This schema declares the persisted shape: the key order below is the physical column order.
+// A pass that found nothing still files a row, because a series holding only the busy passes could not show a backlog
+// shrinking.
+//
+// `skipped_by_fuse` is the field this row exists for. `deleted` is capped by `max_deletes_per_run`, so on its own it
+// reads the same for a pass that cleared its backlog and for one that could not get near it; the pair says which. It
+// means the same on a dry run as on a live one: the candidates the fuse would not let the pass reach, not everything
+// still there afterwards, which on a dry run is every candidate. So `deleted + skipped_by_fuse` is `candidates_found`
+// on a live pass, and falls short of it on a dry run by what a live pass would take.
+//
+// The byte cells measure the candidate days of the committed tree the cleanup walks, never the published site, which
+// `tools/check-publication` measures on the built bundle.
 export const VISUAL_PRUNE_ROW_VERSION = "2026-12-24" as const;
 
 export const VisualPruneRowSchema = z.strictObject({
   version: SchemaVersionSchema.default(VISUAL_PRUNE_ROW_VERSION),
-  date: DateStampSchema,
-  run_id: RunIdSchema,
-  policy_months: z.int().min(-1),
-  max_deletes_per_run: CountSchema,
-  dry_run: z.boolean(),
-  cutoff_date: DateStampSchema.nullable().default(null),
-  window_start: DateStampSchema.nullable().default(null),
-  window_end: DateStampSchema.nullable().default(null),
-  candidates_found: CountSchema,
-  deleted: CountSchema,
-  skipped_by_fuse: CountSchema,
-  fuse_tripped: z.boolean(),
-  bytes_reclaimed: CountSchema,
-  oldest_kept: DateStampSchema.nullable().default(null),
-  payload_bytes_before: CountSchema,
-  payload_bytes_after: CountSchema,
+  date: DateStampSchema.describe("The UTC day the pass ran."),
+  run_id: RunIdSchema.describe("The run that did the cleaning."),
+  policy_months: z.int().min(-1).describe(
+    "The age window in force, in whole months, held to `retention.image_months`. -1 is no age window: nothing is a "
+    + "candidate and the row only reports."),
+  max_deletes_per_run: CountSchema.describe("The visual-prune declaration's `max_deletes_per_run` in force: the fuse."),
+  dry_run: z.boolean().describe("True when the pass only reported; nothing was deleted."),
+  cutoff_date: DateStampSchema.nullable().default(null).describe(
+    "The first day the window keeps. Null when the policy is off, because a switched-off policy draws no line and a "
+    + "stand-in date would read like one."),
+  window_start: DateStampSchema.nullable().default(null)
+    .describe("First expired UTC day in this pass's fixed candidate window."),
+  window_end: DateStampSchema.nullable().default(null)
+    .describe("Last expired UTC day in this pass's fixed candidate window."),
+  candidates_found: CountSchema.describe(
+    "Rendered visuals in the candidate window that the publication inventory no longer names."),
+  deleted: CountSchema.describe("How many the pass removed. Always 0 on a dry run."),
+  skipped_by_fuse: CountSchema.describe("Candidates the fuse would not let the pass reach, on a dry run as on a live one."),
+  fuse_tripped: z.boolean().describe("Whether the backlog was larger than the fuse."),
+  bytes_reclaimed: CountSchema.describe("What the deletions freed, measured. 0 on a dry run."),
+  oldest_kept: DateStampSchema.nullable().default(null).describe(
+    "`cutoff_date` when that day still holds a rendered visual after the pass, else null; it says nothing about "
+    + "older days."),
+  payload_bytes_before: CountSchema.describe(
+    "The bytes under the candidate window's days before the cleanup: not the whole committed tree or the built site."),
+  payload_bytes_after: CountSchema.describe("The same candidate days after the cleanup."),
 }).superRefine((row, ctx) => {
   if (row.fuse_tripped !== (row.skipped_by_fuse > 0)) {
     reject(ctx, "fuse_tripped and skipped_by_fuse must say the same thing");

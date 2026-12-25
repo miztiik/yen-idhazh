@@ -508,15 +508,14 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
 
-Four ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+Three ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
 | Ledger | File | Pydantic model and stamp |
 | --- | --- | --- |
 | `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
 | `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
-| `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-12-24` |
 | `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
 
 Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract`, which is `{ schemaVersion, schema }`, the shape `LedgerRowContract` in `packages/ledger-file-writer` takes. The copies follow one set of rules:
@@ -524,7 +523,7 @@ Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract
 - **Strict.** An unknown key is refused, as the model refuses it.
 - **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
 - **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
-- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the four models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the three models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
 
 The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
 
@@ -980,7 +979,7 @@ Existing helper callers keep their layout. These producers preserve fields, valu
 older layouts load normally and take the new layout when rewritten.
 
 The retired public run-days encoder is gone; native manifest layout is unchanged.
-`SourceHealthView` puts each source, including its nested history,
+`SourceHealthViewSchema`'s writer puts each source, including its nested history,
 on one line. `ConsoleBand` puts routes and runs on one line each.
 `PublicationInventory` puts file entries and changelog records on one line
 each. `VisualData` puts chart marks on one line each and keeps the encoding
@@ -1054,7 +1053,7 @@ The shapes this subsystem owns. `CLAUDE.md` section 10 states the three rules th
 | **Stage payloads** | Each pipeline stage | The next stage, and any re-run |
 | **The eval ledger** | The record and assemble stages, through the ledger door | The dashboard, and any trend query |
 | **The fingerprint ledger** | Nothing since 2026-09-12 | Anyone reading the ten rows it already holds |
-| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console, reading the saved feed-health rows; the source-health fold, when run on demand, reading the saved feed-health and retirement rows |
+| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console and its band, reading the saved feed-health rows |
 | **The run manifest** | The assemble stage | A later run, and anyone auditing what produced what |
 | **Config** | A human | Both `backend/` and, where a surface needs it, `frontend/` |
 | **Published payloads** | The assemble stage | The published site |

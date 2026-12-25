@@ -5,8 +5,6 @@ import { retiring } from '../src/lib/server/source-retiring';
 function source(over: Partial<SourceHealthRow> & Pick<SourceHealthRow, 'source_id'>): SourceHealthRow {
     return {
         title: `The ${over.source_id} desk`,
-        vertical: 'world',
-        permission: 'allowed',
         availability: 'answering',
         retired: false,
         retired_on: null,
@@ -14,7 +12,7 @@ function source(over: Partial<SourceHealthRow> & Pick<SourceHealthRow, 'source_i
         publications: 0,
         source_failures: 0,
         reliability: 1,
-        reliability_reads: 0,
+        reliability_articles: 0,
         recent_days: [],
         days_under_the_mark: 0,
         retires_on: null,
@@ -45,6 +43,7 @@ function days(shares: [
  */
 function census(): SourceHealthView {
     return {
+        version: '2026-12-24',
         generated_at: '2030-06-15T19:00:00Z',
         run_id: '2030-06-15-1',
         headline_sentence: 'Five sources were read.',
@@ -109,7 +108,7 @@ test('the dwell is an area under the newest squares, not a number in a chip', ()
     // count of 3 its squares cannot hold because a day at or above the mark sits two
     // squares back. The producer never writes such a row; any rule drawn for it would
     // underline a day at or above the mark. Which days are under the mark is the
-    // run's own count, and `backend/tests/test_source_dwell.py` holds it.
+    // run's own count, and `services/digest-publisher/test/build-source-health-view.test.ts` holds it.
     const view = census();
     const pausing = source({
         source_id: 'pausing',
@@ -149,12 +148,12 @@ test('a live countdown reads its days and its date without colour', () => {
         [
             'falling',
             11,
-            '12 published of 45 offered, over 20 complete days. Under the mark for 3 days running - 3 of 14. The saved run projected 2030-06-26 if yield stayed below the threshold.'
+            '12 published of 45 offered, over 20 complete days. Under the mark for 3 days running - 3 of 14. The run projected 2030-06-26 if yield stayed below the threshold.'
         ],
         [
             'sliding',
             13,
-            '15 published of 40 offered, over 20 complete days. Under the mark for 1 day running - 1 of 14. The saved run projected 2030-06-28 if yield stayed below the threshold.'
+            '15 published of 40 offered, over 20 complete days. Under the mark for 1 day running - 1 of 14. The run projected 2030-06-28 if yield stayed below the threshold.'
         ]
     ]);
     expect(strip?.unjudged.map((row) => [row.sourceId, row.readout])).toEqual([

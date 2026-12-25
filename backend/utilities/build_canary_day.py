@@ -73,7 +73,6 @@ from idhazh.contracts.host_fingerprint import (
     HostFingerprintRow,
     HostHardwareRow,
 )
-from idhazh.contracts.item_health import FailureCode as ItemFailureCode
 from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
@@ -85,8 +84,6 @@ from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.source_health_view import SourceHealthView
-from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice
 from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION, StoryClustersRow
 from idhazh.contracts.task_performance import (
@@ -100,7 +97,7 @@ from idhazh.contracts.task_performance import (
 from idhazh.evals import metrics, score, writer
 from idhazh.pack_vectors import vector_bytes
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
-from idhazh.telemetry.publish import series, source_health
+from idhazh.telemetry.publish import series
 
 CANARY_DIR = Path("tests/fixtures/canaries")
 DATE = "2026-08-20"
@@ -109,6 +106,11 @@ NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
 PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
 LIVE_RECORD_WRITER = config.REPO_ROOT / "services/live-telemetry/src/write-fixture-records.ts"
+SOURCE_HEALTH_WRITER = (
+    config.REPO_ROOT / "services/digest-publisher/src/write-fixture-source-health.ts"
+)
+#: The source view the canary's Voices page reads, beside its digest tree.
+SOURCE_HEALTH_FILE: Final = "source-health.json"
 GARDENER_RECORD_WRITER = config.REPO_ROOT / "services/gardener/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
@@ -1247,141 +1249,12 @@ def _fixture_digest(*parts: str) -> str:
     return hashlib.sha256("|".join(("canary", *parts)).encode("utf-8")).hexdigest()
 
 
-#: The canary's own source list. Six of them are the feeds `health` writes rows
-#: for; `canary-retired` is the seventh and is the one state the health ledger
-#: cannot show on its own - a run stopped asking that address for good, and the
-#: `410` results that decided it are older than the window this fixture holds
-#: (`docs/architecture/sources/health.md`).
-CANARY_FEEDS: Final[tuple[tuple[str, str, str], ...]] = (
-    ("canary-empty", "Canary Empty Wire", "ai"),
-    ("canary-flaky", "Canary Flaky Press", "ai"),
-    ("canary-gone", "Canary Gone Gazette", "world"),
-    ("canary-polite", "Canary Polite Journal", "world"),
-    ("canary-quiet", "Canary Quiet Bulletin", "energy"),
-    ("canary-retired", "Canary Retired Register", "energy"),
-    ("canary-steady", "Canary Steady Times", "ai"),
-    ("canary-unruled", "Canary Unruled Herald", "world"),
-)
-
-#: Complete days the canary's publishing record covers. Three of the configured
-#: thirty, so the fixture drives the state the committed data is in today: a
-#: record too short to read as a rate, printed as counts and said so.
-CENSUS_DAYS: Final = 3
-
-#: What each canary source was offered and what it published, per complete day.
-#: `canary-polite` and `canary-quiet` are offered nothing at all, because a run
-#: that never asks an address never plans one from it.
-CENSUS: Final[dict[str, tuple[int, int, int]]] = {
-    "canary-steady": (6, 5, 0),
-    "canary-empty": (4, 2, 2),
-    "canary-flaky": (3, 0, 3),
-    "canary-gone": (2, 1, 1),
-    "canary-polite": (0, 0, 0),
-    "canary-quiet": (0, 0, 0),
-    "canary-retired": (0, 0, 0),
-    "canary-unruled": (0, 0, 0),
-}
-
-
-def _feed_defs() -> list[FeedDef]:
-    """The canary source list, in the shape the fold reads."""
-    return [
-        FeedDef(
-            id=feed_id,
-            title=title,
-            url=f"https://{feed_id}.example.com/feed.xml",
-            tier=2,
-        )
-        for feed_id, title, _vertical in CANARY_FEEDS
-    ]
-
-
-def _census_rows() -> list[ItemHealthRow]:
-    """A planned-item census for the canary's own sources.
-
-    Built in memory and handed straight to the fold rather than filed in the
-    canary's item-health ledger: `frontend/scripts/build-canary.mjs` owns that
-    ledger's rows, and two writers of one ledger is a fixture that depends on
-    which of them ran last.
-    """
-    rows: list[ItemHealthRow] = []
-    start = calendar_date.fromisoformat(DATE) - timedelta(days=CENSUS_DAYS)
-    for offset in range(CENSUS_DAYS):
-        day = (start + timedelta(days=offset)).isoformat()
-        for source_id, (offered, published, lost) in CENSUS.items():
-            for index in range(offered):
-                url = f"https://{source_id}.example.com/{day}/{index}"
-                won = index < published
-                # Three kinds of row, because the census counts three things. A
-                # loss the source owns is `no_text` - what an extractor says
-                # when a page came back with nothing in it. Anything else the
-                # run lost is ours, and `model_unreachable` says so: it is on
-                # the neutral list, so it costs the source nothing.
-                owned = not won and index < published + lost
-                rows.append(
-                    ItemHealthRow(
-                        version=ItemHealthRow.schema_version(),
-                        date=day,
-                        run_id=f"{day}-1",
-                        item_id=f"{source_id}-{index:04d}",
-                        url_key=derive_url_key(url),
-                        canonical_url=url,
-                        vertical=next(v for i, _t, v in CANARY_FEEDS if i == source_id),
-                        stage=(
-                            ItemStage.PUBLISH
-                            if won
-                            else (ItemStage.EXTRACT if owned else ItemStage.SUMMARIZE)
-                        ),
-                        source_id=source_id,
-                        outcome=ItemOutcome.OK if won else ItemOutcome.FAILED,
-                        code=(
-                            None
-                            if won
-                            else (
-                                ItemFailureCode.NO_TEXT
-                                if owned
-                                else ItemFailureCode.MODEL_UNREACHABLE
-                            )
-                        ),
-                    )
-                )
-    return rows
-
-
-def source_health_view() -> SourceHealthView:
-    """The canary's source-health view, folded but not written.
-
-    Two callers want it and neither should fold it twice: `write_source_health`
-    writes it beside the digest, and `console_payloads` hands its rows to the
-    band so the Voices label carries a worst state on the canary as it does on
-    the real tree.
-    """
-    return source_health.build(
-        feeds=_feed_defs(),
-        collect=config.load().app.collect,
-        health=_health_rows(),
-        items=_census_rows(),
-        retired_on={
-            derive_endpoint_key("https://canary-retired.example.com/feed.xml"): YESTERDAY
-        },
-        date=DATE,
-        run_id=f"{DATE}-1",
-        generated_at=f"{DATE}T06:20:00Z",
-    )
-
-
 def write_source_health(target: Path) -> int:
-    """Write the canary's source-health view through the fold the pipeline uses.
-
-    Seven sources cover every state a page has to draw: permission allowed,
-    refused and unrecorded; answering, failing, resting and never read; one
-    retired address; and a publishing record too short to read as a rate.
-    """
-    view = source_health_view()
-    path = target / source_health.PUBLIC_FILENAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(view.to_json(), encoding="utf-8", newline="\n")
-    return len(view.sources)
+    """The canary's source view, folded by the publisher's own code from planted evidence."""
+    written = run_fixture_writer(
+        SOURCE_HEALTH_WRITER, "--out", str(target.resolve()), "--date", DATE
+    )
+    return int(str(written["sources"]))
 
 
 def console_payloads(*, state_root: Path, digest_root: Path) -> int:
@@ -1394,6 +1267,7 @@ def console_payloads(*, state_root: Path, digest_root: Path) -> int:
     settings = config.load()
     collect = settings.app.collect
     raw_feed = state_root / "raw" / LedgerName.FEED_HEALTH.value
+    view = json.loads((digest_root.parent / SOURCE_HEALTH_FILE).read_text(encoding="utf-8"))
     return int(_run_native_fixture("write-console-band", {
         "today": DATE,
         "generatedAt": f"{DATE}T06:20:00Z",
@@ -1406,10 +1280,14 @@ def console_payloads(*, state_root: Path, digest_root: Path) -> int:
         "reliabilityFloor": collect.reliability_floor,
         "minimumDecisions": collect.source_yield_alarm_min_decisions,
         "sources": [
-            row.model_dump(mode="json", include={
-                "retired", "reliability_reads", "reliability", "publications", "source_failures",
-            })
-            for row in source_health_view().sources
+            {
+                name: row[name]
+                for name in (
+                    "retired", "reliability_articles", "reliability", "publications",
+                    "source_failures",
+                )
+            }
+            for row in view["sources"]
         ],
     }, digest_root, state_root))
 
@@ -1916,22 +1794,30 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
     return filed
 
 
-def file_run_records(writer: Path, state: Path, *arguments: str) -> int:
-    """File the canary's run records through the TypeScript service that owns their row."""
+def run_fixture_writer(writer: Path, *arguments: str) -> dict[str, object]:
+    """Run one TypeScript fixture writer from the repo root and read its JSON report."""
     bun = shutil.which("bun")
     if bun is None:
-        raise RuntimeError("Bun is required to file the canary's run records")
+        raise RuntimeError(f"Bun is required to run {writer.name}")
     completed = subprocess.run(
-        [bun, "run", "--no-install", str(writer),
-         "--state-root", str(state.resolve()), "--date", DATE, *arguments],
+        [bun, "run", "--no-install", str(writer), *arguments],
         cwd=config.REPO_ROOT,
         encoding="utf-8",
         capture_output=True,
         check=False,
     )
     if completed.returncode != 0:
-        raise RuntimeError(f"{writer.as_posix()} failed to file run records:\n{completed.stderr}")
-    return int(json.loads(completed.stdout)["records"])
+        raise RuntimeError(f"{writer.as_posix()} failed:\n{completed.stderr}")
+    report: dict[str, object] = json.loads(completed.stdout)
+    return report
+
+
+def file_run_records(writer: Path, state: Path, *arguments: str) -> int:
+    """File the canary's run records through the TypeScript service that owns their row."""
+    report = run_fixture_writer(
+        writer, "--state-root", str(state.resolve()), "--date", DATE, *arguments
+    )
+    return int(str(report["records"]))
 
 
 def pack_fixture_ledgers(state: Path) -> None:
@@ -2150,7 +2036,7 @@ def main() -> int:
         "through the ledger door"
     )
     print(
-        f"wrote {(args.out.parent / source_health.PUBLIC_FILENAME).as_posix()}: "
+        f"wrote {(args.out.parent / SOURCE_HEALTH_FILE).as_posix()}: "
         f"{census} sources"
     )
     print(

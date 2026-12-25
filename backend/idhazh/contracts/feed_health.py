@@ -6,12 +6,10 @@ The Python plan stage filed it whether the run published or not, because the
 days a source is worth measuring on are the days the run went badly; no job
 files one now and the saved rows stay readable.
 
-Two readers depend on it. The source-health view reads the recent tail to show
-whether a feed has failed often enough to be rested - a rest that lives in the
-record, never in `config/sources.json`, so nothing here edits a file a person
-owns. The console band and the Voices failure panel read the same rows to show
-which sources are healthy, which is the only way a reader can tell a quiet desk
-from a broken one.
+The console band and the Voices failure panel read these rows to show which
+sources are healthy, which is the only way a reader can tell a quiet desk from
+a broken one. A rest lives in the record, never in `config/sources.json`, so
+nothing here edits a file a person owns.
 
 `FetchOutcome` lives here rather than in `idhazh.fetch` because it is now a
 persisted vocabulary: it is a column in this ledger and a label on a published
