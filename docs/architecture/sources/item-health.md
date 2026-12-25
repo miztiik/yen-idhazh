@@ -45,20 +45,6 @@ stage. Unattributed time is the only column that can catch a regression in a
 stage nobody has thought to name yet, which is how a five-fold slowdown ran for
 six days in September 2026 without any surface reporting it.
 
-### Diagnosing missing columns
-
-Run these from the repository root when investigating a field:
-
-```text
-python backend/utilities/item_health_provenance.py --source <Python-file> --ledger <ledger-file>
-```
-
-Repeat `--source` and `--ledger` to name more files. Source paths are relative
-to the repository root. Ledger paths are relative to `state/`. The report opens
-only those files and describes only their rows. Do not paste its
-dated output into architecture docs. A static producer scan cannot prove a value
-reaches the row or is correct, and a blank cell is not evidence of zero work.
-
 The ledger is append-only: a writer adds a file to the day and nothing edits a
 file that is already there. Native compaction packs those rows into lossless day,
 month and year files. A year expires 36 calendar months after it ends under
@@ -153,9 +139,7 @@ prose below turns on, not the complete list defined by the contract:
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
 Optional fields are nullable, and an older row can lack a field added later.
-Each field's description is on the contract. Use
-[column diagnostics](#diagnosing-missing-columns) to inspect what produces and
-populates it rather than relying on a saved snapshot.
+Each field's description is on the contract.
 
 **`stage_gap_ms` is the load-bearing one.** It is `item_total_ms` minus every
 named stage, and it is the only column that can catch a regression in a stage

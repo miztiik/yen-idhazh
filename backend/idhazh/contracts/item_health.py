@@ -279,11 +279,10 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
 #: whole mechanism - it cannot stop an orphan being created, only stop one being
 #: created silently.
 #:
-#: Measured 2026-09-21 by `backend/utilities/empty_column_census.py` and by a
-#: search of every surface under `frontend/src` and `backend/utilities`. One of
-#: these is worse than unread: `failed_field` is also empty on all 14,026
-#: committed rows, so it has neither a reader nor a writer and the census exits
-#: non-zero naming it.
+#: Measured 2026-09-21 by a one-off census and by a search of every surface under
+#: `frontend/src` and `backend/utilities`. One of these is worse than unread:
+#: `failed_field` is also empty on all 14,026 committed rows, so it has neither a
+#: reader nor a writer.
 UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
         "Watchlist catches retained without their day-count view": (
