@@ -359,7 +359,7 @@ test('unknown inputs and backend contracts fail toward full coverage', () => {
 });
 
 test('an unmapped backend module selects the whole backend suite locally', () => {
-	for (const path of ['backend/idhazh/assemble.py', 'backend/idhazh/render/write.py']) {
+	for (const path of ['backend/idhazh/assemble.py', 'backend/idhazh/config.py']) {
 		assert.deepEqual(selectPaths([path]).groups, ['backend'], path);
 		assert.equal(selectPaths([path]).backendFiles, null, path);
 	}

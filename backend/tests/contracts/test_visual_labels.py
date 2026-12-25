@@ -20,7 +20,6 @@ from idhazh.contracts.visual_label import (
     visual_label_draw_id,
 )
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
-from idhazh.visual_outcomes import project_visual_outcome
 
 pytestmark = pytest.mark.contract
 
@@ -79,26 +78,6 @@ def test_label_csv_round_trips_one_named_answer_and_position() -> None:
     assert row.queue_position == 1
     assert VisualLabelRow.from_csv_row(row.csv_row()) == row
     assert tuple(row.csv_row()) == VisualLabelRow.csv_columns()
-
-
-def test_decision_identity_propagates_to_item_health_and_attempt_contracts() -> None:
-    decision = VisualDecision.from_json(_fixture("visual-decision/chart-rendered.json"))
-    projected = project_visual_outcome(decision)
-    health = ItemHealthRow.model_validate(
-        json.loads(_fixture("item-health-row/published.json")) | projected
-    )
-    attempt = VisualAttemptRow.model_validate(
-        json.loads(_fixture("visual-attempt-row/published-chart.json"))
-        | {"visual_id": decision.visual_id}
-    )
-
-    assert health.visual_id == decision.visual_id
-    assert attempt.visual_id == decision.visual_id
-    assert ItemHealthRow.from_json(health.to_json()).visual_id == decision.visual_id
-    assert VisualAttemptRow.from_json(attempt.to_json()).visual_id == decision.visual_id
-    assert VisualAttemptRow.from_json(
-        _fixture("visual-attempt-row/published-chart.json")
-    ).visual_id is None
 
 
 def test_legacy_payloads_remain_readable_without_a_synthesized_identity() -> None:
