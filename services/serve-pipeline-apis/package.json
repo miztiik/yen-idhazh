@@ -26,7 +26,7 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },

@@ -9,10 +9,10 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/data-delivery-api": "file:../../services/data-delivery",
-    "@idhazh/host-probes": "file:../../services/host-probes",
-    "@idhazh/serve-small-model": "file:../../services/serve-small-model",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery-api": "link:../../services/data-delivery",
+    "@idhazh/host-probes": "link:../../services/host-probes",
+    "@idhazh/serve-small-model": "link:../../services/serve-small-model",
     "zod": "^4.1.12"
   },
   "devDependencies": {

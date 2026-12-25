@@ -16,8 +16,8 @@
     "test": "bun test --timeout=30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
     "zod": "^4.1.12"
   },
   "devDependencies": {

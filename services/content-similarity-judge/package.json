@@ -24,11 +24,11 @@
     "build-holdout-sheet": "bun src/build-holdout-sheet-cli.ts"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-    "@idhazh/llama-serving": "file:../llama-serving",
-    "@idhazh/model-guardrails": "file:../model-guardrails",
-    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/llama-serving": "link:../llama-serving",
+    "@idhazh/model-guardrails": "link:../model-guardrails",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "csv-parse": "^6.1.0",
     "csv-stringify": "^6.6.0",
     "hono": "^4.10.0",

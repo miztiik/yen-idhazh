@@ -13,10 +13,10 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/data-delivery": "file:../../packages/data-delivery",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/data-delivery": "link:../../packages/data-delivery",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },

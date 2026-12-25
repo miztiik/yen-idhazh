@@ -9,7 +9,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "zod": "^4.1.12"
   },
   "devDependencies": {

@@ -30,11 +30,11 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
-    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
-    "@idhazh/task-performance": "file:../task-performance",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/host-fingerprints": "link:../../services/host-fingerprints",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
+    "@idhazh/task-performance": "link:../task-performance",
     "hono": "4.13.13",
     "zod": "^4.1.12"
   },

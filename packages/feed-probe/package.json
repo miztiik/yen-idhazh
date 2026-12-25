@@ -12,8 +12,8 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../common-contracts",
-    "@idhazh/feed-ingest-plan": "file:../../services/feed-ingest-plan",
+    "@idhazh/common-contracts": "link:../common-contracts",
+    "@idhazh/feed-ingest-plan": "link:../../services/feed-ingest-plan",
     "zod": "^4.1.12"
   },
   "devDependencies": {

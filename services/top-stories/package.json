@@ -22,8 +22,8 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
-    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },
