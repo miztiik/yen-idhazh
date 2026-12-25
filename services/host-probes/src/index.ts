@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { createRootContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import { loadConfig } from "./config";
 import { serveSamples } from "./api/serve-probe-listener";
@@ -30,8 +31,8 @@ async function main(context: OperationMetadata): Promise<void> {
   const config = await loadConfig();
   if (operation === "--sample") {
     const result = await sampleHost(config);
-    console.error(JSON.stringify(createProbeCompletionEvent({ context, operation: "sample", outcome: "handled" })));
-    console.log(JSON.stringify(result));
+    writeEventLine(createProbeCompletionEvent({ context, operation: "sample", outcome: "handled" }));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   } else {
     const launch = launchFile === undefined ? undefined : RecordingLaunchSchema.parse(await Bun.file(launchFile).json());
     const recording = launch === undefined ? undefined : {
@@ -41,7 +42,7 @@ async function main(context: OperationMetadata): Promise<void> {
         ? new URL("../../../config/ledgers.json", import.meta.url) : resolve(launch.registry_path),
     };
     const server = serveSamples(config, { lifetimeContext: context }, recording);
-    console.error(JSON.stringify({ listening: server.url.toString() }));
+    writeEventLine({ listening: server.url.toString() });
     const stop = () => {
       void server.stop(true).catch(() => { process.exitCode = 1; });
     };
@@ -53,7 +54,7 @@ async function main(context: OperationMetadata): Promise<void> {
 if (import.meta.main) {
   const context = createRootContext();
   main(context).catch(() => {
-    console.error(JSON.stringify(createProbeFailureEvent({ context, type: "host_probe_failed" })));
+    writeEventLine(createProbeFailureEvent({ context, type: "host_probe_failed" }));
     process.exitCode = 1;
   });
 }

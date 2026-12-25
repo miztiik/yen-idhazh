@@ -1,5 +1,6 @@
 /** Measure throttling over this process's drawn-pair interval, excluding canaries. */
 import { open } from "node:fs/promises";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 
 const MAX_KERNEL_BYTES = 4096;
 async function kernelText(path: string) {
@@ -33,7 +34,7 @@ async function observe() {
     return count === null || usec === null ? null : { dev: stat.dev, ino: stat.ino, count, usec };
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
-      console.warn('{"event":"similarity_throttle_unavailable"}');
+      writeEventLine({ event: "similarity_throttle_unavailable" });
     }
     return null;
   }

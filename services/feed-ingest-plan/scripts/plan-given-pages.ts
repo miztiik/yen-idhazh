@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { PositiveCountSchema, RelPathSchema } from "@idhazh/common-contracts";
 import type { DigestSelectedArticlesArtifact } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { buildUnrankedSelection } from "../src/build-unranked-selection";
 import { GivenPagesRequestSchema } from "../src/declare-given-pages-request";
@@ -72,11 +73,11 @@ if (import.meta.main) {
   try {
     const planned = await runPlanGivenPages(root, process.argv.slice(2), process.env);
     // The workflow appends stdout to the step's outputs, so only `key=value` lines go here.
-    console.log(`date=${planned.date}`);
-    console.log(`dispatch_count=${planned.dispatch_count}`);
-    console.log(`item_ids=${planned.item_ids.join(" ")}`);
+    process.stdout.write(`date=${planned.date}\n`);
+    process.stdout.write(`dispatch_count=${planned.dispatch_count}\n`);
+    process.stdout.write(`item_ids=${planned.item_ids.join(" ")}\n`);
   } catch (error) {
-    console.error(describeFailure(error, root));
+    writeLogLine(describeFailure(error, root));
     process.exitCode = 1;
   }
 }

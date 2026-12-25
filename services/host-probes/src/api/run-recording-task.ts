@@ -1,5 +1,6 @@
 /** Give a workflow command one private machine listener without coupling its exit to telemetry. */
 import { join } from "node:path";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { loadConfig } from "../config";
@@ -23,7 +24,7 @@ type OwnedRecording = {
 };
 
 function warn(stage: string, error: unknown) {
-  console.error(`::warning title=Task Performance::${stage}: ${readFailureCode(error, "MACHINE_RECORDING_UNAVAILABLE")}`);
+  writeLogLine(`::warning title=Task Performance::${stage}: ${readFailureCode(error, "MACHINE_RECORDING_UNAVAILABLE")}`);
 }
 
 export async function withMachineRecording<T>(input: {

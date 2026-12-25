@@ -1,6 +1,7 @@
 /** Run the history job's due check as one owned Gardener call and print the six step-output lines its workflow reads. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { GetCorpusSquashDueResultSchema } from "./declare-get-corpus-squash-due";
@@ -34,7 +35,7 @@ async function runGardenerHistoryCheck(root: string, args: readonly string[], si
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
-  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
+  if (environment.unprepared) writeLogLine(UNPREPARED_WARNING);
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
@@ -49,7 +50,7 @@ async function runGardenerHistoryCheck(root: string, args: readonly string[], si
   });
   if (reply.status === "refused") {
     const report = reportGardenerRefusal(reply);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     return report.exitCode;
   }
   // The workflow appends stdout to its step outputs, so nothing but these six lines goes there.
@@ -67,7 +68,7 @@ if (import.meta.main) {
     process.exitCode = await runGardenerHistoryCheck(root, Bun.argv.slice(2), controller.signal);
   } catch (error) {
     const report = reportGardenerFailure(error, root, controller.signal.aborted);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     process.exitCode = report.exitCode;
   } finally {
     process.off("SIGINT", stop);

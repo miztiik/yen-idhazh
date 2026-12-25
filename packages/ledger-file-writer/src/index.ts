@@ -4,6 +4,7 @@ export { writeAtomically } from "./atomic-file";
 export { persistRawLedger } from "./persist-raw";
 export { persistCompactLedger } from "./persist-compact";
 export { PersistedLedgerFileSchema } from "./ledger-file-receipt";
+export { LedgerWriteSkippedSchema } from "./declare-skipped-write";
 export type {
   LedgerPeriod,
   LedgerRegistration,

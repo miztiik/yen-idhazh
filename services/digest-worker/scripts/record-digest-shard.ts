@@ -36,5 +36,5 @@ export async function recordDigestShardLaunch(value: unknown) {
 if (import.meta.main) {
   const { values } = parseArgs({ options: { launch: { type: "string" } }, strict: true });
   if (!values.launch) throw new Error("--launch is required");
-  console.log(JSON.stringify(await recordDigestShardCommand(values.launch)));
+  process.stdout.write(`${JSON.stringify(await recordDigestShardCommand(values.launch))}\n`);
 }
