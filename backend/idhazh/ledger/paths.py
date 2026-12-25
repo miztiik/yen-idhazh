@@ -137,23 +137,6 @@ def registry_entries(config: LedgersConfig) -> dict[LedgerName, LedgerEntry]:
     return {held.name: held for family in config.families for held in family.ledgers}
 
 
-def claimed_roots() -> frozenset[str]:
-    """Every child of `state/` a writer owns, whatever its lifecycle status.
-
-    No trial case may reuse one of these names. An active family, a paused one
-    and a retired one are all claimed: the status says what a writer may do,
-    never whether the rows survive.
-
-    A family is named for its top-level folder, so each name here is a child of
-    `state/`. `raw` and `compact` are claimed too, and they are not families:
-    they are the two roots the ledger door files under.
-
-    Trial traces sit under the already-claimed `raw` root, at
-    `state/raw/traces/<segments>`; they are not a raw-and-compact door ledger.
-    """
-    return frozenset(family.name for family in _CONFIG.families) | _THE_TWO_ROOTS
-
-
 def _no_registry_address(held: LedgerEntry) -> ValueError:
     """The refusal a ledger that files under the two roots gets from a registry builder."""
     return ValueError(
