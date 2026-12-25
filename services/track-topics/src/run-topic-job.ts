@@ -1,16 +1,17 @@
-/** Run one window's topic map through the track-topics API: build it, name it, then report it. */
+/** Run one window's topic map through the track-topics API: build it, name it, score it, then report it. */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
-  BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventRequestSchema,
-  DigestEventResponseSchema, LABEL_TOPIC_PATH, LabelTopicRequestSchema, LabelTopicResponseSchema,
-  SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type StoryEvent, type TopicMap,
+  BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
+  LABEL_TOPIC_PATH, LabelTopicResponseSchema, SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION,
 } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
+import { describeTopicMap } from "./describe-topic-map";
 import { mountTopicLabels } from "./mount-topic-labels";
+import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { renderRunSummary, renderTopicPage } from "./render-topic-report";
 import { superviseTopicTask } from "./supervise-topic-task";
@@ -38,66 +39,12 @@ async function writeAtomic(path: string, content: string) {
 
 const readMap = async (file: string) => TopicMapSchema.parse(JSON.parse(await readFile(file, "utf8")));
 
-/** The central report, the newest one, and one from each earlier stretch, preferring a source not yet heard. */
-export function chooseReports(event: StoryEvent, stories: Map<string, Story>, limit: number): Story[] {
-  const seenAt = (story: Story) => story.published_at ?? story.date;
-  const [central, ...rest] = event.story_ids.map(id => stories.get(id)!);
-  const timeline = rest.sort((a, b) => seenAt(a).localeCompare(seenAt(b)));
-  const newest = timeline.pop();
-  if (newest === undefined) return [central!];
-  const slots = Math.min(limit - 2, timeline.length);
-  const heard = new Set([central!.source_id, newest.source_id]);
-  const earlier = Array.from({ length: slots }, (_, slot) => {
-    const stretch = timeline.slice(
-      Math.floor(slot * timeline.length / slots), Math.floor((slot + 1) * timeline.length / slots)).reverse();
-    const story = stretch.find(candidate => !heard.has(candidate.source_id)) ?? stretch[0]!;
-    heard.add(story.source_id);
-    return story;
-  });
-  return [central!, ...earlier, newest];
-}
-
-export async function describeTopicMap(input: {
-  map: TopicMap;
-  settings: TrackTopicsSettings;
-  label: (request: z.infer<typeof LabelTopicRequestSchema>) => Promise<z.infer<typeof LabelTopicResponseSchema>>;
-  digest: (request: z.infer<typeof DigestEventRequestSchema>) => Promise<z.infer<typeof DigestEventResponseSchema>>;
-  save: (map: TopicMap) => Promise<void>;
-}): Promise<void> {
-  const { map, settings } = input;
-  const stories = new Map(map.stories.map(story => [story.story_id, story]));
-  for (const topic of [...map.topics].sort((a, b) => b.story_count - a.story_count).slice(0, settings.labels.max_topics)) {
-    const sentences = topic.topic_sentences.length > 0
-      ? topic.topic_sentences.map(row => row.sentence)
-      : topic.central_story_ids.map(id => stories.get(id)!.title);
-    const label = await input.label(LabelTopicRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION,
-      keywords: topic.keywords.slice(0, settings.labels.keywords).map(keyword => keyword.term.slice(0, 200)),
-      sentences: sentences.slice(0, settings.labels.sentences).map(sentence => sentence.slice(0, settings.labels.sentence_chars)),
-    }));
-    Object.assign(topic, { label: label.title, summary: label.summary, label_reason: label.reason });
-  }
-  await input.save(map);
-  const events = map.events.filter(event => event.story_ids.length >= 2).slice(0, settings.digests.max_events);
-  for (const event of events) {
-    const reports = chooseReports(event, stories, settings.digests.max_reports);
-    const { digest } = await input.digest(DigestEventRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION,
-      reports: reports.map(story => ({
-        story_id: story.story_id, date: story.date, source_name: story.source_name, title: story.title,
-        summary: story.summary,
-      })),
-    }));
-    event.digest = digest;
-    await input.save(map);
-  }
-}
-
 async function main(argv: readonly string[]) {
   const { positionals, values } = parseArgs({
     args: [...argv], allowPositionals: true,
     options: {
       out: { type: "string" }, to: { type: "string" }, days: { type: "string" }, "encoder-binding": { type: "string" },
+      previous: { type: "string" }, mode: { type: "string" },
     },
   });
   const [command] = positionals;
@@ -124,22 +71,25 @@ async function main(argv: readonly string[]) {
     const days = z.coerce.number().int().positive().max(90).parse(values.days ?? settings.window_days);
     const dates = windowDates(to, days);
     const stories = await readPublishedStories(root, settings.published_root, dates);
+    const previous = values.previous === undefined ? null
+      : await readPreviousMap(resolve(root, values.previous), message => console.log(message));
     const request = BuildTopicMapRequestSchema.parse({
-      version: TRACK_TOPICS_VERSION, window: { from: dates[0]!, to }, stories,
+      version: TRACK_TOPICS_VERSION, window: { from: dates[0]!, to }, stories, mode: values.mode ?? "auto", previous,
     });
     console.log(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}`);
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const map = await call(origin, BUILD_TOPIC_MAP_PATH, request, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(map));
-      console.log(JSON.stringify({ ...map.metrics, timings_ms: map.timings_ms }));
+      console.log(JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages }));
     });
   } else if (command === "describe") {
     const map = await readMap(mapFile);
     await supervised(null, async (origin, signal, health) => {
-      if (!health.capabilities.generation) throw new Error("Run describe under the llama serving task");
+      if (health.generation === null) throw new Error("Run describe under the llama serving task");
       await describeTopicMap({
         map,
         settings,
+        generation: health.generation,
         label: request => call(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, settings, signal),
         digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
@@ -164,7 +114,8 @@ async function main(argv: readonly string[]) {
     await writeAtomic(join(root, out, "summary.md"), summary);
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
-    throw new Error("Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count]");
+    throw new Error(
+      "Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count] [--previous file] [--mode auto|fit|update]");
   }
 }
 
