@@ -181,11 +181,6 @@ class AppConfig(Contract):
             why="Uncapped shares asked long articles for more than a request had time to write.",
         ),
         ChangelogEntry(
-            version="2026-12-23",
-            change="Replace max_paragraphs and target_max_words with summary_share_of_source.",
-            why="The source article decides how long its summary is.",
-        ),
-        ChangelogEntry(
             version="2026-12-22",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",

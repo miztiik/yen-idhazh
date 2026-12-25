@@ -105,13 +105,21 @@ def _bounded_native_refusal(stderr: str) -> str:
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
     reason = next(
         (line.split("error:", 1)[1].strip() for line in lines if "error:" in line),
-        " ".join(lines),
+        lines[0] if lines else "",
     )
-    reason = re.sub(r"""(?:[A-Za-z]:[\\/]|/)[^\s"'`]+""", "<path>", reason)
+    reason = reason.replace(str(REPO_ROOT), "<checkout>")
+    reason = reason.replace(REPO_ROOT.as_posix(), "<checkout>")
+    reason = re.sub(r"""[A-Za-z]:[\\/][^\s"'`]+""", "<absolute-path>", reason)
+    reason = re.sub(r"""(?<![A-Za-z0-9._-])/[^\s"'`]+""", "<absolute-path>", reason)
     reason = " ".join(reason.split()).encode("ascii", "backslashreplace").decode("ascii")
-    if len(reason) <= _NATIVE_REFUSAL_MAX_CHARS:
-        return reason
-    return f"{reason[:_NATIVE_REFUSAL_MAX_CHARS - 3]}..."
+    if reason.startswith(_CLI):
+        reason = reason.removeprefix(_CLI).lstrip(": ")
+    line = f"native ledger reader refused request: {_CLI}"
+    if reason:
+        line = f"{line}: {reason}"
+    if len(line) <= _NATIVE_REFUSAL_MAX_CHARS:
+        return line
+    return f"{line[:_NATIVE_REFUSAL_MAX_CHARS - 3]}..."
 
 
 def _decode_response(
@@ -119,9 +127,7 @@ def _decode_response(
     completed: subprocess.CompletedProcess[str],
 ) -> _ReadResponse:
     if completed.returncode != 0:
-        detail = _bounded_native_refusal(completed.stderr)
-        suffix = f": {detail}" if detail else ""
-        raise ValueError(f"native ledger reader refused request{suffix}")
+        raise ValueError(_bounded_native_refusal(completed.stderr))
     try:
         response = _ReadResponse.model_validate_json(completed.stdout)
     except ValidationError as error:

@@ -394,6 +394,8 @@ retained Python hand tool's native reader process; a timeout refuses that read
 rather than returning a partial result. `engine_extension_repository` names
 where the query engine downloads its add-ons
 ([the panel reader](../publishing/how-the-query-door-answers-a-panel.md)).
+The compact compression trade-off is measured in
+[what a parquet file costs](../../reference/benchmarks/what-a-parquet-file-costs.md).
 
 ### The column types
 

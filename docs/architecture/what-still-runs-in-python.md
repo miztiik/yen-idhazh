@@ -42,7 +42,8 @@ and `LEDGER_DECLARATIONS` to settle the answer. It admits a selected compact
 file once for that request, then filters its rows for each requested UTC day.
 Python validates the complete response and each row against the existing
 Pydantic contract before an operator command uses it. A nonzero native exit
-keeps one bounded refusal reason, at most 512 ASCII characters, while a valid
+keeps one bounded refusal line, at most 512 ASCII characters, naming the
+checkout-relative command file without a TypeScript source dump. A valid
 successful response may carry stderr diagnostics. The process wait comes from
 `ledger.native_ledger_timeout_seconds` in `config/idhazh.json`; a timeout raises
 instead of returning partial rows. The legacy Python ledger package remains only
