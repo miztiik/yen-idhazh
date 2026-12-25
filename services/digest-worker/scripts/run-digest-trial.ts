@@ -1,5 +1,6 @@
 /** Run one trial runner's native Work shards inside a single admitted serving owner. */
 import { DateStampSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
 import { runTrustedServingCommand, ServingCommandFailed } from "../../llama-serving/src/run-trusted-serving-command";
@@ -34,7 +35,7 @@ if (import.meta.main) {
       ], task),
     });
   } catch (error) {
-    console.error(JSON.stringify({ event: "digest_trial_failed", case: id, runner: Number(input.RUNNER) }));
+    writeEventLine({ event: "digest_trial_failed", case: id, runner: Number(input.RUNNER) });
     process.exitCode = error instanceof ServingCommandFailed ? error.exitCode : 1;
   } finally {
     process.off("SIGTERM", stop);

@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { z } from "zod";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { answerCommand, NO_STORE } from "./answer-command";
 import { answerDecidePublication } from "./answer-decide-publication";
@@ -30,7 +31,7 @@ export type PagesAppInputs = {
 
 export function createPagesApp(input: PagesAppInputs): ApiApplication {
   const { config } = input;
-  const write = input.writeEvent ?? ((event: PagesDiagnosticEvent) => { console.error(JSON.stringify(event)); });
+  const write = input.writeEvent ?? writeEventLine;
   const emit = (event: PagesDiagnosticEvent) => writePagesEvent(config.logging, write, event);
   const app = new Hono<{ Bindings: ApiBindings }>({ strict: true });
   const notAllowed = (c: Context) => c.json({ error: "Method not allowed" }, 405, { Allow: "GET", ...NO_STORE });

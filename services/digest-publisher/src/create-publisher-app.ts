@@ -1,6 +1,7 @@
 /** Admit at most one leased command to the real Publisher under the owned child lifetime. */
 import { timingSafeEqual } from "node:crypto";
 import { createChildContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { PreparedBatchDeliveryError } from "@idhazh/data-delivery";
 import type { ApiApplication } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
@@ -70,7 +71,7 @@ export function createPublisherApp(input: {
       const codeOnly = (code: PublishDigestRefusal["code"]): PublishDigestRefusal =>
         ({ version: DIGEST_PUBLISH_VERSION, status: "refused", code });
       function refuse(status: number, extra?: Record<string, string>) {
-        console.error(JSON.stringify(createPublisherFailedEvent({ context, code: "INPUT", duration_ms: performance.now() - since })));
+        writeEventLine(createPublisherFailedEvent({ context, code: "INPUT", duration_ms: performance.now() - since }));
         return Response.json(codeOnly("INPUT"), { status, headers: { ...headers, ...extra } });
       }
       const supplied = Buffer.from(request.headers.get(PUBLISHER_LEASE_HEADER) ?? "");
@@ -93,7 +94,7 @@ export function createPublisherApp(input: {
       try {
         body = await readOperatorCommand(request, settings.max_request_bytes, {
           ms: settings.body_timeout_ms,
-          onCleanupError: () => console.error(JSON.stringify({ code: "PUBLISHER_BODY_CLEANUP_FAILED" })),
+          onCleanupError: () => writeEventLine({ code: "PUBLISHER_BODY_CLEANUP_FAILED" }),
         });
       } catch (error) {
         if (error instanceof CommandBodyError) return refuse(error.status === 413 ? 413 : 422);
@@ -131,13 +132,13 @@ export function createPublisherApp(input: {
         await recordPublisherReply(prepared.directory, encoded);
       } catch {
         // A lost evidence file cannot reverse a checked or already confirmed result.
-        console.error(JSON.stringify({ code: "PUBLISHER_TERMINAL_WRITE_FAILED" }));
+        writeEventLine({ code: "PUBLISHER_TERMINAL_WRITE_FAILED" });
       }
       const duration_ms = performance.now() - since;
       const event = reply.status === "refused"
         ? createPublisherFailedEvent({ context, code: reply.code, duration_ms })
         : createPublisherCompletedEvent({ context, result: reply, duration_ms });
-      console.error(JSON.stringify(event));
+      writeEventLine(event);
       return new Response(encoded, { headers, status: reply.status === "refused" ? publisherRefusalStatus(reply.code) : 200 });
     },
     close: async () => {},

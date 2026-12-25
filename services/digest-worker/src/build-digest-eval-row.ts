@@ -7,6 +7,7 @@ import type { Article } from "@idhazh/common-contracts/schemas/article";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import type { EvalRow } from "@idhazh/common-contracts/schemas/eval-row";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { Binding } from "@idhazh/faithfulness-scorer";
 import { sampleDigestEvaluationRun } from "../../../packages/common-contracts/src/sample-digest-evaluation-run";
 import { z } from "zod";
@@ -76,7 +77,7 @@ export async function prepareDigestScoring(input: {
   const config = await readDigestEvaluationConfig(input.root);
   if (!shouldScoreDigestRun(input.observability, input.runId, input.requested)) return undefined;
   if (input.rawBinding === undefined) {
-    console.error(JSON.stringify({ event: "digest_faithfulness_unavailable", reason: "missing_binding" }));
+    writeEventLine({ event: "digest_faithfulness_unavailable", reason: "missing_binding" });
     return undefined;
   }
   const scorer = await createDigestFaithfulnessScorer(
@@ -151,7 +152,7 @@ export async function buildDigestEvalRow(input: {
   } catch (error) {
     input.signal.throwIfAborted();
     if (error instanceof DigestFaithfulnessUnavailable) {
-      console.error(JSON.stringify({ event: "digest_faithfulness_unavailable", item_id: input.article.item_id }));
+      writeEventLine({ event: "digest_faithfulness_unavailable", item_id: input.article.item_id });
       return undefined;
     }
     throw error;

@@ -1,5 +1,6 @@
 /** Keep the verified native model alive through scoring, export and the closing scrape. */
 import { join } from "node:path";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { loadCouncilCell } from "./load-council-cell";
 import { readCouncilRuntimeRelease } from "./read-council-runtime-release";
@@ -41,7 +42,7 @@ if (import.meta.main) {
   try {
     process.exitCode = await runOwnedCouncilShard({ root: process.cwd(), env: process.env, signal: cancellation.signal });
   } catch (error) {
-    console.error(JSON.stringify({ event: "council_owned_shard_failed", error: errorName(error) }));
+    writeEventLine({ event: "council_owned_shard_failed", error: errorName(error) });
     process.exitCode = 2;
   } finally {
     process.off("SIGINT", stop);

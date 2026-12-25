@@ -44,7 +44,7 @@ if (import.meta.main) {
   const summary = `## Small model tests\n\n${renderSpeedTable(results)}`
     + (missing.length ? `\nNo result from: ${missing.join(", ")}.\n` : "");
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
-  console.log(summary);
+  process.stdout.write(`${summary}\n`);
   // With no result at all, the published page keeps the last run that had one.
   if (results.length === 0) process.exitCode = 1;
   else {
