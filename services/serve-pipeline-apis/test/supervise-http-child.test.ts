@@ -9,7 +9,7 @@ import { RequestCompletionEventSchema } from "../src/create-request-completion-e
 import { z } from "zod";
 import { ApiHostStartupSchema, enabledModules } from "../src/api-startup";
 import { apiOrigin, loadHonoSettings, SupervisionSettingsSchema } from "../src/load-settings";
-import { RUN_LOG_ENV } from "../src/record-event-line";
+import { RUN_LOG_ENV } from "@idhazh/common-contracts/write-event-line";
 import { readApiReadiness } from "../src/read-api-readiness";
 import { readServerEvidence } from "../src/read-server-evidence";
 import { createServerEvidenceSchema, ServerEventDataSchema, serverEvidenceFilename } from "../src/server-evidence";

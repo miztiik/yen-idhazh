@@ -64,7 +64,7 @@ export function createLoopbackFaithfulnessSupervisor(
       graph_sha256: "2".repeat(64),
       tokenizer_sha256: "3".repeat(64),
       runtime_versions: {
-        bun: "1.3.13",
+        bun: "1.5.0",
         onnxruntime: "1.31.1",
         tokenizers: "1.0.0",
       },

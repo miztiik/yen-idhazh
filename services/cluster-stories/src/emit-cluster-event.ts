@@ -1,10 +1,9 @@
 /** Emit the established trace and count envelope without request content or leases. */
-import { writeSync } from "node:fs";
 import {
   CloudEventSchema, createChildContext, createCloudEvent, createRootContext, readTraceContext,
 } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { ClusterErrorCode } from "./declare-cluster-contracts";
 
@@ -44,5 +43,5 @@ export function emitClusterEvent(operation: OperationMetadata, data: z.input<typ
     source, type: lifecycle ? "cluster-stories.lifecycle" : "cluster-stories.request",
     context: operation, data, parseData: value => Data.parse(value),
   }));
-  writeSync(process.stderr.fd, `${recordEventLine(event)}\n`);
+  writeEventLine(event);
 }
