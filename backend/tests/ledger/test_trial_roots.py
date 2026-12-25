@@ -1,10 +1,8 @@
-"""Are the two roots claimed, built one way, and the only roots the ledger door can write under?
+"""Are the two roots built one way, and the only roots the ledger door can write under?
 
-The gardener's `trials` task empties every child of `state/` that no other task
-owns and the registry does not claim, so an unclaimed `raw/` or `compact/` would
-be read as a trial run's tree and the gardener would delete its own records. And
-the four root builders refuse any path whose first folder under the state root
-is neither, so a third root is a `ValueError` rather than a convention.
+The four root builders refuse any path whose first folder under the state root
+is neither `raw` nor `compact`, so a third root is a `ValueError` rather than a
+convention.
 """
 
 from __future__ import annotations
@@ -27,13 +25,6 @@ A_DAY: Final = "2026-09-24"
 A_MONTH: Final = "2026-08"
 A_FILE: Final = uuid.UUID("01a0d03c-2e00-8461-98e0-a67898e9a802")
 WHICH: Final = LedgerName.VISUAL_PRUNES
-
-
-def test_the_two_roots_are_claimed_beside_every_family() -> None:
-    claimed = ledger.claimed_roots()
-
-    assert {"raw", "compact"} <= claimed
-    assert "trial-runs" not in claimed
 
 
 def test_each_builder_answers_its_one_shape(tmp_path: Path) -> None:

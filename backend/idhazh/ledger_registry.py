@@ -31,8 +31,3 @@ def read_registry(config_dir: Path = DEFAULT_CONFIG_DIR) -> LedgersConfig:
 def registry_entries(registry: LedgersConfig) -> dict[LedgerName, LedgerEntry]:
     """Index one validated registry by its ledger names."""
     return {entry.name: entry for family in registry.families for entry in family.ledgers}
-
-
-def claimed_roots(registry: LedgersConfig) -> frozenset[str]:
-    """Every state child owned by a ledger family or the two door roots."""
-    return frozenset(family.name for family in registry.families) | frozenset(THE_TWO_ROOTS)

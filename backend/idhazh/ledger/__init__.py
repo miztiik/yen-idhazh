@@ -64,20 +64,17 @@ from idhazh.ledger.ledger_files import (
 from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
     STATE_DIRNAME,
-    claimed_roots,
     compact_index_path,
     compact_path,
     compact_root,
     door_folders,
     entry,
-    overlay_registry,
     path,
     raw_path,
     raw_root,
     registry_entries,
     relpath,
     tree_root,
-    use_registry,
 )
 from idhazh.ledger.persist import (
     FileFooter,
@@ -131,13 +128,11 @@ __all__ = [  # noqa: RUF022
     # paths.py: where a ledger's file lives, read from config/ledgers.json or built
     # under the two roots the door files into.
     "STATE_DIRNAME",
-    "claimed_roots",
     "compact_index_path",
     "compact_path",
     "compact_root",
     "door_folders",
     "entry",
-    "overlay_registry",
     "path",
     "paths",
     "raw_path",
@@ -145,7 +140,6 @@ __all__ = [  # noqa: RUF022
     "registry_entries",
     "relpath",
     "tree_root",
-    "use_registry",
     # persist.py: the one door a contract payload takes to disk, and back.
     "FileFooter",
     "LedgerStoredRow",
