@@ -160,16 +160,24 @@ export type PreparedBatchOperation = z.infer<typeof PreparedBatchOperationSchema
 export type PreparedDeliveryBatch = z.infer<typeof PreparedDeliveryBatchSchema>;
 export type CommitPreparedBatchInput = z.infer<typeof CommitPreparedBatchInputSchema>;
 
+const PUSH_RETRY_VERSION = "2026-12-25";
+
 export const PushRetrySchema = z.strictObject({
   deadline_seconds: z.record(z.string(), PositiveSecondsSchema)
     .refine(deadlines => Object.hasOwn(deadlines, "default"), "deadline_seconds.default is required"),
   base_step_seconds: PositiveSecondsSchema,
   ceiling_seconds: PositiveSecondsSchema,
   ceiling_after: z.number().int().positive(),
+  minimum_confirm_seconds: PositiveSecondsSchema.default(30)
+    .describe("The least time a check of a push gets, even when the job's deadline is nearly spent."),
 }).superRefine((retry, context) => {
   if (retry.base_step_seconds > retry.ceiling_seconds) {
     context.addIssue({ code: "custom", path: ["base_step_seconds"], message: "Must not exceed ceiling_seconds" });
   }
+}).meta({
+  version: PUSH_RETRY_VERSION,
+  readCompatibility: "A file without minimum_confirm_seconds reads as 30.",
+  changelog: [{ version: PUSH_RETRY_VERSION, change: "Add minimum_confirm_seconds, the least time a check of a push gets." }],
 });
 export type PushRetry = z.infer<typeof PushRetrySchema>;
 

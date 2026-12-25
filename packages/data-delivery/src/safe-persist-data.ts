@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, link, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { calculateConfirmationDeadline } from "./calculate-confirmation-deadline";
 import { calculatePushBackoffMs } from "./calculate-push-backoff";
 import { stopOwnedProcess } from "./stop-owned-process";
 import {
@@ -13,7 +14,7 @@ import {
   SafePersistDataResultSchema,
 } from "./safe-persist-data-contract";
 import type {
-  CommitPreparedBatchInput, CommitPreparedBatchResult, PreparedBatchOperation, SafePersistDataCommitter,
+  CommitPreparedBatchInput, CommitPreparedBatchResult, PreparedBatchOperation, PushRetry, SafePersistDataCommitter,
   SafePersistDataInput, SafePersistDataResult, VerifiedDeliveryBatch,
 } from "./safe-persist-data-contract";
 
@@ -81,7 +82,7 @@ type GitOptions = {
 };
 
 const MAIN_REF = "refs/heads/main";
-const VERIFICATION_MILLISECONDS = 30_000;
+const PROCESS_STOP_MILLISECONDS = 30_000;
 // Keep literal path arguments under the command-line limit on Windows as well.
 const TREE_PATH_BATCH_BYTES = 16_000;
 const GIT_ENVIRONMENT_KEYS = [
@@ -177,7 +178,7 @@ async function runGit(
   let stopping: Promise<void> | undefined;
   let stopError: unknown;
   const stop = () => {
-    stopping ??= stopOwnedProcess(child, VERIFICATION_MILLISECONDS).catch((error: unknown) => {
+    stopping ??= stopOwnedProcess(child, PROCESS_STOP_MILLISECONDS).catch((error: unknown) => {
       stopError = error;
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     });
@@ -870,9 +871,8 @@ export async function inspectCompletedMain(
 }
 
 export async function observeCompletedPush(
-  inspected: InspectedPreparedBatch, candidate: string, operations: readonly PreparedBatchOperation[],
+  inspected: InspectedPreparedBatch, candidate: string, operations: readonly PreparedBatchOperation[], deadline: number,
 ): Promise<CompletedConfirmation> {
-  const deadline = performance.now() + VERIFICATION_MILLISECONDS;
   const tip = await fetchMain(inspected.repository, remainingTimeout(deadline));
   return readPreparedConfirmation(inspected.repository, tip, candidate, operations, inspected.blobs, deadline, undefined, true);
 }
@@ -882,13 +882,14 @@ type CompletedPreparation = {
   required: readonly PreparedBatchOperation[];
   attempt: PreparedMainPush;
   deadline: number;
+  retry: PushRetry;
 };
 
 export function commitInspectedPreparedBatch(
   rawInput: CommitPreparedBatchInput, inspected: InspectedPreparedBatch,
-  required: readonly PreparedBatchOperation[], attempt: PreparedMainPush, deadline: number,
+  required: readonly PreparedBatchOperation[], attempt: PreparedMainPush, deadline: number, retry: PushRetry,
 ): Promise<CommitPreparedBatchResult> {
-  return executePreparedBatch(rawInput, {}, { inspected, required, attempt, deadline });
+  return executePreparedBatch(rawInput, {}, { inspected, required, attempt, deadline, retry });
 }
 
 export function commitPreparedBatch(
@@ -981,7 +982,8 @@ async function executePreparedBatch(
       },
     );
     if (completed !== undefined) completed.attempt.disposition = completedPushDisposition(pushed, candidate);
-    const confirmationDeadline = completed === undefined ? deadline : performance.now() + VERIFICATION_MILLISECONDS;
+    const confirmationDeadline = completed === undefined
+      ? deadline : calculateConfirmationDeadline(completed.retry, deadline);
     observedTip = await fetchMain(repository, remainingTimeout(confirmationDeadline), options.signal);
     if (completed !== undefined) completed.attempt.observedTip = observedTip;
     const confirmation = await readPreparedConfirmation(
@@ -1129,13 +1131,17 @@ async function deliverToGit(
     const pushed = await runGit(repository, ["push", "--no-thin", ...pushOptions, "origin", `${candidate}:${MAIN_REF}`], {
       timeout, onSpawn: () => { progress.pushes++; },
     });
-    const observed = await fetchMain(repository, VERIFICATION_MILLISECONDS);
-    const actual = await readGitTargets(repository, observed, files, VERIFICATION_MILLISECONDS, verified);
+    const confirmDeadline = calculateConfirmationDeadline(input.retry, deadline);
+    const observed = await fetchMain(repository, remainingTimeout(confirmDeadline));
+    const actual = await readGitTargets(repository, observed, files, remainingTimeout(confirmDeadline), verified);
     if (verifiedBatch !== undefined) {
       const exact = files.every(file => matchesPlainBlob(actual.get(file.targetPath), blobs.get(file.targetPath)));
-      const sameHistory = await isGitAncestor(repository, verifiedBatch.base_commit, observed, VERIFICATION_MILLISECONDS);
+      const sameHistory = await isGitAncestor(
+        repository, verifiedBatch.base_commit, observed, remainingTimeout(confirmDeadline),
+      );
       if (exact && sameHistory) return confirmed(observed);
-      if (pushed.code === 0 || await isGitAncestor(repository, candidate, observed, VERIFICATION_MILLISECONDS)) {
+      if (pushed.code === 0
+        || await isGitAncestor(repository, candidate, observed, remainingTimeout(confirmDeadline))) {
         throw new SafePersistDataError("Git candidate landed but the verified batch is not visible on main", "lost");
       }
       if (!sameHistory) {

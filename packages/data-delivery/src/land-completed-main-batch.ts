@@ -1,4 +1,5 @@
 /** Land exact completed work on fresh main without reopening producer work. */
+import { calculateConfirmationDeadline } from "./calculate-confirmation-deadline";
 import { calculatePushBackoffMs } from "./calculate-push-backoff";
 import { MainDeliveryInputSchema, mainOperations } from "./main-delivery-contract";
 import type { MainDeliveryResult } from "./main-delivery-contract";
@@ -89,7 +90,7 @@ export async function landCompletedMainBatch(
           message: request.message,
           committer: authority.committer,
           remainingDeadlineSeconds: remainingTimeout(deadline) / 1000,
-        }, inspected, operations, attempt, deadline);
+        }, inspected, operations, attempt, deadline, retry);
       } catch (error) {
         if (attempt.pushCount === 0) return preparationFailure(error);
       }
@@ -102,7 +103,9 @@ export async function landCompletedMainBatch(
       const verificationFailed = proof === undefined;
       if (proof === undefined) {
         try {
-          proof = await observeCompletedPush(inspected, attempt.candidate, operations);
+          proof = await observeCompletedPush(
+            inspected, attempt.candidate, operations, calculateConfirmationDeadline(retry, deadline),
+          );
         } catch (error) {
           if (!(error instanceof Error)) throw error;
           observedTip = attempt.observedTip ?? null;
