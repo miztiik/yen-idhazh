@@ -67,14 +67,14 @@ describe("retained ZIP reader", () => {
   });
 
   test("stops an in-progress archive read when cancelled", async () => {
-    const text = "evidence".repeat(500_000);
-    const bytes = await archive([["item", text]]);
+    const bytes = await archive([["item", "evidence"]]);
     const controller = new AbortController();
     const reason = new Error("cancelled");
-    const reading = readRetainedArchive(
-      bytes, { maxExpandedBytes: text.length, maxFileBytes: text.length, maxMembers: 1 }, undefined, controller.signal,
-    );
-    setTimeout(() => controller.abort(reason), 0);
-    await expect(reading).rejects.toBe(reason);
+    // The reader asks `only` about each member just before streaming it, so this cancels mid-read.
+    const only = new Set(["item"]);
+    only.has = () => { controller.abort(reason); return true; };
+    await expect(readRetainedArchive(
+      bytes, { maxExpandedBytes: 8, maxFileBytes: 8, maxMembers: 1 }, only, controller.signal,
+    )).rejects.toBe(reason);
   });
 });
