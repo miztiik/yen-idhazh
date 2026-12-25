@@ -57,9 +57,11 @@ export async function fitDigestSummaryArticle(input: {
     signal.throwIfAborted();
     if (performance.now() >= deadline) throw expired;
   }
-  async function count(text: string) {
+  async function count(text: string, truncated: boolean) {
     checkTime();
-    const request = await countDigestSummaryRequest({ exchange, article: { title: item.fields.title, text }, signal });
+    const request = await countDigestSummaryRequest({
+      exchange, article: { title: item.fields.title, text, truncated }, signal,
+    });
     checkTime();
     return request;
   }
@@ -68,7 +70,7 @@ export async function fitDigestSummaryArticle(input: {
   const thinking = exchange.runtime.thinkingEnabled;
   let searching = false;
   try {
-    const original = await count(item.fields.text);
+    const original = await count(item.fields.text, item.fields.truncated);
     const { tokens, window } = original.count;
     if (tokens <= cap && (thinking || tokens < window)) return { ...item, summaryAdmission: original };
 
@@ -79,7 +81,7 @@ export async function fitDigestSummaryArticle(input: {
       for (let low = 0, high = ends.length - 1; low <= high;) {
         const middle = (low + high) >> 1;
         const candidate = ends[middle]!;
-        const request = await count(item.sourceText.slice(0, candidate.end));
+        const request = await count(item.sourceText.slice(0, candidate.end), true);
         const room = request.count.window - request.count.tokens;
         if (request.count.tokens <= cap && (thinking || room >= request.payload.max_tokens)) {
           longest = { ...candidate, request };

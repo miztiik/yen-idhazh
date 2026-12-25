@@ -71,7 +71,8 @@ summary request is built from. All but one are advisory prompt instructions,
 never post-decode cuts or rejection gates. The exception is
 `max_prompt_tokens` (default 10,000): when the rendered request counts more
 tokens than this, Work sends a shorter prefix of the article, cut at a paragraph
-break, or at a word when no paragraph fits, and records `context_cropped`
+break, or at a word when no paragraph fits, leaves the headline out, and records
+`context_cropped`
 ([the window check](../../architecture/summarize/prompt.md#the-output-budget)).
 
 - `config/prompts/write-digest-summary.txt`, the system text every item shares,

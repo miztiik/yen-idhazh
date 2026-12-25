@@ -398,7 +398,7 @@ Re-tokenize the complete rendered requests for a candidate model. Recorded incum
 
 ## The title is ours, and the source's is only a fallback
 
-Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body. Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
+Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body; a shortened article goes to the model without it ([why](#design-rationale)). Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
 
 An absent source headline does not block summarization. The article keeps that
 absence; the generated title belongs to the summary, not to the source.
@@ -432,7 +432,12 @@ science text costs nearly twice as many tokens a word as news. Only the few
 longest articles are cut, at a paragraph break, and each records
 `context_cropped`.
 
-**The opening line does not stop openings restating the headline.** It asks for a
+**A shortened article goes without its headline.** A headline can name people
+or events whose paragraphs were cut, and the model then invents facts about
+them. On 2026-12-25 a roundup of deaths was cut before the entries for two
+actors its headline named, and the model gave them dates and ages that were not
+in the text, although the system prompt forbids outside facts. The start of the
+text still states the topic.**The opening line does not stop openings restating the headline.** It asks for a
 fact the title leaves out, but the model writes its title first and then opens on
 the same event: 19 of 20 openings sampled on 2026-12-23 restated the headline, no
 better than under the earlier ask for a sentence that "adds to" the title. Test

@@ -207,16 +207,22 @@ describe("fitDigestSummaryArticle", () => {
     expect(counted).toEqual([JSON.stringify(sent[0]!.messages)]);
   });
 
-  test("cuts at the longest paragraph break within the prompt cap", async () => {
+  test("cuts at the longest paragraph break within the prompt cap and drops the headline", async () => {
     const text = "Alpha one two.\n\nBravo three four.\n\nCharlie five six.";
+    const counted: string[] = [];
     const { article } = await fitWith({
       text, cap: 12,
-      count: prompt => 4 + 4 * ["Alpha", "Bravo", "Charlie"].filter(word => prompt.includes(word)).length,
+      count: prompt => {
+        counted.push(prompt);
+        return 4 + 4 * ["Alpha", "Bravo", "Charlie"].filter(word => prompt.includes(word)).length;
+      },
     });
     expect(article).toMatchObject({
       text: "Alpha one two.\n\nBravo three four.", word_count: 6, source_word_count: 9,
       context_cropped: true, truncated: true,
     });
+    expect(counted[0]).toContain("A recorded headline");
+    expect(counted.slice(1).filter(prompt => prompt.includes("A recorded headline"))).toEqual([]);
   });
 
   test("cuts a thinking preset to the prompt cap without asking for reply room", async () => {
