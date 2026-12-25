@@ -253,13 +253,13 @@ test(journey, async ({ page }) => {
 		window.scrollTo(0, scrollY + header.getBoundingClientRect().bottom + 1));
 	await expect(backToTop).toHaveCSS('position', 'fixed');
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-	await expect(continuation.getByRole('button', { name: 'Back to top' })).toHaveCSS('position', 'static');
+	await expect(backToTop).toHaveCSS('position', 'fixed');
 	await expect(backToTop).toHaveText('');
 	await backToTop.focus();
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('region', { name: 'About today' }).getByRole('heading', { level: 1 })).toBeFocused();
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-	await expect(page.locator('[data-reader-top]')).toHaveCount(0);
+	await expect(page.locator('[data-back-to-top]')).toHaveCount(0);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 
 	let chartCase: {

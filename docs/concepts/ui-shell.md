@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -54,13 +54,14 @@ for panel titles and "the visual planner" for that actor.
   when stacked on phones. Only the home page links to the previous published
   edition when known. The console footer offers Back to digest and Source code,
   not reader search, a link to itself, or a duplicate theme toggle. The archive
-  omits the band so its single search surface ends with its stories.
+  omits the band so its single search surface ends with its stories. Every
+  page shares one small floating Back to top button at the lower right, shown
+  once the header has left the window.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
   end marker; narrowed views name their own endpoint and unfinished loads keep
   their wait or retry. Unread only and this edition's read-mark reset sit
-  under Reading options at the end of the list. The reader's icon-only Back
-  to top is available mid-scroll and docks with the list controls.
+  under Reading options at the end of the list.
 - **Data loading:** validate fetched and cached payloads at the same boundary. A malformed payload must not leave a blank page. Publication checks still run before publishing; a successful static build is not proof that every day is valid.
 - **Page states:** shared loading, empty, missing and degraded behavior. Console routes compose their window slot, optional horizontal full-path tabs (`RouteTabs.svelte`), and route status through `ConsoleRouteFrame.svelte`, and render ready and degraded panel states through one unified `Panel.svelte`.
 - **Local logging:** the browser console records which payload failed and why. No remote log collector or reader tracking.

@@ -7,6 +7,7 @@
 	import { startOfflineReader } from '$lib/offline';
 	import { OFFLINE_VERSION } from '$lib/offline.generated';
 	import { syncBrowserChrome } from '$lib/theme';
+	import BackToTop from '$lib/components/BackToTop.svelte';
 	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import { onMount } from 'svelte';
@@ -61,7 +62,9 @@
 	<main class="frame-content">
 		{@render children()}
 	</main>
-	{#if data?.ui && page.route.id !== '/archive'}
+	<!-- A console page carries its own footer beside its menu; its error page does not. -->
+	{#if data?.ui && page.route.id !== '/archive' && (!operator || page.error)}
 		<SiteFooter repoUrl={data.ui.repo_url} {operator} {home} {previousEdition} />
 	{/if}
+	<BackToTop />
 </div>

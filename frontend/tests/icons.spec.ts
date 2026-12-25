@@ -144,7 +144,7 @@ test.describe('the icon set', () => {
             ['pin', 14],
             ['panel-left-close', 16],
             ['panel-left-open', 16],
-            ['go-top', 18],
+            ['go-top', 16],
             ['pipelines', 16],
             ['hardware', 16],
             ['activity', 16],
