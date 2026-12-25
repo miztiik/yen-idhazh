@@ -2,9 +2,9 @@
 import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import {
-  DigestEventRequestSchema, LabelTopicRequestSchema, TRACK_TOPICS_VERSION,
+  DigestEventRequestSchema, LabelTopicRequestSchema, TRACK_TOPICS_VERSION, WriteBriefingRequestSchema,
   type DigestEventResponseSchema, type GenerationRecipe, type LabelTopicResponseSchema, type Story,
-  type StoryEvent, type TopicMap,
+  type StoryEvent, type TopicMap, type WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { keywordTitle } from "./label-story-topic";
@@ -38,6 +38,7 @@ function forgetModelText(map: TopicMap) {
     });
   }
   for (const event of map.events) event.digest = null;
+  map.briefing = null;
 }
 
 export async function describeTopicMap(input: {
@@ -46,6 +47,7 @@ export async function describeTopicMap(input: {
   generation: GenerationRecipe;
   label: (request: z.infer<typeof LabelTopicRequestSchema>) => Promise<z.infer<typeof LabelTopicResponseSchema>>;
   digest: (request: z.infer<typeof DigestEventRequestSchema>) => Promise<z.infer<typeof DigestEventResponseSchema>>;
+  brief: (request: z.infer<typeof WriteBriefingRequestSchema>) => Promise<z.infer<typeof WriteBriefingResponseSchema>>;
   save: (map: TopicMap) => Promise<void>;
 }): Promise<void> {
   const { map, settings } = input;
@@ -86,5 +88,17 @@ export async function describeTopicMap(input: {
     }));
     event.digest = digest;
     await input.save(map);
+  });
+
+  // The briefing is written again every run: the biggest events change daily.
+  const covered = map.events.flatMap(event => event.digest === null ? [] : [event.digest])
+    .slice(0, settings.briefing.events);
+  await timed("briefing", covered.length === 0 ? [] : [covered], async digests => {
+    const { briefing } = await input.brief(WriteBriefingRequestSchema.parse({
+      version: TRACK_TOPICS_VERSION,
+      window: map.window,
+      events: digests.map(digest => ({ headline: digest.headline.slice(0, 500), summary: digest.summary })),
+    }));
+    map.briefing = briefing;
   });
 }
