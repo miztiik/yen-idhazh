@@ -41,5 +41,5 @@ export function renderEvents(view: ReportFacts): string {
       <details${index === 0 ? " open" : ""}><summary>Facts and timeline</summary>${facts(event, view)}${renderTimeline(event, view)}</details></article>`;
   }).join("");
   const rest = view.events.length - view.digested.length;
-  return `${cards}${rest > 0 ? `<p class="muted">${rest} smaller events with two or more reports are listed under their topics.</p>` : ""}`;
+  return `${cards}${rest > 0 ? `<p class="muted">${rest} smaller events with two or more reports are listed on the Topics tab.</p>` : ""}`;
 }

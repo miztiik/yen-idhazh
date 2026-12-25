@@ -50,7 +50,7 @@ day. The map it saves is the only state the next run reads.
 
 | Run | When | What happens to topics |
 | --- | --- | --- |
-| Update | Every other day | Saved topics stay; a new story group joins the topic whose centre is closest, above that topic's own cut-off, or stays unassigned |
+| Update | Every day without a fit | Saved topics stay; a new story group joins the topic whose centre is closest, above that topic's own cut-off, or stays unassigned |
 | Fit | No saved map, another encoder or settings version, 7 days since the last fit, or drift | Clusters again from scratch |
 
 Drift means at least 50 new story groups of which more than 40% fit no topic;

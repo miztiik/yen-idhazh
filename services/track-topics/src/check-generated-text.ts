@@ -20,6 +20,14 @@ function writtenDay(date: string): RegExp {
   return new RegExp(`\\b(?:${date}|${name} ${dayOfMonth}(?:, ${year})?|${dayOfMonth} ${name}(?:,? ${year})?)\\b`, "giu");
 }
 
+/** Text cut to a length without splitting a word, so a check never reads half a figure as one. */
+export function clipAtWord(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit + 1);
+  const space = cut.lastIndexOf(" ");
+  return space > 0 ? cut.slice(0, space) : text.slice(0, limit);
+}
+
 /** A check for figures that neither the facts' words nor their days state. */
 export function findsNewNumbers(facts: readonly string[], dates: readonly string[]) {
   const known = new Set(facts.flatMap(numbersIn));

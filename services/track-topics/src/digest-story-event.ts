@@ -1,7 +1,7 @@
 /** What one consolidated summary do several reports of an event support, and does it stay true to them? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
-import { findsNewNumbers, weakestSupport } from "./check-generated-text";
+import { clipAtWord, findsNewNumbers, weakestSupport } from "./check-generated-text";
 import { cleanLine, completeLine } from "./clean-model-line";
 import type { EventDigest, EventReport } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -77,7 +77,7 @@ export async function digestStoryEvent(input: {
 }): Promise<EventDigest> {
   const { settings, signal } = input;
   const reports = input.reports.slice(0, settings.max_reports);
-  const facts = reports.map(report => `${report.title}. ${report.summary}`.slice(0, settings.report_chars));
+  const facts = reports.map(report => clipAtWord(`${report.title}. ${report.summary}`, settings.report_chars));
   const sources = reports.map((report, index) => `(${report.date}) ${facts[index]}`);
   const user = untrustedBlock(reports.map((report, index) => `[${index + 1}] ${report.source_name}: ${sources[index]}`).join("\n\n"));
   let reply: z.infer<typeof Reply>;

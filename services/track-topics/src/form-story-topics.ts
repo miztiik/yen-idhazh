@@ -43,15 +43,13 @@ export function formStoryTopics(input: {
   const matches = matchTopics(
     rowsOf.map(rows => rows.flatMap(row => row.group.story_ids)), savedStories, shared, settings.cadence);
 
-  const publishers = [...new Set([...grouped.byId.values()].map(story => story.source_name))];
   const topicVectors: number[][][] = [];
   const topics: Topic[] = topicIds.map((topicId, at) => {
     const rows = rowsOf[at]!;
     const vectors = rows.map(row => grouped.vectors[row.index]!);
     topicVectors.push(vectors);
     const centroid = meanVector(vectors);
-    const keywords = distinctKeywords(
-      (fit.keywords[String(topicId)] ?? []).map(([term, score]) => ({ term, score })), publishers);
+    const keywords = distinctKeywords((fit.keywords[String(topicId)] ?? []).map(([term, score]) => ({ term, score })));
     const match = matches[at] ?? null;
     const before = match === null ? null : saved[match.saved]!;
     const named = before !== null && before.label_reason === null

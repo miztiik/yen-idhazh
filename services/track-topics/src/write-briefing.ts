@@ -1,7 +1,7 @@
 /** What few sentences open the report, stating only what the biggest events support? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
-import { findsNewNumbers, weakestSupport } from "./check-generated-text";
+import { clipAtWord, findsNewNumbers, weakestSupport } from "./check-generated-text";
 import { completeLine } from "./clean-model-line";
 import type { Briefing, WriteBriefingRequest } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -24,7 +24,7 @@ export async function writeBriefing(input: {
   signal: AbortSignal;
 }): Promise<Briefing> {
   const { settings, signal } = input;
-  const facts = input.request.events.map(event => `${event.headline}. ${event.summary}`.slice(0, settings.event_chars));
+  const facts = input.request.events.map(event => clipAtWord(`${event.headline}. ${event.summary}`, settings.event_chars));
   let text: string;
   try {
     const content = await input.generate({

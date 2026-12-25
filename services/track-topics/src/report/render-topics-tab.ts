@@ -43,8 +43,7 @@ function topicBody(view: ReportFacts, topic: Topic): string {
 }
 
 export function renderTopics(view: ReportFacts): string {
-  if (view.topics.length === 0) return `<p class="empty">No topics were found.</p>`;
-  const most = Math.max(1, view.topics[0]!.story_count);
+  const most = Math.max(1, view.topics[0]?.story_count ?? 1);
   const list = view.topics.map(topic => {
     const fresh = view.newTopics.has(topic.topic_id) ? `<span class="pill new">New</span>` : `<span class="pill">since ${shortDay(topic.first_seen)}</span>`;
     const byKeywords = topic.label_reason === null ? "" : `<span class="pill watch">keyword title</span>`;
@@ -54,8 +53,18 @@ export function renderTopics(view: ReportFacts): string {
       <span class="figure">${plural(topic.story_count, "story", "stories")}</span></span>
       <span class="figure">${plural(topic.source_count, "source")}</span></summary>${topicBody(view, topic)}</details>`;
   }).join("");
-  const unassigned = view.unassigned.length === 0 ? "" : `<details class="topic"><summary><i class="swatch" style="background:var(--none)"></i>
+  const intro = view.topics.length === 0 ? `<p class="empty">No topics were found.</p>`
+    : `<p class="muted">${plural(view.topics.length, "topic")}, largest first. Open one for its keywords, topic sentences and stories.</p>`;
+  return `${intro}${list}${unassignedSection(view)}`;
+}
+
+/** The stories no topic claims: their events first, then the newest single reports. */
+function unassignedSection(view: ReportFacts): string {
+  if (view.unassigned.length === 0) return "";
+  const loose = view.events.filter(event => event.topic_id === -1);
+  const inLoose = new Set(loose.flatMap(event => event.story_ids));
+  const singles = view.unassigned.filter(id => !inLoose.has(id));
+  return `<details class="topic"><summary><i class="swatch" style="background:var(--none)"></i>
     <span><b>Unassigned</b><span class="one">No topic claims these.</span></span><span class="size"><span></span><span class="figure">${plural(view.unassigned.length, "story", "stories")}</span></span></summary>
-    <div class="body">${newest(view, view.unassigned, UNASSIGNED_LISTED)}</div></details>`;
-  return `<p class="muted">${plural(view.topics.length, "topic")}, largest first. Open one for its keywords, topic sentences and stories.</p>${list}${unassigned}`;
+    <div class="body">${topicEvents(view, loose)}${singles.length ? `<h3 class="small muted">Newest of ${plural(singles.length, "single report")}</h3>${newest(view, singles, UNASSIGNED_LISTED)}` : ""}</div></details>`;
 }

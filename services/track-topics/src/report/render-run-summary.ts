@@ -25,10 +25,12 @@ export function renderRunSummary(map: TopicMap, machine: MachineFacts | null): s
     const text = event.digest && !event.digest.fallback ? `<br>${md(event.digest.summary)}` : "";
     return `${index + 1}. **${md(headlineOf(event, view.stories))}**<br><sub>${eventCounts(event, view.stories)}</sub>${text}`;
   });
-  const minutes = map.stages.map(stage => (stage.duration_ms / 60_000).toFixed(1));
+  const minutes = map.stages.map(stage => Number((stage.duration_ms / 60_000).toFixed(1)));
   const chart = ["```mermaid", "xychart-beta horizontal", '  title "Minutes per stage"',
     `  x-axis [${map.stages.map(stage => `"${STAGE_NAMES[stage.stage] ?? "other"}"`).join(", ")}]`,
-    '  y-axis "minutes"', `  bar [${minutes.join(", ")}]`, "```"].join("\n");
+    // Without a range the axis starts at the smallest value and draws it as nothing.
+    `  y-axis "minutes" 0 --> ${Math.max(1, Math.ceil(Math.max(0, ...minutes)))}`,
+    `  bar [${minutes.join(", ")}]`, "```"].join("\n");
   const stages = table(["Stage", "Time", "Items"],
     map.stages.map(stage => [STAGE_NAMES[stage.stage] ?? md(stage.stage), duration(stage.duration_ms), count(stage.items)]));
   const checks = table(["Check", "Value", "Target", "Verdict"], map.quality.map(measure => [

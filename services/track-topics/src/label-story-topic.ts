@@ -27,12 +27,9 @@ export function keywordTitle(keywords: readonly string[]): string {
 const stems = (term: string) => term.toLowerCase().split(/\s+/u).map(word => word.replace(/s$/u, ""));
 const squash = (term: string) => term.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").replace(/s$/u, "");
 
-/** A term that repeats a higher-ranked one, or only names a publisher, adds nothing to a topic's name. */
-export function distinctKeywords<T extends { term: string }>(ranked: readonly T[], publishers: readonly string[] = []): T[] {
-  // "Daily - World" is the publisher "Daily".
-  const named = new Set(publishers.map(name => squash(name.split(" - ")[0]!)));
-  const candidates = ranked.filter(keyword => !named.has(squash(keyword.term)));
-  return candidates.filter((keyword, index) => !candidates.slice(0, index).some(higher => {
+/** A term whose words, or spelling, a higher-ranked term already has adds nothing to a topic's name. */
+export function distinctKeywords<T extends { term: string }>(ranked: readonly T[]): T[] {
+  return ranked.filter((keyword, index) => !ranked.slice(0, index).some(higher => {
     const seen = new Set(stems(higher.term));
     return squash(higher.term) === squash(keyword.term) || stems(keyword.term).every(word => seen.has(word));
   }));

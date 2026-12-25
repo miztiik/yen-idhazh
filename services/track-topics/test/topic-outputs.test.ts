@@ -13,7 +13,9 @@ import { assessTopicQuality } from "../src/measure-topic-quality";
 import { renderReportPage } from "../src/report/render-report-page";
 import { renderRunSummary } from "../src/report/render-run-summary";
 import { chooseReports, describeTopicMap } from "../src/describe-topic-map";
+import { stripPublisherName } from "../src/strip-publisher-name";
 import { writeBriefing } from "../src/write-briefing";
+import { clipAtWord } from "../src/check-generated-text";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -158,6 +160,11 @@ test("a briefing keeps only text its events support", async () => {
   expect(await brief("A dam held.", 0.1)).toEqual({ text: null, faithfulness: 0.1, reasons: ["unfaithful_summary"] });
 });
 
+test("a clipped source never ends inside a figure", () => {
+  expect(clipAtWord("The fire burned 500,000 acres", 21)).toBe("The fire burned");
+  expect(clipAtWord("The fire burned 500,000 acres", 23)).toBe("The fire burned 500,000");
+});
+
 test("an event's digest reads the central report, the newest, and a spread of the timeline between", () => {
   const story = (id: string, hour: number, source: string): Story => ({
     story_id: id, date: "2026-12-20", published_at: `2026-12-20T${String(hour).padStart(2, "0")}:00:00.000Z`,
@@ -173,11 +180,13 @@ test("an event's digest reads the central report, the newest, and a spread of th
   expect(chooseReports(event, stories, 10).map(row => row.story_id)).toHaveLength(6);
 });
 
-test("a keyword that only repeats a higher-ranked one, or names a publisher, is dropped", () => {
+test("a keyword that only repeats a higher-ranked one is dropped, and a story stops naming its own publisher", () => {
   const ranked = ["chief justice surya", "justice surya", "chief justice", "justice surya kant", "renewables",
-    "renewable energy", "cyber attacks", "cyberattack", "china daily", "china", "daily"];
-  expect(distinctKeywords(ranked.map(term => ({ term })), ["China Daily - Main"]).map(keyword => keyword.term))
-    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy", "cyber attacks", "china", "daily"]);
+    "renewable energy", "cyber attacks", "cyberattack"];
+  expect(distinctKeywords(ranked.map(term => ({ term }))).map(keyword => keyword.term))
+    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy", "cyber attacks"]);
+  expect(stripPublisherName("A Daily investigation: dailies report Daily's claim.", "Daily - World"))
+    .toBe("A investigation: dailies report 's claim.");
 });
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {

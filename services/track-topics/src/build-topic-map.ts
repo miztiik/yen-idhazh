@@ -17,6 +17,7 @@ import { groupStoryReports } from "./group-story-reports";
 import { linkStoryEvents, type LinkableGroup } from "./link-story-events";
 import { assessTopicQuality, countSimilarPairs, measureTopicQuality } from "./measure-topic-quality";
 import { planTopicRun } from "./plan-topic-run";
+import { stripPublisherName } from "./strip-publisher-name";
 
 export const documentText = (story: Pick<Story, "title" | "summary">) => `${story.title}. ${story.summary}`;
 
@@ -143,7 +144,8 @@ export async function buildTopicMap(input: {
       root: input.root,
       directory: input.directory,
       modelDirectory: input.modelDirectory,
-      documents: representatives.map(documentText),
+      // Publisher names are dropped from what BERTopic reads for keywords; the vectors are unchanged.
+      documents: representatives.map(story => stripPublisherName(documentText(story), story.source_name)),
       vectors: grouped.vectors,
       settings,
       embed: texts => requireVectors(encoder, texts.map(text => settings.encoder.topic_prefix + text), operation, signal),
