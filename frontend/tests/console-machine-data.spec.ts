@@ -125,10 +125,18 @@ test('Run prompt percentiles and pooled cache are derived independently of the d
 	].map((row) => ({ ...row, n_ctx_configured: 2000, n_parallel: 2, summary_kind: 'summarize' }));
 	const group = (grain: 'day' | 'run') => hardwareSlots(rows, [date], grain, (row) => ({ date, runId: row.run_id }));
 	expect(group('run').map((run) => promptDistributions(run.rows).slots[0].values.mid)).toEqual([100, 900]);
-	expect(promptDistributions(group('day')[0].rows).peak).toEqual({ capacity: 1000, used: 900, share: 0.9 });
+	const day = promptDistributions(group('day')[0].rows);
+	expect(day.peak).toEqual({ capacity: 1000, used: 900, share: 0.9 });
+	expect([day.p90, day.longest]).toEqual([900, 900]);
 	const pooled = cacheDistribution(group('day')[0].rows, 'summarize');
 	expect(pooled?.pooled).toBe(10);
 	expect(pooled?.values.mid).toBe(50);
+});
+
+test('The tightest slot has the least room, which need not be the largest share', () => {
+	const reading = promptDistributions([[1000, 900], [4000, 3700]].map(([capacity, used]) =>
+		({ n_ctx_configured: capacity, n_parallel: 1, summary_input_tokens: used })));
+	expect([reading.peak?.capacity, reading.tightest?.capacity, reading.p90, reading.longest]).toEqual([4000, 1000, 3700, 3700]);
 });
 
 test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinct', async ({}, info) => {

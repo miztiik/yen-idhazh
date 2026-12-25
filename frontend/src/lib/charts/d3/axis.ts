@@ -108,8 +108,10 @@ function fitLogAxis(values: readonly number[], box: Frame, { ceiling, tickCount 
 /** Positive readings use a log axis. A reported zero, when allowed, sits below it. */
 export function logValueAxis(
 	values: readonly number[], box: Frame,
-	{ zeroLane = false, fit, format, number_format }: Pick<ValueAxisOptions, 'format' | 'number_format'> & {
+	{ zeroLane = false, tightTop = false, fit, format, number_format }: Pick<ValueAxisOptions, 'format' | 'number_format'> & {
 		zeroLane?: boolean;
+		/** End the domain just above the largest reading rather than at the next decade. */
+		tightTop?: boolean;
 		fit?: { ceiling: number; tickCount: number };
 	}
 ): ValueAxis {
@@ -119,7 +121,7 @@ export function logValueAxis(
 	const hasZero = values.includes(0);
 	const gap = hasZero ? Math.min(2 * box.labels.leading, box.innerHeight / 3) : 0;
 	const axis = fit === undefined
-		? logAxis(values, [box.bottom - gap, box.top], { fitDecades: zeroLane })
+		? logAxis(values, [box.bottom - gap, box.top], { fitDecades: zeroLane, tightTop })
 		: fitLogAxis(values, box, fit);
 	const scale = (value: number) => value === 0 && hasZero ? box.bottom : axis.scale(value);
 	// Standard decimal log ticks; keep the top label when the denser ticks get thinned.

@@ -84,7 +84,6 @@ export * from "./escape-workflow-command";
 // copy to it. Each contract object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";
 export * from "./schemas/feed-retirements-row.schema";
-export * from "./schemas/item-health-summary-row.schema";
 export * from "./schemas/visual-prunes-row.schema";
 export * from "./schemas/counterfactual-scores-row.schema";
 export * from "./schemas/pages-publications-row.schema";
