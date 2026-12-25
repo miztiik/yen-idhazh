@@ -147,3 +147,43 @@ test("recovers numeric history, writes corrections and new unknowns, then become
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("files a return to the packed count while a different count is pending", async () => {
+  const root = await mkdtemp(join(tmpdir(), "run-shards-pending-"));
+  try {
+    const at = 1_766_275_200_000;
+    const common = {
+      ledger: "run-shards", rowContract: runShardsContract, outputRoot: root,
+      registryEntry: REGISTRATION, ledgerSettings: SETTINGS,
+    } as const;
+    const readBack = (result: Readonly<{ files: readonly PersistedLedgerFile[] }>) =>
+      readLedgerParquet(onlyWrittenPath(root, result), "run-shards", runShardsContract);
+    const filedRaw = async (run: number, shards: number, writtenAtMs: number) => {
+      const identity = writer({ run_id: `${DAY}-${run}`, producer: "tests.fixture.pending" });
+      return readBack(await persistLedger<RunShardsRow>({
+        ...common, writerContext: identity, writtenAtMs, period: { tier: "raw", covers: DAY },
+        rows: filingRows(identity, writtenAtMs, [[`${DAY}-1`, shards]]),
+      }));
+    };
+    const first = await filedRaw(8, 1, at);
+    // Packed after the pending count was filed, so only each row's own filing time orders them.
+    const packed = await readBack(await persistLedger<RunShardsRow>({
+      ...common, writtenAtMs: at + 2,
+      writerContext: writer({ run_id: `${DAY}-9`, producer: "gardener.tasks.compaction", job: "run-tasks" }),
+      period: { tier: "compact", period: "daily", covers: DAY, builtFrom: 1 },
+      rows: first.rows,
+    }));
+    const pending = await filedRaw(10, 3, at + 1);
+    const refiled = async (shards: number) => (await recordDigestRunShards({
+      manifest: { date: DAY, runs: [{ run_id: `${DAY}-1`, shards }] },
+      previousFiles: [packed, pending],
+      writer: writer({ run_id: `${DAY}-11`, producer: "services.digest_publisher" }),
+      registration: REGISTRATION, settings: SETTINGS, stateRoot: join(root, "candidate"),
+    })).files.length;
+
+    expect(await refiled(3)).toBe(0);
+    expect(await refiled(1)).toBe(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

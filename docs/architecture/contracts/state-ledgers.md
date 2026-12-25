@@ -108,9 +108,8 @@ separate from these formats.
 
 The run-shards ledger publishes `RunRecord.shards` exactly. Digest Publisher
 files changed counts in the same batch as the staged manifest. An absent count
-stays null; observed hosts, shard indexes and current configuration never fill it. Historical
-backfill reads one named daily manifest at a time over explicit inclusive UTC
-bounds. The last numeric record for a run survives a later unknown. The
+stays null; observed hosts, shard indexes and current configuration never fill it.
+The last numeric record for a run survives a later unknown. The
 `compact-run-shards` task and normal site copy publish packed and unpacked days;
 whole manifests are not added to the published ledger set.
 
