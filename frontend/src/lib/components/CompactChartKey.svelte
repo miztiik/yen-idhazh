@@ -2,15 +2,16 @@
 	/** Present the selected values and their marks together, without repeating the date axis. */
 	import type { ReadoutLine } from '$lib/charts/readout';
 
-	let { groups, subject, note }: {
+	let { groups, subject, note, showSubject = false }: {
 		groups: readonly (readonly (ReadoutLine & { mark?: 'dash' | 'outline' })[])[];
 		subject: string;
 		note?: string;
+		showSubject?: boolean;
 	} = $props();
 </script>
 
 <div class="compact-key" aria-live="polite" data-compact-chart-key>
-	<span class="sr-only">{subject}</span>
+	<span class:sr-only={!showSubject} class="key-subject">{subject}</span>
 	{#each groups as entries, index (index)}
 		{#if entries.length > 0}
 		<dl>
@@ -35,6 +36,7 @@
 	}
 	dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin: 0; }
 	dl + dl { margin-block-start: var(--space-1); }
+	.key-subject:not(.sr-only) { display: block; margin-block-end: var(--space-1); color: var(--color-text-secondary); }
 	dl > div { display: inline-flex; align-items: baseline; gap: var(--space-1); }
 	dt, p { color: var(--color-text-secondary); }
 	dd { margin: 0; font-weight: var(--console-panel-title-weight); font-variant-numeric: tabular-nums; }

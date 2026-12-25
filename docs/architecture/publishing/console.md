@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -80,7 +80,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
-| `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
+| `/console/voices/` | **Voices** | Who supplied the day, how are feeds discounted, how were the published articles classified, and who published them? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own
@@ -89,7 +89,10 @@ chart or evidence; the browser reads the existing staged records. Data explorer
 uses the shared fallback and fetches its registry, indexes and files after the
 operator chooses a question. Operations is not a verdict in the saved Console band.
 
-Feed and source panels belong to Voices, not Pipelines. Keep `/console/` as the
+Feed and source panels belong to Voices, not Pipelines. Voices has two tabs at
+`/console/voices/` and `/console/voices/classification/`;
+[what-the-voices-tabs-draw.md](what-the-voices-tabs-draw.md)
+says what each draws. Keep `/console/` as the
 Pipelines address; renaming a label is not a reason to break an existing bookmark.
 Shared navigation and window behavior follow their owning pages above.
 

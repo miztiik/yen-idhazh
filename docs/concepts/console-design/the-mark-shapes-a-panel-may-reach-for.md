@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-21
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -60,6 +60,13 @@ on either linear part of the score axis. A labeled break may compress a wide
 lower tail but never omit its draws or change the denominator. The
 [Judgement panel](../../architecture/publishing/console.md#judgement-draws-the-nightly-judge-record)
 owns the previous-day comparison, provenance markers and availability states.
+
+A percentage composition uses a fixed 0% to 100% axis. When its order is
+ranked within a date or run, say which end starts at the baseline. When a
+pair always stays in the same order, say which part starts there. Colours
+belong to named series rather than their position. For a selected subset
+such as the leading publishers, a count plot can fit the drawn counts while
+its selected-column key keeps shares of the whole.
 
 `runSeries` connects adjacent measured runs and follows the
 [shared inspection rules](the-rules-every-console-chart-obeys.md#a-chart-with-a-shared-column-prints-every-series-together-in-a-fixed-strip)

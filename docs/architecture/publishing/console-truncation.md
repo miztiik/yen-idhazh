@@ -22,7 +22,8 @@ about it, and each one is on the surface that already owns its grain.
 | `Time to write one`, second figure | the model table | one day | the item-health ledger |
 | `Too long to send` | the model table | one day | the item-health ledger |
 | `n read only in part` | the run square's own label | one run | the item-health ledger |
-| `Sources cut short most often` | its own range plot | one source, the open window | the item-health ledger |
+
+The Voices panel that drew a per-source range plot of article lengths against the cap was removed. The geometry helpers it used stay in `frame.ts` until they are deleted with their tests.
 **The run grain is a clause on a label and never a published figure.** Measured
 2026-08-29 over the 19 committed runs, the count is 1 to 12 articles of 160 to
 200 - 0.6 to 7.5 percent - and that swing is which articles the feeds carried

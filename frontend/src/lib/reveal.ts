@@ -72,3 +72,8 @@ export function whenNear(node: Element, run: Arrival): () => void {
 	watcher.observe(node);
 	return () => forget(node);
 }
+
+/** `use:` form of `whenNear`, for a section that mounts its drawing once the reader is nearly on it. */
+export function revealNear(node: Element, run: Arrival) {
+	return { destroy: whenNear(node, run) };
+}

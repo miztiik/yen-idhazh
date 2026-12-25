@@ -7,6 +7,7 @@ import { sourceHealth } from '../src/lib/console/voices/source-health';
 import { articleFetchesWaiting, feedFailureRanges, feedInput, feedsFailed, observedFeedDates } from '../src/lib/console/voices/feeds-failed';
 import { windowRange } from '../src/lib/console/queries/window';
 import { feedFailurePreview } from '../src/lib/console/voices/feed-failure-preview';
+import { feedRankGeometry, feedRankWindow } from '../src/lib/console/voices/feed-health-ranks';
 import type { RecordRead } from '../src/lib/console/recording';
 import type { SourceHealthView } from '../src/lib/server/payload';
 const repo = resolve(process.cwd(), '..');
@@ -186,6 +187,23 @@ const through = '2026-08-30';
 const read: Extract<RecordRead, { state: 'read' }> = {
     state: 'read', first, through, lastRows: null, lostDays: [], setAside: {}
 };
+test('feed ranks count a mixed day once as failing, leave unasked feeds out, and ship only the top rows', () => {
+    const input = feedInput({ read, columns: [], rows: [
+        feed('mixed', '2026-09-10', 1, 'ok', '3'),
+        feed('mixed', '2026-09-11', 1, 'ok', '4'),
+        feed('mixed', '2026-09-11', 2, 'transient'),
+        feed('clean', '2026-09-11', 1, 'ok', '4'),
+        feed('refused', '2026-09-11', 1, 'robots_denied'),
+        feed('resting', '2026-09-11', 1, 'skipped')
+    ] });
+    const ranks = feedRankWindow(input, 7, 5);
+    expect(ranks.working.map(({ label, value }) => [label, value])).toEqual([['clean', 1], ['mixed', 1]]);
+    expect(ranks.failing.map(({ label, value }) => [label, value])).toEqual([['mixed', 1]]);
+    expect(ranks.failing[0]?.context).toBe('2 observed UTC days');
+    expect(feedRankWindow(input, 7, 1).working).toHaveLength(1);
+    expect(feedRankGeometry(ranks.working, ranks.floor, 5)?.rows.map(({ label }) => label)).toEqual(['clean', 'mixed']);
+});
+
 function feed(id: string, date: string, run: number, outcome: string, items = '0') {
     return {
         run_id: `${date}-${run}`, date, feed_id: id,

@@ -21,6 +21,7 @@
 	import { roundBarTopPath, roundBarTopRadius } from '$lib/charts/round-bar-top';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
 	import TrendDots from '$lib/charts/TrendDots.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import type { SeriesBar, SeriesGeometry } from './dateSeries';
@@ -48,6 +49,7 @@
 		inspected = null,
 		picked = null,
 		tintPicked = false,
+		pinBadge = false,
 		plotBackground,
 		plotMarks,
 		roundStackTops = true,
@@ -84,6 +86,8 @@
 		/** The day a caller holds open, highlighted on the plot. */
 		picked?: number | null;
 		tintPicked?: boolean;
+		/** Mark the held column with a pin even while another column is inspected. */
+		pinBadge?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
 		/** Extra marks belonging to the same day columns and value axis. */
@@ -332,7 +336,7 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || activeHover === null)}
+			{#if picked !== null && geometry.columns[picked] !== undefined && (pinBadge || !markInspectedPoints || activeHover === null)}
 				<ChartCrosshair
 					x={geometry.columns[picked]}
 					top={box.top}
@@ -543,6 +547,13 @@
 				layer="line"
 				attributes={{ 'data-date-series-guide': '' }}
 			/>
+			{#if pinBadge && picked !== null && geometry.columns[picked] !== undefined}
+				<g transform="translate({geometry.columns[picked]}, {box.top})" data-chart-pin-badge
+					aria-hidden="true" pointer-events="none" style="color: var(--pin-band-color, var(--color-accent))">
+					<circle r="8" fill="var(--color-surface)" stroke="currentColor" />
+					<g transform="translate(-5, -5)"><Icon id="pin" size={10} /></g>
+				</g>
+			{/if}
 			<g class="trends" data-lede={!geometry.stacked && !geometry.overlaid && lede ? '' : undefined}>
 				{#each geometry.lines as series, index (series.label)}
 					{@const stops = series.strokeStops ?? []}

@@ -3,7 +3,7 @@
     {
       "id": "what-the-sources-supplied",
       "title": "What the sources supplied",
-      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts"]
+      "panels": ["top-voices", "feed-health", "source-health", "feeds-failed", "fetch-time", "retiring"]
     },
     {
       "id": "what-the-ranking-did",
@@ -11,13 +11,22 @@
       "panels": ["ranking-discount", "why-chosen"]
     }
   ],
-  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts", "ranking-discount", "why-chosen"],
+  "judged": ["top-voices", "feed-health", "source-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen"],
   "knobs": {
     "feed_preview_rows": 3,
     "article_fails_marked": 1,
     "article_fails_named": 3,
     "why_chosen_rows": 20,
     "watchlist_hits_marked": 1,
-    "watchlist_hits_named": 3
+    "watchlist_hits_named": 3,
+    "section_rows": 6,
+    "tag_rows": 6,
+    "voice_rows": 5,
+    "classification_lead_height_px": 206,
+    "classification_chart_height_px": 172,
+    "stance_chart_height_px": 128,
+    "tag_chart_height_px": 76,
+    "voice_chart_height_px": 258,
+    "feed_chart_height_px": 200
   }
 }

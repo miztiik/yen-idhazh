@@ -47,7 +47,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
 		'ShapeSwitch.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
-		'SourceCutRange.svelte', 'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
+		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
@@ -85,10 +85,14 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
-		'retiring.ts', 'source-cuts.ts', 'ranking-discount.ts', 'why-chosen.ts',
+		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts',
+		'classification-series.ts', 'project-classification-day.ts', 'edition-notes.ts', 'feed-health-ranks.ts',
+		'refresh-classifications.svelte.ts', 'voices-tabs.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
-		'FetchTimePanel.svelte', 'RetiringPanel.svelte', 'SourceCutsPanel.svelte',
-		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte'
+		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
+		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte',
+		'ClassificationMixPanel.svelte', 'ClassificationTrendPlot.svelte', 'ClassificationSingleBar.svelte',
+		'TopVoicesPanel.svelte', 'FeedHealthPanel.svelte', 'feed-health-series.ts'
 	],
 	'src/lib/console/explorer': [
 		'address.ts', 'answer.ts', 'AnswerTable.svelte', 'chart-roles.ts', 'column-groups.ts',
@@ -113,8 +117,9 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/icons': ['generated.ts', 'Icon.svelte'],
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
 	'src/lib/server': [
-		'chart-days.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
-		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'window-day.ts'
+		'chart-days.ts', 'classification-live.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts',
+		'model-work.ts', 'payload.ts',
+		'publication.ts', 'source-retiring.ts', 'stamped-hold.ts', 'summary-input-settings.ts', 'window-day.ts'
 	],
 	'src/lib/visual': ['bar.ts', 'width.ts'],
 	'src/routes': ['+error.svelte', '+layout.svelte', '+layout.ts', '+page.server.ts', '+page.svelte'],
@@ -137,6 +142,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/voices/classification': ['+page.server.ts', '+page.svelte'],
 	'src/routes/[date]': ['+page.svelte', '+page.ts'],
 	'src/routes/[date]/[vertical]': ['+page.svelte', '+page.ts'],
 	scripts: [

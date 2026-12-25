@@ -187,6 +187,12 @@ function inventoryDates(root: string, windowDays: number, files: readonly string
 	return found.filter((date) => date >= cutoff);
 }
 
+/** Where one day's committed payload sits under `root`, or null for a malformed date. */
+export function digestPath(date: string, root: string = DIGEST_ROOT): string | null {
+	const [year, month, day] = date.split('-');
+	return year && month && day ? join(root, year, month, day, 'digest.json') : null;
+}
+
 /** A day, or null when that date was never published or its payload cannot be
  * read. Null is a designed state, not an error.
  *
@@ -206,10 +212,8 @@ function inventoryDates(root: string, windowDays: number, files: readonly string
  * reading route the same shape (`frontend/tests/day-seam.spec.ts`).
  */
 function readNamedDay<T>(date: string, root: string, read: (raw: { items: unknown[] }) => T): T | null {
-	const [year, month, day] = date.split('-');
-	if (!year || !month || !day) return null;
-	const path = join(root, year, month, day, 'digest.json');
-	if (!existsSync(path)) return null;
+	const path = digestPath(date, root);
+	if (path === null || !existsSync(path)) return null;
 	try {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { items?: unknown };
 		if (!Array.isArray(raw?.items)) throw new TypeError('the payload holds no item list');
@@ -228,6 +232,23 @@ function readNamedDay<T>(date: string, root: string, read: (raw: { items: unknow
 
 export function loadDay(date: string, root: string = DIGEST_ROOT): DayForPage | null {
 	return readNamedDay(date, root, (raw) => ({ ...projectDayValue(raw), date }));
+}
+
+/** A committed day as published, before any page projection. */
+export type RawDay = { items: unknown[]; runs?: unknown };
+
+/** A day read through the caller's own projection.
+ *
+ * For a view that only counts a few fields of every story, so it does not pay
+ * for the page projection `loadDay` applies to each one - on 90 days that
+ * projection is most of the read. Null for the same reasons `loadDay` is null.
+ *
+ * **It does not drop the vector block**, because that drop is the page
+ * projection's. The caller gets the day as committed and may only count from
+ * it; a day that reaches a page still comes from `loadDay`.
+ */
+export function readDayWith<T>(date: string, project: (raw: RawDay) => T, root: string = DIGEST_ROOT): T | null {
+	return readNamedDay(date, root, (raw) => project(raw as RawDay));
 }
 
 export function latestDate(

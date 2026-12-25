@@ -164,6 +164,17 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.feed_preview_rows) || finite.feed_preview_rows < 1)) {
 			throw new Error(`${path} knobs.feed_preview_rows must be a positive whole number`);
 		}
+		if (route === 'voices') {
+			for (const name of [
+				'section_rows', 'tag_rows', 'voice_rows', 'classification_lead_height_px',
+				'classification_chart_height_px', 'stance_chart_height_px',
+				'tag_chart_height_px', 'voice_chart_height_px', 'feed_chart_height_px'
+			]) {
+				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1)) {
+					throw new Error(`${path} knobs.${name} must be a positive whole number`);
+				}
+			}
+		}
 		if (route === 'model' && panels.has('summary-input') &&
 			(!Number.isSafeInteger(finite.input_cut_example_limit) || finite.input_cut_example_limit < 1 ||
 				finite.input_cut_example_limit > 5)) {

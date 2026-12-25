@@ -352,7 +352,7 @@ baseline without turning unavailable values into marks.
 The bounded renderer inventory is the native DateSeries, RunSeries,
 Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared
 Sparkline, RunYield/RunSquares, RunLengths, StageTimings, ThroughputTrend,
-TimeHistogram, SourceCutRange, RankedList and TargetBar;
+TimeHistogram, RankedList and TargetBar;
 FleetDots, TailTrend, AtAGlance, the memory/article-cost and
 source-yield/fetch-time presentations; and the retained timeline and Judgement
 drawings. New callers use these mechanisms rather than inventing another hover

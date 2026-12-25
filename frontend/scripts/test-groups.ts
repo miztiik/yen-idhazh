@@ -30,7 +30,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'console-run-health', 'console-shell', 'console-site-size',
 		'console-stage-timing-days', 'console-timings', 'console-voices', 'console-voices-cuts',
 		'console-visual-attempts', 'console-voices-fetch-time',
-		'console-voices-feeds', 'console-voices-retiring', 'console-voices-sources',
+		'console-voices-classification', 'console-voices-feeds', 'console-voices-retiring', 'console-voices-sources',
 		'console-waiting', 'console-window', 'day-list',
 		'day-metrics', 'day-seam', 'day-search', 'day-states', 'duration-cohort', 'empty-day',
 		'explorer-status',

@@ -42,7 +42,9 @@
 		}) ?? routes[0]
 	);
 	const active = $derived(route.id);
-	const contents = $derived(routeConsole(active).panel_groups.filter((group) => group.title !== ''));
+	// "On this page" links are in-page anchors, so only the page that holds those groups lists them; a tab route has its own content.
+	const onOwnPage = $derived(page.route.id === route.href.replace(/\/$/, ''));
+	const contents = $derived(onOwnPage ? routeConsole(active).panel_groups.filter((group) => group.title !== '') : []);
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');
 
@@ -263,7 +265,7 @@
 				<span class="pill-label">{route.label}</span>
 				<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 			</button>
-			{#if windowSource.activeTabLabel}
+			{#if windowSource.activeTabLabel && windowSource.activeTabLabel !== route.label}
 				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}

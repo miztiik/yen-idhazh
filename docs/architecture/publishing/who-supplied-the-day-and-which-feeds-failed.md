@@ -1,15 +1,27 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
-`/console/voices/` answers two questions in seven panels. The order, stable ids,
+`/console/voices/` answers two questions in eight panels. The order, stable ids,
 judged inventory and route thresholds live in `config/console/voices.json`.
 The owning page reads the immutable console configuration; its server load
 does not serialize another console configuration or an article ledger.
 
 ## What the sources supplied
 
-1. **`source-health` - Saved source health and yield.** The saved source-health
+1. **`top-voices` - Top voices over time.** The voices that supplied the most
+   articles in the window, as count stacks with the largest at the bottom and
+   everything else named in the reading under the chart. The count is of
+   published articles, taken from the published editions at build time. The
+   panel's refresh button rechecks one UTC day from the published site.
+2. **`feed-health` - Feed health over time.** Feeds failing per run or day as a
+   stack of failed and answered-with-nothing, larger group at the bottom, with a
+   headline count of feeds failing for one UTC day and its change on the day
+   before (fewer is better). A feed counts once per column by the worst thing it
+   did; feeds that delivered, were refused by robots.txt or were rested are the
+   not-failing share, as the feed record's own rules count them. It reads the
+   same saved build-time feed record as `feeds-failed`.
+3. **`source-health` - Saved source health and yield.** The saved source-health
    view keeps permission, reading, retirement and yield separate, and the panel
    says it holds no current planner requests: Data Explorer's `feed-health-state`
    does. Every permission and reading state appears, including states containing
@@ -18,7 +30,7 @@ does not serialize another console configuration or an article ledger.
    ranked yield list compares each source against the best source. The view's
    complete-day floor decides whether it prints counts or rates; source-owned
    failures are never subtracted from both denominator and numerator.
-2. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
+4. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
    record (no job files feed reads now) and native `feedsFailedQuery` meet in
    two tile rows per source: feed
    above article. Filled means failure, outlined means recorded without a
@@ -48,7 +60,7 @@ does not serialize another console configuration or an article ledger.
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
    partial evidence.
-3. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
+5. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
    ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
    cannot support this comparison. Robots, previous attempts/retries, connecting,
    waiting for headers and the remaining fetch time split the whole only when
@@ -61,7 +73,7 @@ does not serialize another console configuration or an article ledger.
    the whole, the breakdown is refused, not clamped. The whole can remain useful
    with an explicitly unknown split. The retry-count statement requires recorded
    retry evidence, not an empty list.
-4. **`retiring` - Saved source retirement evidence.** The saved view's target
+6. **`retiring` - Saved source retirement evidence.** The saved view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
    `days_under_the_mark` and named `retires_on`; the browser does not make a
@@ -70,16 +82,10 @@ does not serialize another console configuration or an article ledger.
    `auto_retire` of false adds `This run did not retire sources based on yield.`
    Rows below either evidence floor retain their squares and counts but acquire
    no countdown. Empty and missing snapshot readings have different sentences.
-5. **`source-cuts` - Sources cut short most often.** Native `sourceCutsQuery`
-   now supplies the existing `SourceCutRange` geometry at view time. Its log
-   axis and original-length range remain. Stable source/address keys collapse
-   reruns; the strongest recorded pre-cap reading wins. Unknown before/after
-   lengths are neither zeroes nor evidence for a cut-share denominator. The
-   typical removed words compare against the source's original-length range.
 
 ## What the ranking did
 
-6. **`ranking-discount` - Saved feed ranking discounts.** This is the saved
+7. **`ranking-discount` - Saved feed ranking discounts.** This is the saved
    source-health view's reliability, not an item ledger substitute: a failed
    feed may have supplied no item row. The ranked value is `1 - reliability`,
    heaviest discount first, with most reads breaking ties. The rule is
@@ -87,7 +93,7 @@ does not serialize another console configuration or an article ledger.
    feeds get bars. Measured full-weight feeds and unread default-full-weight
    feeds are separately counted in the tail. The panel names the saved run and
    its fixed reliability span, and says the former planner applied the factors.
-7. **`why-chosen` - Why the newest day's articles were chosen.** Native
+8. **`why-chosen` - Why the newest day's articles were chosen.** Native
    `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
    the newest recorded day. Authority, recency, lens, watchlist and carriage,
    in that order, must sum to `selection_score` within `0.000001`. Authority
@@ -101,12 +107,12 @@ does not serialize another console configuration or an article ledger.
 
 ## The route's read and its four nothings
 
-The four declared queries are imported from `queries/voices.ts`, with no second
+The three declared queries are imported from `queries/voices.ts`, with no second
 column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
 telemetry publishes the provisional tail. Reach and slices use the shared
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
-The fetch timing, cuts and newest-day choice use article ledger reach. The
+The fetch timing and newest-day choice use article ledger reach. The
 failure panel asks the same live-consented article query for at most two
 disjoint preset-bounded spans, so a later article day neither rolls the paired
 comparison off the feed record nor makes the query read an unrelated gap.
@@ -188,6 +194,7 @@ then use the existing test timeout for their own browser work.
 ## See also
 
 - [console.md](console.md): console route questions.
+- [what-the-voices-tabs-draw.md](what-the-voices-tabs-draw.md): the Classification tab beside this page.
 - [console-truncation.md](console-truncation.md): original-length/cap geometry.
 - [../sources/health.md](../sources/health.md): what the saved feed rows and the source-health view say.
 - [../../concepts/console-design/what-the-quality-and-source-panels-draw.md](../../concepts/console-design/what-the-quality-and-source-panels-draw.md): source/readout doctrine.

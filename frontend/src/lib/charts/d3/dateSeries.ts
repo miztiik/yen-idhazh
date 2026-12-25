@@ -12,7 +12,7 @@
  * **The dates on the axis come from `dayTicks`**, the one rule this console has
  * for a date axis, and never from an axis generator.
  */
-import { area, curveLinear, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
+import { area, curveLinear, curveStepAfter, line, stack, stackOrderAscending, stackOrderDescending } from 'd3-shape';
 
 import { dayTicks, type DayTick, type Frame } from '../frame';
 import { measuredTrendPath, measuredTrendPoints } from '../measured-trend';
@@ -79,7 +79,7 @@ export interface DateSeriesOptions {
 	/** Draw non-additive series from the same zero baseline instead of stacking. */
 	overlaid?: boolean;
 	/** Rank each day's parts independently; other charts retain their declared series order. */
-	stackOrder?: 'series' | 'descending';
+	stackOrder?: 'series' | 'ascending' | 'descending';
 	/** Keep the declared series order when two ranked daily parts have equal size. */
 	stackTies?: 'series';
 	/** Discrete counts may mark a true baseline zero without drawing missing days. */
@@ -434,7 +434,13 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		});
 		if (opts.domain === undefined) return axis;
 		const [low, high] = opts.domain;
-		if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high || [...readings, ...spreads, ...rules.map((named) => named.at)].some((value) => value < low || value > high)) throw new Error('The date series domain must contain all readings, spreads and rules.');
+		// Adding shares can put a complete stack a few floating-point steps over its ceiling.
+		const stackSlack = stacked ? Number.EPSILON * Math.max(1, Math.abs(high)) * series.length : 0;
+		if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high ||
+			readings.some((value) => value < low || value > high + stackSlack) ||
+			[...spreads, ...rules.map((named) => named.at)].some((value) => value < low || value > high)) {
+			throw new Error('The date series domain must contain all readings, spreads and rules.');
+		}
 		const placed = valueAxis([low, high], box, {
 			along: 'y',
 			ticks: opts.valueTicks,
@@ -575,10 +581,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		.keys(keys)
 		.value((day, key) => day[key] ?? 0)(table);
 	const rankedStack = stack<Record<string, number | null>, string>()
-		.keys(opts.stackTies === 'series' ? [...keys].reverse() : [...keys].sort().reverse())
+		.keys(opts.stackTies === 'series'
+			? opts.stackOrder === 'ascending' ? [...keys] : [...keys].reverse()
+			: opts.stackOrder === 'ascending' ? [...keys].sort() : [...keys].sort().reverse())
 		.value((day, key) => day[key] ?? 0)
-		.order(stackOrderDescending);
-	const ranked = opts.stackOrder === 'descending'
+		.order(opts.stackOrder === 'ascending' ? stackOrderAscending : stackOrderDescending);
+	const ranked = opts.stackOrder === 'ascending' || opts.stackOrder === 'descending'
 		? table.map((day) => new Map(rankedStack([day]).map((layer) => [layer.key, layer[0]])))
 		: null;
 	const totals = layers.length === 0 ? [] : layers[layers.length - 1].map((span) => span[1]);
@@ -607,7 +615,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			const value = table[at][layer.key];
 			if (value === null || (value === 0 && !opts.markBarZeros)) return [];
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
-			const top = axis.scale(placed[1]);
+			const top = axis.scale(Math.min(placed[1], axis.domain[1]));
 			const entry = series[index];
 			const slotKey = slotKeys[at]!;
 			return [

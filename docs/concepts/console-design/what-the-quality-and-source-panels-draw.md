@@ -280,15 +280,11 @@ nothing when its data is missing teaches an operator to stop looking at it.
 
 ## What the truncation cap cost, by source
 
-`Sources cut short most often` is one row per source, ten of them, and it is the
-only place on the site that names a source next to a number about that source.
-It exists for one decision: **whether raising the truncation cap would actually
-reach a source's articles.** It is a horizontal range plot on a log word-length
-axis - a track from the source's shortest article to its longest, a dot at the
-middle one, and a dashed rule at each cut point across every row. Everything
-right of the widest rule is where the cap bites. The geometry, the margins and
-the four other places the console reports the cap are in
-[../../architecture/publishing/console-truncation.md](../../architecture/publishing/console-truncation.md).
+`Sources cut short most often` was a per-source range plot of article lengths
+against the cut point. The Voices panel was removed, and the geometry rules
+below describe helpers that stay in `frame.ts` until they are deleted with their
+tests. The per-source reading it gave is no longer drawn; the model table still
+reports the cut counts per day.
 
 - **The cap is on the chart.** This is the whole defect the plot fixes. Five
  columns of numbers were unreadable because the one number every column had to
