@@ -7,7 +7,7 @@ const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together, and a saved map of another version is refitted",
   changelog: [
-    { version: TRACK_TOPICS_VERSION, change: "Carry topics, names and digests from the saved map between full fits." },
+    { version: TRACK_TOPICS_VERSION, change: "Carry topics, names and digests from the saved map between full fits, and write a briefing." },
     { version: "2026-12-24", change: "Name topics from their topic sentences and measure topic quality against targets." },
     { version: "2026-12-23", change: "Declare topic maps, topic names, event digests and story assignment." },
   ],
@@ -183,6 +183,14 @@ export const StageTimeSchema = z.strictObject({
 });
 export type StageTime = z.infer<typeof StageTimeSchema>;
 
+export const BriefingSchema = z.strictObject({
+  /** Null when the model's reply was refused; the reasons say why. */
+  text: z.string().nullable(),
+  faithfulness: Ratio.nullable(),
+  reasons: z.array(z.string()),
+});
+export type Briefing = z.infer<typeof BriefingSchema>;
+
 export const TopicMapSchema = z.strictObject({
   version,
   window: z.strictObject({ from: Day, to: Day }),
@@ -195,6 +203,7 @@ export const TopicMapSchema = z.strictObject({
   fitted_on: Day,
   /** New stories stopped fitting the saved topics, so the next run fits again. */
   refit_due: z.boolean(),
+  briefing: BriefingSchema.nullable(),
   topics: z.array(TopicSchema),
   story_groups: z.array(StoryGroupSchema),
   events: z.array(StoryEventSchema),
@@ -259,6 +268,16 @@ export type DigestEventRequest = z.infer<typeof DigestEventRequestSchema>;
 export const DigestEventResponseSchema = z.strictObject({ version, digest: EventDigestSchema }).meta(meta);
 export type DigestEventResponse = z.infer<typeof DigestEventResponseSchema>;
 
+export const WriteBriefingRequestSchema = z.strictObject({
+  version,
+  window: z.strictObject({ from: Day, to: Day }),
+  events: z.array(z.strictObject({ headline: z.string().max(500), summary: z.string().max(20_000) })).min(1).max(12),
+}).meta(meta);
+export type WriteBriefingRequest = z.infer<typeof WriteBriefingRequestSchema>;
+
+export const WriteBriefingResponseSchema = z.strictObject({ version, briefing: BriefingSchema }).meta(meta);
+export type WriteBriefingResponse = z.infer<typeof WriteBriefingResponseSchema>;
+
 export const TrackTopicsHealthSchema = z.strictObject({
   version,
   status: z.literal("ok"),
@@ -280,6 +299,7 @@ export const BUILD_TOPIC_MAP_PATH = `${route}/build-topic-map` as const;
 export const LABEL_TOPIC_PATH = `${route}/label-topic` as const;
 export const DIGEST_EVENT_PATH = `${route}/digest-event` as const;
 export const SCORE_TOPIC_MAP_PATH = `${route}/score-topic-map` as const;
+export const WRITE_BRIEFING_PATH = `${route}/write-briefing` as const;
 
 export function describeTrackTopicsRoutes() {
   const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
@@ -301,6 +321,7 @@ export function describeTrackTopicsRoutes() {
       [LABEL_TOPIC_PATH]: post("LabelTopicRequest", "LabelTopicResponse"),
       [DIGEST_EVENT_PATH]: post("DigestEventRequest", "DigestEventResponse"),
       [SCORE_TOPIC_MAP_PATH]: post("ScoreTopicMapRequest", "TopicMap"),
+      [WRITE_BRIEFING_PATH]: post("WriteBriefingRequest", "WriteBriefingResponse"),
     },
     components: { schemas: {
       Health: json(TrackTopicsHealthSchema), Refusal: json(TrackTopicsRefusalSchema),
@@ -308,6 +329,7 @@ export function describeTrackTopicsRoutes() {
       LabelTopicRequest: json(LabelTopicRequestSchema), LabelTopicResponse: json(LabelTopicResponseSchema),
       DigestEventRequest: json(DigestEventRequestSchema), DigestEventResponse: json(DigestEventResponseSchema),
       ScoreTopicMapRequest: json(ScoreTopicMapRequestSchema),
+      WriteBriefingRequest: json(WriteBriefingRequestSchema), WriteBriefingResponse: json(WriteBriefingResponseSchema),
     } },
   };
 }

@@ -21,8 +21,9 @@ export function runTopicApiServer() {
       start: async signal => {
         const root = process.cwd();
         const settings = await loadTrackTopicsSettings(root);
-        const [label, digest] = await Promise.all([settings.labels.prompt_file, settings.digests.prompt_file]
-          .map(file => readFile(join(root, file), "utf8")));
+        const [label, digest, briefing] = await Promise.all(
+          [settings.labels.prompt_file, settings.digests.prompt_file, settings.briefing.prompt_file]
+            .map(file => readFile(join(root, file), "utf8")));
         const encoder = startup.encoder_binding === null ? null : await createStoryEncoder({
           root, settings, bindingFile: join(root, startup.encoder_binding), signal,
         });
@@ -35,7 +36,7 @@ export function runTopicApiServer() {
             identity,
             create: () => createTopicApp({
               root, directory: startup.directory, modelDirectory: startup.model_directory, settings,
-              prompts: { label: label!, digest: digest! }, encoder, generate: serving?.generate ?? null,
+              prompts: { label: label!, digest: digest!, briefing: briefing! }, encoder, generate: serving?.generate ?? null,
               generation: serving && {
                 ...serving.model, label_prompt_sha256: sha256(label!), digest_prompt_sha256: sha256(digest!),
               },

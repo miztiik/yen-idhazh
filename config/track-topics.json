@@ -1,7 +1,7 @@
 {
   "version": "2026-12-25",
   "changelog": [
-    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them."},
+    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
     {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
   ],
@@ -59,6 +59,15 @@
     "summary_chars": 1200,
     "name_chars": 60,
     "detail_chars": 300
+  },
+  "briefing": {
+    "prompt_file": "config/prompts/track-topics/write-briefing.txt",
+    "events": 8,
+    "event_chars": 400,
+    "max_tokens": 220,
+    "temperature": 0.1,
+    "text_chars": 900,
+    "faithfulness_floor": 0.5
   },
   "quality": {
     "targets": {

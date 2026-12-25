@@ -10,8 +10,12 @@ import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
 import { distinctKeywords, labelStoryTopic } from "../src/label-story-topic";
 import { assessTopicQuality } from "../src/measure-topic-quality";
-import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
+import { renderReportPage } from "../src/report/render-report-page";
+import { renderRunSummary } from "../src/report/render-run-summary";
 import { chooseReports, describeTopicMap } from "../src/describe-topic-map";
+import { stripPublisherName } from "../src/strip-publisher-name";
+import { writeBriefing } from "../src/write-briefing";
+import { clipAtWord } from "../src/check-generated-text";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -97,7 +101,7 @@ const map: TopicMap = TopicMapSchema.parse({
   version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
   recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
     settings_version: "2026-12-23" },
-  generation: null, fit_reason: "first_run", fitted_on: "2026-12-22", refit_due: false,
+  generation: null, fit_reason: "first_run", fitted_on: "2026-12-22", refit_due: false, briefing: null,
   topics: [{ topic_id: 0, topic_key: "t-1", first_seen: "2026-12-22", label: hostile, summary: null, label_reason: null,
     label_faithfulness: null, keywords: [{ term: hostile, score: 1 }], topic_sentences: [{ story_id: "a", sentence: hostile }],
     story_count: 1, source_count: 1, central_story_ids: ["a"], centroid: Array.from({ length: 768 }, () => 0),
@@ -113,12 +117,14 @@ const map: TopicMap = TopicMapSchema.parse({
   quality: [], sweep: [], stages: [],
 });
 
+const page = (shown: TopicMap) => renderReportPage(shown, { machine: null, digestFloor: 0.5 });
+
 test("story text never becomes markup, a script link or a run-summary link", () => {
-  const page = renderTopicPage(map);
-  expect(page).not.toContain("<script>");
-  expect(page).not.toContain("javascript:");
-  expect(renderRunSummary(map)).not.toContain("](https://evil.test)");
-  expect(renderRunSummary(map)).not.toContain("www.evil");
+  const html = page(map);
+  expect(html).not.toContain("<script>");
+  expect(html).not.toContain("javascript:");
+  expect(renderRunSummary(map, null)).not.toContain("](https://evil.test)");
+  expect(renderRunSummary(map, null)).not.toContain("www.evil");
 });
 
 test("a multi-report event with no topic still shows, as story clusters", () => {
@@ -127,16 +133,36 @@ test("a multi-report event with no topic still shows, as story clusters", () => 
     stories: [...map.stories, { ...map.stories[0]!, story_id: "b", title: "Second report" }],
     story_groups: [...map.story_groups, { group_id: "b", story_ids: ["b"], central_story_id: "b", topic_id: -1, probability: 0 }],
     events: [{ ...map.events[0]!, topic_id: -1, group_ids: ["a", "b"], story_ids: ["a", "b"], source_count: 2, digest: {
-      headline: "h", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [],
+      headline: "Loose headline", summary: "s.", who: [], where: "", when: "", why_how: "", updates: [],
       conflicts: [{ reports: [1, 2], point: "Report 1 says eight days." }], report_story_ids: ["a", "b"],
       faithfulness: 1, fallback: false, reasons: [], rejected_summary: null,
     } }],
   });
-  const page = renderTopicPage(loose);
-  expect(page).toContain('<article class="event" id="e">');
-  expect(page).toContain("Second report");
-  expect(page).toContain("1 = W, 2 = W");
-  expect(renderRunSummary(loose)).toContain("(2 sources)");
+  const html = page(loose);
+  expect(html).toContain("Loose headline");
+  expect(html).toContain("Second report");
+  expect(html).toContain("1 = W, 2 = W");
+  expect(renderRunSummary(loose, null)).toContain("2 reports, 2 sources");
+});
+
+test("a briefing keeps only text its events support", async () => {
+  const request = {
+    version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" },
+    events: [{ headline: "Dam fails", summary: "A dam failed and 40 homes flooded." }],
+  };
+  const brief = (text: string, score: number) => writeBriefing({
+    request, settings: settings.briefing, system: "system", signal,
+    generate: replying({ briefing: text }), score: async () => score,
+  });
+  expect(await brief("A dam failed on 20 December and 40 homes flooded.", 0.9))
+    .toEqual({ text: "A dam failed on 20 December and 40 homes flooded.", faithfulness: 0.9, reasons: [] });
+  expect((await brief("A dam failed and 90 homes flooded.", 0.9)).reasons).toEqual(["unsupported_number"]);
+  expect(await brief("A dam held.", 0.1)).toEqual({ text: null, faithfulness: 0.1, reasons: ["unfaithful_summary"] });
+});
+
+test("a clipped source never ends inside a figure", () => {
+  expect(clipAtWord("The fire burned 500,000 acres", 21)).toBe("The fire burned");
+  expect(clipAtWord("The fire burned 500,000 acres", 23)).toBe("The fire burned 500,000");
 });
 
 test("an event's digest reads the central report, the newest, and a spread of the timeline between", () => {
@@ -154,16 +180,19 @@ test("an event's digest reads the central report, the newest, and a spread of th
   expect(chooseReports(event, stories, 10).map(row => row.story_id)).toHaveLength(6);
 });
 
-test("a keyword that only repeats a higher-ranked one is dropped", () => {
-  const ranked = ["chief justice surya", "justice surya", "chief justice", "justice surya kant", "renewables", "renewable energy"];
+test("a keyword that only repeats a higher-ranked one is dropped, and a story stops naming its own publisher", () => {
+  const ranked = ["chief justice surya", "justice surya", "chief justice", "justice surya kant", "renewables",
+    "renewable energy", "cyber attacks", "cyberattack"];
   expect(distinctKeywords(ranked.map(term => ({ term }))).map(keyword => keyword.term))
-    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy"]);
+    .toEqual(["chief justice surya", "justice surya kant", "renewables", "renewable energy", "cyber attacks"]);
+  expect(stripPublisherName("A Daily investigation: dailies report Daily's claim.", "Daily - World"))
+    .toBe("A investigation: dailies report 's claim.");
 });
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
     root, directory: "backend/var/track-topics/test", modelDirectory: "backend/var/track-topics/test-model", settings,
-    prompts: { label: "", digest: "" }, encoder: null, generate: null, generation: null, score: null, writeEvent: () => {},
+    prompts: { label: "", digest: "", briefing: "" }, encoder: null, generate: null, generation: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
   expect((await health.json() as { capabilities: object }).capabilities)
@@ -217,11 +246,12 @@ test("a carried name is kept until the model or a prompt changes, and the new te
       return { version: TRACK_TOPICS_VERSION, title: "Renamed", summary: "s", reason: null };
     },
     digest: async () => { throw new Error("no event has two reports"); },
+    brief: async () => { throw new Error("no event has a digest"); },
   });
   await describe(generation);
   expect([asked.length, carried.topics[0]!.label]).toEqual([0, hostile]);
   await describe({ ...generation, label_prompt_sha256: "new" });
   expect([asked.length, carried.topics[0]!.label, carried.generation.label_prompt_sha256])
     .toEqual([1, "Renamed", "new"]);
-  expect(carried.stages.map(stage => [stage.stage, stage.items])).toEqual([["label", 1], ["digest", 0]]);
+  expect(carried.stages.map(stage => [stage.stage, stage.items])).toEqual([["label", 1], ["digest", 0], ["briefing", 0]]);
 });

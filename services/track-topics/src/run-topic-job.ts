@@ -7,13 +7,16 @@ import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
   LABEL_TOPIC_PATH, LabelTopicResponseSchema, SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION,
+  WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
 import { mountTopicLabels } from "./mount-topic-labels";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
-import { renderRunSummary, renderTopicPage } from "./render-topic-report";
+import { readMachineFacts } from "./report/read-machine-facts";
+import { renderReportPage } from "./report/render-report-page";
+import { renderRunSummary } from "./report/render-run-summary";
 import { superviseTopicTask } from "./supervise-topic-task";
 
 const DEFAULT_OUT = "backend/var/track-topics/run";
@@ -92,6 +95,7 @@ async function main(argv: readonly string[]) {
         generation: health.generation,
         label: request => call(origin, LABEL_TOPIC_PATH, request, LabelTopicResponseSchema, settings, signal),
         digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
+        brief: request => call(origin, WRITE_BRIEFING_PATH, request, WriteBriefingResponseSchema, settings, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
       await mountTopicLabels({
@@ -109,8 +113,10 @@ async function main(argv: readonly string[]) {
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);
-    const summary = renderRunSummary(map);
-    await writeAtomic(join(root, out, "topic-report.html"), renderTopicPage(map));
+    const machine = readMachineFacts();
+    const summary = renderRunSummary(map, machine);
+    await writeAtomic(join(root, out, "topic-report.html"),
+      renderReportPage(map, { machine, digestFloor: settings.digests.faithfulness_floor }));
     await writeAtomic(join(root, out, "summary.md"), summary);
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
