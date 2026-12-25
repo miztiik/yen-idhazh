@@ -37,9 +37,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Mapping
 from functools import cache
 from pathlib import Path, PurePath
 from typing import Final
@@ -101,24 +99,9 @@ _FAMILY_BY_LEDGER = {
 }
 
 
-#: The registry every builder falls back to when a caller passes none, swapped
-#: for the run of a trial pass by `use_registry` and never by a builder itself.
-#: Production code never sets this: a call site that wants a trial address
-#: still passes no `registry` at all, because the active override, not the
-#: call site, says which. A `ContextVar` rather than a plain global: each
-#: thread gets its own value by default, and each asyncio task gets a copy
-#: taken at the point it was created, so a second trial root entered on
-#: another thread or task cannot see, or clobber, this one's override even
-#: though both run in the same process.
-_ACTIVE_OVERRIDE: ContextVar[DoorRegistry | None] = ContextVar("_ACTIVE_OVERRIDE", default=None)
-
-
 def _registry(registry: DoorRegistry | None) -> DoorRegistry:
-    """The caller's fixture registry, the active override, or the committed one."""
-    if registry is not None:
-        return registry
-    active = _ACTIVE_OVERRIDE.get()
-    return _REGISTRY if active is None else active
+    """The caller's fixture registry, or the committed one."""
+    return _REGISTRY if registry is None else registry
 
 
 def family_of(ledger: LedgerName) -> LedgerFamily:
@@ -142,66 +125,6 @@ def is_judge_ledger(ledger: LedgerName) -> bool:
         LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS,
         LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
     )
-
-
-@contextmanager
-def use_registry(registry: DoorRegistry | None) -> Iterator[None]:
-    """Swap the active override for one block, then put back whatever it was.
-
-    One process runs one trial root at a time, so the registry every builder
-    falls back to can be swapped once around that run instead of every call
-    site threading a `registry=` argument through stage code that never knew
-    trials existed. Nested use is restored to the enclosing override rather
-    than to `None`, so a block that opens inside another's `with` leaves it
-    exactly as it found it. The restore uses the token `ContextVar.set`
-    returns rather than a saved value, so it undoes exactly this block's
-    change even if another thread or task set its own override in between.
-    """
-    token = _ACTIVE_OVERRIDE.set(registry)
-    try:
-        yield
-    finally:
-        _ACTIVE_OVERRIDE.reset(token)
-
-
-def overlay_registry(
-    segments: Sequence[str], *, registry: DoorRegistry | None = None
-) -> DoorRegistry:
-    """The registry this build loaded, or `registry`, with `segments` spliced into every prefix.
-
-    Built for `use_registry`, so a trial run's producers and its compaction pass
-    address the same files with no call site telling a ledger where a trial
-    puts it. `segments` is what the trial root names beyond `state/` - one
-    bench segment, or a case segment after it.
-
-    A door ledger (`Grain.RAW_AND_COMPACT`) has no folder of its own under
-    `state/` - its tier comes from `raw_root`/`compact_root`, not from its
-    prefix - so `segments` goes in front of its prefix, putting the tier first
-    and the trial segments right after it: `state/<raw|compact>/<segments>/<ledger>/...`.
-
-    `traces` gets its own folder under `raw/`: `state/raw/traces/<segments>`.
-    Production traces remain under `state/traces/`, with their own 7-day
-    retention task. Trial traces are JSONL kept for the trial's longer,
-    report-only window (`config/gardener/trials.json`). Keeping the claims at
-    `state/traces` and `state/raw/traces/<segments>` prevents either task from
-    deleting inside the other's tree. The raw-root name changes the location,
-    not the trace format or its registry grain.
-
-    Every remaining grain already owns a folder under `state/` at `prefix[0]`
-    with nothing else claiming inside it for a different window, so that
-    folder stays first and `segments` goes in right behind it.
-    """
-    base = _registry(registry)
-    overlaid: dict[LedgerName, LedgerEntry] = {}
-    for name, held in base.items():
-        if held.grain is Grain.RAW_AND_COMPACT:
-            new_prefix = (*segments, *held.prefix)
-        elif name is LedgerName.TRACES:
-            new_prefix = (RAW_DIRNAME, name.value, *segments)
-        else:
-            new_prefix = (held.prefix[0], *segments, *held.prefix[1:])
-        overlaid[name] = held.model_copy(update={"prefix": new_prefix})
-    return overlaid
 
 
 def entry(ledger: LedgerName, *, registry: DoorRegistry | None = None) -> LedgerEntry:
