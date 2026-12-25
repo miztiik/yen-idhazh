@@ -513,17 +513,17 @@ for the reason and its check.
 ## Pipeline tests
 
 By default, draw one replayable set of articles for all enabled cases in
-`config/pipeline-tests.json`. The `plan` job's Python draw writes the drawn pages as
+`config/pipeline-tests.json`. The `plan` job's draw
+(`services/digest-worker/scripts/draw-digest-trial-pages.ts`) writes the drawn pages as
 a request file, and the feed planner's page-planning script
 (`services/feed-ingest-plan/scripts/plan-given-pages.ts`) reads each page once with
 the planner's own fetch, parse and input-limit code and writes the planner's
 selected-articles file; every runner passes that one file to `work` and `record`, so
 all of them work the same text and record the same item ids. A page that cannot be
 read fails the `Plan the articles` step, naming the page's address, its feed and the
-cause, before any runner starts a model. The draw stays in Python because Python
-owns `config/pipeline-tests.json` and the runner matrix read from it. The script
-reads no test configuration: the two meet only in the request file, whose shape the
-planner's package declares and a Python test parses with that declaration.
+cause, before any runner starts a model. The planner script reads no test
+configuration: the draw and the planner meet only in the request file, whose shape
+the planner's package declares.
 Run the real production stages with a separate model server per runner. Let sibling
 runners finish after a failure. The report must fail for an enabled case with no
 summary or with an item outside the draw. This tests execution, not model quality

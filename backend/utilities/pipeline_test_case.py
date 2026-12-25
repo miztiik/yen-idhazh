@@ -1,11 +1,8 @@
-"""Which runners a pipeline-test dispatch starts, and what one of them runs.
+"""What does one pipeline-test runner do once its model server is healthy?
 
-`jobs` prints the matrix the plan job hands to GitHub: one entry for every
-runner of every test case `config/pipeline-tests.json` switches on. `run` is
-what one of those runners does once its model server is healthy: every shard
-it holds, all at once against that one server, through the two production
-commands a work job runs - `work`, then `record` - and then the run is filed
-beside the test case's config for the upload to take.
+`run` works every shard the runner holds, all at once against that one server,
+through the two production commands a work job runs - `work`, then `record` -
+and then files the run beside the test case's config for the upload to take.
 
 Every test case works the same selected-articles file, so every test case
 records the same item ids. The plan job wrote that file once, in the planner's
@@ -30,7 +27,6 @@ every shard inherits its binding through the environment.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -60,20 +56,6 @@ SELECTED_ARTICLES_FILE = Path("backend/var/pipeline-tests/selected-articles.json
 
 #: Where a run writes, before the test case takes it.
 RUN_ROOT = Path("backend/var/run")
-
-#: The key the plan job publishes the matrix under.
-JOBS_KEY = "jobs"
-
-
-def jobs(settings: PipelineTestsConfig) -> str:
-    """The `key=value` line the plan job appends to `$GITHUB_OUTPUT`.
-
-    Compact JSON, because a step output is one line.
-    """
-    matrix = [
-        {"test_case": test_case.id, "runner": runner} for test_case, runner in settings.runs()
-    ]
-    return f"{JOBS_KEY}={json.dumps(matrix, separators=(',', ':'))}"
 
 
 def work_command(
@@ -180,7 +162,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-root", type=Path, default=Path("config"))
     verbs = parser.add_subparsers(dest="verb", required=True)
-    verbs.add_parser("jobs", help="Print the matrix of runners the enabled test cases need.")
     one = verbs.add_parser("run", help="Work the shards one runner of a test case holds.")
     one.add_argument("test_case", help="an id config/pipeline-tests.json switches on")
     one.add_argument("date", help="the day the selected articles were written for")
@@ -204,9 +185,6 @@ def main(argv: list[str] | None = None) -> int:
     settings = PipelineTestsConfig.from_json(
         (args.config_root / "pipeline-tests.json").read_text(encoding="utf-8")
     )
-    if args.verb == "jobs":
-        print(jobs(settings))
-        return 0
     return run(
         settings,
         args.test_case,
