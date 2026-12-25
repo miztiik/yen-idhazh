@@ -1,6 +1,14 @@
-/** What may the publication readers warn about? */
+/** Which warnings from the publication and ledger readers does the publisher pass on? */
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+
+export const LedgerWriteSkippedSchema = z.strictObject({
+  event: z.literal("ledger_write_skipped"),
+  ledger: z.string().min(1).max(80),
+  family: z.string().min(1).max(80),
+  lifecycle_status: z.enum(["paused", "retired"]),
+  row_count: z.int().nonnegative(),
+});
 
 export const DayMetricsWarningSchema = z.strictObject({
   event: z.literal("day-metrics-ledger-read"),

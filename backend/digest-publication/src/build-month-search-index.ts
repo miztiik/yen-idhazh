@@ -2,10 +2,6 @@
 import { SearchIndexSchema } from "@idhazh/common-contracts/schemas/search-index";
 import type { SearchIndex as MonthSearchIndex, SearchIndexEntry } from "@idhazh/common-contracts/schemas/search-index";
 import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
-import type { z } from "zod";
-import type {
-  IncompatibleEmbeddingsWarningSchema, InvalidVectorWarningSchema,
-} from "./declare-publication-warnings";
 import {
   SEARCH_DIMENSIONS, SEARCH_DTYPE, SEARCH_VECTOR_SCALE, vectorBytes,
 } from "./pack-digest-vectors";
@@ -36,18 +32,13 @@ export function buildMonthSearchIndex(
     const block = day.embeddings;
     const matches = block && block.model_id === model_id && block.dimensions === dimensions && block.dtype === dtype;
     if (block && !matches) {
-      writeEventLine({
-        event: "search-index.incompatible-embeddings", date: day.date, model_id: block.model_id,
-        dimensions: block.dimensions, dtype: block.dtype,
-      } satisfies z.infer<typeof IncompatibleEmbeddingsWarningSchema>);
+      writeEventLine({ event: "search-index.incompatible-embeddings", date: day.date, model_id: block.model_id, dimensions: block.dimensions, dtype: block.dtype });
     }
     for (const item of day.items) {
       const encoded = matches ? block.vectors[item.item_id] : undefined;
       const raw = encoded === undefined ? null : vectorBytes(encoded, dimensions);
       if (encoded !== undefined && raw === null) {
-        writeEventLine({
-          event: "search-index.invalid-vector", date: day.date, item_id: item.item_id, dimensions,
-        } satisfies z.infer<typeof InvalidVectorWarningSchema>);
+        writeEventLine({ event: "search-index.invalid-vector", date: day.date, item_id: item.item_id, dimensions });
       }
       const entry: SearchIndexEntry = {
         date: day.date, item_id: item.item_id, title: item.title, vector: raw === null ? null : offset,

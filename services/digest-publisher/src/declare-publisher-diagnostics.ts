@@ -1,11 +1,10 @@
 /** Which bounded site and corpus facts may be sent to the supervisor? */
 import { DateStampSchema } from "@idhazh/common-contracts";
-import { LedgerWriteSkippedSchema } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import {
   ConsoleBandHostWarningSchema, DayMetricsWarningSchema, IncompatibleEmbeddingsWarningSchema,
-  InvalidVectorWarningSchema,
-} from "../../../backend/digest-publication/src/declare-publication-warnings";
+  InvalidVectorWarningSchema, LedgerWriteSkippedSchema,
+} from "./declare-publisher-reader-warnings";
 
 export const PublisherSiteBudgetDiagnosticSchema = z.strictObject({
   code: z.literal("PUBLISHER_SITE_BUDGET_WARNING"),

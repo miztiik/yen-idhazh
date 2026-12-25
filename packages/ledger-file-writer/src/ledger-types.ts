@@ -1,7 +1,6 @@
 import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { ArrowColumn } from "./parquet/arrow-builder";
 import type { z } from "zod";
-import type { LedgerWriteSkippedSchema } from "./declare-skipped-write";
 import type { PersistedLedgerFileSchema } from "./ledger-file-receipt";
 
 export type LedgerRowContract<T extends object> = {
@@ -75,5 +74,11 @@ export type PersistLedgerResult =
       status: "skipped";
       reason: "ledger_not_active";
       files: [];
-      warning: z.infer<typeof LedgerWriteSkippedSchema>;
+      warning: {
+        event: "ledger_write_skipped";
+        ledger: string;
+        family: string;
+        lifecycle_status: "paused" | "retired";
+        row_count: number;
+      };
     };
