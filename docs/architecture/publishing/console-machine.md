@@ -124,10 +124,10 @@ recorded run ID is a long number.
 
 Token warnings come from a separate fixed-span `item-health` query over
 earlier matching runs, or earlier UTC days in the day view. That read covers
-far more history than the charts, so each panel draws and offers Refresh as soon
-as its own values arrive while the warnings are still checking. A triangle marks a
-total more than the configured number of sample standard deviations from that
-history. Runs match on model, quantisation, context size, slots, threads, batch
+far more history than the charts, so the panels draw and offer Refresh without
+waiting for it, and the warnings read as checking until it lands. A triangle
+marks a total more than the configured number of sample standard deviations from
+that history. Runs match on model, quantisation, context size, slots, threads, batch
 size, temperature and summary budget. A recorded settings change, or a run or
 day left unassessed, restarts the history. A different cohort, unknown settings
 or incomplete history leaves a run or day unassessed. A day is compared only
