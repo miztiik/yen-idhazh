@@ -4,6 +4,7 @@ export { writeAtomically } from "./atomic-file";
 export { persistRawLedger } from "./persist-raw";
 export { persistCompactLedger } from "./persist-compact";
 export { PersistedLedgerFileSchema } from "./ledger-file-receipt";
+export { LedgerWriteSkippedSchema } from "./declare-skipped-write";
 export type {
   LedgerPeriod,
   LedgerRegistration,
@@ -37,7 +38,7 @@ export {
 export { decodeLedgerJson, readVerifiedLedgerJson } from "./read-verified-ledger-json";
 export { buildIdentityCells } from "./row-identity";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";
-export { regularLedgerPath } from "./regular-ledger-path";
+export { isMissingLedgerPath, regularLedgerPath } from "./regular-ledger-path";
 export { retainVerifiedLedgerFile } from "./retain-verified-ledger-file";
 export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";

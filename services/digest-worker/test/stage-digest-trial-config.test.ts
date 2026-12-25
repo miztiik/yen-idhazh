@@ -22,8 +22,9 @@ test("a trial changes only its admitted preset controls without moving the model
       await mkdir(dirname(path), { recursive: true });
       await copyFile(join(source, name), path);
     }
+    const committedTrials = await Bun.file(join(source, "pipeline-tests.json")).json();
     await writeFile(join(config, "pipeline-tests.json"), JSON.stringify({
-      version: "2026-09-29", test_cases: [{ id: "narrow", enabled: true, n_ctx: 1024, asks_for_a_visual_plan: false }],
+      ...committedTrials, test_cases: [{ id: "narrow", enabled: true, n_ctx: 1024, asks_for_a_visual_plan: false }],
     }));
     await stageCandidateConfig(root, app.models_file, "pipeline-tests");
     const { binding } = await recordedDigestServing(root);

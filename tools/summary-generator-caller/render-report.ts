@@ -1,6 +1,6 @@
 /** Which summary and saved event identities belong in the private job report? */
 import fs from "node:fs";
-import type { Writable } from "node:stream";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import type { RecordedSummaryStructuredOutput } from "./contracts/analysis-result.schema.js";
 import type { RecordedPipelineEvent } from "./contracts/pipeline-event.schema.js";
 
@@ -18,7 +18,7 @@ export function renderGithubStepSummary(
   modelName: string,
   result: RecordedSummaryStructuredOutput,
   events: RecordedPipelineEvent[],
-  options: { summaryPath?: string; diagnostic?: Pick<Writable, "write">; writeNotice?: boolean } = {},
+  options: { summaryPath?: string; diagnostic?: { write(text: string): unknown }; writeNotice?: boolean } = {},
 ): void {
   const tm = result.token_metrics;
   const sm = result.swap_metrics;
@@ -32,7 +32,7 @@ export function renderGithubStepSummary(
   const processMemory = (value: number) => formatMeasurement(sm.server_pid === null ? null : value, "MB");
 
   if (options.writeNotice !== false) {
-    (options.diagnostic ?? process.stderr).write(
+    (options.diagnostic ?? { write: writeLogText }).write(
       `::notice title=AI Pipeline Succeeded::Input: ${promptRate} (${promptCount}) | Output: ${completionRate} (${completionCount}) | Time: ${(tm.total_duration_ms / 1000).toFixed(1)}s | Peak swap: ${processMemory(sm.peak_server_swap_mb)}${legacy ? ` | ${legacyWarning}` : ""}\n`,
     );
   }

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { SlugSchema } from "@idhazh/common-contracts";
 import { LlamaModelPresetSchema, LlamaModelsFileSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { readServingConfigFile, ServingAppPointerSchema } from "./load-serving-settings";
 
@@ -41,7 +42,7 @@ if (import.meta.main) {
   });
   try { await stageCandidateConfig(process.cwd(), values["models-file"], values["trial-state"]); }
   catch (error) {
-    console.error(error instanceof z.ZodError
+    writeLogLine(error instanceof z.ZodError
       ? "Candidate preset, trial state or pointer failed validation"
       : "Could not read the selected candidate or write its scratch configuration");
     process.exitCode = 1;

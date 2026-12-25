@@ -44,7 +44,7 @@ export async function publishReport(root: string, page: string, env: NodeJS.Proc
     run: { run_id: runId, attempt: Number(attempt), started_at: new Date().toISOString(), context: createRootContext() },
     message: `small-model-tests: report for run ${runId}`,
   });
-  console.log(`Report on main: ${result.status} ${result.commit ?? ""}`);
+  process.stdout.write(`Report on main: ${result.status} ${result.commit ?? ""}\n`);
 }
 
 if (import.meta.main) {

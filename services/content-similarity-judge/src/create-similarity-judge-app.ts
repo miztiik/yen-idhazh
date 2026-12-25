@@ -1,5 +1,6 @@
 /** Allow one exact prepared request and no publication or model selection operations. */
 import { isDeepStrictEqual } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { Hono } from "hono";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
@@ -20,7 +21,7 @@ export function createSimilarityJudgeApp(worker: SimilarityJudge): ApiApplicatio
     try {
       raw = await readOperatorCommand(c.req.raw, CONTROL_BYTES, {
         ms: CONTROL_READ_MS,
-        onCleanupError: () => console.warn('{"event":"similarity_body_cleanup_failed"}'),
+        onCleanupError: () => writeEventLine({ event: "similarity_body_cleanup_failed" }),
       });
     } catch (error) {
       if (signal.aborted) return c.json({ code: "CANCELLED" }, 409, NO_STORE);

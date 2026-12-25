@@ -16,7 +16,6 @@
     "./response": "./src/read-owned-response.ts",
     "./readiness": "./src/read-api-readiness.ts",
     "./events": "./src/write-server-event.ts",
-    "./event-line": "./src/record-event-line.ts",
     "./child": "./src/run-http-child.ts",
     "./supervise-child": "./src/supervise-http-child.ts",
     "./child-failure": "./src/http-child-failure.ts"
@@ -26,12 +25,12 @@
     "test": "bun test --timeout 30000"
   },
   "dependencies": {
-    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "hono": "^4.10.0",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.0",
+    "@types/bun": "1.5.0",
     "typescript": "^5.9.3"
   }
 }

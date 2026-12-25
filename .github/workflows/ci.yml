@@ -195,6 +195,11 @@ jobs:
           npm ci --ignore-scripts --prefix frontend
           npm ci --ignore-scripts --prefix tools/check-publication
 
+      - name: Check that logs use the shared log functions
+        run: |
+          npm ci --ignore-scripts --prefix tools/check-log-writes
+          npm run --prefix tools/check-log-writes check
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -216,7 +221,7 @@ jobs:
             services/llama-serving
             services/model-guardrails
             services/pages-publication
-            services/serve-small-model
+            services/serve-litert
             services/summary-generator
             services/top-stories
             services/harvest-corpus
@@ -268,7 +273,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '1.5.0'
       - name: Install and verify the faithfulness runtime
         run: |
           python -m pip install -e .
@@ -304,7 +309,7 @@ jobs:
           version: '0.9.7'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '1.5.0'
       - name: Install the saved-score caller and both scorer environments
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
@@ -345,7 +350,7 @@ jobs:
             services/task-performance
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '1.5.0'
       - name: Check and test the Gardener package
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
@@ -422,7 +427,7 @@ jobs:
           cache-dependency-path: services/track-topics/worker/requirements.txt
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.13'
+          bun-version: '1.5.0'
       - name: Install the topic service, the packages it imports and its worker
         run: |
           set -euo pipefail

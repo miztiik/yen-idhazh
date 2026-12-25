@@ -3,6 +3,7 @@ import { appendFile, mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Sha256Schema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { requireMatchingModelObservation } from "@idhazh/llama-serving/model-observation";
@@ -154,7 +155,7 @@ async function runOwned(layout: Layout, signal: AbortSignal) {
           const receipt = await recordShardMemory(probes, {
             root, signal: AbortSignal.any([stop.signal, task.signal]),
           }, task.modelPin);
-          console.error(JSON.stringify({ event: "shard_memory_completed", ...receipt }));
+          writeEventLine({ event: "shard_memory_completed", ...receipt });
         } catch { warnWork("shard_memory_unavailable"); }
       })();
       try {
@@ -172,7 +173,7 @@ async function runOwned(layout: Layout, signal: AbortSignal) {
     outcome: signal.aborted ? "cancelled" : value.failure === undefined ? "success" : "error",
   });
   if (value.failure !== undefined) throw value.failure.cause;
-  console.log(JSON.stringify(value.result));
+  process.stdout.write(`${JSON.stringify(value.result)}\n`);
 }
 
 async function record(layout: Layout, signal: AbortSignal) {
@@ -207,9 +208,9 @@ if (import.meta.main) {
     else await record(layout, signal);
   } catch (error) {
     const code: unknown = error instanceof Error ? Reflect.get(error, "code") : undefined;
-    console.error(JSON.stringify({ event: "digest_work_job_failed", phase,
+    writeEventLine({ event: "digest_work_job_failed", phase,
       reason: typeof code === "string" && /^[a-z0-9_]+$/iu.test(code)
-        ? code : error instanceof Error ? error.name : "unknown" }));
+        ? code : error instanceof Error ? error.name : "unknown" });
     process.exitCode = 1;
   } finally {
     if (stopped !== undefined) process.exitCode = stopped;

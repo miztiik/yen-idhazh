@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Answer, ArticleSet, ShardResult, TestSettings } from "../src/declare-test-contracts";
 import { renderReportPage } from "../src/render-report-page";
 
-const settings = { engine_benchmark: null, excerpt_chars: 20, model_names: { small: "Small", prod: "Prod" } } as unknown as TestSettings;
+const settings = { excerpt_chars: 20, model_names: { small: "Small", prod: "Prod" } } as unknown as TestSettings;
 
 const answer = (value: Record<string, unknown> | null, reply = "{}"): Answer => ({
   article_id: "a1", source: "digest", title: "<script>x</script>", input_chars: 20, reply, answer: value,
@@ -13,7 +13,7 @@ const shard = (task: ShardResult["task"], answered: Answer): ShardResult => ({
   version: "2026-12-25", task, run_id: "1", attempt: 1, git_sha: "0123456789", measured_at: "2026-12-25T10:00:00Z",
   system_prompt: "Be brief.", host: null,
   models: [{
-    preset: "small", readiness: null, engine_speed: null, peak_memory_bytes: null, error: null, answers: [answered],
+    preset: "small", readiness: null, peak_memory_bytes: null, error: null, answers: [answered],
   }],
 });
 

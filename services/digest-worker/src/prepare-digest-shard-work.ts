@@ -2,6 +2,7 @@
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   analyzeDigestArticle,
   readDigestTextAnalysisSettings,
@@ -98,11 +99,11 @@ export async function prepareDigestShardWork(input: {
       : await input.trace.run(operation => analyze(operation), input.signal, "analyze", article.item_id);
     input.events?.stageDone({ item_id: article.item_id, item_index: item.index }, "analyze", analysis.elapsed_ms);
     if (analysis.outcome !== "ok") {
-      console.error(JSON.stringify({
+      writeEventLine({
         event: "digest_text_analysis_degraded",
         item_id: article.item_id,
         outcome: analysis.outcome,
-      }));
+      });
     }
     await writeDigestPreparedArticle(input.itemsDirectory, article);
     work.push({

@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { CompactIndexSchema, DateStampSchema, compactPeriods } from "@idhazh/common-contracts";
 import type { CompactIndex, PublishedRow } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   LedgerFileDecodeError, PublishedRowProjectionContract, readLedgerDay,
 } from "@idhazh/ledger-file-writer";
@@ -126,7 +127,7 @@ export async function readPublishedAtBase(input: {
         const path = source?.[0] ?? compactByDay.get(day)?.find(candidate => materialized.get(candidate) != null);
         if (path === undefined) throw error;
         const warning = { day, path, reason: "unreadable-ledger-file" as const };
-        console.error(JSON.stringify({ event: "published-history-file-skipped", ...warning }));
+        writeEventLine({ event: "published-history-file-skipped", ...warning });
         warnings.push(warning);
         failed = true;
       }

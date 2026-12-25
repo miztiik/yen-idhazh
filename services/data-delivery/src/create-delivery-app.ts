@@ -7,6 +7,7 @@ import {
   writeTraceContext,
 } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   PushRetrySchema,
   safe_persist_data,
@@ -76,9 +77,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
   const committer = SafePersistDataCommitterSchema.parse(input.committer);
   const retry = PushRetrySchema.parse(input.retry);
   const deliver = input.persist ?? safe_persist_data;
-  const writeEvent: DataDeliveryEventOutput = input.writeEvent ?? (event => {
-    console.error(JSON.stringify(event));
-  });
+  const writeEvent: DataDeliveryEventOutput = input.writeEvent ?? writeEventLine;
 
   const emitFailure = (
     context: OperationMetadata,
@@ -128,7 +127,7 @@ export function createDataDeliveryApp(input: DataDeliveryAppInputs): ApiApplicat
     const observePushes = verifiedBatch === undefined ? undefined : (count: number) => { pushes = count; };
     const emitPrivateOutcome = (outcome: Parameters<typeof verifiedOutcomeEvidence>[3]) => {
       if (pushes !== undefined) {
-        process.stderr.write(`${JSON.stringify(verifiedOutcomeEvidence(identity.nonce, context, pushes, outcome))}\n`);
+        writeEventLine(verifiedOutcomeEvidence(identity.nonce, context, pushes, outcome));
       }
     };
     try {

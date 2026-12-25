@@ -162,15 +162,20 @@ machine API process is not substituted for that subject.
 
 ## Run log
 
-The pipeline workflows set `IDHAZH_RUN_LOG` to a file that keeps every event of
-a job whole, one JSON object a line. Each job uploads it for 7 days as
-`run-log-<job>-<random>`
-([upload action](../../.github/actions/upload-run-log/action.yml)). A process
-that writes the console appends the event there and then prints it. A child
-whose lines its parent reads gets no run log: the parent records each line it
-relays, so each event is kept once. Without the variable, as in tests and local
-runs, no run log is written. The path is set by the job that uploads it, not by
-config, so a file nobody uploads is never written.
+Every workflow that runs these APIs sets `IDHAZH_RUN_LOG` to a file that keeps
+every event of a job whole, one JSON object a line. Each job uploads it for 7
+days as `run-log-<job>-<random>`
+([upload action](../../.github/actions/upload-run-log/action.yml)). Every
+process logs through the shared functions in
+[`write-event-line.ts`](../../packages/common-contracts/src/write-event-line.ts)
+and [`write-log-line.ts`](../../packages/common-contracts/src/write-log-line.ts):
+`writeEventLine` appends the event to the run log and then prints it,
+`writeLogLine` and `writeLogText` print plain text. CI refuses any other write to
+the log ([the check](../how-to/run-the-gates.md#log-calls-in-typescript)). A
+child whose lines its parent reads gets no run log: the parent records each line
+it relays, so each event is kept once. Without the variable, as in tests and
+local runs, no run log is written. The path is set by the job that uploads it,
+not by config, so a file nobody uploads is never written.
 
 Once the run log holds an event, the console shows the short form that
 `config/run-log.json` describes. `console` is `short` or `whole`;
@@ -208,9 +213,10 @@ The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
 
 A child writes its diagnostics to a temporary file that the supervisor reads
-while the child runs and once more after it exits. A pipe is not used because
-Bun 1.3.13 can end a child's stderr stream early while the parent reads another
-stream, which drops every later line without a word.
+while the child runs and once more after it exits. A pipe is not used: before
+1.3.14, Bun could end a child's stderr stream early while the parent read another
+stream, which dropped every later line without a word, and a file keeps every
+line however the runtime handles streams.
 
 A server that runs other servers relays their events too. The writer passes a
 nested server's lifecycle events on unchanged, and the host's decoder adds the

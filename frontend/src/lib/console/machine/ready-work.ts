@@ -103,6 +103,7 @@ export interface ReadyWork extends ShardIdentity {
 	throttled: number | null;
 	steal: number | null;
 	completed: number | null;
+	modelCalls: number | null;
 }
 
 export function readyWork(rows: readonly Row[], hostFor: MatchedHosts): ReadyWork[] {
@@ -127,7 +128,8 @@ export function readyWork(rows: readonly Row[], hostFor: MatchedHosts): ReadyWor
 			runnerShare: allowed !== null && taskCores !== null ? 100 * taskCores / allowed : null,
 			quotaState: quotaState === 'finite' || quotaState === 'unlimited' ? quotaState : null,
 			throttled: countCell(verified?.nr_throttled), steal: share(row.machine_cpu_steal_pct),
-			completed: row.outcome === 'success' ? countCell(row.completed_count) : null
+			completed: row.outcome === 'success' ? countCell(row.completed_count) : null,
+			modelCalls: countCell(row.model_calls)
 		} satisfies ReadyWork];
 	});
 }

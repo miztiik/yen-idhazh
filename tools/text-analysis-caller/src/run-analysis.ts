@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import {
   type ProviderEventCapture,
   createGlinerEventCapture,
@@ -195,7 +196,7 @@ if (import.meta.main) {
       const code = await runAnalysisWorkflow({ event, environment: process.env });
       process.exit(code);
     } catch {
-      process.stderr.write("Text-analysis reporting failed; inspect the run configuration.\n");
+      writeLogLine("Text-analysis reporting failed; inspect the run configuration.");
       process.exit(1);
     }
   })();

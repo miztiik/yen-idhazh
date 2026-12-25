@@ -73,10 +73,11 @@ the same shard. Throttling and host steal, when recorded, appear only in the
 key.
 
 Time per article divides each successful ready-work shard's task CPU, elapsed
-and model seconds by its completed units. A pill picks Digest articles or
-Council verdicts, so the two are never pooled. Each point is the middle shard
-of one run or one UTC day, and the band on task CPU spans the 10th to 90th
-percentile shard.
+and model seconds by its completed units. A shard that called no model is left
+out, because what it finished was not the work being timed. A pill picks Digest
+articles or Council verdicts, so the two are never pooled. Each point is the
+middle shard of one run or one UTC day, and the band on task CPU spans the 10th
+to 90th percentile shard.
 
 RAM uses the task API's lowest available KiB and the total from that same
 sample. Each period's line is the least RAM any measured shard had left, and its
@@ -96,21 +97,25 @@ The native `item-health` rows supply summary prompt samples and the context
 size divided by recorded parallel slots. The two prompt panels share a run/day
 selection. Each size retains its own actual samples, P90 use and room,
 min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The use panel draws
-P90 and the longest prompt against the slot ceilings on a logarithmic or linear
-token axis, and its bar shows the largest prompt's share of its slot. The
+P90 and the longest prompt against the slot ceilings on a logarithmic token
+axis, and its bar shows the largest prompt's share of its slot. The
 longest prompt and its remaining room are separate headlines from the same
 tightest slot; movement stays neutral when the capacity set or the tightest
 capacity changes. The plot does not fill the gap above the maximum. No run
 reuses a daily percentile.
 
 Cache boxes show each call's cached share: lowest, middle half, median and
-highest prompt, on an axis fitted to those shares. The headline and the bar
-divide summed cached tokens by summed prompt tokens. Summary and Visual
-planning are separate, and one key under both gives each share and prompt
-count. Earlier call kinds appear only when recorded. Cache, Read and Written
-share one inspected run or day. Read and Written show only totals, using the
-same paired articles and independent scales, with faint shading under each
-line. A pin holds the shared value while hover can inspect another column.
+highest prompt, on an axis fitted to those shares. Both candle charts outline
+each box and cap its whiskers, and draw solid only when a column is too narrow
+for an outline. By run, both draw only the newest runs that keep each candle at
+least `candle_min_slot_px` wide, or the page that holds the pinned run; By day
+draws every day. The headline and the bar divide summed cached tokens by summed
+prompt tokens. Summary and Visual planning are separate, and one key under both
+gives each share and prompt count. Earlier call kinds appear only when
+recorded. Cache, Read and Written share one inspected run or day. Read and
+Written show only totals, using the same paired articles and independent
+scales, with faint shading under each line. A pin holds the shared value while
+hover can inspect another column.
 
 A click, a tap or Enter on a chart pins that run or day. The same gesture again,
 or the pin chip, releases it and the panel returns to its newest reading. A
@@ -135,7 +140,9 @@ A headline's percentage is green when the measure moved the good way, using the
 Choices are toggle pills, never a dropdown. A panel's method sits behind the
 info button beside its title, so no paragraph or list runs under its chart. A
 chart with no settings change in view draws no dated line and prints no
-sentence about it; it still says when changes could not be marked.
+sentence about it; it still says when changes could not be marked. Hardware
+draws a settings change as a grey dashed line, so the marks stay the only
+strong colour.
 
 ### Layout
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   DIGEST_SELECTION_FILE, DigestArtifactReferenceSchema, SELECTION_EVIDENCE_FILE, WORK_EVIDENCE_FILE,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
 import { PublisherBaseGit } from "../../digest-publisher/src/publisher-base-git";
@@ -58,7 +59,7 @@ async function run(phase: z.infer<typeof Phase>, stopping: AbortSignal) {
     const path = join(temp, WORK_EVIDENCE_FILE);
     await writeFile(path, JSON.stringify(index), { flag: "wx", mode: 0o600, signal });
     await appendFile(output, `index_path=${path}\nartifact_name=${digestStageArtifactName("work", work)}\n`);
-    console.log(JSON.stringify({ event: "digest_work_index_sealed", writer: index.writer, context: index.trace }));
+    process.stdout.write(`${recordEventLine({ event: "digest_work_index_sealed", writer: index.writer, context: index.trace })}\n`);
     return;
   }
   const { date, dispatch_count: count, controls } = requireObservedDigestPlan(plan.seal);

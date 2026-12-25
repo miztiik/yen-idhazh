@@ -3,7 +3,6 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
-	import ChoiceTiles from '$lib/components/ChoiceTiles.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import ShareMeter from '$lib/components/ShareMeter.svelte';
 	import { THERMAL_STRIP } from '$lib/charts/thermal-ramp';
@@ -25,13 +24,8 @@
 		panels: readonly string[]; rule: ModelRule;
 		polarity: Readonly<Record<'context-headroom' | 'prompt-used' | 'prompt-left', MovementPolarity>>;
 	} = $props();
-	type Scale = 'log' | 'linear';
 	type Reading = ReturnType<typeof promptDistributions>;
 	type Slot = Reading['slots'][number];
-	const SCALES: readonly { value: Scale; shown: string; spoken: string }[] = [
-		{ value: 'log', shown: 'Logarithmic', spoken: 'Logarithmic' },
-		{ value: 'linear', shown: 'Linear', spoken: 'Linear' }
-	];
 	const USE_HELP = [
 		'Lines show the P90 prompt and the longest prompt. P90 is the size nine in ten prompts stay under.',
 		'Each dashed limit is a recorded slot size. Both appear when both were used in one run or day. The change compares prompt use only when the slot sizes are unchanged.'
@@ -45,7 +39,6 @@
 		{ label: 'Slot ceiling', value: '', swatch: 'var(--chart-context-limit)', mark: 'dash' }
 	];
 	let grain = $state<HardwareGrain>('run');
-	let scale = $state<Scale>('log');
 	const slots = $derived(hardwareSlots(rowsOf(answer), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
 	const readings = $derived(slots.map((slot) => promptDistributions(slot.rows)));
 	const selection = useHardwareSelection(() => slots, (index) => (readings[index]?.slots.length ?? 0) > 0);
@@ -66,15 +59,15 @@
 	const prompts = (count: number) => `${exact(count)} ${count === 1 ? 'prompt' : 'prompts'}`;
 	const slotName = (capacity: number) => `${exact(capacity)}-token slot`;
 	const nameAt = (index: number) => headlineNames(slots, index).label;
-	const headline = (of: (one: Reading) => number | null) =>
+	const movement = (of: (one: Reading) => number | null) =>
 		slots.map((slot, index) => ({ day: slot.date, value: of(readings[index]), ...headlineNames(slots, index) }));
 	const points = (of: (one: Reading) => number | null) => slots.map((slot, index) => {
 		const value = of(readings[index]);
 		return { date: slot.date, key: slot.key, value, shown: value === null ? undefined : tokens(value) };
 	});
-	const used = $derived(headline((one) => one.p90));
-	const longest = $derived(headline((one) => one.tightest?.values.max ?? null));
-	const spare = $derived(headline((one) => one.tightest && one.tightest.capacity - one.tightest.values.max));
+	const used = $derived(movement((one) => one.p90));
+	const longest = $derived(movement((one) => one.tightest?.values.max ?? null));
+	const spare = $derived(movement((one) => one.tightest && one.tightest.capacity - one.tightest.values.max));
 	const useLines: SeriesInput[] = $derived([
 		{ label: 'Used (p90)', token: '--chart-thermal-blue', points: points((one) => one.p90) },
 		{ label: 'Peak prompt', token: '--chart-thermal-violet', dash: '3 2', marker: 'open', points: points((one) => one.longest) }
@@ -98,6 +91,7 @@
 		})
 	})));
 	const candleExtent = $derived(readings.flatMap((one) => one.slots.flatMap(({ capacity, values }) => [capacity, values.min])));
+	const candles = $derived(new Map(slots.map((slot, index) => [slot.key, readings[index].slots] as const)));
 	const strip = ({ capacity, count, values }: Slot): ReadoutLine[] => [
 		{ label: slotName(capacity), value: prompts(count), swatch: null },
 		...([['Min', values.min], ['P90', values.low], ['P95', values.mid], ['P99', values.high], ['Max', values.max]] as const)
@@ -122,29 +116,42 @@
 			<SlidingGroove name="{id}-grain" ariaLabel="Summary prompt grain on {extremes ? 'extremes' : 'usage'}"
 				options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.clear(); }} />
 		{/snippet}
+		{#snippet headline()}
+			{#if current?.peak && current.tightest}
+				{#if extremes}
+					{@const changed = current.tightest.capacity === readings[active - 1]?.tightest?.capacity ? null : 'Slot size changed'}
+					<div class="extreme-headlines" data-lede>
+						<div data-prompt-extreme="used">
+							<h4>Peak tokens used</h4>
+							<HeadlineMetric series={longest} index={active} formatValue={exact} polarity={polarity['prompt-used']}
+								incomparable={changed} hideDay />
+						</div>
+						<div data-prompt-extreme="left">
+							<h4>Tokens left</h4>
+							<HeadlineMetric series={spare} index={active} formatValue={room} polarity={polarity['prompt-left']}
+								incomparable={changed} hideDay pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel}
+								onClearPin={selection.clear} />
+						</div>
+					</div>
+					<p class="scope">{nameAt(active)} &middot; Tightest {slotName(current.tightest.capacity)}</p>
+				{:else}
+					<div class="usage-headline" data-lede>
+						<HeadlineMetric series={used} index={active} formatValue={(value) => `${tokens(value)} used (p90)`}
+							polarity={polarity['context-headroom']}
+							incomparable={capacityList(active) === capacityList(active - 1) ? null : 'Slot sizes changed'}
+							pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
+					</div>
+				{/if}
+			{/if}
+		{/snippet}
 		{#if current?.peak && current.tightest}
 			{#if extremes}
-				{@const changed = current.tightest.capacity === readings[active - 1]?.tightest?.capacity ? null : 'Slot size changed'}
-				<div class="extreme-headlines" data-lede>
-					<div data-prompt-extreme="used">
-						<h4>Peak tokens used</h4>
-						<HeadlineMetric series={longest} index={active} formatValue={exact} polarity={polarity['prompt-used']}
-							incomparable={changed} hideDay />
-					</div>
-					<div data-prompt-extreme="left">
-						<h4>Tokens left</h4>
-						<HeadlineMetric series={spare} index={active} formatValue={room} polarity={polarity['prompt-left']}
-							incomparable={changed} hideDay pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel}
-							onClearPin={selection.clear} />
-					</div>
-				</div>
-				<p class="scope">{nameAt(active)} &middot; Tightest {slotName(current.tightest.capacity)}</p>
 				<CompactChartKey groups={[CANDLE_KEY]} subject="Chart key" />
 				<HardwarePlot name={id} label="Prompt length percentiles by slot size by {grain}" {chart} {slots} {selection}
 					series={candleLines} valueFormat={tick} extent={candleExtent} floor={ceiling} {rule}
-					log={scale === 'log'} omitMissing>
+					log omitMissing fitCandles>
 					{#snippet marks(geometry)}
-						<CandleMarks {geometry} columns={readings.map((one) => one.slots)} token="--chart-measure" />
+						<CandleMarks {geometry} {candles} token="--chart-measure" />
 					{/snippet}
 				</HardwarePlot>
 				<!-- A hidden copy holds the row of a slot size this run or day did not use. -->
@@ -154,23 +161,10 @@
 					</div>
 				{/each}
 			{:else}
-				<div class="context-controls">
-					<div data-lede>
-						<HeadlineMetric series={used} index={active} formatValue={(value) => `${tokens(value)} used (p90)`}
-							polarity={polarity['context-headroom']}
-							incomparable={capacityList(active) === capacityList(active - 1) ? null : 'Slot sizes changed'}
-							pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
-					</div>
-					<fieldset class="scale">
-						<legend class="sr-only">Token axis scale</legend>
-						<ChoiceTiles pill name="context-headroom-scale" tileAttribute="data-token-scale" items={SCALES}
-							selected={scale} onChange={(value) => { scale = value; }} />
-					</fieldset>
-				</div>
 				<CompactChartKey groups={[useKey]} subject="Exact prompt slot readings" />
 				<HardwarePlot name={id} label="P90 prompt, longest prompt and slot capacity by {grain}" {chart} {slots}
 					{selection} series={useLines} valueFormat={tick} extent={capacities} floor={ceiling} {rule}
-					log={scale === 'log'} events={slotEvents}>
+					log events={slotEvents}>
 					{#snippet marks({ columns, step, axis })}
 						{#each capacities as capacity (capacity)}
 							<path d={ceilingPath(capacity, columns, step, axis.scale(capacity))} fill="none"
@@ -189,7 +183,6 @@
 {/each}
 
 <style>
-	.context-controls { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-2); }
 	.extreme-headlines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 	.extreme-headlines :global(:is(.headline-primary, .headline-meta)) { flex-wrap: wrap; white-space: normal; row-gap: var(--space-1); }
 	.extreme-headlines :global(.headline-metric) { grid-template-rows: auto auto; }
@@ -208,10 +201,9 @@
 		font-size: var(--console-small-size, var(--text-xs));
 		color: var(--color-text-tertiary);
 	}
-	.scale { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 	@media (max-width: 639px) {
 		/* The badge and the comparison keep the same rows, so hovering never moves the chart. */
-		:is(.context-controls, .extreme-headlines) :global(.headline-primary) { flex-direction: column; align-items: flex-start; }
+		:is(.usage-headline, .extreme-headlines) :global(.headline-primary) { flex-direction: column; align-items: flex-start; }
 		.extreme-headlines :global(.headline-meta) { min-block-size: calc(var(--headline-meta-row) + 1.2 * var(--console-small-size, var(--text-xs))); }
 	}
 </style>

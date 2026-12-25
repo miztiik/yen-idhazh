@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { AccountingDaySchema, FileIdNameSchema, WriterIdentitySchema, corpusReceiptContract } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { PreparedDeliveryBatch } from "@idhazh/data-delivery";
 import { admitDigestCorpus } from "@idhazh/digest-publication/corpus-admission";
 import { CORPUS_SETTINGS_PATH, CorpusSettingsSchema } from "@idhazh/harvest-corpus/config";
@@ -29,7 +30,7 @@ type Refusal = PublisherCorpusDropCode;
 
 function dropped(code: Refusal): null {
   const diagnostic = PublisherCorpusDropDiagnosticSchema.parse({ event: "optional_corpus_group_dropped", code });
-  process.stderr.write(`${JSON.stringify(diagnostic)}\n`);
+  writeEventLine(diagnostic);
   return null;
 }
 

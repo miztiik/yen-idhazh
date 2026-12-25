@@ -75,8 +75,6 @@ per second beside the production model's. The run summary adds, per task and
 model:
 
 - load time and peak memory of the model process
-- the runtime's own benchmark of prefill and decode tokens per second, only when
-  `engine_benchmark` is set; it is off because it adds minutes to every run
 - median time to first reply text and decode tokens per second on the test articles
 - how many replies matched the schema, followed by every reply
 
@@ -89,9 +87,9 @@ work, so its times are not a like-for-like speed comparison.
 
 Add a preset under `config/models/` with a `small_model` block, then list it in
 `presets`. No source edit is needed. See
-[serving a small model](../architecture/serve-small-model.md).
+[serve-litert](../architecture/serve-litert.md).
 
 ## See also
 
-- [Serving a small model](../architecture/serve-small-model.md) - the API the tests call.
+- [serve-litert](../architecture/serve-litert.md) - the API the tests call.
 - [GitHub Actions](../reference/github-actions.md) - every workflow and its trigger.
