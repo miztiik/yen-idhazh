@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { reserveLoopbackPorts } from "../../../tools/council-caller/test/reserve-loopback-ports";
 import { ApiReadySchema } from "../src/api-startup";
 import type { ApiReady } from "../src/api-startup";
 import { createApiApp, serveApiApp } from "../src/create-api-app";
@@ -214,12 +215,9 @@ test("legacy evidence preserves its date and absent identity while current recor
 });
 
 test("serveApiApp exposes idle-timeout opt-out bindings only for per_request_opt_out applications", async () => {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const portA = probe.port!;
-  await probe.stop(true);
-  const probeB = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const portB = probeB.port!;
-  await probeB.stop(true);
+  const reserved = await reserveLoopbackPorts(2);
+  await reserved.release();
+  const [portA, portB] = reserved.ports as [number, number];
 
   const boundedIdentity: ApiReady = {
     event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: portA,

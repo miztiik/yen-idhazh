@@ -948,13 +948,13 @@ leased draw route, input refusal, foreign-listener rejection and verified
 cluster-before-encoder cleanup. Both use the same prepared native artifacts;
 ordinary similarity tests do not start a model.
 
-Council fixtures that write several listener ports into one configuration reserve
-them together (`tools/council-caller/test/reserve-loopback-ports.ts`): a port
-released before the next is chosen can come back as the same number, and the
-listener map refuses two groups at one address. A reserved port is still released
-before the code binds it; only code that binds port 0 and reports the port it got
-removes that last window. A listener the code only talks to, such as the model
-origin, stays open for the whole test instead of being released to read its number.
+Tests that need several listener ports at once reserve them together
+(`tools/council-caller/test/reserve-loopback-ports.ts`): a port released before
+the next is chosen can come back as the same number, and two listeners cannot
+share one. A reserved port is still released before the code binds it; only code
+that binds port 0 and reports the port it got removes that last window. A
+listener the code only talks to, such as the model origin, stays open for the
+whole test instead of being released to read its number.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.

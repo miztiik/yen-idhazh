@@ -121,7 +121,7 @@ async function startNative(root: string, startup: FeedApiStartup | MachineApiSta
 
 test.skipIf(process.platform !== "linux")("owned IPC proves reciprocal native restart, target pins and retained results", async () => {
   const plannerFixture = await recordedPlannerProcess();
-  const machineFixture = await recordedMachineTask();
+  const machineFixture = await recordedMachineTask({ avoid: new Set([plannerFixture.inputs.settings.listener.port]) });
   const probes = await loadConfig(join(machineFixture.root, "config", "host-probes.json"));
   const pin = (pid: number) => {
     const result = readProcessIdentity(pid, probes.max_proc_bytes, {});

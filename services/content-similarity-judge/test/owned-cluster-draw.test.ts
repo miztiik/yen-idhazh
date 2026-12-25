@@ -5,6 +5,7 @@ import { cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node
 import { createConnection, type Socket } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { reserveLoopbackPorts } from "../../../tools/council-caller/test/reserve-loopback-ports";
 import { ClusterHealth, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "../src/declare-cluster-draw";
 import { loadClusterEncoderTask } from "../src/load-cluster-encoder-task";
 import { openClusterDraw } from "../src/open-cluster-draw";
@@ -16,12 +17,6 @@ const request = {
   date: "2026-12-06", run_id: "2026-12-08-1000", attempt: 1, cutoff: "2026-12-06T23:59:59Z",
   articles: [], lower_threshold: 0.7, gaps: [],
 };
-async function unusedPort() {
-  const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(null, { status: 403 }) });
-  const port = held.port!;
-  await held.stop(true);
-  return port;
-}
 async function isolatedRoot() {
   const variable = join(checkout, "backend", "var");
   await mkdir(variable, { recursive: true });
@@ -33,11 +28,14 @@ async function isolatedRoot() {
       await mkdir(dirname(join(root, file)), { recursive: true });
       await cp(join(checkout, file), join(root, file));
     }
+    const reserved = await reserveLoopbackPorts(2);
+    await reserved.release();
+    const [encoderPort, clusterPort] = reserved.ports;
     const hono = await Bun.file(join(root, "config", "hono-server.json")).json();
-    hono.listeners["text-encoder"].port = await unusedPort();
+    hono.listeners["text-encoder"].port = encoderPort;
     await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(hono));
     const settings = await Bun.file(join(root, "config", "cluster-stories", "settings.json")).json();
-    settings.host.listener.port = await unusedPort();
+    settings.host.listener.port = clusterPort;
     await writeFile(join(root, "config", "cluster-stories", "settings.json"), JSON.stringify(settings));
     await symlink(join(checkout, "services"), join(root, "services"), process.platform === "win32" ? "junction" : "dir");
     const raw = await readFile(join(root, plan.presetFile));
