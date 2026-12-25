@@ -4,7 +4,7 @@ import { createChildContext, createRootContext, readTraceContext } from "@idhazh
 import { createRequestFailureEvent } from "./create-request-failure-event";
 import type { RequestFailureEvent } from "./create-request-failure-event";
 import { createRequestCompletionEvent } from "./create-request-completion-event";
-import type { RequestCompletionEvent } from "./create-request-completion-event";
+import type { RequestCompletionEvent, ServerName } from "./create-request-completion-event";
 import { API_HEALTH_PATH } from "./api-startup";
 import type { ApiReady } from "./api-startup";
 import { apiOrigin } from "./load-settings";
@@ -32,10 +32,13 @@ function readRequestContext(headers: Headers) {
   return parent === undefined ? createRootContext() : createChildContext(parent);
 }
 
-export function createApiApp(input: {
-  identity: ApiReady; create: (signal: AbortSignal) => ApiApplication;
+export function createApiApp(input: ({ identity: ApiReady } | { name: ServerName }) & {
+  create: (signal: AbortSignal) => ApiApplication;
   writeEvent?: (event: RequestFailureEvent | RequestCompletionEvent) => void;
 }): ApiApplication {
+  // A server with its own health route and no listener identity names itself.
+  const identity = "identity" in input ? input.identity : undefined;
+  const group = "identity" in input ? input.identity.group : input.name;
   const writeEvent = input.writeEvent
     ?? ((event: RequestFailureEvent | RequestCompletionEvent) => { console.error(JSON.stringify(event)); });
   const app = new Hono<{ Bindings: ApiBindings }>();
@@ -46,11 +49,13 @@ export function createApiApp(input: {
     const started = performance.now();
     await next();
     writeEvent(createRequestCompletionEvent({
-      context: readRequestContext(c.req.raw.headers), group: input.identity.group, method: c.req.method,
+      context: readRequestContext(c.req.raw.headers), group, method: c.req.method,
       path: c.req.path, status: c.res.status, duration_ms: performance.now() - started,
     }));
   });
-  app.get(API_HEALTH_PATH, c => c.json({ identity: input.identity }, 200, { "Cache-Control": "no-store" }));
+  if (identity !== undefined) {
+    app.get(API_HEALTH_PATH, c => c.json({ identity }, 200, { "Cache-Control": "no-store" }));
+  }
   app.all("*", c => native.fetch(c.req.raw, c.env));
   app.onError((_error, c) => {
     writeEvent(createRequestFailureEvent({ context: readRequestContext(c.req.raw.headers) }));
@@ -85,7 +90,11 @@ export function createApiApp(input: {
   };
 }
 
-export async function serveApiApp(settings: HonoServerSettings, app: ApiApplication) {
+export async function serveApiApp(
+  // Supervision belongs to whoever runs the server, not to its listener.
+  settings: Omit<HonoServerSettings, "supervision"> & Partial<Pick<HonoServerSettings, "supervision">>,
+  app: ApiApplication,
+) {
   let server: ReturnType<typeof Bun.serve>;
   try {
     server = Bun.serve({
