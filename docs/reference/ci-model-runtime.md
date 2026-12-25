@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 How a pipeline selects, prepares, proves and releases the llama.cpp model it
 uses. Model sources and inference settings live in the
@@ -92,12 +92,19 @@ includes proof and is not weight-load time. Digest and Council keep their
 existing [task performance records](task-performance-api.md), including the
 final counters when available, after confirming the child has exited.
 
+While a completion runs, a `llama-serving.progress` event every
+`completion_progress_interval_ms` (`config/llama-serving.json`, 30 seconds)
+reports the prompt tokens read and the reply tokens written so far, from the
+model's slot. The read count moves once per prompt batch. The event carries no
+text, so a request that times out still shows how far it got.
+
 A model request timeout is an item result: the worker seals the item with its
 failure code and continues. Shutdown is separate. If the native child ignores
 SIGTERM but the owner confirms that its SIGKILL was reaped, the lifecycle event
-is `stopped` with `CLEANUP_FAILED` and the completed workload is retained. If
-the child cannot be reaped, the owner fails the task so no unconfirmed process
-is reported as complete.
+is `stopped` with `CLEANUP_FAILED` and the completed workload is retained; after
+a failed startup it is a second `failed` event with the same code. If the child
+cannot be reaped, the owner fails the task so no unconfirmed process is reported
+as complete.
 
 ## Design rationale
 

@@ -10,7 +10,7 @@ import { parseNativeModelOrigin } from "./read-native-model";
 // Config must be bounded before any of its settings can be read.
 const CONFIG_FILE_MAX_BYTES = 1_048_576;
 const MAX_TIMER_MS = 2_147_483_647;
-const SERVING_SETTINGS_VERSION = "2026-12-23";
+const SERVING_SETTINGS_VERSION = "2026-12-25";
 const PositiveInt = z.int().positive();
 const TimerMs = PositiveInt.max(MAX_TIMER_MS);
 const TransferSeconds = PositiveInt.max(Math.floor(MAX_TIMER_MS / 1_000));
@@ -28,6 +28,7 @@ export const ServingSettingsSchema = z.strictObject({
   native_probe_timeout_ms: TimerMs,
   native_poll_interval_ms: TimerMs,
   native_metrics_timeout_ms: TimerMs,
+  completion_progress_interval_ms: TimerMs,
   assets: z.strictObject({
     model_hub_origin: HttpsOrigin,
     runtime_release_base_url: HttpsBase,
@@ -52,7 +53,8 @@ export const ServingSettingsSchema = z.strictObject({
   readCompatibility: "Live serving settings are read from the operator-owned config root.",
   changelog: [
     { version: "2026-12-22", change: "Declare the HTTP, metadata, transfer and extraction limits." },
-    { version: SERVING_SETTINGS_VERSION, change: "Declare the job owner's native probe, polling and scrape timeouts." },
+    { version: "2026-12-23", change: "Declare the job owner's native probe, polling and scrape timeouts." },
+    { version: SERVING_SETTINGS_VERSION, change: "Declare how often a running completion reports its progress." },
   ],
 });
 

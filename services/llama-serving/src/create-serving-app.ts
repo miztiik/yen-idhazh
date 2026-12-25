@@ -22,6 +22,7 @@ import {
 import type { ServingOperation, ServingReadiness } from "./declare-serving-api";
 import { interruptServingBody } from "./native-transport";
 import type { NativeServingTransport, ServingLimits } from "./native-transport";
+import { reportCompletionProgress } from "./report-completion-progress";
 
 const RequestOccurrence = {
   version: z.literal(SERVING_API_VERSION),
@@ -59,6 +60,7 @@ export function createServingApp(input: {
   readiness: ServingReadiness;
   transport: NativeServingTransport;
   limits: ServingLimits;
+  progressIntervalMs?: number | undefined;
 }): ApiApplication {
   const { host, limits, transport } = input;
   const readiness = ServingReadinessSchema.parse(input.readiness);
@@ -93,7 +95,7 @@ export function createServingApp(input: {
 
   function mount(
     key: keyof typeof SERVING_ROUTES,
-    execute: (request: Request, signal: AbortSignal) => unknown | Promise<unknown>,
+    execute: (request: Request, signal: AbortSignal, context: OperationMetadata) => unknown | Promise<unknown>,
   ) {
     const route = SERVING_ROUTES[key];
     app.all(servingPath(key), async c => {
@@ -115,7 +117,7 @@ export function createServingApp(input: {
         if (request.method !== route.method || new URL(request.url).search
           || (request.method === "GET" && request.body !== null)) throw new ServingApiError("INVALID_REQUEST");
         c.env?.disableIdleTimeout?.();
-        const value = await execute(request, signal);
+        const value = await execute(request, signal, context);
         signal.throwIfAborted();
         const body = JSON.stringify(value);
         if (Buffer.byteLength(body) > limits.max_response_bytes) throw new ServingApiError("BAD_REPLY");
@@ -152,10 +154,15 @@ export function createServingApp(input: {
     transport.render(await readCommand(request, signal, SERVING_ROUTES.render.request), signal));
   mount("tokenize", async (request, signal) =>
     transport.tokenize(await readCommand(request, signal, SERVING_ROUTES.tokenize.request), signal));
-  mount("complete", async (request, signal) => {
+  mount("complete", async (request, signal, context) => {
     const body = await readCommand(request, signal, SERVING_ROUTES.complete.request);
     if (body.model !== readiness.model_id) throw new ServingApiError("INVALID_REQUEST");
-    return transport.complete(body, signal);
+    const complete = () => transport.complete(body, signal);
+    if (input.progressIntervalMs === undefined) return complete();
+    return reportCompletionProgress({
+      intervalMs: input.progressIntervalMs, context, signal, complete,
+      readSlots: progressSignal => transport.slots(progressSignal),
+    });
   });
   mount("slots", (_request, signal) => transport.slots(signal));
   app.notFound(() => Response.json({
