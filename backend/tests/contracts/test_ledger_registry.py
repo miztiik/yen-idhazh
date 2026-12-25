@@ -26,7 +26,6 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
 from idhazh.ledger import paths
-from idhazh.telemetry.publish import day_metrics
 
 pytestmark = pytest.mark.contract
 
@@ -43,13 +42,6 @@ STATE: Final = Path("state")
 #: Computed from `5a9c6f32f:backend/idhazh/ledger/__init__.py` by calling those
 #: functions, so a row here is the old answer rather than a reading of it.
 #:
-#: One row is not the old answer: `item-health-summary` was
-#: `telemetry-aggregate`, renamed to say what it holds while it had no
-#: committed file - so the old address held nothing to move.
-#:
-#: One folder is not the old module's answer either, because it built no folder
-#: for a ledger filed by month: the item-health summary's, which is the folder
-#: `retention` reached by joining the ledger's name onto the state root.
 AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
     "SEEN": ("state/seen/2026/09/18.csv", "state/seen/2026/09/18.csv", "state/seen"),
     "FEED_HEALTH": (
@@ -71,11 +63,6 @@ AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
         "state/scores/2026/09/18",
         "state/scores/2026/09/18",
         "state/scores",
-    ),
-    "ITEM_HEALTH_SUMMARY": (
-        "state/item-health-summary/2026-09.csv",
-        "state/item-health-summary/2026-09.csv",
-        "state/item-health-summary",
     ),
     "PUBLISHED": (
         "state/published/2026/09/18.csv",
@@ -109,13 +96,12 @@ AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
     ),
 }
 
-#: What each of those three maintainers built for one fixed writer on `A_DAY`, file
-#: name included, read by calling the maintainer's own function before it was pointed
-#: at the registry.
+#: What the trace and digest-fragment maintainers built for one fixed writer on `A_DAY`,
+#: file name included, read by calling the maintainer's own function before it was
+#: pointed at the registry.
 A_RUN: Final = "2026-09-18-35786586868"
 OWNER_BUILT_AT_THE_BASE: Final[dict[str, str]] = {
     "trace": "state/traces/2026/09/18/2026-09-18-1-1-work-00.jsonl",
-    "day record": "state/day-metrics/2026/09/18.json",
     "run block": f"state/digest-fragments/2026/09/18/{A_RUN}.json",
 }
 
@@ -132,7 +118,6 @@ CLAIMED_AT_THE_BASE: Final[frozenset[str]] = frozenset(
         "score-index",
         "scores",
         "seen",
-        "telemetry-aggregate",
         "validation",
         "visual-prunes",
     }
@@ -145,7 +130,7 @@ COVERS: Final[dict[Grain, str]] = {
 }
 
 #: The ledgers that file under `state/raw/` and `state/compact/` through the door.
-#: They have no registry address now - the four registry builders refuse them by
+#: They have no registry address now - the three registry builders refuse them by
 #: name - so they have no row above. The gardener was never a CSV tree; the feed
 #: retirements and the cleanup record were, and the one-shot migration that moved
 #: them spells where they sat.
@@ -436,12 +421,6 @@ def test_a_day_tree_root_is_where_it_was(member: LedgerName) -> None:
     assert paths.tree_root(STATE, member).as_posix() == old_root
 
 
-def test_the_two_forms_of_one_folder_agree() -> None:
-    """`tree_relpath` is `tree_root` in POSIX form, the way `relpath` is `path`'s."""
-    for member in REGISTRY_ADDRESSED:
-        assert paths.tree_relpath(member) == paths.tree_root(STATE, member).as_posix()
-
-
 def test_the_two_forms_of_one_address_agree() -> None:
     """`path` and `relpath` are the same answer, so neither can drift alone."""
     root = Path("anywhere")
@@ -486,7 +465,6 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
         "visual-design-attempts",
         "feed-retirements",
         "council-run-records",
-        "item-health-summary",
         "summary-quality-evals",
         "traces",
         "day-metrics",
@@ -506,24 +484,22 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
     }
     assert CLAIMED_AT_THE_BASE - ledger.claimed_roots() == {
         "validation",
-        "telemetry-aggregate",
         "scores",
         "score-index",
     }
 
 
-def test_the_three_owners_build_the_paths_they_built_before() -> None:
+def test_the_owners_build_the_paths_they_built_before() -> None:
     """Each maintainer now composes its address from the registry, and lands on the same bytes.
 
     The parity table above holds each ledger's directory. This holds the whole
-    file name as well, because two of the three mint a name inside that
-    directory and the name is where a writer and a reader would part company.
+    file name as well, because a maintainer mints a name inside that directory
+    and the name is where a writer and a reader would part company.
     """
     built = {
         "trace": telemetry.committed_trace_path(
             STATE, run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
-        "day record": day_metrics.day_metrics_path(STATE, A_DAY),
         "run block": ledger.path(STATE, LedgerName.DIGEST_FRAGMENTS, A_DAY)
         / ledger.fragment_name(A_RUN),
     }
@@ -531,7 +507,6 @@ def test_the_three_owners_build_the_paths_they_built_before() -> None:
         "trace": telemetry.committed_trace_relpath(
             run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
-        "day record": day_metrics.day_metrics_relpath(A_DAY),
     }
 
     assert {what: where.as_posix() for what, where in built.items()} == OWNER_BUILT_AT_THE_BASE
@@ -567,7 +542,7 @@ def test_a_grain_accepts_its_suffix_and_refuses_the_other_shape(
 
 
 def test_a_ledger_under_the_two_roots_has_no_registry_address() -> None:
-    """All four registry builders refuse it by name and point at the ones that can build it."""
+    """All three registry builders refuse it by name and point at the ones that can build it."""
     assert {
         LedgerName.GARDENER,
         LedgerName.FEED_RETIREMENTS,
@@ -581,8 +556,6 @@ def test_a_ledger_under_the_two_roots_has_no_registry_address() -> None:
             paths.relpath(member, A_DAY)
         with pytest.raises(ValueError, match=refusal):
             paths.tree_root(STATE, member)
-        with pytest.raises(ValueError, match=refusal):
-            paths.tree_relpath(member)
 
 
 def test_a_door_ledger_that_is_its_own_family_keeps_its_own_prefix() -> None:

@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-24
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -65,8 +65,7 @@ A near-duplicate the two collections hold under two different addresses is a
 different problem, and none of these checks claims to catch it.
 
 **There is no `train/` split.** A train split in the same directory invites
-fine-tuning on the measurement set, and that contamination is silent (maintainer
-decision, 2026-09-10).
+fine-tuning on the measurement set, and that contamination is silent.
 
 ## Building it
 
@@ -129,9 +128,8 @@ All 641 rows were labelled on 2026-09-13 against `config/taxonomy.json` version
 `2026-09-12`, through `backend/utilities/label_reference_dataset.py`, which
 refuses any value the committed vocabulary does not name.
 
-**Agents wrote those labels, at the maintainer's direction and on the maintainer's behalf,
-and the maintainer ruled the rows record `labelled_by` of `human`** (maintainer decision,
-2026-09-13, `CLAUDE.md` section 0). Every article was read in full. What that
+**Agents wrote those labels, standing in for a person, and the rows record
+`labelled_by` of `human`.** Every article was read in full. What that
 costs a measurement is on the set's own datasheet under "Who wrote the labels",
 and it is the first thing to read before quoting a figure taken here.
 
@@ -174,7 +172,7 @@ into the stronger measurement.
 
 ## See also
 
-- [`../../CLAUDE.md`](../../CLAUDE.md) - Guardrail #10 for what a number owes, Guardrail #12 for the growing read, section 13 for why no test walks this set.
+- [`../../CLAUDE.md`](../../CLAUDE.md) - Guardrail #10 for what a number owes, Guardrail #12 for the growing read, section 12 for why no test walks this set.
 - [`../concepts/evaluation.md`](../concepts/evaluation.md) - how quality is measured in this project, and what a judge may not do.
 - [`../../CLAUDE.md`](../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
 - [`../reference/harvest-corpus-api.md`](../reference/harvest-corpus-api.md) - clean article storage, separate from this frozen measurement set.

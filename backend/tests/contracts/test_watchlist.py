@@ -73,7 +73,7 @@ def test_a_subject_may_not_carry_a_filer_id() -> None:
 
 
 def test_a_watchlist_written_before_the_kind_field_reads_as_organisations() -> None:
-    """Section 11's release blocker, tested against the key rather than the stamp.
+    """Section 10's release blocker, tested against the key rather than the stamp.
 
     Every entry the registry held on 2026-08-31 was a standing organisation, so
     absence has exactly one honest meaning and the change needs no migration.

@@ -136,6 +136,37 @@ describe("digest publication inventory", () => {
     })).toEqual({ site_bytes: digestBytes + heldRunBytes + chartBytes, site_files: 3 });
   });
 
+  test("retires the pictures older than the recorded day's window and keeps their days published", async () => {
+    const publicRoot = await createPublicRoot();
+    const oldDay = "digest/2025/11/19";
+    const keptDay = "digest/2025/11/20";
+    const entry = async (path: string, items = 0): Promise<InventoryEntry> =>
+      ({ root: "public", path, bytes: await writeNamedFile(publicRoot, path, "{}\n"), items });
+    // 2025-11-20 is thirteen thirty-day months before 2026-12-15.
+    const previous = [
+      await entry(`${oldDay}/digest.json`, 1),
+      await entry(`${oldDay}/world-0123456789abcdef.json`),
+      await entry(`${keptDay}/digest.json`, 1),
+      await entry(`${keptDay}/world-0123456789abcdeg.json`),
+    ].sort((left, right) => (left.path < right.path ? -1 : 1));
+    const total = previous.reduce((sum, each) => sum + each.bytes, 0);
+    await writeFile(join(publicRoot, "publication.json"), `${JSON.stringify({
+      ...PublicationInventoryDefaults, dates: ["2025-11-20", "2025-11-19"], entries: previous, total_bytes: total, total_items: 2,
+    }, null, 2)}\n`);
+    const day = {
+      date: "2026-12-15", generated_at: "2026-12-15T11:00:00Z", partial: false, items_planned: 0, items_failed: 0,
+      retention_window_months: 13, runs: [{ n: 1, at: "2026-12-15T11:00:00Z", items_added: 0 }], verticals: [], items: [],
+    };
+    await writeNamedFile(publicRoot, "digest/2026/12/15/digest.json", "{}\n");
+
+    const inventory = await recordDigestDayInventory(publicRoot, day);
+
+    expect(inventory.entries?.map(each => each.path)).toEqual([
+      `${oldDay}/digest.json`, `${keptDay}/digest.json`, `${keptDay}/world-0123456789abcdeg.json`, "digest/2026/12/15/digest.json",
+    ]);
+    expect(inventory.dates).toEqual(["2026-12-15", "2025-11-20", "2025-11-19"]);
+  });
+
   test("refreshes only the configured month projections and preserves other inventory entries", async () => {
     const publicRoot = await createPublicRoot();
     const previousDay = "2026-12-18";

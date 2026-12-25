@@ -6,14 +6,13 @@
 	import { page } from '$app/state';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
-	import Panel from '$lib/components/Panel.svelte';
 	import { daysInWindow, windowOfDays } from '$lib/charts/viewport';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import { providePanelControls } from '$lib/console/panel-controls';
 	import { consoleKnobs, routeConsole, routeKnobs, routePolarity, tokenDeviationRules } from '$lib/console/route-console';
 	import { settingsRules } from '$lib/console/settings-moved';
-	import { rowsOf, stateOf } from '$lib/console/voices/record';
-	import { platformMixQuery, slowerOnSameWorkQuery, readAgainstWrittenQuery } from '$lib/console/queries/machine';
+	import { rowsOf } from '$lib/console/voices/record';
+	import { platformMixQuery, readAgainstWrittenQuery } from '$lib/console/queries/machine';
 	import * as queries from '$lib/console/queries/hardware-tabs';
 	import { MACHINE_TABS, machineGroupAt, machineTabHref, panelsForMachineTab, resolveMachineTab } from '$lib/console/machine/tabs';
 	import { useMachineReads } from '$lib/console/machine/machine-reads.svelte';
@@ -22,19 +21,21 @@
 	import RunnerPlacements from '$lib/console/machine/RunnerPlacements.svelte';
 	import ServingThroughput from '$lib/console/machine/ServingThroughput.svelte';
 	import TaskResourcePanel from '$lib/console/machine/TaskResourcePanel.svelte';
+	import TimePerUnitPanel from '$lib/console/machine/TimePerUnitPanel.svelte';
 	import ShardRamPanel from '$lib/console/machine/ShardRamPanel.svelte';
-	import SlowerOnSameWork from '$lib/console/machine/SlowerOnSameWork.svelte';
 	import PromptSlotPanels from '$lib/console/machine/PromptSlotPanels.svelte';
 	import LinkedModelPanels from '$lib/console/machine/LinkedModelPanels.svelte';
 
 	let { data } = $props();
 	const knobs = consoleKnobs();
 	const route = routeConsole('machine');
-	const hardware = routeKnobs('machine', ['serving_processor_limit', 'memory_tightest_shards', 'memory_room_guide_gib',
+	const hardware = routeKnobs('machine', ['serving_processor_limit', 'processor_limit_cores', 'memory_tightest_shards',
+		'memory_room_guide_gib', 'memory_plot_limit_gib', 'memory_small_process_mib',
 		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier', 'panels_per_row']);
 	const deviations = tokenDeviationRules(hardware);
-	const polarity = routePolarity('machine', ['platform-mix', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
-		'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse', 'tokens-read', 'tokens-written']);
+	const polarity = routePolarity('machine', ['platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed',
+		'processor-use', 'article-cost', 'shard-memory', 'context-headroom', 'prompt-used', 'prompt-left', 'prompt-reuse',
+		'tokens-read', 'tokens-written']);
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
@@ -56,7 +57,8 @@
 	const options = $derived({
 		...deviations, settingsFrom: data.settingsMoved?.compared_from ?? null,
 		settingsThrough: data.read ? data.band.verdict.date : null,
-		changeDays: data.settingsMoved?.changes.map((change) => change.date) ?? []
+		changeDays: data.settingsMoved?.changes.map((change) => change.date) ?? [],
+		openDay: today ?? ''
 	});
 	const reads = useMachineReads({ tab: () => activeTab, window: () => span, widest: () => widest, tokenOptions: () => options });
 	providePanelControls(reads.controls);
@@ -66,7 +68,6 @@
 	const serving = $derived(reads.answer(queries.servingCohortsQuery));
 	const task = $derived(reads.answer(queries.readyTaskQuery));
 	const memory = $derived(reads.answer(queries.shardRamQuery));
-	const fixedWork = $derived(reads.answer(slowerOnSameWorkQuery));
 	const hostFor = $derived(readyWorkHosts(rowsOf(reads.answer(queries.shardHostQuery))));
 	const taskRows = $derived(readyWork(rowsOf(task), hostFor));
 	const memoryRows = $derived(shardRam(rowsOf(memory), hostFor));
@@ -123,7 +124,7 @@
 						<LinkedModelPanels cache={reads.answer(queries.promptReuseBySlotQuery)} tokens={reads.answer(readAgainstWrittenQuery)}
 							{calendar} {chart} panels={visible.filter((id) => id === 'prompt-reuse' || id === 'read-against-written')}
 							cacheNotes={reads.notes('prompt-reuse')} tokenNotes={reads.notes('read-against-written')}
-							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} {polarity} />
+							rule={modelRule} history={reads.history} {deviations} {polarity} />
 					{:else}
 						{#each visible as id (id)}
 							{#if id === 'platform-mix'}
@@ -131,18 +132,19 @@
 									recording={data.machineConfig.recording} notes={reads.notes(id)} polarity={polarity[id]} />
 							{:else if id === 'serving-throughput'}
 								<ServingThroughput {hosts} {serving} readyWork={reads.answer(queries.servingProcessQuery)}
-									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)} />
-							{:else if id === 'task-cpu' || id === 'shard-elapsed' || id === 'processor-use' || id === 'article-cost'}
+									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)}
+									rule={modelRule} polarity={polarity[id]} />
+							{:else if id === 'task-cpu' || id === 'shard-elapsed' || id === 'processor-use'}
 								<TaskResourcePanel {id} answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
+									polarity={polarity[id]} limitCores={hardware.processor_limit_cores} />
+							{:else if id === 'article-cost'}
+								<TimePerUnitPanel answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
 									polarity={polarity[id]} />
-							{:else if id === 'slower-on-same-work'}
-								<Panel {id} title="Fixed-work timing" heading="h3" state={stateOf(fixedWork)} partialNotes={reads.notes(id)}
-									reserved={{ width: chart.width_px, height: chart.height_px, record: true }}>
-									<SlowerOnSameWork rows={rowsOf(fixedWork)} {knobs} {chart} rule={modelRule} {calendar} />
-								</Panel>
 							{:else if id === 'shard-memory'}
 								<ShardRamPanel answer={memory} rows={memoryRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)}
-									limit={hardware.memory_tightest_shards} guide={hardware.memory_room_guide_gib} polarity={polarity[id]} />
+									limit={hardware.memory_tightest_shards} guide={hardware.memory_room_guide_gib}
+									runnerGib={hardware.memory_plot_limit_gib} smallProcessMib={hardware.memory_small_process_mib}
+									polarity={polarity[id]} />
 							{/if}
 						{/each}
 					{/if}

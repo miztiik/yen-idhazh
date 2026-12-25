@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -210,9 +210,9 @@ sighting. Selected, health and run rows retain distinct actual
 execution/attempt facts; identical raw/compact copies count once and
 conflicting records refuse the period before destructive changes.
 
-The TypeScript Gardener chooses bounded periods and keeps the compact-index marks
-of these ledgers as it does for any other. It packs each planner period itself,
-with no child process, through the same `packPlannerPeriod` the planner CLI uses
+The Gardener chooses bounded periods and keeps the compact-index marks of these
+ledgers as it does for any other. It packs each planner period through
+`maintainLedgerPeriod`, which routes it to `packPlannerPeriod`
 ([../contracts/persistence.md](../contracts/persistence.md#the-door)). The
 `run-tasks` job's first checkout already holds the planner's saved data,
 `state/raw/feed-ingest-plan` and `state/compact/feed-ingest-plan`. The packer
@@ -232,11 +232,10 @@ that may then be deleted; how it reads, settles, writes and refuses is
 [../contracts/persistence.md](../contracts/persistence.md#the-door). It chooses
 nothing. Which periods exist and in what order, the marks, the indexes, the lost
 and empty days, the file set aside when one cannot be read, expiry, the budget
-and the commit are the Gardener's own work, in `services/gardener`. The Python
-compaction stays only as the oracle of the parity tests and behind the
-`idhazh gardener` hand commands;
-`backend/tests/ledger/test_period_maintainer_typescript.py` holds the content
-digest, rows, column types and envelope equal to what it packs.
+and the commit are the Gardener's own work, in `services/gardener`.
+`backend/tests/ledger/test_period_maintainer_typescript.py` holds that Python
+renders the same period with the same content digest, rows, column types and
+envelope, and the same row groups for a year, and reads the packed file back.
 
 **The decisions are functions over plain values.** `services/gardener` holds
 what a pass decides before it touches a file: the three marks (`workOutMarks`),
@@ -245,25 +244,15 @@ the periods one wake takes and the idle word of a wake that takes none
 (`decideYearlyExpiry`), which years, months and days an index rebuild reads
 (`pickYears`, `pickMonths`, `pickDays`), which raw days are reopened, refused or
 left for a later wake (`classifyRawDays`), how many of the chosen periods the
-download budget holds (`fitPeriodsToBudgets`), the compact index the entries of a
-period make (`buildCompactIndex`) and the lists the pass records of what it took
+download budget, the shard's time left and the writer's cell limit hold
+(`fitPeriodsToBudgets`), the compact index the entries of a period make
+(`buildCompactIndex`) and the lists the pass records of what it took
 (`createPeriodsTaken`). None reads a file, a clock or the environment. The marks
 are held as a pass holds them: worked out from the indexes when the pass starts
 and again after a rebuild or an expiry, moved forward by each step, and never
-worked out again from the entries an index still names.
-`backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
-runs the Python functions and these over one generated table of several thousand
-cases, ten families in all - marks, UTC day, operator range, cap, policy, leap
-years, month and year ends - and fails on the first difference. Which stop ends a
-pass and the pass it files are decided inline in Python, so only the TypeScript
-tests hold them. Three differences are on purpose. A declaration whose
-`monthly_window` is not `forever` is not served and the TypeScript never drops a
-month: every committed declaration sets `monthly_keep_days`, which requires
-`forever`, so those drops are unreachable today. A month or year shift that
-leaves the years 0001 to 9999 is refused where Python printed a stamp such as
-`0000-12` or `10000-01`. And the fit takes a time budget and a size budget beside
-the bytes, which Python has no twin of; the per-cell and per-pack figures that
-turn a period into a time are rounded up from a reading of the runner, in
+worked out again from the entries an index still names. A month or year shift
+that leaves the years 0001 to 9999 is refused. The per-cell and per-pack figures
+that turn a period into a time are rounded up from a reading of the runner, in
 `estimate-pack-cost.ts`.
 
 **The day step.** `runCompaction` in `services/gardener/src/run-compaction.ts`
@@ -276,20 +265,9 @@ ledger's declaration allows it. Nothing under `state/` changes until every step
 is done. Then it writes its files, the indexes last, and only after that deletes
 what it packed and set aside; a dry run does neither. The canary, the test
 site's build, packs its fixture ledgers with the same runner, through
-`services/gardener/src/pack-fixture-ledgers.ts`.
-`backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
-the Python and the TypeScript over the same trees and holds their passes, chosen
-periods, indexes and files equal. Where the two differ: a door entry also records
-its file's `file_sha256`, so a day rewritten to the same rows and size is still
-listed as taken again, where Python does not list it; the run-shards day file
-puts its two settlement columns before the identity columns, and the
-harvest-corpus-runs files keep the column order their TypeScript producer writes
-raw files in (every reader matches columns by name); a raw file with a row that
-contradicts its own envelope, such as one naming another run than the file's
-writer, counts as unreadable, where Python packs it (no committed file has one);
-and a JSON ledger file, or a raw file written under a newer schema than the build
-reads, stops its day as a defect, where Python reads the first and sets the
-second aside.
+`services/gardener/src/pack-fixture-ledgers.ts`. A door ledger's index entry also
+records its file's `file_sha256`, so a day rewritten to the same rows and size is
+still listed as taken again.
 
 **Yearly expiry and the index rebuild.** Before its day step, `runCompaction`
 rebuilds each absent index from the files of its periods, coarsest first
@@ -297,33 +275,14 @@ rebuilds each absent index from the files of its periods, coarsest first
 lacks its yearly index, for a person to restore it. It then deletes each expired
 year, oldest first and at most `max_periods_per_run` a wake
 (`run-expiry-step.ts`).
-`backend/tests/gardener/tasks/test_compaction_expiry_typescript_parity.py` holds
-both to the Python over the same trees.
 
 **Months, years and re-opened months.** `runCompaction` runs them after the
 expiry: years, then months, then days, and its day step re-opens each closed
 month raw files landed in before it takes a day, as [A month](#a-month),
 [A late file](#a-late-file) and [A year](#a-year) say. The writer joins a month
 or a year from its parts, and compares a month file no entry names with what its
-days give instead of writing over it. The day-step parity test holds closed
-months, packed years, re-opened months, lost days, files set aside and a period's
-own file equal. Where the two differ: a ledger that keeps unreadable files for a
-person (`host-fingerprint`) has a month or year file no entry names refused as
-`manual-action` rather than compared and kept; a month or year past the writer's
-cell cap is refused as `manual-action`; and a packed file written under a newer
-schema than the build reads stops its period as a defect, where Python sets it
-aside.
-
-**The judge, council, story-cluster and host ledgers have parity tests of their
-own.** `test_compaction_judge_typescript_parity.py`,
-`test_compaction_hybrid_typescript_parity.py` (council run records and story
-clusters) and `test_compaction_host_typescript_parity.py` wake both over the same
-trees, and the TypeScript reader [applies the Python read rules to their
-files](../contracts/persistence.md#the-door). One count differs: Python checks
-every month file of a host year before it reads a row, so a refused host year
-counts no file as looked at, where the TypeScript counts the ones it read.
-`test_compaction_trial_typescript_parity.py` wakes both over trial roots, where
-the second root needs another wake and neither reaches the third.
+days give instead of writing over it; `host-fingerprint` refuses such a file
+instead ([A month](#a-month)).
 
 **The planner ledgers.** `runCompaction` also serves the five `feed-ingest-plan`
 ledgers. The table in `declare-period-taker.ts` picks a ledger's day, month and
@@ -331,21 +290,9 @@ year functions, and how its files are adopted into an index, by the way its file
 are stored. The planner day step builds one list in this order - a closed month
 or a packed year that raw files landed in, then the raw days at or below the
 daily mark, then the due days - under one cap of `max_periods_per_run`, and
-`maintainLedgerPeriod` does each period whole. Neither the TypeScript nor the
-Python rebuilds a planner index from its files.
-`backend/tests/gardener/tasks/test_compaction_planner_typescript_parity.py` wakes
-both over the same trees and holds their passes, chosen periods, refusals and
-written files equal. Where the two differ: in a wake that closes a month or packs
-a year holding raw files, Python plans those raw days again, finds the file it
-has just staged missing and refuses them as `packed-file-unreadable`, while the
-TypeScript leaves what it has already written out of its plan; and when the writer
-fails unexpectedly the TypeScript files the error's class and code place, not the
-stage and code Python logs.
-
-**No test reads `state/`, so a ledger's two passes are also compared over private
-copies of its committed files**, dry and live, and must agree apart from the
-differences above. The task table serves every compaction declaration, so compare
-a new one the same way before it first runs live.
+`maintainLedgerPeriod` does each period whole. A period this wake has already
+written is left out of that list, since it holds its raw files. A planner index
+is never rebuilt from its files.
 
 ### Host fingerprint packing
 
@@ -385,36 +332,14 @@ and exact deletion checks apply. Each path keeps its first loaded byte size
 and SHA256 for the whole period. A compact reused by several days must match
 both on every read; a rewrite cannot replace that proof or mix file versions.
 
-The `idhazh gardener` hand command reaches the same writer through the planner
-CLI. On an unexpected writer failure, the CLI exits 1, leaves stdout empty, and
-writes one JSON record to stderr: `version`, `status: "failed"`, `stage` and
-`code`. The separate transient failure schema in
-`packages/common-contracts/src/schemas/planner-maintenance.schema.ts` owns
-this wire vocabulary. Successful and refused receipts stay unchanged; this
-diagnostic record is not saved as planner state.
+When the writer fails on a period for a reason that is no refusal, the task's
+finished event names the stage and a code, never the cause's text
+([idhazh-gardener.md](idhazh-gardener.md#what-a-shard-logs)).
 
-Stages identify request decoding/validation, member capture, source reading,
-source verification, row settlement, staging validation, compact writing,
-output verification, source verification after writing, or result validation.
-Their exact values are `decode-request`, `validate-request`, `capture-members`,
-`read-sources`, `verify-sources`, `settle-rows`, `validate-staging`,
-`write-compact`, `verify-output`, `verify-sources-after-write` and
-`validate-result`. Codes are `invalid-json`, `invalid-contract`,
-`missing-local-member`, `malformed-member`, `permission-denied`, `no-space`,
-`io-error` and `unexpected-error`. Recognized filesystem error codes and typed
-validation errors select a code; unknown errors remain `unexpected-error`.
-No exception message, stack, article value or path is copied into the record.
-The hand command checks the exact field set, version, fixed vocabulary and
-bounded record length before reporting the stage and code in a log line. An
-absent, invalid or startup-error record is discarded and reported as
-`invalid-failure-detail`, with no stage. The test
-`planner-maintenance-diagnostics.test.ts` binds this small Python vocabulary
-copy to the TypeScript schema and exercises real CLI failures.
-
-An old native envelope or row schema returns `refused` with
-`reason: "unsupported-member"` and the source path, not a failed writer exit.
-The Gardener refuses that period as `packed-file-unreadable`; it does not
-convert, rewrite or delete the old file. Maintenance recognizes the reader's
+A planner source written under an old native envelope or row schema is answered
+`refused` with `reason: "unsupported-member"` and its path, not thrown as a
+failure. The Gardener refuses that period as `packed-file-unreadable`; it does
+not convert, rewrite or delete the old file. Maintenance recognizes the reader's
 typed format error before handling other malformed-file errors.
 
 Before a shard lands, it compares every file it wrote or deleted with the
@@ -822,7 +747,7 @@ The only rows a pass deletes for age are those of an expired year
 
 ## A file that cannot be read
 
-**A file a pass cannot read is moved aside, never deleted, and its period is
+**A file no build can read is moved aside, never deleted, and its period is
 packed from the rest, except for `host-fingerprint` and the planner ledgers.**
 It moves to `state/raw/<ledger>/set-aside/`, under its
 path below `state/`: a raw file to
@@ -835,6 +760,12 @@ points at it when a period's `set_aside` is not 0
 The move writes the file's bytes at the new path and deletes the old one in the
 shard's one commit. Left in its day folder instead, the file would be read again
 on every wake for the 30 days a re-run may still write there.
+
+A raw file with a row that contradicts its own envelope, such as one naming
+another attempt than the file's writer, counts as unreadable. A JSON-lines
+ledger file, or a file written under a newer schema than the build reads, does
+not: it stays where it is, and outside the planner ledgers its period stops with
+the fault `raised`.
 
 | # | What cannot be read | Met when | What the period records | Noted as |
 | --- | --- | --- | --- | --- |
@@ -1018,12 +949,10 @@ concern windows shorter than `forever`, which `run-tasks` refuses
 
 **Council CSV retirement while current writers continue.** CSV retirement needs
 a fresh source-cell proof through the normal reader, not only successful
-packing. A maintainer may explicitly accept the risk of an obsolete writer
-returning; this does not authorize cancelling runs or disabling workflows.
-On 2026-10-07, maintainer ruled that the legacy council run
-would not be rerun ("it wont be run just do your job deliver") and waived the
-rerun-window wait for council CSV retirement. Old branch and open-PR writers
-are information, not blockers under that ruling. The council converter and CSV
+packing. The legacy council run is not rerun, so the retirement did not wait
+for the rerun window. Old branch and open-PR writers are information, not
+blockers. Accepting the risk of an obsolete writer returning does not authorize
+cancelling runs or disabling workflows. The council converter and CSV
 family are removed; historical schema stamps and native writer identities
 remain readable. What files through the door now is in
 [persistence.md](../contracts/persistence.md#the-ledgers-on-the-door).
@@ -1051,8 +980,7 @@ every listing it found. That step never ran: a pass sees only the files its
 scheduled window names, and no window names `index/`. So the 325 listings left
 in seven ledgers were deleted from `state/` by hand. The code that found, read
 or deleted a listing in `state/` was deleted with them. No check refuses a new
-one: no code writes a listing there, and nothing reads one. The person's
-ruling, 2026-10-04.
+one: no code writes a listing there, and nothing reads one.
 
 **2026-10-23: the site no longer stages raw-day listings.** The Data explorer
 reads the compact indexes and files they name from the configured repository;
@@ -1112,11 +1040,11 @@ each ledger began: on 2026-10-04 seven of eleven compactions ended `failed`
 with `day-missing`. Now the month step chooses from its ledger's own marks,
 counts a month's days from the ledger's first day, and recovers a hole: its own
 file is adopted, its raw files hold the month for the day step, or it is listed
-lost. The person's ruling, 2026-10-04 (recovery theme), on Fowler's design.
+lost. Fowler's design.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
-| 1 | Fill a ledger's first month from the 1st with zero-row days | Files that say nothing, which the maintainer ruled waste | Up to 30 files a ledger, once |
+| 1 | Fill a ledger's first month from the 1st with zero-row days | Files that say nothing are waste | Up to 30 files a ledger, once |
 | 2 | Keep failing with `day-missing` and ask a person to restore the day | A red run and manual work for a gap the gardener can record | Nothing to build; a red run per hole |
 | 3 | The planner reads the marks and names every path a step will read | The step rules in two places, and one ledger's fault fails the whole shard | A second pass over the marks |
 
@@ -1131,15 +1059,14 @@ fill bought only files that say nothing. The re-run span is 30 days because
 GitHub allows a re-run for 30 days (`GITHUB_RERUN_DAYS`), and `lookback` now
 means how many months a first pass looks back for its oldest raw day. A first
 pass still starts no earlier than the keep line while month deletes are live,
-asking the same `first_kept_month` the drops ask, so it never takes a day the
-same pass would drop. An indexed day is never packed again just because no raw
-file holds it: re-packing it would turn a lost day into an empty one, a false
-claim. The person's rulings, 2026-10-04, on Fowler's design.
+so it never takes a day the same pass would drop. An indexed day is never packed
+again just because no raw file holds it: re-packing it would turn a lost day into
+an empty one, a false claim.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
 | 1 | New days limited to the months of the planner's window | It stopped every compaction from packing new days | Nothing to build; no new day packed |
-| 2 | A zero-row day file for each quiet day | Files that say nothing, which the maintainer ruled waste | About 5 KB a day |
+| 2 | A zero-row day file for each quiet day | Files that say nothing | About 5 KB a day |
 | 3 | Take again only the days inside the 30-day re-run span | A month held for an older day's raw files would never close | Nothing to build; a month that waits for ever |
 
 **2026-10-04: a range never makes the month step skip a month, and a month's
@@ -1200,7 +1127,7 @@ the bundle gate's line of 2,200 gzipped bytes for a file under
 155th entry crosses it). The bundle gate is the alarm: it fails the build when
 an index file crosses that line. It covers only a ledger the site publishes.
 A ledger that packs years and is not published has no alarm on its yearly index
-yet. Fowler review, 2026-10-04; maintainer to confirm.
+yet. Fowler review, 2026-10-04.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1218,8 +1145,8 @@ dropped month leaves the index. The raw days go by the names the listing holds,
 unread, and only in the months the step drops and those a first day run looked
 back over, so what goes does not depend on how much the listing names. A month
 with no row has no file to miss, so only a `packed` month without its file is
-logged as missing. The person's ruling, 2026-10-04, that the index is the record
-of what is left to drop; Fowler's rulings, 2026-10-04 and 2026-10-05.
+logged as missing. The index is the record
+of what is left to drop. Fowler's rulings, 2026-10-04 and 2026-10-05.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1239,8 +1166,7 @@ that no entry names has nothing to re-open, so its day is still refused: left
 raw, its rows would vanish from every reader once its year packs, and taken as
 a day, it would leave an entry no step ever clears. A re-opened month counts
 once against the cap, so a month is never half re-opened and never waits for
-ever. The maintainer's ruling, 2026-10-04, that a late file re-opens its month;
-Fowler's rulings, 2026-10-05.
+ever. Fowler's rulings, 2026-10-05.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1296,9 +1222,7 @@ written last and stayed behind. Now its marks have moved, so a person restores
 the ledger from git; a runner lands a whole pass in one commit, so `main` is
 never left that way. A monthly window whose deletes only report keeps its old
 months, so a rebuild looks for them as it does under a window kept for ever.
-The maintainer's ruling, 2026-10-04 (recovery theme); Fowler's rulings, 2026-10-04
-and 2026-10-06. Dropping the local recovery is a decision the maintainer may
-overturn.
+Fowler's rulings, 2026-10-04 and 2026-10-06.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |
@@ -1308,12 +1232,12 @@ overturn.
 
 **2026-10-07: a rebuild names one folder a year, so it needs no exception.**
 Named one path per period, the rebuild of a window that keeps every month named
-twelve more paths each year, beyond the bound the maintainer approved on 2026-10-04:
+twelve more paths each year, beyond the bound set for a rebuild:
 at most 31 named paths a month, and the yearly part one more a year. A rebuild
 that hides no kept month has to read each kept month's own file, so no design
 reads fewer files; what can be bounded is what it names. So it names each
 year's folder once, and git lists the files inside. Its downloads are what a
-packed year costs: one year's rows a year. If the maintainer counts that bound in
+packed year costs: one year's rows a year. If that bound is counted in
 files downloaded instead, option 4 below is the next move. A ledger whose
 compact folder the commit lacks has packed nothing, so its rebuild reads
 nothing: the dry-run ledgers no longer pay three listings each wake to find no
@@ -1326,27 +1250,25 @@ and nothing would drop it once the task went live. Fowler, 2026-10-07.
 | --- | --- | --- | --- |
 | 1 | List `monthly/` itself, then name the months in the year folders found | The same downloads, through a new listing question that reads a folder that grows | A listing question for git and for disk |
 | 2 | Stop by name while a window's deletes only report | Brings back `index-missing` as a red run for a fault the gardener can recover | Nothing to build |
-| 3 | Look only inside the window | Hides months nobody approved deleting, and no later pass drops them | Nothing to build |
+| 3 | Look only inside the window | Hides months no rule says to delete, and no later pass drops them | Nothing to build |
 | 4 | Adopt one year folder a wake | Every wake pays a check for a rare fault, and each older year stays hidden until its own wake | A check every wake, and the most code |
 
-**Maintainer decision: 2026-10-07.** All fourteen ledgers
-pack live with 45-day monthly packing, 93-day yearly packing and 36 calendar
-months of retention after UTC year-end. The maintainer accepts the loss of older
-published-address deduplication and evaluation history. A retained yearly index
+**2026-10-07: every ledger packs live.** All fourteen ledgers of that date
+pack with 45-day monthly packing, 93-day yearly packing and 36 calendar
+months of retention after UTC year-end. Older
+published-address deduplication and evaluation history is lost as a result. A retained yearly index
 with `expired_through` preserves progress without keeping an entry for every
 deleted year. The manual prune refusal still protects recent history; scheduled
 expiry follows the reviewed yearly policy. A ledger moved onto the door since
-takes the same chain with it, because the maintainer directed on 2026-10-05 that a
+takes the same chain with it, because a
 moved ledger takes its retention and upkeep with it; the hand marks a person
 harvests for the merge line are one.
 
-`telemetry-aggregate` stays report-only. No item-health summaries have been
-generated yet, because its source months must first age past 14 months.
-Its aggregate window describes generated output, not a reader of all summary
-history, so it sets no input-retention floor on `item-health-summary`.
-The full-grain series still sets the input floor on `item-health`.
-No live data files are removed by this configuration change; the first
-possible yearly expiry is 2030-01-01 at 00:00 UTC for 2026.
+Item-health stays lossless. The native rows move from daily to monthly to yearly
+files without a summary replacement, and the console's configured 366-day
+reader floor is checked directly against that compaction. No live data files are
+removed by this configuration change; the first possible yearly expiry is
+2030-01-01 at 00:00 UTC for 2026.
 
 **2026-10-07: a retryable refusal defers the pass.** Before, every refused
 period ended the pass `failed` and turned the job red, whatever the cause. A
@@ -1355,7 +1277,7 @@ range that starts after a ready period
 (`no-month-to-reopen`), and a packed day or month file that a re-run or a late
 file would be settled into and that cannot be read or is not there
 (`packed-file-unreadable`) each end the pass `deferred` with that word, and the
-job stays green (the maintainer, 2026-10-04 and 2026-10-06; words by Fowler,
+job stays green (words by Fowler,
 2026-10-07). At that date every other refusal was `raised`; the 2026-10-09
 decision below separates the recognized manual cases. A step
 that a fault stopped holds the daily mark below its day whichever way it stops,
@@ -1373,8 +1295,8 @@ failure remains `raised`, and a compact index this build cannot read is
 three retryable faults
 above remain deferred and green. A period larger than the whole download
 budget is one of the eight; the synthetic shard aggregate overrun remains a
-defect because it means a task bypassed the per-period choice (maintainer approval
-and Fowler review, 2026-10-09).
+defect because it means a task bypassed the per-period choice (Fowler review,
+2026-10-09).
 
 ## See also
 

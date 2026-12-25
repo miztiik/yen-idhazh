@@ -9,7 +9,7 @@ that rule over small trees holding every kind, and hold the reader to answering
 what the raw reader answered for a ledger nothing has compacted.
 
 Every tree is written under `tmp_path` through the door, inside each test, so
-nothing reads the committed `state/` (CLAUDE.md section 13).
+nothing reads the committed `state/` (CLAUDE.md section 12).
 """
 
 from __future__ import annotations
@@ -496,10 +496,11 @@ def test_a_refused_rows_own_value_never_reaches_either_warning(
 
 
 def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader() -> None:
-    """Non-planner ledgers have declarations; planner ledgers refuse Python reads before lookup."""
+    """Python-read ledgers have declarations; planner ledgers and Pages and Live telemetry records are TypeScript's."""
     door = {member for member in LedgerName if ledger.entry(member).grain is Grain.RAW_AND_COMPACT}
     planner = {member for member in door if ledger.paths.is_planner_ledger(member)}
-    native = door - planner
+    typescript_only = {LedgerName.PAGES_PUBLICATIONS, LedgerName.LIVE_TELEMETRY_RUNS}
+    native = door - planner - typescript_only
 
     assert door, "the registry files no ledger under the two roots, so nothing is checked"
     assert planner == {
@@ -509,7 +510,7 @@ def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_rea
         LedgerName.FEED_INGEST_PLAN_FEED_HEALTH_STATE,
         LedgerName.FEED_INGEST_PLAN_PLAN_RUNS,
     }
-    assert planner.isdisjoint(keys.door_table_ledgers())
+    assert (planner | typescript_only).isdisjoint(keys.door_table_ledgers())
     for member in native:
         assert ledger.door_key(member), member
         contract = ledger.door_contract(member)

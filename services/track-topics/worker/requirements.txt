@@ -1,0 +1,14 @@
+# Install BERTopic separately with --no-deps: its declared sentence-transformers dependency pulls in
+# PyTorch, which this worker never imports because the parent process embeds every text.
+#   python -m pip install -r services/track-topics/worker/requirements.txt
+#   python -m pip install --no-deps "bertopic>=0.17.4"
+numpy
+pandas
+scipy
+scikit-learn
+hdbscan
+umap-learn
+tqdm
+pyyaml
+packaging
+safetensors

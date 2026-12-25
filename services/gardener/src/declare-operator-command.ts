@@ -7,6 +7,8 @@ export type OperatorOption = Readonly<{
   type: "flag" | "text" | "integer";
   help?: string;
   required?: boolean;
+  // A flag also written `--no-name`, as Python's `BooleanOptionalAction` adds it. The later of the two counts.
+  negatable?: true;
 }>;
 
 export type OperatorCommand = Readonly<{
@@ -20,7 +22,10 @@ export type OperatorCommand = Readonly<{
   exclusive?: readonly string[];
 }>;
 
-/** The values a line gave, by name. A flag given is in `flags`; a later value of one name replaces an earlier one. */
+/**
+ * The values a line gave, by name. A flag given is in `flags`; a later value of one name replaces an earlier one, and a
+ * negatable flag is there as the word given last, `name` or `no-name`.
+ */
 export type OperatorArguments = Readonly<{
   texts: ReadonlyMap<string, string>;
   integers: ReadonlyMap<string, number>;

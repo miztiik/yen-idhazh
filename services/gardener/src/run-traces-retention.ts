@@ -15,7 +15,7 @@ import type { Aged } from "./take-retention-files";
 // nobody reads. A trace is kept while it is less than the window's days old, so the last that-many days survive. A
 // trace dated after the wake stays, and a file whose path names no day is left alone.
 //
-// Nothing drops the day folders here, because the pass this replaced never did.
+// A day folder left empty is not dropped here: git records no empty folder.
 
 // A trace is JSON lines, one file a writer inside a day folder, named for that writer rather than minted by the
 // ledger door. The suffix is the writer's format, so it is a protocol constant and not a knob.

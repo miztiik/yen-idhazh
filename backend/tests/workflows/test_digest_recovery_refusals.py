@@ -19,9 +19,9 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from gardener._garden import an_origin, git, quiet_git
 from pipeline._builders import row
 from retention._trees import health_row
+from support.git_origin import an_origin, git, quiet_git
 from support.selected_articles import DAY, article_row, selected_articles, write_selected_articles
 
 from idhazh.contracts.base import ServerJob, canonical_json

@@ -174,9 +174,13 @@ body {
 	max-width: var(--frame-content-width);
 }
 
-/* Every digest address and the archive use the configured window gutters. */
-.frame:has([data-surface='reading']),
-.frame:has([data-surface='archive']) {
+/* Every digest address and the archive use the configured window gutters.
+
+   Each `:has()` that looks for a page marker names the full child path to it.
+   A descendant `:has()` re-searches the whole page after a DOM change, and a
+   chart hover changes the DOM on every pointer move. */
+.frame:has(> .frame-content > [data-surface='reading']),
+.frame:has(> .frame-content > [data-surface='archive']) {
 	--frame-content-width: none;
 }
 
@@ -189,7 +193,7 @@ body {
    JavaScript on EVERY route, including two that render nothing, to answer a
    question the markup already knows. Unsupported `:has()` falls back to the
    reading frame, which is narrower but correct. */
-.frame:has([data-surface='operator']) {
+.frame:has(> .frame-content > [data-surface='operator']) {
 	--frame-content-width: var(--frame-console);
 }
 
@@ -273,7 +277,7 @@ body {
 	stroke-dasharray: var(--console-chart-axis-width) calc(3 * var(--console-chart-axis-width));
 	stroke-linecap: round;
 }
-[data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar], [data-series-guide]) {
+[data-surface='operator'] svg :is(path, polyline)[fill='none']:not([data-series-bar], [data-series-guide], [data-series-thin]) {
 	stroke-width: var(--console-chart-line-width);
 	stroke-linecap: var(--console-chart-linecap);
 }
@@ -283,11 +287,11 @@ body {
    (`console.explorer_chrome`) and CSS reads that from the frame, as the rule
    above reads the operator surface. Its shared footer remains after the
    workbench's actual minimum content, not beneath overflowing panels. */
-.frame:has([data-console-chrome='workbench']) {
+.frame:has(> .frame-content > [data-console-chrome='workbench']) {
 	--frame-content-width: none;
 }
 
-html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--console-toolbar-height, 0px) + var(--console-panel-gap, 1rem)); }
+html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { scroll-padding-block-start: calc(var(--console-toolbar-height, 0px) + var(--console-panel-gap, 1rem)); }
 [data-surface='operator'] :is([id], [tabindex], a, button, input, select) {
 	scroll-margin-block-start: calc(var(--console-toolbar-height, 0px) + var(--console-panel-gap, 1rem));
 }
@@ -300,13 +304,13 @@ html:has([data-surface='operator']) { scroll-padding-block-start: calc(var(--con
 @media (min-width: 1024px) {
 	:root { --story-card-padding: var(--space-5); }
 
-	.frame:has([data-console-chrome='workbench']) {
+	.frame:has(> .frame-content > [data-console-chrome='workbench']) {
 		display: flex;
 		flex-direction: column;
 		block-size: 100dvh;
 	}
 
-	.frame:has([data-console-chrome='workbench']) > main {
+	.frame:has(> .frame-content > [data-console-chrome='workbench']) > main {
 		display: flex;
 		flex-direction: column;
 		flex: 1 1 0;

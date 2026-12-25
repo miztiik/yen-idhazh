@@ -15,7 +15,7 @@ const files = (held: Record<string, Record<string, number>>) => (period: string)
 });
 
 describe("the bytes of a step", () => {
-  // The first three cases are the Python `fit_to_budget` cases: the sizes are the listing's, and the budget is one MiB.
+  // The sizes are the listing's, and the budget is one MiB.
   test("fit the periods whose files fit, and stop at the first that does not: 800,000 bytes fit and 1,200,000 do not", () => {
     const needs = files({ "2026-09-20": { a: 400_000 }, "2026-09-21": { b: 400_000 }, "2026-09-22": { c: 400_000 } });
 

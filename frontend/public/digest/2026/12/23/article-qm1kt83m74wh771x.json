@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Change in EMI/income ratio (percentage points)",
+    "y": "EMI/income ratio level (% of income)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-qm1kt83m74wh771x",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1502-1513","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "34"},
+    {"derived": null,"element_id": "quantity-1205-1216","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "50"},
+    {"derived": null,"element_id": "quantity-1231-1242","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": "quantity-1485-1496","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "38"},
+    {"derived": null,"element_id": "quantity-1327-1338","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": "quantity-1344-1355","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "69"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Bengaluru","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Delhi-NCR","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "MMR (Mumbai)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "EMI-to-income ratios worsened across three Indian metros",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

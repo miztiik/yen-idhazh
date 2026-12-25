@@ -450,7 +450,7 @@ export function readShards(dir: string, months: number = LEDGER_WINDOW_MONTHS): 
  * refer to the day's *distinct published* items, never
  * score-ledger rows: the ledger dedupes by
  * measurement, so one item re-scored under a new stamp keeps both rows, and a
- * run may score an item it then drops (`backend/idhazh/telemetry/publish/day_metrics.py`).
+ * run may score an item it then drops (`backend/digest-publication/src/build-day-metrics.ts`).
  * The measurement distributions the console draws still read every row - only
  * these per-item counts join the published set, so only these are read here. The
  * whole record shape is `DayMetrics`; this is the slice the
@@ -809,7 +809,7 @@ export function sourceHealthView(path: string = SOURCE_HEALTH_PATH): SourceHealt
  *
  * The read-side migration for `reliability`, `reliability_reads`,
  * `reliability_floor`, `reliability_window_days` and `headline_sentence`, which
- * arrived together on 2026-09-14 (`CLAUDE.md` section 11). Every run before that
+ * arrived together on 2026-09-14 (`CLAUDE.md` section 10). Every run before that
  * wrote a view with none of them, and one of those views is committed at
  * `frontend/public/source-health.json` right now - so a page that read
  * `row.reliability.toFixed(3)` without asking threw during prerender and took
@@ -1018,8 +1018,8 @@ function readPublishedChart(
  * That cost divides the bytes `site_bytes` measured under
  * `frontend/public/digest/` by articles counted off the same tree. A count off a
  * run manifest would divide one tree's bytes by somebody else's articles the
- * first time a run planned items it did not publish - the lesson
- * `backend/idhazh/site_weight.py` already wrote down about its own pairing.
+ * first time a run planned items it did not publish - the lesson the built-site
+ * check keeps for its own pairing.
  *
  * One day payload open a day inside `windowDays`, and none outside it: no
  * console panel can draw a day older than the widest preset. A day payload is

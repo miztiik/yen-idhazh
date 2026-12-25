@@ -11,10 +11,10 @@ the rows were ever meant to exist.
 and `relpath` also serve readers, and a paused family is still read.
 
 **A status says whether new rows are written, never how long old ones are
-kept.** Compaction, ageing and the prune's own log never ask, and the ledger
-door exempts a compact-tier write and any write from a maintenance job - each of
-those files rows again that were already recorded, and skipping one after its
-source was deleted would lose rows while the run reported success.
+kept.** Compaction, ageing and the prune's own log never ask, and the Python
+ledger door exempts a compact-tier write - it files again rows that were already
+recorded, and skipping one after its source was deleted would lose rows while the
+run reported success.
 
 An explicitly selected paused council trial may write raw rows to its exact
 isolated root for its run and attempt. Retired families and non-raw writers keep

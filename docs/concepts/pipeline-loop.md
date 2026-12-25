@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-24
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -295,8 +295,7 @@ so it degrades to one planned item instead of failing the run or consuming a slo
 The pipeline records shape. It does not judge newsworthiness. A one-line item can
 be news, and a long article can be empty. Extract therefore records `too_short`,
 `not_prose` and `boilerplate` by default, then lets the item continue. Only a
-paywall, an unsupported form, or genuine missing text stops the item. Authority:
-Maintainer override O3.
+paywall, an unsupported form, or genuine missing text stops the item.
 
 `boilerplate` is inert: it compares a page against lines the same host printed
 elsewhere, and nothing supplies that comparison, so it says no to every page the

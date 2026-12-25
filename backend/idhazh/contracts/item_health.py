@@ -251,7 +251,7 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "frontend/src/lib/data/token-deviation-query.ts": (
             "n_threads", "n_batch", "model_quantisation", "temperature",
-            "label_budget_tokens", "summary_budget_tokens", "run_visual_decision",
+            "summary_budget_tokens",
         ),
         "frontend/src/lib/console/model/work.ts": ("version",),
         "frontend/src/lib/server/payload.ts": ("detail",),
@@ -332,6 +332,10 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         "which desk the article was filed under on the day the item ran": (
             "vertical",
         ),
+        "what output budget the retired first call ran under, and who asked for a chart": (
+            "label_budget_tokens",
+            "run_visual_decision",
+        ),
         "how many model calls an item made, and how long it waited on the server": (
             "model_calls",
             "model_wait_ms",
@@ -377,10 +381,10 @@ class ItemStage(StrEnum):
     those two is an ending, and neither is exhaustive - `publish_day_metrics`
     times three of these names and one emitter writes one of them.
 
-    Declaration order is the funnel a person reads down, and
-    `retention.compact_month` sorts a month's groups by it. The order is free to
-    change: this is a `StrEnum`, so the wire value is the string and never the
-    position.
+    Declaration order is the funnel a person reads down, and the gardener's
+    item-health fold sorts a month's groups by its TypeScript copy of it. The
+    order is free to change: this is a `StrEnum`, so the wire value is the string
+    and never the position.
     """
 
     PLAN = "plan"
@@ -1467,7 +1471,7 @@ class ItemHealthRow(Contract):
     @model_validator(mode="before")
     @classmethod
     def _without_the_columns_this_row_stopped_naming(cls, data: Any) -> Any:
-        """The read-side migration `CLAUDE.md` section 11 owes a removed column.
+        """The read-side migration `CLAUDE.md` section 10 owes a removed column.
 
         A work shard seals one of these payloads the moment it finishes an item,
         and a later job of the same run reads it back hours afterwards. A column

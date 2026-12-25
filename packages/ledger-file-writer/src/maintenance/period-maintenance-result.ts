@@ -7,8 +7,8 @@ export type CompactPeriodName = "daily" | "monthly" | "yearly";
 
 /**
  * Closed words only. `path` beside a refusal is a member the caller named, never text a file carried.
- * - `unreadable-member`: the reader refused a named file's envelope, digest, columns or rows. Python moves such a file
- *   aside and packs the rest; that decision belongs to the caller, which names the sources again without it.
+ * - `unreadable-member`: the reader refused a named file's envelope, digest, columns or rows. Whether to move such a file
+ *   aside and pack the rest is the caller's decision; if it does, it names the sources again without that file.
  * - `write-too-large`: one write would pass the writer's cell or Arrow-byte limit, so nothing was written; a person has
  *   to stream or split the period.
  * - `read-back`: the file just written did not read back as it was written, so it was not put in place.

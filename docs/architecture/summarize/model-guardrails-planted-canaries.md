@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-24
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -102,9 +102,9 @@ for the wrong reason tests nothing:
 
 ## Config
 
-Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader and
-by the Python `ModelGuardrailsCanariesConfig` that the publication check
-`canary_quarantine` uses.
+Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader
+(which the picker and the named-day publication check use) and declared in Python
+as `ModelGuardrailsCanariesConfig`.
 
 Table C - Selection knobs
 

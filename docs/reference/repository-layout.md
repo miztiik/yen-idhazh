@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -43,6 +43,7 @@ question, and the four answers do not mix.
 | `tools/ai-pipeline-experiment/` | The retained generation experiment's saved-event reader and `test/workflow-handoff.test.ts`; its type-only dependency points to the retained writer; [saved-event contract](workflow-pipeline-events.md) | a person | no |
 | `tools/select-runtime-release/` | The Bun program every model workflow runs to pick the published llama.cpp Ubuntu x64 CPU archive, with its tests. No runtime dependency, so a job can run it before it installs anything; [runner runtime](ci-model-runtime.md) | a person | no |
 | `services/summary-generator/` | Independent prepared-text summary API, native request/content helpers and bounded transport; no extraction, classification, machine sampling or report writing; [API contract](summary-generator-api.md) | a person | no |
+| `services/serve-small-model/` | Job-local API serving one small model from a `config/models/` preset through the LiteRT-LM runtime; bounds in `config/serve-small-model.json`; [architecture](../architecture/serve-small-model.md) | a person | no |
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources and also serve source-text cleaning on the machine listener, and task performance records completed measurements | a person | no |
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
@@ -51,14 +52,15 @@ question, and the four answers do not mix.
 | `services/pages-publication/` | Job-local TypeScript API that decides whether the `pages.yml` run publishes, from CI and deployment evidence and named Git tree levels, and records how each run ended; bounds in `config/pages-publication.json`; [route contract](api-routing.md#current-pages-publication-family) | a person | no |
 | `services/live-telemetry/` | Job-local TypeScript API that builds the intraday snapshot of uncompacted ledger days, pushes it to the orphan live branch and records each run; bounds in `config/live-telemetry.json`; [route contract](api-routing.md#current-live-telemetry-family) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
+| `services/track-topics/` | Job-local API that groups published stories into topics and events across days and writes consolidated digests; a Python worker fits the topics; [topic architecture](../architecture/track-topics.md) | a person | no |
 | `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
-| `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`): the shard planner, the task declarations and tasks, the shard runner and its landing, the history check and rewrite, the control-evidence append, the job-local HTTP service and the hand command `run-gardener-task.ts`. All four jobs of `.github/workflows/idhazh-gardener.yml` run it. Parity tests in `backend/tests/gardener/` hold it to the older Python code; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |
+| `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`): the shard planner, the task declarations and tasks, the shard runner and its landing, the history check and rewrite, the control-evidence append, the job-local HTTP service and the hand command `run-gardener-task.ts`. All four jobs of `.github/workflows/idhazh-gardener.yml` run it; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |
 | `services/summary_evaluator/` | Installed Python UniEval evaluator (`python -m summary_evaluator --routes unieval` on `127.0.0.1:3011`) with `serve_http/`, `shared/` and `unieval/` children under `src/summary_evaluator/`; one locked distribution with an owned CPU worker and a locked path dependency on `services/local_api_host/`. Previous `api.json` readers (`2026-11-08` and `2026-11-07`) live with the serving contracts. Service cases stay in `tests/` and `tests/summary_evaluator_cases/`; settings live in `config/summary-evals/`; recorded UniEval fixtures retain their provenance | a person | no |
 | `services/text_analysis/` | Container for independent provider projects. New files belong in provider subdirectories, never directly at this root; GLiNER additions go under `services/text_analysis/gliner/`. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
 | `services/text_analysis/gliner/` | Independent native schema-driven GLiNER2 analysis API (`python -m gliner_api`), its manifest/lock, dedicated loopback listener, local CPU model lifecycle, request-aware validation, functional/safety tests and preparation script. `gliner_api` imports no spaCy model, settings or feature code. Settings live in `config/text-analysis/gliner/`; output is only HTTP application data and validated stderr CloudEvents. [API architecture](../architecture/text-analysis/gliner-api.md) | a person | no |
 | `packages/feed-probe/` | The standalone TypeScript feed access and article readability probe, its CLI, machine-readable reports and package-local tests | a person | no |
-| `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 14) | a person | no |
+| `.github/agents/` | The seven persona advisors (`CLAUDE.md` section 13) | a person | no |
 | `.claude/skills/` | Claude Code skill wrappers that point at `docs/`, so one procedure is not written twice | a person | no |
 | `state/` | The append-only ledgers one run leaves for the next. Ledger-door data files under `state/raw/<prefix>/` and `state/compact/<prefix>/`; a family ledger's prefix includes its family folder. Similarity-judge ledgers live under `content-similarity-judge/` ([persistence](../architecture/contracts/persistence.md)). A ledger with multiple writers gives each writer its own day file. `state/raw/council-run-records/` holds council step records later packed under `state/compact/council-run-records/` | a run, in CI | the Data explorer may read compact data from the configured repository; ordinary panels use compact files staged for ledgers with registry consent ([panel delivery](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)) |
 | `state/raw/<ledger>/set-aside/` | Each file a compaction could not read, moved under its old path below `state/` - a raw file, or a day or month file that could not be read when its period closed - and counted in its period's `set_aside`. No gardener step names the folder, so nothing reads a file there again or deletes it; a person reads it when the console shows a non-zero count ([../architecture/publishing/ledger-compaction.md](../architecture/publishing/ledger-compaction.md#a-file-that-cannot-be-read)) | the gardener's compaction, in CI | **never**: the site copies only `state/compact/` |
@@ -146,9 +148,9 @@ none of it - which is the intended cost. See
 [../how-to/label-the-faithfulness-queue.md](../how-to/label-the-faithfulness-queue.md).
 
 **`corpus/` holds that same article text, committed, and it is the one place in
-this repository that does.** That is a maintainer decision taken 2026-08-28: what
-the rule protects is the published surface, and nothing renders the corpus,
-links to it, or serves it. Two
+this repository that does.** The rule against republishing article text protects
+the published surface, and nothing renders the corpus, links to it, or serves it.
+Two
 consequences follow and neither is hidden. This repository is public, so those
 bytes are readable by anyone. And because git history is append-only, bounding
 the repository means rewriting history - which is what
@@ -194,7 +196,7 @@ interface between the two halves.
  recorded in the living doc it impacts, as a `## Design rationale` or
  `## Rejected alternatives` section on that page (section 5).
 - **Anything empty.** A directory is created when real code is about to land in
- it. An empty module "for later" is a section 10 anti-pattern.
+ it. An empty module "for later" is a section 9 anti-pattern.
 
 ## Design rationale
 

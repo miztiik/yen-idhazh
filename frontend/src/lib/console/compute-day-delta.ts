@@ -4,6 +4,10 @@ import { movementVerdict, type MovementPolarity, type MovementVerdict } from '..
 export interface DailySeriesPoint {
 	readonly day: string;
 	readonly value: number | null;
+	/** Names a point that its day alone does not, such as one run of several. */
+	readonly label?: string;
+	/** Shorter name used when this point is compared with a later one on the same day. */
+	readonly sameDayLabel?: string;
 }
 
 export type DeltaDirection = 'up' | 'down' | 'flat';

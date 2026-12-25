@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Change percentage points",
+    "y": "Index level points"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-7fvap66mcsrbh5sw",
+  "marks": [
+    {"derived": null,"element_id": "quantity-685-697","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "point","value": "9004"},
+    {"derived": null,"element_id": "quantity-3821-3833","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "point","value": "7378"},
+    {"derived": null,"element_id": "quantity-677-681","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "0.6"},
+    {"derived": null,"element_id": "quantity-776-780","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "0.6"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "ASX 200 Futures","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "S&P 500","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "ASX 200 futures and Wall Street gains",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

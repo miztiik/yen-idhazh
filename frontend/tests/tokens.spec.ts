@@ -39,11 +39,12 @@ const THEME_INDEPENDENT = /^--(space|text|leading|frame|measure|gutter|radius|du
  * existing chart had to change in the row that widened the ramp - the stop they
  * point at is mirrored, and mirroring the alias too would be a second name for
  * one utility. The type colours are applied by one component from a column's
- * type family, never by a class. `--chart-spread-mix` is a fraction consumed
- * by `color-mix`, not a colour or a utility.
+ * type family, never by a class. `--chart-spread-mix` and
+ * `--chart-wash-opacity` are fractions consumed by `color-mix` and
+ * `fill-opacity`, not colours or utilities.
  */
 const NO_UTILITY =
-	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
+	/^--(gradient|dur|ease|series|type-|source-swatch|shadow-focus|color-focus|chart-readout|chart-spread-mix$|chart-wash-opacity$|route-line-reserve$|color-surface-raised|color-surface-sunken|color-rule-strong|color-accent-strong|color-on-accent|radius-full)/;
 
 function block(css: string, selector: string): string {
 	const start = css.indexOf(selector);
@@ -286,7 +287,7 @@ test.describe('the token layer', () => {
 		// blocks. Left inside one, it reads as something a theme could change and
 		// the next theme has to restate it or lose it.
 		//
-		// And a size is relative, never a hard pixel count (maintainer, 2026-08-31): a
+		// And a size is relative, never a hard pixel count: a
 		// px wordmark ignores a reader who set their browser text larger, and
 		// this is the first thing on every route.
 		const scale = ['--wordmark-size', '--wordmark-leading', '--wordmark-tracking'];

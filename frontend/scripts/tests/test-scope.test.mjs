@@ -378,12 +378,12 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/discover.py'], true, false, false, false, false],
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
-		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true],
-		[['config/hono-server.json'], true, true, false, false, true, true, false, false, true],
+		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true, true],
+		[['config/hono-server.json'], true, true, false, false, true, true, false, false, true, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
-		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true],
+		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true, false, false, false, false, true],
 		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
 		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true, false, false, false, true],
 		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true, false, false, true],
@@ -392,12 +392,13 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true, true],
+		[['services/track-topics/src/build-topic-map.ts'], true, false, true, false, false, false, false, false, false, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, workflow_files }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false, track_topics = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, track_topics, workflow_files }, paths.join(', '));
 	}
 });
 
@@ -423,13 +424,13 @@ test('the Gardener package and what it reads select its own job', () => {
 	}
 });
 
-test('the Gardener package selects the whole backend suite, which holds the test that runs its planner', () => {
+test('the Gardener package selects the whole backend suite, which holds tests that compact with it', () => {
 	for (const separator of ['/', '\\']) {
 		const path = 'services/gardener/src/plan-gardener-shards.ts'.replaceAll('/', separator);
 		const selected = selectPaths([path]);
 		assert.deepEqual(selected.groups, ['backend'], path);
 		assert.equal(selected.backendFiles, null, path);
-		assert.match(selected.reasons[0].reason, /the Gardener planner against its Python twin/, path);
+		assert.match(selected.reasons[0].reason, /the Python tests that compact with the Gardener/, path);
 		const answer = ciAnswer([path]);
 		assert.equal(answer.code, true, path);
 		// Its own job checks and tests the package, so the Bun gate of the other packages is not selected for it.

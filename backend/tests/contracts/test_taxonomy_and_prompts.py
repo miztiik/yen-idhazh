@@ -233,7 +233,7 @@ def test_a_prompt_that_did_not_fit_is_our_budget_and_not_the_sources_fault() -> 
 
 
 def test_an_item_health_row_written_before_the_context_code_still_reads() -> None:
-    """Section 11's release blocker for an additive enum member.
+    """Section 10's release blocker for an additive enum member.
 
     A row this month's ledger already holds carries the previous schema stamp
     and a code minted before today. It must still load, and it must still read

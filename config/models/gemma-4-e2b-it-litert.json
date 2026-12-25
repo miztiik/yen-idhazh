@@ -1,0 +1,11 @@
+{
+  "version": "2026-12-24",
+  "small_model": {
+    "id": "gemma-4-e2b-it",
+    "runtime": "litert-lm",
+    "repo": "litert-community/gemma-4-E2B-it-litert-lm",
+    "file": "gemma-4-E2B-it.litertlm",
+    "context_tokens": 8192,
+    "cpu_threads": 4
+  }
+}

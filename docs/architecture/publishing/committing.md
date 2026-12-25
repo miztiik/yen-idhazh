@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -52,7 +52,7 @@ identify the run, attempt, job, shard and code revision that actually executed.
 The [Host Probes recorder](../../reference/host-probe-api.md#record) returns
 the exact completed Task Performance file in its job-local state root. It does
 not stage or commit that file. For delivery or recovery, retain those bytes
-and verify the file and writer identity under the approved raw prefix.
+and verify the file and writer identity under the declared raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 
@@ -529,15 +529,17 @@ still validates its own output; runtime setup does not validate a site.
 1. Reuse an adapter when its policy fits. See
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
 2. Declare the writer's owned paths and ledger prefixes independently of its
-   output. Use the ledger registry's
-   [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
-   applies. Do not grant blanket `state` permission.
+   output. Build a ledger prefix from the ledger registry with `raw_root` for a
+   raw-and-compact ledger and `tree_root` for any other, both in
+   [`ledger/paths.py`](../../../backend/idhazh/ledger/paths.py). Do not grant
+   blanket `state` permission.
 3. Observe the real producer inside
    [`completed_writes.collect`](../../../backend/idhazh/completed_writes.py).
-   Keep completed writes even on failure. Record the executed `WriterIdentity`;
-   [`publication_evidence.save`, `read`, `identified` and `confirmed`](../../../backend/utilities/publication_evidence.py)
-   retain receipts, check raw identities and construct confirmed writes.
-   A receipt proves bytes, not permission.
+   Keep completed writes even on failure. Record the executed `WriterIdentity`,
+   and check that each raw file's envelope names the executed run, attempt and
+   code revision before you build its `Write`, as
+   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py)
+   does. A receipt proves bytes, not permission.
    Telemetry projections use the shared observed atomic-write helpers without
    changing their paths, encoders or skip-if-unchanged rules. Direct file writes
    bypass observation: a changed projection would be omitted from the receipt

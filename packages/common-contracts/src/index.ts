@@ -50,7 +50,6 @@ export * from "./schemas/discovered-article.schema";
 export * from "./schemas/selected-article.schema";
 export * from "./schemas/rejected-article.schema";
 export * from "./schemas/plan-run.schema";
-export * from "./schemas/planner-maintenance.schema";
 export * from "./schemas/planner-file-validation.schema";
 export * from "./schemas/planner-publication.schema";
 export * from "./schemas/feed-probe.schema";
@@ -85,7 +84,6 @@ export * from "./escape-workflow-command";
 // copy to it. Each contract object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";
 export * from "./schemas/feed-retirements-row.schema";
-export * from "./schemas/item-health-summary-row.schema";
 export * from "./schemas/visual-prunes-row.schema";
 export * from "./schemas/counterfactual-scores-row.schema";
 export * from "./schemas/pages-publications-row.schema";
@@ -103,5 +101,6 @@ export * from "./schemas/harvest-corpus-run-row.schema";
 
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";
+export * from "./declare-picture-window";
 export * from "./corpus-layout";
 export * from "./declare-trial-state-dirname";

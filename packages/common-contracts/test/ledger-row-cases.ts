@@ -1,4 +1,4 @@
-/** Which rows must every copy of a Python-owned ledger row accept or refuse, whichever language checks them? */
+/** Which rows must each ledger row contract accept or refuse, in every language that checks it? */
 
 export type RowCase = {
   readonly name: string;
@@ -6,7 +6,7 @@ export type RowCase = {
   readonly accepted: boolean;
 };
 export type LedgerRowCases = {
-  /** The Python model's own field order, which is the physical column order. */
+  /** The persisted field order, which is the physical column order; Python's where Python owns the row. */
   readonly pythonFieldOrder: readonly string[];
   readonly cases: readonly RowCase[];
 };
@@ -40,15 +40,8 @@ const retirement = {
 const retirementCases = casesFor(retirement);
 const lowYield = { cause: "low_yield", evidence_run_ids: [], evidence_dates: ["2026-11-17", "2026-11-18"] };
 
-const summary = {
-  version: "2026-09-27", date: "2026-11-02", stage: "fetch", items: 10, failed: 2, timed: 8,
-  p50_ms: 120, p90_ms: 900, max_ms: 1500, sum_ms: 2400,
-};
-const summaryCases = casesFor(summary);
-const untimed = { timed: 0, p50_ms: null, p90_ms: null, max_ms: null, sum_ms: null };
-
 const prune = {
-  version: "2026-10-03T16:19", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
+  version: "2026-12-24", date: "2026-11-02", run_id: "2026-11-02-7", policy_months: 13,
   max_deletes_per_run: 200, dry_run: false, cutoff_date: "2025-10-02", window_start: "2025-09-01",
   window_end: "2025-09-30", candidates_found: 250, deleted: 200, skipped_by_fuse: 50, fuse_tripped: true,
   bytes_reclaimed: 4096, oldest_kept: "2025-10-01", payload_bytes_before: 10000, payload_bytes_after: 5904,
@@ -130,29 +123,6 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       retirementCases.refuse("an evidence entry that is not a run id", { evidence_run_ids: ["2026-11-19"] }),
       retirementCases.refuse("an evidence entry that is not a day", { ...lowYield, evidence_dates: ["2026-11"] }),
       retirementCases.refuse("an unknown cell", { reason: "gone" }),
-    ],
-  },
-  ItemHealthSummaryRowContract: {
-    pythonFieldOrder: [
-      "version", "date", "stage", "items", "failed", "timed", "p50_ms", "p90_ms", "max_ms", "sum_ms",
-    ],
-    cases: [
-      summaryCases.accept("a timed group"),
-      summaryCases.accept("a group that timed nothing", untimed),
-      summaryCases.accept("the visual stage", { stage: "visual" }),
-      summaryCases.accept("every figure equal", { timed: 1, p50_ms: 100, p90_ms: 100, max_ms: 100, sum_ms: 100 }),
-      summaryCases.accept("an unstamped row takes the current stamp", { version: undefined }),
-      summaryCases.refuse("no rows", { items: 0, failed: 0, ...untimed }),
-      summaryCases.refuse("more failures than rows", { failed: 11 }),
-      summaryCases.refuse("more timed rows than rows", { timed: 11 }),
-      summaryCases.refuse("figures for a group that timed nothing", { timed: 0 }),
-      summaryCases.refuse("a timed group missing one figure", { p50_ms: null }),
-      summaryCases.refuse("a median past the 90th percentile", { p50_ms: 901 }),
-      summaryCases.refuse("a 90th percentile past the maximum", { p90_ms: 1501 }),
-      summaryCases.refuse("a total below its largest part", { sum_ms: 1499 }),
-      summaryCases.refuse("a stage outside the vocabulary", { stage: "render" }),
-      summaryCases.refuse("a negative count", { failed: -1 }),
-      summaryCases.refuse("an unknown cell", { p99_ms: 1600 }),
     ],
   },
   VisualPruneRowContract: {

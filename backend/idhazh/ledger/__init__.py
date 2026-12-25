@@ -20,7 +20,6 @@ from idhazh.ledger.csv_file import (
     render_file,
     require_matching_header,
 )
-from idhazh.ledger.day_removal import HeldFile, find_holding_files, rebuild_without
 from idhazh.ledger.filenames import (
     PRE_IDENTITY_TRACE,
     SegmentName,
@@ -30,6 +29,7 @@ from idhazh.ledger.filenames import (
     segment_name,
     unit_id,
 )
+from idhazh.ledger.holding_files import HeldFile, find_holding_files
 from idhazh.ledger.keys import (
     COLLECTION_PRUNE_KEY,
     COUNCIL_RUN_RECORD_KEY,
@@ -67,12 +67,10 @@ from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
     STATE_DIRNAME,
     claimed_roots,
-    compact_folder,
     compact_index_path,
     compact_path,
     compact_root,
     door_folders,
-    door_ledger_at,
     entry,
     overlay_registry,
     path,
@@ -80,8 +78,6 @@ from idhazh.ledger.paths import (
     raw_root,
     registry_entries,
     relpath,
-    set_aside_path,
-    tree_relpath,
     tree_root,
     use_registry,
 )
@@ -139,12 +135,10 @@ __all__ = [  # noqa: RUF022
     # under the two roots the door files into.
     "STATE_DIRNAME",
     "claimed_roots",
-    "compact_folder",
     "compact_index_path",
     "compact_path",
     "compact_root",
     "door_folders",
-    "door_ledger_at",
     "entry",
     "overlay_registry",
     "path",
@@ -153,8 +147,6 @@ __all__ = [  # noqa: RUF022
     "raw_root",
     "registry_entries",
     "relpath",
-    "set_aside_path",
-    "tree_relpath",
     "tree_root",
     "use_registry",
     # persist.py: the one door a contract payload takes to disk, and back.
@@ -198,10 +190,9 @@ __all__ = [  # noqa: RUF022
     "load_ledger_rows",
     "load_stored_days",
     "month_days",
-    # day_removal.py: which door files hold a range of days, and each one rebuilt without them.
+    # holding_files.py: which door files hold rows of some UTC days.
     "HeldFile",
     "find_holding_files",
-    "rebuild_without",
     # contracts/ledger_fault.py: the four ways a packed ledger can be missing a file, by name.
     "LedgerFault",
     # lifecycle.py: whether a ledger takes new rows now.

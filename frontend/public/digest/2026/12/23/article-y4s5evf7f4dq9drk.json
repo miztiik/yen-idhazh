@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Standard deduction amount (\u20b9)",
+    "y": "Taxpayer income bracket (annual \u20b9)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-y4s5evf7f4dq9drk",
+  "marks": [
+    {"derived": null,"element_id": "quantity-621-628","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "75000"},
+    {"derived": null,"element_id": "quantity-1342-1349","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "100000"},
+    {"derived": null,"element_id": "quantity-584-591","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "50000"},
+    {"derived": null,"element_id": "quantity-1309-1316","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "75000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "current","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "proposed","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Old regime: \u20b950,000 deduction","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Proposed old/new: \u20b975,000 & \u20b91 lakh","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Proposed standard deduction under each tax regime",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

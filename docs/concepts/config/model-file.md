@@ -1,15 +1,19 @@
 # The model's own file
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What `config/` says about a set of weights: which model runs, what runtime
-settings are declared for that source, how a turn is written for it, and
-what sizes the corpus that trains the next one. Everything here is a fact about
+settings are declared for that source, and how a turn is written for it.
+Everything here is a fact about
 one model, so it lives in one file of its own. Digest and Council each name a
 preset in their own settings. What a knob is, and what is not one, is
 [../config.md](../config.md).
 
 ## `config/models/<name>.json` - one file per model, and a pointer
+
+A file with a `small_model` block is a preset for
+[the small-model server](../../architecture/serve-small-model.md), not for
+`models_file`, which refuses it.
 
 One preset names the source repository and filename, the server flags, the request settings and the one turn marker the template cannot supply. It does not select a commit, digest or size. The run observes and verifies the bytes separately. `config/idhazh.json` selects the preset through `models_file`; it can also set the digest's [`summarizer_reasoning`](#a-stages-reasoning-setting).
 
@@ -350,8 +354,8 @@ gets is unchanged at `n_parallel: 1`, because non-unified KV divides `n_ctx` by
 the `-kvu` help text, read 2026-08-25; both behaviours appear in the run logs
 recorded at [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
-A knob's presence is not evidence that it improves a run. Maintainer-selected
-settings remain labelled unmeasured until a runner measurement records their
+A knob's presence is not evidence that it improves a run. Settings chosen without
+a measurement remain labelled unmeasured until a runner measurement records their
 hardware, date and spread in
 [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md). Setting a value
 claims no speed, memory or quality gain on its own.
@@ -416,25 +420,27 @@ upstream bytes reproduce an earlier measurement.
 
 ### The turn envelope sits on the entry too, and obeys the same rule
 
-Seven strings decide where a turn opens and closes, how a reply begins, and how
+Eight values decide where a turn opens and closes, how a reply begins, and how
 this model is asked to reason. They
 lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
 global file with no model key, in a package this project writes, holding a fact
 about somebody else's weights. A model whose turns differ was a source edit, and
-a swap that left them behind raised nothing. Six of them are now read off the
-running model's own template and typed nowhere, and the one that cannot
+a swap that left them behind raised nothing. Seven of them are now
+[read off the running model's own template](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
+and typed nowhere, and the one that cannot
 be - `summarizer.thinking_close` - sits on the entry. The variable that switches reasoning is not one of
 them: it is llama-server's own `enable_thinking`, the same for every model.
 
 | Marker | What it is | Where it comes from |
 | --- | --- | --- |
-| `turn_opening` | opens a turn, with the role substituted into it | the template |
-| `turn_closing` | closes a turn | the template |
-| `reply_opening` | where the model starts writing, reasoning off | the template |
-| `reply_opening_thinking` | the same, reasoning on | the template |
-| `system_role` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
-| `system_joiner` | what separates the two blocks where it folds | the template |
-| `thinking_close` | what the model writes when it stops reasoning | the entry |
+| `systemOpening` | opens the system turn | the template |
+| `userOpening` | opens a user turn | the template |
+| `closing` | closes a turn | the template |
+| `replyOpening` | where the model starts writing, reasoning off | the template |
+| `thinkingOpening` | the same, reasoning on | the template |
+| `systemPlacement` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
+| `systemJoiner` | what separates the two blocks where it folds | the template |
+| `thinkingClose` | what the model writes when it stops reasoning | the entry's `thinking_close` |
 
 **A template the derivation cannot read refuses the run before item work**, and
 that is what replaced the rule that the four strings were required and had no
@@ -453,7 +459,7 @@ inside the swap that carried it, and would combine two changes in one result
 which is what a run recorded; the envelope sits on `ModelEntry`, which is what a
 person declares. No `model_ref` a run has ever written carries markers, and
 requiring them there would stop this build reading yesterday's day (`CLAUDE.md`
-section 11). What is given up is that `run.json` never says how the turns were
+section 10). What is given up is that `run.json` never says how the turns were
 written - `RunRecord.inputs.prompt_sha256` digests both turns rendered through
 them, so a marker that moved still moves the stamp. Ruled by Fowler,
 2026-09-13.

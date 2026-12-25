@@ -27,7 +27,7 @@ export const planGardenerShardsRoute: GardenerRouteImplementation = {
     if (startup.control !== null) holdOpen();
     // The planning itself, which a refusal ends by throwing: a measured run records that as the task's own error.
     const plan = async () => {
-      // The dispatch is judged before any declaration is read, as the Python planner judges it first.
+      // The dispatch is judged before any declaration is read.
       chooseDispatchedTasks(dispatch);
       return planGardenerShards(await readGardenerDeclarations(join(root, CONFIG_FOLDER)), dispatch);
     };

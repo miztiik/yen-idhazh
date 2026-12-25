@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-24
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -13,7 +13,7 @@ What each panel is and where its data comes from is
 [../../architecture/publishing/console.md](../../architecture/publishing/console.md).
 
 **Daily quality figures describe each day's own articles, not a controlled
-cohort.** Cards and their daily disclosure retain approved private build-time
+cohort.** Cards and their daily disclosure retain private build-time
 inputs. The native writing, checking and summary-length panels instead ask their
 declared browser queries. Their distributions describe the recorded mix; a
 single middle cannot carry its spread.
@@ -48,7 +48,7 @@ The label set for `Model figures by recorded day`, with the sentence each one ca
 | Failed | - |
 
 `Published summaries checked` counts distinct published items with a
-faithfulness score, from the day metrics written by the telemetry publisher.
+faithfulness score, from the day metrics written by the Digest Publisher.
 It is not the number of score rows or a live count for today. Missing day
 metrics leave the count unmeasured, even when score rows exist.
 

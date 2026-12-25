@@ -2,8 +2,6 @@
 import { TRIAL_STATE_DIRNAME, type CompactionPolicy, type TaskPolicy } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { compactionReachDays, compactionReaches } from "./compare-retention-reach";
-import type { SeriesWindows } from "./check-series-declarations";
-import { SERIES_KEEPERS } from "./declare-retention-series";
 import { compactionTaskName } from "./name-compaction-task";
 import { STATE_DIRNAME } from "./name-ledger-folders";
 import type { ConsoleKnobs } from "./read-declaration-facts";
@@ -16,7 +14,6 @@ const TRIALS_TASK = "trials";
 
 export type CompactionContext = Readonly<{
   tasks: ReadonlyMap<string, TaskPolicy>;
-  series: SeriesWindows;
   console: ConsoleKnobs;
   catalog: LedgerCatalog;
 }>;
@@ -46,15 +43,9 @@ function checkExplorerReach(name: string, policy: CompactionPolicy, console: Con
   if (reach < Math.max(...console.window_presets)) throw refuseTask(name, "explorer-reach-under-widest-preset");
 }
 
-function checkProduction(name: string, policy: CompactionPolicy, { series, console, catalog }: CompactionContext): void {
+function checkProduction(name: string, policy: CompactionPolicy, { console, catalog }: CompactionContext): void {
   if (policy.state_roots.join() !== STATE_DIRNAME) throw refuseTask(name, "state-roots-not-state");
   if (registeredEntry(catalog, policy.ledger).publish_to_data_explorer) checkExplorerReach(name, policy, console);
-  // A series that summarises a ledger's months reads them for as long as it lasts.
-  for (const [keeper, windows] of series) {
-    for (const [seriesName, ledger] of Object.entries(SERIES_KEEPERS[keeper]!.series)) {
-      if (ledger === policy.ledger && !compactionReaches(policy, windows[seriesName]!)) throw refuseTask(name, "reach-under-a-series");
-    }
-  }
 }
 
 export function checkCompaction(name: string, policy: CompactionPolicy, context: CompactionContext): void {

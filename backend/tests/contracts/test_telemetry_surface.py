@@ -136,6 +136,10 @@ DELETED_COLLECTORS: Final[frozenset[str]] = frozenset(
 #: carries no such labels, so the one caller that read it went with the plan stage.
 DELETED_WITH_THE_PLAN_STAGE: Final[frozenset[str]] = frozenset({"article_attributes"})
 
+#: Read a committed trace's day back from its path, for a prune. The Gardener that
+#: deletes traces dates each file itself, so nothing here reads one.
+DELETED_WITH_NO_READER: Final[frozenset[str]] = frozenset({"trace_date"})
+
 #: Names added since the split, each with the row that added it and the caller
 #: that needs it. A public name is a promise, so one arrives here deliberately
 #: rather than by being noticed failing this test.
@@ -148,8 +152,8 @@ ADDED_AFTER_THE_SPLIT: Final[frozenset[str]] = frozenset({"census_row"})
 
 #: What the package re-exports today: the pre-split surface, less the four the
 #: split cut as unreached, the one a submodule took, the two the hosted sink took,
-#: the one the registry took, the collectors and the plan stage's one, plus what
-#: later rows added.
+#: the one the registry took, the collectors, the plan stage's one and the trace
+#: date reader, plus what later rows added.
 RE_EXPORTED: Final[frozenset[str]] = (
     BEFORE_THE_SPLIT
     - CUT_AS_UNREACHED_ALIASES
@@ -158,6 +162,7 @@ RE_EXPORTED: Final[frozenset[str]] = (
     - DELETED_FOR_THE_REGISTRY
     - DELETED_COLLECTORS
     - DELETED_WITH_THE_PLAN_STAGE
+    - DELETED_WITH_NO_READER
     | ADDED_AFTER_THE_SPLIT
 )
 

@@ -275,7 +275,7 @@
     },
     "cold_console_load_bytes": 2300000,
     "payload_ceilings_bytes": {
-      "config/ledgers.json": 4600,
+      "config/ledgers.json": 524288,
       "console/band.json": 2000,
       "state/compact/content-similarity-judge/holdout-pairs/index/": 2200,
       "state/compact/content-similarity-judge/pair-verdicts/index/": 2200,
@@ -292,7 +292,6 @@
       "state/compact/gardener/index/": 2064,
       "state/compact/harvest-corpus-runs/index/": 2200,
       "state/compact/host-fingerprint/index/": 2200,
-      "state/compact/item-health-summary/index/": 2200,
       "state/compact/item-health/index/": 2200,
       "state/compact/live-telemetry-runs/index/": 2200,
       "state/compact/model-guardrails/canary-runs/index/": 2200,

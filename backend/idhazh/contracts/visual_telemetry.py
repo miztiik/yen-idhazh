@@ -113,33 +113,6 @@ class ElementBand(StrEnum):
     RICH = "rich"
 
 
-#: The lower bound of each band, highest first, so `band_of` returns on the
-#: first match and the table reads as the thresholds it is.
-_BAND_FLOORS: Final[tuple[tuple[int, ElementBand], ...]] = (
-    (16, ElementBand.RICH),
-    (8, ElementBand.MANY),
-    (4, ElementBand.SOME),
-    (1, ElementBand.FEW),
-    (0, ElementBand.NONE),
-)
-
-
-def band_of(elements_found: int | None) -> ElementBand | None:
-    """Which band a count falls in, or nothing when no count was recorded.
-
-    `None` in and `None` out, deliberately. An attempt whose extraction pass
-    never ran has no count, and putting it in the `none` band would say the
-    article stated no facts - which is a measurement, where the truth is that
-    nobody measured.
-    """
-    if elements_found is None:
-        return None
-    for floor, band in _BAND_FLOORS:
-        if elements_found >= floor:
-            return band
-    raise ValueError(f"a negative element count has no band: {elements_found}")
-
-
 class VisualAttemptRow(Contract):
     """One actual visual-design attempt, whether delivered, refused or failed.
 
@@ -373,9 +346,8 @@ class VisualAggregateRow(Contract):
     attempts.
 
     **That eight-term tuple IS the key, and this description is where it is
-    declared** - the convention `state/item-health-summary/` already sets by
-    naming its own `(date, stage)` pair in its description rather than leaving
-    the group to be inferred from the code that writes it.
+    declared**, rather than leaving the group to be inferred from the code that
+    writes it.
 
     Ordered by the key, so a folded month reads down the days and then down the
     causes rather than down the alphabet.

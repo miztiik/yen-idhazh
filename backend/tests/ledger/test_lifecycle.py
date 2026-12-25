@@ -24,14 +24,12 @@ from support.paths import CONFIG_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import Contract, ServerJob
-from idhazh.contracts.day_metrics import DayMetrics
 from idhazh.contracts.file_envelope import Period, RowIdentity, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
 from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import lifecycle, paths
-from idhazh.telemetry.publish import day_metrics
 
 from ._fixtures import fixture_rows
 
@@ -143,11 +141,6 @@ ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
                 s, A_DAY, [_first(PublishedRow)], identity=_identity(ServerJob.ASSEMBLE)
             ),
         ),
-    ),
-    "day_metrics": (
-        LedgerName.DAY_METRICS,
-        1,
-        lambda s: _wrote(s, lambda: day_metrics.write(s, _first(DayMetrics))),
     ),
 }
 

@@ -109,17 +109,13 @@ FIXTURE_FILES: Final = (
     "item-health-row/published-with-elements.json",
     "item-health-row/published.json",
     "item-health-row/summarize-model-unreachable.json",
-    "item-health-summary-row/nothing-was-timed.json",
-    "item-health-summary-row/published-day.json",
     "label-row/supported.json",
     "label-row/unsupported.json",
-    "live-telemetry-run-row/pushed.json",
     "story-grouping-row/folded-articles.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",
     "model-guardrails-canary-run/summarized.json",
     "model-guardrails-canary-verdict/clean.json",
-    "pages-publication-row/deployed.json",
     "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
     "publication-receipt/completed-writes.json",
@@ -358,7 +354,7 @@ def a_day_missing(names: tuple[str, ...], where: str = "items") -> tuple[str, in
     """The committed-day fixture with `names` removed from every `where` entry.
 
     The read-side migration each of these checks is a property of one payload
-    (`CLAUDE.md` section 11), and the committed tree was parsed once per
+    (`CLAUDE.md` section 10), and the committed tree was parsed once per
     published day to re-ask it. Worse, each of those walks counted how many
     entries still LACK the field and failed at zero - a fuse timed to the day the
     last unmigrated payload ages out of retention, which is a date rather than a

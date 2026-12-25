@@ -26,8 +26,11 @@ owns the calculations and source ledgers.
 ## Resource use separates time, cores and memory
 
 - Task CPU and elapsed shard time answer different questions. Show each sum
-  and unit separately. In Processor use, a change in average cores is neutral
-  because it does not by itself identify better or worse work.
+  and unit separately. In Processor use, fewer average cores reads as better,
+  and a dotted line marks the configured processor limit.
+- Time per article shows the middle shard of each run or UTC day, not one
+  point per shard: hundreds of shard points are unreadable. The band spans
+  the 10th to 90th percentile shard. Never pool article and verdict times.
 - Shard memory comes last. The solid blue portion is used RAM and the
   unfilled portion reaches to that sample's capacity. The extra marks name
   the lowest observed used RAM and the display guide; neither fills the gap.

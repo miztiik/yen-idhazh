@@ -14,7 +14,7 @@ under `state/compact/` from rows that already carry the identity their raw file
 gave them, and keeps it: a compact file says which writer first filed each row,
 never that the compaction did, so a re-run's second attempt can still replace
 its first after the day was compacted. `render_period` builds that same file and
-writes nothing, for a pass that only reports. `render_grouped_period` builds one
+writes nothing, so its caller decides whether to write it. `render_grouped_period` builds one
 from groups of rows held one group at a time, each group its own row group, for
 a period too big to hold whole - a year, built one month at a time.
 `render_renamed` builds a file that already exists again under another ledger's
@@ -258,16 +258,6 @@ def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Colum
     if stamp == MACHINE_RAM_TASK_PERFORMANCE_VERSION:
         layouts.append(before_work)
     return tuple(layouts)
-
-
-def task_performance_file_columns(
-    envelope: FileEnvelope, names: Sequence[str],
-) -> tuple[Column, ...]:
-    """Choose one exact published layout before projecting or defaulting cells."""
-    for columns in _task_layout_columns(envelope.row_schema_version, envelope.version):
-        if len(columns) == len(names) and {col.name for col in columns} == set(names):
-            return columns
-    return file_columns(TaskPerformanceRow, envelope_version=envelope.version)
 
 
 def verify_task_performance_layout(envelope: FileEnvelope, schema: Any) -> None:
@@ -612,19 +602,6 @@ def _stored(rows: Sequence[LedgerStoredRow]) -> list[dict[str, Any]]:
     ]
 
 
-def preserves_host_cells(
-    source: Sequence[LedgerStoredRow], packed: Sequence[LedgerStoredRow]
-) -> bool:
-    """Compare supported original cells, allowing declared null padding."""
-    def facts(rows: Sequence[LedgerStoredRow]) -> bytes:
-        return json_lines.rows_bytes(
-            {key: value for key, value in cells.items() if value is not None}
-            for cells in _stored(rows)
-        )
-
-    return facts(source) == facts(packed)
-
-
 def render_period(
     state_dir: Path,
     rows: Sequence[LedgerStoredRow],
@@ -642,12 +619,12 @@ def render_period(
     """One compact period's file, built in memory and written nowhere.
 
     `rows` keep the identity their raw file gave them, and the file keeps it
-    too; `identity` is the compaction's own, and it goes in the envelope, which
-    says who wrote this file. `model` is passed rather than read off a row, so a
-    period that held nothing still becomes a file with every column. A compact
-    file replaces its whole period, so every row must have been filed inside
-    it, into this ledger - one that was not is refused rather than allowed to
-    overwrite a finished period with a stranger's row.
+    too; `identity` names who builds this file, and goes in the envelope.
+    `model` is passed rather than read off a row, so a period that held nothing
+    still becomes a file with every column. A compact file replaces its whole
+    period, so every row must have been filed inside it, into this ledger - one
+    that was not is refused rather than allowed to overwrite a finished period
+    with a stranger's row.
     """
     _refuse_a_period_the_tier_cannot_take(covers, tier=Tier.COMPACT, period=period)
     if paths.is_planner_ledger(ledger):
@@ -697,7 +674,6 @@ def render_grouped_period(
     built_from: int,
     fmt: Format | None = None,
     registry: paths.DoorRegistry | None = None,
-    host_sources: Sequence[Path] | None = None,
 ) -> PeriodFile:
     """One compact period's file built one group of rows at a time, and written nowhere.
 
@@ -706,8 +682,7 @@ def render_grouped_period(
     is one row group, so its statistics bound that group alone and a reader
     filtering on a date can skip the rest; and only one group is held at a time,
     so a year is built one month at a time. JSON lines has no row groups and is
-    built whole. The host gardener supplies its named month files to choose a
-    physical layout from their footers before it streams any of their rows.
+    built whole, and host rows are read whole to choose their physical layout.
     """
     _refuse_a_period_the_tier_cannot_take(covers, tier=Tier.COMPACT, period=period)
     if paths.is_planner_ledger(ledger):
@@ -720,15 +695,10 @@ def render_grouped_period(
     written_at_ms = int(datetime.now(UTC).timestamp() * 1000)
     host_layout = None
     if ledger is LedgerName.HOST_FINGERPRINT:
-        if host_sources is None:
-            groups = tuple(groups)
-            host_layout = host_storage.layout_for_rows(
-                cells for group in groups for cells in _stored(group)
-            )
-        else:
-            host_layout = host_storage.HostLayout()
-            for path in host_sources:
-                host_layout |= host_storage.packed_source_layout(path)
+        groups = tuple(groups)
+        host_layout = host_storage.layout_for_rows(
+            cells for group in groups for cells in _stored(group)
+        )
     digest = hashlib.sha256()
     counted = 0
 

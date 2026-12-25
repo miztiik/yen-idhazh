@@ -7,10 +7,9 @@ onboarded. A ledger is one row shape filed one way at one address, and each
 `LedgerName` member is exactly one ledger in exactly one family.
 
 The ledger names and `LedgerName` must be exactly each other, and the refusal
-that holds them there is the point of the file. The gardener's `trials` task
-empties every directory under `state/` that no task owns and the registry does
-not claim, so a ledger nobody wrote an entry for used to be a directory a later
-run silently emptied. It is now a build that will not start.
+that holds them there is the point of the file. A ledger nobody wrote an entry
+for has no folder, no grain and no lifecycle status, so the first run to write
+it would fail part way. It is a build that will not start instead.
 
 Where a ledger lives is here. How its rows settle is not: a dedup key is a tuple
 and a preference is a callable, and a callable is not JSON.
@@ -147,7 +146,7 @@ class LedgersConfig(Model):
 
     @property
     def data_explorer_ledgers(self) -> tuple[LedgerName, ...]:
-        """The registered ledgers whose maintainer enabled compact explorer reads."""
+        """The registered ledgers that enable compact explorer reads."""
         return tuple(
             held.name
             for family in self.families
@@ -187,8 +186,7 @@ class LedgersConfig(Model):
         if missing:
             raise ValueError(
                 f"no entry for {', '.join(missing)}. Every ledger needs one, because "
-                "the gardener's trials task empties every directory under state/ that no "
-                "task owns and the registry does not claim"
+                "its folder, grain and lifecycle status are read from it"
             )
         split = sorted(
             f"{name.value} is listed in families {' and '.join(sorted(set(families)))}"

@@ -36,7 +36,7 @@ function timeEachTask(session: MachineSession, hostUnitId: string | null, record
     try {
       const timed = await session.timeTask({
         task_name: name, hostUnitId, profile: "machine-and-process", executeTask: () => runOnce(),
-        // The row says how the task ended in the words the Python shard's row uses.
+        // The row says how the task ended in the task-performance contract's words.
         outcomeOf: ({ pass }) => pass.stopped_because === "failed" ? "error" : pass.stopped_because === "deferred" ? "cancelled" : "success",
       });
       recorded.push(...timed.performanceFiles.map(file => ({ name, file })));

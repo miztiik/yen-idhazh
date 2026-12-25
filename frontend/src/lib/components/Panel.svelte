@@ -195,7 +195,7 @@
 		{#if !hasControlLine}{@render actionBar()}{/if}
 		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
 		{#if hasControlLine}
-			<div class="panel-tools">
+			<div class="panel-tools" class:has-filters={filters !== null}>
 				{#if filters}
 					<div class="panel-filters">{#if contentReady}{@render filters()}{/if}</div>
 				{:else if headline}
@@ -457,6 +457,11 @@
 
 	.panel-actions :global(.record-actions) {
 		margin-inline-start: auto;
+	}
+
+	/* A wrapped pill block is tall; the buttons stay level with its first row. */
+	.panel-tools.has-filters .panel-actions {
+		align-self: flex-start;
 	}
 
 	/* Buttons on the title row arrive with the data, so they add no height. */

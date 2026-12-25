@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './support/door-page';
+import { revealPanelGroups } from './support/console-window/controls';
 import { buildLedger, buildRows, serveToPage } from './support/ledger-lifecycle';
 import { LIVE_INDEX_STAMP, type LiveIndex } from '../src/lib/data/live-index';
 
@@ -238,7 +239,7 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 
 	await page.goto('/console/model/');
 	await page.locator('[data-window-preset="7"]').click();
-	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
+	await revealPanelGroups(page);
 	const query = (id: string) => page.locator(`[data-model-query="${id}"]`);
 	const grouping = query('merged-stories');
 	const groupingTotal = grouping.locator('[data-grouping-total]');
@@ -247,12 +248,12 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('2 of 7 dates with observations');
 	await expect(grouping.locator('[data-grouping-coverage]')).toContainText('8 of 10 published articles assessed');
 	const groupedLine = grouping.locator('[data-series-line="Articles in story groups"]');
-	const largestLine = grouping.locator('[data-series-line="Largest group (articles)"]');
+	const largestLine = grouping.locator('[data-series-line="Largest story group"]');
 	await expect(groupedLine).toBeVisible();
 	await expect(largestLine).toHaveAttribute('stroke-dasharray', '1 3');
 	expect(await largestLine.getAttribute('d')).not.toBe(await groupedLine.getAttribute('d'));
 	const dayReading = grouping.locator('[data-readout="merged-stories"]');
-	for (const [label, value] of [['Articles in story groups', '4'], ['Largest group (articles)', '2'],
+	for (const [label, value] of [['Articles in story groups', '4'], ['Largest story group', '2'],
 		['Published', '6'], ['Assessed', '5'], ['Story groups', '2']]) {
 		await expect(dayReading.locator(`[data-readout-row="${label}"] .readout-value`)).toHaveText(value);
 	}
@@ -347,7 +348,7 @@ for (const state of ['quiet', 'missing', 'unreachable'] as const) {
 		}
 
 		await page.goto('/console/model/');
-		for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
+		await revealPanelGroups(page);
 		await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', state);
 		await expect(page.locator('[data-console-standing]')).toContainText('Native record:');
 		for (const id of nativePanels) {
@@ -386,7 +387,7 @@ test('a quiet native window still names lost days and unread files', async ({ pa
 		await serveToPage(context, root, ledger);
 	}
 	await page.goto('/console/model/');
-	for (const group of await page.locator('[data-console-group]').all()) await group.scrollIntoViewIfNeeded();
+	await revealPanelGroups(page);
 	await expect(page.locator('[data-console-panels="model"]')).toHaveAttribute('data-route-state', 'quiet');
 	for (const id of nativePanels) {
 		const panel = page.locator(`[data-console-panel-id="${id}"]`);

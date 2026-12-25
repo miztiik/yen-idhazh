@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -89,18 +89,16 @@ Turning one task's deletion on is a change of its own to that task's
 declaration, and this is the order:
 
 1. Wait for a scheduled pass whose output would name at least one file. For
- `telemetry-aggregate`, the one task with a fourteen-month window, **the first
- such day is 2027-10-01**, when `2026-08` falls below its window. It takes no
- file, so its dry run names the summary files it would write, in
- `data.written`. A switch proves nothing while the list is empty.
+ a day or month retention task, a new window begins only when at least one
+ period has crossed its configured boundary. A switch proves nothing while the
+ dry-run list is empty.
 2. Read that run's log: `gh run view <runId> --repo <account/repo> --job <jobId>
  --log`. Each task logs one `gardener_task_finished` event, one line of JSON
  ([the gardener page](../architecture/publishing/idhazh-gardener.md#what-a-shard-logs)):
  `data.outcome` says `dry-run`, and `data.taken` lists what a live pass would
  take: file paths, or item ids for a collection task.
-3. Check the list against the task's current owned trees. The telemetry
- aggregate owns no public tree and never deletes native source rows; its old
- public-copy deletion is retired. An unexpected path means the switch waits.
+3. Check the list against the task's current owned trees. An unexpected path
+ means the switch waits.
  The item-health, feed-health and eval rows are not on that list: their
  compactions delete those files, and a compaction's own list is read as
  [the compaction page](../architecture/publishing/ledger-compaction.md#what-a-dry-run-does-and-what-the-record-says)
@@ -183,41 +181,31 @@ Logs go to stderr and nowhere else. There is no log service and no runtime call
 home ([../../CLAUDE.md](../../CLAUDE.md) section 1b). A log is evidence; the
 census row is the record.
 
-When the day itself is fine but its console projections are not - a projection
-added after that day published, or a shard lost to a race - write them again
-from the day already on disk:
-
-```
-python -m idhazh telemetry publish --date 2026-09-15
-```
-
-That walks the same route `assemble` walks, in the same order, reading the day's
-own `digest.json` and `run.json` rather than the run payloads under
-`backend/var/`, which a local run does not keep. It refuses a date that tree has
-never published, because there would be nothing to publish the instrument for.
+No command rebuilds a published day's console projections by hand. The next
+publication rewrites the console band, and a day's day-metrics record is
+rewritten when that day is published again.
 
 When a run wrote instrument rows nobody wants kept, delete them by naming the
-ledger and the two days. Both ends are named, so this is three days:
+ledger and the two days. The command is the Gardener's, so install its package
+first ([local runs](../architecture/publishing/idhazh-gardener.md#local-runs)).
+Both ends are named, so this is three days:
 
 ```
-python -m idhazh telemetry prune --target feed-health --since 2026-09-13 --until 2026-09-15
+bun run services/gardener/src/prune-ledger-days.ts --target feed-health --since 2026-09-13 --until 2026-09-15
 ```
 
-It prints every file a live run would remove and removes nothing until you add
-`--no-dry-run`. A ledger on the ledger door, as feed health is, also needs
-`--run-id` and `--commit` for that live pass, because each file it rewrites
-names the run and the commit that wrote it. `--target` takes the name of a ledger and never a path, and
-`published` and `seen` are refused by name; each ledger's compaction declaration
-says why in its `prune_refusal`. Which ledgers it accepts and what
-makes it safe to stop half way is
+It prints every file a live run would remove or rewrite and changes nothing until
+you add `--no-dry-run`, with `--run-id` and `--commit`, because each file it
+rewrites names the run and the commit that wrote it. `--target` takes the name of
+a ledger and never a path, and `published` and `seen` are refused by name; each
+ledger's compaction declaration says why in its `prune_refusal`. Which ledgers it
+accepts and what makes it safe to stop half way is
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
-A ledger the door files, such as `item-health`, is a target too. The command
-takes those days' rows out of every raw, daily, monthly and yearly file that
-holds them, and a live pass also needs `--run-id` and `--commit`, which each
-rebuilt file names as its writer. `summary-quality-evals` is refused by its own
-declaration, which leaves removing old eval rows to yearly expiry. The steps are in
-[prune-a-collection.md](prune-a-collection.md#a-ledger-the-door-files).
+The command takes those days' rows out of every raw, daily, monthly and yearly
+file that holds them. `summary-quality-evals` is refused by its own declaration,
+which leaves removing old eval rows to yearly expiry. The steps are in
+[prune-a-collection.md](prune-a-collection.md#prune-a-range-of-days-out-of-a-ledger).
 
 ## When fewer articles are selected
 

@@ -26,7 +26,7 @@ type Declared = {
   yearlyLayout: YearlyLayout;
   /**
    * True for a row with no `date` cell (`seen`, `published`, `feed-retirements`, `holdout-pairs`), which is filed under
-   * the day of the file that carried it. A maintainer decides whether a row is inside a period by `identity.covers`,
+   * the day of the file that carried it. Maintenance decides whether a row is inside a period by `identity.covers`,
    * the day the row was filed under, as Python's `_inside` does, and never by a `date` cell: a dated row's `date` is its
    * `identity.covers`, and a dateless row has nothing else.
    */
@@ -47,8 +47,7 @@ export type UnreadablePolicy = "set-aside" | "refuse";
  * For a ledger whose compact file may hold several generations of row in one layout (the host fingerprints): the
  * contract a file is written under, chosen from everything the file will hold before its first row group is written, so
  * a ledger that declares one is read whole before it is packed. A day or a month chooses from its rows, a year from the
- * footers of its month files, as Python does. Refusing rows that cannot be written without losing a cell is part of the
- * choice.
+ * footers of its month files. Refusing rows that cannot be written without losing a cell is part of the choice.
  */
 export type UnionLayout<Row extends object> = Readonly<{
   choose(input: Readonly<{
@@ -56,6 +55,8 @@ export type UnionLayout<Row extends object> = Readonly<{
     rows: readonly StoredLedgerRow<Row>[];
     files: readonly PackedFileFacts[];
   }>): LedgerRowContract<object>;
+  /** The contract for a file rebuilt from the rows it keeps, of any period: the rows alone say what it must hold. */
+  chooseForRows(rows: readonly StoredLedgerRow<Row>[]): LedgerRowContract<object>;
 }>;
 
 /** A ledger the door files: rows carry the identity their writer stamped, and the work unit's attempts decide first. */

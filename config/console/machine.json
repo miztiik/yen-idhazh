@@ -15,7 +15,6 @@
         "shard-elapsed",
         "processor-use",
         "article-cost",
-        "slower-on-same-work",
         "shard-memory"
       ],
       "title": "Task resources"
@@ -38,7 +37,6 @@
     "shard-elapsed",
     "processor-use",
     "article-cost",
-    "slower-on-same-work",
     "shard-memory",
     "context-headroom",
     "prompt-length-extremes",
@@ -47,12 +45,14 @@
   ],
   "knobs": {
     "serving_processor_limit": 4,
+    "processor_limit_cores": 4,
     "memory_tightest_shards": 3,
     "memory_room_guide_gib": 2,
     "slower_machines_min_articles": 10,
     "slowest_articles_rows": 20,
     "memory_plot_limit_gib": 16,
     "memory_bar_gap_share": 0.42,
+    "memory_small_process_mib": 512,
     "context_min_values": 2,
     "read_write_history_runs": 30,
     "read_write_min_prior_runs": 10,
@@ -63,6 +63,7 @@
   },
   "polarity": {
     "platform-mix": "higher-is-better",
+    "serving-throughput": "higher-is-better",
     "task-cpu": "lower-is-better",
     "shard-elapsed": "lower-is-better",
     "processor-use": "lower-is-better",
@@ -72,7 +73,7 @@
     "prompt-used": "lower-is-better",
     "prompt-left": "higher-is-better",
     "prompt-reuse": "higher-is-better",
-    "tokens-read": "no-agreed-direction",
-    "tokens-written": "no-agreed-direction"
+    "tokens-read": "lower-is-better",
+    "tokens-written": "lower-is-better"
   }
 }

@@ -30,10 +30,10 @@ arithmetic reads it: on a live run `deleted + skipped_by_fuse` is
 would have taken.
 
 **The two byte figures are the tree the cleanup walks, not the published site.**
-Those are two different trees - eighteen times apart when `idhazh.retention` last
-measured them - and pairing a number from one with a name from the other is the
-defect that module already paid for once. The site is measured by `idhazh
-site-weight` against the built bundle, and never here.
+Those are two different trees - eighteen times apart when last measured - and
+pairing a number from one with a name from the other is a defect this project
+already paid for once. The site is measured by the built-site check
+(`tools/check-publication`) against the built bundle, and never here.
 """
 
 from __future__ import annotations
@@ -59,6 +59,11 @@ class VisualPruneRow(Contract):
 
     __schema_stem__: ClassVar[str] = "visual-prune-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-24",
+            change="Candidates leave out pictures the publication inventory still names.",
+            why="Every build refuses a named file that is missing.",
+        ),
         ChangelogEntry(
             version="2026-10-03T16:19",
             change="Byte totals cover the named candidate window.",
@@ -112,7 +117,11 @@ class VisualPruneRow(Contract):
         description="Last expired UTC day included in this pass's fixed candidate window.",
     )
     candidates_found: int = Field(
-        ge=0, description="Rendered visuals in the named candidate window."
+        ge=0,
+        description=(
+            "Rendered visuals in the named candidate window that the publication "
+            "inventory no longer names."
+        ),
     )
     deleted: int = Field(ge=0, description="How many this run removed. Always 0 on a dry run.")
     skipped_by_fuse: int = Field(

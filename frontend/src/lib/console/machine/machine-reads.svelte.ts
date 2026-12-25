@@ -25,15 +25,26 @@ interface MachineReadOptions {
 }
 
 const failed = { state: 'unreachable' } as const;
-type History = { result: TokenHistory; range: Range | null };
-const historyFault = ({ result }: History) =>
-	result.state === 'missing' || result.state === 'unreachable' || result.incomplete;
+const failedHistory: TokenHistory = { ...failed, readings: [], incomplete: false };
+const historyFault = ({ state, incomplete }: TokenHistory) =>
+	state === 'missing' || state === 'unreachable' || incomplete;
+
+/** Assess the fixed token history as far back as the item record reaches; null once nothing owns it. */
+async function readTokenHistory(
+	widest: Range, options: TokenDeviationOptions, owns: () => boolean, fresh = false
+): Promise<TokenHistory | null> {
+	const found = await routeReach(['item-health']);
+	if (!owns()) return null;
+	const range = matchingHardwareRange(widest, found.ledgers['item-health'] ?? failed);
+	if ('state' in range) return { state: range.state, readings: [], incomplete: false };
+	return tokenDeviationsOnce(range, options, fresh);
+}
 
 export function useMachineReads(request: MachineReadOptions) {
 	let mounted = $state(false);
 	let retryRequest = $state(0);
 	let settled = $state.raw<Readonly<Partial<Record<string, RetainedReading<Answer>>>>>({});
-	let tokenHistory = $state.raw<RetainedReading<History> | undefined>(undefined);
+	let tokenHistory = $state.raw<RetainedReading<TokenHistory> | undefined>(undefined);
 	let unavailablePanels = $state.raw<ReadonlySet<string>>(new Set());
 	let busy = $state(false);
 	let epoch = 0, priorGeneration = -1, priorRetry = 0;
@@ -47,14 +58,14 @@ export function useMachineReads(request: MachineReadOptions) {
 	const answer = (query: PanelQuery): Answer => settled[query.name]?.displayed ?? 'pending';
 	const lastHistory = $derived(tokenHistory?.failedAttempt ?? tokenHistory?.displayed);
 	const historyStanding = $derived(lastHistory === undefined ? 'pending' as const : historyFault(lastHistory)
-		? { state: lastHistory.result.state === 'missing' ? 'missing' as const : 'unreachable' as const } : lastHistory.result);
+		? { state: lastHistory.state === 'missing' ? 'missing' as const : 'unreachable' as const } : lastHistory);
 	const standing = $derived(asks.length === 0 ? ['pending' as const] : asks.map((ask) => {
 		const found = settled[ask.id]?.failedAttempt ?? answer(ask.query);
 		return found !== 'pending' && found.state !== 'missing' && hardwareReadingFault(found) ? failed : found;
 	}));
 	const answers = $derived(request.tab() === 'model-performance' ? [...standing, historyStanding] : standing);
 	const sourceNotes = $derived(asks.flatMap(({ query, range }) => panelSourceNotes(query.ledger, answer(query), range))
-		.concat(request.tab() === 'model-performance' ? tokenHistory?.displayed.result.sourceNotes ?? [] : []));
+		.concat(request.tab() === 'model-performance' ? tokenHistory?.displayed.sourceNotes ?? [] : []));
 	const stale = $derived(asks.some(({ id }) => settled[id]?.failedAttempt != null) ||
 		(request.tab() === 'model-performance' && tokenHistory?.failedAttempt != null) || unavailablePanels.size > 0);
 
@@ -101,10 +112,9 @@ export function useMachineReads(request: MachineReadOptions) {
 			if (!hardwareReadingFault(result)) recovered.add(id);
 			settled = { ...settled, [id]: settleHardwareReading(sameView ? held[id] : undefined, result, hardwareReadingFault) };
 		};
-		const publishHistory = (result: History) => {
+		const publishHistory = (result: TokenHistory) => {
 			tokenHistory = settleHardwareReading(sameView ? heldHistory : undefined, result, historyFault);
 		};
-		const failedHistory = { result: { ...failed, readings: [], incomplete: false }, range: null };
 		const read = async () => {
 			if (!current()) return;
 			const batch = coalesceLedgerQueries(selected);
@@ -124,14 +134,7 @@ export function useMachineReads(request: MachineReadOptions) {
 			if (readHistory && options !== null) {
 				const session = readSession('item-health');
 				const owns = () => current() && session === readSession('item-health');
-				const earlier = async (): Promise<History | null> => {
-					const found = await routeReach(['item-health']);
-					if (!owns()) return null;
-					const range = matchingHardwareRange(widest, found.ledgers['item-health'] ?? failed);
-					if ('state' in range) return { result: { state: range.state, readings: [], incomplete: false }, range: null };
-					return { result: await tokenDeviationsOnce(range, options), range };
-				};
-				reads.push(earlier().then((result) => {
+				reads.push(readTokenHistory(widest, options, owns).then((result) => {
 					if (result !== null && owns()) publishHistory(result);
 				}, (error: unknown) => {
 					if (!owns()) return;
@@ -162,8 +165,7 @@ export function useMachineReads(request: MachineReadOptions) {
 		const panelAsks = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => byName.get(query.name) ?? []);
 		if (panelAsks.length === 0) return undefined;
 		const queries = panelReadQueries(panelAsks.map(({ query }) => answer(query)), panelAsks.map(() => displayRange));
-		// The separate fixed token baseline is not a portable panel slice.
-		if (panelId === 'read-against-written' || busy || panelAsks.some(({ id }) => settled[id] === undefined)) return { queries };
+		if (busy || panelAsks.some(({ id }) => settled[id] === undefined)) return { queries };
 		return {
 			queries,
 			refresh: () => {
@@ -171,9 +173,9 @@ export function useMachineReads(request: MachineReadOptions) {
 				const fresh = generation();
 				const session = readSession();
 				const owned = new Map(panelAsks.map(({ id }) => [id, settled[id]]));
-				const stillCurrent = () => mounted && ticket === epoch && tab === request.tab() &&
-					span === request.window() && widest === request.widest() && fresh === generation() && session === readSession() &&
-					[...owned].every(([id, reading]) => settled[id] === reading);
+				const inView = () => mounted && ticket === epoch && tab === request.tab() &&
+					span === request.window() && widest === request.widest() && fresh === generation() && session === readSession();
+				const stillCurrent = () => inView() && [...owned].every(([id, reading]) => settled[id] === reading);
 				return refreshPanelQueries(panelAsks.map((ask) => ({
 					...ask, displayed: owned.get(ask.id)?.displayed
 				})), stillCurrent, (complete) => {
@@ -186,11 +188,19 @@ export function useMachineReads(request: MachineReadOptions) {
 					settled = next;
 					unavailablePanels = new Set([...unavailablePanels].filter((id) => id !== panelId &&
 						!(PANEL_QUERIES[id] ?? []).every((query) => complete.has(query.name))));
-				}).then((outcome) => {
+				}).then(async (outcome) => {
 					if (outcome === 'unavailable' && stillCurrent()) {
 						unavailablePanels = new Set([...unavailablePanels, panelId]);
 					}
-					return outcome;
+					// The token warnings come from a second read of the item record, outside the plotted values.
+					if (panelId !== 'read-against-written' || outcome !== 'refreshed' || widest === null) return outcome;
+					const history = await readTokenHistory(widest, request.tokenOptions(), inView, true).catch((error: unknown) => {
+						console.warn('[machine] Earlier token history could not be reread.', error);
+						return failedHistory;
+					});
+					if (history === null || !inView()) return 'superseded';
+					tokenHistory = settleHardwareReading(tokenHistory, history, historyFault);
+					return historyFault(history) ? 'unavailable' : outcome;
 				});
 			}
 		};
@@ -203,8 +213,7 @@ export function useMachineReads(request: MachineReadOptions) {
 		get answers() { return answers; },
 		get sourceNotes() { return sourceNotes; },
 		get stale() { return stale; },
-		get history() { return tokenHistory?.displayed.result ?? null; },
-		get historyRange() { return tokenHistory?.displayed.range ?? null; },
+		get history() { return tokenHistory?.displayed ?? null; },
 		retry() { retryRequest++; },
 		notes(panelId: string) {
 			const records = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => {
@@ -220,10 +229,10 @@ export function useMachineReads(request: MachineReadOptions) {
 			});
 			if (unavailablePanels.has(panelId)) records.push('This panel could not refresh. Its prior reading is unchanged.');
 			if (panelId === 'read-against-written') {
-				records.push(...(tokenHistory?.displayed.result.gaps ?? []));
+				records.push(...(tokenHistory?.displayed.gaps ?? []));
 				if (tokenHistory?.failedAttempt != null) {
 					records.push('Could not refresh earlier token history; showing the last verified assessment.',
-						...(tokenHistory.failedAttempt.result.gaps ?? []));
+						...(tokenHistory.failedAttempt.gaps ?? []));
 				}
 			}
 			return [...new Set(records)];

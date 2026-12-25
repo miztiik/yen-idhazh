@@ -51,10 +51,13 @@
 		tintPicked = false,
 		plotBackground,
 		plotMarks,
+		plotOverlay,
+		plotTop,
 		roundStackTops = true,
 		markInspectedPoints = false,
 		markPickedPoints = false,
 		sharedReadout = false,
+		footnote = true,
 		onInspect,
 		onPick,
 		onClear
@@ -91,12 +94,18 @@
 		plotBackground?: Snippet<[SeriesGeometry]>;
 		/** Extra marks belonging to the same day columns and value axis. */
 		plotMarks?: Snippet<[SeriesGeometry]>;
+		/** Marks drawn over the bars, under the settings boundaries and the tracker. */
+		plotOverlay?: Snippet<[SeriesGeometry]>;
+		/** Marks that must not be hidden by a line or a dot. */
+		plotTop?: Snippet<[SeriesGeometry]>;
 		roundStackTops?: boolean;
 		/** Mark the inspected column on lines that otherwise have no dots. */
 		markInspectedPoints?: boolean;
 		/** Also mark the day supplied by the caller, as in synchronized plots. */
 		markPickedPoints?: boolean;
 		sharedReadout?: boolean;
+		/** False drops the tooltip's "Also shown on the page" line. */
+		footnote?: boolean;
 		onInspect?: (column: number | null) => void;
 		/** Told of a day a click or Enter picked. */
 		onPick?: (column: number) => void;
@@ -321,7 +330,7 @@
 			data-chart-name={name}
 			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
 			use:pointerReadout={{ marks, width: box.width, selected, resting: resting === null ? undefined : showing,
-				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
+				hover: hover ?? { name, readout: withEvents, footnote }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
 			{#if hatch !== null && geometry.bars.some((bar) => bar.hatched)}
@@ -532,6 +541,7 @@
 						data-stack-work={mark.date} data-work-value={mark.work} />
 				{/each}
 			{/if}
+			{@render plotOverlay?.(geometry)}
 
 			{#each guides as rule (rule.label)}
 				<line x1={box.left} x2={box.right} y1={rule.y} y2={rule.y} stroke="var(--chart-marker)" stroke-dasharray="3 3" data-series-guide={rule.at} />
@@ -557,7 +567,7 @@
 					{@const end = stops.at(-1)?.x ?? 0}
 					{@const gradient = end > start ? `${name}-trace-${index}` : undefined}
 					{@const stroke = gradient === undefined ? `var(${series.token})` : `url(#${gradient})`}
-					{@const strokeWidth = series.guide ? 'var(--console-chart-axis-width)' : LINE}
+					{@const strokeWidth = series.guide || series.thin ? 'var(--console-chart-axis-width)' : LINE}
 					{#if gradient !== undefined}
 						<defs>
 							<linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1={start} x2={end} y1="0" y2="0">
@@ -572,8 +582,9 @@
 							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
 						{/if}
 						<path d={series.path} fill="none" {stroke} stroke-width={strokeWidth}
-							stroke-dasharray={series.guide ? '3 3' : series.dotted ? '1 3' : undefined}
-							data-series-guide={series.guide ? '' : undefined} data-series-line={series.label} />
+							stroke-dasharray={series.guide ? '3 3' : series.dash ?? (series.dotted ? '1 3' : undefined)}
+							data-series-guide={series.guide ? '' : undefined} data-series-thin={series.thin ? '' : undefined}
+							data-series-line={series.label} />
 					{/if}
 					{#if series.marker === 'none'}
 						{#each series.points.filter((point) => point.alone) as point}
@@ -584,7 +595,8 @@
 					{/if}
 				{/each}
 				{#each geometry.lines.filter((series) => !series.guide && series.marker !== 'none') as series (series.label)}
-					{@const activeSlot = activeHover === null ? null : (geometry.keys?.[activeHover] ?? geometry.dates[activeHover])}
+					{@const ringed = markPickedPoints ? shown : activeHover}
+					{@const activeSlot = ringed === null ? null : (geometry.keys?.[ringed] ?? geometry.dates[ringed])}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
 						active={(point) => (point.slotKey ?? point.date) === activeSlot}
 						attributes={(point) => ({ 'data-series-day': point.date, ...(point.slotKey ? { 'data-series-slot': point.slotKey } : {}), 'data-series-point': series.label,
@@ -608,6 +620,7 @@
 			{#each guides as rule (rule.label)}
 				<text class="guide-label" x={rule.x} y={rule.labelAt} dy={rule.dy} text-anchor={rule.anchor} fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
 			{/each}
+			{@render plotTop?.(geometry)}
 			{@render heldColumn('pin')}
 		</svg>
 		{#if geometry.rules.length > 0}

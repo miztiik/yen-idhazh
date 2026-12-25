@@ -11,18 +11,14 @@ from typing import Any, cast
 
 import pytest
 from support.ledger import seed_native_judge_raw
+from support.native_compaction import compact
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Compression, Format, Period, WriterIdentity
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.period_inputs import paths_for_task
-from idhazh.gardener.tasks import compaction
-from idhazh.ledger import json_lines, parquet, published_columns
+from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.parquet import read_footer_schema
@@ -129,22 +125,12 @@ def _rewrite(
 
 def _compact_history_day(root: Path, day: str) -> Path:
     task = "compact-content-similarity-judge-threshold-history"
-    policy = CompactionPolicy.model_validate_json(
-        read_text(CONFIG_DIR / "gardener" / f"{task}.json")
-    ).model_copy(update={"yearly_prune_enable": False})
-    today = date.fromisoformat(day) + timedelta(days=policy.compact_after_days + 1)
+    declared = json.loads(read_text(CONFIG_DIR / "gardener" / f"{task}.json"))
+    today = date.fromisoformat(day) + timedelta(days=declared["compact_after_days"] + 1)
     state = root / ledger.STATE_DIRNAME
-    outcome = compaction.run(TaskContext(
-        state_dir=state, repo_root=root, today=today, policy=policy,
-        run_id=f"{today}-1", attempt=1, job=ServerJob.RUN_TASKS, shard=0, git_sha="a" * 40,
-        owned_folders=tuple(policy.owns),
-        listing=FileListing.from_disk(
-            root, policy.owns, paths=paths_for_task(root, task, policy, None, today=today),
-        ),
-        first_ledger_year=day[:4],
-    ))
-    packed = ledger.compact_path(state, policy.ledger, Period.DAILY, day, fmt=Format.PARQUET)
-    assert packed.relative_to(root) in {Path(path) for path in outcome.written}
+    passed = compact(root, task, today, changes={"yearly_prune_enable": False})
+    packed = ledger.compact_path(state, WHICH, Period.DAILY, day, fmt=Format.PARQUET)
+    assert packed.relative_to(root).as_posix() in cast("list[str]", passed["written"])
     return packed
 
 
@@ -312,7 +298,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
     historical = [row | retired_cells for row in cells]
     _rewrite(new_path, metadata, historical, columns)
     assert ledger.read_envelope(new_path).row_schema_version == declaration.schema_version
-    assert published_columns.check(tmp_path, [WHICH]) == 0
     original_bytes = new_path.read_bytes()
 
     # Retired cells remain covered by the original digest before native admission drops them.
@@ -330,7 +315,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
         new_path, metadata, [historical[0] | {"lower_mvoe": 0.0}],
         (*columns, Column("lower_mvoe", ColumnType.FLOAT64, True)),
     )
-    assert published_columns.check(tmp_path, [WHICH]) == 1
     with pytest.raises(ValueError, match="native judge contract refused"):
         _load([new_path])
     new_path.write_bytes(original_bytes)
@@ -347,7 +331,6 @@ def test_compaction_mixes_pre_diagnostics_and_populated_retired_layouts(tmp_path
     assert footer.envelope.row_schema_version == declaration.schema_version != legacy["version"]
     _, packed_schema = read_footer_schema(packed)
     assert not set(retired_cells).intersection(packed_schema.names)
-    assert published_columns.check(tmp_path, [WHICH]) == 0
     assert {held.row["run_id"]: held for held in _load([packed])} == by_run
     bounded = ledger.load_stored_days(state, WHICH, [day], model=declaration)
     by_bounded_run = {}

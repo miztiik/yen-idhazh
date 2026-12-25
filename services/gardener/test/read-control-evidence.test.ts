@@ -157,7 +157,7 @@ describe("a receipt a bundle keeps", () => {
     expect(await refusalOf(readControlReceipt({ root, file: first.opening, registry }))).toBe("file-invalid");
   });
 
-  // Where there are no execute bits (Windows), no file has one; the Python verifier refuses one on every other platform.
+  // Where there are no execute bits (Windows), no file has one; the reader refuses one on every other platform.
   test.skipIf(process.platform === "win32")("a file that is executable is refused, as a data file never is", async () => {
     const root = await bundleOf(first);
     await chmod(join(root, openingPath(first)), 0o755);

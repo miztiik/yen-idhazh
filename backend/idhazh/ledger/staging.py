@@ -2,8 +2,8 @@
 
 Both facts used to be derived: walked out of the package's own source with
 `ast`/`inspect` so a hand-written list could not drift from the code. The walk
-cost grew with the package (MAINTAINER RULING 2026-10-03, "no read may grow with the
-repository") and two of its tests ran to several seconds each on CI. A writer
+cost grew with the package (CLAUDE.md Guardrail #12: no read may grow with the
+repository) and two of its tests ran to several seconds each on CI. A writer
 joins this package in the same change that gives a ledger its first row
 (CLAUDE.md Guardrail #3), so the fact is already known the day the code is
 written; this module writes it down instead of re-deriving it on every test
@@ -12,7 +12,7 @@ run.
 A row here is a fact about one `LedgerName`, so it is written once and covered
 by `backend/tests/workflows/test_ledger_staging.py`. Nothing here is a persisted
 payload: it ships inside this package and is replaced the day the code it
-describes changes, so CLAUDE.md section 11's versioning does not apply to it -
+describes changes, so CLAUDE.md section 10's versioning does not apply to it -
 that section is scoped to a file a later run reads back, and nothing writes
 this one at runtime.
 """
@@ -20,13 +20,9 @@ this one at runtime.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final
 
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain
-
-from . import paths
 
 
 @dataclass(frozen=True)
@@ -35,7 +31,7 @@ class LedgerStaging:
 
     `writer` is read by a person: what fills the ledger, in prose, and why if
     there is nothing to follow in Python. `symbol` is the same fact read by
-    `test_every_store_is_filled_by_a_writer_this_test_can_follow`, which
+    `test_every_store_is_registered_and_each_named_writer_resolves`, which
     resolves it with `importlib` - a renamed or deleted writer fails that test
     rather than going unchecked. `symbol` is `None` only where there is no
     single resolvable attribute to point at: a person's own run, a writer in
@@ -49,7 +45,7 @@ class LedgerStaging:
     `job_labels` records the Digest jobs that stage this ledger's path. The
     native jobs authorize their actual writes from verified receipts and
     registrations, not from this table. A resolvable Python writer may still
-    carry no Digest label, such as a Gardener task or independent backfill.
+    carry no Digest label, such as an independent backfill.
     """
 
     writer: str
@@ -177,15 +173,6 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
-    LedgerName.ITEM_HEALTH_SUMMARY: LedgerStaging(
-        writer=(
-            "idhazh.gardener.tasks.telemetry_aggregate.run, the gardener's monthly "
-            "roll-up, through the ledger door - its own workflow, not a `digest.yml` "
-            "commit job"
-        ),
-        symbol="idhazh.gardener.tasks.telemetry_aggregate.run",
-        job_labels=frozenset(),
-    ),
     LedgerName.PUBLISHED: LedgerStaging(
         writer="Digest Publisher files the newly admitted published article addresses.",
         symbol=None,
@@ -198,10 +185,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.VISUAL_PRUNES: LedgerStaging(
         writer=(
-            "idhazh.gardener.tasks.visual_prune.run, the gardener's own task - its own "
-            "workflow, not a `digest.yml` commit job"
+            "TypeScript services/gardener/src/file-visual-prune-report.ts, the gardener's "
+            "visual-prune task - its own workflow, not a `digest.yml` commit job"
         ),
-        symbol="idhazh.gardener.tasks.visual_prune.run",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
@@ -269,10 +256,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.GARDENER: LedgerStaging(
         writer=(
-            "idhazh.gardener.runner._record, the gardener's own ledger of its own "
-            "shard - its own workflow, not a `digest.yml` commit job"
+            "TypeScript services/gardener/src/record-gardener-shard.ts, the gardener's own "
+            "ledger of its own shard - its own workflow, not a `digest.yml` commit job"
         ),
-        symbol="idhazh.gardener.runner._record",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.COUNCIL_RUN_RECORDS: LedgerStaging(
@@ -291,17 +278,3 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
 }
-
-
-def staged_path(ledger: LedgerName) -> str:
-    """Where `ledger` sits under `state/`, relative and POSIX, for a parity check.
-
-    Dispatches on the registry's own grain (`backend/idhazh/contracts/ledgers.py`),
-    the same fact `backend/idhazh/ledger/paths.py` dispatches on, so the two
-    cannot name two different addresses for one ledger. O(1): one dict lookup
-    and one string join, never a read of `state/` itself.
-    """
-    held = paths.entry(ledger)
-    if held.grain is Grain.RAW_AND_COMPACT:
-        return paths.raw_root(Path(paths.STATE_DIRNAME), ledger).as_posix()
-    return paths.tree_relpath(ledger)

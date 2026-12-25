@@ -37,8 +37,8 @@ from idhazh.contracts.visual import (
 #: read by the page, which refuses a version it does not know rather than
 #: guessing at what a later shape meant.
 #:
-#: It is minted before anything draws from it, and that is the point. The maintainer
-#: ruling's named cost is that a drawing stops being an archival artefact: a
+#: It is minted before anything draws from it, and that is the point. Drawing in
+#: the browser costs a drawing its standing as an archival artefact: a
 #: committed SVG is a fixed record of what a reader saw on a given day, and a
 #: spec plus drawing code can be redrawn differently by a later change with
 #: nothing in the payload to show it moved. This field is what shows it.
@@ -227,7 +227,7 @@ class VisualData(Contract):
     is what every other published collection uses and what a reader fetches. The chart
     data is kept out of `digest.json` because the day payload is never deleted,
     so anything inside it would be undeletable and `retention.image_months` would
-    have nothing to act on (maintainer, 2026-09-13).
+    have nothing to act on.
     """
 
     __schema_stem__: ClassVar[str] = "visual-data"

@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -16,7 +16,7 @@ own the active windows, deletion ceilings and dry-run settings.
 - Keep every period a supported reader can request. Compare calendar windows at their actual partition boundaries; do not approximate every month as thirty days.
 - Respect each task's ownership, lifecycle status, dry-run setting and deletion ceiling. Do not assume all tasks have the same mode.
 - Review the dry-run list before enabling deletion. Enabling a task is an explicit configuration decision, not a side effect of adding it.
-- Write and validate any required summary before removing its source files. A failed write or reconciliation leaves the source intact.
+- Validate a compact replacement before removing the source files it represents. A failed write or reconciliation leaves the source intact.
 - Deletion is atomic per file or collection member, not per whole range. An interrupted pass reports what happened and where it stopped; it does not promise to restore earlier deletions.
 
 Removing a committed file bounds the live tree, not its Git history. Only the
@@ -38,6 +38,13 @@ ceiling per pass in
 [visual-prune.json](../../../config/gardener/visual-prune.json).
 The switch does not enable any other cleanup task.
 
+A picture is deleted only after the
+[publication inventory](publication-inventory.md) stops naming it, because every
+build refuses a named file that is missing. Recording a day retires the names of
+pictures older than that day's `retention_window_months` window of 30-day
+months, and a later pass deletes the files. The stories keep their `data_path`,
+so the publication check accepts a missing picture past that window.
+
 State the visual window on the archive before enabling deletion. Say what the
 policy permits, not that a deletion has already happened. Stories and their links
 remain. Distinguish a pruned visual from a failed render, and keep the story
@@ -52,7 +59,7 @@ not a measurement of the site's size.
 ## Unpublishing a day
 
 There is no implemented command to unpublish a day, range or month. Do not use
-visual pruning or telemetry pruning as a substitute. A removal must account for
+visual pruning or a ledger prune as a substitute. A removal must account for
 the day, its search entries and derived published data without deleting its
 neighbouring days. The `seen` ledger must not be cleared to make that removal:
 forgetting those addresses would let the next run rediscover them.
@@ -69,15 +76,14 @@ that constrain them belong to
 | --- | --- |
 | Seen addresses | Keep the planner's full read window. Delete only older days, using the same window rule as the reader. |
 | Published identities | Preserve the information that prevents duplicate publication. The manual prune refuses this ledger. |
-| Item health | Write and validate the required day-and-stage summary before an aged source month's rows are deleted. |
+| Item health | Pack every native row losslessly. The console's read window is a retention floor, and yearly expiry removes old rows through the item-health compaction declaration. |
 | Feed health | Delete expired records when no reader needs them; do not invent an unused aggregate. Feed retirements have a separate policy so cleanup does not revive retired sources. |
 | Summary-quality evals | `compact-summary-quality-evals` may pack rows. A row goes only with its year, when yearly expiry reaches it 36 calendar months after it ends. |
 | Raw and compact ledgers | Follow the ledger's compaction declaration. A legacy task's retirement must not silently shorten the period retained. |
 | Trial records and other task-owned data | Follow the owning declaration, not a blanket cleanup of `state/`. |
 
-An aggregate must outlive the full-detail data it replaces. A summary can be
-larger than a very small source partition; that alone does not make it invalid.
-Claims about aggregated data must stay within what the aggregate preserves.
+No item-health summary replaces the source rows. A derived day-metrics document
+may supply totals without changing what the native item-health ledger retains.
 
 ### Eval rows
 
@@ -88,22 +94,22 @@ is computed from the rows when a chart draws it
 
 ## A named prune: one ledger, one range of days
 
-`idhazh telemetry prune` removes an explicitly selected range of days from one
-ledger the door files: the days' raw files, and their rows out of every packed
-file that holds them.
-The current supported targets are listed by `idhazh telemetry prune --help`; the
-target is a ledger name, never a path. This command does not unpublish a day or
-rebuild the site's derived payloads.
+`prune-ledger-days`, an operator command of the Gardener
+([local runs](idhazh-gardener.md#local-runs)), removes an explicitly selected
+range of days from one ledger the door files: the days' raw files, and their rows
+out of every packed file that holds them. The target is a ledger name, never a
+path, and a word the command does not take is answered with the ones it does.
+This command does not unpublish a day or rebuild the site's derived payloads.
 
 ```text
-idhazh telemetry prune --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-DD>
+bun run services/gardener/src/prune-ledger-days.ts --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-DD>
 ```
 
 - Both ends are inclusive. Equal endpoints select one day.
 - Dry run is the default and reports the selected paths. `--no-dry-run` permits deletion.
 - `--max-deletes` bounds a pass and reports where to resume. Without it, the supplied range sets the default bound.
 - `published` and `seen` are refused by their compaction declarations, which print their own reasons.
-- A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
+- A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal, or the planner owns its files. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
 - `summary-quality-evals` is refused by its declaration: only yearly expiry removes old eval rows.
 - Do not point the command at unsupported raw trees or file layouts. Their owning tasks decide retention.
 
@@ -125,6 +131,8 @@ live and dry runs. It is not every file left after a dry run. On a live pass,
 `deleted + skipped_by_fuse` equals `candidates_found`; on a dry run, the
 difference is what a live pass would have deleted. The contract validates this.
 
+`candidates_found` counts the pictures past the window that the publication
+inventory no longer names; a picture it still names waits for a later pass.
 `candidates_found` and the byte totals cover only the named candidate days;
 `oldest_kept` checks only the first day still kept. Older backlog is not counted
 on every wake. Use an explicit inclusive date range to drain it. Commit
@@ -167,7 +175,7 @@ and the collection's cleanup policy, within GitHub's supported limits.
 - Retention follows reader needs and declared age windows, not old size snapshots or predicted cap dates.
 - Scheduled cleanup reads a fixed window: the latest expired period plus its configured lookback. A report counts that window; an operator names an inclusive range to drain older backlog, rather than making every wake scan it.
 - Visual-prune byte totals and coverage describe its named candidate days, and `oldest_kept` reads the first day in the kept window. This keeps the report cost fixed as the archive grows.
-- Summaries are verified before deletion because the history rewrite can make a mistaken deletion permanent.
+- Compact replacements are verified before deletion because the history rewrite can make a mistaken deletion permanent.
 - Preserving observation identities prevents archival from turning repeat measurements into new evidence.
 - Dry runs, deletion ceilings and progress reports let an operator inspect and finish bounded cleanup.
 - A reader must know whether a visual was removed, a render failed or a day never existed. Those states must not share one misleading message.

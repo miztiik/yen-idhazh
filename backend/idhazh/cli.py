@@ -1,8 +1,8 @@
 """Route the independent Python operator commands.
 
-Digest Work, Record and publication run through their own TypeScript entry
-points. Telemetry and Gardener still own their Python subcommand parsers, so
-this router hands each the rest of its command line unread.
+Digest Work, Record, publication and the Gardener run through their own
+TypeScript entry points. Telemetry still owns its Python subcommand parser, so
+this router hands it the rest of its command line unread.
 """
 
 from __future__ import annotations
@@ -24,9 +24,7 @@ from idhazh import (
 )
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
-from idhazh.gardener import cli as gardener_cli
-from idhazh.ledger import published_columns
-from idhazh.stages import common, site_weight
+from idhazh.stages import common
 from idhazh.telemetry import (
     cli as telemetry_cli,
 )
@@ -75,12 +73,9 @@ def _machine_run(
 STAGES: Final[tuple[str, ...]] = (
     "fingerprint",
     "derived-paths",
-    "site-weight",
-    "published-columns",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
-    # line to the telemetry or the gardener package before this parser is built.
+    # line to the telemetry package before this parser is built.
     telemetry_cli.VERB,
-    gardener_cli.VERB,
 )
 
 
@@ -93,17 +88,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # here is what keeps this file a router: the alternative is a second
         # positional that every other verb would also have to carry.
         #
-        # The roots come from here because this file is where they are resolved
+        # The state root comes from here because this file is where it is resolved
         # for every other verb. The committed tree is the one an operator means;
         # a trial run's swap below is deliberately not applied, because the
         # question `telemetry show` answers is about the day that published.
-        return telemetry_cli.main(
-            words[1:], state_root=common.STATE_ROOT, digest_root=common.PUBLIC_ROOT
-        )
-    if words and words[0] == gardener_cli.VERB:
-        # The same hand-over, for the same reason. The gardener resolves its own
-        # checkout, because what it runs in is a checkout rather than a state tree.
-        return gardener_cli.main(words[1:])
+        return telemetry_cli.main(words[1:], state_root=common.STATE_ROOT)
 
     parser = argparse.ArgumentParser(prog="idhazh", description=__doc__)
     parser.add_argument("stage", choices=STAGES)
@@ -147,17 +136,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--task-name",
         default=None,
         help="Generic task identity for reusable telemetry; pair with --pipeline-name.",
-    )
-    parser.add_argument(
-        "--site-tree",
-        type=Path,
-        default=None,
-        help=(
-            "The built bundle `site-weight` measures - the directory the Pages deploy "
-            "uploads, and the tree `published-columns` checks. Required, and "
-            "deliberately without a default: a default is how this came to measure "
-            "the committed payloads instead of the site."
-        ),
     )
     parser.add_argument(
         "--day-dir",
@@ -222,22 +200,6 @@ def _dispatch(
             )
         print(f"refresh_paths={path_classes.refresh_paths(day_dir=args.day_dir)}")
         return 0
-
-    if args.stage == "site-weight":
-        # Measuring a directory reads no socket.
-        if args.site_tree is None:
-            parser.error("site-weight needs --site-tree: the built bundle to measure")
-        return site_weight.stage_site_weight(
-            args.site_tree,
-            settings.app.retention,
-        )
-
-    if args.stage == "published-columns":
-        # Beside site-weight for the same reason: the answer is a fact about the
-        # built tree, not about the open web.
-        if args.site_tree is None:
-            parser.error("published-columns needs --site-tree: the built bundle to check")
-        return published_columns.check(args.site_tree, settings.ledgers.data_explorer_ledgers)
 
     # An opening capture belongs to the runner even when there is no work plan.
     if args.stage == "fingerprint":

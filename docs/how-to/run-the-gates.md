@@ -1,7 +1,7 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-23
-Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
+**Last Updated**: 2026-12-24
+Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
 [ship-a-pr.md](ship-a-pr.md).
@@ -65,7 +65,7 @@ Choose group flags or spec flags for one invocation, not both. Several spec
 flags can select tests from different groups.
 A real-build run requires `--spec reading-page.spec.ts`, so
 canary-dependent console assertions cannot accidentally run against real data.
-Keep the section 12 browser smoke for a published-site change.
+Keep the section 11 browser smoke for a published-site change.
 
 For a producer-to-reader claim, separate deterministic coverage from live
 generation evidence. Carry only the producer's serialized outputs into a fresh
@@ -86,8 +86,9 @@ and `services/cluster-stories` need their locked Bun packages installed, as
 CI's site job installs them before `test:logic`. Specs that generate a canary
 day also need the frozen CPU search-encoder install below. The real site build
 does not start that service. Specs that file the canary's fixture rows also
-pack them with the Gardener, so `services/gardener` needs its locked Bun
-packages installed too.
+pack them with the Gardener and file its Pages and Live telemetry run records
+through their services, so `services/gardener`, `services/pages-publication`
+and `services/live-telemetry` need their locked Bun packages installed too.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
@@ -200,7 +201,7 @@ application jobs. `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
 the standalone Python suite and cross-language wire check on Linux. `gardener`
-runs the Gardener package's check and tests, and its Python parity tests, in a job
+runs the Gardener package's check and tests in a job
 of their own, for changes to `services/gardener/`, the shared contracts, the
 listener host `services/serve-pipeline-apis/`, the machine recorders
 (`services/host-probes/`, `services/host-fingerprints/` and
@@ -481,15 +482,14 @@ before backend binding checks and runs its native suite with the normal selected
 Bun gate. The [API reference](../reference/harvest-corpus-api.md) owns formats,
 bounds, scratch evidence and the publication boundary.
 
-For the Gardener planner (`services/gardener`), install the contracts, every package
+For the Gardener (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
 task performance recorder and the host probes) and the package itself (using
-`--linker=isolated` on Windows if file copying is blocked), check and test it, then hold
-it to the Python planner, the Python control-evidence runners and the Python corpus
-history programs it replaces. The parity tests start the TypeScript planner, and
-the plan, history check and history rewrite owners, with `bun`, so the
-package must be installed before pytest runs; the `gates` job installs it for that
-reason, while the package's own check and tests run in the `gardener` job. The
+`--linker=isolated` on Windows if file copying is blocked), then check and test it. The
+package's own check and tests run in the `gardener` job; the `gates` job installs it too,
+because some backend tests compact with the real Gardener. It also installs
+`services/pages-publication` and `services/live-telemetry`, through which the canary
+files its run records. The
 control-evidence tests write real native Parquet with the host listener's own handlers,
 so `services/host-probes` must be installed too, and the append tests land through the
 delivery package, which is why it is in the list:
@@ -505,7 +505,6 @@ bun install --frozen-lockfile --cwd .\services\host-probes
 bun install --frozen-lockfile --cwd .\services\gardener
 bun run --cwd .\services\gardener check
 bun run --cwd .\services\gardener test
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py backend/tests/gardener/test_control_publish_typescript_parity.py backend/tests/gardener/test_control_publish_owner_parity.py backend/tests/gardener/test_corpus_history_typescript_parity.py
 ```
 
 The suite reads the committed `config/gardener/` and builds every other input in
@@ -513,10 +512,9 @@ a temp folder, and no check reaches the network. The
 [Gardener architecture](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)
 owns what the planner decides.
 
-Maintainer ruling, 2026-10-21: remaining feed-planner development and tests do not
-invoke Python or introduce Python tests/helpers. Its isolated workflow does
-not install Python packages. Existing repository-wide backend gates remain
-unchanged.
+Feed-planner development and tests do not invoke Python or introduce Python
+tests/helpers. Its isolated workflow does not install Python packages. Existing
+repository-wide backend gates remain unchanged.
 
 Inspect `test:changed -- --list` for affected surfaces, but do not execute its
 Python-backed groups as a TypeScript development prerequisite. In each affected
@@ -524,7 +522,7 @@ package or service, run its declared `bun run check` and `bun test` commands.
 Use actual Parquet readback and named recorded compatibility fixtures for
 schema, footer, identifier and canonical-digest checks. These results do not
 claim that a Python reader was executed. Persisted-contract changes still
-require the approval and compatibility rules in `CLAUDE.md`.
+follow the compatibility rules in `CLAUDE.md`.
 
 For shared event and operation metadata, run the focused native flow and the
 existing identity cases:
@@ -722,7 +720,6 @@ certify live Linux hardware collection.
 
 The former Python planner-model comparison is retired. Real planner compaction
 is covered by `services/feed-ingest-plan/test/logical-completion.test.ts` and
-the Python-scheduler adapter cases in
 `packages/ledger-file-writer/test/planner-maintenance.test.ts`. The existing
 Python-to-TypeScript binding remains for Python-owned native shapes in
 `backend/tests/contracts/test_native_typescript_bindings.py`. Python-owned ledger rows
@@ -742,17 +739,10 @@ supervised HTTP child, retains the expected missing-history refusal, and
 writes reports/artifacts with Git unavailable.
 The unchanged file-baseline case retains nonempty recorded collection,
 native Parquet and selected-text readback.
-Existing Python scheduler cases remain applicable: select
-`gardener/tasks/test_compaction_planner_siblings.py`, `gardener/test_period_inputs.py`,
-`gardener/test_sparse_shard.py`, `gardener/test_publish.py` and
-`workflows/test_gardener_workflow.py` under `backend/tests/`.
-They retain planner-only, mixed-family and original-source replacement/deletion
-coverage. Local planner task transfer is zero because
-initial checkout already supplied its files; this is not a measurement of
-checkout download size or time. Keep full merge-candidate suites in CI.
+Keep full merge-candidate suites in CI.
 
-The published-column check also needs Bun and the native writer packages,
-even when Python starts it from `frontend/build`. CI and publishing jobs share
+The published-column check (`tools/check-publication`) also needs Bun and the
+native writer packages. CI and publishing jobs share
 `.github/actions/publication-runtime/action.yml`. For a local check, from the
 repository root:
 
@@ -764,9 +754,8 @@ bun run packages/ledger-file-writer/src/planner-file-validation-cli.ts --check-r
 ```
 
 The final command proves imports and native request validation only. It does
-not certify published files. The real Python-to-TypeScript cases in
-`planner-maintenance.test.ts` validate a generated built-site tree, refuse
-corrupt Parquet and reject an escaping input path. Run them with
+not certify published files. The cases in `planner-maintenance.test.ts` refuse
+corrupt Parquet and an escaping input path. Run them with
 `bun run --cwd packages/ledger-file-writer test test/planner-maintenance.test.ts`.
 Set `IDHAZH_PYTHON` to this checkout's installed Python environment.
 
@@ -789,6 +778,16 @@ bun run --cwd services/summary-generator test
 bun run --cwd tools/summary-generator-caller check
 bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
+```
+
+The small-model server checks its replies against llama-serving's contract, so
+install both:
+
+```powershell
+bun install --frozen-lockfile --cwd services/llama-serving
+bun install --frozen-lockfile --cwd services/serve-small-model
+bun run --cwd services/serve-small-model check
+bun run --cwd services/serve-small-model test
 ```
 
 The existing saved-handoff check also requires its locked shared metadata and
@@ -981,8 +980,8 @@ runnable with their existing dependencies and resource preparation.
 
 ### Bounded state CSV integrity check
 
-Maintainer ruling: 2026-10-23 UTC, selected the bounded commit-range
-check instead of a growing tracked-tree scan. The existing CI `scope` job runs
+The check reads a bounded commit range rather than scanning the tracked tree,
+whose size grows with the repository. The existing CI `scope` job runs
 `frontend/scripts/state-csv-guard.ts` before test selection, on every change.
 Its failure is not caught by the selector's full-test fallback. No extra job,
 dependency or stored inventory is needed.
@@ -1124,7 +1123,7 @@ default: blocking on a 25-minute local suite before every push, for a change CI
 clears in 90 seconds, costs far more than it finds.
 
 One exception where local is still the only place to run it. A published-site
-change needs the browser smoke in `CLAUDE.md` section 12, which is a real
+change needs the browser smoke in `CLAUDE.md` section 11, which is a real
 browser on your machine.
 
 ### Run a new test against the base commit
@@ -1132,7 +1131,7 @@ browser on your machine.
 A row's new test has to fail on the base commit before its pass on the branch
 means anything ([execute-a-plan.md](execute-a-plan.md)). Run it in a copy of
 that commit outside this checkout, never by stashing or resetting the checkout
-(`CLAUDE.md` section 8). Copy in every test file the change touched, and remove
+(`CLAUDE.md` section 7). Copy in every test file the change touched, and remove
 the copy afterwards:
 
 ```powershell
@@ -1160,8 +1159,10 @@ report the run (2026-10-08).
 **A canary build in the copy needs more of the tree.** Add `frontend`,
 `services`, `packages` and the root `.gitignore` to the archive, run `git init`
 and commit the copy, then run
-`bun install --frozen-lockfile --cwd services\gardener` in it, because its
-Gardener packs the fixture ledgers. Point
+`bun install --frozen-lockfile --cwd services\gardener`,
+`bun install --frozen-lockfile --cwd services\pages-publication` and
+`bun install --frozen-lockfile --cwd services\live-telemetry` in it, because
+they pack the fixture ledgers and file its run records. Point
 `frontend\node_modules` at an installed one with a directory junction
 (`New-Item -ItemType Junction`); remove the junction with `cmd /c rmdir` before
 the copy, so the removal never reaches the folder it points at. The site build
@@ -1223,11 +1224,10 @@ python backend/utilities/gate_lock.py -- npm run build
 python backend/utilities/gate_lock.py -- npm run test:browser
 ```
 
-`--seats N` sets how many may run at once; the default is 5 (maintainer decision
-2026-10-02). One seat made every agent on the box queue behind every other, and
-that wait cost more than the contention it prevented. Each seat is its own lock
-file; seat 1 keeps the name `yen-idhazh-gate.lock`, so a branch that predates
-seats still contends on it.
+`--seats N` sets how many may run at once; the default is 5. One seat made every
+agent on the box queue behind every other, and that wait cost more than the
+contention it prevented. Each seat is its own lock file; seat 1 keeps the name
+`yen-idhazh-gate.lock`, so a branch that predates seats still contends on it.
 
 `ruff`, `mypy`, `svelte-check` and `bundle-gate` stay unwrapped:
 serialising a gate that finishes in seconds only adds waiting. The tool reads no
@@ -1323,7 +1323,7 @@ is the runner's, and it is in
 
 **A test may not walk a collection a run appends to**, because its cost then
 grows with every published day rather than with the code it checks (Guardrail #12 and
-`CLAUDE.md` section 13). That covers the committed days, the telemetry and state
+`CLAUDE.md` section 12). That covers the committed days, the telemetry and state
 shards, the search index, the corpus, and anything added later. Drive a per-item
 rule from the canary day instead; ask a whole-tree question once and assert on
 the total. For the search index, `frontend/tests/support/month-shard.ts` builds
@@ -1491,7 +1491,7 @@ round-trip gate in the representative suite.
 
 `/archive/` and the three `/console/` routes take none. They grow whenever the
 pipeline appends a day, so **the only way past a firing is to type a bigger
-number**, and no approved panel may be cut to fit one. A gate whose single
+number**, and no panel may be cut to fit one. A gate whose single
 outcome is a bigger number catches nothing.
 
 **The same instrument fails the other way too.** Nothing fails when a number
@@ -1564,7 +1564,9 @@ npm run test:browser
 Install the locked `backend/digest-publication` package before generating a
 canary day. Its native code compiles the named charts and validates and writes
 the Digest JSON. `build:canary` also packs the fixture ledgers with the
-Gardener, so install the locked `services/gardener` package before it.
+Gardener and files its Pages and Live telemetry run records through their
+services, so install the locked `services/gardener`,
+`services/pages-publication` and `services/live-telemetry` packages before it.
 `build:canary` starts the existing listeners when it has no
 prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
@@ -1645,6 +1647,9 @@ an injection canary in `canaries.spec.ts`
 
 **The canary day carries every ledger the console reads.** The run manifest, the
 feed-health rows and the score rows are all written by `build_canary_day.py`.
+The Pages and Live telemetry run records are filed through the services that own
+their rows (`write-fixture-records.ts` in `services/pages-publication` and
+`services/live-telemetry`).
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then
@@ -1713,7 +1718,7 @@ expects. Serving a built ledger also switches the page's writers' tier off,
 because a built ledger has no writer's files. The archive host stays blocked
 unless the test serves it a root it built, with `serveArchiveToPage`. No test
 works out its expected answer by running the query door again over the canary
-or the committed data (maintainer ruling, 2026-10-05). The canary keeps only the
+or the committed data. The canary keeps only the
 explorer checks that do not depend on what it holds: layout, notices and
 browser storage.
 
@@ -1742,11 +1747,11 @@ engine-ready attribute.
 Scroll the panel before interacting when it is outside the view. After a key
 press or pointer move, assert the resulting readout with Playwright's retrying
 expectations. Do not add an interaction, width, theme or panel matrix to replace
-retired engine checks. Follow `CLAUDE.md` section 13's representative coverage.
+retired engine checks. Follow `CLAUDE.md` section 12's representative coverage.
 
 ## Smoke-test a published-site change by hand
 
-`CLAUDE.md` section 12 requires an agent to drive the affected pages in a
+`CLAUDE.md` section 11 requires an agent to drive the affected pages in a
 browser rather than hand the check to a person. Serve the **production build**,
 not the dev server:
 
@@ -1772,7 +1777,7 @@ npm run preview -- --port 4174 --strictPort --host 127.0.0.1
  answer "does this URL exist"; the dev server and GitHub Pages both render the
  real 404 page.
 - Confirm the page still renders with its data file absent or empty. A page that
- white-screens on missing data is a failure (section 12, step 5). **Hiding the
+ white-screens on missing data is a failure (section 11, step 5). **Hiding the
  file under `build/` is not enough** - `.svelte-kit/output/client/` and
  `static/` hold their own copies, and a service worker can serve a deleted file
  at 200 from cache. All three copies go, on an origin the worker has not
@@ -1801,7 +1806,7 @@ that CI ignores. `bun --cwd=<absolute path> run <script>` is fine for *running*
 a script; it is only the dependency commands that are destructive.
 
 Every new dependency names a beneficiary feature and its cost, per `CLAUDE.md`
-section 8.
+Guardrail #8.
 
 ## What the shared gate lock and the preview port are, measured
 
@@ -1914,4 +1919,4 @@ precisely when an operator needs it.
 - [../reference/test-selection.md](../reference/test-selection.md) - why a pull request runs only some of these, what that gives up, and what was rejected.
 - [../reference/ci-environment.md](../reference/ci-environment.md) - what CI downloads once and keeps, and why a gate job is not always as slow as its step list looks.
 - [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md#what-holds-the-copy-in-step) - the frontend binding tests and what each holds.
-- [../../CLAUDE.md](../../CLAUDE.md) - sections 9, 12, and 13.
+- [../../CLAUDE.md](../../CLAUDE.md) - sections 8, 11, and 12.

@@ -1,9 +1,8 @@
 /** Does every window keep the days a reader's knob, a console read or a published page still opens? */
+import { DAYS_PER_PICTURE_MONTH } from "@idhazh/common-contracts";
 import type { CompactionPolicy, RetentionPolicy, TaskPolicy, TaskWindow } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import { keeps, reaches, sameWindow } from "./compare-retention-reach";
-import type { SeriesWindows } from "./check-series-declarations";
-import { FULL_GRAIN_SERIES } from "./declare-retention-series";
+import { keeps, sameWindow } from "./compare-retention-reach";
 import type { LedgerName } from "./declare-task-function";
 import { monthsAWindowCanTouch } from "./measure-month-spans";
 import { compactionTaskName } from "./name-compaction-task";
@@ -19,13 +18,11 @@ const READER_FLOORS: readonly (readonly [LedgerName, (app: AppKnobs) => number])
   ["published", app => app.collect.published_window_days],
   ["holdout-pairs", app => app.similarity.holdout_reach_days],
 ];
-// What the widest console read can still open: a ledger whose month files it reads, and a series of a task.
-const CONSOLE_READ_LEDGERS: readonly LedgerName[] = ["feed-health"];
-const CONSOLE_READ_SERIES: readonly (readonly [string, string])[] = [["telemetry-aggregate", FULL_GRAIN_SERIES]];
+// What the widest console read can still open from its ledger files.
+const CONSOLE_READ_LEDGERS: readonly LedgerName[] = ["feed-health", "item-health"];
 // The tasks that delete what the archive page promises to keep for `retention.image_months`, counted as
 // thirty days a month: the arithmetic the promise was first made in.
 const PICTURE_WINDOW_TASKS = ["digest-fragments", "visual-prune"] as const;
-const DAYS_A_PICTURE_MONTH = 30;
 
 type Governing = readonly [string, RetentionPolicy | CompactionPolicy];
 
@@ -51,22 +48,18 @@ export function checkReaderFloors(tasks: ReadonlyMap<string, TaskPolicy>, app: A
 }
 
 export function checkConsoleReach(
-  tasks: ReadonlyMap<string, TaskPolicy>, series: SeriesWindows, console: ConsoleKnobs, catalog: LedgerCatalog,
+  tasks: ReadonlyMap<string, TaskPolicy>, console: ConsoleKnobs, catalog: LedgerCatalog,
 ): void {
   const floor: TaskWindow = { unit: "months", value: monthsAWindowCanTouch(console.max_window_days) };
   for (const ledger of CONSOLE_READ_LEDGERS) {
     const held = governing(ledger, tasks, catalog);
     if (held && !keeps(held[1], floor)) throw refuseTask(held[0], "window-under-console-read");
   }
-  for (const [name, seriesName] of CONSOLE_READ_SERIES) {
-    const kept = series.get(name)?.[seriesName];
-    if (kept && !reaches(kept, floor)) throw refuseTask(name, "window-under-console-read");
-  }
 }
 
 export function checkPictureWindow(tasks: ReadonlyMap<string, TaskPolicy>, app: AppKnobs): void {
   const months = app.retention.image_months;
-  const stated = daysBack(months < 0 ? -1 : months * DAYS_A_PICTURE_MONTH);
+  const stated = daysBack(months < 0 ? -1 : months * DAYS_PER_PICTURE_MONTH);
   for (const name of PICTURE_WINDOW_TASKS) {
     const policy = tasks.get(name);
     if (policy && !sameWindow(policy.window, stated)) throw refuseTask(name, "picture-window-not-stated");

@@ -15,8 +15,8 @@ import { consoleDestinations } from '../src/lib/console/console-destinations';
  * every panel it hides still ships inside the one document. Five prerendered
  * routes with real anchors pass.
  *
- * Five things this file protects that a screenshot cannot. The labels are the
- * words the maintainer chose, so a paraphrase fails. The ids and the paths under
+ * Five things this file protects that a screenshot cannot. The labels are chosen
+ * words, so a paraphrase fails. The ids and the paths under
  * them did NOT move when two of the labels changed on 2026-08-31, which is what
  * makes that a rename and not a route change. The strip may never take the
  * health ramp: green, amber and red on a label would say a route is failing,
@@ -25,7 +25,7 @@ import { consoleDestinations } from '../src/lib/console/console-destinations';
  * overlapping another. And each route's title in the browser names that route,
  * after a tab click as well as on a page load.
  */
-/** The maintainer's words, and the paths they sit on. Typed out on purpose: this is
+/** The route labels and the paths they sit on. Typed out on purpose: this is
  * the copy the file exists to protect, so reading it from the source it guards
  * would only prove the page agrees with itself.
  *
@@ -38,8 +38,7 @@ import { consoleDestinations } from '../src/lib/console/console-destinations';
  * `Judgement` and `Voices` joined on 2026-09-12, opened empty by the row that
  * added them; `Voices` filled on 2026-09-14 when four feed and source panels
  * moved onto it off Pipelines. `Judgement` is singular because the other three
- * name a place and this one names an act; `Voices` is the maintainer's word over
- * Susan's `Sources`.
+ * name a place and this one names an act; `Voices` was chosen over `Sources`.
  */
 const ROUTES = BAND_UNREAD.routes.flatMap((route) => {
     const expected = BY_ROUTE[route.id];

@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Final
+from functools import cache
+from typing import Any, Final, cast
 
 import pytest
 from support.paths import REPO_ROOT, read_text
@@ -23,8 +26,6 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import COLUMN_READERS as ITEM_READERS
 from idhazh.contracts.item_health import MACHINE_CELLS_RENAMED, UNREAD_CELLS, ItemHealthRow
 from idhazh.contracts.ledgers import LedgersConfig
-from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
-from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
@@ -334,12 +335,28 @@ def load_queries() -> tuple[QueryDeclaration, ...]:
     )
 
 
+@cache
+def typescript_row_rules() -> dict[str, Any]:
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the TypeScript row schemas"
+    completed = subprocess.run(
+        [bun, "run", "test/print-ledger-row-rules.ts"], cwd=REPO_ROOT / "packages" / "common-contracts",
+        capture_output=True, encoding="utf-8", check=True,
+    )
+    return cast(dict[str, Any], json.loads(completed.stdout))
+
+
+def typescript_columns(contract: str) -> tuple[str, ...]:
+    """TypeScript owns these rows, so their columns come from the schema TypeScript declares."""
+    return tuple(typescript_row_rules()[contract]["jsonSchema"]["properties"])
+
+
 def row_columns() -> dict[str, tuple[str, ...]]:
     return {
         "council-run-records": tuple(dict.fromkeys((*CouncilRunRecord.model_fields, *RowIdentity.model_fields))),
         "gardener": tuple(CollectionPruneRow.model_fields),
-        "pages-publications": tuple(PagesPublicationRow.model_fields),
-        "live-telemetry-runs": tuple(LiveTelemetryRunRow.model_fields),
+        "pages-publications": typescript_columns("PagesPublicationRowContract"),
+        "live-telemetry-runs": typescript_columns("LiveTelemetryRunRowContract"),
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-clusters": tuple(StoryClustersRow.model_fields),

@@ -1,9 +1,9 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Hardware answers which runners handled the work, what it cost, and what the
-model read and wrote. Runners, Resource use and Model performance have static
+model read and wrote. Runners, CPU/RAM Use and Model performance have static
 entries under `/console/machine/`; the base entry opens Runners. Old `?tab=`
 bookmarks open the corresponding path.
 
@@ -41,33 +41,41 @@ older gap in serving evidence is reported when a wider selection includes it;
 missing evidence is not a quiet day.
 The join requires a matching host unit, run and attempt; Council's service must
 also name the same tenant as the recorded judge task.
-The throughput chart chooses up to the configured number of processor and
-exact-cache pairs at the slow and fast ends of recorded workload/model median
-decode speeds. The selected observations are not processor scores. Prefill
-supplies the selection when decode has fewer than two pairs. If neither
-qualifies, the available pairs are unranked. Digest and Council, and their
-distinct recorded workloads and models, remain separate traces.
-The lanes use phase paint and show the measured daily spread. The overlay
-keeps both phases, uses one colour per processor/cache pair and shows medians.
-Model server cores are a separate selected-day readout for each visible
-processor/cache and workload/model. Divide the measured model-server
-process CPU milliseconds by elapsed milliseconds in the same ready-work
-row, matched to the dated host, run, attempt, task and shard. Missing process
-CPU or elapsed evidence stays unmeasured; whole-task CPU is not a fallback.
+The throughput chart draws Digest and both Council judges. Each processor with
+its exact L3 capacity is one pill. A processor is ranked by its median Digest
+decode rate over the window, or by its most recently measured judge when it
+served no Digest. Prefill ranks when decode ranks fewer than two processors.
+The configured number of processors from the slow and fast ends start turned
+on; a reader turns any on or off, but not the last. The ranking is not a
+processor score. Each processor, kind of work and model is its own trace, and
+line style tells the kind of work.
+Prefill and decode sit side by side, stacked on a phone, each headed by the
+shown processor ranked fastest. `L3 tier lanes` gives each processor its own
+plot on one Y axis per phase. `Combined raw` puts every trace on one plot per
+phase, coloured by processor. Lines are daily medians; lanes add a thin line
+for Digest's slowest 1%, and hover text gives it elsewhere.
+Each lane heading gives the selected day's rate and model server cores;
+`Combined raw` gives the cores under the headline, and hover text gives them
+for every line. Divide the measured model-server process CPU milliseconds by
+elapsed milliseconds in the same ready-work row, matched to the dated host,
+run, attempt, task and shard. Missing process CPU or elapsed evidence stays
+unmeasured; whole-task CPU is not a fallback.
 
-### Resource use
+### CPU/RAM Use
 
 Task CPU charges the verified task process group. Elapsed shard time adds work
 intervals that can overlap. Neither is whole-run wall-clock time. Processor
-use divides task CPU by elapsed time. Whole-runner busy cores use the paired
-machine CPU share and the recorded allowed-processor count. A residual needs
-both measurements for the same shard. Quota and throttling, when recorded, are
-separate from processor count.
+use divides task CPU by elapsed time, against a dotted line at the configured
+processor limit. Whole-runner busy cores use the paired machine CPU share and
+the recorded allowed-processor count. A residual needs both measurements for
+the same shard. Throttling and host steal, when recorded, appear only in the
+key.
 
-Unit cost pairs CPU and elapsed time on the same successful ready-work shards
-and divides each by their completed units. It compares one named job, never
-article and verdict costs in one series. Fixed-work timing retains the
-`item-health` reference-CPU estimate for the same typical article.
+Time per article divides each successful ready-work shard's task CPU, elapsed
+and model seconds by its completed units. A pill picks Digest articles or
+Council verdicts, so the two are never pooled. Each point is the middle shard
+of one run or one UTC day, and the band on task CPU spans the 10th to 90th
+percentile shard.
 
 RAM uses the task API's lowest available KiB and the total from that same
 sample. The blue fill is total minus available, not the sum of process peaks.
@@ -86,30 +94,38 @@ text at the scalar browser boundary; older files without them still return null.
 The native `item-health` rows supply summary prompt samples and the context
 size divided by recorded parallel slots. The two prompt panels share a run/day
 selection. Each size retains its own actual samples, P90 use and room,
-min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The longest prompt
-and its remaining room are separate headlines from the same tightest slot;
-movement stays neutral when the capacity set or the tightest capacity changes. The plot
-does not fill the gap above the maximum. No run reuses a daily percentile.
+min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The use panel draws
+P90 and the longest prompt against the slot ceilings on a logarithmic or linear
+token axis, and its bar shows the largest prompt's share of its slot. The
+longest prompt and its remaining room are separate headlines from the same
+tightest slot; movement stays neutral when the capacity set or the tightest
+capacity changes. The plot does not fill the gap above the maximum. No run
+reuses a daily percentile.
 
-Cache boxes show measured call shares, while the meter divides summed cached
-tokens by summed prompt tokens. Summary and Visual planning are separate.
-earlier call kinds appear only when recorded. Cache, Read and Written share
-one inspected run or day. Read and Written show only totals, using the same
-paired articles and independent scales. A pin holds the shared value while hover can inspect
-another column.
+Cache boxes show each call's cached share: lowest, middle half, median and
+highest prompt, on an axis fitted to those shares. The headline and the bar
+divide summed cached tokens by summed prompt tokens. Summary and Visual
+planning are separate, and one key under both gives each share and prompt
+count. Earlier call kinds appear only when recorded. Cache, Read and Written
+share one inspected run or day. Read and Written show only totals, using the
+same paired articles and independent scales, with faint shading under each
+line. A pin holds the shared value while hover can inspect another column.
 
 A click, a tap or Enter on a chart pins that run or day. The same gesture again,
 or the pin chip, releases it and the panel returns to its newest reading. A
 pinned run is named by its day and its place among that day's runs, because the
 recorded run ID is a long number.
 
-Run token warnings come from a separate fixed-span `item-health` query over
-earlier matching runs. A different cohort, unknown settings or incomplete
-history leaves a run unassessed. Daily totals do not inherit a run warning.
-The query disclosure names the plotted token inputs separately from the
-fixed-history assessment. This panel uses route Refresh all telemetry to
-reread both; other panels offer the shared scoped Refresh where the complete
-panel answer can be rerun.
+Token warnings come from a separate fixed-span `item-health` query over
+earlier matching runs, or earlier UTC days in the day view. A triangle marks a
+total more than the configured number of sample standard deviations from that
+history. Runs match on model, quantisation, context size, slots, threads, batch
+size, temperature and summary budget. A recorded settings change, or a run or
+day left unassessed, restarts the history. A different cohort, unknown settings
+or incomplete history leaves a run or day unassessed. A day is compared only
+with earlier days, never by inheriting a run warning, and today's total waits
+until the UTC day ends. The query disclosure names the plotted token inputs
+separately from the fixed-history assessment, and Refresh rereads both.
 
 ### Headlines, choices and notes
 
@@ -124,8 +140,8 @@ sentence about it; it still says when changes could not be marked.
 
 Each panel takes a full row, and no section heading repeats what the tab names.
 A panel title names its unit, so axis ticks are plain numbers. Line plots are
-taller than bar charts, so small differences stay readable; the unit cost lines
-fit their readings with a little air, while bars and processor use start at
+taller than bar charts, so small differences stay readable; the time-per-article
+lines fit their readings with a little air, while bars and processor use start at
 zero. Row count and line heights are
 [Hardware knobs](../../concepts/config/appearance.md).
 

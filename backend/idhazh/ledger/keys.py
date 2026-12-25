@@ -1,8 +1,9 @@
 """What makes two rows of one ledger the same record, and which contract reads one.
 
-A key is a fact about a ledger, so it is written once and read by every pass that
-settles one: the compaction, and the reader that settles a ledger's rows when a
-caller asks for them. A second copy of a key is how two readers start
+A key is a fact about a ledger, so it is written once here and read by every
+Python pass that settles one. The TypeScript compaction settles the same files by
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, and a test holds
+the two equal: an unchecked second copy of a key is how two readers start
 disagreeing about what one file holds.
 
 One table pairs a key with the contract that reads a row: the ledgers the door
@@ -29,10 +30,7 @@ from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRow
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
-from idhazh.contracts.pages_publication import PagesPublicationRow
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -71,11 +69,6 @@ FEED_HEALTH_KEY: Final = ("run_id", "feed_id")
 #: assemble writes the whole day's census afterwards, so both see the same item
 #: under the same run and the second one has nothing new to say.
 ITEM_HEALTH_KEY: Final = ("date", "run_id", "item_id")
-
-
-#: What makes two item-health summary rows the same record. One folded month
-#: keeps one total for one UTC day and one pipeline stage.
-ITEM_HEALTH_SUMMARY_KEY: Final = ("date", "stage")
 
 
 #: Kept for job-only readers. Generic host records are keyed by host_record_key.
@@ -155,12 +148,6 @@ COUNCIL_RUN_RECORD_KEY: Final = (
 )
 
 
-#: One Pages publication record per workflow run attempt on its recorded UTC day.
-PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
-
-#: One Live telemetry snapshot record per workflow run attempt on its execution UTC day.
-LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
-
 STORY_GROUPING_KEY: Final = ("date",)
 
 #: One cluster observation per accepted intraday revision of a UTC digest day.
@@ -216,7 +203,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     in the contract that owns what a feed result means. A row that no longer
     parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
-    would cost a run the whole read or compaction this pass was called from.
+    would cost a run the whole read this pass was called from.
     """
     try:
         return supersedes(FeedHealthRow.from_csv_row(later), FeedHealthRow.from_csv_row(kept))
@@ -290,9 +277,9 @@ _PREFERENCES: Final[dict[tuple[str, ...], Preference]] = {
 def preference_for(key: tuple[str, ...]) -> Preference | None:
     """How two rows holding one key settle, where the key declares it.
 
-    One vocabulary for the question, not two: the compaction reads this table and
-    so does the reader that settles a ledger's rows, so a key whose repeats can
-    disagree gives the same answer whichever pass reaches it first.
+    One vocabulary for the question, not two: every pass that settles a ledger's
+    rows reads this table, so a key whose repeats can disagree gives the same
+    answer whichever pass reaches it first.
     """
     return _PREFERENCES.get(key)
 
@@ -305,10 +292,10 @@ class _DoorShape(NamedTuple):
 
 
 #: What settles two rows of each ledger the door files under the two roots, and
-#: the contract that reads one. The compaction settles a period by it and the
-#: reader in `ledger/ledger_files.py` settles a whole ledger by it, so the two
-#: cannot disagree about which row of a key survives. A new door ledger gets its
-#: row here in the change that registers it.
+#: the contract that reads one. The reader in `ledger/ledger_files.py` settles a
+#: whole ledger by it, and the TypeScript compaction by its own copy, which a
+#: test holds equal. A new door ledger gets its row here in the change that
+#: registers it.
 _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: _DoorShape(
         ("date", "run_id", "item_id", "visual_id"), VisualAttemptRow
@@ -317,7 +304,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_PRUNES: _DoorShape(VISUAL_PRUNE_KEY, VisualPruneRow),
     LedgerName.FEED_RETIREMENTS: _DoorShape(FEED_RETIREMENT_KEY, FeedRetirementRow),
     LedgerName.ITEM_HEALTH: _DoorShape(ITEM_HEALTH_KEY, ItemHealthRow),
-    LedgerName.ITEM_HEALTH_SUMMARY: _DoorShape(ITEM_HEALTH_SUMMARY_KEY, ItemHealthSummaryRow),
     LedgerName.SUMMARY_QUALITY_EVALS: _DoorShape(OBSERVATION_KEY, EvalRow),
     LedgerName.HOST_FINGERPRINT: _DoorShape(HOST_FINGERPRINT_KEY, HostFingerprintRow),
     LedgerName.TASK_PERFORMANCE: _DoorShape(
@@ -333,12 +319,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord
-    ),
-    LedgerName.PAGES_PUBLICATIONS: _DoorShape(
-        PAGES_PUBLICATIONS_KEY, PagesPublicationRow
-    ),
-    LedgerName.LIVE_TELEMETRY_RUNS: _DoorShape(
-        LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
     LedgerName.STORY_CLUSTERS: _DoorShape(STORY_CLUSTERS_KEY, StoryClustersRow),
@@ -375,10 +355,8 @@ def _model_guardrails_canary_verdict_row() -> type[Contract]:
 #: The door ledgers a judge writes, each with its key and the function that
 #: imports the contract one of its rows is read by. The rest of the door table
 #: imports its contracts as this module loads. A judge's waits for the first
-#: question about its ledger, because the council imports this module for its
-#: own row types, and the maintainer ruled on 2026-09-21 that no further judge
-#: contract may join a council verb's imports: a judge deleted from the tree has
-#: to leave every council verb running.
+#: question about its ledger, so importing this module imports no judge's
+#: contract: a judge deleted from the tree leaves every other ledger readable.
 _JUDGE_DOOR_SHAPES: Final[
     dict[LedgerName, tuple[tuple[str, ...], Callable[[], type[Contract]]]]
 ] = {

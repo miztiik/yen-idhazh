@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Area under cultivation (hectares)",
+    "y": "Year-on-year change (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bm9w9wpn56vyh54q",
+  "marks": [
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1783-1786"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-44","version": "2026-11-25"},"element_id": null,"mark_id": "m0","source_text": "44%","text": null,"time": null,"unit": "%","value": "-44"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1332-1335"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-65","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "65%","text": null,"time": null,"unit": "%","value": "-65"},
+    {"derived": null,"element_id": "quantity-1807-1816","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "hectare","value": "2480000"},
+    {"derived": null,"element_id": "quantity-1374-1389","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "hectare","value": "45940"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Statewide rabi area vs last year's drop","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Akola total rabi area and its decline","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Rabi sowing fell sharply across Maharashtra in the drought year",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -47,9 +47,8 @@ function appendAll<Item>(target: Item[], source: readonly Item[]): void {
  * One chunk becomes one row group: the day for a day file and each month otherwise. So a month file is one row group,
  * which keeps it small, and a year file has one per month, which the explorer skips by their statistics. Rows of a
  * chunk are ordered by the day they were filed under and then by their place in their file. A day that has raw files
- * taken is settled, from its compact rows first and then the raw files oldest first, as Python settles a day it takes
- * again; every other day is carried verbatim, because a record that repeats on two days is two facts and a packed file
- * already holds one row per record.
+ * taken is settled, from its compact rows first and then the raw files oldest first; every other day is carried
+ * verbatim, because a record that repeats on two days is two facts and a packed file already holds one row per record.
  */
 export async function openPeriodChunks<Row extends object>(input: Readonly<{
   reader: NamedFileReader<Row>;

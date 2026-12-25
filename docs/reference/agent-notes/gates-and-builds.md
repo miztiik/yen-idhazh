@@ -1,6 +1,6 @@
 # Agent Notes - Gates and Builds
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-24
 
 Checks before trusting a test or build result. Commands belong in [run-the-gates.md](../../how-to/run-the-gates.md).
 
@@ -22,7 +22,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   an older commit with no `.gitignore` has a different cause, described there.
 - A fresh worktree has no `.venv` and no `frontend/node_modules`, and setting both up is the slowest step: on 2026-10-07, on the shared Windows machine, `npm ci` took 513 s and `pip install -e ".[dev]"` took 1,583 s after one package-feed timeout and a retry (plan 62's row L19), and 114 s and 991 s in another worktree the same day. Start both before the first check needs them, and wait rather than calling either hung.
 - **`test:changed` stops with "The selected Python executable does not exist" in a worktree with no `.venv`, though `python` runs.** With no `.venv` the launcher falls back to the bare word `python`, hands it on as `IDHAZH_PYTHON`, and its second pass after the test-slot wait checks that word as a file path. The tell: the selection prints twice before the error. Name the full path first (seen 2026-10-08): `$env:IDHAZH_PYTHON = (Get-Command python).Source`.
-- **`bun install --frozen-lockfile` fails with `EPERM: failed copying files from cache` for a `file:` dependency that points at a sibling package (seen 2026-10-26, Bun 1.3.13, Windows).** The registry packages install; the sibling does not, and the Bun-backed backend tests then stop with `Cannot find module '@idhazh/common-contracts'`. The first remedy is `--force --linker=isolated` ([shell-and-tools.md](shell-and-tools.md#bun-local-file-dependencies), 2026-12-18); when that still leaves a copy, link each sibling by hand: `New-Item -ItemType Junction -Path <consumer>\node_modules\@idhazh\<name> -Target packages\<name>`, and repeat for each package that imports another one (`packages/ledger-file-writer` needs `common-contracts` too). Its imports also resolve from that sibling's `node_modules`; junction the sibling's declared runtime dependencies there from the installed service modules. The compaction test needs `apache-arrow`, `parquet-wasm` and `zod` for `packages/ledger-file-writer`, plus `zod` for `packages/common-contracts` and `services/host-probes` (seen 2026-10-27). The `node_modules` folders are Git-ignored.
+- **`bun install --frozen-lockfile` fails with `EPERM: failed copying files from cache` for a `file:` dependency that points at a sibling package (seen 2026-10-26, Bun 1.3.13, Windows).** The registry packages install; the sibling does not, and the Bun-backed backend tests then stop with `Cannot find module '@idhazh/common-contracts'`. Try the reinstalls in [shell-and-tools.md](shell-and-tools.md#bun-local-file-dependencies) first; when that still leaves a copy, link each sibling by hand: `New-Item -ItemType Junction -Path <consumer>\node_modules\@idhazh\<name> -Target packages\<name>`, and repeat for each package that imports another one (`packages/ledger-file-writer` needs `common-contracts` too). Its imports also resolve from that sibling's `node_modules`; junction the sibling's declared runtime dependencies there from the installed service modules. The compaction test needs `apache-arrow`, `parquet-wasm` and `zod` for `packages/ledger-file-writer`, plus `zod` for `packages/common-contracts` and `services/host-probes` (seen 2026-10-27). The `node_modules` folders are Git-ignored.
 - **An unexpected TypeScript error can reflect conflicting installed declarations.**
   For `TS2367` in unchanged code, inspect that compiler's `--traceResolution`
   and `--listFiles` output for `@types/node` conflicts; another package's
@@ -96,7 +96,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   with Python 3.12 can abort, and Python 3.14 can hang. Run
   `backend/tests/ledger/test_engine_threads.py` on `ubuntu-latest` with Python
   3.12 to compare thread counts around each engine call.
-- **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over `backend/tests/gardener/tasks/test_compaction_planner_siblings.py` stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two planner test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
+- **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over a gardener planner test file (since removed) stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two planner test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
 - Confirm the interpreter and imported package belong to the intended environment and checkout. Use the documented `IDHAZH_PYTHON` setting for frontend commands that invoke Python.
 - **A tokenizer advisory can print a closed-stream traceback without refusing
   the input.** Quiet resource imports can leave a retained logger using a closed
@@ -135,7 +135,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   slash check refuses it first (seen 2026-11-18, Python 3.14). The tell is the
   case passing with the backslash clause removed. Keep the case, which must
   refuse on both systems; only Linux, so CI, proves the clause.
-- Standalone server-rendered and browser component mounts need the settings normal pages provide. Supply canonical config through shared test helpers and complete chart props; do not hide missing context with a production fallback. For formatting expectations, keep counts, divisors and clocks independent, deriving only the displayed string from the approved formatter.
+- Standalone server-rendered and browser component mounts need the settings normal pages provide. Supply canonical config through shared test helpers and complete chart props; do not hide missing context with a production fallback. For formatting expectations, keep counts, divisors and clocks independent, deriving only the displayed string from the shared formatter.
 - Check platform-specific Python APIs with mypy's CI target platform. Guard Windows-only code directly with `sys.platform == "win32"`; an intermediate boolean can prevent the checker from excluding that branch on Linux. Include the shared fixture module when checking a test file in isolation.
 - A passing race test must reproduce the production changes: file additions and deletions, changing content-addressed paths, and competing push timing. A stable-path fixture or a test that retains superseded nodes does not prove a content-addressed replacement retry works.
 - Before and after splitting tests, compare the collected test cases, allowing only the intended module-path changes. A passing remainder does not prove that no tests were lost.
@@ -155,30 +155,13 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   person's own machine choice; an agent does not change machine settings to
   fix this.
 
-- **The partial-assembly recovery test fails with `preparation-failure` and
-  `timed out after 0.1 seconds`; recovery is fine, the box was slow.**
-  `test_real_partial_assembly_and_delivery_keep_source_and_writer_separate`
-  restores, assembles and lands once to check both identities on the remote.
-  The publisher still uses `deadline_seconds.default` in `config/push-retry.json`
-  (300 s). On 2026-11-17, on a loaded Windows 11
-  developer box, one run, that test took 333 s and the budget ran out with
-  0.11 s left. The tell is `Status.PREPARATION_FAILURE` carrying a
-  `TimeoutExpired` from a `git` command, not a failed assertion about content.
-  Run it alone on a quiet box, or judge it by CI; do not raise the deadline.
-  ```powershell
-  python -m pytest -n 0 backend/tests/workflows/test_digest_recovery.py -k real_partial
-  ```
-
-- **A test that lands a day built from the planner's file fails with
-  `rebuilt digest failed publication consistency checks` and `staging exited 1`;
-  the day is fine, the fixture checkout has no day projector.** Such a day
-  carries section labels, so `check-publication` projects it by running
+- **A publication check over a fixture checkout fails with
+  `cannot be projected for serving: staging exited 1`; the day is fine, the
+  fixture checkout has no day projector.** A day that carries section labels is
+  projected by running
   `bun run --no-install scripts/stage-publication.mjs --project-day` from the
   checkout's own `frontend/`. A fixture repository has no such script. Copy the
-  four named projector files into it and commit them, as `copy_projector` in
-  `test_digest_recovery.py` does; the projector imports nothing else when it
-  runs. The tell is `cannot be projected for serving: staging exited 1` in the
-  captured log.
+  projector and the files it imports into it and commit them.
 
 - **A test that reads source text stays green when production code is edited
   in memory; it checks text, not behaviour.** To prove a test removable, apply
@@ -309,7 +292,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
 - **A Playwright run sits still after its last result, or between `--repeat-each` repeats, then ends exit 1 with every test passed; it is Playwright waiting for a worker to exit, then killing it.**
   The wait is `PWTEST_CHILD_PROCESS_TIMEOUT`, 5 minutes by default. On
   2026-10-06, on Windows with Node 24.12.0 and Playwright 1.62.1, workers of
-  one `ledger-ranges.spec.ts` test outlived it 1 time in 2; with it at 20
+  one ledger range browser spec (since removed) outlived it 1 time in 2; with it at 20
   seconds, 16 times in 30 and then 4 in 30. It is not only a `--repeat-each`
   effect: on 2026-10-07 a single run of one spec, from a config with no
   `webServer`, stalled the full 5 minutes (plan 62's row L19), and 11 console

@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 from support.ledger import seed_native_judge_raw
-from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR
+from support.native_compaction import compact
+from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR
 
 from idhazh import ledger as door
-from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import (
     FileEnvelope,
     Format,
@@ -21,13 +21,9 @@ from idhazh.contracts.file_envelope import (
     WriterIdentity,
     envelope_from_metadata,
 )
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
-from idhazh.gardener.context import TaskContext
-from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.tasks import compaction
-from idhazh.ledger import json_lines, keys, parquet, published_columns, stored_output
+from idhazh.ledger import json_lines, keys, parquet, stored_output
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.persist import (
@@ -222,7 +218,7 @@ def test_named_historical_files_replay_through_production_native_route(
 
 
 @pytest.mark.parametrize(("which", "name"), CASES)
-def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
+def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
     tmp_path: Path, which: LedgerName, name: str,
 ) -> None:
     root = tmp_path / "checkout"
@@ -245,31 +241,21 @@ def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
     assert stored_output.check_raw_day(state, which, "2026-12-21")
 
     task = f"compact-content-similarity-judge-{which.value}"
-    policy = CompactionPolicy.model_validate_json(
-        (CONFIG_DIR / "gardener" / f"{task}.json").read_text("utf-8")
-    ).model_copy(update={
-        "dry_run": False, "yearly_prune_enable": False, "max_periods_per_run": 64,
-    })
 
-    def compact(on: str) -> None:
-        result = compaction.run(TaskContext(
-            state_dir=state, repo_root=root, today=date.fromisoformat(on), policy=policy,
-            run_id=f"{on}-1", attempt=1, job=ServerJob.RUN_TASKS, shard=0, git_sha="a" * 40,
-            owned_folders=tuple(policy.owns), first_ledger_year="2026",
-            listing=FileListing.from_disk(
-                root, policy.owns, paths=tuple(root / folder for folder in policy.owns),
-            ),
-        ))
-        assert result.fault is None, result
+    def compact_on(on: str) -> None:
+        compact(
+            root, task, date.fromisoformat(on),
+            changes={"dry_run": False, "yearly_prune_enable": False, "max_periods_per_run": 64},
+        )
 
-    compact("2027-02-03")
+    compact_on("2027-02-03")
     for day, payload in expected.items():
         path = door.compact_path(state, which, Period.DAILY, day, fmt=Format.PARQUET)
         assert path.is_file()
         assert load_registered_stored([path], ledger=which, model=declaration)[0].row == payload
         assert not raw[day].exists()
         assert stored_output.check_compact_period(state, which, Period.DAILY, day)
-    compact("2027-02-20")
+    compact_on("2027-02-20")
     month = door.compact_path(state, which, Period.MONTHLY, "2026-12", fmt=Format.PARQUET)
     assert month.is_file()
     assert stored_output.check_compact_period(state, which, Period.MONTHLY, "2026-12")
@@ -279,15 +265,15 @@ def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
     [late_path] = seed_native_judge_raw(
         state, which, [late], identity=writers["2026-12-21"].model_copy(update={"attempt": 2}),
     )
-    compact("2027-02-21")
+    compact_on("2027-02-21")
     assert not late_path.exists()
     month_rows = load_registered_stored([month], ledger=which, model=declaration)
     assert {held.day: held.row for held in month_rows} == {
         "2026-12-21": late, "2026-12-31": expected["2026-12-31"],
     }
     assert month_rows[0].identity.attempt == 2
-    compact("2027-03-20")
-    compact("2027-04-10")
+    compact_on("2027-03-20")
+    compact_on("2027-04-10")
     year = door.compact_path(state, which, Period.YEARLY, "2026", fmt=Format.PARQUET)
     assert year.is_file() and not month.exists()
     assert stored_output.check_compact_period(state, which, Period.YEARLY, "2026")
@@ -297,15 +283,6 @@ def test_native_rows_survive_daily_monthly_reopened_yearly_and_day_removal(
     assert {row.day: row.row for row in selected} == {
         "2026-12-21": late, "2026-12-31": expected["2026-12-31"],
     }
-    [holding] = door.find_holding_files(state, which, ["2026-12-21"])
-    rebuilt = door.rebuild_without(
-        state, holding, ["2026-12-21"], identity=writers["2026-12-21"],
-    )
-    scratch = tmp_path / "rebuilt.parquet"
-    scratch.write_bytes(rebuilt.data)
-    kept = load_registered_stored([scratch], ledger=which, model=declaration)
-    assert len(kept) == 1 and kept[0].row == expected["2026-12-31"]
-    assert published_columns.check(root, [which]) == 0
 
 
 @pytest.mark.parametrize("damage", ["digest", "identity", "unknown"])

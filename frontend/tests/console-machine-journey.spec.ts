@@ -54,8 +54,10 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(placements.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	await expect(placements).not.toContainText('This panel could not refresh.');
 	const throughput = panel(page, 'serving-throughput');
-	await expect(throughput.locator('[data-serving-core-readout]')).toContainText('Model server cores');
-	await expect(throughput.locator('[data-serving-core-readout]')).toContainText('Not recorded');
+	await expect(throughput.locator('[data-serving-lane-reading]').first()).toContainText('tok/s');
+	const on = throughput.locator('[data-serving-processor][data-selected="true"]');
+	for (let left = await on.count(); left > 0; left -= 1) await on.first().click();
+	await expect(on).toHaveCount(1);
 	await throughput.getByRole('button', { name: 'DuckDB Query' }).click();
 	const servingQueries = throughput.locator('[data-panel-query-popover]');
 	await expect(servingQueries.locator('code')).toHaveCount(3);
@@ -70,7 +72,7 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 
-	await page.getByRole('tab', { name: 'Resource use' }).click();
+	await page.getByRole('tab', { name: 'CPU/RAM Use' }).click();
 	await expect(page).toHaveURL(/\/console\/machine\/resource-use\/$/);
 	await expect(placements).toHaveCount(0);
 	await expect(page.locator('[data-console-panel-id]').last()).toHaveAttribute('data-console-panel-id', 'shard-memory');
@@ -80,7 +82,8 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(page).toHaveURL(/\/console\/machine\/model-performance\/$/);
 	await expect(panel(page, 'shard-memory')).toHaveCount(0);
 	const prompt = panel(page, 'context-headroom');
-	await expect(prompt.locator('[data-lede]')).toContainText('per slot');
+	await expect(prompt.locator('[data-lede]')).toContainText('tokens used (p90)');
+	await expect(prompt.locator('[data-slot-capacity-line]').first()).toBeAttached();
 	await expect(panel(page, 'prompt-length-extremes').locator('[data-percentile-candle]').first()).toBeVisible();
 	const cache = panel(page, 'prompt-reuse');
 	const tokens = panel(page, 'read-against-written');
@@ -90,7 +93,8 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(cache.locator('[data-pin-chip]')).toHaveCount(0);
 	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
 	await expect(tokens.getByRole('button', { name: 'DuckDB Query' })).toBeVisible();
-	await expect(tokens.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
+	await tokens.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(tokens.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	const readHeadline = tokens.locator('[data-kpi-value]').first();
 	const newest = await readHeadline.innerText();
 	await read.press('ArrowLeft');
@@ -116,9 +120,9 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await page.setViewportSize({ width: 390, height: 844 });
 	const extremes = panel(page, 'prompt-length-extremes');
 	await expect(extremes.locator('[data-prompt-extreme="used"]')).toContainText('Peak tokens used');
-	await expect(extremes.locator('[data-prompt-extreme="used"] [data-kpi-value]')).toHaveText('900 tokens');
+	await expect(extremes.locator('[data-prompt-extreme="used"] [data-kpi-value]')).toHaveText('900');
 	await expect(extremes.locator('[data-prompt-extreme="left"]')).toContainText('Tokens left');
-	await expect(extremes.locator('[data-prompt-extreme="left"] [data-kpi-value]')).toHaveText('31,868 tokens');
+	await expect(extremes.locator('[data-prompt-extreme="left"] [data-kpi-value]')).toHaveText('31,868');
 	const promptChart = prompt.locator('svg[data-chart-name="context-headroom"]');
 	await expect.poll(() => promptChart.evaluate((node) => {
 		const axis = [...node.querySelectorAll('text[text-anchor="end"]:not([data-day-axis])')];
@@ -158,7 +162,7 @@ test('A static Hardware deep link renders its panel shells without embedded ledg
 		const page = await context.newPage();
 		const response = await page.goto('/console/machine/resource-use/');
 		expect(response?.status()).toBe(200);
-		await expect(page.getByRole('tab', { name: 'Resource use' })).toHaveAttribute('aria-selected', 'true');
+		await expect(page.getByRole('tab', { name: 'CPU/RAM Use' })).toHaveAttribute('aria-selected', 'true');
 		await expect(panel(page, 'shard-memory')).toBeVisible();
 		await expect(panel(page, 'platform-mix')).toHaveCount(0);
 		expect(await response!.text()).not.toMatch(/"process_measurements"|"machine_memory_available_min_kib"|"rows":\[/);

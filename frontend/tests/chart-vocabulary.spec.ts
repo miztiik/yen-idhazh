@@ -22,6 +22,7 @@ import { bandScale, linearScale, timeScale } from '../src/lib/charts/d3/scale';
 import { tileStrip } from '../src/lib/charts/d3/tileStrip';
 import { timingBubbles, timingDateStrips } from '../src/lib/charts/d3/timingBubbles';
 import { runSeries, type RunSeriesOptions } from '../src/lib/charts/d3/runSeries';
+import { measuredTrendArea, measuredTrendPath } from '../src/lib/charts/measured-trend';
 import { PALETTE } from '../src/lib/charts/theme';
 import { CHART_VOCABULARY_PAGE } from '../scripts/doc-test-inputs';
 import { inZone } from './support/in-zone';
@@ -563,6 +564,14 @@ test.describe('the nine types', () => {
 			valueTicks: 4,
 			padding: 0.2
 		})).toBeNull();
+	});
+
+	test('a fill under a measured line follows the line through every unbroken run', () => {
+		const slots = [30, 10, 25, null, 5, 15].map((y, index) => (y === null ? null : { x: index * 10, y }));
+		const fill = measuredTrendArea(slots, 100);
+		const runs = measuredTrendPath(slots).split('M').filter(Boolean);
+		expect(runs).toHaveLength(2);
+		for (const run of runs) expect(fill).toContain(`M${run}`);
 	});
 
 	test('dateSeries stacks a day into one bar and draws no segment for a missing reading', () => {

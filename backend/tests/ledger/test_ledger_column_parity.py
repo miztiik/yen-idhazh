@@ -91,11 +91,8 @@ class ParityEntry:
 ENTRIES: Final[tuple[ParityEntry, ...]] = (
     ParityEntry(LedgerName("seen"), "SeenRowContract", shared_cases=True),
     ParityEntry(LedgerName("feed-retirements"), "FeedRetirementRowContract", shared_cases=True),
-    ParityEntry(LedgerName("item-health-summary"), "ItemHealthSummaryRowContract", shared_cases=True),
     ParityEntry(LedgerName("visual-prunes"), "VisualPruneRowContract", shared_cases=True),
     ParityEntry(LedgerName("counterfactual-scores"), "CounterfactualScoreRowContract", shared_cases=True),
-    ParityEntry(LedgerName("pages-publications"), "PagesPublicationRowContract", shared_cases=True),
-    ParityEntry(LedgerName("live-telemetry-runs"), "LiveTelemetryRunRowContract", shared_cases=True),
     ParityEntry(LedgerName("published"), "StrictPublishedRowContract", shared_cases=True),
     ParityEntry(LedgerName("feed-health"), "FeedHealthRowContract"),
     ParityEntry(LedgerName("item-health"), "ItemHealthRowContract"),
@@ -139,11 +136,15 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
 )
 
 #: Raw-and-compact ledgers with no Python row model, because TypeScript owns the row: the five
-#: planner ledgers, and the two judge ledgers whose declaration the Python door reads through a bridge.
+#: planner ledgers, the two judge ledgers whose declaration the Python door reads through a bridge,
+#: and the Pages and Live telemetry run records.
 OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
     "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state",
-    "plan-runs", "pair-verdicts", "threshold-history",
+    "plan-runs", "pair-verdicts", "threshold-history", "pages-publications", "live-telemetry-runs",
 ))
+
+#: Case tables of TypeScript-owned rows, which only the TypeScript gate runs.
+TYPESCRIPT_ONLY_CASES: Final = frozenset({"PagesPublicationRowContract", "LiveTelemetryRunRowContract"})
 
 #: Ledgers whose copy is not yet in `common-contracts`; each joins `ENTRIES` when its copy lands.
 NOT_YET_COPIED: Final[frozenset[LedgerName]] = frozenset()
@@ -325,7 +326,8 @@ def test_every_copy_refuses_unknown_keys_as_the_model_does(
 
 
 def test_every_new_copy_has_a_case_table(typescript_rules: dict[str, Any]) -> None:
-    assert set(typescript_rules) == {entry.typescript_export for entry in ENTRIES if entry.shared_cases}
+    held = {entry.typescript_export for entry in ENTRIES if entry.shared_cases}
+    assert set(typescript_rules) == held | TYPESCRIPT_ONLY_CASES
 
 
 @pytest.mark.parametrize(

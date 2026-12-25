@@ -1,6 +1,6 @@
 # How often an article states a whole its parts add up to, 2026-09-13
 
-**Last Updated**: 2026-11-15
+**Last Updated**: 2026-12-24
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -11,8 +11,7 @@ planner summed
 [`../../architecture/publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md`](../../architecture/publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md)).
 Nobody had counted how often an article declares one, so the template
 was about to be sized against a guess. This is that count. It **sizes** the
-template and does not gate it: the maintainer has already ruled that `pie` ships
-whichever way the number falls.
+template and does not gate it: `pie` ships whichever way the number falls.
 
 **The definition is the artefact here, not the number.** A count with no
 definition is a figure a later reader can neither reproduce nor argue with, so
@@ -210,7 +209,7 @@ harvest. A bounded input cannot answer it: the question is the rate over the
 whole window, so a sample would answer a different question and carry a spread
 nobody asked for. It is run by hand, it is not on the daily path, and **no test
 repeats it** - `backend/utilities/` is outside `testpaths`, so pytest never
-collects it ([`../../../CLAUDE.md`](../../../CLAUDE.md) section 13).
+collects it ([`../../../CLAUDE.md`](../../../CLAUDE.md) section 12).
 
 Parsing the 1,444 articles took **0.43 s at best and 3.21 s at worst over six
 separate invocations**, spread 2.78 s, and a whole sweep of five windows and four

@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -137,13 +137,12 @@ sweep therefore grows one day a day, and the growth is declared rather than
 removed - at the 727-day horizon the 1 GB Pages cap sets, about 645 MB reads in
 roughly 15 s on a laptop and 30-60 s on the 4-vCPU runner, against a 6 h job.
 
-**And one whole-tree walk that stayed.** `build_publication.record_build_inventory`
-reads the size of every file in the built site and parses every built day
-payload. The `site-weight` step runs it each time it measures, and then
-`site_weight.measure` and `site_weight.count_published_items` read the one
-inventory it wrote. `assemble.site_size` reads the source inventory,
-`frontend/public/publication.json`, rather than the tree. When `measure` still
-walked `frontend/public/digest/` itself - 443 files and 25,070,521 bytes,
+**And one whole-tree walk that stayed.** The built-site check
+(`tools/check-publication`) reads the size of every file in the built site and
+parses every built day payload, writes that inventory and measures from it.
+`assemble.site_size` reads the source inventory,
+`frontend/public/publication.json`, rather than the tree. When the measurement
+still walked `frontend/public/digest/` itself - 443 files and 25,070,521 bytes,
 2026-09-07, on a developer machine - the walk took 276.8 ms best and 352.3 ms
 worst over five runs, in a job that runs for hours. The reason it stayed is in
 [what did not land](#two-rows-did-not-land-what-was-asked-and-the-page-is-more-useful-for-saying-so)
@@ -170,8 +169,8 @@ reads are here and not how many. These are in `backend/` and `services/`;
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `ledger.load_health_history`, called by `console_band.publish` on every publication and by `telemetry.publish.source_health` when its fold is run on demand | the newest `within_days` days the feed-health ledger holds a row for, named from its indexes and raw folder names alone (`ledger_files.held_days`), then those days through `ledger.load_days`: the compact indexes of `state/compact/feed-health/`, the compact file that serves each day, and the raw files under `state/raw/feed-health/` of only the days no index names | the widest console preset (the band); `ledger.HEALTH_WINDOW_DAYS`, 31, or `collect.reliability_window_days` when that is larger (the source-health fold) |
-| `ledger.load_days` | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names. Native readers include the drift review, `console_band.publish`, `day_metrics`, `telemetry.publish.source_health._recent_item_health` and `reconcile_prefill.py` |
+| `ledger.load_health_history`, called by `telemetry.publish.source_health` when its fold is run on demand | the newest `within_days` days the feed-health ledger holds a row for, named from its indexes and raw folder names alone (`ledger_files.held_days`), then those days through `ledger.load_days`: the compact indexes of `state/compact/feed-health/`, the compact file that serves each day, and the raw files under `state/raw/feed-health/` of only the days no index names | `ledger.HEALTH_WINDOW_DAYS`, 31, or `collect.reliability_window_days` when that is larger |
+| `ledger.load_days` | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names. Native readers include the drift review, `telemetry.publish.source_health._recent_item_health` and `reconcile_prefill.py` |
 | `prepareSimilarityWork`, called by Council preparation | the days of the window the council offers, through `openCouncilLedgerReader`: the compact indexes of `state/compact/content-similarity-judge/pair-verdicts/`, the compact file that serves each day, and the raw files under `state/raw/content-similarity-judge/pair-verdicts/` of only the days no index names; plus each offered day's raw folder so a night repaired after the gardener recorded it as quiet is not named again | the council's offered window, a handful of nights the venue hands in, so the same days on the thousandth night as on the first. The ledger is asked for those days and never walked |
 | `settleSimilarity` and `replayThresholdAdvice`, reading `pair-verdicts` | the days the review window names, through `openCouncilLedgerReader`, and tonight's raw folder for the learned review. Advice uses only the just-filed batch for tonight. For a frozen check, the exact reader opens the raw files or packed shard of each named attempt, never another attempt's rows | `thresholds.max_window_nights` (falling back to `thresholds.window_nights`): the days ending on the reviewed digest, named by date arithmetic. The same declared dates bound frozen verification and the collecting job's sparse checkout |
 | `followSimilarityHistory`, called by Council preparation | named prior UTC days in `threshold-history`, filtered to the selected scorer; the newest compatible row can supply a gap without opening any verdict shard | `draw.thresholds_lookback_days` in the Judge settings |
@@ -183,13 +182,13 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `evals.retrieval.load_index_corpus`, live | the newest shards of the same directory | `assist.search_months` and `assist.search_min_days`, the two knobs `readScope` in `search.ts` reads. Newest-first, so it is at most `months + 1` shards whatever the archive holds |
 | `assembleStoryDay` in `services/cluster-stories` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
 | the gardener's compaction, taking days, months and years | the raw files of each day a pass takes, the day file a re-run's day already has, the day files of each month it absorbs, and the month files of each year it packs, one month at a time | `max_periods_per_run`, committed at 8: at most that many days, and separately that many months and that many years, a pass, with the days a re-run wrote into counted first. A day it takes is a day no later pass opens again, unless a re-run writes into it, and a year is read once, when it is packed |
-| the gardener's `telemetry-aggregate`, reading item-health through its own day reader in `services/gardener` | the compact indexes and, for each due month, its raw folder and the compact files that serve its days, one file at a time | the months just past the 14-month full-grain series, three of them with `lookback` at 2, or the months a person names |
 
 ### A cover that is not a clock
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `ledger.held_days`, `ledger.held_months` | the compact indexes of one door ledger and the names of its raw day folders, never a data file | the days and months the ledger holds. It grows by one name a raw day until a compaction packs it, and by one index entry a packed day, month or year. `telemetry.publish.source_health._recent_item_health` asks it which days or months exist. `idhazh telemetry prune` on a door ledger asks it how many days lie outside its range, and reads the same indexes through `ledger.find_holding_files` to find the files that hold the range |
+| `ledger.held_days`, `ledger.held_months` | the compact indexes of one door ledger and the names of its raw day folders, never a data file | the days and months the ledger holds. It grows by one name a raw day until a compaction packs it, and by one index entry a packed day, month or year. `telemetry.publish.source_health._recent_item_health` asks it which days or months exist |
+| the Gardener's `prune-ledger-days`, a hand command in `services/gardener` | the three compact indexes of the ledger it is given, the raw day folder of each day in the range, and each compact file that holds one of those days | `--since` to `--until`, typed by the person running it |
 | `evals.retrieval.index_months` | one listing of `frontend/public/assist/index/` | the shards' own names. The question is which months exist, and a file answers it without being opened. The eval's knob check used to load every shard to learn the same thing |
 | `CommitCheckout.committedFolders` in `services/gardener`, which says which task folders the commit holds | one `git ls-tree -d --name-only HEAD -- <each folder a shard's tasks own or read>` over the object database, no `-r` | at most one entry per declared folder, never a file. It grows only when a task or a declared folder is added, not with the rows any of them hold. A bounded input cannot answer it: a wake whose checkout is empty for a declared folder can only ask the commit |
 | the `trials` task's walk of each folder the listing hands it | files under the declared case trace folders, currently `state/raw/traces/pipeline-tests/<case>/` | only those trace folders, and its window reports old files. The configured policy is report-only. Trial ledger files remain outside those trace folders |
@@ -206,10 +205,9 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
 | `publication_checks.run_publication_checks` | every committed `digest.json` under `frontend/public/digest/` | a published day is frozen, but the contracts it is read through are not, so any day can stop matching on a commit that changes a shape. The receipt that used to skip an unchanged day was decommissioned on 2026-09-27: it settled a day on a recorded payload LENGTH, which let a receipt earned over one tree pass a same-length day in another. Measured 44 MB/s (2026-09-08), so the 727-day horizon reads in 30-60 s on the runner |
 | `assemble.site_size` | `frontend/public/publication.json`, the source inventory, whose entries name every published file | three jobs write the tree, so no one process can carry the total; the inventory carries it, and grows by one entry a published file |
-| `build_publication.record_build_inventory`, run by the `site-weight` step | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. `site_weight.measure` and `site_weight.count_published_items` read the one inventory it writes |
-| `retention.dated_days` | the expired day directories only | it grows with the **backlog**, not with the archive, and shrinks as the prune works |
+| `check-built-site.ts` in `tools/check-publication` | every file under the built tree, and every built day payload | it is the independent audit a maintained total is checked against, and bytes and items have to come from one corpus. It measures from the one inventory it writes |
 | `build_reference_dataset.archive_candidates` | every committed `digest.json` under `frontend/public/digest/` | the candidate pool for the frozen reference set has to be every article the pipeline has published, because the set is drawn on **outlet diversity** and a window would hide the outlets that publish rarely. It is a verb a person types, off the daily path and run once a set (2026-09-13) |
-| `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 13) |
+| `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 12) |
 | `empty_column_census.census` | every row of the item-health and host-fingerprint ledgers, through `ledger.load_ledger_rows` | same question as the row above, asked of every published ledger rather than one, and crossed with the reader map on each contract so that a column with neither a reader nor a writer exits non-zero. A window cannot answer it for the same reason, and a test cannot hold it for a second one: an assertion that a column is empty goes red the day it first fills, which is a date rather than an edit. It is a verb a person types, off the daily path. Measured 2026-09-21: 29 day files and 14,026 item rows, 6 day files and 76 host rows |
 | `measure_retrieval.report` | every published day and every committed month shard | it asks whether the index names every published item. A window would compare the days inside it and say nothing about the ones outside, which is the only place a dropped item can hide. It is a verb a person types, off the daily path, and it was a gated test until 2026-09-22 |
 | `ledger_families.listing` | every file under every ledger's folder in `state/` | the question is how many files each ledger holds, and only a listing answers it. It is a verb a person types, off the daily path, and its test drives it from a registry and a state tree the test writes (2026-09-27) |
@@ -223,7 +221,7 @@ their cover.** `plan` is a verb on
 sibling `verify` - the one anybody might run twice - reads only the frozen set
 and the capped fine-tuning window. Measured 2026-09-13 on an Intel Core i7-1265U:
 23 days, 24,244,409 bytes, 9,278 items, 1.3 seconds. No test repeats it
-(`CLAUDE.md` section 13); the tests drive from
+(`CLAUDE.md` section 12); the tests drive from
 `tests/fixtures/reference-dataset/`.
 
 **Six of these carry the word `Cover:` on the line that declares them** -
@@ -242,13 +240,13 @@ native span.
 | Read | What it opens | Its cover |
 | --- | --- | --- |
 | `telemetry.item.report` | the requested UTC day's item-health rows through `ledger.load_days`, and only that day's trace files | one named day; the trace declaration's retention is enforced before opening files, even when old files remain. Each matching writer's tree is printed separately |
-| `console_band.publish` | native manifests and state day-metrics; native host-fingerprint, feed-health, item-health and eval rows through the ledger door | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; never `digest.json` |
+| `prepareConsoleBand`, called by the Digest Publisher on every publication | native manifests and state day-metrics; native host-fingerprint, feed-health, item-health and eval rows through the publisher's own index-selected readers | the widest configured console span, plus at most one equal-length walkback independently for settings and checker movement; never `digest.json` |
 
 **The obsolete public mirrors no longer list source trees.** The band finds its
 newest native manifest within the configured month cover, then reads a bounded
-day span. It carries no public months list. The native telemetry aggregate
-retains its full-grain and summary policy, without a public-copy series or
-public deletion.
+day span. It carries no public months list. Item-health compaction preserves the
+native rows in lossless day, month and year files until the ledger's own yearly
+expiry.
 
 ## The site reads the same collections, 2026-09-09
 
@@ -468,10 +466,10 @@ broken.
 
 ## Two rows did not land what was asked, and the page is more useful for saying so
 
-**The site-size total shipped its retraction half only.** `site_weight.SiteSize.minus`
-carries the total forward where one process both writes and deletes, so an
-ordinary deletion pass no longer re-reads the whole tree to learn a number it is
-already holding. The three walks of that time stayed, and the reason was structural
+**The site-size total shipped its retraction half only.** A process that both
+writes and deletes carried the total forward, so an ordinary deletion pass no
+longer re-read the whole tree to learn a number it was already holding. The three
+walks of that time stayed, and the reason was structural
 rather than an excuse: **two separate jobs write `frontend/public/digest/`** -
 the work shards render and the assembly job writes the day payload - and the
 cleanup pass deletes from it, so a total one of them accumulated would silently
@@ -480,8 +478,8 @@ one between three jobs meant writing it down, which is a new persisted contract
 and a person's decision. That contract is now the source inventory,
 `frontend/public/publication.json`, which `assemble.site_size` reads. The walk
 that stays is the built tree's: every build regenerates that tree, so there is
-no earlier total to carry, and `record_build_inventory` walks it once each time
-the site is measured.
+no earlier total to carry, and the built-site check walks it once each time the
+site is measured.
 
 **The state-prune row's premise was measured and refuted, so nothing was
 optimised.** The row asked for the dated walk that `retention.dated_days` gave
@@ -525,10 +523,11 @@ Fowler, 2026-10-08.
 
 ## What a walk over the archive costs a test
 
-`CLAUDE.md` section 13 says a test's cost belongs to the code it checks, never
-to what the pipeline has piled up. This is the measurement behind that
-sentence, and it is the reason the rule is worded as a refusal rather than as
-advice.
+[`CLAUDE.md`](../../CLAUDE.md) Guardrail #12 says a read must not grow as the
+repository accumulates code, data, docs or history, because growth makes a read
+cost more without changing the question it answers. This is the measurement
+behind that rule for tests, and it is the reason the rule is worded as a refusal
+rather than as advice.
 
 Measured 2026-09-05 on an Intel Core i7-1265U, over 16 published days and 6,539
 stories: reading and parsing the whole archive cost 0.15 s, and running the
@@ -539,13 +538,13 @@ thousands of times. Those 6,539 stories carried six distinct cases between
 them, which means the corpus stopped teaching anything on about day one while
 the bill went on arriving every four hours.
 
-Two consequences follow, and both are rules in section 13 rather than advice
-here. A per-item rule is driven from a bounded fixture, because a bounded
-fixture can also carry the case the archive has never produced - eleven failure
-causes with a 529-to-1 spread, or a source sitting exactly on a display cap.
-And where the question really is about the whole tree, it is asked once and
-asserted on the total, because the producer already validated every payload at
-write time and a frozen day cannot grow a fault later.
+Two rules follow for a test, and both are Guardrail #12's rather than advice
+here. A test that reads files uses named, bounded inputs or data it creates, so
+a per-item rule is driven from a bounded fixture, which can also carry the case
+the archive has never produced - eleven failure causes with a 529-to-1 spread,
+or a source sitting exactly on a display cap. And no test parses a committed
+tree that grows with the repository: the producer already validated every
+payload at write time, and a frozen day cannot grow a fault later.
 
 ### A walk can cost more than time: it can take the shape of the thing it walks (2026-09-14)
 

@@ -1,6 +1,6 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
@@ -15,18 +15,19 @@ requests; none of those paths starts or calls a live llama server.
 The [Pages publication](../reference/github-actions.md#pages-publication) and
 [Live telemetry](../reference/github-actions.md#live-telemetry) runs start no
 Python: TypeScript APIs decide, publish and record them. The
-[Gardener](publishing/idhazh-gardener.md) jobs start no Python either; its older
-Python code remains for parity tests and the `idhazh gardener` hand commands.
+[Gardener](publishing/idhazh-gardener.md) jobs and its
+[operator commands](publishing/idhazh-gardener.md#local-runs) start no Python
+either.
 Trial producers still validate their own completed work in Python.
 [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
 owns the ordinary Git transaction, so trial jobs need both runtimes.
 
 The judge's `pair-verdicts` and `threshold-history` row validation, column
 metadata and historical admission now belong to TypeScript. Their
-[bridge](contracts/persistence.md#the-door) supplies the Python day-removal
-command and published-column check with validated dictionaries and native
-column descriptions. Those operations and the physical PyArrow renderer remain
-Python; this does not move `holdout-pairs`.
+[bridge](contracts/persistence.md#the-door) supplies Python's ledger readers and
+writers with validated dictionaries and native column descriptions. Those
+operations and the physical PyArrow renderer remain Python; this does not move
+`holdout-pairs`.
 The Python row mirrors, their unused diagnostic helper chain and the two
 hand-kept publication projections are removed. Native tests own row behavior
 and frontend bindings; Python tests still exercise the real lifecycle and
@@ -49,7 +50,8 @@ Table A - What is left in Python
 | A4 | Story-archive encoding harness: `config/story-runner-requirements.txt`, `.github/workflows/story-archive-encoding.yml` and the `runner_*.py` modules of `backend/idhazh/story_dataset/` | One manual workflow keeps a hash-locked set with `torch`, `transformers` and `sentence-transformers`; it has no effect on the digest. A new runtime would re-encode the whole archive for each candidate encoder, because a saved candidate vector is identified by its bytes. `numpy` is not in the base install: the story modules import it and run where the `dev` extra (through `scikit-learn` and `scipy`) or the runner's own requirements file installs it. | A person chooses retire or keep. Retiring deletes the lock (Level 4). Moving it needs one text-encoder preset for each candidate that survives and a check against recorded vectors at a measured tolerance; the one candidate that runs remote model code (`trust_remote_code` in `config/encoder-comparison.json`) has no preset path (Level 5). |
 | A5 | Pipeline-test draw, trial reporting and independent data tools | The trial workflow still installs the Python package to draw cases and report trial results. Model setup, saved-article replay and live model measurements use the shared TypeScript serving task. | Move the remaining trial utilities with the contracts they produce and read. |
 | A6 | The Python extractor, `backend/idhazh/extract.py` with `trafilatura`, and the trimmed `backend/idhazh/fetch.py` | The production planner owns page fetching and extraction. Python tooling still imports token-budget helpers, `TOKENS_PER_WORD` and the reference dataset's `EXTRACTOR_VERSION`; independent tests still construct articles with `to_article*`. `trafilatura` stays installed under its `<2.3` ceiling because 2.3.0 changed what it keeps and the committed fixtures and thresholds were measured on 2.2. `fetch.py` keeps the response and refusal vocabulary other code imports. | Separate the shared token-budget helpers and migrate the independent tests and the reference dataset's stamp before retiring the extractor. Retire `fetch.py` once its remaining vocabulary has a named home. |
-| A7 | Knobs no code reads now: `ExtractConfig.user_agent` and `request_timeout_seconds`, and `reference_dataset.request_delay_seconds` and `article_words_min` | Each is declared and nothing reads it: `git grep` finds only the declaration. They stay because removing a field would make a file that names it unreadable: `config/idhazh.json` names all four, `ReferenceDatasetLocalConfig.extract` embeds `ExtractConfig` with unknown fields refused, and a frozen reference collection's `config.json` names `user_agent`, `request_timeout_seconds` and `request_delay_seconds`. | Retire the reference-dataset tool, or read every frozen collection's config and find none that names them. |
+| A8 | Topic grouping: `services/track-topics/worker/fit_topics.py` (BERTopic) | No mature TypeScript library covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` give parts of it, without class-based TF-IDF, representative documents or model saving. The worker embeds nothing and installs no PyTorch; only the manual [topic service](track-topics.md) runs it. | A TypeScript pipeline whose topics a person judges as good as these on the same stories (Level 5). |
+| A9 | Small-model runtime: the `litert-lm` package behind [`services/serve-small-model`](serve-small-model.md) | LiteRT-LM publishes no TypeScript server binding; its npm package runs only in a browser on WebGPU. A job that serves a small model installs the Python package and runs its server; Digest does not. | A maintained TypeScript binding for the runtime that keeps constrained decoding. |
 
 ## See also
 

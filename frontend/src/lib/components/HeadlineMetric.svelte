@@ -14,7 +14,11 @@
 		onClearPin,
 		formatValue = (value: number) => String(value),
 		formatDay = (iso: string) => dayMonth(iso),
-		emptyText = '-'
+		emptyText = '-',
+		extraMeta = null,
+		flag = null,
+		incomparable = null,
+		hideDay = false
 	}: {
 		series: readonly DailySeriesPoint[];
 		index: number;
@@ -25,10 +29,19 @@
 		formatValue?: (value: number) => string;
 		formatDay?: (iso: string) => string;
 		emptyText?: string;
+		/** A further fact about the shown reading, after the comparison. */
+		extraMeta?: string | null;
+		/** Why the shown reading needs a second look; it outranks the good or bad colour. */
+		flag?: string | null;
+		/** Why the prior reading cannot be compared; it replaces the movement. */
+		incomparable?: string | null;
+		/** True where the panel already names the shown reading. */
+		hideDay?: boolean;
 	} = $props();
 
 	const delta = $derived(computeDayDelta(series, index, polarity));
 	const numeral = $derived(delta.value === null ? emptyText : formatValue(delta.value));
+	const override = $derived(delta.value === null || delta.previous === null ? null : incomparable);
 	const badgeText = $derived.by(() => {
 		if (delta.value === null) return 'No reading';
 		if (delta.previousDay === null) return 'Start of window';
@@ -40,13 +53,19 @@
 		if (rounded === 0) return delta.deltaPct > 0 ? '+<1%' : '-<1%';
 		return `${rounded > 0 ? '+' : ''}${rounded}%`;
 	});
-	const vsText = $derived.by(() => {
-		if (delta.previousDay === null) return 'first day in window';
-		const priorDayLabel = formatDay(delta.previousDay);
-		if (delta.previous === null) return `vs ${priorDayLabel} (no reading)`;
-		return `vs ${priorDayLabel} (${formatValue(delta.previous)})`;
+	const shownBadge = $derived(flag === null ? override ?? badgeText : `${override ?? badgeText} \u00b7 ${flag}`);
+	const verdict = $derived(flag !== null ? 'watch' : override !== null ? 'neutral' : delta.verdict);
+	const labelOf = (at: number, day: string) => series[at]?.label ?? formatDay(day);
+	// The prior value is kept apart so a narrow screen cannot break it inside a unit.
+	const comparison = $derived.by(() => {
+		if (delta.previousDay === null) return { lead: 'first day in window', prior: null };
+		const priorLabel = (delta.previousDay === delta.currentDay ? series[index - 1]?.sameDayLabel : undefined)
+			?? labelOf(index - 1, delta.previousDay);
+		if (delta.previous === null) return { lead: `vs ${priorLabel} (no reading)`, prior: null };
+		return { lead: `vs ${priorLabel}`, prior: override === null ? `(${formatValue(delta.previous)})` : null };
 	});
-	const currentDayLabel = $derived(delta.currentDay === null ? null : formatDay(delta.currentDay));
+	const currentDayLabel = $derived(hideDay || delta.currentDay === null ? null :
+		series[index]?.label ?? `${formatDay(delta.currentDay)} UTC`);
 </script>
 
 <div class="headline-metric" data-headline-metric data-headline-pinned={pinnedDay ?? undefined}>
@@ -54,26 +73,27 @@
 		<span class="headline-num" data-kpi-value data-headline-value>{numeral}</span>
 		<span
 			class="delta-badge"
-			data-movement-verdict={delta.verdict}
+			data-movement-verdict={verdict}
 			data-delta-direction={delta.direction}
 			data-polarity={polarity}
 		>
-			{#if delta.direction === 'up' || delta.direction === 'down'}
+			{#if override === null && (delta.direction === 'up' || delta.direction === 'down')}
 				<span class="delta-arrow {delta.direction}" aria-hidden="true"></span>
 			{/if}
-			{badgeText}
+			{shownBadge}
 		</span>
 	</div>
+	{#snippet context(shownDay: string | null)}
+		<span class="delta-context">
+			{#if shownDay !== null}{shownDay} &middot;{' '}{/if}{comparison.lead}{#if comparison.prior !== null}{' '}<span class="delta-prior">{comparison.prior}</span>{/if}{#if extraMeta}{' \u00b7 '}{extraMeta}{/if}
+		</span>
+	{/snippet}
 	<div class="headline-meta" data-steady-slot>
 		{#if pinnedDay !== null && onClearPin !== undefined}
 			<PinChip label={pinnedLabel ?? formatDay(pinnedDay)} onClear={onClearPin} />
-			<span class="delta-context">
-				{#if currentDayLabel !== null && delta.currentDay !== pinnedDay}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
-			</span>
+			{@render context(delta.currentDay !== pinnedDay ? currentDayLabel : null)}
 		{:else}
-			<span class="delta-context">
-				{#if currentDayLabel !== null}{currentDayLabel} UTC &middot;{' '}{/if}{vsText}
-			</span>
+			{@render context(currentDayLabel)}
 		{/if}
 	</div>
 </div>
@@ -138,6 +158,11 @@
 		color: var(--color-text-secondary);
 		background: var(--console-sub-active-bg, var(--tint-neutral));
 	}
+	.delta-badge[data-movement-verdict='watch'] {
+		color: var(--chart-run-warning);
+		background: color-mix(in srgb, var(--chart-run-warning) 16%, transparent);
+		border-color: color-mix(in srgb, var(--chart-run-warning) 46%, transparent);
+	}
 	.delta-arrow {
 		display: inline-block;
 		inline-size: 0;
@@ -168,8 +193,15 @@
 		line-height: 1.2;
 		color: var(--color-text-tertiary);
 	}
+	.delta-prior {
+		white-space: nowrap;
+	}
 	@media (max-width: 639px) {
 		.headline-metric { grid-template-rows: minmax(var(--headline-value-row), auto) minmax(var(--headline-meta-row), auto); }
-		.headline-primary, .headline-meta { flex-wrap: wrap; row-gap: var(--space-1); white-space: normal; }
+		.headline-primary { flex-wrap: wrap; row-gap: var(--space-1); white-space: normal; }
+		/* The chip flows inside the text and the first line always has room for it, so pinning adds no line. */
+		.headline-meta { display: block; white-space: normal; font-size: var(--console-small-size, var(--text-xs)); line-height: 1.2; }
+		.headline-meta::before { content: ''; display: inline-block; block-size: var(--headline-meta-row); vertical-align: middle; }
+		.headline-meta :global(.pin-chip) { margin-inline-end: 0.45rem; vertical-align: middle; }
 	}
 </style>

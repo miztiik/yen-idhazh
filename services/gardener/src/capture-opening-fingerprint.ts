@@ -20,7 +20,7 @@ export type OpeningCapture = Readonly<{
 }>;
 
 /**
- * File this machine's opening reading as the Python runner does, and hand back the files written, which a refused
+ * File this machine's opening reading, and hand back the files written, which a refused
  * shard removes again. The reading is an instrument: a failure to take it is said and never fails the run.
  */
 export async function captureOpeningFingerprint({ repoRoot, configDir, identity }: OpeningCapture): Promise<readonly string[]> {

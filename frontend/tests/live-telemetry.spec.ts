@@ -318,10 +318,10 @@ test.describe('Panel handoff', () => {
 	});
 
 	test('Hardware token history spans staged, bridged and live rows but withholds warnings after a file fails', async ({}, info) => {
-		const rowsForTokens = (date: string, input: number, run: number) => ({
+		const rowsForTokens = (date: string, input: number, run: number, visualAsked = false) => ({
 			date, run_id: `${date}-${run}`, input_tokens: input, output_tokens: 50, model_id: 'test-model',
 			model_quantisation: 'test-quantisation', n_ctx_configured: 2048, n_parallel: 1, n_threads: 2, n_batch: 8,
-			temperature: 0.25, label_budget_tokens: 32, summary_budget_tokens: 64, run_visual_decision: false
+			temperature: 0.25, label_budget_tokens: null, summary_budget_tokens: 64, run_visual_decision: visualAsked
 		});
 		const roots = rootsFor(info.outputPath('token-history'));
 		const tokens = 'item-health';
@@ -330,23 +330,30 @@ test.describe('Panel handoff', () => {
 			{ covers: stageDay, rows: [rowsForTokens(stageDay, 100, 1)] },
 			{ covers: archiveDay, rows: [rowsForTokens(archiveDay, 100, 1)] }
 		]);
-		const current = rowsForTokens(liveDay, 500, 1);
-		const live = await writeLiveDay(roots.live, tokens, liveDay, [current]);
+		// One run whose articles differ on whether the model was asked for a chart.
+		const current = [rowsForTokens(liveDay, 250, 1), rowsForTokens(liveDay, 250, 1, true)];
+		const live = await writeLiveDay(roots.live, tokens, liveDay, current);
 		writeLiveManifest(roots.live, {
 			generated_at_utc: generated, max_tail_days: 7,
 			ledgers: { [tokens]: { compact_through: archiveDay, days: [live] } }
 		});
-		const options = { historyRuns: 2, minimumRuns: 2, multiplier: 3, settingsFrom: stageDay, settingsThrough: liveDay, changeDays: [] };
+		const options = { historyRuns: 2, minimumRuns: 2, multiplier: 3, settingsFrom: stageDay, settingsThrough: liveDay, changeDays: [], openDay: '2026-11-02' };
 		const assess = (result: { rows: readonly Record<string, unknown>[] }) => result.rows.find((row) =>
-			row.run_id === current.run_id && row.metric === 'total' && row.trace === 'read');
+			row.by_day === false && row.run_id === current[0].run_id && row.trace === 'read');
+		const assessDay = (result: { rows: readonly Record<string, unknown>[] }) => result.rows.find((row) =>
+			row.by_day === true && row.date === liveDay && row.trace === 'read');
 		const complete = bind(roots);
 		try {
 			expect(await complete.reader.reach(tokens)).toMatchObject({ state: 'ok', through: liveDay });
 			const history = await complete.reader.tokenDeviations(stageDay, liveDay, options);
 			expect(assess(history)).toMatchObject({
-				value: 500, prior_count: 2, prior_last: `${archiveDay}-1`, warning: true, reason: null
+				value: 500, prior_count: 2, warning: true, reason: null
 			});
 			expect(history.coverage?.served.map(({ source }) => source)).toEqual(['staged', 'archive', 'live']);
+			// A day total is compared with earlier day totals, once its day has ended.
+			expect(assessDay(history)).toMatchObject({ value: 500, prior_count: 2, prior_mean: 150, warning: true, reason: null });
+			const openToday = await complete.reader.tokenDeviations(stageDay, liveDay, { ...options, openDay: liveDay });
+			expect(assessDay(openToday)).toMatchObject({ value: 500, warning: null, reason: 'day-open' });
 			const settingsLag = await complete.reader.tokenDeviations(stageDay, liveDay, { ...options, settingsThrough: archiveDay });
 			expect(assess(settingsLag)).toMatchObject({ warning: null, reason: 'settings-unavailable' });
 		} finally {

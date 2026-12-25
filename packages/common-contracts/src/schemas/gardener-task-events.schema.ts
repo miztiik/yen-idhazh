@@ -46,7 +46,7 @@ export const TaskFinishedDataSchema = z.strictObject({
   error: ErrorTypeSchema.nullable().default(null).describe("The type of the exception that stopped the task, if one did."),
   where: CodePlaceSchema.nullable().default(null).describe("Where in the code that exception was raised."),
   writer_failure: z.strictObject({ stage: MaintenanceStageSchema, code: MaintenanceFailureCodeSchema }).nullable().default(null)
-    .describe("Where the ledger file writer failed without refusing, when that stopped the task. The Python line has no such field."),
+    .describe("Where the ledger file writer failed without refusing, when that stopped the task."),
   recovered: z.array(RecoverySchema).describe("Each fault the pass recorded instead of stopping, in the order it met them."),
   next: z.string().min(1).describe("What happens next, for a person."),
   pages_read: z.int().min(0).nullable().default(null).describe("Pages the listing read. Null for a listing with no pages."),

@@ -44,7 +44,7 @@ export { itemRates } from '../rates';
  * unknown.
  *
  * The stamp compared is the row's own `version` cell, the date-stamp
- * `CLAUDE.md` section 11 puts on every persisted shape. That format is
+ * `CLAUDE.md` section 10 puts on every persisted shape. That format is
  * ASCII-sortable on purpose, so a plain string compare orders a stamp carrying
  * a time correctly against a bare date: `2026-08-27T20:30` is before
  * `2026-08-28`, and `2026-08-28T09:00` is after it. A row with no stamp at all
@@ -188,7 +188,7 @@ function day(
 		// count otherwise. A re-scored item keeps two rows and a scored-then-
 		// dropped item keeps one, so the row count runs high on a day either
 		// happened; the record counts the published set once
-		// (backend/idhazh/telemetry/publish/day_metrics.py). Null still means the scorer
+		// (backend/digest-publication/src/build-day-metrics.ts). Null still means the scorer
 		// never ran, which a count of zero cannot say.
 		summaries: scored ? (settled?.scored ?? scores.length) : null,
 		readInPart,

@@ -24,7 +24,7 @@ import logging
 import sys
 import time
 
-entrypoint, config_dir, state_root, digest_root, fixed_epoch = sys.argv[1:]
+entrypoint, config_dir, state_root, fixed_epoch = sys.argv[1:]
 if entrypoint == "pipeline":
     from idhazh.cli import main
     result = main([
@@ -34,7 +34,7 @@ else:
     from idhazh.cli import main
     result = main([
         "telemetry", "show", "--date", "2026-06-01", "--config", config_dir,
-        "--state-root", state_root, "--digest-root", digest_root,
+        "--state-root", state_root,
     ])
 if result:
     raise SystemExit(result)
@@ -73,9 +73,7 @@ def test_real_entrypoints_format_fixed_log_record_in_utc(
 ) -> None:
     """Each real entry point keeps the record's instant, level and destination."""
     state_root = tmp_path / "state"
-    digest_root = tmp_path / "digest"
     state_root.mkdir()
-    digest_root.mkdir()
     environment = os.environ.copy()
     environment["TZ"] = timezone_name
     environment["PYTHONPATH"] = os.pathsep.join(
@@ -90,7 +88,6 @@ def test_real_entrypoints_format_fixed_log_record_in_utc(
             entrypoint,
             str(REPO_ROOT / "config"),
             str(state_root),
-            str(digest_root),
             str(FIXED_EPOCH),
         ],
         check=True,

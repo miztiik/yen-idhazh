@@ -60,25 +60,12 @@ from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.icon_manifest import IconManifest
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.live_telemetry_run import (
-    LiveTelemetryRunRow,
-    LiveTelemetryRunStatus,
-    LiveTelemetryTrigger,
-)
 from idhazh.contracts.machine_panels import MachinePanels
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-from idhazh.contracts.pages_publication import (
-    PagesDecisionReason,
-    PagesJobConclusion,
-    PagesOutcome,
-    PagesPublicationRow,
-    PagesTrigger,
-)
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.publication_receipt import PublicationReceipt
@@ -143,8 +130,7 @@ from idhazh.contracts.watchlist import EdgarPolicy, EntityDef, EntityFeed, Watch
 #: **A configuration file this project authors is not on this list.**
 #: `ModelsConfig` is the shape of `config/models/<name>.json`, which nothing but
 #: this repository writes and nothing but this repository reads, so a registry of
-#: persisted documents has nothing to do with it (Guardrail #3, maintainer ruling
-#: 2026-09-21).
+#: persisted documents has nothing to do with it (Guardrail #3).
 CONTRACTS: Final[tuple[type[Contract], ...]] = (
     AppConfig,
     AppearanceConfig,
@@ -173,13 +159,10 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     IconManifest,
     HostFingerprintRow,
     ItemHealthRow,
-    ItemHealthSummaryRow,
     LabelRow,
-    LiveTelemetryRunRow,
     MachinePanels,
     CanaryRunRow,
     CanaryVerdictRow,
-    PagesPublicationRow,
     PipelineTestsConfig,
     PinnedEncoderCandidate,
     PublicationInventory,
@@ -258,17 +241,9 @@ __all__ = [
     "LensDef",
     "LifecycleStatus",
     "Lifecycled",
-    "LiveTelemetryRunRow",
-    "LiveTelemetryRunStatus",
-    "LiveTelemetryTrigger",
     "Model",
     "ModelRole",
     "ModelUse",
-    "PagesDecisionReason",
-    "PagesJobConclusion",
-    "PagesOutcome",
-    "PagesPublicationRow",
-    "PagesTrigger",
     "PipelineInputs",
     "PlannedItem",
     "PublicationInventory",

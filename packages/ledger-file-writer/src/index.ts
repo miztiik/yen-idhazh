@@ -43,7 +43,6 @@ export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";
 export { CouncilLedgerEvidenceRefused, CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./council-ledger-source";
 export type { CouncilLedgerSource } from "./council-ledger-source";
-export { maintainPlannerPeriod } from "./planner-maintenance";
 export {
   acceptedStoryClusterDays,
   compactLedgerStem,
@@ -134,6 +133,7 @@ export { maintainLedgerPeriod } from "./maintenance/maintain-ledger-period";
 export type { MaintainLedgerPeriodInput } from "./maintenance/maintain-ledger-period";
 export { newestStampOf } from "./maintenance/read-named-file";
 export { PERIOD_REFUSALS } from "./maintenance/period-maintenance-result";
+export { MaintenanceRefusal } from "./maintenance-refusal";
 export type {
   CompactPeriodName, MaintainedSource, PeriodMaintenanceResult, PeriodNotices, PeriodRefusal,
 } from "./maintenance/period-maintenance-result";
@@ -142,3 +142,7 @@ export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/per
 export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
 export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
 export type { PackedFileFacts, UnionLayout, UnreadablePolicy } from "./ledger-declaration";
+
+// --- One compact file written again without the rows of named days ---
+export { rebuildWithoutDays } from "./maintenance/rebuild-without-days";
+export type { RebuildWithoutDaysInput } from "./maintenance/rebuild-without-days";
