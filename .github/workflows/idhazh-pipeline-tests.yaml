@@ -255,8 +255,8 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      # The one file every runner works, from the plan job. It lands where
-      # `pipeline_test_case.py` looks for it.
+      # The one file every runner works, from the plan job. It lands where the
+      # trial's prepare step and `run-digest-trial.ts` read it.
       - name: Take the selected articles
         uses: actions/download-artifact@v8
         with:
@@ -492,14 +492,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
+      - uses: ./.github/actions/machine-apis
 
-      - name: Install
-        run: pip install -e .
+      - name: Install the trial report
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --ignore-scripts --cwd services/digest-worker
 
       - name: Take what the test cases produced
         uses: actions/download-artifact@v8
@@ -518,8 +516,8 @@ jobs:
           EXPECTED_ITEM_IDS: ${{ needs.plan.outputs.item_ids }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case_report.py \
-            --expected "$EXPECTED_ITEM_IDS" | tee -a "$GITHUB_STEP_SUMMARY"
+          bun run --no-install services/digest-worker/scripts/report-digest-trial.ts \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The runners' own measurements, kept. Its own job because it is the only
   # thing here that writes to the repository. The runners read the open web;
