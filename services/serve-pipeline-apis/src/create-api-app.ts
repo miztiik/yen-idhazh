@@ -5,6 +5,7 @@ import { createRequestFailureEvent } from "./create-request-failure-event";
 import type { RequestFailureEvent } from "./create-request-failure-event";
 import { createRequestCompletionEvent } from "./create-request-completion-event";
 import type { RequestCompletionEvent, ServerName } from "./create-request-completion-event";
+import { recordEventLine } from "./record-event-line";
 import { API_HEALTH_PATH } from "./api-startup";
 import type { ApiReady } from "./api-startup";
 import { apiOrigin } from "./load-settings";
@@ -40,7 +41,7 @@ export function createApiApp(input: ({ identity: ApiReady } | { name: ServerName
   const identity = "identity" in input ? input.identity : undefined;
   const group = "identity" in input ? input.identity.group : input.name;
   const writeEvent = input.writeEvent
-    ?? ((event: RequestFailureEvent | RequestCompletionEvent) => { console.error(JSON.stringify(event)); });
+    ?? ((event: RequestFailureEvent | RequestCompletionEvent) => { console.error(recordEventLine(event)); });
   const app = new Hono<{ Bindings: ApiBindings }>();
   const cancellation = new AbortController();
   const pending = new Set<Promise<Response>>();

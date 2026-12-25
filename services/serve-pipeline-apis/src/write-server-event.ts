@@ -8,6 +8,7 @@ import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema, ServerLifecycleEven
 import type { ApiGroup, ServerRun } from "./server-evidence";
 import { RequestFailureEventSchema } from "./create-request-failure-event";
 import { REQUEST_COMPLETION_EVENT_TYPE, RequestCompletionEventSchema } from "./create-request-completion-event";
+import { recordEventLine } from "./record-event-line";
 
 const HOSTING_EVENTS = new Map<string, z.ZodType<CloudEvent<unknown>>>([
   ["typescript_api_request_failed", RequestFailureEventSchema],
@@ -41,7 +42,8 @@ export function createServerEventWriter<Profile, NativeData = never>(input: {
   const profiles = new Map<string, Profile>();
   function publish<Data>(event: CloudEvent<Data>, mirror = true, annotation?: EventAnnotation) {
     const line = `${JSON.stringify(event)}\n`;
-    process.stderr.write(annotation === undefined ? line : [...annotation.before, line.slice(0, -1), ...annotation.after].join("\n") + "\n");
+    const shown = recordEventLine(event, line.slice(0, -1));
+    process.stderr.write(annotation === undefined ? `${shown}\n` : [...annotation.before, shown, ...annotation.after].join("\n") + "\n");
     if (mirror && available && descriptor !== undefined) {
       try { appendFileSync(descriptor, line, "utf8"); }
       catch { unavailable(); }

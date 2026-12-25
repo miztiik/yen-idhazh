@@ -16,6 +16,7 @@
     "./response": "./src/read-owned-response.ts",
     "./readiness": "./src/read-api-readiness.ts",
     "./events": "./src/write-server-event.ts",
+    "./event-line": "./src/record-event-line.ts",
     "./child": "./src/run-http-child.ts",
     "./supervise-child": "./src/supervise-http-child.ts",
     "./child-failure": "./src/http-child-failure.ts"

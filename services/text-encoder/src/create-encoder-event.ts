@@ -2,6 +2,7 @@
 import { writeSync } from "node:fs";
 import { CloudEventSchema, createCloudEvent, createChildContext, readTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { z } from "zod";
 import { ENCODER_VERSION, EncoderErrorCodeSchema, EncoderWorkSchema } from "./declare-encoder-contracts";
 
@@ -49,5 +50,5 @@ export function emitEncoderEvent(
     data,
     parseData: value => type === "text-encoder.lifecycle" ? LifecycleData.parse(value) : RequestData.parse(value),
   }));
-  writeSync(process.stderr.fd, `${JSON.stringify(event)}\n`);
+  writeSync(process.stderr.fd, `${recordEventLine(event)}\n`);
 }

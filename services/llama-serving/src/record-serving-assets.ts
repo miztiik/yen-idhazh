@@ -1,5 +1,6 @@
 /** Record how an observed selection or verification ended without logging the assets or their locations. */
 import { createCloudEvent, createRootContext, type OperationMetadata } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { z } from "zod";
 import { SERVING_EVENT_SOURCE } from "./declare-event-source";
 import { SERVING_API_VERSION } from "./declare-serving-api";
@@ -21,7 +22,7 @@ export async function recordServingAssets<T>(input: {
   const started = performance.now();
   const context = input.context ?? createRootContext();
   const emit = (outcome: z.infer<typeof AssetOutcome>["outcome"], code: z.infer<typeof AssetOutcome>["code"]) => {
-    console.error(JSON.stringify(createCloudEvent({
+    console.error(recordEventLine(createCloudEvent({
       source: SERVING_EVENT_SOURCE,
       type: "llama-serving.assets",
       context,

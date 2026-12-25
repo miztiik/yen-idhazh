@@ -85,6 +85,10 @@ concurrency:
   group: idhazh-gardener
   cancel-in-progress: false
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -111,6 +115,7 @@ jobs:
           sparse-checkout: |
             config
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -180,6 +185,9 @@ jobs:
           path: backend/var/gardener/plan/control
           if-no-files-found: error
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   run-tasks:
     # A run's page lists what every shard ran without opening a job. The names
     # come from the plan's matrix, so this file holds the format and never a
@@ -215,6 +223,7 @@ jobs:
           sparse-checkout: |
             config
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -265,6 +274,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun run services/gardener/src/run-gardener-shard.ts
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   history:
     # After every shard has ended, so history is rewritten last, and whatever
     # the shards did: a red shard's push has already ended, and its work is
@@ -296,6 +308,7 @@ jobs:
           sparse-checkout: |
             config
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -425,6 +438,9 @@ jobs:
           path: gardener-instrument/backend/var/gardener/history/rewrite/git-diagnostics.log
           if-no-files-found: ignore
 
+      - uses: ./gardener-instrument/.github/actions/upload-run-log
+        if: always()
+
   publish-fingerprints:
     needs: [plan, history]
     if: always() && !cancelled()
@@ -451,6 +467,7 @@ jobs:
             config
             .github/actions/machine-apis
             .github/actions/publication-runtime
+            .github/actions/upload-run-log
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -503,3 +520,6 @@ jobs:
       - name: Verify and append the named control evidence
         shell: bash
         run: bun run services/gardener/src/run-gardener-publish.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

@@ -3,6 +3,7 @@ import type { HttpChildFailure, HttpChildFailurePolicy, HttpChildKind } from "./
 import type { SupervisionSettings } from "./load-settings";
 import type { ApiReady, ApiReadiness } from "./api-startup";
 import { tailChildDiagnostics } from "./tail-child-diagnostics";
+import { RUN_LOG_ENV } from "./record-event-line";
 export type HttpChildObservation = {
   phase: "started" | "ready" | "startup_failed" | "stopping" | "stopped" | "forced" | "cleanup_failed";
   pid: number;
@@ -60,8 +61,11 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
   const signal = AbortSignal.any([cancellation.signal, ...(input.signal === undefined ? [] : [input.signal])]);
   if (signal.aborted) throw input.failure.capture(signal.reason, true);
   const diagnostics = input.diagnostics === undefined ? undefined : tailChildDiagnostics(input.diagnostics);
+  // A child whose lines are read here keeps no run log: this process records each line it relays.
+  const env = { ...process.env };
+  if (diagnostics !== undefined) delete env[RUN_LOG_ENV];
   const child = Bun.spawn([process.execPath, input.serverEntry], {
-    cwd: input.root, stdin: "pipe", stdout: "pipe", stderr: diagnostics?.descriptor ?? "inherit",
+    cwd: input.root, stdin: "pipe", stdout: "pipe", stderr: diagnostics?.descriptor ?? "inherit", env,
   });
   const unexpectedExit = child.exited.then(code => {
     throw input.failure.create(`${input.kind}_CHILD_EXIT`, `HTTP child exited unexpectedly with status ${code}`);

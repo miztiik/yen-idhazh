@@ -40,6 +40,10 @@ concurrency:
   group: backfill-vectors
   cancel-in-progress: false
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   backfill:
     runs-on: ubuntu-latest
@@ -91,3 +95,6 @@ jobs:
       - name: Bundle gate - encoder, page ceilings and payload ceilings
         working-directory: frontend
         run: npm run bundle-gate
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

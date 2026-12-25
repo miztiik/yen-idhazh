@@ -15,6 +15,8 @@ permissions:
 env:
   DIGEST_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   WORK_PLAN_REFERENCE: ${{ inputs.plan }}
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
   resolve-plan:
@@ -39,6 +41,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: exec bun run --no-install services/digest-worker/scripts/prepare-digest-handoff.ts resolve-plan
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   work:
     needs: resolve-plan
@@ -105,6 +109,8 @@ jobs:
           path: backend/var/digest-work/sealed-receipts/
           retention-days: 7
           if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   seal-work:
     needs: [resolve-plan, work]
@@ -127,3 +133,5 @@ jobs:
           name: ${{ steps.index.outputs.artifact_name }}
           paths: ${{ steps.index.outputs.index_path }}
           retention_days: '7'
+      - uses: ./.github/actions/upload-run-log
+        if: always()

@@ -1,5 +1,6 @@
 /** How does a Gardener event become one line of JSON on a stream? */
 import type { GardenerEventName, OperationMetadata } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { createGardenerEvent } from "./create-gardener-event";
 import type { EmitGardenerEvent, GardenerEventInput } from "./declare-gardener-event-sink";
 
@@ -25,7 +26,9 @@ export function writeGardenerEvent<Name extends GardenerEventName>(
   name: Name, data: GardenerEventInput<Name>, output: GardenerEventOutput,
 ): void {
   const event = createGardenerEvent(name, data, output.context);
-  (output.write ?? writeToStandardError)(asAsciiLine(JSON.stringify(event)));
+  const line = asAsciiLine(JSON.stringify(event));
+  if (output.write === undefined) writeToStandardError(recordEventLine(event, line));
+  else output.write(line);
 }
 
 /** A writer bound to one context, for the libraries that say events as they work. */

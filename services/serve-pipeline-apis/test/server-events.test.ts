@@ -8,6 +8,7 @@ import { createCloudEvent, createRootContext, readCloudEvent } from "@idhazh/com
 import { ServerEventDataSchema, serverLogFilename } from "../src/server-evidence";
 import type { ServerRun } from "../src/server-evidence";
 import { createRequestFailureEvent, readRequestFailureEvent } from "../src/create-request-failure-event";
+import { recordEventLine, RUN_LOG_ENV } from "../src/record-event-line";
 
 async function writeEvents(directory: string, run: ServerRun, moduleLine?: string, annotate = false) {
   const child = Bun.spawn([process.execPath, fileURLToPath(new URL("./write-server-events.ts", import.meta.url))], {
@@ -114,6 +115,13 @@ test("a writer that does not opt in writes a native event alone, as every group 
     expect(lines.filter(line => JSON.parse(line).type === "fixture_native")).toHaveLength(1);
     expect(await readFile(join(directory, serverLogFilename("machine", run)), "utf8")).toBe(`${error}`);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a run log that cannot be written leaves the whole line on the console", () => {
+  process.env[RUN_LOG_ENV] = tmpdir();
+  try {
+    expect(recordEventLine({ type: "fixture" })).toBe('{"type":"fixture"}');
+  } finally { delete process.env[RUN_LOG_ENV]; }
 });
 
 test("native request failures use the listener source and the relay preserves the previous source", async () => {
