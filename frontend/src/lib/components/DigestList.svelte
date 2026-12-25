@@ -10,7 +10,6 @@
 	 * related stories from the bounded month search without replacing the filter.
 	 */
 	import DayNotice from '$lib/components/DayNotice.svelte';
-	import BackToTop from '$lib/components/BackToTop.svelte';
 	import DigestItemView from '$lib/components/DigestItem.svelte';
 	import EmptyDay from '$lib/components/EmptyDay.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -499,7 +498,6 @@
 				{/if}
 			</p>
 		{/if}
-		<BackToTop reading />
 	</div>
 	{#if showProgress && remaining > 0}
 		<noscript>
@@ -749,5 +747,4 @@
 			{/each}
 		</div>
 	{/if}
-	{#if streamAt < 0}{@render closeStream(false)}{/if}
 </div>

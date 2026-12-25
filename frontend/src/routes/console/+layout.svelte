@@ -11,7 +11,7 @@
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import WindowControl from '$lib/components/WindowControl.svelte';
 	import ChartTooltip from '$lib/console/ChartTooltip.svelte';
-	import BackToTop from '$lib/components/BackToTop.svelte';
+	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
 	import { machineGroupHref } from '$lib/console/machine/tabs';
@@ -182,7 +182,6 @@
 	let labels = $state.raw<ChartLabels | null>(null);
 	provideChartLabels(() => labels);
 
-	let heading = $state<HTMLHeadingElement | null>(null);
 	let toolbar = $state<HTMLElement | null>(null);
 	onMount(() => {
 		try {
@@ -251,7 +250,7 @@
 		<div class="topbar-left">
 			<a href="{base}/" class="wordmark">{siteTitle}</a>
 			<span class="crumb-sep" aria-hidden="true">/</span>
-			<h1 id="console-route-title" class="route-heading" tabindex="-1" bind:this={heading}>
+			<h1 id="console-route-title" class="route-heading" tabindex="-1">
 				<span class="route-title-text">{route.label}</span>
 			</h1>
 			<button
@@ -273,7 +272,6 @@
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}
 		</div>
-		<BackToTop {heading} />
 		{#if !explorer}
 			<div class="topbar-window">
 				<span class="utc-chip" id="console-window-line" data-console-window-line>{plural(chosen, 'day', 'days')} (UTC)</span>
@@ -362,6 +360,10 @@
 				liveStatus={liveNotice === active ? 'Live snapshot unchanged. Readings were not reloaded.' : undefined}
 				error={windowSource.sourceError ?? (refreshError?.route === active ? refreshError.message : undefined)} />
 		</div>
+		<!-- Inside the menu's grid, so the menu stays put to the end of the page. -->
+		{#if data.ui}
+			<SiteFooter operator repoUrl={data.ui.repo_url} />
+		{/if}
 		<ChartTooltip enabled={hoverEnabled} />
 	</section>
 </div>
@@ -535,14 +537,14 @@
 	}
 	.console-shell {
 		display: grid;
-		gap: var(--console-content-gap);
+		column-gap: var(--console-content-gap);
 		max-inline-size: var(--frame-content-width);
-		padding-block: var(--console-panel-gap) var(--console-group-gap);
+		padding-block-start: var(--console-panel-gap);
 		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
 	}
 	.console-main, .console-route-content { min-inline-size: 0; }
 	.console-main, .console-route-content { isolation: isolate; }
-	.console-main { padding-inline: var(--gutter); }
+	.console-main { padding-inline: var(--gutter); padding-block-end: var(--console-group-gap); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -563,8 +565,8 @@
 		letter-spacing: var(--console-small-tracking);
 	}
 	@media (max-width: 1023px) {
-		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); }
+		.console-shell { padding-block-start: var(--console-control-gap); }
+		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); margin-block-end: var(--console-control-gap); }
 		.route-heading {
 			position: absolute;
 			width: 1px;
@@ -593,17 +595,24 @@
 	}
 	@media (min-width: 1024px) {
 		/* The rail runs from the toolbar to the window edge, so the page's
-		   block padding belongs to the column beside it. */
+		   block padding belongs to the column beside it, and the footer sits
+		   under that column only. */
 		.console-shell {
 			grid-template-columns: var(--console-rail-width) minmax(0, 1fr);
+			grid-template-rows: 1fr auto;
 			align-items: start;
-			padding-block: 0;
+			padding-block-start: 0;
 		}
 		.console-shell[data-rail-collapsed='true'] {
 			grid-template-columns: var(--console-rail-collapsed-width) minmax(0, 1fr);
 		}
+		.console-shell :global([data-console-rail]) { grid-row: 1 / -1; }
+		.console-shell :global([data-site-footer]) {
+			grid-column: 2;
+			margin-inline-start: calc(-1 * var(--console-content-gap));
+		}
 		.console-main {
-			padding-block: var(--console-panel-gap) var(--console-group-gap);
+			padding-block-start: var(--console-panel-gap);
 			padding-inline: 0 var(--console-content-gap);
 		}
 		.console-frame[data-console-chrome='workbench'] {

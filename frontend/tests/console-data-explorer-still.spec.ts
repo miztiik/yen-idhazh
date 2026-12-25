@@ -181,9 +181,9 @@ test('a reader loads real ledgers, queries them, and draws the answer', async ({
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 	)).toBe(true);
 	await page.locator('[data-site-footer]').scrollIntoViewIfNeeded();
-	await expect(page.locator('[data-console-top]')).toBeVisible();
+	await expect(page.locator('[data-back-to-top]')).toBeVisible();
 	await expect(page.locator('.console-toolbar')).toHaveCSS('position', 'sticky');
-	await page.locator('[data-console-top]').focus();
+	await page.locator('[data-back-to-top]').focus();
 	await page.keyboard.press('Enter');
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 	await expect(page.locator('#console-route-title')).toBeFocused();

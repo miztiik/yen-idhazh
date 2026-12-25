@@ -1,112 +1,78 @@
 <script lang="ts">
-	/** Return to the real page top: a toolbar button on the console, a floating one in the reader. */
-	import { onMount } from 'svelte';
+	/** How does a reader get back to the top of any page? */
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { onDestroy } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { prefersReducedMotion } from '$lib/charts/d3/motion';
 
-	let {
-		heading = null,
-		reading = false
-	}: { heading?: HTMLHeadingElement | null; reading?: boolean } = $props();
-	let brandVisible = $state(true);
-	let footerVisible = $state(false);
-	let slotVisible = $state(false);
-	let slot: HTMLSpanElement;
-	const shown = $derived(!brandVisible);
-	const docked = $derived(reading && (slotVisible || footerVisible));
+	let markerPassed = $state(false);
+	let scrollY = $state(0);
+	let innerHeight = $state(0);
+	// A page may ask for its own distance, in window heights, before the button shows.
+	const viewports = $derived(typeof page.data.topViewports === 'number' ? page.data.topViewports : null);
+	const shown = $derived(viewports === null ? markerPassed : scrollY > innerHeight * viewports);
+	let observer: IntersectionObserver | undefined;
+
+	// The console's top bar is sticky, so it never leaves the window; its sentinel does.
+	afterNavigate(() => {
+		observer?.disconnect();
+		markerPassed = false;
+		const marker = document.querySelector('[data-console-scroll-sentinel]')
+			?? document.querySelector('[data-site-header]');
+		if (marker === null) return;
+		observer = new IntersectionObserver((entries) => {
+			markerPassed = !entries[entries.length - 1]!.isIntersecting;
+		});
+		observer.observe(marker);
+	});
+	onDestroy(() => observer?.disconnect());
+
 	function goTop() {
-		const target = heading ?? document.querySelector<HTMLElement>('[data-surface="reading"] h1')
-			?? document.querySelector<HTMLElement>('[data-site-header] a');
-		if (target !== null) {
-			target.setAttribute('tabindex', '-1');
-			target.focus({ preventScroll: true });
-		}
+		const heading = document.querySelector<HTMLElement>('main h1');
+		heading?.setAttribute('tabindex', '-1');
+		heading?.focus({ preventScroll: true });
 		const motionOff = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-base')) === 0;
 		window.scrollTo({ top: 0, behavior: motionOff || prefersReducedMotion() ? 'instant' : 'smooth' });
 	}
-	onMount(() => {
-		const target = document.querySelector(reading ? '[data-site-header]' : '[data-console-scroll-sentinel]');
-		const footer = reading ? document.querySelector('[data-site-footer]') : null;
-		const observer = new IntersectionObserver((entries) => {
-			for (const entry of entries) {
-				if (entry.target === target) brandVisible = entry.isIntersecting;
-				if (entry.target === footer) footerVisible = entry.isIntersecting;
-				if (entry.target === slot) slotVisible = entry.isIntersecting;
-			}
-		});
-		if (target !== null) observer.observe(target);
-		if (footer !== null) observer.observe(footer);
-		if (reading) observer.observe(slot);
-		return () => observer.disconnect();
-	});
 </script>
 
-<span class="top-slot" class:toolbar={!reading} class:reader={reading} class:docked class:shown bind:this={slot}>
-	{#if shown}
-		<button type="button" class="back-to-top" aria-label="Back to top" title="Back to top" onclick={goTop}
-			data-console-top={reading ? undefined : ''} data-reader-top={reading ? '' : undefined}>
-			<Icon id="go-top" size={reading ? 24 : 18} />
-		</button>
-	{/if}
-</span>
+<svelte:window bind:scrollY bind:innerHeight />
+
+{#if shown}
+	<button type="button" class="back-to-top" aria-label="Back to top" title="Back to top" data-back-to-top onclick={goTop}>
+		<Icon id="go-top" size={16} />
+	</button>
+{/if}
 
 <style>
-	.top-slot { display: block; inline-size: 0; }
-	.toolbar { display: contents; }
 	.back-to-top {
-		position: relative;
+		position: fixed;
+		z-index: 20;
+		inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
+		inset-inline-end: calc(var(--space-3) + env(safe-area-inset-right));
 		display: inline-flex;
-		flex: none;
 		align-items: center;
 		justify-content: center;
+		inline-size: 2rem;
+		block-size: 2rem;
 		padding: 0;
-		border: 1px solid var(--color-rule);
+		border: 1px solid var(--color-rule-strong);
 		border-radius: var(--radius-full);
-		background: var(--color-surface);
+		background: var(--color-surface-raised);
+		box-shadow: var(--shadow-md);
 		color: var(--color-text-secondary);
 		cursor: pointer;
 		transition: border-color var(--dur-fast) var(--ease-standard),
 			color var(--dur-fast) var(--ease-standard);
 	}
-	.toolbar .back-to-top { inline-size: 2rem; block-size: 2rem; }
-	.toolbar .back-to-top::after {
+	.back-to-top::after {
 		content: '';
 		position: absolute;
-		inset: -6px -4px;
+		inset: -6px;
 	}
 	.back-to-top:hover {
-		border-color: var(--color-text-tertiary);
-		color: var(--color-text);
-	}
-	.reader {
-		display: none;
-		inline-size: auto;
-		min-inline-size: var(--space-7);
-		min-block-size: var(--space-7);
-	}
-	.reader.shown { display: block; }
-	.reader .back-to-top {
-		position: fixed;
-		z-index: 1;
-		inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
-		inset-inline-start: auto;
-		inset-inline-end: calc(var(--gutter) + env(safe-area-inset-right));
-		min-inline-size: var(--space-7);
-		min-block-size: var(--space-7);
-		padding: 0;
-		border-color: var(--color-rule-strong);
-		border-radius: var(--radius-full);
-		background: var(--color-surface);
-		box-shadow: none;
-		color: var(--color-text-secondary);
-		cursor: pointer;
-	}
-	.reader .back-to-top:hover {
 		border-color: var(--color-accent);
 		color: var(--color-accent-strong);
-	}
-	.reader.docked .back-to-top {
-		position: static;
-		background: transparent;
 	}
 </style>
