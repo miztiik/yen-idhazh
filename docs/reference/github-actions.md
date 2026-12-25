@@ -533,19 +533,17 @@ Give each case its own trial root named `<case>` to prevent filename
 collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 `state/compact/pipeline-tests/<case>/`, traces at
 `state/raw/traces/pipeline-tests/<case>/`. The case slug is separate from the shared
-`run.trial_state_dirname` root. Only the commit job has write permission; validate
-downloaded rows and config-derived paths before staging them. Gather only the draw's
-named UTC day from each declared ledger, not a trial root's accumulated history.
-Every runner names the checked-out commit in its ledger identity, so the commit
-job rejects a result made from a different code version, unless that exact file
-is already committed at its path: the checkout holds the day's earlier
-dispatches, so a later dispatch's artifact carries their files too, and the
-commit job leaves those out. The Python collector checks that new files belong
-to this run and attempt, then passes only those files, their original Git
-evidence and the declared case roots to the
-[shared native Git writer](../architecture/publishing/committing.md#deliver-completed-python-output-to-main).
-Different bytes already at a target on `main` refuse the whole batch.
-A dispatch whose artifact holds only earlier files commits nothing and succeeds.
+`run.trial_state_dirname` root. Only the commit job has write permission. Each
+shard seals its results the way a Digest Work shard does and uploads only that
+sealed folder. The commit job
+(`services/digest-worker/scripts/land-digest-trial-evidence.ts`) admits each shard
+with the [publisher's Work admission](../architecture/publishing/committing.md#land-work-evidence-from-assemble),
+which recomputes every path and writer from committed config and this run's
+identity, and reads every ledger row back before it pushes. A shard that fails a
+check, or whose path already holds different bytes on `main`, is refused alone:
+the other shards land as one add-only commit through the
+[shared Git writer](../architecture/publishing/committing.md#deliver-completed-files-to-main),
+and the job ends red. A dispatch that sealed nothing commits nothing and succeeds.
 The dispatch never writes production ledgers or digest/site payloads. Gardener
 packs its Parquet independently, and Explorer can query that compact data as
 separate trial tables.

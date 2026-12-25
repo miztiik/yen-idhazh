@@ -3,8 +3,8 @@ import { GenerateModelCompletionResponseSchema, ServingFailureSchema } from "../
 import { createServingApp } from "../src/create-serving-app";
 import { ROUTES } from "../src/declare-serving-contracts";
 import type { CompletionRequest } from "../src/declare-serving-contracts";
-import { readEngineStream } from "../src/read-engine-stream";
-import { CUT_REPLY, replay } from "./recorded-engine-replies";
+import { readEngineAnswer } from "../src/read-engine-reply";
+import { CUT_ANSWER } from "./recorded-engine-answers";
 
 const host = "127.0.0.1:8805";
 const request = { model: "gemma-4-e2b-it", max_tokens: 16, messages: [{ role: "user", content: "Count to fifty." }] };
@@ -18,8 +18,8 @@ function serve(events: string[] = []) {
     },
     async complete({ messages }: CompletionRequest) {
       events.push(`start ${messages[0]!.content}`);
-      const { body, now } = replay(CUT_REPLY);
-      const reply = await readEngineStream(body, { model: "gemma-4-e2b-it", maxTokens: 16, maxReplyBytes: 1 << 20, started: 0, now });
+      await Bun.sleep(10);
+      const reply = readEngineAnswer(CUT_ANSWER, { model: "gemma-4-e2b-it", maxTokens: 16, maxReplyBytes: 1 << 20 });
       events.push(`end ${messages[0]!.content}`);
       return reply;
     },
