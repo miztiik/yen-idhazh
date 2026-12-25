@@ -780,14 +780,15 @@ bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
 ```
 
-The small-model server checks its replies against llama-serving's contract, so
-install both:
+The small-model server checks its replies against llama-serving's contract, and
+the test tool links the machine APIs, so install each local package they reach:
 
 ```powershell
-bun install --frozen-lockfile --cwd services/llama-serving
-bun install --frozen-lockfile --cwd services/serve-small-model
+'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','services/serve-small-model','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
 bun run --cwd services/serve-small-model check
 bun run --cwd services/serve-small-model test
+bun run --cwd tools/small-model-tests check
+bun run --cwd tools/small-model-tests test
 ```
 
 The existing saved-handoff check also requires its locked shared metadata and
@@ -947,13 +948,13 @@ leased draw route, input refusal, foreign-listener rejection and verified
 cluster-before-encoder cleanup. Both use the same prepared native artifacts;
 ordinary similarity tests do not start a model.
 
-Council fixtures that write several listener ports into one configuration reserve
-them together (`tools/council-caller/test/reserve-loopback-ports.ts`): a port
-released before the next is chosen can come back as the same number, and the
-listener map refuses two groups at one address. A reserved port is still released
-before the code binds it; only code that binds port 0 and reports the port it got
-removes that last window. A listener the code only talks to, such as the model
-origin, stays open for the whole test instead of being released to read its number.
+Tests that need several listener ports at once reserve them together
+(`tools/council-caller/test/reserve-loopback-ports.ts`): a port released before
+the next is chosen can come back as the same number, and two listeners cannot
+share one. A reserved port is still released before the code binds it; only code
+that binds port 0 and reports the port it got removes that last window. A
+listener the code only talks to, such as the model origin, stays open for the
+whole test instead of being released to read its number.
 
 These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
