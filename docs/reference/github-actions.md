@@ -72,7 +72,10 @@ evaluation records. The command loads and validates config files from the
 committed `config/` directory by default. A direct invocation may pass
 `--config <directory>` to select another config root; the same loader validates
 it before the report runs. The workflow exposes no config-root input, so its
-scheduled and manually dispatched runs keep the committed default.
+scheduled and manually dispatched runs keep the committed default. The Python
+report reads those ledgers through the native TypeScript reader, so the
+workflow installs Bun and the four locked packages that own that command and
+its contracts.
 
 ## Content refresh
 
