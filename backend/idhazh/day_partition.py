@@ -4,9 +4,8 @@ The peer of `month_partition`, which holds the month boundaries, and both stay
 live because both grains do. A day is a path of three segments, so the questions
 here are what one segment may be and which days a window names.
 
-Every reader of a day folder asks this module what a segment is - the ledger
-door's raw day folders (`ledger/raw_files.py`) and the trial-ledger check
-(`utilities/pipeline_test_ledgers.py`) - so the rule is written once.
+Every reader of a day folder asks this module what a segment is, such as the
+ledger door's raw day folders (`ledger/raw_files.py`), so the rule is written once.
 
 **A segment is ASCII digits, and the clause is written out.** `\\d` in a `str`
 pattern matches another script's numerals, so `re.fullmatch(r"\\d{2}", stem)`

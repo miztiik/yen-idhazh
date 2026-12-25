@@ -43,7 +43,7 @@ describe("job summary", () => {
       version: "2026-12-25", task: "tags", run_id: "1", attempt: 1, git_sha: "a", measured_at: "2026-12-25T00:00:00Z",
       system_prompt: "", host: null,
       models: [{
-        preset: "models/x.json", readiness: null, engine_speed: null, peak_memory_bytes: null, error: null,
+        preset: "models/x.json", readiness: null, peak_memory_bytes: null, error: null,
         answers: [{
           article_id: "operator-article", source: "operator", title: "a|b <b>", input_chars: 1,
           reply: "</pre><a href=x>click</a>", answer: null, wall_ms: 1, elapsed_ms: null, finish_reason: "stop", usage: null,

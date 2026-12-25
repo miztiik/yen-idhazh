@@ -1,11 +1,10 @@
 /** What does one model answer for one task's articles, and how fast? */
-import { requestCompletion } from "@idhazh/serve-small-model/client";
-import { ServingError } from "@idhazh/serve-small-model/contracts";
-import { measureEngineSpeed } from "@idhazh/serve-small-model/engine-speed";
-import { startSmallModelServer } from "@idhazh/serve-small-model/server";
-import { loadModelPreset, loadServingSettings } from "@idhazh/serve-small-model/settings";
+import { requestCompletion } from "@idhazh/serve-litert/client";
+import { ServingError } from "@idhazh/serve-litert/contracts";
+import { startLitertServer } from "@idhazh/serve-litert/server";
+import { loadModelPreset } from "@idhazh/serve-litert/settings";
 import { ModelResultSchema } from "./declare-test-contracts";
-import type { Answer, ModelResult, TestArticle, TestSettings } from "./declare-test-contracts";
+import type { Answer, ModelResult, TestArticle } from "./declare-test-contracts";
 import { buildRequest, readAnswer } from "./plan-task";
 import type { TaskPlan } from "./plan-task";
 
@@ -38,15 +37,15 @@ async function answer(origin: string, plan: TaskPlan, model: string, article: Te
 /** One model's failure is recorded and the other models still run. */
 export async function runModel(input: {
   root: string; home: string; preset: string; plan: TaskPlan; articles: TestArticle[];
-  settings: TestSettings; signal: AbortSignal; timeReply: TimeReply;
+  signal: AbortSignal; timeReply: TimeReply;
 }): Promise<ModelResult> {
-  const { root, home, preset, plan, articles, settings, signal, timeReply } = input;
+  const { root, home, preset, plan, articles, signal, timeReply } = input;
   const result: ModelResult = {
-    preset, readiness: null, engine_speed: null, peak_memory_bytes: null, error: null, answers: [],
+    preset, readiness: null, peak_memory_bytes: null, error: null, answers: [],
   };
   try {
     const model = await loadModelPreset(root, preset);
-    const server = await startSmallModelServer({ root, preset, home, signal });
+    const server = await startLitertServer({ root, preset, home, signal });
     try {
       result.readiness = server.readiness;
       for (const [index, article] of articles.entries()) {
@@ -56,14 +55,6 @@ export async function runModel(input: {
       result.peak_memory_bytes = await server.peakMemoryBytes();
     } finally {
       await server.stop();
-    }
-    const benchmark = settings.engine_benchmark;
-    if (benchmark !== null) {
-      const serving = await loadServingSettings(root);
-      result.engine_speed = await measureEngineSpeed({
-        model, home, prefillTokens: benchmark.prefill_tokens, decodeTokens: benchmark.decode_tokens,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(serving.request_timeout_seconds * 1000)]),
-      });
     }
   } catch (error) {
     result.error = message(error);

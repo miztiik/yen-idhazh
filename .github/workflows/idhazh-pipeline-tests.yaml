@@ -248,17 +248,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
-
-      # The one file every runner works, from the plan job. It lands where
-      # `pipeline_test_case.py` looks for it.
+      # The one file every runner works, from the plan job. It lands where the
+      # trial's prepare step and `run-digest-trial.ts` read it.
       - name: Take the selected articles
         uses: actions/download-artifact@v8
         with:
@@ -384,27 +375,14 @@ jobs:
       # The ledgers, separately from the tree above, because the `commit` job
       # downloads them into its own checkout and must never be handed the article
       # text that tree carries. `corpus/` is the one place this project commits
-      # article text.
-      #
-      # Gathered into one fixed directory rather than uploaded by a glob over
-      # `state/`. An artifact's internal root is the common ancestor of what
-      # matched, so a glob would unpack one test case's ledger at a different
-      # depth from another's.
-      - name: Gather the ledgers the test case wrote
-        if: always()
-        env:
-          RUN_DATE: ${{ needs.plan.outputs.date }}
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/pipeline_test_ledgers.py gather \
-            --tree backend/var/trial-ledgers --day "$RUN_DATE"
-
+      # article text. Each shard sealed its own folder, the way a Digest Work
+      # shard does, and nothing else is uploaded.
       - name: Upload the ledgers the test case wrote
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pipeline-tests-ledgers-${{ github.run_id }}-${{ matrix.test_case }}-${{ matrix.runner }}
-          path: backend/var/trial-ledgers/
+          path: backend/var/digest-trial-work/*/*/sealed-receipts/
           if-no-files-found: ignore
           retention-days: 90
 
@@ -502,14 +480,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
+      - uses: ./.github/actions/machine-apis
 
-      - name: Install
-        run: pip install -e .
+      - name: Install the trial report
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --ignore-scripts --cwd services/digest-worker
 
       - name: Take what the test cases produced
         uses: actions/download-artifact@v8
@@ -528,18 +504,18 @@ jobs:
           EXPECTED_ITEM_IDS: ${{ needs.plan.outputs.item_ids }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case_report.py \
-            --expected "$EXPECTED_ITEM_IDS" | tee -a "$GITHUB_STEP_SUMMARY"
+          bun run --no-install services/digest-worker/scripts/report-digest-trial.ts \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The runners' own measurements, kept. Its own job because it is the only
   # thing here that writes to the repository. The runners read the open web;
   # this one never does, and what crosses between them is read against the
-  # contracts before anything is staged.
+  # contracts before anything lands.
   #
   # It runs whenever the plan did and nobody cancelled: a runner that failed
-  # still measured what it reached. A dispatch whose runners wrote nothing
-  # uploads nothing, the download below then brings nothing, and the commit
-  # finds nothing to stage.
+  # still measured what it reached. A dispatch whose runners sealed nothing
+  # uploads nothing, the download below then brings nothing, and the job
+  # lands nothing.
   commit:
     needs: [plan, test-case]
     if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.retained_source_run == '' && inputs.retained_item_ids == '' }}
@@ -550,19 +526,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: ./.github/actions/machine-apis
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
+          publication_runtime_ready: 'true'
 
-      # The check below reads the committed contracts, so it needs the package.
-      - name: Install
-        run: pip install -e .
+      - uses: ./.github/actions/digest-work-runtime
 
-      # Into a scratch directory, never straight onto `state/`. The check has to
-      # read exactly what arrived, and a download unpacked over the checkout
-      # would be read together with rows that are already committed.
+      # Into a scratch directory, never straight onto `state/`: only the sealed
+      # folders arrive, and nothing is filed until it has been checked.
       - name: Take the ledgers the test cases wrote
         uses: actions/download-artifact@v8
         with:
@@ -570,25 +543,15 @@ jobs:
           merge-multiple: true
           path: backend/var/trial-ledgers
 
-      # The control, and the reason this job may hold a write at all. Every file
-      # is read through the reader production uses for it and every directory
-      # name comes from committed code and config, so nothing the open web
-      # touched decides a path (Guardrail #11). A refusal ends the job before
-      # anything is staged.
-      - name: Check the ledgers against their contracts
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/pipeline_test_ledgers.py check \
-            --tree backend/var/trial-ledgers
-
-      - uses: ./.github/actions/publication-runtime
-
-      # One collector validates exact artifacts and independently declared case roots.
-      - name: Commit the ledgers the test cases wrote
+      # The control, and the reason this job may hold a write at all. The Digest
+      # publisher's admission recomputes every path and writer from committed
+      # config and this run, and every row is read back before the add-only
+      # commit, so nothing the open web touched decides a path (Guardrail #11).
+      # A shard that fails a check is refused alone, the others land, and the job
+      # ends red.
+      - name: Check and commit the ledgers the test cases wrote
         env:
-          COMMIT_MESSAGE: 'pipeline tests: what the test cases wrote'
-          NOTHING_STAGED_MESSAGE: 'the test cases wrote no ledger this dispatch has not already committed'
-          PUSH_FAILED_MESSAGE: 'the pipeline-test ledgers lost every push attempt'
-        run: |
-          set -euo pipefail
-          python backend/utilities/pipeline_test_publish.py --tree backend/var/trial-ledgers
+          RUN_DATE: ${{ needs.plan.outputs.date }}
+        run: >-
+          bun run --no-install services/digest-worker/scripts/land-digest-trial-evidence.ts
+          --receipts backend/var/trial-ledgers

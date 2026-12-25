@@ -21,15 +21,13 @@ import { classifyDigestConnectionFailure } from "../src/classify-digest-connecti
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
-import { readWorkDeliveryEvidence } from "./read-work-receipts";
+import { recordWorkShardEvidence } from "./record-work-shard-evidence";
 import { WORK_RECEIPT_ROOTS } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { readWorkflowDigestShard } from "./read-workflow-digest-shard";
-import { recordDigestShardLaunch } from "./record-digest-shard";
 import { runDigestShardLaunch } from "./run-digest-shard";
 
 const MemberSuffixes = [ARTICLE_MEMBER_SUFFIX, SUMMARY_MEMBER_SUFFIX, EVAL_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX, HEALTH_MEMBER_SUFFIX];
 const Case = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
-const TrialLedgerPrefix = "pipeline-tests";
 
 async function shareTrialItems(input: { itemIds: readonly string[]; from: string; to: string }) {
   await mkdir(input.to, { recursive: true });
@@ -133,30 +131,14 @@ async function runPrivateShard(
     }
   } finally {
     if (trial !== undefined) {
-      let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
       try {
-        const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory: join(root, "config") });
-        recordFiles = record.completed_files;
-      } catch {
-        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "record_refused" });
-      }
-      try {
-        const { receipts } = await readWorkDeliveryEvidence({
-          configDirectory: join(root, "config"), date, writer, performanceDirectory, recordFiles, stateRoot,
+        await recordWorkShardEvidence({
+          layout: { scratch, configDirectory: join(root, "config"), performanceDirectory, stateRoot },
+          date, writer, record: { ...common, stateRoot, configDirectory: join(root, "config") },
           assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
             .map(article => article.item_id)),
           warn: stage => writeEventLine({ event: "trial_work_evidence_unavailable", stage }),
         });
-        for (const receipt of receipts) {
-          const parts = receipt.targetPath.split("/").slice(1);
-          const target = receipt.scope === "traces"
-            ? join(root, "state", "raw", "traces", TrialLedgerPrefix, trial, ...parts.slice(1))
-            : join(root, "state", "raw", TrialLedgerPrefix, trial, ...parts.slice(1));
-          await mkdir(dirname(target), { recursive: true });
-          const source = await regularLedgerPath(scratch, receipt.sourcePath, "file",
-            () => new Error("Trial output receipt is not a plain file"));
-          await link(source, target);
-        }
       } catch {
         writeEventLine({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" });
       }
