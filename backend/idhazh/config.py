@@ -103,19 +103,6 @@ def load_models(config_dir: Path, models_file: str) -> ModelsConfig:
     return parse_models(named, (config_dir / named).read_text(encoding="utf-8"))
 
 
-def refuse_a_trial_case_named_for_a_claimed_root(app: AppConfig) -> None:
-    """A case slug may not reuse a child of `state/` owned by a ledger."""
-    from idhazh.ledger.paths import claimed_roots
-
-    case_dirname = app.run.trial_case_dirname
-    if case_dirname is not None and case_dirname in claimed_roots():
-        raise ValueError(
-            "config/idhazh.json is refused: run.trial_case_dirname "
-            f"{case_dirname!r} is a child of state/ already owned by the ledger "
-            "door or a ledger family"
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class Settings:
     """Every tunable the run will consult, already validated."""
@@ -178,7 +165,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     for name in council.judge_names:
         judge_file = f"judges/{name}.json"
         read[judge_file] = (config_dir / judge_file).read_text(encoding="utf-8")
-    refuse_a_trial_case_named_for_a_claimed_root(app)
     chosen = app.models_file
     read[chosen] = (config_dir / chosen).read_text(encoding="utf-8")
     models = parse_models(chosen, read[chosen])
