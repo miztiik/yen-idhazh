@@ -11,11 +11,10 @@ import {
 import {
   NativeRelativePathSchema,
 } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
+import { PublicationReceiptSchema } from "../../../packages/common-contracts/src/schemas/publication-receipt.schema";
 import {
   CommitShaSchema,
   RelPathSchema,
-  SchemaVersionSchema,
-  Sha256Schema,
 } from "../../../packages/common-contracts/src/schemas/primitives";
 import { writeAtomically } from "../../../packages/ledger-file-writer/src/atomic-file";
 import { z } from "zod";
@@ -23,7 +22,6 @@ import { z } from "zod";
 const INVENTORY_PATH = "frontend/public/publication.json";
 const IMPORTED_STATE_REF = "refs/worktree/publication-input-state";
 const RECEIPT_ROOT = "backend/var/publication";
-const PUBLICATION_RECEIPT_VERSION = "2026-10-09";
 const MAX_GIT_PATH_ARGUMENT_BYTES = 16_000;
 const PublicationReceiptJobSchema = z.enum(["work", "assemble", "backfill"]);
 const GIT_ENVIRONMENT_KEYS = [
@@ -36,12 +34,6 @@ const GIT_ENVIRONMENT_KEYS = [
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_PREFIX",
 ] as const;
-
-const PublicationReceiptSchema = z.strictObject({
-  version: SchemaVersionSchema.default(PUBLICATION_RECEIPT_VERSION),
-  identity: WriterIdentitySchema,
-  writes: z.record(RelPathSchema, Sha256Schema).default({}),
-});
 
 export type PublishedInputReceiptJob = "work" | "assemble" | "backfill";
 
