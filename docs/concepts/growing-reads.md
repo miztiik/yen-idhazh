@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -106,11 +106,6 @@ in days would forget the oldest retirement. Its ledger is bounded instead, by
 it 36 calendar months after the year ends, and the committed ledger holds no
 row today.
 
-**A report about a whole series has no time bound.** `ledger.load_visual_prunes`
-answers *is the picture backlog shrinking*, which is a question about every pass
-on record. Its ledger is bounded by `compact-visual-prunes` once that runs live,
-at 13 month files and 45 to 76 day files.
-
 **A rolling window is already bounded, by its writer.** `corpus.read_rows` is
 unbounded in code and bounded by design: `roll` evicts the oldest on every
 harvest, so the file this opens does not grow however long the project runs. A
@@ -199,7 +194,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | Read | What it opens | Why no cover |
 | --- | --- | --- |
 | `ledger.load_retirements` | the compact indexes of `feed-retirements`, every file they name, and the raw files of the days none names | a retirement is permanent within its ledger. The ledger is bounded instead, by the compaction's yearly expiry, and it holds no row today |
-| `ledger.load_visual_prunes` | the same three kinds of file of `visual-prunes` | the report is about the whole series. Once `compact-visual-prunes` runs live it is at most 13 month files and 45 to 76 day files; until then it opens one raw file per run, about 1,825 more files a year; no scheduled job calls it today |
 | `read_article_corpus.read_snapshot` | one manifest and its named clean article parts | verified against dedicated harvester part and snapshot byte bounds |
 | `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
 | `publication_checks.run_publication_checks` | every committed `digest.json` under `frontend/public/digest/` | a published day is frozen, but the contracts it is read through are not, so any day can stop matching on a commit that changes a shape. The receipt that used to skip an unchanged day was decommissioned on 2026-09-27: it settled a day on a recorded payload LENGTH, which let a receipt earned over one tree pass a same-length day in another. Measured 44 MB/s (2026-09-08), so the 727-day horizon reads in 30-60 s on the runner |

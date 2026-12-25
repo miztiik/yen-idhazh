@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -342,7 +342,7 @@ a named read refusal.
 
 **Coverage serves its days without a file.** The reader does not fetch a file for an `empty` period or a `lost` day. It warns by name for lost dates. The trial state verifier in `backend/idhazh/ledger/stored_output.py` counts coverage as a recorded period and refuses a file it finds at that path.
 
-`ledger.load_retirements` and `ledger.load_visual_prunes` read this way and keep their signatures. Both ask about their ledger's whole history, which violates the fixed-size input rule in [CLAUDE.md](../../../CLAUDE.md) Guardrail #12. A reader of item-health, summary-quality-evals or host-fingerprint names its days and calls `load_days`; one that calls `load_ledger_rows` is asking about the whole history and must use a fixed-size input.
+`ledger.load_retirements` reads this way and keeps its signature. It asks about its ledger's whole history, which violates the fixed-size input rule in [CLAUDE.md](../../../CLAUDE.md) Guardrail #12. A reader of item-health, summary-quality-evals or host-fingerprint names its days and calls `load_days`; one that calls `load_ledger_rows` is asking about the whole history and must use a fixed-size input.
 
 ## The envelope inside the file
 
@@ -428,7 +428,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | Ledger | Writer now | Reader now | Files under |
 | --- | --- | --- | --- |
 | feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, which nothing calls now | the day each address was retired, because the row has no `date` field |
-| visual cleanup record | the gardener's `visual-prune` task, through `persistLedger` in `@idhazh/ledger-file-writer` | `ledger.load_visual_prunes` | the day its `date` names |
+| visual cleanup record | the gardener's `visual-prune` task, through `persistLedger` in `@idhazh/ledger-file-writer` | Data explorer, for its selected period | the day its `date` names |
 | item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
 | summary-quality-evals, the eval ledger | Digest Record and Digest Publisher use the same ledger writer as item-health. A read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)). | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |

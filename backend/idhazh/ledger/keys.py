@@ -37,7 +37,6 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
 from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
 from idhazh.ledger.paths import is_judge_ledger
@@ -81,14 +80,6 @@ def host_record_key(row: HostFingerprintRow | HostHardwareRow) -> tuple[str, ...
     if row.job is None or row.pipeline_name is not None or row.task_name is not None:
         raise ValueError("host row has incomplete task identity")
     return (row.date, row.run_id, str(row.job), str(row.shard))
-
-
-#: What makes two cleanup rows the same record. One cleanup pass per run, so a
-#: second row under one run id is a second attempt at one execution rather than
-#: a second cleanup. Both attempts walked the same tree and would report the
-#: same counts, so the first row wins and there is nothing for a preference rule
-#: to choose between.
-VISUAL_PRUNE_KEY: Final = ("date", "run_id")
 
 
 #: What makes two counterfactual rows the same record. One run scores one
@@ -292,7 +283,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: _DoorShape(
         ("date", "run_id", "item_id", "visual_id"), VisualAttemptRow
     ),
-    LedgerName.VISUAL_PRUNES: _DoorShape(VISUAL_PRUNE_KEY, VisualPruneRow),
     LedgerName.FEED_RETIREMENTS: _DoorShape(FEED_RETIREMENT_KEY, FeedRetirementRow),
     LedgerName.ITEM_HEALTH: _DoorShape(ITEM_HEALTH_KEY, ItemHealthRow),
     LedgerName.SUMMARY_QUALITY_EVALS: _DoorShape(OBSERVATION_KEY, EvalRow),

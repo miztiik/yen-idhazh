@@ -104,6 +104,10 @@ describe("the registry of declarations", () => {
     expect(door("gardener").key).toEqual(["date", "run_id", "task"]);
   });
 
+  test("keeps one picture-cleanup row for each run of a day", () => {
+    expect(door("visual-prunes").key).toEqual(["date", "run_id"]);
+  });
+
   test("keys only cells its contract declares", () => {
     for (const declaration of declarations) {
       const contract = declaration.storage === "door" ? declaration.admission.contracts[0] : declaration.contract;

@@ -4,7 +4,6 @@ import {
   CounterfactualScoreRowContract, EvalRowContract, FeedHealthRowContract, FeedRetirementRowContract,
   ItemHealthRowContract,
   SeenRowContract, StrictPublishedRowContract, VisualAttemptRowContract,
-  VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema } from "@idhazh/ledger-file-writer";
 import { fieldsToLogical } from "../src/published-ledger-contracts";
@@ -18,7 +17,6 @@ const COPIES = {
   "summary-quality-evals": EvalRowContract,
   published: StrictPublishedRowContract,
   "feed-retirements": FeedRetirementRowContract,
-  "visual-prunes": VisualPruneRowContract,
   "visual-design-attempts": VisualAttemptRowContract,
   "counterfactual-scores": CounterfactualScoreRowContract,
 } as const;
