@@ -730,8 +730,8 @@ whole column with blanks read as zero is wrong by the share of blanks.
 still read and still written, so since 2026-09-13 a failed summarize row carries
 the five cost cells and the call slots exactly as an ok row does. Before that
 date it carried none of them: 93 of 93 failed summarize rows in the committed
-ledger are blank, and `reconcile_prefill` skips a blank rather than pooling it,
-so the model server counted those requests and this ledger counted none of them
+ledger are blank. Pooled readers skip a blank, so the model server counted
+those requests and this ledger counted none of them
 ([../summarize/throughput.md](../summarize/throughput.md#a-reply-the-stage-refused-used-to-be-missing-from-one-side-of-this-check)
 has the size). The cells stay blank only where no call returned, which is the
 one failure that really was free.

@@ -117,10 +117,9 @@ def test_a_payload_written_before_the_split_still_validates() -> None:
 def test_a_row_that_records_one_call_may_not_keep_the_other_call_s_total() -> None:
     """The rule that lets every pooled reader stay folded and stay correct.
 
-    `reconcile_prefill` compares this ledger's summed tokens against the model
-    server's own job totals inside 5 percent, and the server counts every call
-    it answered. A row recording one call and leaving the total at that call's
-    numbers would put it permanently red with nothing wrong.
+    The model server counts every call it answered. A row recording one call
+    and leaving the total at that call's numbers would undercount the item and
+    make every pooled reader wrong.
     """
     first, second = _two_calls()
     row = ItemHealthRow.model_validate(

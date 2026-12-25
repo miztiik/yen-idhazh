@@ -16,10 +16,9 @@ import pytest
 from support.ledger import (
     seed_feed_health,
     seed_host_fingerprint,
-    seed_item_health,
     writer_identity,
 )
-from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
+from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import config, ledger
 from idhazh.contracts.base import ServerJob, derive_url_key
@@ -33,29 +32,19 @@ from idhazh.contracts.file_envelope import (
     Tier,
 )
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
-from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.seen import PublishedRow
 from idhazh.ledger import filenames, ledger_files
 from idhazh.ledger.persist import _rendered
-from idhazh.telemetry.host_prompt_totals import read_recorded_prompt_totals
-from utilities.reconcile_prefill import TOLERANCE, reconcile
 
 pytestmark = pytest.mark.contract
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-STATE_FIXTURES = FIXTURES_DIR / "state"
 DATE = "2026-08-23"
 RUN_ID = "2026-08-23-1"
 URL = "https://example.org/items/one"
 URL_KEY = derive_url_key(URL)
-#: The one committed run both instruments measured. Its four `runtime-log-*`
-#: artifacts were pulled before they expired and its item-health rows were
-#: lifted into a committed fixture, so the reconciliation runs on real data with
-#: no network and no mocks (Guardrail #7).
-RECONCILED_DATE = "2026-08-26"
-RECONCILED_RUN = "2026-08-26-5"
 
 
 def published_row(*, url_key: str = URL_KEY, on: str = DATE) -> PublishedRow:
@@ -801,83 +790,3 @@ def test_between_two_writers_of_one_run_the_read_that_carried_articles_wins(
     )
     seed_feed_health(later, DATE, [account(FetchOutcome.OK, items=0, at="07:00:00")])
     assert [(row.outcome, row.items) for row in health_rows(later)] == [(FetchOutcome.OK, 9)]
-
-
-# --- The server's own counters, and what they are for ----------------------
-
-
-def test_the_ledgers_prefill_rate_agrees_with_the_servers_own_counters(tmp_path: Path) -> None:
-    """The ledger's prefill rate holds against the server's own counters, on one real captured run.
-
-    `docs/architecture/summarize/throughput.md` and the console both publish a
-    read rate derived from the item-health ledger, which sums a field copied out
-    of one model reply per item. The server counted the same work for itself.
-    Until the counters were captured the two could not be held against each
-    other at all, which is what Guardrail #10 forbids.
-
-    The tolerance was written down before either side was read. **Both sides are
-    captures**: the four `.prom` bodies come from run `2026-08-26-5`'s
-    `runtime-log-*` artifacts, and the 160 ledger rows are that same run's rows,
-    lifted byte for byte out of the day file the run committed and kept as a
-    CSV fixture. Reading the live ledger
-    instead put a fuse on a date nobody chose - the day retention rolled that
-    day out of `state/`, this test would have gone red on a pull request that
-    did not touch it (`CLAUDE.md` section 12).
-
-    Both sides are filed through the ledger door into this test's own tree - the
-    census read through its contract, the counters under the job that drew each
-    machine - and the operator's own `reconcile` reads them back, so the figure
-    checked is the figure an operator is shown.
-    """
-    state = tmp_path / "state"
-    machines = []
-    for path in (
-        FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-0.prom",
-        FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-1.prom",
-        FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-2.prom",
-        FIXTURES_DIR / "runtime" / "2026-08-26-5-shard-3.prom",
-    ):
-        prompt = read_recorded_prompt_totals(path.read_text(encoding="utf-8"))
-        machines.append(
-            HostFingerprintRow(
-                version=HostFingerprintRow.schema_version(),
-                date=RECONCILED_DATE,
-                run_id=RECONCILED_RUN,
-                shard=int(path.stem[-1]),
-                server_prompt_tokens=prompt.tokens,
-                server_prompt_seconds=prompt.seconds,
-            )
-        )
-    assert len(machines) == 4, "all four shards, or the run figure is not the run"
-    assert seed_host_fingerprint(state, machines) == 4
-    with (STATE_FIXTURES / "prefill-oracle" / "item-health.csv").open(
-        encoding="utf-8", newline=""
-    ) as handle:
-        census = [ItemHealthRow.from_csv_row(cells) for cells in csv.DictReader(handle)]
-    assert seed_item_health(state, RECONCILED_DATE, census) == len(census)
-
-    result = reconcile(state, run_id=RECONCILED_RUN)
-
-    assert result.server.parts == 4, "every shard's counters were read back"
-    assert result.ledger.parts == 116, (
-        "the captured run pools 116 of its 160 rows - the rest recorded no timings. "
-        "A different count means the fixture was edited, not that the archive moved"
-    )
-    gap = abs(result.ledger.rate - result.server.rate) / result.server.rate
-    assert gap <= TOLERANCE, (
-        f"ledger {result.ledger.rate:.4f} tok/s against server {result.server.rate:.4f} tok/s "
-        f"is {gap * 100:.2f} percent apart, outside the {TOLERANCE * 100:.0f} percent bound"
-    )
-
-
-def test_a_run_with_no_committed_snapshot_says_so_rather_than_reporting_zero() -> None:
-    """An audit that finds nothing must not read as an audit that found agreement.
-
-    Asked of the same captured tree the oracle above reads, which holds no
-    counter snapshot at all - so the empty answer comes from a tree fixed in
-    size rather than from a date the real ledger happens not to carry yet.
-    """
-    result = reconcile(STATE_FIXTURES / "prefill-oracle", run_id="1970-01-01-1")
-
-    assert result.server.parts == 0
-    assert "nothing to check against" in result.verdict

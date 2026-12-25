@@ -1498,11 +1498,11 @@ class ItemHealthRow(Contract):
         the summary slot and leaves the label slot empty, and rows that fill both
         stay valid.
 
-        The sum rule is what lets every reader that pools these cells -
-        `reconcile_prefill`, `publish_day_metrics`, `publish_console_band` and the
-        console's own pooled rates - stay correct with no edit of its own the day a
-        second call starts being recorded. A row that recorded one call and left
-        the total at that call's numbers would send all four quietly wrong.
+        The sum rule keeps every reader that pools these cells - publication,
+        the console band and the console's own pooled rates - consistent without
+        an edit the day a second call starts being recorded. A row that recorded
+        one call and left the total at that call's numbers would send every
+        pooled reader quietly wrong.
         """
         filled = 0
         for slot in CALL_SLOTS:

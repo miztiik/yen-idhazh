@@ -292,9 +292,8 @@ produces it any more. Like every other confidence reason, it produces no
 reader-facing warning.
 
 Historical `band` cells and scorer identities remain time-of-write records.
-`backend/utilities/reband_scores.py` can report how their `hhem` values grade
-today without rewriting them. Published historical items have no raw HHEM score;
-neither a newer day wrapper nor a newer served-view stamp recovers one.
+Published historical items have no raw HHEM score; neither a newer day wrapper
+nor a newer served-view stamp recovers one.
 
 The checker/verdict bundle is `metrics-6` in newly derived `scorer_version`
 values. Its change identifies the retired native measurements and HHEM-only
@@ -753,7 +752,9 @@ remove the retained HHEM evaluation or its provenance.
 
 **Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. This records what section 1a opened; none of the four has been proposed or decided.
 
-**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, re-banding under new thresholds, an exact percentile and any slice its key did not name - and it existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one on its own; a row goes only with its year, 36 calendar months after that year ends ([ledger compaction](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
+**Eval rows are kept until yearly expiry, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, recalculation under
+new thresholds, an exact percentile and any slice its key did not name - and it
+existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one on its own; a row goes only with its year, 36 calendar months after that year ends ([ledger compaction](../architecture/publishing/ledger-compaction.md#yearly-expiry)).
 
 **No index decides which measurements may be filed.** A lookup under `state/summary-quality-evals-index/` used to refuse any measurement the ledger already held, from any day. It held a copy of the ledger's own keys and nothing else - 16,120 IDs against 16,120 distinct measurements on 2026-10-04 - and every job that filed rows rewrote its shared root and database files. That shared file is what made two jobs racing to push conflict in Git: the four digest runs from 2026-10-03 14:43 UTC to 2026-10-04 08:30 UTC all failed at the step that commits the day, three on conflicts in lookup files and one on a migration the lookup required, and 2026-10-03 needed a manual recovery. What the lookup alone stopped was the same words filed on two different days, and that barely happens: of the 163 repeats it refused in the batches waiting on 2026-10-04, none came from another day, and an article summarised again got different words in 19 of 19 cases. So each job files its own raw file and reads nothing first, as item health does; a read of named days keeps one row per measurement each day, and a whole-ledger read keeps the first one across every day. What this gives up is a rare second row under a later day.
 
@@ -899,9 +900,9 @@ A year goes 36 calendar months after it ends
 Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
-**Every utility that needs an item-level row reaches every month.**
-`label_queue.py` and `reband_scores.py` read the rows through the ledger door,
-so neither has a month it cannot see.
+**Every retained utility that needs an item-level row reaches every month.**
+`label_queue.py` reads the rows through the ledger door, so it has no month it
+cannot see.
 
 **It packs live.** The console reads the packed files, so the declaration says
 `dry_run: false`, and a live compaction deletes a raw file once its rows are
