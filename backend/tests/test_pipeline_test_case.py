@@ -56,4 +56,3 @@ def test_a_runner_given_no_selected_articles_refuses_with_the_unserved_exit_code
     (tmp_path / pipeline_test_case.TEST_CASES_ROOT / test_case.id / "config").mkdir(parents=True)
     assert pipeline_test_case.run(settings, test_case.id, DAY, 0, 42) == pipeline_test_case.REFUSED
     assert pipeline_test_case.SELECTED_ARTICLES_FILE.as_posix() in capsys.readouterr().err
-
