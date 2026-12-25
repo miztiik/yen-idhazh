@@ -780,15 +780,13 @@ bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
 ```
 
-The small-model server checks its replies against llama-serving's contract, so
-install both:
+The small-model server checks its replies against llama-serving's contract, and
+the test tool links the machine APIs, so install each local package they reach:
 
 ```powershell
-bun install --frozen-lockfile --cwd services/llama-serving
-bun install --frozen-lockfile --cwd services/serve-small-model
+'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','services/serve-small-model','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
 bun run --cwd services/serve-small-model check
 bun run --cwd services/serve-small-model test
-bun install --frozen-lockfile --cwd tools/small-model-tests
 bun run --cwd tools/small-model-tests check
 bun run --cwd tools/small-model-tests test
 ```

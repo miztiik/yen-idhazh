@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { withMachineSession } from "@idhazh/host-probes/machine-session";
 import { readVerifiedHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
+import { loadModelPreset } from "@idhazh/serve-small-model/settings";
 import { TASKS, TaskNameSchema, TEST_VERSION, ShardResultSchema } from "./declare-test-contracts";
 import type { ModelResult, ShardResult, TaskName } from "./declare-test-contracts";
 import { loadTaskPlan, loadTestSettings, readTestArticles } from "./load-test-run";
@@ -54,13 +55,21 @@ async function runShard(root: string, task: TaskName, out: string, workflow: Wor
           };
         }
         for (const preset of settings.presets) {
-          const timed = await session.timeTask({
-            task_name: `${task}-${preset.replace(/^models\/|\.json$/gu, "")}`.slice(0, 64),
-            hostUnitId: opening?.hostUnitId ?? null, profile: "machine-only",
-            outcomeOf: (model: ModelResult) => model.error === null ? "success" : "error",
-            executeTask: signal => run(preset, signal),
-          });
-          if (timed.result !== undefined) models.push(timed.result);
+          // The preset's model id is always a valid task name; its file name need not be.
+          const id = await loadModelPreset(root, preset).then(model => model.id, () => "unreadable-preset");
+          let result: ModelResult | undefined;
+          // Runs once however timing goes: a reading that cannot be recorded must not run the model again.
+          const runOnce = async (signal = stop.signal) => result ??= await run(preset, signal);
+          try {
+            await session.timeTask({
+              task_name: `${task}-${id}`.slice(0, 64), hostUnitId: opening?.hostUnitId ?? null, profile: "machine-only",
+              outcomeOf: (model: ModelResult) => model.error === null ? "success" : "error",
+              executeTask: runOnce,
+            });
+          } catch (error) {
+            console.error(`::warning title=Task timing::${error instanceof Error ? error.message : "unavailable"}`);
+          }
+          models.push(await runOnce());
         }
       },
     });

@@ -56,8 +56,9 @@ runs with:
 
 ```bash
 uv tool install litert-lm
+bun install --frozen-lockfile --cwd packages/common-contracts
 bun install --frozen-lockfile --cwd services/serve-small-model
-bun run services/serve-small-model/src/start-serving.ts --preset models/gemma-4-e2b-it-litert.json
+bun run --no-install services/serve-small-model/src/start-serving.ts --preset models/gemma-4-e2b-it-litert.json
 ```
 
 ## Safety

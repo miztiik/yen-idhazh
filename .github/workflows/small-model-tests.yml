@@ -64,16 +64,20 @@ jobs:
       - name: Install the model runtime and the test tool
         run: |
           uv tool install "$(jq -r '.runtime_package' config/serve-small-model.json)"
+          # Bun links each local package, so each needs its own install.
+          bun install --frozen-lockfile --cwd services/serve-small-model
           bun install --frozen-lockfile --cwd tools/small-model-tests
       - name: Test this task on each model
         env:
           TASK: ${{ matrix.task }}
-        run: bun run tools/small-model-tests/src/run-shard.ts --task "$TASK" --out "$RUNNER_TEMP/small-model-shard"
+        run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --out "$RUNNER_TEMP/small-model-shard"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: small-model-shard-${{ matrix.task }}-${{ github.run_attempt }}
+          # No run attempt in the name, so "Re-run failed jobs" keeps the shards that passed.
+          name: small-model-shard-${{ matrix.task }}
           path: ${{ runner.temp }}/small-model-shard/shard-${{ matrix.task }}.json
+          overwrite: true
           if-no-files-found: warn
           retention-days: ${{ needs.plan.outputs.retention_days }}
 
@@ -88,14 +92,16 @@ jobs:
           persist-credentials: false
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
-      - run: bun install --frozen-lockfile --cwd tools/small-model-tests
+      - run: |
+          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd tools/small-model-tests
       - uses: actions/download-artifact@v8
         with:
-          pattern: small-model-shard-*-${{ github.run_attempt }}
+          pattern: small-model-shard-*
           path: ${{ runner.temp }}/small-model-shards
           merge-multiple: true
       - name: Merge the shards
-        run: bun run tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --out "$RUNNER_TEMP/small-model-report"
+        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --out "$RUNNER_TEMP/small-model-report"
       - uses: actions/upload-artifact@v7
         with:
           name: small-model-report-${{ github.run_attempt }}
