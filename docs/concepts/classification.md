@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -12,8 +12,8 @@ where the value came from and what happens to it.**
 
 The digest reads [current sections and tags](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it),
 which the worker assigns to its prepared shard. The register below keeps the
-legacy path (`vertical`, `desk`, `lenses`) that saved days carry; a current item
-carries no feed vertical.
+legacy fields (`vertical`, `desk`, `lenses`, `events`, `entities`) that saved
+days carry; a current item carries no feed vertical, events or entities.
 A current story without a section stays in All Stories with any tags it earned,
 but has no section pill or section count. There is no secondary section,
 implicit Other, or fallback to the carrying feed.
@@ -36,12 +36,11 @@ is a fact about the piece. It is one edit away from reading as a verdict on the
 publisher, and one false positive on real reporting would cost every other mark
 on the page its credibility.
 
-## The register: what an item carries today
+## The register: what an item carries
 
-The feed declares the article's source vertical. The work stage uses configured
-semantic comparison groups to assign the desk and supported taxonomy labels;
-the curated phrase tagger takes over for the rest of the work run if its
-encoding step fails.
+On a saved day the feed declared the article's source vertical, and the work
+stage used configured semantic comparison groups to assign the desk and taxonomy
+labels, with a curated phrase tagger when its encoding step failed.
 
 | Field | Vocabulary | Who decided it | What a reader sees |
 | --- | --- | --- | --- |
@@ -62,8 +61,8 @@ source; semantic assignment never rewrites it. `entity` also names an
 element-table field, the slug of the organisation a figure describes, which
 nothing writes now. Different word, different job.
 
-`events` and `entities` reach no reader at all. They are matched,
-stored, versioned and schema-gated, and `FORBIDDEN_FIELDS` in
+`events` and `entities` reach no reader at all. Saved days store them under a
+versioned schema, and `FORBIDDEN_FIELDS` in
 `frontend/src/lib/payload/project.ts` strips both out of the published day
 payload. That is a cost carried knowingly rather than a defect: it is written
 down here so the next person meets it as a decision rather than as a surprise.
@@ -100,7 +99,7 @@ account" describes a presence. Same warning to the reader, and no blame.
 ## Recorded is not rendered
 
 A label can exist on the payload, be committed, be versioned and schema-gated,
-and render nowhere. `events` and `entities` are in that state today.
+and render nowhere. `events` and `entities` on saved days are in that state.
 
 That is the safe starting state for a label rather than a failure of one. A mark
 on the reading page is a claim we are making to a reader, and the evidence for
@@ -124,33 +123,25 @@ committed model bytes as search, but neither settings nor defaults are shared.
 Each comparison group names a JSON source, one entry list, the identity field,
 ordered text fields, exact-match filters and a destination. Text fields accept
 strings or string lists; lists are flattened in order and joined with `. `.
-Sources are fixed paths in config, not discovered directories. Active vertical
-definitions feed desk assignment, active lenses and events feed their own fields,
-and active organisation entries from the watchlist feed entity assignment. A
-`comparison_only` group may provide an additional comparison set without writing
-an article field. Adding a group requires configuration only when its source fits
-the declared descriptor shape and its destination is already supported.
+Sources are fixed paths in config, not discovered directories. The digest worker
+reads the one `desk` group and the one `lenses` group; the `events` and
+`entities` groups in the committed config are declared and not read, so current
+items carry no events or entities. Adding a group requires configuration only
+when its source fits the declared descriptor shape and its destination is already
+supported.
 
-At the start of a work run, the worker validates each configured source and
-asks the search encoder for one vector per selected target. After extraction
-sanitizes fetched text, each article is encoded and compared with all groups in
-memory. The desk destination may set `article.desk` and its unambiguous
-runner-up as `article.secondary_desk`;
-both must clear the group's score floor, and each must clear the configured
-ambiguity margin against the next candidate. It never changes `article.vertical`,
-which remains the feed's identity. Lens and event destinations assign configured
-ids above their own thresholds. Entity assignment also requires literal evidence
-from a configured name or alias; topical similarity alone cannot prove which
-named organisation appears in a story. The model's verified `config.json`
-supplies its maximum token capacity and hidden width; values beyond those known
-limits fail validation. A missing encoder binding or an encoding failure drops
-semantic comparison for the rest of the work run. One warning, also an
-annotation on the run page, names `article-tags`, the exception type and the
-place in our code, never the exception's message
-([principles](principles.md#7-degrade-do-not-fail)). The process reports its own
-runtime versions. Our configuration, asset digest, binding identity and vector
-dimension checks still fail the shard instead of looking like an empty
-classification.
+At the start of a work run, the worker validates both groups and asks the search
+encoder for one vector per selected target. After extraction sanitizes fetched
+text, each article is encoded and compared with both groups in memory. The desk
+group supplies the article's section when it clears the group's score floor and
+the configured ambiguity margin against the next candidate; it never changes
+`article.vertical`, which remains the feed's identity. The lens group supplies
+tags above its own threshold. The model's verified `config.json` supplies its
+maximum token capacity and hidden width; values beyond those known limits fail
+validation. A missing encoder binding or an encoding failure drops semantic
+comparison, as [below](#label-decisions-for-prepared-shards). Our configuration,
+asset digest, binding identity and vector dimension checks still fail the shard
+instead of looking like an empty classification.
 
 The similarity floors and ambiguity margins are tunable policy, not measured
 accuracy. The initial settings came from a small local comparison. The lens
@@ -166,8 +157,8 @@ rewritten or deleted.
 
 The worker uses the same verified encoder, tokenizer cap and comparison scores
 for prepared text. It sends the shard's verified item IDs, the configured label
-policy and scores to one local TypeScript command over stdin and stdout. Events
-and entities still use the same evidence in Python. Article text and vectors
+policy and scores to one local TypeScript command over stdin and stdout. The
+worker assigns no events or entities. Article text and vectors
 never go to the command.
 
 The command chooses at most one section. The winner must meet the configured

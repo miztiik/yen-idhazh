@@ -50,11 +50,11 @@ A second key that needs no labeller - one query per entity tag - is not built.
 [The autotune design](../architecture/publishing/autotune-search-quality.md#the-self-hydrating-key-entity-tags-no-person)
 describes it and the two traps in it.
 
-## recall@10 is the gate; reciprocal rank is a diagnostic
+## recall@10 is the measure; reciprocal rank is a diagnostic
 
 The surface is a flat capped list with no rank cue. Rewarding first place would
-measure a claim the product does not make, so mean reciprocal rank is computed,
-reported, and never gated on.
+measure a claim the product does not make, so mean reciprocal rank is computed and
+reported as a diagnostic only.
 
 **The denominator is capped at the ten slots that exist.** A topic query has more
 right answers than a ten-item list can hold, so `found / len(gold)` would report
@@ -72,7 +72,7 @@ otherwise point at the wrong code.
 
 ## The baseline, 2026-08-26
 
-Measured with the Python encoder, on `onnxruntime` 1.29.0, against the
+Measured on `onnxruntime` 1.29.0, against the
 committed archive after the vector backfill - 2,121 published items of which
 2,119 carry a vector (99.9%), 60 queries, floor 0.35, ten slots.
 
@@ -121,12 +121,11 @@ labels are incomplete, not wrong, and no label was changed to raise the score.
 The drift reads as correct on the reasoning that a new day can only add
 distractors. The measurement says otherwise: most of what takes a slot from a
 labelled answer is another right answer nobody judged. So the drift is partly an
-artifact, and the bar will keep sliding for a reason that is not a regression.
+artifact, and the number will keep sliding for a reason that is not a regression.
 
 **The instrument prints its own blindness on every run.** `RetrievalReport`
 carries `unlabelled_share` - the share of filled slots holding an item no
-labeller judged either way - and a test asserts it is above zero, so the day the
-labels catch up somebody is told to delete this caveat.
+labeller judged either way - so every reading says how blind it is.
 
 ## Moving search to the month index cost nothing, 2026-08-27
 
@@ -154,21 +153,15 @@ holds 2,237. Both cases moved together, which is exactly the pooling drift the
 paragraphs above predict - 116 more items competing for the same ten slots
 against a frozen label set, and 66.6 percent of filled slots now hold an item no
 labeller judged, up from 65.6 percent. 0.756 is 0.3 standard errors under the
-baseline and 0.066 above the `assist.recall_min` bar of that day, which was
-0.69. The bar has since moved to 0.61 for the reason the next section gives.
-
-`backend/tests/test_retrieval_eval.py` holds the comparison rather than this
-page: it fails when the two cases disagree by more than one standard error, so
-the day the index starts losing something, a gate says so instead of a byte
-count looking like a win.
+baseline.
 
 ## The archive grew into the bar, 2026-08-31
 
 The eleventh published day landed and the gate failed at **0.68978 against a bar
 of 0.69** - short by 0.00022, which is one percent of one standard error. The
 drop is real and it is not the ranking. The same four cases as 2026-08-26, over
-the same 60 queries, the same labels and the same ranking code, with the Python encoder
-on `onnxruntime` 1.29.0, alone on the machine:
+the same 60 queries, the same labels and the same ranking code, on `onnxruntime`
+1.29.0, alone on the machine:
 
 | Case | recall@10 | Effect |
 | --- | --- | --- |
@@ -197,82 +190,36 @@ item can displace a labelled answer without reducing search quality. Compare
 the same labelled population and separate coverage from competition before
 treating a lower recall as a regression.
 
-## The bar, and what it is worth
+## Why no test gates recall
 
-**Historical since 2026-10-03.** No test gates recall any more; the section
-below explains the bar that existed and why every version of it expired. See
-"The gate went entirely" further down.
+**A frozen label set scored over a growing archive measures the publishing rate as
+well as the ranking.** The result list holds ten slots and the labels are frozen,
+so every new item that outranks a labelled answer evicts it, while the
+denominator, `min(gold_with_vector, slots)`, does not move. Measured 2026-09-04
+at -0.0000479 recall per published item, about 0.031 a day: one publishing day
+moved the instrument by 39 percent of the eight-point effect a gate exists to
+catch. No constant bar survives that. Completing the labels would reset the level
+and the slide would restart; scoring judged items alone would report 1.0 whenever
+any right answer appeared, because the labels carry no negative judgements; and a
+trend against the previous run stays confounded, because that run's archive
+differs from this one's.
 
-`assist.recall_min` was **0.68**, two standard errors below the pinned baseline of
-0.756 +/- 0.037 (n=60) over the 2,237 items published through 2026-08-26, of
-which 2,235 carry a vector: `0.756 - 2 x 0.037 = 0.682`, rounded to two places
-the way 0.69 and 0.61 were. It catches what a bar is for: a ranking change that
-costs more than about eight points fires it.
+**Completing the labels is still worth doing, and it lands on its own.** Judging
+only the items the ranker put in the ten slots would raise recall by construction.
+A sound re-label pools deeper than the slot count from a dense and a lexical
+retriever and judges every candidate against the written intent by one rule, so
+the movement is attributable to labels or to the system and never to both.
 
-**The bar no longer has an expiry date, and that is the whole point.** Three
-earlier versions of this number - 0.85, then 0.69, then 0.61 - each expired
-within days, and each time the diagnosis was that the bar had been set wrong.
-The bar was never the problem. **The gate was scoring the ranking and the
-publishing rate at the same time**, and only one of those is something a merge
-candidate can change.
-
-The mechanism, stated once so it is not rediscovered a fourth time. The result
-list holds ten slots. The gold set is frozen at the labelling date. The
-competitor set was the whole live archive, growing about 654 items a day. Every
-new item that outranks a gold item **evicts** it, so the numerator erodes while
-the denominator, `min(gold_with_vector, slots)`, does not move at all. Measured
-at **-0.00004793 recall per published item**, which is 0.031 a day: **one
-publishing day moved the instrument 39 percent of the eight-point effect the
-gate exists to catch, and three days exceeded it with no code change.** No
-constant bar survives that, which is why the gate failed twice in five days -
-the second time on a commit that changed one markdown file.
-
-**`assist.eval_corpus_through` is the fix.** The gate scores against the corpus
-as it stood on the labelling day, so both inputs are fixed and `recall_min`
-measures ranking alone. The live whole-archive number is printed beside the
-gated one on every run, because that is what a reader actually gets: 0.602 +/-
-0.046 over 6,326 items on 2026-09-04. Completing the labels now *raises* the
-gated number instead of chasing an eroding one.
-
-Ruled independently by Fowler and Carmack on 2026-09-04, who reached the same
-answer from different altitudes. Both also ruled out the alternatives, and the
-reasons are worth keeping: **completing the labels is a larger stopgap wearing a
-fix's clothes** - it resets the level and the slide restarts the next morning at
-the same rate. **A judged-only metric is fatal** - `LabelledQuery.relevant`
-carries no negative judgements, so condensing to judged items makes recall 1.0
-whenever any gold appears, and the gate would pass forever. **A trend gate
-against the previous run stays confounded**, because last run's corpus differs
-from this one's.
-
-`assist.recall_tolerance`, added and removed the same day, is the record of the
-wrong shape being tried first: a band around a drifting number is a looser bar,
-not a stable one, and the arithmetic priced it at 1.8 days.
-
-**A bar with no expiry date is the same defect as a magnitude with no date.**
-Quoting the room a bar has left - "about 0.077 before that matters" - prices it
-in a unit that expires: that room was spent in five days, the gate failed on
-`main`, and every open pull request was blocked. The rate
-is now measured, and the pin means it no longer applies to the gated number.
-
-**Archive search does clear a defensible bar, and the bar is lower than it
-looked.** 0.767 over 60 questions with a fully embedded corpus is an honest
-number for a 384-dimension quantised encoder running in a browser, and it is a
-floor rather than a ceiling. What is not defensible is the old 0.85: it was
-measured on the 37% of the corpus that happened to have vectors, which is an
-easier question than the one a reader asks.
-
-**Completing the labels is the fix, and it belongs in its own commit.** Judging
-only the items the ranker put in the ten slots would raise recall by
-construction - the metric choosing its own ground truth, which destroys the
-alarm. A sound re-label pools deeper than the slot count from two retrievers, a
-dense one and a lexical one, judges every candidate against the written intent
-by one rule, and lands separately so the bar's movement is attributable to
-labels or to the system but never to both at once.
-
-**Re-deriving the bar a third time is not an option that is open twice more.**
-Each pass costs a pull request and buys about a week, and each one moves the
-alarm further from the level a reader actually gets. The next time this gate
-fires, the answer is the labels.
+**Search quality is a measurement, not a test (2026-10-03).** It is a fact about
+published data and labels, not a behaviour code gets wrong on its own
+(`CLAUDE.md` section 12 rule 4), and a gate over the committed archive would read
+more with every published day (Guardrail #12). The backend tests check the ranking
+rules and the encoder hand-off on their own inputs. An operator prints recall and
+the floor's null-score evidence with `measure_retrieval.py --quality` under the
+strict search wrapper over named days, and tunes the floor and slot count against
+that reading. What the project gives up is an automatic alarm when a ranking
+change costs recall: a person runs the tool before changing the encoder, the floor
+or the ranking.
 
 ## The similarity floor is a selector, measured
 
@@ -299,150 +246,56 @@ p98.12 of same-domain noise.
 | 0.40 | 0.99% | 85.2% | 0.747 |
 | 0.45 | 0.50% | 76.4% | 0.694 |
 
-0.45 would buy silence on every probe below for 0.073 of recall, which is two
+0.45 would buy silence on every off-domain question tried for 0.073 of recall, which is two
 standard errors and so a measurable loss. It is not bought.
 
-**A probe stops being a probe when the archive grows into it.** Four off-domain
-questions assert that the empty state can fire. One of them, "restoring a 1960s
-mechanical wristwatch movement", stopped being off-domain the moment the
-backfill made the archive's smartwatch items reachable: it returned a Pebble
-Time 2 review at 0.413 and a Garmin deal at 0.360. Those are wristwatches. The
-probe is retired and recorded here rather than deleted quietly, and replaced
-with "hand-stitching a leather saddle", which scores 0.194. The four now in the
-test score 0.235, 0.295, 0.258 and 0.194, so the tightest has 0.055 of margin
-under the floor.
-
-**And a probe set can always be softened, so it is not the only assertion.** A
-second test scores every query against every item that does not answer it and
-requires the floor to clear the p95 of that distribution. No choice of probe
-can dodge it, and it fires if the archive ever grows noisier than the selector.
+**A probe stops being a probe when the archive grows into it.** An off-domain
+question, "restoring a 1960s mechanical wristwatch movement", stopped being
+off-domain the moment the backfill made the archive's smartwatch items reachable:
+it returned a Pebble Time 2 review at 0.413 and a Garmin deal at 0.360. Those are
+wristwatches. `measure_retrieval.py --quality` prints the null scores, the share
+of question and non-answer pairs that clear the floor and their p99, so the floor
+is judged against the noise it exists to cut rather than against a few chosen
+questions.
 
 ## Design rationale
 
-**The eval lives in the backend suite (2026-08-26).** The browser test that
-existed measured whether search runs, not whether it works, and it paid a 43 MB
-encoder download to do it. Retrieval quality is arithmetic over committed vectors
-and needs no page. Authority: Andre.
-
-**The gate is on the reachable number, and the reader-facing number is reported
-beside it every run (2026-08-26).** A gate that fires on another stage's defect
-teaches people to ignore gates. A report that hides the reader's experience is
-worse. Both are printed by the same test on every run. Authority: Andre.
+**The eval lives in the backend (2026-08-26).** A browser test measures whether
+search runs, not whether it works, and pays a 43 MB encoder download to do it.
+Retrieval quality is arithmetic over committed vectors and needs no page.
+Authority: Andre.
 
 **The floor moved on evidence, not on taste (2026-08-26).** The estimate before
 measuring was 0.35 to 0.45. The measurement put it at the bottom of that range
 and said why: past 0.35 the cost in right answers becomes larger than this
 instrument's own spread. Authority: Andre, Guardrail #10.
 
-**The bar was re-derived rather than lowered, and the difference is the four
-cases above (2026-08-26).** A gate that fails after a fix landed can be met two
-ways: move the number until it passes, or find out what changed. Holding the
-corpus, the labels and the vectors constant one at a time showed the ranking had
-not moved at all, so 0.85 was never the system's number - it was the number of
-an archive with 44.5% of its vectors. Authority: Andre, Guardrail #10.
-
 **The floor stayed where it was because the noise did (2026-08-26).** The
 corpus grew 3.7x in scored pairs and the same-domain noise distribution did not
 shift past the third decimal. Raising a floor the measurement says is correct,
-in order to silence one probe, is fitting the knob to the test. The probe was
-what broke, and it is recorded rather than removed. Authority: Andre.
+in order to silence one off-domain question, is fitting the knob to the question.
+Authority: Andre.
 
-**The label set is not repaired in the same commit as the bar (2026-08-26).**
-Judging only the items the ranker put in the ten slots can only raise recall -
-the metric would be choosing its own ground truth, and the alarm would be gone.
-A sound re-label pools deeper than the slot count from a dense and a lexical
-retriever and lands on its own, so a reader of the history can tell whether the
-number moved because the labels moved or because the system did. Authority:
-Andre, Fowler.
-
-**The bar was re-derived a second time, and this time the expiry was measured
-(2026-08-31).** The first re-derivation set 0.69 correctly and then said only
-that it had "about 0.077 of room". Room with no rate is not a fact anybody can
-act on: five published days later the room was gone, the gate failed on `main`,
-and every open pull request was blocked by it. So the same four cases ran again,
-and a fifth measurement ran beside them - recall at every one of the eleven
-committed corpus sizes, which turns the room into a date. The bar is 0.61 and it
-lasts about six published days. Two things follow. The number is written with
-its expiry, in this page and in the field description, so the next failure is
-recognised instead of re-investigated. And the second pass is the last one: it
-cost a pull request and bought a week, and a third would move the alarm further
-from what a reader gets for the same week. Authority: Andre, Guardrail #10.
-
-**The gate's reads took their covers, and the one that could not take one says
-so (2026-09-22).** Three reads in `backend/tests/test_retrieval_eval.py` opened
-every published day or every committed month shard to answer a question that was
-already bounded, so the cost of the eval rose every time a run published
-(Guardrail #12). The gate corpus now reads through `assist.eval_corpus_through`,
-the index comparison reads the shard that pin names, and the knob check reads a
-directory listing rather than every shard. Every gated number is unchanged, to
-the last digit, because the days the pin excludes were being loaded and then
-filtered out. The membership check - does the index name every published item -
-is the one question no cover fits, and it moved to
-`backend/utilities/measure_retrieval.py`. Authority: Fowler, Guardrail #12.
-
-**The live reading cannot take the trailing window, and the measurement is why
-(2026-09-22).** The plan for the row above expected the live line to move onto
-the shards `assist.search_months` names, on the argument that a trailing window
-is bounded and is what a reader's tab fetches. It is bounded, and it holds no
-labelled answer: the labels close on 2026-08-26 and the window reaches the
-newest month, so the reading came out at recall 0.000 with all 60 queries
-unanswerable over 7,044 items. That is a fact about the window, not about
-search. Authority: Andre, Guardrail #10.
-
-**So the live reading went entirely, rather than moving (2026-09-23).** It was
-never asserted - it was printed - and it was a parameter of the gate, so a
-malformed day payload could turn `test_the_ranking_clears_its_bar` red for
-something no merge candidate caused (`CLAUDE.md` section 12). It also scored the
-day payloads while a reader searches the month file, so it measured a collection
-nobody queries. Its stated question - how far the frozen key has drifted from the
-archive - is answered now from the committed month file names and the key's own
-dates, at fixed cost, and the module asserts what nothing asserted before: that
-no judged answer falls past the pin. **What the project gives up is the
-whole-archive number as a watchable level**: 0.602 on 2026-09-04, falling at
-0.0000479 per story published, about 0.031 a day. Nobody acted on it, because the
-gate is pinned and the decline is a fitted line rather than a regression. What
-genuinely goes is noticing a change in that rate if the publishing mix shifts,
-and re-fitting recovers it. The full picture is in
-[../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md).
-Authority: `CLAUDE.md` section 12.
-
-**The gate went entirely, and quality became a measurement (2026-10-03).**
-Search quality is a fact about published data and labels, not a behaviour code
-gets wrong on its own (`CLAUDE.md` section 12 rule 4), and the gate read the
-committed archive and ran the real encoder on every test run - a read that grew
-with every published day (Guardrail #12). So `test_the_ranking_clears_its_bar`,
-`assist.recall_min` and `assist.eval_corpus_through` are deleted. The backend
-suite tests ranking rules and the encoder hand-off on its own inputs.
-Recall and the floor's null-score evidence are printed by
-`measure_retrieval.py --quality` under the strict search wrapper over the days
-an operator names, and an operator tunes the floor and slot count
-against that reading. **What the project gives up** is an automatic alarm when
-a ranking change costs recall; a person now has to run the tool before changing
-the encoder, the floor or the ranking.
+**The labels close on 2026-08-26, so a reading over a later window holds no
+labelled answer (2026-09-22).** Over the newest month the reading came out at
+recall 0.000, with all 60 queries unanswerable over 7,044 items. That is a fact
+about the window, not about search: name days the labels cover. Authority: Andre,
+Guardrail #10.
 
 ## Rejected alternatives
 
 | Option | Why rejected | Authority |
 | --- | --- | --- |
 | Raise the five-query browser fixture's bar and call it the instrument | At n=5 the standard error at recall 0.8 is 0.18. It cannot see a ten-point regression, so raising its bar would buy noise. | Andre |
-| Gate on mean reciprocal rank | The result list is flat and capped and carries no rank cue. Rewarding first place would measure a claim the product does not make. | Andre, Jony |
+| Judge quality by mean reciprocal rank | The result list is flat and capped and carries no rank cue. Rewarding first place would measure a claim the product does not make. | Andre, Jony |
 | One right answer per query | A topic query has many. Single-gold labelling reports a working system as broken and makes the number a function of which answer the labeller happened to pick. | Andre |
 | `found / len(gold)` with no cap | Twenty right answers cannot fit in ten slots, so a perfect retriever would score 0.5 and a stingy labeller would score higher than a thorough one. | Andre |
 | Substitute the vertical for the missing entity slug in the entity-tag key | A vertical holds 72 to 168 items, which caps recall@10 at 0.06 and measures nothing. Substituting a different grouping would also manufacture a green number from a dimension the product does not use. | Andre |
 | Use an item's own key points as a free query | The summarizer wrote them. A query generated by the model whose output is being retrieved shares its failure modes, so it cannot find them. `CLAUDE.md` section 1a would permit it; this eval refuses it on the measurement, not on the rule. Moot since 2026-09-24: the field left the pipeline. | Andre |
-| Freeze a corpus snapshot into the fixture so the number never moves | It would duplicate 300 KB of already-committed vectors and would stop the eval from noticing the archive. Published days are immutable, so a labelled answer cannot vanish - and a separate test says so loudly if one does. | Fowler |
 | Lower the labels or raise the floor until recall passes 0.5 | An instrument that reports bad news is doing its job, so the labels and the floor stay where the measurement put them. | - |
-| Lower `recall_min` until the failing gate goes green | It is the same move as the row above, with a different knob. The bar has to come from a measurement of what the system does now, and that measurement had to separate a coverage change from a ranking change before any number could be written down. **Still refused, and 2026-09-04 sharpened why**: the bar was never the thing that was wrong. The gate was scoring the ranking and the publishing rate at once, so every re-derivation expired on schedule. Pinning the corpus raised the bar from 0.61 to 0.68 rather than lowering it. | Andre |
 | Drop the 13 newly answerable queries, or the queries that score worst | The queries did not change; the corpus did. Removing `crude-oil-price` because it scores 0.000 would delete the single clearest piece of evidence that the labels are incomplete. | Andre |
 | Count an unlabelled item in a slot as correct because it looks relevant | That is the metric grading itself. Relevance has to be judged against a written intent by a rule applied to every candidate, in a pool deeper than the slots, or the number means nothing. | Andre |
-| Raise the floor to 0.42 so every probe returns nothing | 0.42 silences the smartwatch match and does not silence "competitive bridge bidding" matching an offshore wind auction, which needs 0.44 and 0.073 of recall. The floor would be set by whichever probe happened to be written down rather than by the noise it exists to cut. | Andre |
-| Assert "at most one hit" per probe instead of none | It converts a promise the empty state makes into a promise it usually makes. Either the archive has nothing close or it does. | Reader |
-| Merge with this gate red, or mark it expected-to-fail | A gate that is allowed to fail is not a gate, and it was blocking every open pull request - so the next person's real regression would have arrived in a suite that was already red. | - |
-| Round the derived 0.60731 down to 0.60 rather than to 0.61 | Both are two decimal places. 0.61 is the nearest, and it is the stronger bar, so it is the one that cannot hide a regression the derivation would have caught. The 0.01 costs less than one published day of room. | Andre |
-| Stop the gate reading days published after the labels closed | It would hold the number still, and it would measure a 2,237-item archive nobody has searched since 2026-08-26 - so a ranking change that only hurt recent stories would pass. The gate exists to notice the archive. What has to change is the labels, not the corpus. | Andre |
-| Gate on the gap between case A' and case A instead of on a level | It is the right instrument for "did the ranking regress" and it needs two committed corpora to compare, which the repository does not keep. Building that is a bigger change than this row, and it does not remove the need for the labels. | Andre, Fowler |
-| Score the live line over the trailing window `assist.search_months` names | Measured 2026-09-22: that window holds 7,044 items and not one labelled answer, so the reading is recall 0.000 with every query unanswerable. It would replace a number that says how stale the labels are with a number that says the labels are not in September. | Andre, Guardrail #10 |
-| Move the live line to `backend/utilities/measure_retrieval.py` beside the membership check | It was the only measurement of live search quality in the project, and a utility with no scheduled caller is an instrument deleted on a delay. **Superseded 2026-09-23**: the line was deleted outright, so there is nothing left to move. The design rationale above says what that cost. | Andre |
+| Raise the floor to 0.42 so every off-domain question returns nothing | 0.42 silences the smartwatch match and does not silence "competitive bridge bidding" matching an offshore wind auction, which needs 0.44 and 0.073 of recall. The floor would be set by whichever question happened to be written down rather than by the noise it exists to cut. | Andre |
 
 ## Separate article-neighbour evaluation
 

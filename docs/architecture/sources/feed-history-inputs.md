@@ -1,6 +1,6 @@
 # Discovering native feed-health inputs
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does the TypeScript planner find existing health observations without
 walking the ledger tree or copying rows into another state file?
@@ -55,7 +55,7 @@ The TypeScript planner's permanent retirement authority is the existing source
 registry, `config/sources.json`, through `status: retired` and `retired_on`,
 not the native retirement ledger. It adds no retirement-file discovery or
 scanning, no other index or row store and no new publication-inventory purpose,
-and it deletes or rewrites no historical Python ledger file.
+and it deletes or rewrites no historical ledger file.
 
 Keep discovery and recorded facts separate. Compact indexes say which periods
 hold days, and health discovery stays bounded by its named inputs. Input

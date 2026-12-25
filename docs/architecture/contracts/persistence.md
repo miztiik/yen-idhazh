@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-25
 
-How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
+How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The Python door is `backend/idhazh/ledger/persist.py`, with two calls, `ledger.persist` and `ledger.load`; production producers write through the TypeScript writer in `packages/ledger-file-writer`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
 ## The two roots
 
@@ -55,7 +55,7 @@ A producer hands over its rows, the ledger, the period and its writer identity. 
 
 | Argument | What it means |
 | --- | --- |
-| `state_dir` | the state root: `common.STATE_ROOT` for a stage |
+| `state_dir` | the state root the caller passes |
 | `covers` | the day a row with no `date` field is filed under - every other row goes under the day its own `date` names, so a call holding three days writes three files |
 | `fmt` | `None` means `config/idhazh.json`'s `ledger.format`, and nothing else |
 
@@ -65,7 +65,7 @@ The paths come back ascending by the day each file covers, never by path string.
 
 **A raw write into a paused or retired family writes nothing**, returns an empty list and logs one warning, through `ledger.accepts_new_rows` ([ledger-registry.md](ledger-registry.md)), unless it is a paused council trial writing under its own root. A `persist_period` write is never skipped, because it files rows again that were already recorded. The TypeScript writer also lets raw writes from `migrate`, `run-tasks` and `history` through.
 
-**`load` is the inverse of `persist` and nothing else.** It reads each file's container from the file's own first bytes, never from its suffix, and validates the envelope against finite provenance pairs. Current writes use the Python Parquet or JSON-lines producer. Historical corrected raw `host-fingerprint` files from `telemetry.silicon` retain their original provenance and remain readable; removing a collector does not rewrite stored bytes. It refuses a mismatched container/writer pair and a file written under a newer shape than this build declares. `load_stored` is the same read with identity cells retained. Host history has its original canonical digest and row identity checked before finite legacy normalization. Neither read removes duplicates.
+**`load` is the inverse of `persist` and nothing else.** It reads each file's container from the file's own first bytes, never from its suffix, and validates the envelope against finite provenance pairs. Production writes come from the TypeScript writer (`idhazh_typescript.ledger.parquet`); the Python door writes `idhazh.ledger.parquet` or `idhazh.ledger.json_lines`. Historical corrected raw `host-fingerprint` files from `telemetry.silicon` retain their original provenance and remain readable; removing a collector does not rewrite stored bytes. It refuses a mismatched container/writer pair and a file written under a newer shape than this build declares. `load_stored` is the same read with identity cells retained. Host history has its original canonical digest and row identity checked before finite legacy normalization. Neither read removes duplicates.
 
 The production judge contract bridge is
 `backend/idhazh/ledger/judge_contract.py`. `describe_ledger` obtains native
@@ -82,9 +82,8 @@ so its canonical digest does not mistake `1.0` for an integer.
 The registered door routes exactly these two ledgers through the bridge.
 `door_contract` returns their native declaration, not a Python row model;
 `load_registered_stored` returns validated dictionaries beside the original
-`RowIdentity`. The live builder, day removal and physical PyArrow renderer keep
-their existing lifecycle. Python raw writes are refused; the existing
-TypeScript service writer still writes them, and the Gardener compacts them in
+`RowIdentity`. Python raw writes are refused; the
+TypeScript service writer writes them, and the Gardener compacts them in
 TypeScript.
 `judge_storage.py` verifies the original full-row digest and file and row
 identities before removing only identity cells and asking for native admission.
@@ -109,8 +108,9 @@ envelopes and the finite legacy host provenance remain readable.
 `backend/tests/ledger/test_typescript_writer.py` checks footer reconstruction,
 older-envelope reads and Python ledger readback with this provenance.
 Its bytes come from PyArrow: this establishes reader support, not compatibility
-of a future TypeScript Parquet engine. That writer must prove its own byte
-readback and canonical row digest before producing files.
+of the TypeScript Parquet engine, which
+`backend/tests/ledger/test_period_maintainer_typescript.py` covers by reading a
+TypeScript-packed file back in Python.
 
 `packages/ledger-file-writer` is the importable TypeScript writer for that
 boundary. A caller supplies a validated contract, registered ledger entry,
@@ -224,7 +224,7 @@ Three kinds of ledger need more than the standard flow. A host fingerprint file 
 ## Planner files without generic identities
 
 The registered planner ledgers use the TypeScript-owned `PlannerFileEnvelope`
-and `PlannerStoredRow`. Format-specific typed readers
+and their own row schemas. Format-specific typed readers
 share the private I/O decoder. Python's generic readers retain their original
 envelope and row types and refuse planner rows; the published-file check hands
 planner files to the TypeScript reader by registered family, and the Gardener
@@ -336,7 +336,7 @@ a named read refusal.
 | `held_days(state_dir, ledger)`, `held_months(state_dir, ledger)` | which days and months the ledger holds rows for, read from the indexes and the raw folder names alone, so no data file is opened. A packed year names all its months and days |
 | `month_days(month)` | every UTC day of a `YYYY-MM` month, for a caller that reads a month through `load_days` |
 
-**`load_days` settles each day on its own.** So a key that carries no date - the eval ledger's - is settled within a day and never across days. The writer is what keeps one measurement off two days: it files a measurement only once. Data explorer queries that want the newest holdout mark for a pair across several days must choose it in the query.
+**`load_days` settles each day on its own.** So a key that carries no date - the eval ledger's - is settled within a day and never across days; only a whole-ledger read keeps one row across every day. Data explorer queries that want the newest holdout mark for a pair across several days must choose it in the query.
 
 **A hole is served and reported.** From the first day the compact periods cover to the newest day they reach, every day must be named. A day that is not is a hole: its rows went somewhere no reader finds them. It is logged by name, and any raw files it still has are read. An index this build cannot read is read as absent, with a warning, so the reader serves the raw files it can still find rather than nothing.
 
@@ -367,7 +367,7 @@ unit IDs. Every raw row must match the envelope's `ledger`, `covers`, `attempt`,
 
 | | parquet | JSON lines |
 | --- | --- | --- |
-| Written by | `ledger/parquet.py`, the only module that imports pyarrow | `ledger/json_lines.py` |
+| Written by | `ledger/parquet.py`, the only Python module that imports pyarrow, and `packages/ledger-file-writer` | `ledger/json_lines.py` |
 | Envelope | the footer's key-value metadata | line one, an object of strings |
 | Compression | `ledger.compression_raw` (snappy) or `ledger.compression_compact` (zstd) | `none` - it is plain text |
 | For | every ledger by default | a payload a person reads in a pull request |
@@ -429,12 +429,12 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | --- | --- | --- | --- |
 | feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, which nothing calls now | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `persistLedger` in `@idhazh/ledger-file-writer` | Data explorer, for its selected period | the day its `date` names |
-| item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
+| item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | the Console and Digest Publisher for named days; Python operator tools through `native_ledger.load_days` | the day its `date` names |
 | summary-quality-evals, the eval ledger | Digest Record and Digest Publisher use the same ledger writer as item-health. A read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)). | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |
 | counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
 | seen addresses | none now; the rows already filed stay readable | Data explorer, for its selected period | the run's digest date, because the row has no `date` field |
-| published items | Digest Publisher, through `@idhazh/ledger-file-writer` | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
+| published items | Digest Publisher, through `@idhazh/ledger-file-writer` | the planner, for the `collect.published_window_days` days it screens against, and story clustering over its own window | the digest day it is given, because the row has no `date` field |
 | feed health | none now; the rows already filed stay readable | the Digest Publisher's console band through `console-band-read-feed-history.ts`; and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest`, a person's command, through `@idhazh/ledger-file-writer` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
@@ -463,7 +463,7 @@ its own producer but retains the same run, attempt and commit.
 
 pyarrow is the largest thing the project installs, and it is a base dependency: `pip install -e .` installs it for every job that installs the package, whether or not that job opens a parquet file. Its beneficiary is the one module that writes and reads parquet, `ledger/parquet.py`. **An optional extra that only the jobs reaching the door install is the smaller install, and it is the one this project could not hold.** A check that follows a job's imports misses the next way in - a Node script that starts Python, or a verb held in a variable - and a job it misses fails at its first read of the door. A base dependency cannot be missed.
 
-**What that costs is an estimate from GitHub's own step timings on ubuntu-latest (2026-09-29), not a paired measurement.** A plain install took 10 to 16 seconds (mean 12.9, over 13 runs) and an install with the engine 13 to 22 seconds (mean 15.2, over 10 runs). So the engine adds about 2 seconds to an average install - inside the spread between runs - and about 12 seconds at the widest, on each of about 12 installs that never open a parquet file. pyarrow 25.0.1 declares no dependencies of its own, so it moves no version the project already installs. A reading taken on Windows is not quoted, because that wheel bundles different shared objects.
+**What that costs is an estimate from GitHub's own step timings on ubuntu-latest (2026-09-29), not a paired measurement.** A plain install took 10 to 16 seconds (mean 12.9, over 13 runs) and an install with the engine 13 to 22 seconds (mean 15.2, over 10 runs). So the engine adds about 2 seconds to an average install - inside the spread between runs - and about 12 seconds at the widest, on each install that never opens a parquet file. pyarrow 25.0.1 declares no dependencies of its own, so it moves no version the project already installs. A reading taken on Windows is not quoted, because that wheel bundles different shared objects.
 
 **The TypeScript writer's measured cost (2026-10-21) is local, not a GitHub runner estimate.** Apache Arrow 21.2.0 builds typed tables, `parquet-wasm` 0.9.0 writes Parquet, and Zod 4.6.7 validates rows; their beneficiary is every TypeScript ledger producer. The installed package-file bytes in this checkout's production dependency trees total 37,396,601 bytes (35.66 MiB), including the local contracts source, its separately installed Zod, and Apache Arrow's Node type dependency. On Bun 1.3.13, Windows x64, with a 12th Gen Intel Core i7-1265U (10 cores, 12 logical processors, 31.8 GiB memory), one registered one-row raw write with Snappy compression took 426.52 ms with a cold WASM start and 47.15 ms and 41.90 ms on the next two writes. The loaded WASM memory buffer was 3,407,872 bytes (3.25 MiB). These measurements describe this local machine only.
 
@@ -477,7 +477,7 @@ Every job that installs the package installs the same set, so whichever job save
 
 **The chunked compact writer writes its whole table in one call, not as a stream.** `transformParquetStream` takes batches one at a time and would keep one chunk resident, but the footer's key-value metadata, which carries the content digest, is fixed in the writer properties before the first row group is written. Streaming therefore needs the digest first: a second pass over every source row, or a patch of the digest in the finished footer. Neither is built. The one-call write keeps memory proportional to the period's Arrow data and refuses a period past wasm32's 4 GiB; a ledger whose year of Arrow data passes that limit is the case that needs the streaming design.
 
-**The state root is an argument, not a module global.** Every ledger verb already takes one, and `common.STATE_ROOT` is what a trial run and the test suite redirect. A door that wrote relative to the working directory would write the real tree from a test, and a second global root would be a second redirect to keep in step.
+**The state root is an argument, not a module global.** Every ledger verb already takes one, so a trial run and the test suite point it where they write. A door that wrote relative to the working directory would write the real tree from a test, and a second global root would be a second redirect to keep in step.
 
 **A JSON-lines file records `none` for compression.** The key says what was done to the file, never what the config asked for; a reader that picked a decompressor from a false value would fail on every JSON file.
 

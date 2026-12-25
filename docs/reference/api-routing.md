@@ -48,8 +48,8 @@ Table A - Evaluator operations
 
 The application and diagnostic-event schemas are `2026-12-17`, UniEval's health
 schema remains `2026-11-04`, its request schema is `2026-11-08`, and its result
-schema is `2026-11-09`. Retired Python HHEM and coverage routes return HTTP 404
-without aliases or redirects.
+schema is `2026-11-09`. The evaluator serves no HHEM or coverage route; those
+paths return HTTP 404 without aliases or redirects.
 The [application reference](summary-evaluator-api.md) owns strict live
 validation, `2026-11-08` and `2026-11-07` settings readers, local refusals and
 listener settings.
@@ -458,7 +458,7 @@ Table P - Search-encoder operations
 All three require the private job lease (`x-idhazh-search-encoder-lease`),
 forbid browser origins and foreign hosts, and return uncached responses. A
 request's `max_tokens` runs from 3 (`[CLS]`, one token and `[SEP]`) to the
-model's own position capacity, so both Python caps (`assist.max_tokens` and
+model's own position capacity, so both configured caps (`assist.max_tokens` and
 `classification_encoding.max_tokens`) stay where they are. A longer text is
 truncated at the cap, never refused; only an empty text and a text past
 `max_text_chars` are skipped in-band (`EMPTY_TEXT`, `TEXT_TOO_LARGE`).

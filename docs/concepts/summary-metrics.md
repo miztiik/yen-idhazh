@@ -54,8 +54,8 @@ Table B
 
 | ID | Rate | Numerator and denominator |
 | --- | --- | --- |
-| B1 | `extractable_but_unused_rate` | Published chartable articles without a chart, divided by published chartable articles. Unpublished candidates cannot inflate it. |
-| B2 | `span_integrity_rate` | Articles whose element spans still slice their own characters, divided by articles the extraction pass measured. |
+| B1 | Chartable but not charted | Published chartable articles without a chart, divided by published chartable articles. Unpublished candidates cannot inflate it. |
+| B2 | Span integrity | Articles whose element spans still slice their own characters, divided by articles the extraction pass measured. |
 
 An empty denominator produces null, not zero. Neither rate gates publication.
 Span integrity remains an item-level trust control; a damaged span degrades its

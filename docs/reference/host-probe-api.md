@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-25
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -45,7 +45,7 @@ listener's routes, such as the [source-text API](source-text-api.md): it never r
 the command unless the listener answered, and when the listener does not start it
 prints the cause and exits 1. Neither launcher passes
 on an `IDHAZH_MACHINE_API_*` value it did not set. The listener-only launcher sets
-none, because several Python modules start recording when that origin is present.
+none, because several programs start recording when that origin is present.
 A listener-only command finds the listener at `listeners.machine` in
 `config/hono-server.json`. Two commands that run together would contend for that
 port, so a job wraps one command at a time.

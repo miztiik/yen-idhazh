@@ -717,10 +717,10 @@ or manual workflow dispatch is needed. Run the changed fingerprint service
 and shared writer's native checks as well. A Windows fixture pass does not
 certify live Linux hardware collection.
 
-The former Python planner-model comparison is retired. Real planner compaction
-is covered by `services/feed-ingest-plan/test/logical-completion.test.ts` and
-`packages/ledger-file-writer/test/planner-maintenance.test.ts`. The existing
-Python-to-TypeScript binding remains for Python-owned native shapes in
+Real planner compaction is covered by
+`services/feed-ingest-plan/test/logical-completion.test.ts` and
+`packages/ledger-file-writer/test/planner-maintenance.test.ts`. The
+Python-to-TypeScript binding for Python-owned native shapes is
 `backend/tests/contracts/test_native_typescript_bindings.py`. Python-owned ledger rows
 are bound by `backend/tests/ledger/test_ledger_column_parity.py`, which starts two
 Bun scripts and needs the frozen installs of `packages/common-contracts` and
@@ -763,7 +763,7 @@ compatibility rules remain in the persistence contract.
 
 The independent summary generator and full-analysis caller consume the
 leased TypeScript serving API. Their local checks use recorded inputs, so no
-live model asset, Python launcher or evaluator environment is required.
+live model asset or evaluator environment is required.
 From the repository root, check the serving package, native API and callers:
 
 ```powershell
@@ -1228,8 +1228,8 @@ which installer produced the environment.
 One extra is declared: `dev` installs `ruff`, `mypy`, `pytest` and backend test
 dependencies. The faithfulness CI job prepares and verifies model assets through
 `services/faithfulness-scorer/scripts/prepare-assets.ts` in Bun without extra
-Python packages, then checks both the native TypeScript evaluator and the digest
-worker's local Python client.
+Python packages, then checks both the native TypeScript evaluator and the
+Python client in `backend/idhazh/evals/call_faithfulness.py`.
 
 ## Running the gates when the machine is shared
 
@@ -1289,7 +1289,7 @@ anywhere has to be repointed.
 | Selector | What it holds |
 | --- | --- |
 | `-m contract` | The persisted shapes: the models and their fixtures, the two config contracts, the append-only ledgers, the committed digest tree, and the frontend binding tests listed in the [contract guide](../architecture/contracts/schemas.md#what-holds-the-copy-in-step) |
-| `-m visual` | The picture's gate and ladder, its validator, the compiler that turns a plan into published marks, and the planted attacks aimed at the picture |
+| `-m visual` | The visual payload contracts and the human review of published visuals |
 | `-m workflow` | Standalone programs and application behavior used by automation, plus local action integration |
 | `-m slow` | Every module whose average test runs over a second |
 | `-m "not slow"` | Everything else, which is most of the tests |
@@ -1314,21 +1314,16 @@ then run `python -m utilities.slow_mark_audit var/pytest-junit.xml` from
 It reads the threshold from `config/test-marks.json`, averages each module's
 test times from the XML, and prints every module where the measured average
 disagrees with whether it carries `pytest.mark.slow` - both directions, each
-with its average. Add or remove the mark to match, and update
-`UNMARKED_MODULES` in `backend/tests/test_marks.py` for any module that lost
-its only mark. Compare timings from the same environment; subprocess-heavy
-tests run much slower on shared developer machines than on a runner.
+with its average. Add or remove the mark to match. Compare timings from the
+same environment; subprocess-heavy tests run much slower on shared developer
+machines than on a runner.
 
 **CI runs the full Python suite.** A mark is a shortcut for the person
 writing the change, never the thing that decides what a merge is checked
 against - so a test marked wrong costs a re-run rather than a missed regression.
 
-Two things stop a mark going quietly wrong. `--strict-markers` is in `addopts`,
-so a name that is not one of the four is a collection error naming the file
-instead of a warning nobody reads. And `backend/tests/test_marks.py` collects
-the suite whole, once per mark and once for the complement, then fails naming
-any module that no mark selects and that its own `UNMARKED_MODULES` set does not
-name - so a new test module has to be classified before it can merge.
+`--strict-markers` is in `addopts`, so a name that is not one of the four is a
+collection error naming the file instead of a warning nobody reads.
 
 **Some modules carry no mark on purpose.** A developer working in one of
 those areas already has something shorter to run than the whole suite: that

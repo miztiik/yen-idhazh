@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -127,9 +127,10 @@ Consider a UTC day rollover:
 
 ## Configuration
 
-All live-telemetry knobs live under `ledger` in `config/idhazh.json` and are
-validated by `LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`); the
-publisher reads the same block. `config/live-telemetry.json` holds the API's
+All live-telemetry knobs live under `ledger` in `config/idhazh.json`. The
+publisher reads them in `services/live-telemetry/src/read-live-settings.ts`, and
+`LedgerConfig` (`backend/idhazh/contracts/knobs/ledger.py`) validates the same
+block when Python loads the file. `config/live-telemetry.json` holds the API's
 request, Git timeout and logging bounds.
 
 | Key | Default | Role |

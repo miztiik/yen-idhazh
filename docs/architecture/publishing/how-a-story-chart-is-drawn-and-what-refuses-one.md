@@ -1,6 +1,6 @@
 # How a story chart is drawn, and what refuses one
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 A story that carries a chart carries a pointer at its marks, and the reader's
 browser is what turns those marks into a picture. This page holds that path: who
@@ -150,7 +150,8 @@ shrinking text. The stored emphasis does not force a spotlight on a comparison.
 Bar and dot category names and the measured scale label the drawn channels.
 Legacy `axis_titles.x` and `.y` are model-written positions, not source evidence
 for what is being measured. A missing measure name or unit stays absent. To name
-a measure or show its missing unit, the Python producer would need to carry the
+a measure or show its missing unit, the visual compiler
+(`backend/visuals/src/compile-visual-data.ts`) would need to carry the
 source-backed measure name and the reported unit on the corresponding reading.
 Slopes join paired values across two labelled time columns and omit an axis;
 their units are still visible. Lines name their time and measure roles when

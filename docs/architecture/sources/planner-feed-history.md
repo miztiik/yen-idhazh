@@ -1,13 +1,13 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-25
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
 stored files, independently of their row-version dates, and its
-planner-owned `discovered-articles` ledger. The native Python `seen` ledger
-remains separate and is not the planner's discovery source.
-The global Python `feed-health` ledger and public health JSON remain separate
+planner-owned `discovered-articles` ledger. The older `seen` ledger
+is not the planner's discovery source.
+The global `feed-health` ledger and public health JSON remain separate
 and keep their own formats.
 
 ## Named evidence and independent windows
@@ -77,7 +77,9 @@ Selection reads current field-based evidence instead of that saved list.
 
 ## Raw and compact copies
 
-The Python digest writes recent `published` rows under
+The digest publisher
+([`record-published-rows.ts`](../../../backend/digest-publication/src/record-published-rows.ts))
+writes recent `published` rows under
 `state/raw/published/YYYY/MM/DD/`. For a UTC day not covered by the compact
 indexes, the planner reads the completed Parquet files in that day's folder
 directly. It needs no raw `index.json` and does not wait for compaction. A

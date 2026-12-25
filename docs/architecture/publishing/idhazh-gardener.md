@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -502,7 +502,7 @@ or instant, the identity of the run that wrote the row, a task's name from
 `config/gardener/`, or a member. A member is a UTC period, a path under `state/`
 that this project named, or the number GitHub gives a workflow run or an
 artifact; the name GitHub gives one never reaches the row, and
-`MEMBER_ID_PATTERN` refuses a space, a colon and a query string, so no member
+`MemberIdSchema` refuses a space, a colon and a query string, so no member
 can be a web address. The explorer shows the words; the sentence a person reads
 for each is written by `declare-task-next-steps.ts` and is not on the site.
 
@@ -1066,13 +1066,6 @@ and nothing else. A key
 that placed one task after another was considered and dropped: nothing else in
 the design orders tasks, and it would make the split depend on something other
 than the names (Fowler and Carmack).
-
-**2026-09-27: the hand-run collection utility writes no record.**
-`backend/utilities/prune_artifacts.py --record` wrote one pass to a file nothing
-read. A record now names the run, attempt, job and shard that made it, and a pass
-a person runs by hand is none of those, so the flag went rather than invent an
-identity (Fowler and Carmack). On 2026-09-28 the utility went too: both
-collections are gardener tasks, and a hand run is `run-gardener-task.ts`.
 
 **2026-09-27: the commit loop lives outside the tasks.** The loop runs
 git, so the shard owner, not a task, owns the commit: a task describes work, the

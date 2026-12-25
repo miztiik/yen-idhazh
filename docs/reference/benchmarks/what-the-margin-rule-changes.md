@@ -1,6 +1,6 @@
 # What the renormalised margin rule changes, 2026-09-21
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-25
 Living, one question one answer. The readings below were taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -33,7 +33,7 @@ weighed.
 
 | | |
 | --- | --- |
-| Instrument, live measurement | The judge's then-current native completion request and retired Python launcher, using that run's preset |
+| Instrument, live measurement | The judge's native completion request and server launcher at the time, using that run's preset |
 | Instrument, census count | Every row the judge's earlier pair ledger held, read back through that ledger's own contract. The ledger and its rows are deleted, so this count cannot be repeated |
 | Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file selected for this reading |
 | Build | `b10444-5f754ea0e`, read off `/props` on the running process |

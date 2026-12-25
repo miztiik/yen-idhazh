@@ -31,11 +31,11 @@ question, and the four answers do not mix.
 | --- | --- | --- | --- |
 | `config/` | The tunable knobs: `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, text-analysis settings under `config/text-analysis/`, and one whole model per file under `config/models/` | a person | only the slice the site is handed |
 | `config/prompts/` | Authored instruction text, one file per production, generator, caller, workflow or native UniEval task. Validated settings name exact files relative to the selected config root; readers never inventory the directory. [Prompt ownership](../architecture/summarize/prompt.md) | a person | no |
-| `corpus/` | The rolling training window: source text as training samples, its census and its holdout. **`corpus/reference-dataset-1/` is a second collection in the same directory and a different thing entirely**: a frozen, hand-labelled set for measuring the article classifier, written once by hand and never by a run. The two must not share an article, and `build_reference_dataset.py verify` is what says so. **`corpus/reference-dataset-2/` is a third**: a collection built from a URL list supplied by hand, for a later balanced classification sample, with its own settings in `config.json` and its own `scratch/` subtree ignored by git | a run, in CI; `reference-dataset-1/` and `reference-dataset-2/` by a person | **never** |
-| `backend/` | The build-time producer. Not a service, ever. `backend/idhazh/` is the package, `backend/idhazh/contracts/` the Pydantic models, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the operator tooling, `backend/tests/` its tests | a person | no |
+| `corpus/` | Saved source text. `corpus/harvested-articles/` holds the cleaned articles the [harvest API](harvest-corpus-api.md) collects. **`corpus/reference-dataset-1/` is a second collection in the same directory and a different thing entirely**: a frozen, hand-labelled set for measuring the article classifier, written once by hand and never by a run. **`corpus/reference-dataset-2/` is a third**: a collection built from a URL list supplied by hand, for a later balanced classification sample, with its own settings in `config.json` and its own `scratch/` subtree ignored by git | a run, in CI; `reference-dataset-1/` and `reference-dataset-2/` by a person | **never** |
+| `backend/` | Build-time code. Not a service, ever. `backend/idhazh/` is the Python package (contracts, ledger reader, evals, telemetry), `backend/idhazh/contracts/` the Pydantic models, `backend/idhazh/contracts/knobs/` one module per block of `config/idhazh.json`, `backend/utilities/` the operator tooling, `backend/tests/` its tests. `backend/digest-publication/` and `backend/visuals/` are Bun/TypeScript packages that assemble the digest and draw its charts | a person | no |
 | `.github/workflows/` | CI, the daily pipeline, and the Pages deploy | a person | no |
 | `.github/scripts/` | Only the retained `ai-pipeline.ts` generation experiment, including its logical event-source declaration; no caller packages, tests or coverage helpers | a person | no |
-| `tools/` | Language-neutral homes for independent Python and TypeScript caller programs, their private contracts and their tests; not API implementation source or generated output | a person | no |
+| `tools/` | Homes for independent caller programs, their private contracts and their tests; not API implementation source or generated output | a person | no |
 | `tools/summary-generator-caller/` | Private full-analysis and summary-only callers, URL/fallback preparation, analysis contracts, package/lock/compiler files and `test/`; [caller contract](summary-generator-caller.md) | a person | no |
 | `tools/article-illustrator/` | Manual TypeScript digest illustration comparison, with pinned runtime and prompt settings in `config/article-illustrator/`; [operator guide](../how-to/compare-digest-illustrations.md) | a person | not on the site |
 | `tools/small-model-tests/` | Summaries, stances and tags on each configured small model, one task per runner, with settings in `config/small-model-tests.json`; [operator guide](../how-to/test-a-small-model.md) | a person | not on the site |
@@ -75,14 +75,10 @@ question, and the four answers do not mix.
 
 `backend/tests/conftest.py` owns pytest lifecycle isolation and shared contract
 fixtures. Tests import reusable helpers directly from `backend/tests/support/`:
-paths, model settings, explicit protocol inputs, prompt builders, recorded HTTP replies,
-refill articles, and ledger writers. Fixture files stay under `tests/fixtures/`
-and are read inside tests, not during collection. Model-setting helpers read the
-validated `config/idhazh.json` pointer only when a test passes a config root.
-Otherwise they supply fixed test settings. Protocol behavior tests supply fixed turn
-markers, flags and reasoning settings, not a catalogue of model filenames.
-Recorded responses keep their original provenance; they do not take template
-inputs from the selected production model.
+paths, config copies, planted canaries, local git origins, ledger writers,
+native compaction and the real source-text and search-encoder services. Fixture
+files stay under `tests/fixtures/` and are read inside tests, not during
+collection.
 
 ## The uncommitted map
 

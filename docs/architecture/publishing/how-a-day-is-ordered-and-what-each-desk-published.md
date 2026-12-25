@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -111,8 +111,8 @@ boilerplate false positives, and zero boost on two-outlet wire pairs. Setting
 ## Legacy feed cohorts explain what ran
 
 Each entry of `verticals` on the committed day carries three more fields since
-2026-09-02. The Python planning step already computed all three, wrote them into its
-plan and published none of them, so the reading page could not say why a
+2026-09-02. The planning step of that time already computed all three and published
+none of them, so the reading page could not say why a
 topic was thin. A run recorded now plans no feed cohort, so it adds none of the three.
 
 | Field | What it says | What it is not |

@@ -1,6 +1,6 @@
 # Console Charts
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 What console charts must share: sizing, interaction, loading states and honest
 marks for missing measurements. Panel placement and the private build-time
@@ -239,7 +239,7 @@ publish private manifests to restore a removed frontend helper.
 - These records explain results. They must not exclude rows, change scores or gate publication.
 
 The producer's manifest fields are owned by
-[the input contract](../../../backend/idhazh/contracts/fingerprint.py).
+[the input contract](../../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts).
 Keep those recorded meanings rather than copying them into new telemetry fields.
 
 ## How the rule is drawn

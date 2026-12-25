@@ -1,6 +1,6 @@
 # Console Payloads
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
@@ -105,13 +105,8 @@ denominator and weighted rates are defined once in
 `loadManifests` reader exposes the same evidence as
 `chartEvidence`. Neither path needs a new chart or an extra source read.
 
-`scores.py` and `feed_health.py` were two more rows of that table until
-2026-09-16. They folded a month of `state/scores/` and `state/feed-health/` into
-`frontend/public/`, nothing ever fetched either file, and a mirror nobody reads
-drifts from its ledger unwatched - so both modules went.
-
-The retired public telemetry and timeline helpers are gone. The gardener keeps
-native item-health rows through lossless compaction, with no public-copy series.
+The gardener keeps native item-health rows through lossless compaction, with no
+public-copy series.
 
 `stage-digest-source-health.ts` writes `source-health.json`, which nothing
 fetches, and it sits beside the console rather than beside the digest because a
@@ -195,7 +190,7 @@ It does not scan the console's month shards or the published archive.
 ### Recorded settings and checker movement
 
 `settings_moved` and `checker_moved` are nullable records on the real
-`ConsoleBand`; historic absent keys validate as `None`. The browser treats an
+`ConsoleBand`; historic absent keys read as null. The browser treats an
 absent or malformed kind as unknown independently of the other.
 
 The anchor is the newest native manifest day. For the widest configured window
@@ -317,9 +312,7 @@ bounded payload it stands as a guardrail rather than a fitted value
 ([../../reference/site-weight.md](../../reference/site-weight.md#page-and-payload-guardrails)).
 On 2026-10-03 the spec's two size checks were deleted as well. Both read the
 payload each pipeline run rewrites, so a run alone could turn them red, and
-both answers already have a home: the bundle gate measures the built file
-against the key, and `backend/tests/test_console_payloads_producer.py` holds
-each series to its own retention setting.
+the bundle gate already measures the built file against the key.
 
 ### The band is the second payload, not the first, and the reason is not ours
 
@@ -369,7 +362,7 @@ the configured months and opens no telemetry row file.
 
 **The browser fixture writes its band late.**
 `frontend/scripts/build-canary.mjs` calls `build_canary_day.py --console-payloads-only`
-after it files the fixture ledgers and projects telemetry. The native Digest
+after it files the fixture ledgers. The native Digest
 publication code then reads the named evidence, validates the band, and writes
 `console/band.json`. The fixture still files its own ledger rows and never
 invokes the Publisher or Git.
@@ -402,14 +395,14 @@ whoever moved a panel rather than by whoever moved a payload.
 **A console reader takes one row per key from the packing, and settles nothing
 itself.** A work shard and assemble can both file a census row for the same item.
 Counting both would count the item twice. The packing settles each day under
-the ledger's own key and preference in
-`backend/idhazh/ledger/keys.py` before it writes the day's file, so
+the ledger's own key and preference, declared in
+`packages/ledger-file-writer/src/declare-ledger-settlement.ts`, before it writes the day's file, so
 `itemHealthRows`, `evalRows` and `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` read
 days that already hold one row per item per run, one per scored measurement, or
 one per feed per run. Those readers hold no key and no rule: a second settle
 there would be a second rule for one question. `feedResults` still passes the
-feed rows through `settled` from `frontend/src/lib/feed-health.ts`, the same rule
-`discover.settled` runs, so on a packed day it keeps every row.
+feed rows through `settled` from `frontend/src/lib/feed-health.ts`, so on a
+packed day it keeps every row.
 
 **The rows stop at the newest packed day, though every window ends on the
 newest published day.** A day is packed once a whole day has passed since it

@@ -329,7 +329,7 @@ The first row is what the registry is for: a ledger somebody forgot to list is a
 
 **All three are claimed, so all three are protected.** The status says what a writer may do, never whether the rows survive. Deleting a family's data for good is something a person does on purpose, never a side effect of a status change.
 
-**The write path reads the status on every write.** Python writers ask one function: `accepts_new_rows` in `backend/idhazh/ledger/lifecycle.py`, which reads the family's status from the registry each time it is called. Every Python route that writes new rows asks it before it writes: the ledger door ([persistence.md](persistence.md)) for every raw write from a pipeline job, and the writer of the day record, which sits outside the door. The TypeScript ledger writer applies the same rule in `packages/ledger-file-writer/src/persist-raw.ts`. Two rules hold:
+**The write path reads the status on every write.** The Python ledger door ([persistence.md](persistence.md)) asks `accepts_new_rows` in `backend/idhazh/ledger/lifecycle.py` before every raw write, and it reads the family's status from the registry each time it is called. The TypeScript ledger writer applies the same rule in `packages/ledger-file-writer/src/persist-raw.ts`. Two rules hold:
 
 - A production write into a paused or retired family is skipped with one warning naming the ledger, its family, the status and the rows not written, and the run carries on. A status is a decision about one folder, and a run that stopped on it would cost every other family its rows.
 - The passes that compact closed days and age out old rows keep running over a paused or retired family. To freeze its old rows as well, pause the pass that deletes them: a status says whether new rows are written, never how long old ones are kept. Compaction never asks, and the ledger door exempts a compact-tier write, because it files rows again that were already recorded - skipping one after its source was deleted would lose rows while the run reported success. The TypeScript writer also lets a raw write from `migrate`, `run-tasks` or `history` through ([persistence.md](persistence.md#the-door)), so the Gardener checks the status itself before it files its own record or a visual-prune report, and a live telemetry pass stops before it summarises a month into a family that takes no new rows. Pausing the `gardener` family is the one case that stops a whole wake: the Gardener cannot record it, so it stages nothing.
@@ -379,8 +379,8 @@ flowchart TB
   subgraph ONBOARD["What a new ledger owes - one change makes every edit"]
     ENTRY["config/ledgers.json<br/>a family: lifecycle_status, description, onboarded<br/>its entry: grain raw-and-compact, prefix"]
     MEMBER["its name<br/>LedgerName and LedgerNameSchema"]
-    CONTRACT["its row contract<br/>Pydantic model and TypeScript copy"]
-    SHAPE["its key and settle rule<br/>keys.py and LEDGER_DECLARATIONS"]
+    CONTRACT["its row contract<br/>TypeScript schema, plus a Pydantic model<br/>if Python reads it"]
+    SHAPE["its key and settle rule<br/>LEDGER_DECLARATIONS, plus keys.py<br/>if Python reads it"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
   end
 
@@ -472,9 +472,9 @@ change together. A registration alone cannot make a minimal new envelope
 readable. Explorer consent remains an explicit entry setting, not a side
 effect of storage registration.
 
-**The set of ledgers is a config file, not a Python set and not a glob.**
+**The set of ledgers is a config file, not a set in code and not a glob.**
 
-A frozen set in Python was what this replaced, and it is the defect rather than the alternative. The state cleanup of the day subtracted the set from the children of `state/` and treated the remainder as a trial run's tree, so a ledger left out of the set was a production directory it emptied. One ledger was exactly that: a real ledger, written by a stage, absent from the set - and its 90-day trial sweep emptied it well before the 14-month window its own retention knob promised. Nothing in the old design could catch it, because a missing name reads as a name that was never meant to be there.
+A set held in code is a second list beside the registry. A cleanup that subtracts it from the children of `state/` treats a ledger left out of it as a trial run's tree and empties it, and nothing can tell a forgotten name from one that was never meant to be there.
 
 A glob over `state/` was the other candidate and it fails twice. Its cost rises with the data (CLAUDE.md Guardrail #12), and it cannot tell a retired ledger from one that has never run - a ledger whose first write failed is simply invisible to a walk, which is the opposite of what a protected set needs.
 

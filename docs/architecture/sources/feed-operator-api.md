@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-25
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -520,8 +520,8 @@ a partial run records only the work it finished.
 [Content refresh](../../reference/github-actions.md#content-refresh) uses
 this same planning route with its run-wide article limit. The TypeScript
 planner chooses the articles once. The work and assemble jobs read the exact
-selected member through its Python read copy; workers do not call the feed API
-to select or fetch those articles again. This handoff adds no public route.
+selected member; workers do not call the feed API to select or fetch those
+articles again. This handoff adds no public route.
 The [contract design rationale](../contracts/schemas.md#design-rationale)
 explains what an improvement must preserve.
 

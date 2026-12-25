@@ -4,7 +4,8 @@
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
-It uses the meanings in `backend/idhazh/contracts/article.py`, not an
+It uses the meanings in
+`packages/common-contracts/src/schemas/article.schema.ts`, not an
 additional article contract.
 
 ## Measurements and consequences
@@ -183,8 +184,8 @@ A non-null newer measurement cannot be encoded as an older proof.
 Defuddle and Trafilatura are different extractors, not interchangeable version
 labels. The recorded contaminated-front-page fixture returns 1,378 full words
 and a 1,017-word container witness in TypeScript: about 1.36 times the witness,
-below the configured contamination ceiling of 2 times. The retired Python
-extractor read 3,818 words and a 1,034-word witness on it: about 3.69 times, above
+below the configured contamination ceiling of 2 times. Trafilatura
+read 3,818 words and a 1,034-word witness on the same page: about 3.69 times, above
 that ceiling. The rule is the same; what the libraries extract differs.
 The TypeScript fixture records the actual reading rather than manufacturing a
 positive signal or moving the threshold. Controlled markup variations on the

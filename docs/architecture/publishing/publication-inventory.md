@@ -1,14 +1,17 @@
 # Publication Inventory
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does a static build find source days and files without walking the archive?
 
 ## Named inventory
 
 The backend writes `frontend/public/publication.json`, beside `digest/`.
-`PublicationInventory` in `backend/idhazh/contracts/publication_inventory.py`
-declares its shape. `version` and `changelog` follow the shared contract.
+`PublicationInventorySchema` in
+`packages/common-contracts/src/schemas/publication-inventory.schema.ts`
+declares its shape; the hand initializer below uses the Python copy in
+`backend/idhazh/contracts/publication_inventory.py`. `version` and `changelog`
+follow the shared contract.
 `dates` holds unique UTC dates as `YYYY-MM-DD`, newest first.
 Each date must have its `digest/<YYYY>/<MM>/<DD>/digest.json` entry.
 `entries` holds one record per file: `root`, `path`, `bytes` and `items`.

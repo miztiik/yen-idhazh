@@ -1,6 +1,6 @@
 # Which judges and dates does the council run?
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-25
 
 The local Council planner selects judges and their own dates once, before
 preparation or any model job. The venue's clocks and publication rules are in
@@ -88,8 +88,8 @@ A different state root alone is not authorization. The
 declares this exception.
 
 The collector settles active and paused work, but only active work enters its
-write permissions, observed write evidence, publication receipts and
-`PublicationRequest`. Council records are collected separately: paused records
+write permissions, observed write evidence, publication receipts and delivery
+batch. Council records are collected separately: paused records
 stay in the trial tree. A mixed run's production records contain only its
 active judges. A paused-only run makes no publication request, production
 machine record, receipt or commit.
@@ -103,10 +103,10 @@ published; the collecting job's summary reports the actual outcome.
 ### Design rationale: selection binds one invocation, not a future run
 
 The council mints its run identity before planning. The planner emits the
-versioned `Selection` declared in
-`backend/idhazh/contracts/council_invocation.py`: run ID, positive attempt,
-Git revision, mode, anchor, offered window and ordered selected judges.
-Each judge carries its declared status, chosen dates and admitted positive
+versioned `CouncilSelectionSchema` document declared in
+`packages/common-contracts/src/schemas/council-worker.schema.ts`: run ID,
+positive attempt, Git revision, mode, anchor, offered window and ordered selected
+judges. Each judge carries its declared status, chosen dates and admitted positive
 width. Scheduled selections retain every active plugin in registration order,
 including plugins with no dates.
 

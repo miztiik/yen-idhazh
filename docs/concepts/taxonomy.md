@@ -1,6 +1,6 @@
 # Taxonomy
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 A section says what a story is mainly about; tags identify other subjects that
 matter to the story. The source catalog decides neither. Source tiers and
@@ -37,13 +37,12 @@ use a familiar label without repeating it.
 
 **It is config.** Edit the sentence in
 [`../../config/taxonomy.json`](../../config/taxonomy.json) and tasks that read
-definitions use the new text on the next run. No Python changes or schema
+definitions use the new text on the next run. No code change or schema
 regeneration. The taxonomy schema bounds the **shape** - which keys are there, the id
 pattern, the sentence's length - and never the words. Enumerating the members in
 the schema would make adding a word a schema change and a release, which is the
 state this vocabulary spent weeks in.
 
-`Taxonomy.definition_block()` renders the desk, lens, and event sentences.
 [Digest classification](../architecture/summarize/prompt.md#one-summary-request-with-a-separate-visual-request-when-needed)
 uses this file for the allowed labels and the short stance questions.
 The worker opens the stance gate only when the active entry in `article_kinds`
@@ -170,8 +169,8 @@ records when the vocabulary changes.
 
 ## Every id is an open slug, and the vocabulary is this file
 
-A lens id and an event id were closed Python enums until 2026-09-12, so adding
-or retiring a word meant editing `backend/idhazh/contracts/taxonomy.py`,
+A lens id and an event id were closed enums in code until 2026-09-12, so adding
+or retiring a word meant editing code,
 regenerating four schemas and cutting a release. That is the opposite of the
 rule this page opens with, and it is why the lens vocabulary had not moved.
 
@@ -179,8 +178,8 @@ rule this page opens with, and it is why the lens vocabulary had not moved.
 invent a label:
 [`classify-digest-labels.ts`](../../services/digest-worker/src/classify-digest-labels.ts)
 picks ids from the lists this file declares, so a hostile page can win itself a
-word we already publish and can never mint one (Guardrail #11). The Python type
-was a second copy of that guarantee, and a second copy is what drifts.
+word we already publish and can never mint one (Guardrail #11). A closed type in
+code was a second copy of that guarantee, and a second copy is what drifts.
 
 **What the open type buys is that a frozen day still reads.** A closed type
 refuses a payload whose word this file has since stopped carrying, so the only
@@ -212,8 +211,8 @@ section and mislabeled articles elsewhere. Source access remains a separate
 decision. Saved source floors only explain the editions that recorded them.
 
 **The closed enum was a second copy of the vocabulary, and it was the expensive
-one.** `LensId` and `EventType` were `StrEnum`s until 2026-09-12, which made the
-Python type and `config/taxonomy.json` two places one list of words lived. The
+one.** Lens and event ids were closed enums until 2026-09-12, which made the
+code and `config/taxonomy.json` two places one list of words lived. The
 type never protected anything the file did not already protect - the matcher can
 only return a key of the mapping this file builds - and it charged a code change,
 four regenerated schemas and a release for a word. What it did protect was the
@@ -239,22 +238,22 @@ stated in the file has to be written in it.
 **The definition text is config, and that is a choice with a name.** The
 alternative is a prompt template carrying the words, which puts the vocabulary
 in two files that drift, and makes every wording change a code review rather
-than a config edit. The property that matters is testable and is tested: change
-one sentence, and the block the prompt is built from changes, with no Python
-edit and no schema regeneration.
+than a config edit. Change one sentence and the classification targets built
+from it change at the next work run, with no code edit and no schema
+regeneration.
 
 **The schema gates shape only.** Listing the members would mean adding a word is
 a schema change, a regeneration and a release. A vocabulary that expensive to
 move does not move, which is the state the lenses were in for weeks.
 
-**Term validation and matching have separate proofs.** The native lens and event
+**Term validation and matching have separate proofs.** The lens and event
 models accept curated phrases and refuse a punctuation-first term or a
 one-character word at the keyword field. Each refusal isolates one existing
 constraint; scanning today's valid terms cannot prove that invalid terms are
-refused. Small authored taxonomy and watchlist models drive matcher, hostile-text,
-retirement and article-tagging tests independently of curator edits. Separate
-committed-config checks still require active lenses and events to carry terms
-and every watched entity to carry an alias.
+refused. The digest worker's phrase tagger has its own tests in
+[`classify-digest-labels.test.ts`](../../services/digest-worker/test/classify-digest-labels.test.ts),
+and separate committed-config checks still require active lenses and events to
+carry terms and every watched entity to carry an alias.
 
 ## See also
 

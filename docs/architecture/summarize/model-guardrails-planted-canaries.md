@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -199,13 +199,13 @@ Table E - Files the route reads
 | Id | Under | File | Fields read |
 | --- | --- | --- | --- |
 | E1 | `planner_root` | `state/raw/feed-ingest-plan/rejected-articles/<YYYY>/<MM>/<DD>/<uuid>.parquet`, for the run's UTC day and the next (a run can cross midnight) | `url_key`, `reason_code` |
-| E2 | `worker_items_root` | `<item_id>.summary.json` (Python `Summary`) | `status`, `title`, `summary`, `failure_code`, `input_tokens`, `output_tokens`, `duration_ms` |
-| E3 | `worker_items_root` | `<item_id>.health.json` (Python `ItemHealthRow`, the row the census keeps) | `outcome`, `code` |
+| E2 | `worker_items_root` | `<item_id>.summary.json` (`Summary`) | `status`, `title`, `summary`, `failure_code`, `input_tokens`, `output_tokens`, `duration_ms` |
+| E3 | `worker_items_root` | `<item_id>.health.json` (`ItemHealthRow`, the row the census keeps) | `outcome`, `code` |
 
 The TypeScript readers (`WorkerSummaryReadSchema`, `WorkerHealthReadSchema` in
 `packages/common-contracts`) are small hand-written copies that name only those
 fields and ignore the rest, so the worker may add fields freely. A named test holds
-them in step with the Python models: it compares each field's name and whether it
+them in step with the `Summary` and `ItemHealthRow` models: it compares each field's name and whether it
 is required, and the health file suffix. A planner file is read through the
 planner's own reader and contract; a rejection day holding anything that is not a
 planner ledger file fails the route (`PERSIST_CANARY_RESULTS_FAILED`) rather than

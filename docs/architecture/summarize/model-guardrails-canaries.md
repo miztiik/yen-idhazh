@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -62,7 +62,7 @@ Table A - Committed canary classes
 ### What a case is
 
 The native runner and named-day publication check use the same configuration
-reader. It enforces the Python-owned configuration's calendar date, unique IDs
+reader. It enforces the configuration's calendar date, unique IDs
 and fixture names, required categories and printable review lines; an omitted
 verdict defaults to `CLEAN`.
 

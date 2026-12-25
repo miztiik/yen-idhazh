@@ -103,13 +103,13 @@ The cleaner's identity is a recorded pipeline input ([../contracts/determinism.m
 
 ## The address is untrusted before the text is
 
-A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The feed planner's source fetcher is the only reader of feeds and articles ([isolated feed harvesting](feed-harvesting.md)); no Python code fetches a page, so no Python code dials a stranger's address. The planner checks the target before every dispatch, redirect hops included:
+A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The feed planner's source fetcher is the only reader of feeds and articles ([isolated feed harvesting](feed-harvesting.md)). The planner checks the target before every dispatch, redirect hops included:
 
 - **Only `http` and `https`, and no credentials in the address.** A `file://` entry in a feed is not a fetch, it is a read of the build machine.
 - **Loopback, private, link-local and reserved addresses written as numbers are refused.** A cloud metadata endpoint is otherwise one feed entry away, and it is the single highest-value target on a build runner.
 - **Names that resolve inward are refused** - `localhost`, and the `.local` / `.internal` / `.localdomain` suffixes.
 
-**A name that resolves to a private address is not caught.** The planner does not look a name up, pin the address it dials or defend against DNS rebinding, because its HTTP client resolves names itself ([feed-harvesting.md](feed-harvesting.md#inputs-and-identity)). The Python fetcher also checked the address a name resolved to, and it left with its last caller, so no code checks that now. Closing the gap means resolving the name first and dialling that answer, which is a change to the planner's transport and not to this page.
+**A name that resolves to a private address is not caught.** The planner does not look a name up, pin the address it dials or defend against DNS rebinding, because its HTTP client resolves names itself ([feed-harvesting.md](feed-harvesting.md#inputs-and-identity)), and no code checks the address a name resolves to. Closing the gap means resolving the name first and dialling that answer, which is a change to the planner's transport and not to this page.
 
 An offered address can be an internationalized URL even though HTTP request
 targets are ASCII. The planner's URL parser converts Unicode host labels to IDNA
@@ -124,7 +124,7 @@ Retries, deadlines and body limits are the source fetcher's, and its page owns t
 
 ### No code reads robots files
 
-**No code in this repository reads a `robots.txt` file or asks a host for permission.** The Python reader left with the last Python page fetcher. It read each origin's file once a run, refused a target the file disallowed or one whose file nobody could read, and parsed the rules with `protego`. The planner stopped reading them on 2026-11-02, and its schemas record the removal ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). Nothing writes a robots answer now, and the rows written while a reader ran keep theirs.
+**No code in this repository reads a `robots.txt` file or asks a host for permission.** The planner stopped reading them on 2026-11-02, and its schemas record the removal ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). Nothing writes a robots answer now, and the rows written while a reader ran keep theirs.
 
 What stays is vocabulary, because those rows and traces are still read and the code that reads them must not lose a word it decodes:
 
@@ -303,7 +303,7 @@ allows another host, though nothing committed uses one. If one ever does, the wa
 back is a committed setting a person reads in a diff, as the address is, and not an
 environment one.
 
-**No code reads robots files, and the words older rows carry stay.** The Python page fetcher, its robots reader and `protego` left once the planner was the only reader of pages and no Python caller fetched the open web, so they sat on no live path. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting `RobotsOutcome`, the two failure codes or the `robots_ms` cell would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read; a Python copy would read nothing. Authority: Fowler.
+**No code reads robots files, and the words older rows carry stay.** The planner is the only reader of pages, and it reads no robots file. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting `RobotsOutcome`, the two failure codes or the `robots_ms` cell would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read. Authority: Fowler.
 
 ## Rejected alternatives
 
