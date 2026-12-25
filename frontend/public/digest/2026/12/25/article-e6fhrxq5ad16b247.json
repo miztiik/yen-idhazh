@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Percentage or Basis Points"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-e6fhrxq5ad16b247",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "SBI special 777-day FD rate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "HDFC/ICICI ~2-3 year deposit rate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Small finance bank select maturities","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "CASA share, September 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "CASA share, March 2022","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Term deposits growth YoY","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Bank credit growth YoY","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Deposit growth YoY (fortnight)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1535-1540","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "6.75"},
+    {"derived": null,"element_id": "quantity-1640-1645","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "6.9"},
+    {"derived": null,"element_id": "quantity-1754-1756","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "8"},
+    {"derived": null,"element_id": "quantity-1854-1859","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "34.4"},
+    {"derived": null,"element_id": "quantity-1883-1888","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "44.8"},
+    {"derived": null,"element_id": "quantity-2028-2033","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "19.2"},
+    {"derived": null,"element_id": "quantity-2147-2152","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "20.3"},
+    {"derived": null,"element_id": "quantity-2230-2235","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "16.8"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Indian Bank Funding Metrics",
+  "type": "dot",
+  "version": "2026-11-25"
+}
