@@ -6,6 +6,10 @@ import { z } from "zod";
 export const TEST_VERSION = "2026-12-25";
 export const TEST_CHANGELOG = [{
   version: "2026-12-25",
+  change: "Number each published report and set how many days of them the site carries.",
+  why: "A run replaced the last report, so no earlier result could be opened.",
+}, {
+  version: "2026-12-25",
   change: "Test median-length digest articles against the production answers instead of committed examples; time each reply; name models and bound the published excerpt; remove the engine benchmark.",
   why: "Fictional examples said nothing about real articles, nothing showed what production answered, and no run used the benchmark.",
 }, {
@@ -36,6 +40,7 @@ export const TestSettingsSchema = z.strictObject({
   digest_articles: Positive.describe("How many median-length digest articles one run tests."),
   excerpt_chars: Positive.describe("How much of each article the published page shows; the run's download holds all of it."),
   model_names: z.record(z.string(), z.string().min(1)).describe("Model id to the name the report shows."),
+  report_days: Positive.describe("How many days of numbered reports the site carries."),
   tasks: z.strictObject({ summarize: TaskSettingsSchema, stance: TaskSettingsSchema, tags: TaskSettingsSchema }),
   artifact_retention_days: z.int().min(1).max(90),
 });
