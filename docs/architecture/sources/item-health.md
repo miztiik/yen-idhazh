@@ -45,20 +45,6 @@ stage. Unattributed time is the only column that can catch a regression in a
 stage nobody has thought to name yet, which is how a five-fold slowdown ran for
 six days in September 2026 without any surface reporting it.
 
-### Diagnosing missing columns
-
-Run these from the repository root when investigating a field:
-
-```text
-python backend/utilities/item_health_provenance.py --source <Python-file> --ledger <ledger-file>
-```
-
-Repeat `--source` and `--ledger` to name more files. Source paths are relative
-to the repository root. Ledger paths are relative to `state/`. The report opens
-only those files and describes only their rows. Do not paste its
-dated output into architecture docs. A static producer scan cannot prove a value
-reaches the row or is correct, and a blank cell is not evidence of zero work.
-
 The ledger is append-only: a writer adds a file to the day and nothing edits a
 file that is already there. Native compaction packs those rows into lossless day,
 month and year files. A year expires 36 calendar months after it ends under
@@ -153,9 +139,7 @@ prose below turns on, not the complete list defined by the contract:
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
 Optional fields are nullable, and an older row can lack a field added later.
-Each field's description is on the contract. Use
-[column diagnostics](#diagnosing-missing-columns) to inspect what produces and
-populates it rather than relying on a saved snapshot.
+Each field's description is on the contract.
 
 **`stage_gap_ms` is the load-bearing one.** It is `item_total_ms` minus every
 named stage, and it is the only column that can catch a regression in a stage
@@ -525,7 +509,8 @@ not the current digest floor. Older rows still read.
 gone, so no run produces it, and an older row still reads.
 
 `FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
-an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
+an item. Add it to `SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`
+when a failure is not chargeable
 to a feed. `collect.settled_failure_codes` controls the planner's
 [same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
 including capacity and infrastructure failures. A signal that can still publish also needs
@@ -610,7 +595,7 @@ Twenty codes never count against a source:
 `leaked_address`
 
 A row that reached the digest never counts either, whatever code it carries.
-`counts_against_source` reads the outcome before it reads the list, so a signal
+`countsAgainstSource` reads the outcome before it reads the list, so a signal
 that records and still publishes is free twice over.
 
 Three of the four extract signals are on that list, and the reason is mechanical
@@ -645,8 +630,9 @@ The remaining nine can count against the source:
 `http_client_error`, `http_server_error`, `network_error`,
 `no_text`, `no_title`, `paywalled`, `too_short`, `unsupported_form`, `unknown`
 
-The contract carries this as data on the enum side, not as prose only, because a
-later source-health reader uses it.
+The split is data in the item-health failure contract
+(`SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`), and the
+source-health view reads it there. A test holds this page to it.
 
 `model_unreachable` records nothing answering at the job's model server
 address - the process is gone, the port is closed, the connection was refused.
@@ -781,7 +767,7 @@ ID formats.
 **The failed share is not the source failure rate.** 324 of the 1200 committed
 rows are `failed`, but twelve of the nineteen codes those rows carry never count
 against a source - `model_unreachable` is our own server being down,
-`robots_denied` is a publisher's stated wish. Filter on `counts_against_source`
+`robots_denied` is a publisher's stated wish. Filter with `countsAgainstSource`
 before calling anything a source's fault.
 
 **Shape signals ride on `ok` rows.** `too_short`, `not_prose`, `boilerplate` and

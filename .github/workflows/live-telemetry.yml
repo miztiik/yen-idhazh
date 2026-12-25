@@ -29,6 +29,10 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   publish:
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
@@ -99,3 +103,6 @@ jobs:
         with:
           key: ${{ steps.completed.outputs.key }}
           path: ${{ runner.temp }}/live-telemetry-delivered
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

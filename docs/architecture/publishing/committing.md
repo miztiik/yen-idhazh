@@ -160,7 +160,7 @@ run IDs, not the old block positions. A safe retry only regenerates derived
 files. Retained assembly can reuse a byte-equal fragment when every fragment
 item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
-replace the legacy global source-health view.
+rebuild the source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
 plan its planner's selected-articles file makes, read in memory; no plan file is
@@ -227,7 +227,9 @@ Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Pushes name
-the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+the candidate SHA and main explicitly, with `--no-thin`. Git over HTTPS packs
+thin regardless, so replacing a file from a blobless checkout needs that file's
+old blob: such a caller must leave lazy fetching on. Exact-base delivery
 also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.

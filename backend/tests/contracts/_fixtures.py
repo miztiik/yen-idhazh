@@ -23,7 +23,6 @@ from idhazh.contracts.watchlist import Watchlist
 BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
 IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
-    "corpus-squash-checkpoint": {"version": "2026-12-06", "last_run": "2026-11-29"},
     "harvest-corpus-run": {
         "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
         "date": "2026-12-06", "digest_date": "2026-12-05",
@@ -59,13 +58,6 @@ FIXTURE_FILES: Final = (
     "article/fetch-failed.json",
     "article/ok.json",
     "article/truncated.json",
-    "collection-prune-row/a-compaction-that-recovered-three-periods.json",
-    "collection-prune-row/a-dry-walk-that-counted-past-its-ceiling.json",
-    "collection-prune-row/a-live-fold-beside-a-dry-window.json",
-    "collection-prune-row/a-live-walk-past-a-member-github-kept.json",
-    "collection-prune-row/a-pass-github-did-not-answer.json",
-    "collection-prune-row/ceiling-reached.json",
-    "collection-prune-row/exhausted-dry-run.json",
     "compact-index/a-daily-index.json",
     "compact-index/a-lost-day.json",
     "compact-index/a-month-with-lost-days.json",
@@ -118,7 +110,6 @@ FIXTURE_FILES: Final = (
     "model-guardrails-canary-verdict/clean.json",
     "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
-    "publication-receipt/completed-writes.json",
     "published-row/one-item.json",
     "raw-day-index/a-json-format-day.json",
     "raw-day-index/a-populated-day.json",
@@ -142,7 +133,6 @@ FIXTURE_FILES: Final = (
     "selected-top-story-row/multi-outlet-lead.json",
     "selection-run-row/api-run.json",
     "similarity-holdout-pair/two-stories-a-person-marked-apart.json",
-    "source-health-view/four-facts.json",
     "sources/two-verticals.json",
     "story-candidate-vector-state/generated-new-candidate-only.json",
     "story-candidate-vector-unit/generated-float32-unit.json",
@@ -170,8 +160,6 @@ FIXTURE_FILES: Final = (
     "visual-decision/none.json",
     "visual-plan/bar-chart.json",
     "visual-plan/declined.json",
-    "visual-prune-row/fuse-tripped.json",
-    "visual-prune-row/policy-off.json",
     "watchlist/seeded.json",
 )
 
@@ -236,12 +224,6 @@ DOC_ONE_URL = REPO_ROOT / "docs" / "how-to" / "troubleshoot-one-url.md"
 
 def backticked(text: str) -> set[str]:
     return set(re.findall(r"`([a-z_]+)`", text))
-
-
-def paragraph_after(text: str, lead: str) -> str:
-    _, found, rest = text.partition(lead)
-    assert found, f"the page no longer says {lead!r}"
-    return rest.split("\n\n", 2)[1]
 
 
 # The one `app-config` fixture. Its name is its invariant: every knob in it holds

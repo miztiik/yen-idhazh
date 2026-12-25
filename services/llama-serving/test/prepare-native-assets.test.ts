@@ -22,10 +22,11 @@ async function withRoot(run: (root: string) => Promise<void>) {
 }
 
 const settings: ServingSettings = {
-  version: "2026-12-23",
+  version: "2026-12-25",
   max_request_bytes: 4096, max_response_bytes: 4096, body_read_timeout_ms: 1000,
   entry_proof_output_tokens: 32, max_native_metadata_bytes: 4096,
   native_probe_timeout_ms: 1000, native_poll_interval_ms: 50, native_metrics_timeout_ms: 1000,
+  completion_progress_interval_ms: 1000,
   assets: {
     model_hub_origin: "https://hub.invalid", runtime_release_base_url: "https://releases.invalid/download",
     metadata_timeout_ms: 1000, metadata_max_header_bytes: 4096, download_connect_seconds: 1,

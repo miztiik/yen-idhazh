@@ -1,7 +1,7 @@
 {
   "name": "summary-generator",
   "version": "1.0.0",
-  "description": "Independent summary-only API using the owned llama serving client. Zod and shared contracts validate its product, and zod-to-json-schema derives the decoder schema from that contract; Bun serves HTTP. TypeScript and Bun types are development-only.",
+  "description": "Independent summary-only API using the owned llama serving client on the shared server code. Zod and shared contracts validate its product, and zod-to-json-schema derives the decoder schema from that contract. TypeScript and Bun types are development-only.",
   "type": "module",
   "main": "src/start-api-server.ts",
   "scripts": {
@@ -14,6 +14,7 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/llama-serving": "file:../llama-serving",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
     "zod": "^3.23.8",
     "zod-to-json-schema": "3.25.2"
   },

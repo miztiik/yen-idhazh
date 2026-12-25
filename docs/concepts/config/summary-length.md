@@ -66,9 +66,14 @@ Rejections are counted in [item health](../../architecture/sources/item-health.m
 
 ## What the prompt states
 
-The `summarize` block in `config/idhazh.json` holds the soft numbers the digest
-prompt states. All are advisory prompt instructions, never post-decode cuts or
-rejection gates.
+The `summarize` block in `config/idhazh.json` holds the numbers the digest's
+summary request is built from. All but one are advisory prompt instructions,
+never post-decode cuts or rejection gates. The exception is
+`max_prompt_tokens` (default 10,000): when the rendered request counts more
+tokens than this, Work sends a shorter prefix of the article, cut at a paragraph
+break, or at a word when no paragraph fits, leaves the headline out, and records
+`context_cropped`
+([the window check](../../architecture/summarize/prompt.md#the-output-budget)).
 
 - `config/prompts/write-digest-summary.txt`, the system text every item shares,
   takes `max_verbatim_words` (longest quoted phrase) and `max_title_words`

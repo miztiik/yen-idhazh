@@ -13,6 +13,8 @@ export type SourceHistoryEvidence = Readonly<Omit<FeedLifecycleFields, "availabi
   lifecycle: "eligible" | "resting" | "retired" | "unknown"; endpoint_key: string;
   reliability: FeedHealthStateRow["reliability"];
   article_pass_rate?: number | null;
+  /** Captured articles the pass rate is measured over. */
+  article_captures?: number | null;
 }>;
 export const endpointKey = inputEndpointKey;
 export type FeedHistoryInput = HealthCaptureInput & {

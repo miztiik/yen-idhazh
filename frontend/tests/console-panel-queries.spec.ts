@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { FLEET_COLUMNS } from '../src/lib/charts/fleet';
 import { platformMixQuery, runShardsQuery, slowerOnSameWorkQuery } from '../src/lib/console/queries/machine';
 import { summaryLengthQuery } from '../src/lib/console/queries/model';
 import { compareRuns, failedRuleQuery, hostKey, joinItemHosts, newestRunRows } from '../src/lib/console/queries/shared';
@@ -40,7 +39,10 @@ import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
 import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import {
+	describeGardenerTasks, GARDENER_RECOVERIES, GARDENER_STOPS, gardenerHoverFacts, gardenerOutcomes, gardenerReports
+} from '../src/lib/console/operations/gardener-reports';
+import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
 import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
@@ -338,6 +340,11 @@ test('Gardener keeps runs and retries separate and leaves a cross-midnight shard
 	expect(next.runs).toBe(0);
 });
 
+test('the console names every stop and recovery word the Gardener writes', () => {
+	expect([...GARDENER_STOPS]).toEqual(StopReasonSchema.options);
+	expect([...GARDENER_RECOVERIES]).toEqual(RecoveryNoteSchema.options);
+});
+
 test('Gardener widens a busy day instead of shrinking away its attempt matrices', () => {
 	const attempts = Array.from({ length: 90 }, () => 1);
 	attempts[88] = 7;
@@ -505,7 +512,6 @@ function host(day: string): Row {
 		fingerprint: '0123456789abcdef', fingerprint_version: 2,
 		unit_id: 'e0d16ee0-85e9-54c9-8581-855fe862dc20', attempt: 1,
 		cpu_model: 'machine-a', l3_cache_bytes: 32 * 2 ** 20, cpu_logical_processors: 8,
-		server_prompt_tokens: 200, server_prompt_seconds: 1,
 		cores: null, threads: null, mhz_max: null, mhz_at_probe: null
 	};
 }
@@ -640,10 +646,8 @@ test('the real three-ledger door anchors at the oldest end and asks each ledger 
 	expect(platformMixQuery.columns).toEqual([
 		'version', 'date', 'run_id', 'job', 'pipeline_name', 'task_name', 'shard', 'fingerprint', 'fingerprint_version',
 		'unit_id', 'attempt', 'cpu_model', 'l3_cache_bytes', 'cpu_logical_processors',
-		'server_prompt_tokens', 'server_prompt_seconds',
 		'cores', 'threads', 'mhz_max', 'mhz_at_probe'
 	]);
-	expect(platformMixQuery.columns).toEqual(expect.arrayContaining([...FLEET_COLUMNS]));
 });
 
 test('item-only timing panels share the newest article day despite lagging hardware records', async ({}, info) => {
@@ -937,7 +941,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const base = { ...item('2026-09-25'), attempt: 1 };
 	const hosts = [
 		host('2026-09-25'),
-		{ ...host('2026-09-25'), job: 'assemble', server_prompt_tokens: 999 }
+		{ ...host('2026-09-25'), job: 'assemble', cpu_model: 'machine-c' }
 	];
 	const items = [
 		base, { ...base, machine_job: '' },
@@ -948,7 +952,7 @@ test('item-host joins use the execution keys, default only the empty legacy job,
 	const joined = joinItemHosts(items, hosts);
 	expect(joined.rows).toHaveLength(7);
 	expect(joined.unmatched).toBe(4);
-	expect(joined.rows.slice(0, 3).map((row) => row.host?.server_prompt_tokens)).toEqual([200, 200, 999]);
+	expect(joined.rows.slice(0, 3).map((row) => row.host?.cpu_model)).toEqual(['machine-a', 'machine-a', 'machine-c']);
 	expect(hostKey(base, true)).toBe(hostKey(hosts[0]));
 	expect(() => hostKey({ ...base, machine_shard: false }, true)).toThrow('shard');
 });

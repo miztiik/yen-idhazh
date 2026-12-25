@@ -197,7 +197,7 @@ see. **The mark-down wins, and it is not close.**
 **Measured 2026-08-29** over the 117 (premise, summary) pairs the 2026-08-28
 production run scored, each pair scored twice and nothing else varied - once at
 today's `900/150/anchored` geometry, once at a 1,923-word window that holds every
-premise whole. Taken by `backend/utilities/grader_length_bias.py`.
+premise whole. Taken by a one-off script, since removed.
 
 | Windows the article takes today | Items | Today's score minus the whole-article score |
 | --- | ---: | ---: |
@@ -898,9 +898,8 @@ Why the rows are kept rather than summarised, and what that costs in bytes, is
 the [design rationale](#design-rationale) above.
 
 **Every utility that needs an item-level row reaches every month.**
-`label_queue.py`, `reband_scores.py` and
-`grader_length_bias.py` read the rows through the ledger door, so none of them
-has a month it cannot see.
+`label_queue.py` and `reband_scores.py` read the rows through the ledger door,
+so neither has a month it cannot see.
 
 **It packs live.** The console reads the packed files, so the declaration says
 `dry_run: false`, and a live compaction deletes a raw file once its rows are

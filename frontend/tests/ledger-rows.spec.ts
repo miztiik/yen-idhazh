@@ -618,11 +618,11 @@ test.describe('THE ORACLE: a started line names a start the open window shows, a
 	});
 });
 
-test.describe("THE ORACLE: native server evidence is independent of article rows", () => {
-	test('the real declared host slice keeps migration and counter presence separate from article-only runs', async () => {
+test.describe("THE ORACLE: a machine row is independent of article rows", () => {
+	test('the real declared host slice migrates old rows and keeps article-only runs', async () => {
 		// Published on 14 and 15 Jun 2030. The machine record's indexes begin on 16 May, and it holds
-		// no row until 10 Jun, when one run's work job filed the server's two cells; quiet after. The
-		// article record holds rows from 31 May, and from 3 Jun one run a day took them on shard 0.
+		// no row until 10 Jun, when one run's work job filed its machine; quiet after. The article
+		// record holds rows from 31 May, and from 3 Jun one run a day took them on shard 0.
 		const { digest } = publishedSite(test.info().outputPath('site'), { published: ['2030-06-14', PUBLISHED] });
 		const state = test.info().outputPath('state');
 		await buildLedger(state, {
@@ -635,9 +635,7 @@ test.describe("THE ORACLE: native server evidence is independent of article rows
 				shard: 0,
 				fingerprint: 'f00d',
 				cores: 4,
-				mhz_at_probe: 2445,
-				server_prompt_tokens: 900,
-				server_prompt_seconds: 9
+				mhz_at_probe: 2445
 			}
 		});
 		const day = windowDay(digest);
@@ -663,10 +661,6 @@ test.describe("THE ORACLE: native server evidence is independent of article rows
 		const { runs, refused } = countersFrom(answer.rows, articles, []);
 		expect(refused).toEqual([]);
 		expect(runs).toHaveLength(12);
-		expect(answer.rows.map((host) => [host.date, Number(host.server_prompt_tokens), Number(host.server_prompt_seconds)])).toEqual([
-			['2030-06-10', 900, 9],
-			['2030-06-10', 900, 9]
-		]);
 	});
 });
 

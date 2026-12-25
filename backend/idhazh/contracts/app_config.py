@@ -158,6 +158,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-25T02:00",
+            change="Add summarize.max_prompt_tokens, the most tokens a summary request sends.",
+            why="Reading a very long article did not finish inside the request timeout.",
+        ),
+        ChangelogEntry(
             version="2026-12-25",
             change="Add summarize.summary_words_ceiling; the share now sets a short article's ask.",
             why="Uncapped shares asked long articles for more than a request had time to write.",
@@ -174,11 +179,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-19",
-            change="Retire count ceilings and declare native Digest response byte limits.",
-            why="Planning owns batch size; native Workers bound service replies before parsing.",
-        ),
-        ChangelogEntry(
-            version="2026-12-15",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),

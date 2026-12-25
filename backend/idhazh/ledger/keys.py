@@ -21,7 +21,6 @@ from collections.abc import Callable
 from typing import Final, NamedTuple
 
 from idhazh.contracts.base import Contract, LedgerContract
-from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.eval_row import EvalRow
@@ -38,7 +37,6 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
 from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
 from idhazh.ledger.paths import is_judge_ledger
@@ -84,14 +82,6 @@ def host_record_key(row: HostFingerprintRow | HostHardwareRow) -> tuple[str, ...
     return (row.date, row.run_id, str(row.job), str(row.shard))
 
 
-#: What makes two cleanup rows the same record. One cleanup pass per run, so a
-#: second row under one run id is a second attempt at one execution rather than
-#: a second cleanup. Both attempts walked the same tree and would report the
-#: same counts, so the first row wins and there is nothing for a preference rule
-#: to choose between.
-VISUAL_PRUNE_KEY: Final = ("date", "run_id")
-
-
 #: What makes two counterfactual rows the same record. One run scores one
 #: address on one desk once, so a second row under the same four cells is a
 #: second attempt at one execution rather than a second answer. Both attempts
@@ -129,14 +119,7 @@ MODEL_GUARDRAILS_CANARY_VERDICT_KEY: Final = ("date", "canary_run_id", "canary_i
 FEED_RETIREMENT_KEY: Final = ("endpoint_key",)
 
 
-#: What makes two gardener rows the same record. One task, one wake, one row: in
-#: one run a task runs in exactly one job and one shard, so neither cell is in
-#: the key - with them, a shard split that ran one task twice would keep both
-#: rows. A re-run's first attempt is already gone by then, through its work unit.
-COLLECTION_PRUNE_KEY: Final = ("date", "run_id", "task")
-
-
-# What makes two rows of one council step the same record. A once-a-date step
+#: What makes two rows of one council step the same record. A once-a-date step
 # has an empty part index; a repeated attempt at the same key is settled by the
 # door's writer identity, which keeps the highest attempt.
 COUNCIL_RUN_RECORD_KEY: Final = (
@@ -300,8 +283,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.VISUAL_DESIGN_ATTEMPTS: _DoorShape(
         ("date", "run_id", "item_id", "visual_id"), VisualAttemptRow
     ),
-    LedgerName.GARDENER: _DoorShape(COLLECTION_PRUNE_KEY, CollectionPruneRow),
-    LedgerName.VISUAL_PRUNES: _DoorShape(VISUAL_PRUNE_KEY, VisualPruneRow),
     LedgerName.FEED_RETIREMENTS: _DoorShape(FEED_RETIREMENT_KEY, FeedRetirementRow),
     LedgerName.ITEM_HEALTH: _DoorShape(ITEM_HEALTH_KEY, ItemHealthRow),
     LedgerName.SUMMARY_QUALITY_EVALS: _DoorShape(OBSERVATION_KEY, EvalRow),
