@@ -124,6 +124,7 @@ class AppConfig(Contract):
                 "knobs use declared defaults; "
                 "absent archive controls use defaults; "
                 "absent live telemetry ledger fields use the declared defaults; "
+                "absent ledger.native_ledger_timeout_seconds uses the declared default; "
                 "the retired master host-collection setting is discarded; "
                 "absent summarize length guides and min_summary_chars use defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -159,6 +160,11 @@ class AppConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-25T21:01",
+            change="Add ledger.native_ledger_timeout_seconds for native operator-ledger reads.",
+            why="A stalled retained Python reader must not wait indefinitely.",
+        ),
         ChangelogEntry(
             version="2026-12-25T18:00",
             change="Remove run.trial_state_dirname and run.trial_case_dirname.",

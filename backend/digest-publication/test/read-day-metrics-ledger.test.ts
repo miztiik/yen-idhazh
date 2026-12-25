@@ -13,9 +13,11 @@ import { serializeParquet } from "../../../packages/ledger-file-writer/src/parqu
 import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-writer/src/parquet/row-digest";
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
 import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
+import { prepare } from "../src/operator-ledger-layout";
 import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
-import { readOperatorLedgerHistory } from "../src/read-operator-ledger";
+import { readOperatorLedgerDays, readOperatorLedgerHistory } from "../src/read-operator-ledger";
+import { readCompactPeriodOnce } from "../src/read-operator-ledger-days";
 
 const root = resolve(import.meta.dir, "../../..");
 const day = "2026-08-21";
@@ -239,6 +241,44 @@ test("chooses the coarsest indexed period, ignores late raw and reports missing 
     const missing = await read();
     expect(missing.rows).toEqual([]);
     expect(missing.warnings.map(warning => warning.kind)).toEqual(["compact"]);
+  });
+});
+
+test("one bounded read admits a shared compact month once and filters each requested day", async () => {
+  await withState(async state => {
+    const secondDay = "2026-08-22";
+    const template = await fixture("eval-row/high.json");
+    const first = { ...template, date: day, run_id: `${day}-1` };
+    const second = {
+      ...template, date: secondDay,
+      item_id: "ai-02", output_digest: "b".repeat(64),
+    };
+    const monthly = await file(
+      state, "summary-quality-evals", [first, second], writer(1), 1, "monthly",
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", [monthly]);
+    await index(state, "summary-quality-evals", "daily", []);
+
+    const cache = new Map();
+    const declared = await prepare({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+    const firstRead = await readCompactPeriodOnce(
+      state, declared.registration, declared.declaration, "monthly", "2026-08", cache,
+    );
+    const secondRead = await readCompactPeriodOnce(
+      state, declared.registration, declared.declaration, "monthly", "2026-08", cache,
+    );
+    expect(secondRead).toBe(firstRead);
+
+    const result = await readOperatorLedgerDays({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+      dates: [day, secondDay], packedOnly: true,
+    });
+    expect(result.rows.map(row => (row as Row).date)).toEqual([day, secondDay]);
+    expect(result.complete).toBe(true);
+    expect(result.warnings).toEqual([]);
   });
 });
 

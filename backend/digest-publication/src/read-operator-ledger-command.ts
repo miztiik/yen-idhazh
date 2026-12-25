@@ -1,6 +1,5 @@
 /** Strict process command for retained Python operator ledger readers. */
-import { DateStampSchema, LedgerNameSchema } from "@idhazh/common-contracts";
-import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
+import { DateStampSchema, LedgerNameSchema, PrivatePathSchema } from "@idhazh/common-contracts";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { readOperatorLedgerDays, readOperatorLedgerHistory } from "./read-operator-ledger";

@@ -172,6 +172,13 @@ file identities and row digests. The published-row projection schema lives in
 `packages/common-contracts`; its ledger projection lives with the reader.
 This shared ownership does not change the stored row format.
 
+The operator-ledger day reader admits one selected monthly or yearly compact
+file once per bounded request, then filters its retained row identities to each
+requested UTC day. Each day still goes through the ledger declaration's own
+settlement, so coarsest-period precedence, dropped-cell and unreadable-preference
+warnings, and `complete` keep the same meanings. The cache is request-scoped:
+neither accepted rows nor a compact-file refusal survives into a later command.
+
 For an ordinary paused or retired ledger, a raw write returns a structured
 `ledger_write_skipped` warning and writes nothing. Raw writes from `migrate`,
 `run-tasks` and `history` still run for maintenance; compact writes remain
@@ -380,7 +387,13 @@ can abort or hang while that worker waits. The contract test in
 each tested engine call in a fresh interpreter. The short-lived reader test
 keeps its row-count check and does not claim a clean process exit.
 
-The `ledger` block of `config/idhazh.json` holds five knobs: `format` (default `parquet`), `compression_raw` (default `snappy`, which every reader opens without a plugin), `compression_compact` (default `zstd`, about 2.2 times smaller than snappy at a thousand rows, in [what a parquet file costs](../../reference/benchmarks/what-a-parquet-file-costs.md)), `published`, the ledgers a browser may fetch, and `engine_extension_repository`, where the query engine that reads them downloads its add-ons (default DuckDB's own host, [../publishing/how-the-query-door-answers-a-panel.md](../publishing/how-the-query-door-answers-a-panel.md)). **`published` names the three console ledgers**, `host-fingerprint`, `item-health` and `summary-quality-evals`: the site build copies each one's indexes and compact files into the site for the browser's query door ([../publishing/how-the-query-door-answers-a-panel.md](../publishing/how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)). The four console routes still read the same packed files while the site is built, from `state/` on disk, until a panel moves onto the door.
+The `ledger` block of `config/idhazh.json` owns file formats, compression,
+browser and live-source addresses, the live tail window, the native process
+bound and the extension origin. `native_ledger_timeout_seconds` bounds one
+retained Python hand tool's native reader process; a timeout refuses that read
+rather than returning a partial result. `engine_extension_repository` names
+where the query engine downloads its add-ons
+([the panel reader](../publishing/how-the-query-door-answers-a-panel.md)).
 
 ### The column types
 
@@ -488,6 +501,19 @@ Every job that installs the package installs the same set, so whichever job save
 **2026-12-21: a planner ledger declares its settlement apart from a door ledger's.** One strategy type over `StoredLedgerRow` would have served all 32 ledgers only if a planner row carried a `RowIdentity`, and a planner file has no unit, attempt or writer to make one from. Inventing those cells would persist a shape nobody declared, and the work-unit ranking would then drop an attempt the planner keeps on purpose. So a declaration is one of two kinds, `door` or `planner`, and the maintainer reads which. The cost is one branch in the maintainer where a uniform call would have been none.
 
 **2026-12-22: the period maintainer takes named paths and never lists a folder.** The Gardener names every path from its commit listing, and the maintainer reads exactly those. A maintainer that listed a folder would read whatever a run left there, and would cost more with every month the ledger holds ([Guardrail #12](../../../CLAUDE.md)). The price is that the caller supplies the listing: a source it forgets is not absorbed, so `delete_paths` is only ever a subset of what the caller named, and an unnamed file at the target is refused rather than overwritten.
+
+**2026-12-25: a native day read caches only files the request selects.** Reusing
+one admitted compact file removes repeated decoding and settlement admission for
+days from the same month or year. The request still filters and settles each day
+independently. Caching by compact period, not by answer row, preserves lost-day,
+coarsest-period and declaration-owned settlement behavior without retaining
+repository data across commands.
+
+**2026-12-25: the native process wait is an operator knob, not an indefinite
+read.** A hand tool can run on hardware slower than the machine that measured one
+ledger, so a fixed source limit would be brittle. The configured wait can change
+without a code edit, but expiry still refuses the read rather than claiming a
+partial result.
 
 **2026-12-22: an unreadable source is a refusal, and setting it aside is the caller's decision.** The Gardener moves a file its reader refuses to a set-aside folder and packs the rest; the maintainer only refuses it. Moving a committed file changes what a commit holds, which the orchestrator owns, and a maintainer that moved it inside a pack would hide the move from the commit it belongs to. The cost is one more call after a bad file: the caller names the sources again without it.
 

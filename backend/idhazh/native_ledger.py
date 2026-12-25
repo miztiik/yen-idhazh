@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 from collections.abc import Collection
 from pathlib import Path
@@ -19,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from idhazh.config import load_app
 from idhazh.contracts.base import Contract, DateStamp, RelPath
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.repo_paths import DEFAULT_CONFIG_DIR, REPO_ROOT
@@ -27,6 +29,8 @@ _BRIDGE_VERSION: Final = "2026-12-25"
 _CLI: Final = (
     "backend/digest-publication/src/read-operator-ledger-command.ts"
 )
+# One bounded, single-line reason is operator evidence, not a second process transcript.
+_NATIVE_REFUSAL_MAX_CHARS: Final = 512
 _LOG: Final = logging.getLogger(__name__)
 _PrivatePath = Annotated[
     str, StringConstraints(min_length=1, pattern=r"^[^/\\:][^\\:]*$")
@@ -97,7 +101,41 @@ def _checkout_path(path: Path) -> str:
         raise ValueError("native ledger reader root has no checkout-relative path") from error
 
 
-def _command(request: _ReadDaysRequest | _ReadHistoryRequest) -> _ReadResponse:
+def _bounded_native_refusal(stderr: str) -> str:
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    reason = next(
+        (line.split("error:", 1)[1].strip() for line in lines if "error:" in line),
+        " ".join(lines),
+    )
+    reason = re.sub(r"""(?:[A-Za-z]:[\\/]|/)[^\s"'`]+""", "<path>", reason)
+    reason = " ".join(reason.split()).encode("ascii", "backslashreplace").decode("ascii")
+    if len(reason) <= _NATIVE_REFUSAL_MAX_CHARS:
+        return reason
+    return f"{reason[:_NATIVE_REFUSAL_MAX_CHARS - 3]}..."
+
+
+def _decode_response(
+    request: _ReadDaysRequest | _ReadHistoryRequest,
+    completed: subprocess.CompletedProcess[str],
+) -> _ReadResponse:
+    if completed.returncode != 0:
+        detail = _bounded_native_refusal(completed.stderr)
+        suffix = f": {detail}" if detail else ""
+        raise ValueError(f"native ledger reader refused request{suffix}")
+    try:
+        response = _ReadResponse.model_validate_json(completed.stdout)
+    except ValidationError as error:
+        raise ValueError("native ledger reader returned an invalid response") from error
+    if response.operation != request.operation or response.ledger != request.ledger:
+        raise ValueError("native ledger reader returned a different request")
+    if any(warning.ledger != request.ledger for warning in response.warnings):
+        raise ValueError("native ledger reader returned a warning for another ledger")
+    return response
+
+
+def _command(
+    request: _ReadDaysRequest | _ReadHistoryRequest, *, timeout_seconds: float
+) -> _ReadResponse:
     try:
         completed = subprocess.run(
             ["bun", "run", str(_CLI)],
@@ -110,22 +148,15 @@ def _command(request: _ReadDaysRequest | _ReadHistoryRequest) -> _ReadResponse:
             text=True,
             encoding="utf-8",
             check=False,
+            timeout=timeout_seconds,
         )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"native ledger reader timed out after {timeout_seconds:g} seconds"
+        ) from error
     except OSError as error:
         raise RuntimeError("native ledger reader is unavailable") from error
-    if completed.returncode != 0:
-        raise ValueError("native ledger reader refused request")
-    if completed.stderr.strip():
-        raise ValueError("native ledger reader returned an invalid diagnostic")
-    try:
-        response = _ReadResponse.model_validate_json(completed.stdout)
-    except ValidationError as error:
-        raise ValueError("native ledger reader returned an invalid response") from error
-    if response.operation != request.operation or response.ledger != request.ledger:
-        raise ValueError("native ledger reader returned a different request")
-    if any(warning.ledger != request.ledger for warning in response.warnings):
-        raise ValueError("native ledger reader returned a warning for another ledger")
-    return response
+    return _decode_response(request, completed)
 
 
 def _report(warnings: list[_Warning]) -> None:
@@ -170,7 +201,8 @@ def load_days[Row: Contract](
         days=list(days),
         packed_only=packed_only,
     )
-    response = _command(request)
+    timeout = load_app(config_dir).ledger.native_ledger_timeout_seconds
+    response = _command(request, timeout_seconds=timeout)
     if read_status is not None and not response.complete:
         read_status.complete = False
     return _rows(response, model)
@@ -191,4 +223,5 @@ def load_ledger_rows[Row: Contract](
         config_root=_checkout_path(config_dir),
         ledger=_ledger_name(ledger),
     )
-    return _rows(_command(request), model)
+    timeout = load_app(config_dir).ledger.native_ledger_timeout_seconds
+    return _rows(_command(request, timeout_seconds=timeout), model)
