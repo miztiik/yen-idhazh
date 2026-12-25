@@ -165,7 +165,8 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	expect(timePerUnit(ready)).toEqual({ cpu: 1.5, low: 1.5, high: 1.5, elapsed: 1, model: 0.75 });
 	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
 	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
-	expect(measured.highest).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, used: 4096, available: 4096, inventory: 'partial',
+	expect(measured.most).toBe(4096);
+	expect(measured.tight[0]).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, available: 4096, inventory: 'partial',
 		processes: [{ role: 'model-server', slot: 0, kib: 6144 }] });
 	const serving: Row = { date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'serve-summarizer',
 		host_unit_id: 'host-a', task_kind: 'model-serving', subject_id: 'test-model',

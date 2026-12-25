@@ -8,12 +8,13 @@
 	import PillBar from '$lib/components/PillBar.svelte';
 	import type { SeriesInput } from '$lib/charts/d3/dateSeries';
 	import type { ModelRule } from '$lib/charts/d3/model-rule';
+	import { spreadPaint } from '$lib/charts/d3/spread-paint';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import { dayMonth } from '$lib/format';
 	import { formatNumber } from '$lib/number-format';
 	import { stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
-	import HardwarePlot from './HardwarePlot.svelte';
+	import HardwarePlot, { linePlotReserve } from './HardwarePlot.svelte';
 	import { hardwareSlots, headlineNames, slotLabel, HARDWARE_GRAINS, type HardwareGrain } from './hardware-slots';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { processRole } from './process-roles';
@@ -25,7 +26,7 @@
 		rule: ModelRule; notes: readonly string[]; polarity: MovementPolarity;
 	} = $props();
 	const HELP = [
-		'Each bar is the highest peak across measured shards and the short line is the lowest. They are shard peaks, not readings inside one shard. Least RAM left is what the tightest shard had available, which can be a different shard.',
+		'The line is the least RAM any measured shard had left; the shading reaches the shard with the most left. The axis is logarithmic: equal steps are equal ratios.',
 		'Process peaks can overlap because memory is shared: read each bar on its own and do not add them. 1 GB is 1024 MB.'
 	];
 	let grain = $state<HardwareGrain>('run');
@@ -33,7 +34,7 @@
 	const slots = $derived(hardwareSlots(rows, calendar, grain, (row) => row));
 	const runSlots = $derived(hardwareSlots(rows, calendar, 'run', (row) => row));
 	const envelopes = $derived(slots.map((slot) => ramEnvelope(slot.rows, limit)));
-	const selection = useHardwareSelection(() => slots, (index) => envelopes[index]?.highest != null);
+	const selection = useHardwareSelection(() => slots, (index) => envelopes[index]?.most != null);
 	const active = $derived(selection.active ?? -1);
 	const current = $derived(envelopes[active]);
 	const detail = $derived(current?.tight.find((shard) => shard.id === shardId) ?? current?.tight[0]);
@@ -50,18 +51,22 @@
 		slotLabel(runSlots, runSlots.findIndex((slot) => slot.date === shard.date && slot.runId === shard.runId));
 
 	const series = $derived.by((): SeriesInput[] => [{
-		label: 'Highest measured RAM used', token: '--chart-measure', unit: ' GB',
+		label: 'RAM left, least to most', token: '--chart-measure', unit: ' GB', spreadLabels: 'in-reading',
 		points: slots.map(({ date, key }, i) => {
-			const used = envelopes[i].highest?.used;
-			return used === undefined ? { date, key, value: null } : { date, key, value: inGib(used), shown: room(used) };
+			const { tight, most } = envelopes[i];
+			if (most === null) return { date, key, value: null };
+			const least = inGib(tight[0].available);
+			// A log axis cannot shade down to zero.
+			return { date, key, value: least, shown: `${room(tight[0].available)} to ${room(most)}`,
+				spread: least > 0 ? { low: least, high: inGib(most) } : undefined };
 		})
 	}]);
-	const ceiling = $derived(Math.max(runnerGib, ...envelopes.map((entry) => inGib(entry.highest?.capacity ?? 0))));
-	const events = $derived(envelopes.map((entry, index) => entry.highest === null ? [] : [
-		{ label: 'Least RAM left', value: room(entry.tight[0].available), swatch: null },
-		{ label: 'Lowest / highest shard peak', value: `${room(entry.lowest!)} / ${room(entry.highest.used)}`, swatch: null },
-		{ label: 'Measured shards', value: String(slots[index].rows.length), swatch: null }
-	]));
+	const events = $derived(envelopes.map(({ most }, index) =>
+		most === null ? [] : [{ label: 'Measured shards', value: String(slots[index].rows.length), swatch: null }]));
+	const references = $derived([
+		{ label: 'Runner capacity', gib: runnerGib, paint: 'var(--chart-context-limit)' },
+		{ label: 'Room guide, not a limit', gib: guide, paint: 'var(--color-text-secondary)' }
+	]);
 
 	const repeated = $derived(new Set(detail?.processes
 		.filter((proc, i, all) => all.findIndex(({ role }) => role === proc.role) !== i).map(({ role }) => role)));
@@ -83,7 +88,7 @@
 	const firstDay = $derived(rows.reduce<string | null>((first, { date }) => first === null || date < first ? date : first, null));
 	const startNote = $derived(grain === 'day' && firstDay !== null && calendar[0] !== undefined && calendar[0] < firstDay
 		? [`Paired shard RAM readings start ${dayMonth(firstDay)} UTC.`] : []);
-	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+	const reserve = $derived(linePlotReserve(chart));
 </script>
 
 <Panel id="shard-memory" title="Shard memory headroom and process peaks" heading="h3"
@@ -93,44 +98,26 @@
 			onChange={(value) => { grain = value; selection.clear(); shardId = null; }} />
 	{/snippet}
 	{#snippet headline()}
-		{#if current?.highest}
+		{#if current?.most != null}
 			<HeadlineMetric series={movement} index={active} {polarity}
 				pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 				formatValue={(value) => `${room(value)} least RAM left`}
 				extraMeta={`tightest shard had ${gb(inGib(current.tight[0].capacity))} usable`} />
 		{/if}
 	{/snippet}
-	{#if current?.highest && detail}
-		<HardwarePlot name="shard-memory" label="Highest measured RAM used, in GB"
-			{chart} {slots} {series} {selection} {rule} {events} stacked domain={[0, ceiling]} valueFormat={numeric}>
-			{#snippet overlay(geometry)}
-				{@const limitAt = geometry.axis.scale(runnerGib)}
+	{#if current?.most != null && detail}
+		<HardwarePlot name="shard-memory" label="Least RAM left across measured shards, in GB"
+			{chart} {slots} {series} {selection} {rule} {events} log extent={references.map(({ gib }) => gib)}
+			valueFormat={numeric}>
+			{#snippet marks(geometry)}
 				<g pointer-events="none">
-					{#each envelopes as entry, index (slots[index].key)}
-						{#if entry.highest && entry.lowest !== null}
-							{@const x = geometry.columns[index]}
-							{@const half = geometry.bandwidth / 2}
-							{@const capacityAt = geometry.axis.scale(inGib(entry.highest.capacity))}
-							{@const low = geometry.axis.scale(inGib(entry.lowest))}
-							{@const guideAt = geometry.axis.scale(Math.max(0, inGib(entry.highest.capacity) - guide))}
-							<rect x={x - half} y={limitAt} width={half * 2} height={Math.max(0, capacityAt - limitAt)}
-								fill="var(--chart-memory-held)" fill-opacity="0.45" />
-							<line x1={x - half} x2={x + half} y1={low} y2={low} stroke="var(--color-text)" stroke-width="1.15" />
-							<line x1={x - half} x2={x + half} y1={guideAt} y2={guideAt} stroke="var(--chart-run-warning)" stroke-dasharray="2 2" />
-						{/if}
+					{#each references as { label, gib, paint } (label)}
+						{@const y = geometry.axis.scale(gib)}
+						<line x1={geometry.frame.left} x2={geometry.frame.right} y1={y} y2={y} stroke={paint} stroke-dasharray="2 2" />
 					{/each}
-					<line x1={geometry.frame.left} x2={geometry.frame.right} y1={limitAt} y2={limitAt}
-						stroke="var(--chart-context-limit)" stroke-dasharray="2 2" />
 				</g>
 			{/snippet}
 		</HardwarePlot>
-		<CompactChartKey subject="Memory marks" groups={[[
-			{ label: 'Highest shard peak', value: room(current.highest.used), swatch: 'var(--chart-measure)' },
-			{ label: 'Lowest shard peak', value: room(current.lowest!), swatch: 'var(--color-text)', mark: 'dash' },
-			{ label: 'Held by the system', value: room(Math.max(0, runnerGib * KIB_PER_GIB - current.highest.capacity)), swatch: 'var(--chart-memory-held)' },
-			{ label: 'Runner capacity', value: gb(runnerGib), swatch: 'var(--chart-context-limit)', mark: 'dash' },
-			{ label: 'Room guide, not a limit', value: gb(guide), swatch: 'var(--chart-run-warning)', mark: 'dash' }
-		]]} />
 		<div class="memory-detail">
 			<div class="memory-split">
 				<section class="memory-column">
@@ -142,10 +129,10 @@
 									<span class="title">{shardName(one)}</span>
 									<small>{one.cpu ?? 'CPU not recorded'}{grain === 'day' ? ` \u00b7 ${runName(one)}` : ''}</small>
 								</span>
-								<PillBar share={one.used / one.capacity} color="var(--chart-measure)" />
+								<PillBar share={one.available / one.capacity} color="var(--chart-measure)" />
 								<span class="figure">
 									<strong>{room(one.available)} left</strong>
-									<small>{numeric(inGib(one.used))} of {gb(inGib(one.capacity))} used</small>
+									<small>of {gb(inGib(one.capacity))} usable</small>
 								</span>
 							</button></li>
 						{/each}
@@ -169,6 +156,11 @@
 				</section>
 			</div>
 		</div>
+		<CompactChartKey subject="Memory marks" groups={[[
+			{ label: 'Least RAM left', value: room(current.tight[0].available), swatch: 'var(--chart-measure)' },
+			{ label: 'Most RAM left', value: room(current.most), swatch: spreadPaint('--chart-measure') },
+			...references.map(({ label, gib, paint }) => ({ label, value: gb(gib), swatch: paint, mark: 'dash' as const }))
+		]]} />
 	{:else}<p>No paired shard RAM readings in this window.</p>{/if}
 </Panel>
 

@@ -144,11 +144,13 @@ export function servingExtremes(cohorts: readonly ServingCohort[], limit: number
 	return { phase: null, order: keys, shown: keys.slice(0, limit), ranks: new Map<string, { reference: ServingCohort; rate: number }>() };
 }
 
-/** Each day's middle reading (P50) and slowest 1% (P1) for one phase. */
+/** Each day's middle reading (P50) and its P10 to P90 range for one phase. A
+ * reading is one shard run, so `count` is how many runs the day was read from. */
 export function cohortDays(cohort: ServingCohort, phase: ServingPhase) {
 	return rollup(phaseReadings(cohort, phase), (readings) => ({
 		count: readings.length,
 		value: median(readings, ({ value }) => value)!,
-		slowest: quantile(readings, 0.01, ({ value }) => value)!
+		low: quantile(readings, 0.1, ({ value }) => value)!,
+		high: quantile(readings, 0.9, ({ value }) => value)!
 	}), ({ date }) => date);
 }
