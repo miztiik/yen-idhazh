@@ -11,7 +11,7 @@
         "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
         "@idhazh/text-encoder": "link:../../services/text-encoder",
         "@idhazh/visuals": "link:../visuals",
-        "@unicode/unicode-15.0.0": "2.1.1",
+        "@unicode/unicode-15.0.0": ">=2.1.1",
         "zod": "^4.1.12",
       },
       "devDependencies": {
