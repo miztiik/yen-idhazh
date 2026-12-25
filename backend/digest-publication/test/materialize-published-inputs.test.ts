@@ -255,7 +255,7 @@ test("rejects broad caller-supplied state scopes", async () => {
   })).rejects.toThrow("State input is too broad");
 });
 
-test("accepts only receipt bytes from the independently identified invocation", async () => {
+test("accepts only current receipt bytes from the independently identified invocation", async () => {
   const repository = await createRepository();
   await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"]));
   await writeNamed(repository, "frontend/public/visible.json", "published\n");
@@ -272,9 +272,9 @@ test("accepts only receipt bytes from the independently identified invocation", 
   const targetPath = "frontend/public/visible.json";
   const receiptPath = "backend/var/publication/assemble/assemble-0.json";
   await writeNamed(repository, targetPath, localBytes);
-  const writeReceipt = async (attempt: number) => {
+  const writeReceipt = async (attempt: number, stamp: { version?: string } = { version: "2026-10-09" }) => {
     await writeNamed(repository, receiptPath, `${JSON.stringify({
-      version: "2026-10-09",
+      ...stamp,
       identity: { ...identity, attempt },
       writes: {
         [targetPath]: createHash("sha256").update(localBytes).digest("hex"),
@@ -300,6 +300,16 @@ test("accepts only receipt bytes from the independently identified invocation", 
     stateInputs: [],
     receipt: { job: "assemble", identity },
   })).rejects.toThrow("another invocation");
+
+  for (const stamp of [{}, { version: "2026-10-08" }]) {
+    await writeReceipt(identity.attempt, stamp);
+    await expect(materializePublishedInputs({
+      repositoryRoot: repository,
+      observedTip,
+      stateInputs: [],
+      receipt: { job: "assemble", identity },
+    })).rejects.toThrow('"version"');
+  }
 });
 
 test("rejects source symlinks, local symlinks, and non-file targets", async () => {
