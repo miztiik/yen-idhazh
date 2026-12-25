@@ -11,7 +11,7 @@ export interface VisualFigure {
   unit: string | null;
 }
 
-export const DISPLAY_UNIT_SYMBOLS: Readonly<Record<string, string>> = {
+const DISPLAY_UNIT_SYMBOLS: Readonly<Record<string, string>> = {
   w: "W", watt: "W", kw: "kW", kilowatt: "kW", mw: "MW", megawatt: "MW",
   gw: "GW", gigawatt: "GW", tw: "TW", terawatt: "TW", wh: "Wh", kwh: "kWh",
   mwh: "MWh", gwh: "GWh", twh: "TWh", g: "g", gram: "g", kg: "kg",

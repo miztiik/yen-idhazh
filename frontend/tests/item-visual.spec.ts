@@ -12,9 +12,6 @@ import { DISPLAY_UNIT_SYMBOLS } from '../src/lib/visual/unit-symbol';
 import {
     EncodingRoleSchema, OPTIONAL_EMPHASIS_VERSION as COMPILED_EMPHASIS_VERSION, VISUAL_RENDERER_VERSION
 } from '../../packages/common-contracts/src/schemas/visual-data.schema';
-import { DISPLAY_UNIT_SYMBOLS as COMPILED_UNIT_SYMBOLS } from '../../backend/visuals/src/compile-visual-alt-text';
-import { COMPILED_VISUAL_TYPES } from '../../backend/visuals/src/compile-visual-capabilities';
-import { UNIT_DIMENSIONS } from '../../backend/visuals/src/declare-visual-vocabulary';
 import { drawBars, drawDots, drawLines, drawSlopes, drawVisual, statedBars, statedDots, statedLines, statedSlopes, statedDrawing } from '../src/lib/visual/bar';
 import { formatNumber, numberFormat } from './support/number-format';
 import { drawScatter, statedScatter } from '../src/lib/visual/scatter';
@@ -332,13 +329,30 @@ test('the browser pie-part cap matches the configured producer limit', () => {
     expect(MAX_PIE_PARTS).toBe(config.visuals.max_pie_parts);
 });
 
+/** One compiler declaration, read as text: the frontend imports no producer code. */
+function compilerDeclaration(file: string, declared: RegExp): string {
+    const source = readFileSync(join(process.cwd(), '..', 'backend', 'visuals', 'src', file), 'utf8');
+    const found = declared.exec(source);
+    if (found === null) throw new Error(`${file} no longer declares ${declared.source}`);
+    return found[1];
+}
+
 test('the browser draws the chart vocabulary the compiler writes', () => {
     expect(RENDERER_VERSION).toBe(VISUAL_RENDERER_VERSION);
     expect(OPTIONAL_EMPHASIS_VERSION).toBe(COMPILED_EMPHASIS_VERSION);
     expect([...ENCODING_ROLES]).toEqual(EncodingRoleSchema.options);
-    expect([...DRAWABLE].sort()).toEqual([...COMPILED_VISUAL_TYPES].sort());
-    expect(DISPLAY_UNIT_SYMBOLS).toEqual(COMPILED_UNIT_SYMBOLS);
-    expect(Object.keys(DISPLAY_UNIT_SYMBOLS).sort()).toEqual(Object.keys(UNIT_DIMENSIONS).sort());
+
+    const types = compilerDeclaration('compile-visual-capabilities.ts', /COMPILED_VISUAL_TYPES = \[([^\]]*)\]/);
+    expect([...DRAWABLE].sort()).toEqual(Array.from(types.matchAll(/"(\w+)"/g), (found) => found[1]).sort());
+
+    const symbols = compilerDeclaration('compile-visual-alt-text.ts', /DISPLAY_UNIT_SYMBOLS\b[^=]*= \{([^}]*)\}/);
+    expect(DISPLAY_UNIT_SYMBOLS).toEqual(
+        Object.fromEntries(Array.from(symbols.matchAll(/(\w+): "([^"]*)"/g), (found) => [found[1], found[2]]))
+    );
+    const units = compilerDeclaration('declare-visual-vocabulary.ts', /UNIT_DIMENSIONS\b[^=]*= \{([^}]*)\}/);
+    expect(Object.keys(DISPLAY_UNIT_SYMBOLS).sort()).toEqual(
+        Array.from(units.matchAll(/^\s*(\w+):/gm), (found) => found[1]).sort()
+    );
 });
 
 test.describe('what may not be drawn', () => {
