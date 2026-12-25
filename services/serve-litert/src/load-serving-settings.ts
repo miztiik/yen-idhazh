@@ -6,7 +6,7 @@ import type { ServingSettings, SmallModel } from "./declare-serving-contracts";
 const PRESET_PATH = /^models\/[A-Za-z0-9][\w.-]*\.json$/;
 
 export async function loadServingSettings(root: string): Promise<ServingSettings> {
-  return ServingSettingsSchema.parse(await Bun.file(join(root, "config", "serve-small-model.json")).json());
+  return ServingSettingsSchema.parse(await Bun.file(join(root, "config", "serve-litert.json")).json());
 }
 
 export async function loadModelPreset(root: string, preset: string): Promise<SmallModel> {

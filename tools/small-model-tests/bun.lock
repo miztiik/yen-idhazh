@@ -8,7 +8,7 @@
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/data-delivery-api": "link:../../services/data-delivery",
         "@idhazh/host-probes": "link:../../services/host-probes",
-        "@idhazh/serve-small-model": "link:../../services/serve-small-model",
+        "@idhazh/serve-litert": "link:../../services/serve-litert",
         "zod": "^4.1.12",
       },
       "devDependencies": {
@@ -24,7 +24,7 @@
 
     "@idhazh/host-probes": ["@idhazh/host-probes@link:../../services/host-probes", {}],
 
-    "@idhazh/serve-small-model": ["@idhazh/serve-small-model@link:../../services/serve-small-model", {}],
+    "@idhazh/serve-litert": ["@idhazh/serve-litert@link:../../services/serve-litert", {}],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 

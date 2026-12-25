@@ -18,7 +18,7 @@
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import type { ReadyWork } from './ready-work';
 	import { COUNCIL_PIPELINE, DIGEST_PIPELINE } from './serving-speed';
-	import { timePerUnit } from './task-resource-series';
+	import { timePerUnit, unitWork } from './task-resource-series';
 
 	let { answer, rows, calendar, chart, rule, notes, polarity }: {
 		answer: Answer; rows: readonly ReadyWork[]; calendar: readonly string[];
@@ -31,7 +31,7 @@
 	let chosen = $state<string>(DIGEST_PIPELINE);
 	let grain = $state<HardwareGrain>('run');
 	const work = $derived(WORK.find((one) => one.value === chosen) ?? WORK[0]);
-	const finished = $derived(rows.filter((row) => row.pipeline === work.value && !!row.completed));
+	const finished = $derived(unitWork(rows, work.value));
 	const slots = $derived(hardwareSlots(finished, calendar, grain, (row) => row));
 	const readings = $derived(slots.map((slot) => timePerUnit(slot.rows)));
 	const selection = useHardwareSelection(() => slots,
@@ -41,7 +41,8 @@
 	const reserve = $derived(linePlotReserve(chart));
 	const help = [
 		'Each point is the middle shard of one run, or of one UTC day.',
-		'The band on task CPU spans the shards from the 10th to the 90th percentile.'];
+		'The band on task CPU spans the shards from the 10th to the 90th percentile.',
+		'A shard that called no model is left out.'];
 
 	const series = (label: string, token: ChartToken, values: readonly (number | null)[],
 		more: Partial<SeriesInput> = {}): SeriesInput => ({

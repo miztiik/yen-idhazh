@@ -1,6 +1,6 @@
 /** What does one task ask a model, and how is its answer checked? */
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
-import type { CompletionRequest } from "@idhazh/serve-small-model/contracts";
+import type { CompletionRequest } from "@idhazh/serve-litert/contracts";
 import { z } from "zod";
 import type { TaskName, TaskSettings } from "./declare-test-contracts";
 

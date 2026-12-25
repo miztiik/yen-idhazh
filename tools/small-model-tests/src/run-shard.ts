@@ -46,7 +46,7 @@ async function runShard(root: string, task: TaskName, articlesPath: string, out:
   const stop = new AbortController();
   const home = join(root, "backend", "var", "small-model-tests", "runtime");
   const run = (preset: string, timeReply: TimeReply) =>
-    runModel({ root, home, preset, plan, articles, settings, signal: stop.signal, timeReply });
+    runModel({ root, home, preset, plan, articles, signal: stop.signal, timeReply });
 
   const date = new Date().toISOString().slice(0, 10);
   const execution = {
