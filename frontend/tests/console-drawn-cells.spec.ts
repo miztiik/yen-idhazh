@@ -52,6 +52,8 @@ const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
 		origin: 'Public reader previous date from the published day index, internal day route.' },
 	{ file: 'src/lib/components/NotHere.svelte', attribute: 'href', value: 'href={base || \'/\'}',
 		origin: 'SvelteKit base or fixed site root.' },
+	{ file: 'src/lib/components/PanelQueryPopover.svelte', attribute: 'href', value: 'href={links.get(read.sql)}',
+		origin: 'panelQueryAddress: the fixed Data Explorer path under the app base, with the panel SQL encoded in its query string.' },
 	{ file: 'src/lib/components/PayloadState.svelte', attribute: 'href', value: 'href={other.href}',
 		origin: 'Public reader held days from archive-calendar internal day addresses.' },
 	{ file: 'src/lib/components/SiteFooter.svelte', attribute: 'href', value: 'href={repoUrl}',
@@ -348,6 +350,7 @@ test('named console sources have only their narrowly reviewed standing sinks', (
 
 test('reviewed fetch and link origins retain their closed construction', () => {
 	expect(readSource('src/lib/components/ItemVisual.svelte')).toContain('if (!publishedVisualData(file))');
+	expect(readSource('src/lib/components/PanelQueryPopover.svelte')).toContain('`${base}/console/data-explorer/`');
 	expect(readSource('src/routes/console/data-explorer/+page.svelte')).toContain("? '#data-explorer-rows' : ''");
 	expect(readSource('src/routes/console/data-explorer/+page.ts')).toContain('docsBase:');
 	expect(readSource('src/lib/components/ChoiceTiles.svelte')).toContain('tileAttribute: `data-${string}`');

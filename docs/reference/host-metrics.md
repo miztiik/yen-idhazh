@@ -589,9 +589,8 @@ for its own fields. An older file can lack the added writer columns without a
 rewrite; a current file cannot.
 
 The Hardware page keeps generic host identity separate from the legacy job
-field. Its fleet list combines pipeline and task only for display. A generic
-host row covers a reported shard only when an item row matches its date, run,
-pipeline, task and shard; otherwise the item-backed placement remains visible.
+field. Its runner panel counts host rows alone, so a shard with no host row
+adds no placement.
 
 **It files by day, and that is the shape the read wants.** A host record only
 earns its keep when somebody counts across many days, and a day tree is the
@@ -925,9 +924,7 @@ seconds. For a selected run, attempt and model, sum the tokens and seconds
 over the usable shards and divide total tokens by total seconds. Do not
 average shard rates, take cells from different captures, or add retries.
 
-The [Hardware publication contract](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-defines when a prompt pair with positive seconds can supply Speed. The old
-broad startup interval is not an exact weights-load value; see the
+The old broad startup interval is not an exact weights-load value; see the
 [model boundary](../architecture/summarize/model-boundary.md#what-proves-the-two-sides-agree).
 
 ### Council judging throughput and throttling

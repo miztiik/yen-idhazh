@@ -334,7 +334,7 @@ test('gate 10 names every console slice and checks the declared query at each sl
 
 test('the query-column guard resolves static arrays and keeps wildcard and unknown expressions visible', () => {
 	const tree = ts.createSourceFile(path.join(frontend, 'guard.ts'), `
-		import { FLEET_COLUMNS as imported } from '$lib/charts/fleet';
+		import { CORRECTED_HOST_COLUMNS as imported } from '$lib/data/host-fingerprint';
 		const literal = ['date', 'job'] as const;
 		const wildcard = [...literal, '*'];
 		const dynamic = chooseColumns();

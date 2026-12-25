@@ -19,9 +19,6 @@ import { countersFrom, processors, textRows, shardCounts, slowerMachines } from 
 import { reuseDays } from '../src/lib/console/machine/prompt-reuse';
 import { slowestArticles } from '../src/lib/console/pipelines/slowest-articles';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
-import { fleetJobs } from '../src/lib/charts/fleet';
-import { machineKeys } from '../src/lib/charts/machine-colour';
-import { machineRamp } from '../src/lib/charts/machine-colour';
 import { shardPhases } from '../src/lib/console/machine/shard-phases';
 import { machinePhases } from '../src/lib/console/machine/machine-phases';
 import {
@@ -750,17 +747,6 @@ test.describe('the Hardware browser redraws, from stated readings', () => {
 			}
 			expect(articleCost(textRows([{ ...busy, machine_shard: 1 }]), processors([legacy])).processorSeconds)
 				.toMatchObject({ from: 0, outOf: 1, mid: null });
-			const jobs = fleetJobs(textRows(rows));
-			const keys = machineKeys(jobs);
-			expect(keys(jobs[0]).key).not.toBe(keys(jobs[1]).key);
-		});
-		test('the retained read shape can supply Speed but hardware-only input cannot', () => {
-			const versions = ['2026-10-10', '2026-11-28', '2026-11-26'];
-			const rates = versions.map((version) => fleetJobs([{
-				...modern, version, pipeline_name: 'digest', task_name: 'work',
-				server_prompt_tokens: 100, server_prompt_seconds: 2
-			}])[0]?.rate);
-			expect(rates).toEqual([50, 50, null]);
 		});
 		test('unsupported or inconsistent host algorithms refuse the run rather than vanish; raw day and shard faults survive', () => {
 			for (const bad of [{ ...modern, version: '2099-01-01' }, { ...modern, fingerprint_version: 3 },

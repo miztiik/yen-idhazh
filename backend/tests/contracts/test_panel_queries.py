@@ -180,7 +180,6 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     "platformMixQuery": (
         "version", "date", "run_id", "job", "pipeline_name", "task_name", "shard", "fingerprint", "fingerprint_version",
         "unit_id", "attempt", "cpu_model", "l3_cache_bytes", "cpu_logical_processors",
-        "server_prompt_tokens", "server_prompt_seconds",
         *LEGACY_HOST_INPUT_COLUMNS,
     ),
     "servingSpeedQuery": (
@@ -480,16 +479,6 @@ def test_a_query_cannot_hide_its_columns_behind_an_expression(columns: str) -> N
     )
     with pytest.raises(AssertionError, match="brokenQuery"):
         declarations(text, "fixture")
-
-
-def test_platform_mix_names_exactly_the_shipped_fleet_columns() -> None:
-    text = read_text(REPO_ROOT / "frontend/src/lib/charts/fleet.ts")
-    match = re.search(r"export const FLEET_COLUMNS = \[([^\]]+)\]", text)
-    assert match is not None
-    expected = tuple(re.findall(r"'([^']+)'", match[1]))
-    query = next(query for query in load_queries() if query.name == "platformMixQuery")
-    assert set(query.columns) == {*expected, "cpu_logical_processors"}
-    assert query.ledger == "host-fingerprint"
 
 
 def test_word_and_machine_renames_are_the_actual_contract_mappings() -> None:

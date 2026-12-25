@@ -261,15 +261,11 @@ class ConsoleConfig(Model):
         default=160,
         ge=1,
         description=(
-            "How many recorded job placements the console needs before it draws the "
-            "machines as bars. Under it the panel lists the counts in words, because "
-            "bars over a handful of placements read as a distribution and it is not "
-            "one. A DECLARED ESTIMATE and not a measurement (CLAUDE.md Guardrail "
-            "#10): the rarest of the six machine kinds on record held 11 of 356 "
-            "counter rows on 2026-09-17, 3.1 percent, and 5 of those - the floor "
-            "min_attempts_for_rate already sets - needs about 162 rows. A seventh "
-            "machine kind lowers every share and raises the bar, so re-derive it "
-            "rather than argue with it."
+            "The fewest readings a shape is drawn from: the Data explorer's Spread "
+            "and Paired tiles and the article-age shape. Under it the page says how "
+            "many readings there are, because a handful would read as a distribution "
+            "and is not one. A DECLARED ESTIMATE and not a measurement (CLAUDE.md "
+            "Guardrail #10)."
         ),
     )
     fleet_top_kinds: int = Field(

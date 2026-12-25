@@ -778,12 +778,13 @@ missing key or invalid date instead of guessing that cleanup is due.
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** `speedForHost` in
-`frontend/src/lib/console/machine/serving-speed.ts` defines when the legacy
-prompt pair (`server_prompt_tokens`, `server_prompt_seconds`) is read: only for
-a host record of an older version that carried it, and only when no serving row
-matches that host, run and attempt. New serving observations come from the
-server's own `GET /metrics` body, decoded by `readNativeServingCounters` in
+**Historical model readings remain readable.** `read_host_prompt_totals` in
+`backend/idhazh/telemetry/host_prompt_totals.py` and the Data explorer example
+`Prompt throughput by machine kind` read the legacy prompt pair
+(`server_prompt_tokens`, `server_prompt_seconds`) only from an older host record
+that carried it, and only when no serving row matches that host, run and
+attempt. New serving observations come from the server's own `GET /metrics`
+body, decoded by `readNativeServingCounters` in
 `services/llama-serving/src/read-native-model.ts` and recorded as
 `task-performance` rows.
 

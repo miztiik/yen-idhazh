@@ -1,48 +1,9 @@
-/** Native machine identities, speed colours and independent shard rates. */
+/** Processor names, and which host record an article's shard reads. */
 
 import { expect, test } from './support/browser';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { machineName } from '../src/lib/charts/machine-name';
-import {
-	machineKeys,
-	machineRamp,
-	MACHINE_HUE,
-	UNRECORDED_KEY,
-	UNRECORDED_NAME,
-	UNRECORDED_STOP,
-	type Placement
-} from '../src/lib/charts/machine-colour';
-import { fleetJobs } from '../src/lib/charts/fleet';
 import { shardPhases } from '../src/lib/console/machine/shard-phases';
 import { HOST_SCHEMA_VERSION } from '../src/lib/data/host-fingerprint';
-import { ledgers, type ShardReading } from './support/machine-rows';
-
-/** `config/appearance.json` read off disk, so the steps are the page's own. */
-const CONSOLE = (
-	JSON.parse(readFileSync(resolve(process.cwd(), '..', 'config', 'appearance.json'), 'utf8')) as {
-		console: { machine_colour_stops: number; machine_colour_floor_share: number };
-	}
-).console;
-
-/** The speed ramp's steps and floor, as the page reads them. */
-const COLOUR = { stops: CONSOLE.machine_colour_stops, floor: CONSOLE.machine_colour_floor_share };
-
-/** The reserved grey, as every machine that has no speed is drawn. */
-const GREY = `var(--chart-${UNRECORDED_STOP})`;
-
-/** One shard on an EPYC host.
- *
- * Read rate by hand: 12,000 tokens over 200 seconds is 60 a second.
- */
-const FIRST_SHARD: ShardReading = {
-	date: '2026-09-12',
-	runId: '2026-09-12-1',
-	shard: 0,
-	cpuModel: 'AMD EPYC 7763 64-Core Processor',
-	serverPromptTokens: 12_000,
-	serverPromptSeconds: 200
-};
 
 test.describe('what a processor is called', () => {
 	test('the six strings the committed ledger holds normalise to six names', () => {
@@ -75,160 +36,18 @@ test.describe('what a processor is called', () => {
 		expect(machineName('')).toBe('');
 		expect(machineName('   ')).toBe('');
 	});
-
-	test('fingerprint algorithms are distinct and name-only rows never join either', () => {
-		const rows = [
-			{ fingerprint: 'aaaaaaaaaaaaaaaa', fingerprintVersion: 1, cpuModel: 'Same CPU' },
-			{ fingerprint: 'aaaaaaaaaaaaaaaa', fingerprintVersion: 2, cpuModel: 'Same CPU' },
-			{ fingerprint: null, fingerprintVersion: null, cpuModel: 'Same CPU' }
-		];
-		const resolve = machineKeys(rows);
-		expect(rows.map(resolve).map((row) => row.key)).toEqual([
-			'v1:aaaaaaaaaaaaaaaa',
-			'v2:aaaaaaaaaaaaaaaa',
-			'name:Same Cpu'
-		]);
-	});
 });
 
-test.describe('which colour a machine takes', () => {
-	/** A kind's jobs, each reading at the rate given. */
-	const jobs = (key: string, name: string, rates: (number | null)[]): Placement[] =>
-		rates.map((rate) => ({ machine: { key, name, fingerprintVersion: null }, rate }));
-
-	test('five steps for a machine, which is console.machine_colour_stops', () => {
-		// Five, because a reader cannot rank many steps of one hue on a thin bar.
-		// The route, the config reader's fallback and this spec move together.
-		expect(COLOUR.stops).toBe(5);
-		expect(COLOUR.floor).toBe(0.4);
-	});
-
-	test('a kind takes the step its median speed falls in, slowest first', () => {
-		// Medians by hand: 10, 20, 30, 40 and 50 tokens a second, one kind each.
-		const ramp = machineRamp(
-			[
-				...jobs('e', 'Fifth', [50, 49, 51]),
-				...jobs('a', 'First', [9, 10, 11]),
-				...jobs('c', 'Third', [30]),
-				...jobs('b', 'Second', [20, 20]),
-				...jobs('d', 'Fourth', [40, 38, 42])
-			],
-			COLOUR
-		);
-		expect(ramp.rows.map((row) => `${row.name}:${row.step}`)).toEqual([
-			'First:1',
-			'Second:2',
-			'Third:3',
-			'Fourth:4',
-			'Fifth:5'
-		]);
-		expect(ramp.rows.map((row) => row.rate)).toEqual([10, 20, 30, 40, 50]);
-		// The fastest step is the hue itself, and every step is that one hue.
-		expect(ramp.rows[4].colour).toBe(`var(${MACHINE_HUE})`);
-		expect(ramp.rows.every((row) => row.colour.includes(`var(${MACHINE_HUE})`))).toBe(true);
-		expect(ramp.steps.map((step) => [step.low, step.high])).toEqual([
-			[10, 10],
-			[20, 20],
-			[30, 30],
-			[40, 40],
-			[50, 50]
-		]);
-	});
-
-	test('the steps are cut from each kind, not from every job, so a busy machine takes one step', () => {
-		// One machine gives a hundred readings at 8, as one machine gave 102 of
-		// 176 on the committed record. Cut over every job, all four cuts land on
-		// 8 and the other four kinds share the top step; cut over the kinds' own
-		// medians, the five kinds take five steps.
-		const busy = jobs('busy', 'Busy', Array.from({ length: 100 }, () => 8));
-		const ramp = machineRamp(
-			[
-				...busy,
-				...jobs('b', 'B', [12]),
-				...jobs('c', 'C', [19]),
-				...jobs('d', 'D', [24]),
-				...jobs('e', 'E', [27])
-			],
-			COLOUR
-		);
-		expect(ramp.at.get('busy')?.step).toBe(1);
-		expect(new Set(ramp.rows.map((row) => row.step)).size).toBe(5);
-	});
-
-	test('a different arrival order gives the same steps', () => {
-		const placements = [...jobs('a', 'A', [9, 10]), ...jobs('b', 'B', [30]), ...jobs('c', 'C', [20])];
-		const forward = machineRamp(placements, COLOUR);
-		const backward = machineRamp([...placements].reverse(), COLOUR);
-		const steps = (ramp: ReturnType<typeof machineRamp>) =>
-			ramp.rows.map((row) => `${row.key}:${row.step}:${row.colour}`);
-		expect(steps(forward)).toEqual(steps(backward));
-	});
-
-	test('two kinds on one step share its colour, and each keeps its own name and speed', () => {
-		// Seven kinds on five steps: at least two steps hold two kinds.
-		const ramp = machineRamp(
-			[10, 11, 20, 30, 31, 40, 50].map((rate, index) => jobs(`k${index}`, `Kind ${index}`, [rate])).flat(),
-			COLOUR
-		);
-		const byStep = new Map<number, string[]>();
-		for (const row of ramp.rows) byStep.set(row.step ?? 0, [...(byStep.get(row.step ?? 0) ?? []), row.name]);
-		expect([...byStep.values()].some((names) => names.length > 1)).toBe(true);
-		expect(new Set(ramp.rows.map((row) => row.name)).size).toBe(7);
-	});
-
-	test('a machine with no reading and no machine at all are the grey, and no machine is last', () => {
-		const ramp = machineRamp(
-			[
-				...jobs(UNRECORDED_KEY, '', [15]),
-				...jobs('timed', 'Timed', [12]),
-				...jobs('untimed', 'Untimed', [null, null])
-			],
-			COLOUR
-		);
-		expect(ramp.rows.map((row) => row.key)).toEqual(['timed', 'untimed', UNRECORDED_KEY]);
-		const untimed = ramp.at.get('untimed');
-		expect(untimed?.step).toBeNull();
-		expect(untimed?.rate).toBeNull();
-		expect(untimed?.colour).toBe(GREY);
-		const absent = ramp.at.get(UNRECORDED_KEY);
-		expect(absent?.name).toBe(UNRECORDED_NAME);
-		expect(absent?.colour).toBe(GREY);
-		// An absence takes no speed, even where its jobs read prompts.
-		expect(absent?.rate).toBeNull();
-		expect(ramp.at.get('timed')?.colour).not.toBe(GREY);
-	});
-});
-
-test.describe('the native callers retain the measured machine and shard', () => {
-	test('native fleet placement rates never borrow another shard or fingerprint algorithm', () => {
-		const { hosts } = ledgers([
-			{ ...FIRST_SHARD, fingerprint: '1111111111111111' },
-			{ ...FIRST_SHARD, shard: 1, fingerprint: '1111111111111111', serverPromptTokens: 2000 }
-		]);
-		hosts[0].version = '2026-09-20';
-		hosts[0].fingerprint_version = '1';
-		const jobs = fleetJobs(hosts);
-		expect(jobs.map((one) => one.rate)).toEqual([60, 10]);
-		const keys = machineKeys(jobs);
-		expect(jobs.map(keys).map((one) => one.key)).toEqual(['v1:1111111111111111', 'v2:1111111111111111']);
-	});
-
-	test('a later or different host attempt never fills an article reading or serving speed', () => {
-		const date = '2026-11-28';
-		const run_id = `${date}-1`;
-		const host = { version: HOST_SCHEMA_VERSION, date, run_id, attempt: 2, pipeline_name: 'digest',
-			task_name: 'work', shard: 0, unit_id: 'host-a', cpu_model: 'CPU A', l3_cache_bytes: 64 };
-		const item = { date, run_id, attempt: 2, machine_pipeline_name: 'digest', machine_task_name: 'work',
-			machine_shard: 0, cpu_model: 'Item CPU', input_tokens: 300, cached_tokens: 100, output_tokens: 40,
-			prefill_ms: 1000, decode_ms: 2000 };
-		expect(shardPhases([item], [{ ...host, attempt: 1 }]).shards[0])
-			.toMatchObject({ cpuModels: ['Item CPU'], l3CacheBytes: [] });
-		expect(shardPhases([item], [host]).shards[0])
-			.toMatchObject({ cpuModels: ['CPU A'], l3CacheBytes: [64] });
-		const serving = { host_unit_id: 'host-a', run_id, attempt: 2, pipeline_name: 'digest',
-			task_name: 'serve-summarizer', task_kind: 'model-serving', 'llamacpp:prompt_tokens_total': 300, 'llamacpp:prompt_seconds_total': 10 };
-		const placements = fleetJobs([host], [{ ...serving, attempt: 1 }, { ...serving, host_unit_id: 'host-b' }]);
-		expect(placements.map((job) => job.rate)).toEqual([null]);
-		expect(fleetJobs([host], [serving]).map((job) => job.rate)).toEqual([30]);
-	});
+test('a later or different host attempt never fills an article reading', () => {
+	const date = '2026-11-28';
+	const run_id = `${date}-1`;
+	const host = { version: HOST_SCHEMA_VERSION, date, run_id, attempt: 2, pipeline_name: 'digest',
+		task_name: 'work', shard: 0, unit_id: 'host-a', cpu_model: 'CPU A', l3_cache_bytes: 64 };
+	const item = { date, run_id, attempt: 2, machine_pipeline_name: 'digest', machine_task_name: 'work',
+		machine_shard: 0, cpu_model: 'Item CPU', input_tokens: 300, cached_tokens: 100, output_tokens: 40,
+		prefill_ms: 1000, decode_ms: 2000 };
+	expect(shardPhases([item], [{ ...host, attempt: 1 }]).shards[0])
+		.toMatchObject({ cpuModels: ['Item CPU'], l3CacheBytes: [] });
+	expect(shardPhases([item], [host]).shards[0])
+		.toMatchObject({ cpuModels: ['CPU A'], l3CacheBytes: [64] });
 });

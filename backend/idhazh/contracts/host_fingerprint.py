@@ -140,13 +140,15 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "pipeline_name",
             "task_name",
             "shard",
-            "server_prompt_tokens",
-            "server_prompt_seconds",
             "fingerprint",
             "fingerprint_version",
             "cpu_model",
             "l3_cache_bytes",
             "cpu_logical_processors",
+        ),
+        "backend/digest-publication/src/read-console-band-host-evidence.ts": (
+            "server_prompt_tokens",
+            "server_prompt_seconds",
         ),
     }
 )

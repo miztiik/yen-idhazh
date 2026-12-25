@@ -230,9 +230,8 @@ export interface ConsoleConfig {
 	chart_minutes_target: number;
 	/** The share of a day's published items that must carry a chart, in whole percent. */
 	chart_coverage_pct: number;
-	/** Recorded job placements needed before the machine counts are drawn as bars.
-	 * Under it the panel draws one square a job rather than a bar a small count
-	 * cannot support. A declared estimate - see `console.py`. */
+	/** The fewest readings a shape is drawn from: the Data explorer's Spread and
+	 * Paired tiles and the article-age shape. A declared estimate - see `console.py`. */
 	fleet_min_rows: number;
 	/** Machine kinds that keep a row of their own on the fleet panel, the most
 	 * placed first. The rest fold only with kinds on their own speed step, and a
