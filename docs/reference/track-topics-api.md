@@ -1,25 +1,26 @@
 # Track topics API
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
 port 8804). Every request and response has a schema in
-`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-23`.
+`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-24`.
 
 ## Methods
 
 | Method | Path | Needs | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/2026-12-23/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available |
-| GET | `/api/2026-12-23/get-track-topics-schema` | - | OpenAPI document |
-| POST | `/api/2026-12-23/build-topic-map` | encoder | Stories to topics, story groups, events and measures |
-| POST | `/api/2026-12-23/label-topic` | llama | Keywords and central headlines to a short name and one sentence |
-| POST | `/api/2026-12-23/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
-| POST | `/api/2026-12-23/assign-story-topics` | encoder | New stories to a saved map's topics, or `-1` |
+| GET | `/api/2026-12-24/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available |
+| GET | `/api/2026-12-24/get-track-topics-schema` | - | OpenAPI document |
+| POST | `/api/2026-12-24/build-topic-map` | encoder | Stories to topics, story groups, events and measures |
+| POST | `/api/2026-12-24/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
+| POST | `/api/2026-12-24/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-24/assign-story-topics` | encoder | New stories to a saved map's topics, or `-1` |
+| POST | `/api/2026-12-24/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 
-`assign-story-topics` takes the map's `preset_sha256`; vectors from another
-encoder are refused, because a centroid only means something in its own space.
+`assign-story-topics` and `score-topic-map` refuse another encoder's vectors
+(`preset_sha256`), because a centroid only means something in its own space.
 
 ## Errors
 
@@ -59,12 +60,17 @@ bun run services/llama-serving/src/run-serving-job.ts run --config-root config -
   bun run services/faithfulness-scorer/src/run-faithfulness-task.ts --allow-unscored -- \
   bun run services/track-topics/src/run-topic-job.ts describe
 
+bun run services/text-encoder/src/run-text-encoder-task.ts \
+  --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json -- \
+  bun run services/track-topics/src/run-topic-job.ts score
+
 bun run services/track-topics/src/run-topic-job.ts report
 ```
 
 `build` takes `--to` (a UTC day) and `--days`. Outputs go to
 `backend/var/track-topics/run` unless `--out` says otherwise:
-`topic-map.json`, `topic-report.html` and `summary.md`.
+`topic-map.json`, `topic-report.html`, `summary.md` and the saved BERTopic
+model in `model/`.
 
 ## Logging
 

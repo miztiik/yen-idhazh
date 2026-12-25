@@ -2,8 +2,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { MeasureIdSchema } from "./declare-topic-contracts";
 
-const SETTINGS_VERSION = "2026-12-23" as const;
+const SETTINGS_VERSION = "2026-12-24" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
 
 const positive = z.int().positive();
@@ -51,14 +52,21 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     uncorroborated_ceiling: ratio,
   }),
   labels: z.strictObject({
-    prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, titles: positive,
-    excerpt_chars: positive, max_tokens: positive, temperature: z.number().min(0),
+    prompt_file: relativePath, max_topics: z.int().nonnegative(), keywords: positive, sentences: z.int().min(1).max(5),
+    sentence_chars: positive.max(1000), max_tokens: positive, temperature: z.number().min(0),
     title_chars: positive, summary_chars: positive,
   }),
   digests: z.strictObject({
     prompt_file: relativePath, max_events: z.int().nonnegative(), max_reports: z.int().min(2).max(10),
     report_chars: positive, max_tokens: positive, temperature: z.number().min(0), faithfulness_floor: ratio,
     headline_chars: positive, summary_chars: positive, name_chars: positive, detail_chars: positive,
+  }),
+  quality: z.strictObject({
+    targets: z.partialRecord(MeasureIdSchema, z.strictObject({
+      at_least: z.number().finite().optional(), at_most: z.number().finite().optional(),
+    })),
+    near_copy_similarity: ratio,
+    related_similarity: ratio,
   }),
   limits: z.strictObject({
     max_stories: positive, max_body_bytes: positive, max_response_bytes: positive,
