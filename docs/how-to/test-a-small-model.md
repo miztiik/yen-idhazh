@@ -29,21 +29,25 @@ page are public, so put in nothing private.
 
 ## The report page
 
-A run on `main` replaces the page at `lab/small-model-tests/` on the published
-site with its own results. A run from another branch keeps its report as an
-artifact only. A run with no shard result publishes nothing, so the page keeps
-the last one. The site picks the page up at its next scheduled publication.
+A run on `main` publishes its page as
+`lab/small-model-tests/YYYYMMDD-N.html`: the UTC day, then that day's next free
+number. The newest page is also at `lab/small-model-tests/`. The run summary
+names the number. A run from another branch keeps its report as an artifact
+only. A run with no shard result publishes nothing. The site picks the page up
+at its next scheduled publication and keeps each numbered page for
+`report_days` days.
 
-The page reads article by article: time, tokens per second and memory per task;
-then each article's summaries side by side and its stance and tags in tables,
-where an answer unlike the production model's is marked. The prompts each model
-got and the runner machines sit in collapsed blocks. The published page shows
-only `excerpt_chars` of each article and links to the original, because the text
-is the publisher's; `full.html` in the run's report download holds all of it.
+A left rail lists the overview, each article, the prompts and the run details.
+Each article has tabs: the summaries side by side; the stance and tags tables,
+where an answer unlike the production model's is marked; and the source. The
+published page shows only `excerpt_chars` of each article and links to the
+original, because the text is the publisher's; `full.html` in the run's report
+download holds all of it.
 
-The page takes its colours, type and spacing from the site's
-[design tokens](../../frontend/src/styles/tokens.css), which the site build
-stages beside it. The artifact copies have no tokens and show plain colours.
+The page takes its colours, type and spacing from the console's
+[design tokens](../../frontend/src/styles/tokens.css) and frame styles, which
+the site build stages beside it. `full.html` embeds them, so it reads the same
+from the download.
 
 ## What runs
 
@@ -88,6 +92,15 @@ work, so its times are not a like-for-like speed comparison.
 Add a preset under `config/models/` with a `small_model` block, then list it in
 `presets`. No source edit is needed. See
 [serve-litert](../architecture/serve-litert.md).
+
+## Design rationale
+
+**Reports are numbered, found by name and have no index.** The site build never
+lists a folder, because a listing grows with every report. It asks for each
+day's numbers from 1, from today back `report_days`, and stops at a day's first
+gap. Each report is committed under `frontend/public/`, which the publication
+treats as data, so a new report never holds back the site's scheduled
+publication.
 
 ## See also
 
