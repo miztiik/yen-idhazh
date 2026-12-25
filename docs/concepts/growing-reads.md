@@ -87,9 +87,8 @@ answer is a cheaper cover, not a shorter memory. Two shapes, both in service
 today.
 
 **One run, or one date.** `telemetry.item.report` takes a date and reads that one
-day of item-health rows through `ledger.load_days`, and `server_memory_mark.py --day`
-does the same for a spot check. These are bounded by construction - the date is
-the question, and a clock on it would only change the question.
+day of item-health rows through `ledger.load_days`. It is bounded by construction -
+the date is the question, and a clock on it would only change the question.
 
 **The distinct inputs themselves.** `fingerprint.append_new` carries digests
 rather than built rows, and the set stops growing when the inputs stop changing.
@@ -202,7 +201,6 @@ reads are here and not how many. These are in `backend/` and `services/`;
 | `measure_retrieval.report` | every published day and every committed month shard | it asks whether the index names every published item. A window would compare the days inside it and say nothing about the ones outside, which is the only place a dropped item can hide. It is a verb a person types, off the daily path, and it was a gated test until 2026-09-22 |
 | `ledger_families.listing` | every file under every ledger's folder in `state/` | the question is how many files each ledger holds, and only a listing answers it. It is a verb a person types, off the daily path, and its test drives it from a registry and a state tree the test writes (2026-09-27) |
 | `evals.writer.records` | every row of the eval ledger, through `ledger.load_ledger_rows` | each caller's question is about every measurement the ledger holds: `label_queue.py` draws from the whole ledger and `reband_scores.py` re-bands every row. Each is an operator pass, off the daily path |
-| `server_memory_mark.py` when it names no day | every row of the ledger it reads, through `ledger.load_ledger_rows` | an operator verb whose question is the whole history; it is not on the daily path |
 
 **Two reads on this table are scheduled by nothing, and that is the whole of
 their cover.** `plan` is a verb on

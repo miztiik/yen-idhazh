@@ -184,9 +184,9 @@ class ElementsConfig(Model):
         description=(
             "Candidate elements kept per article. Sized against the truncation cap "
             "rather than guessed: at 10000 tokens an article body holds about 7,692 "
-            "words, and the densest committed page fixture carries 9.2 quantities per "
+            "words, and the densest recorded page carried 9.2 quantities per "
             "1000 characters, which is about 420 over a body that long (measured "
-            "2026-09-08 on tests/fixtures/pages and tests/fixtures/canaries). It is 16 "
+            "2026-09-08 on recorded pages and canaries). It is 16 "
             "times visuals.max_facts because that one is a menu a small model reads by "
             "index and this one is a fact table nothing has to read at once. The cap "
             "was above that estimate until extract.truncation_cap_tokens doubled on "

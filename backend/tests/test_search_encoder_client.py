@@ -29,7 +29,6 @@ from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.search_encoder_binding import SEARCH_MIN_TOKENS
 from idhazh.declare_encoder_protocol import Encoder
 from idhazh.pack_vectors import DIMENSIONS, cosine, from_base64, to_base64
-from idhazh.run_optional_step import OptionalStep
 
 CAP = AssistConfig().max_tokens
 MAX_TEXT_CHARS = json.loads(
@@ -209,34 +208,28 @@ def test_every_answer_that_is_not_usable_is_a_process_failure_and_not_bad_input(
     assert not isinstance(raised.value, ValueError)
 
 
-def test_a_run_with_no_process_fails_at_its_first_call_inside_an_optional_step(
+def test_a_run_with_no_process_fails_at_its_first_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
     client = SearchEncoderClient(max_tokens=CAP)
-    step = OptionalStep("search-vectors")
 
-    assert step.attempt(lambda: client.encode(["one text"]), otherwise=None) is None
-    assert step.dropped
     with pytest.raises(SearchEncoderError, match=r"run-search-encoder-task\.ts"):
         client.encode(["one text"])
 
 
-def test_weights_other_than_the_committed_ones_fail_outside_an_optional_step(
+def test_weights_other_than_the_committed_ones_are_refused_as_a_config_fault(
     real_search_encoder: SearchEncoderServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     SearchEncoderClient(max_tokens=CAP)
     binding = real_search_encoder.binding()
     binding["encoder"]["weights_sha256"] = "0" * 64
     bind(monkeypatch, binding)
-    step = OptionalStep("search-vectors")
 
     with pytest.raises(ValueError, match="weights_sha256") as raised:
-        client = SearchEncoderClient(max_tokens=CAP)
-        step.attempt(lambda: client.encode(["one text"]), otherwise=None)
+        SearchEncoderClient(max_tokens=CAP).encode(["one text"])
 
     assert not isinstance(raised.value, SearchEncoderError)
-    assert not step.dropped
 
 
 def test_a_cap_the_model_cannot_read_fails_when_the_client_is_built(

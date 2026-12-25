@@ -1,26 +1,19 @@
-"""Which recorded inputs do the Python contract, evaluation and replay tests share?"""
+"""Which recorded inputs do the Python contract and evaluation tests share?"""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import AbstractContextManager, contextmanager
-from typing import Any, Final
+from typing import Final
 
-from support.analysis_service import RecordedAnalysis, Span, first_of, pointed_at
-from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
+from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import config
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.evals.score import to_eval_row
-from idhazh.fetch import FetchResult
 
 FULL_TEXT = (
     "Example Lab released a smaller model on Friday, claiming a 34 percent lower cost per "
@@ -90,77 +83,3 @@ def row(**overrides: object) -> EvalRow:
         scored_at="2026-08-21T06:18:02Z",
     )
     return built.model_copy(update=overrides) if overrides else built
-
-
-DRAWS_SUMMARIZE_AND_PLAN: Final = (
-    FIXTURES_DIR / "completions" / "summarize-and-plan" / "wind-summary-and-plan.json"
-)
-
-WIND_COUNTRIES: Final = ("Denmark", "Germany", "Poland", "Ireland")
-
-
-@contextmanager
-def with_an_analysis_service(
-    settings: config.Settings, spans_of: Callable[[str], Iterable[Span]] | None = None,
-) -> Iterator[config.Settings]:
-    with RecordedAnalysis(spans_of) as service:
-        yield pointed_at(settings, service.base_url)
-
-
-def finding_the_wind_countries(
-    settings: config.Settings,
-) -> AbstractContextManager[config.Settings]:
-    return with_an_analysis_service(settings, first_of("ORG", *WIND_COUNTRIES))
-
-
-DEFAULT_CLASSIFICATION: Final[dict[str, Any]] = {
-    "article_kind": "report",
-    "sentiment": "neutral",
-    "stances": {
-        "stance-on-change": "not-applicable",
-        "stance-on-economic-power": "not-applicable",
-        "stance-on-state-power": "not-applicable",
-        "stance-on-borders": "not-applicable",
-        "stance-on-personal-sphere": "not-applicable",
-    },
-}
-
-
-def split_two_turn_replies(
-    raw_bytes: bytes, *, classification: dict[str, Any] | None = None,
-) -> tuple[bytes, bytes]:
-    """Split a recorded combined reply into its summary and visual replies."""
-    envelope = json.loads(raw_bytes)
-    cls_payload = DEFAULT_CLASSIFICATION if classification is None else classification
-    if "choices" in envelope:
-        content = json.loads(envelope["choices"][0]["message"]["content"])
-        turn1 = json.loads(raw_bytes)
-        turn1["choices"][0]["message"]["content"] = json.dumps(
-            {**content["summary"], "classification": cls_payload}
-        )
-        turn2 = json.loads(raw_bytes)
-        visual_payload: dict[str, Any] = {"visual": content.get("visual")}
-        if "model_reason" in content:
-            visual_payload["model_reason"] = content["model_reason"]
-        turn2["choices"][0]["message"]["content"] = json.dumps(visual_payload)
-        return json.dumps(turn1).encode("utf-8"), json.dumps(turn2).encode("utf-8")
-    content = json.loads(envelope["content"])
-    turn1 = dict(envelope, content=json.dumps({**content["summary"], "classification": cls_payload}))
-    visual_payload = {"visual": content.get("visual")}
-    if "model_reason" in content:
-        visual_payload["model_reason"] = content["model_reason"]
-    turn2 = dict(envelope, content=json.dumps(visual_payload))
-    return json.dumps(turn1).encode("utf-8"), json.dumps(turn2).encode("utf-8")
-
-
-def declining_wind_replies() -> tuple[bytes, bytes]:
-    turn1, turn2_raw = split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
-    turn2 = json.loads(turn2_raw)
-    turn2["choices"][0]["message"]["content"] = json.dumps({"visual": None})
-    return turn1, json.dumps(turn2).encode("utf-8")
-
-
-def drawable_article_fetch(_url: str) -> FetchResult:
-    """A captured page with four figures in a single unit."""
-    page = read_text(FIXTURES_DIR / "pages" / "wind.html")
-    return FetchResult(FetchOutcome.OK, status=200, body=page.encode("utf-8"))

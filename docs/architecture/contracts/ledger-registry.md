@@ -381,7 +381,6 @@ flowchart TB
     MEMBER["its name<br/>LedgerName and LedgerNameSchema"]
     CONTRACT["its row contract<br/>Pydantic model and TypeScript copy"]
     SHAPE["its key and settle rule<br/>keys.py and LEDGER_DECLARATIONS"]
-    STAGE["ledger/staging.py<br/>its writer in REGISTRY"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
   end
 
@@ -410,7 +409,6 @@ flowchart TB
   REG --> PERSIST
   CONTRACT --> PERSIST
   SHAPE --> PERSIST
-  STAGE --> PERSIST
   PERSIST --> STATUS
   STATUS -->|"no"| SKIP
   STATUS -->|"yes"| RAW
@@ -424,7 +422,7 @@ flowchart TB
   classDef ledger fill:#eff6ff,stroke:#1d4ed8,stroke-width:1.5px,color:#1f2937;
   classDef sysOps fill:#f1f5f9,stroke:#475569,stroke-width:1.5px,color:#475569;
 
-  class ENTRY,MEMBER,CONTRACT,SHAPE,STAGE,TASK,READ,PERSIST,GARDEN stage;
+  class ENTRY,MEMBER,CONTRACT,SHAPE,TASK,READ,PERSIST,GARDEN stage;
   class BIJ,STATUS decision;
   class REFUSE,SKIP no;
   class REG,RAW,COMPACT ledger;
@@ -448,13 +446,10 @@ The diagram draws the edits and the one write. The table below names the module 
 | `csv_file.py` | how a contract writes its rows as one CSV document - a scratch file one job hands the next, or the label file a person appends to - and how such a file's header is checked |
 | `rows.py` | how a caller puts rows into a ledger and gets them back out |
 | `lifecycle.py` | whether a ledger takes new rows now |
-| `staging.py` | who writes each ledger, and which commit label's job stages it |
 | `persist.py` | the one door a contract payload takes to disk as parquet or JSON lines, and back |
 | `raw_files.py` | which raw files hold a ledger's current rows - the highest attempt at each work unit, oldest first - and what those rows are |
 | `ledger_files.py` | which files - yearly, monthly, daily or raw - hold one ledger's current rows, and what they are |
 | `holding_files.py` | which door files hold a range of days |
-| `window_inputs.py` | which paths reading named days opens, so a sparse checkout can fetch only them. Imported by its own name, because a name added to the door joins what every council verb loads |
-| `stored_output.py` | whether named raw and compact files agree with their stored identities and compact indexes |
 | `arrow_schema.py` | which column type each field of a contract becomes |
 | `parquet.py` | how rows become a parquet file and back - the only module that imports pyarrow |
 | `json_lines.py` | how rows become a JSON-lines file and back |

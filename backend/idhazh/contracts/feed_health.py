@@ -11,11 +11,10 @@ sources are healthy, which is the only way a reader can tell a quiet desk from
 a broken one. A rest lives in the record, never in `config/sources.json`, so
 nothing here edits a file a person owns.
 
-`FetchOutcome` lives here rather than in `idhazh.fetch` because it is now a
-persisted vocabulary: it is a column in this ledger and a label on a published
-page. `RobotsOutcome` is here for the same reason. Contracts are the bottom of
-the dependency graph (CLAUDE.md section 4), so the shape a row records cannot
-live in the module that produces it.
+`FetchOutcome` lives here because it is a persisted vocabulary: it is a column
+in this ledger and a label on a published page. `RobotsOutcome` is here for the
+same reason. Contracts are the bottom of the dependency graph (CLAUDE.md section
+4), so the shape a row records cannot live in the module that produces it.
 """
 
 from __future__ import annotations

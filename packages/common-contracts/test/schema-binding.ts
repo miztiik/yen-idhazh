@@ -27,7 +27,7 @@ import {
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
   FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
   AcceptedActiveSliceSchema, LifecycleChangeSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  WorkerSummaryReadSchema, WorkerHealthReadSchema, WORKER_SUMMARY_SUFFIX, WORKER_HEALTH_SUFFIX,
+  WorkerSummaryReadSchema, WorkerHealthReadSchema,
   CouncilRunRecordSchema,
 } from "../src/index";
 
@@ -106,6 +106,5 @@ if (import.meta.main) process.stdout.write(`${JSON.stringify({
   __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
   __worker_output_inputs: workerOutputInputSchemas,
   __publication_gate_contract_schemas: publicationGateContractSchemas,
-  __worker_output_suffixes: { summary: WORKER_SUMMARY_SUFFIX, health: WORKER_HEALTH_SUFFIX },
   __task_performance_cases: taskPerformanceCases,
 })}\n`);

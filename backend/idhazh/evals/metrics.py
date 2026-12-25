@@ -1,4 +1,4 @@
-"""Compute retained length and pipeline rates, and identify the checker that wrote a row."""
+"""Compute retained lengths, and identify the checker that wrote a row."""
 
 from __future__ import annotations
 
@@ -27,22 +27,6 @@ def compression(summary: str, source: str) -> float:
     """Summary length over source length, not a confidence input."""
     total = word_count(source)
     return word_count(summary) / total if total else 0.0
-
-
-def extractable_but_unused_rate(
-    *, chartable_published: int, chartable_charted: int
-) -> float | None:
-    """Share of published chartable articles with no rendered chart."""
-    if chartable_published <= 0:
-        return None
-    return (chartable_published - chartable_charted) / chartable_published
-
-
-def span_integrity_rate(*, items: int, passed: int) -> float | None:
-    """Share of articles whose element spans still slice their own characters."""
-    if items <= 0:
-        return None
-    return passed / items
 
 
 def scorer_version(

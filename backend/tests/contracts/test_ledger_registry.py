@@ -21,11 +21,12 @@ from typing import Any, Final
 import pytest
 from pydantic import ValidationError
 
-from idhazh import ledger, telemetry
+from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
 from idhazh.ledger import paths
+from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
 pytestmark = pytest.mark.contract
 
@@ -497,14 +498,14 @@ def test_the_owners_build_the_paths_they_built_before() -> None:
     and the name is where a writer and a reader would part company.
     """
     built = {
-        "trace": telemetry.committed_trace_path(
+        "trace": committed_trace_path(
             STATE, run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
         "run block": ledger.path(STATE, LedgerName.DIGEST_FRAGMENTS, A_DAY)
         / ledger.fragment_name(A_RUN),
     }
     spelled = {
-        "trace": telemetry.committed_trace_relpath(
+        "trace": committed_trace_relpath(
             run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
     }

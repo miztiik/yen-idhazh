@@ -771,8 +771,7 @@ next says something is wrong. It goes down in every shard. **Almost all of that
 is the rows being read in an order the mark was never taken in, and the small
 remainder is the kernel's own rule for what `VmHWM` prints.**
 
-Measured 2026-09-20 over the whole committed `state/item-health/` tree by
-[`backend/utilities/server_memory_mark.py`](../../backend/utilities/server_memory_mark.py)
+Measured 2026-09-20 over the whole committed `state/item-health/` tree
 - 1,250 rows carrying the mark, over 28 day files and 68 jobs. Exact counts over
 committed files, so no spread.
 

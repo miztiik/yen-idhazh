@@ -54,7 +54,7 @@ def capture_of(
     finish_reason: str = "stop",
     about: dict[str, object] | None = None,
 ) -> analyzer.Capture:
-    """One capture as `idhazh.capture` writes it, read back through `load`."""
+    """One capture as the Digest worker writes it, read back through `load`."""
     return analyzer.Capture(
         item_id="india-5tnmq7gb",
         call=call,
@@ -396,7 +396,7 @@ def test_a_prompt_holding_a_code_fence_does_not_break_out_of_its_block() -> None
 
 
 def test_a_capture_file_round_trips_through_load(tmp_path: Path) -> None:
-    """What `idhazh.capture` writes is what this reads, keys and all."""
+    """What the Digest worker writes is what this reads, keys and all."""
     path = tmp_path / "india-5tnmq7gb.summary.json"
     path.write_text(
         json.dumps(

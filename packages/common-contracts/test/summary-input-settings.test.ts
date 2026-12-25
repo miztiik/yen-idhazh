@@ -1,11 +1,12 @@
 /** Which projected extraction settings and feed names does the summary panel accept? */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   ExtractCapProjectionSchema,
   parseSourceFeedNames,
   SourceFeedNamesProjectionSchema,
 } from "../src/schemas/summary-input-settings.schema";
-import { wordsAtTokenCap } from "../src/words-at-token-cap";
+import { TOKENS_PER_WORD_AT_THE_CUT, wordsAtTokenCap } from "../src/words-at-token-cap";
 
 describe("summary input settings projections", () => {
   test("accepts a configured cap and rejects one below its minimum", () => {
@@ -39,5 +40,12 @@ describe("summary input settings projections", () => {
 
   test("rounds the configured token budget down to the same word boundary", () => {
     expect([0, 1, 100, 2500, 2501].map(wordsAtTokenCap)).toEqual([0, 0, 73, 1834, 1835]);
+  });
+
+  test("cuts by the recorded tokenizer reading", () => {
+    const readings = JSON.parse(readFileSync(
+      new URL("../../../backend/idhazh/tokenizer-budget-readings.json", import.meta.url), "utf8",
+    ));
+    expect(TOKENS_PER_WORD_AT_THE_CUT).toBe(readings.tokens_per_word.value);
   });
 });

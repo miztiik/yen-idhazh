@@ -200,7 +200,7 @@ def _item_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
     `ITEM_HEALTH_KEY` carries no machine cell, and two jobs write a row for the
     same item: a work shard when it finishes, and assemble over the whole day
     afterwards. For an item a shard sealed a record for the two rows agree cell
-    for cell (`telemetry.census_row` prefers the sealed row on both sides), so
+    for cell (assemble prefers the sealed row on both sides), so
     this decides nothing. For an item no shard sealed one, the shard's rebuild
     carries `machine_job` and `machine_shard` - the one moment either is known -
     and assemble's rebuild leaves both empty, because it runs once for the whole

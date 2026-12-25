@@ -53,7 +53,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         ),
         (
             "push",
-            ["backend/idhazh/discover.py"],
+            ["backend/idhazh/config.py"],
             {
                 "code": "true", "bun": "false", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",

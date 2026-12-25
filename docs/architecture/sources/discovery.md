@@ -66,10 +66,10 @@ Deduplication is the whole point of collecting from many feeds, and it only work
 - The fragment goes; a trailing slash goes from a non-root path.
 - **What remains of the query is kept and sorted.** Stripping every parameter would be simpler and wrong: on plenty of sites the query *is* the article.
 
-Known Python limitation: `backend/idhazh/discover.py` decodes retained query
-pairs and rejoins them without URL encoding. `?a=x%26b%3Dy` and `?a=x&b=y`
-therefore become the same address and `url_key`. Retaining a parameter does not
-preserve encoded delimiters. Native TypeScript follows its separate
+The reference-set builder still canonicalises in Python
+(`backend/idhazh/canonicalise_url.py`), which decodes retained query pairs and
+rejoins them without URL encoding, so `?a=x%26b%3Dy` and `?a=x&b=y` become one
+address. Production follows the TypeScript
 [resource address rule](../contracts/identity.md#typescript-resource-addresses).
 
 Identity is the digest of the canonical address, and it lives in a payload field - never in a path, a filename or a URL. Paths are for humans and for globs.

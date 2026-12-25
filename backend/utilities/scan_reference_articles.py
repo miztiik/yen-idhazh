@@ -10,8 +10,8 @@ a person choosing what to sample, and the thresholds are inputs to one run
 rather than behaviour baked into the tool.
 
 **No new dependency.** Every check here is the standard library plus `numpy`,
-which the project already installs. A language detector (`py3langid`, which
-`trafilatura[all]` pulls in) would replace the coarse script check with a real
+which the project already installs. A language detector (`py3langid`) would
+replace the coarse script check with a real
 verdict, and the fifth flag below is where it would go - it is named rather than
 installed, because one report does not justify a dependency the pipeline would
 then carry (Guardrail #8).

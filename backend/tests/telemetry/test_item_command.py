@@ -9,12 +9,50 @@ import pytest
 from support.ledger import seed_item_health
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import cli, telemetry
+from idhazh import cli
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.telemetry import item
+from idhazh.telemetry.traces import committed_trace_path
 
 pytestmark = pytest.mark.contract
+
+
+def _span(
+    trace_id: str,
+    span_id: str,
+    name: str,
+    day: str,
+    *,
+    parent_id: str | None = None,
+) -> dict[str, object]:
+    return {
+        "trace_id": trace_id,
+        "span_id": span_id,
+        "parent_id": parent_id,
+        "name": name,
+        "kind": "span",
+        "started_at": f"{day}T06:00:00Z",
+        "duration_ms": 0,
+        "attributes": {},
+    }
+
+
+def _passes(health: ItemHealthRow) -> list[dict[str, object]]:
+    """Two passes over one item, each child stage written before its `item` root."""
+    trace_id = f"{health.run_id}-{health.item_id}"
+    spans: list[dict[str, object]] = []
+    for number, child in enumerate(("fetch", "summarize"), 1):
+        root = f"item-{number}"
+        spans.append(_span(trace_id, f"{child}-{number}", child, health.date, parent_id=root))
+        spans.append(_span(trace_id, root, "item", health.date))
+    return spans
+
+
+def _append(path: Path, spans: list[dict[str, object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as trace:
+        trace.writelines(json.dumps(span) + "\n" for span in spans)
 
 
 def test_item_command_prints_health_and_two_item_spans(
@@ -27,17 +65,11 @@ def test_item_command_prints_health_and_two_item_spans(
     ).model_copy(update={"date": day, "run_id": run_id})
     state = tmp_path / "state"
     seed_item_health(state, day, [health])
-    path = telemetry.committed_trace_path(
+    path = committed_trace_path(
         state, run_id=run_id, attempt=1, job=ServerJob.WORK, shard=0
     )
-    tracer = telemetry.Tracer(sink=telemetry.FileSink(path), now=lambda: f"{day}T06:00:00Z")
-    for child in (telemetry.SpanName.FETCH, telemetry.SpanName.SUMMARIZE):
-        with tracer.trace(f"{run_id}-{health.item_id}"), tracer.span(telemetry.SpanName.ITEM):
-            with tracer.span(child):
-                pass
-    with tracer.trace(f"{run_id}-other-item"), tracer.span(telemetry.SpanName.SCORE):
-        pass
-    tracer.flush()
+    _append(path, _passes(health))
+    _append(path, [_span(f"{run_id}-other-item", "score-3", "score", day)])
 
     assert cli.main([
         "telemetry", "item", health.item_id, "--date", day, "--state-root", str(state)
@@ -67,19 +99,12 @@ def _trace(
     job: ServerJob = ServerJob.WORK,
     legacy: bool = False,
 ) -> Path:
-    path = telemetry.committed_trace_path(
+    path = committed_trace_path(
         state, run_id=health.run_id, attempt=attempt, job=job, shard=0
     )
     if legacy:
         path = path.with_name(f"{health.run_id.split('-')[-1]}-00.jsonl")
-    tracer = telemetry.Tracer(
-        sink=telemetry.FileSink(path), now=lambda: f"{health.date}T06:00:00Z"
-    )
-    for child in (telemetry.SpanName.FETCH, telemetry.SpanName.SUMMARIZE):
-        with tracer.trace(f"{health.run_id}-{health.item_id}"), tracer.span(telemetry.SpanName.ITEM):
-            with tracer.span(child):
-                pass
-    tracer.flush()
+    _append(path, _passes(health))
     return path
 
 

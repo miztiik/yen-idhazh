@@ -1310,10 +1310,9 @@ the suite whole, once per mark and once for the complement, then fails naming
 any module that no mark selects and that its own `UNMARKED_MODULES` set does not
 name - so a new test module has to be classified before it can merge.
 
-**Thirty-three modules carry no mark on purpose.** A developer working in one of
+**Some modules carry no mark on purpose.** A developer working in one of
 those areas already has something shorter to run than the whole suite: that
-module. And `-m "not slow"` still pays for the longest test outside the
-slow set, one in `test_extract.py` at 37 s.
+module.
 
 **Do not size a gate from one run on your own machine.** On a box several agents
 share, the same suite spans a factor of three depending on who else is working,

@@ -139,26 +139,10 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 // A value is a pytest target, so a package directory stands for every module
 // in it - which is what a split left behind where one module used to be.
 const MODULE_TESTS: Record<string, string[]> = {
-	discover: ['backend/tests/test_discover.py', 'backend/tests/pipeline/'],
-	rank: ['backend/tests/test_discover.py', 'backend/tests/pipeline/'],
-	extract: [
-		'backend/tests/test_extract.py',
-		'backend/tests/test_canaries.py',
-		'backend/tests/test_evals.py',
-		'backend/tests/pipeline/'
-	],
 	sanitize: [
-		'backend/tests/test_extract.py',
 		'backend/tests/test_source_text_client.py',
 		'backend/tests/contracts/test_source_text_binding.py'
-	],
-	ledger: [
-		'backend/tests/test_ledger.py',
-		'backend/tests/pipeline/',
-		'backend/tests/test_telemetry.py',
-		'backend/tests/test_publish_telemetry.py'
-	],
-	telemetry: ['backend/tests/test_telemetry.py', 'backend/tests/test_publish_telemetry.py']
+	]
 };
 
 // A utility that no stage, build or workflow imports or runs, so a change to it
@@ -252,9 +236,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);
-			selected = ['backend'];
-			if (['extract', 'sanitize'].includes(module)) selected.push('logic', 'publishing');
-			if (['ledger', 'telemetry'].includes(module)) selected.push(...FRONTEND_GROUPS);
+			selected = ['backend', 'logic', 'publishing'];
 			reason = 'module tests and declared consumers';
 		} else if (Object.hasOwn(UTILITY_TESTS, path)) {
 			selected = ['backend'];

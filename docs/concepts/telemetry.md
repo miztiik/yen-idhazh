@@ -1,6 +1,6 @@
 # Telemetry
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-25
 
 How the pipeline records progress, timings and outcomes. Logs explain a running process; committed, validated rows supply later runs and operator views.
 
@@ -34,39 +34,21 @@ They add no timing tree, trace file, output directory, telemetry switch or
 shutdown flush. Backend pipeline envelopes, the local span writer and the SDK
 prohibition below remain unchanged.
 
-## The envelope
+## The records
 
-Nested events use `{ ts, src, v, run, name, level, ctx, data }`.
+Native Work writes flat records to stderr
+([record-digest-work-events.ts](../../services/digest-worker/src/record-digest-work-events.ts)).
+Each carries `ts` (UTC), `src`, `v` (envelope version), `run`, `name` and
+`machine_shard`, with its cells at one level. A log record is not a persisted
+payload contract; a row a later process reads is.
 
-| Field | Meaning |
-| --- | --- |
-| `ts` | Event instant in UTC |
-| `src` | Emitting stage or subsystem |
-| `v` | Envelope version |
-| `run` | Run identity |
-| `name` | Declared event name |
-| `level` | Severity |
-| `ctx` | Stable item, source and model context |
-| `data` | Event-specific values |
+`logging.item_lines` controls start and sealed item records and the shard summary;
+`logging.stage_lines` controls stage and call completions. Heartbeats stop when the
+request settles or is cancelled. A cancelled shard has no `shard.done` record. A
+resumed shard uses verified retained health rows for the final summary without
+logging those items or counting their model calls again.
 
-The typed helper in [telemetry/events.py](../../backend/idhazh/telemetry/events.py) builds the envelope. `ctx` and `data` vary by event. A log envelope is not a persisted payload contract; a row a later process reads is.
-
-## Event names
-
-The retained Python recorder declares these names in `EventName`.
-Native Work writes the flat records to stderr. `logging.item_lines` controls
-start and sealed item records and the shard summary; `logging.stage_lines`
-controls stage and call completions. Heartbeats stop when the request settles
-or is cancelled. A cancelled shard has no `shard.done` record. A resumed shard
-uses verified retained health rows for the final summary without logging those
-items or counting their model calls again.
-
-### The two nested events
-
-- `item.summarize.failed`: the model request did not produce a summary. Record the typed failure and exception type.
-- `item.visual.failed`: an attempted picture did not land. The item may publish without it; distinguish that failure from a deliberate no-picture result.
-
-### The six flat records
+### The six records
 
 - `item.start`: the item entering work.
 - `stage.done`: a named stage completed, including call identity and prompt/reply counts where applicable.
@@ -75,20 +57,18 @@ items or counting their model calls again.
 - `item.abandoned`: an item the shard ended without attempting.
 - `shard.done`: totals, failures by code and the slowest item.
 
-Flat records carry envelope fields and cells at one level. Their item cells use
-`ItemHealthRow` names. Native Work logs request hashes, lengths and whether capture
-was written, not source or model text, titles, failure prose or source URLs.
-Do not invent log-only spellings for an existing measurement.
+Item cells use `ItemHealthRow` names. Native Work logs request hashes, lengths and
+whether capture was written, not source or model text, titles, failure prose or
+source URLs. Do not invent log-only spellings for an existing measurement.
 
 ## The span tree
 
-`observability.tracing_enabled` controls tracing. A span records a start instant, duration and parent, so a reader can inspect a slow sub-step rather than only a stage total. Disabling tracing writes no traces and must not change pipeline results.
-
-The retained Python tree includes item, fetch, robots, extract, tag, summarize,
-render-prompt, model-call, parse-reply, score and visual-planner work.
-[telemetry/spans.py](../../backend/idhazh/telemetry/spans.py) owns that vocabulary.
-
-A model-call span is a generation with model identity and token counts. Prefill and decode are reported durations on it, not child spans: the server reports those totals after the request, without independently measured start instants.
+`observability.tracing_enabled` controls tracing. A span records a start instant,
+duration and parent. Disabling tracing writes no traces and must not change
+pipeline results. Native Work records one `analyze` and one `score` span
+([record-digest-trace.ts](../../services/digest-worker/src/record-digest-trace.ts));
+[telemetry/spans.py](../../backend/idhazh/telemetry/spans.py) also reads the names
+that earlier runs wrote.
 
 ### Text never leaves the process
 

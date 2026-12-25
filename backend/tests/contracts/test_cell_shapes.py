@@ -15,7 +15,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import logging
 from collections.abc import Iterator
 from enum import Enum
 from typing import Annotated, Any, Union, get_args, get_origin
@@ -389,48 +388,6 @@ def test_the_fold_refuses_a_column_that_names_an_identity() -> None:
 #
 
 
-def test_the_failure_detail_writer_fits_its_column() -> None:
-    """`detail_cell` is the helper the live defect was in."""
-    from idhazh import telemetry
-    from idhazh.contracts.item_health import UNSPECIFIED, ItemHealthDetail
-
-    adapter = TypeAdapter(ItemHealthDetail)
-    for case, raw in HOSTILE.items():
-        cell = telemetry.detail_cell(raw)
-        adapter.validate_python(cell)
-        assert cell, f"{case} produced an empty detail"
-        assert len(cell.splitlines()) == 1, f"{case} produced more than one line"
-
-    assert telemetry.detail_cell("") == UNSPECIFIED
-    assert telemetry.detail_cell("   ") == UNSPECIFIED
-
-
-def test_the_recorder_passes_a_stage_cell_through_untouched() -> None:
-    """The recorder folds nothing, because the column does it.
-
-    A record cell is a log line, and the same name on the census row is a column
-    that folds its own cell. Folding in both places would be two rules over one
-    value, and it was one rule over the wrong value before: the fold lived here
-    and the census row was built somewhere that never called it.
-    """
-    from idhazh import telemetry
-    from idhazh.telemetry.record import Flags, ItemRecorder
-
-    recorder = ItemRecorder(
-        run_id="2026-09-15-1",
-        flags=Flags(item_lines=False, stage_lines=False),
-        now=lambda: "2026-09-15T00:00:00Z",
-        log=logging.getLogger("test"),
-    )
-    recorder.note(cpu_model=HOSTILE["em_dash"], item_id=HOSTILE["curly_quote"])
-
-    assert recorder.get("cpu_model") == HOSTILE["em_dash"]
-    assert recorder.get("item_id") == HOSTILE["curly_quote"]
-    with pytest.raises(ValueError, match="names no column"):
-        recorder.note(not_a_column="anything")
-    assert "cpu_model" in telemetry.RECORD_CELLS
-
-
 def test_the_census_row_fits_every_cell_a_stage_hands_it() -> None:
     """The cells a stage records reach the ledger through the row, and it folds.
 
@@ -447,28 +404,6 @@ def test_the_census_row_fits_every_cell_a_stage_hands_it() -> None:
             value = getattr(row, name)
             TypeAdapter(column).validate_python(value)
             assert value, f"{case} emptied {name}"
-
-
-def test_the_recorder_leaves_a_minted_identity_alone() -> None:
-    """An item id that arrived wrong stays wrong, and the row still refuses it.
-
-    Folding it would turn a bug in identity into a row that validates and points
-    at nothing. `test_a_row_built_by_hand_still_refuses_a_crooked_identity` is
-    the other half: the log line keeps the value, and the ledger row raises.
-    """
-    from idhazh.telemetry.record import Flags, ItemRecorder
-
-    crooked = "NOT an item id \u2014 at all"
-    recorder = ItemRecorder(
-        run_id="2026-09-15-1",
-        flags=Flags(item_lines=False, stage_lines=False),
-        now=lambda: "2026-09-15T00:00:00Z",
-        log=logging.getLogger("test"),
-    )
-    recorder.note(item_id=crooked, url_key=crooked)
-
-    assert recorder.get("item_id") == crooked
-    assert recorder.get("url_key") == crooked
 
 
 def test_the_headline_writer_fits_its_column() -> None:

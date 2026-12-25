@@ -26,25 +26,16 @@ Extraction has three shape and access control groups:
 
 The `extract.reject_*` switches default to false: record the selected signal
 without rejecting. The committed `config/idhazh.json` turns `reject_too_short`
-on. It rejects short text when the page cannot show that extraction got the
-whole piece. It does not reject a confirmed complete article or abstract for
-length alone. Either outcome still records `too_short`.
-
-Python extraction compares the sanitized full body against page evidence
-before applying the model input cap. An exact match, ignoring whitespace and
-Unicode composition, can establish `article` from JSON-LD or microdata
-`articleBody`, or from an article container whose heading matches the page
-title. An explicit JSON-LD or microdata `abstract` matching the whole body
-identifies an abstract, not a full paper. A conflicting fuller declaration,
-insufficient evidence, or a clipped download leaves form `unknown`.
-Publisher identity and word count alone establish nothing. Paywall and other
-configured quality refusals still apply. The extractor follows no links to
-full text.
+on. The TypeScript parser carries no evidence that it got the whole piece, so it
+rejects every short text, and `source_form` stays `unknown`
+([extraction quality](../../architecture/sources/extraction-quality.md)).
+Paywall and other configured quality refusals still apply. The extractor follows
+no links to full text.
 
 `extract.min_source_words` is the shortest body, in words, that stops carrying
 `too_short`. An accepted shorter piece is recorded as `brief` on its article.
 The floor counts the **source body**, before `extract.truncation_cap_tokens`
-cuts it. The TypeScript parser [keeps its existing quality rules](../../architecture/sources/extraction-quality.md).
+cuts it.
 
 ## What summary length decides
 
