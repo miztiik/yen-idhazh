@@ -496,7 +496,8 @@ completed run without recording another outcome or overwriting the first result.
 events once a day. The `map` job reads the repository and the previous run's
 artifacts; it cannot write. The `record` job has `contents: write` and lands the
 run's host fingerprint and task performance rows on `main`, unless a manual run
-sets `record` off. A dispatch takes `mode` (`auto`, `fit` or `update`) and `days`.
+sets `record` off. A dispatch takes `mode` (`auto`, `fit` or `update`) and
+`days`; a run with `days` set does not replace the saved map.
 See [running every day](../architecture/track-topics.md#running-every-day).
 
 ## LLM council permissions

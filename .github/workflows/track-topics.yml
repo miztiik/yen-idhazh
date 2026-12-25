@@ -93,13 +93,16 @@ jobs:
           path: backend/var/track-topics/vector-cache
           key: track-topics-vectors-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: track-topics-vectors-
-      - name: Restore the map the last successful run saved
+      - name: Restore the map the last run saved
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          last=$(gh run list --workflow track-topics.yml --branch main --status success --limit 1 \
-            --json databaseId --jq '.[0].databaseId // empty' || true)
+          # The artifact, not the run: a run can fail after saving its map, and a fork's branch can also be named main.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=topic-state&per_page=100" --jq \
+            '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+              | sort_by(.created_at) | last | .workflow_run.id // empty' || true)
           if [ -z "$last" ] || ! gh run download "$last" --name topic-state --dir "$PREVIOUS_DIR"; then
             echo "::notice::No saved topic map, so the topics are fitted from scratch"
           fi
@@ -131,11 +134,14 @@ jobs:
         if: failure()
         run: tail -n 60 llama-server.log || true
       - name: Save the map for the next run
+        # A manual window length would leave the next run fewer stories and topics to build on.
+        if: inputs.days == ''
         uses: actions/upload-artifact@v7
         with:
           name: topic-state
           path: ${{ env.RUN_DIR }}/topic-map.json
           retention-days: 90
+          overwrite: true
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v7
@@ -145,6 +151,7 @@ jobs:
             ${{ env.RUN_DIR }}/topic-report.html
             ${{ env.RUN_DIR }}/summary.md
           retention-days: 90
+          overwrite: true
           if-no-files-found: ignore
       - name: Upload the fitted model
         uses: actions/upload-artifact@v7
@@ -152,6 +159,7 @@ jobs:
           name: topic-model
           path: ${{ env.RUN_DIR }}/model
           retention-days: 90
+          overwrite: true
           if-no-files-found: ignore
       - name: Upload the telemetry rows
         if: always()
@@ -162,6 +170,7 @@ jobs:
             ${{ env.RUN_DIR }}/telemetry/receipts.json
             ${{ env.RUN_DIR }}/telemetry/state
           retention-days: 7
+          overwrite: true
           if-no-files-found: ignore
       - name: Keep the vectors for the next run
         uses: actions/cache/save@v6
