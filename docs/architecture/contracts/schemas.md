@@ -979,7 +979,7 @@ Existing helper callers keep their layout. These producers preserve fields, valu
 older layouts load normally and take the new layout when rewritten.
 
 The retired public run-days encoder is gone; native manifest layout is unchanged.
-`SourceHealthView` puts each source, including its nested history,
+`SourceHealthViewSchema`'s writer puts each source, including its nested history,
 on one line. `ConsoleBand` puts routes and runs on one line each.
 `PublicationInventory` puts file entries and changelog records on one line
 each. `VisualData` puts chart marks on one line each and keeps the encoding
@@ -1053,7 +1053,7 @@ The shapes this subsystem owns. `CLAUDE.md` section 10 states the three rules th
 | **Stage payloads** | Each pipeline stage | The next stage, and any re-run |
 | **The eval ledger** | The record and assemble stages, through the ledger door | The dashboard, and any trend query |
 | **The fingerprint ledger** | Nothing since 2026-09-12 | Anyone reading the ten rows it already holds |
-| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console, reading the saved feed-health rows; the source-health fold, when run on demand, reading the saved feed-health and retirement rows |
+| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console and its band, reading the saved feed-health rows |
 | **The run manifest** | The assemble stage | A later run, and anyone auditing what produced what |
 | **Config** | A human | Both `backend/` and, where a surface needs it, `frontend/` |
 | **Published payloads** | The assemble stage | The published site |

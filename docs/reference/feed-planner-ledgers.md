@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Which data does each feed planner ledger retain?
 
@@ -146,6 +146,9 @@ run's actual work. Carry-forward rows do not claim a new check.
 Daily totals and an API/public `recent_days` view are derived from the bounded
 run rows. Compaction packs the rows; it does not turn run counters into daily
 totals or add together saved rolling reliability results.
+
+The Digest Publisher also reads these rows, over named days, to rebuild the
+[source-health view](../architecture/sources/health.md#three-facts-about-one-address-published-as-three-facts).
 
 ### Table C - Feed health fields
 

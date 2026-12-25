@@ -126,9 +126,9 @@ function dayWord(count: number): string {
  * under the mark in the run the producer counted.
  *
  * Walking back from the newest square, it passes `daysUnder` squares under the
- * mark and every square between them that decided nothing. `dwell()` in
- * `backend/idhazh/telemetry/publish/source_health.py` walks the same days the
- * same way, so a change to one is a change to the other. A day that decided
+ * mark and every square between them that decided nothing. `daysUnderTheMark` in
+ * `services/digest-publisher/src/build-source-health-view.ts` walks the same days
+ * the same way, so a change to one is a change to the other. A day that decided
  * nothing breaks no run, so a run can span more squares than its count. The count
  * is the producer's; this walk only finds where that run begins.
  *

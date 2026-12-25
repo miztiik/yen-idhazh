@@ -95,7 +95,6 @@ from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow, TopStor
 from idhazh.contracts.selection_run_row import SelectionRunRow, TopStoriesSelectionMode
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_encoder_candidate import (
@@ -184,7 +183,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     SelectedTopStoryRow,
     SelectionRunRow,
     SimilarityHoldoutPair,
-    SourceHealthView,
     Sources,
     StoryClustersRow,
     StoryGroupingRow,

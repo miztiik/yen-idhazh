@@ -397,7 +397,7 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 - [freshness.md](freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../publishing/autotune-entity-linking.md](../publishing/autotune-entity-linking.md) - **the watchlist is a term list a person writes, so an alias nobody wrote down is an entity nobody finds.** That page is where a fitted match would be argued, and it records that relationships between entities have no definition yet; it is a stub today.
 - [../../concepts/placement.md](../../concepts/placement.md) - what the day does with these scores: one order over every story, and the frame over its head.
-- [health.md](health.md) - what the saved feed rows say, and what the saved source-health view folds from them.
+- [health.md](health.md) - what the saved feed rows say, and what the source-health view publishes.
 - [feed-availability.md](feed-availability.md) - the planner's rest and retirement rules.
 - [trust-boundary.md](trust-boundary.md) - what happens to the text once a discovered link is fetched.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the Collect stage and the invariants that hold across all stages.

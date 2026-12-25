@@ -234,8 +234,8 @@ months into one year file, which expires 36 calendar months after its year
 ends.
 
 **Feed health expires and is never summarised.** Its rows are per-feed-per-run
-evidence, the source-health publisher reads 31 days, and the console reaches at
-most 366 - so no older total has a reader, and writing one would persist a shape
+evidence, the console reaches at
+most 366 days - so no older total has a reader, and writing one would persist a shape
 nothing consumes. That is why the table above gives it a retention chain and no
 summary beside it. No job files a feed-health row now, so the saved rows are the
 last a writer filed, and they leave with their year: the 2026 year cannot expire

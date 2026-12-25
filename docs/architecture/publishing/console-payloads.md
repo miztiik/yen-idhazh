@@ -4,8 +4,8 @@
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
-`ConsoleBand` contract from `packages/common-contracts/` and the separate
-source-health view contract from `backend/idhazh/contracts/`.
+`ConsoleBand` contract and the source-health view contract
+(`SourceHealthViewSchema`), both declared in `packages/common-contracts/`.
 
 Every entry has a producer. The band is fetched first; the route rows own
 the migration of their other readers onto native records.
@@ -83,6 +83,7 @@ can include the current candidate.
 | --- | --- | --- |
 | `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
 | `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+| `stage-digest-source-health.ts` | `source-health.json` | the planner's `feed-health-state` rows and article refusals, and item-health, over named days |
 
 The native publication reader for DayMetrics loads only the named UTC day of
 `summary-quality-evals` and `item-health`. It selects an indexed year, month,
@@ -112,9 +113,9 @@ drifts from its ledger unwatched - so both modules went.
 The retired public telemetry and timeline helpers are gone. The gardener keeps
 native item-health rows through lossless compaction, with no public-copy series.
 
-`source_health.py` writes `source-health.json`, which nothing fetches, and it
-sits beside the console rather than beside the digest because a feed's
-reliability is an observation about the run and not a product surface.
+`stage-digest-source-health.ts` writes `source-health.json`, which nothing
+fetches, and it sits beside the console rather than beside the digest because a
+feed's reliability is an observation about the run and not a product surface.
 
 ### The band reads native records
 

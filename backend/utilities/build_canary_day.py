@@ -1254,7 +1254,7 @@ def write_source_health(target: Path) -> int:
     written = run_fixture_writer(
         SOURCE_HEALTH_WRITER, "--out", str(target.resolve()), "--date", DATE
     )
-    return int(written["sources"])
+    return int(str(written["sources"]))
 
 
 def console_payloads(*, state_root: Path, digest_root: Path) -> int:

@@ -427,7 +427,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 
 | Ledger | Writer now | Reader now | Files under |
 | --- | --- | --- | --- |
-| feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, called by `telemetry.publish.source_health` when its fold is run on demand | the day each address was retired, because the row has no `date` field |
+| feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, which nothing calls now | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `persistLedger` in `@idhazh/ledger-file-writer` | `ledger.load_visual_prunes` | the day its `date` names |
 | item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
 | summary-quality-evals, the eval ledger | Digest Record and Digest Publisher use the same ledger writer as item-health. A read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)). | the same two | the day its `date` names |
@@ -435,7 +435,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
 | seen addresses | none now; the rows already filed stay readable | Data explorer, for its selected period | the run's digest date, because the row has no `date` field |
 | published items | Digest Publisher, through `@idhazh/ledger-file-writer` | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
-| feed health | none now; the rows already filed stay readable | `ledger.load_health_history`, called by `telemetry.publish.source_health` when its fold is run on demand; the Digest Publisher's console band through `console-band-read-feed-history.ts`; and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
+| feed health | none now; the rows already filed stay readable | the Digest Publisher's console band through `console-band-read-feed-history.ts`; and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest`, a person's command, through `@idhazh/ledger-file-writer` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story-clusters | Digest Assembly commits the [cluster observation](ledger-registry.md#cluster-observations) with the digest | Assembly for accepted UUIDs; Summaries and Data explorer through the browser query door | the UTC digest date |
