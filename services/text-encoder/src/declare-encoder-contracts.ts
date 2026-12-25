@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 export const ENCODER_VERSION = "2026-12-08" as const;
+export const ENCODER_PRESET_VERSION = "2026-12-25" as const;
 export const ENCODER_SETTINGS_VERSION = "2026-12-21" as const;
 export const ENCODER_GROUP = "text-encoder" as const;
 export const ENCODER_RUNTIME = "transformers-js-onnx-fp32" as const;
@@ -25,10 +26,13 @@ const duration = z.number().finite().nonnegative();
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const revision = z.string().regex(/^[0-9a-f]{40}$/);
 const version = z.literal(ENCODER_VERSION);
-const stamped = {version, changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
-  .min(1).max(5).refine(entries =>
-    entries[0]?.version === ENCODER_VERSION && entries.every((entry, index) =>
-      index === 0 || entry.version < entries[index - 1]!.version))};
+const presetStamp = {version: z.literal(ENCODER_PRESET_VERSION),
+  changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
+    .min(1).max(5).refine(entries =>
+      entries[0]?.version === ENCODER_PRESET_VERSION && entries.every((entry, index) =>
+        index === 0 || entry.version < entries[index - 1]!.version))};
+const presetMeta = {...meta, version: ENCODER_PRESET_VERSION, changelog: [
+  { version: ENCODER_PRESET_VERSION, change: "Let a preset state minimum runtime versions." }, ...meta.changelog]};
 export const AssetPathSchema = z.enum(["config.json", "tokenizer.json", "tokenizer_config.json",
   "onnx/model.onnx", "onnx/model.onnx_data"]);
 export const PresetFileSchema = z.string().regex(/^config\/text-encoder\/presets\/[a-z0-9-]+\.json$/);
@@ -39,15 +43,17 @@ const modelFields = {
   dimensions: z.literal(768),
   max_tokens: positive.max(8192),
 };
-const runtimeVersion = z.string().regex(/^\d+\.\d+\.\d+$/);
+// ">=x.y.z" accepts that release or newer; a bare "x.y.z" accepts only that release.
+const runtimeRequirement = z.string().regex(/^(>=)?\d+\.\d+\.\d+$/);
 export const EncoderPresetSchema = z.strictObject({
-  ...stamped, ...modelFields,
-  runtime_versions: z.strictObject({ bun: runtimeVersion, transformers_js: runtimeVersion, onnxruntime_node: runtimeVersion }),
+  ...presetStamp, ...modelFields,
+  runtime_versions: z.strictObject({
+    bun: runtimeRequirement, transformers_js: runtimeRequirement, onnxruntime_node: runtimeRequirement }),
   prefix: z.string(), threads: positive,
   assets: z.array(z.strictObject({ path: AssetPathSchema, bytes: positive, sha256 }))
     .length(AssetPathSchema.options.length)
     .refine(assets => new Set(assets.map(asset => asset.path)).size === assets.length),
-}).meta(meta);
+}).meta(presetMeta);
 export type EncoderPreset = z.infer<typeof EncoderPresetSchema>;
 const EncoderSettingsShape = z.strictObject({
   version: z.enum(["2026-12-08", "2026-12-11", "2026-12-15", "2026-12-20", ENCODER_SETTINGS_VERSION]),

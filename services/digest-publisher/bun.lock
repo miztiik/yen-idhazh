@@ -20,7 +20,7 @@
         "zod": "^4.1.12",
       },
       "devDependencies": {
-        "@types/bun": "1.5.0",
+        "@types/bun": ">=1.5.0",
         "@types/yauzl": "^2.10.3",
         "@types/yazl": "^3.3.0",
         "typescript": "^5.9.3",

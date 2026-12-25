@@ -266,7 +266,6 @@ jobs:
         uses: ./.github/actions/candidate-config
         with:
           models_file: ${{ needs.plan.outputs.models_file }}
-          trial_state: pipeline-tests
 
       - name: Bind this case's overrides to the observed files
         id: case_config

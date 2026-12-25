@@ -61,7 +61,7 @@ jobs:
           cache-dependency-path: services/track-topics/worker/requirements.txt
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.5.0'
+          bun-version: '>=1.5.0'
       - name: Install the topic service and everything it runs
         run: |
           set -euo pipefail

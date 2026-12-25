@@ -26,7 +26,7 @@ test("a trial changes only its admitted preset controls without moving the model
     await writeFile(join(config, "pipeline-tests.json"), JSON.stringify({
       ...committedTrials, test_cases: [{ id: "narrow", enabled: true, n_ctx: 1024, asks_for_a_visual_plan: false }],
     }));
-    await stageCandidateConfig(root, app.models_file, "pipeline-tests");
+    await stageCandidateConfig(root, app.models_file);
     const { binding } = await recordedDigestServing(root);
     const result = await stageDigestTrialConfig(root, "narrow", binding.model_observation);
     const casePreset = await readServingPreset({ configRoot: result.configRoot, authorityRoot: config });
