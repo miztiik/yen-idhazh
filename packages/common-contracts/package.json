@@ -43,6 +43,8 @@
     "./utc-publication-window": "./src/utc-publication-window.ts",
     "./create-cloud-event": "./src/create-cloud-event.ts",
     "./read-cloud-event": "./src/read-cloud-event.ts",
+    "./write-event-line": "./src/write-event-line.ts",
+    "./write-log-line": "./src/write-log-line.ts",
     "./create-operation-context": "./src/create-operation-context.ts",
     "./propagate-trace-context": "./src/propagate-trace-context.ts",
     "./observation-order": "./src/observation-order.ts",

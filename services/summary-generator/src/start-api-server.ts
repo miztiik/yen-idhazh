@@ -1,13 +1,11 @@
 /** Which committed settings start the independent Bun summary listener? */
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createSummaryApp } from "./api/create-summary-app.js";
 import { type SummaryHandlerOptions } from "./api/serve-http-api.js";
 import { generatorRepositoryRoot, loadGeneratorConfig } from "./config/load-generator-config.js";
 import { createBoundServingClient, loadModelRuntime, readServingBinding } from "./config/load-model-runtime.js";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "./declare-event-source.js";
-
-// The caller that writes its own listener log prints through the same recorder as every other process.
-export { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 
 export function serveSummaryApi(options: SummaryHandlerOptions) {
   // Idle timeout 0: the handler's body and selected-model deadlines bound each request.
@@ -42,7 +40,7 @@ if (import.meta.main) {
   try {
     await startSummaryApi();
   } catch {
-    console.error(JSON.stringify({ code: "SUMMARY_GENERATOR_START_FAILED", source: SUMMARY_GENERATOR_EVENT_SOURCE }));
+    writeEventLine({ code: "SUMMARY_GENERATOR_START_FAILED", source: SUMMARY_GENERATOR_EVENT_SOURCE });
     process.exitCode = 1;
   }
 }

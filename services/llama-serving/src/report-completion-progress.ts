@@ -2,6 +2,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createCloudEvent } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { SERVING_EVENT_SOURCE } from "./declare-event-source";
 import { SERVING_API_VERSION, SERVING_ROUTES } from "./declare-serving-api";
@@ -32,7 +33,7 @@ export async function reportCompletionProgress<T>(input: {
         const slot = await input.readSlots(AbortSignal.any([signal, AbortSignal.timeout(input.intervalMs)]));
         if (slot?.state !== "processing" || signal.aborted) continue;
         const { traceId, spanId, links } = input.context;
-        console.error(JSON.stringify(createCloudEvent({
+        writeEventLine(createCloudEvent({
           source: SERVING_EVENT_SOURCE,
           type: "llama-serving.progress",
           context: { traceId, spanId, links },
@@ -42,7 +43,7 @@ export async function reportCompletionProgress<T>(input: {
             prompt_tokens_processed: slot.prompt_tokens_processed, tokens_decoded: slot.tokens_decoded,
           },
           parseData: value => Progress.parse(value),
-        })));
+        }));
       } catch { /* A missed reading is skipped; the completion decides the outcome. */ }
     }
   }

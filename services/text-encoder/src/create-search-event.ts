@@ -1,8 +1,7 @@
 /** Emit safe, traced lifecycle and work evidence from the search encoder. */
-import { writeSync } from "node:fs";
 import { CloudEventSchema, createCloudEvent, createChildContext, readTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { EncoderErrorCodeSchema, EncoderWorkSchema } from "./declare-encoder-contracts";
 import { SEARCH_VERSION, SearchIdentitySchema } from "./declare-search-contracts";
@@ -58,5 +57,5 @@ export function emitSearchEvent(
     data,
     parseData: value => type === "search-encoder.lifecycle" ? LifecycleData.parse(value) : RequestData.parse(value),
   }));
-  writeSync(process.stderr.fd, `${recordEventLine(event)}\n`);
+  writeEventLine(event);
 }

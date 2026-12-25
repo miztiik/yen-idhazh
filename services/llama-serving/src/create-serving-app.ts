@@ -5,7 +5,7 @@ import { createChildContext, createCloudEvent, readTraceContext, writeTraceConte
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { SERVING_EVENT_SOURCE } from "./declare-event-source";
 import {
@@ -49,7 +49,7 @@ function writeRequestEvent(
     data: { version: SERVING_API_VERSION, operation, elapsed_ms: performance.now() - started, ...result },
     parseData: value => RequestOutcome.parse(value),
   });
-  try { console.error(recordEventLine(event)); }
+  try { writeEventLine(event); }
   catch { /* A closed log does not undo a completed operation. */ }
 }
 

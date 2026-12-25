@@ -1,10 +1,11 @@
 /** Read one publication request from the owning producer and return its terminal proof. */
+import { writeLogLine } from "../../common-contracts/src/write-log-line";
 import { landCompletedMainBatch } from "./land-completed-main-batch";
 import { MainDeliveryResultSchema } from "./main-delivery-contract";
 
 const [repository, sourceRoot, ...extra] = Bun.argv.slice(2);
 if (!repository || !sourceRoot || extra.length) {
-  console.error(JSON.stringify({ event: "main-delivery", status: "preparation-failure", detail: "Expected checkout and source root" }));
+  writeLogLine(JSON.stringify({ event: "main-delivery", status: "preparation-failure", detail: "Expected checkout and source root" }));
   process.exit(1);
 }
 
@@ -18,4 +19,4 @@ try {
   if (!(error instanceof SyntaxError)) throw error;
 }
 const result = MainDeliveryResultSchema.parse(await landCompletedMainBatch(request, { repository, sourceRoot }));
-console.log(JSON.stringify(result));
+process.stdout.write(`${JSON.stringify(result)}\n`);

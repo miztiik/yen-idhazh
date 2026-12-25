@@ -2,7 +2,7 @@
 import { CloudEventSchema, createCloudEvent, readCloudEvent } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { EVALUATE_VERSION, VERSION } from "./declare-faithfulness-api";
 
@@ -44,7 +44,7 @@ export function writeFaithfulnessEvent(
     data: { version, ...data },
     parseData: value => FaithfulnessEventDataSchema.parse(value),
   });
-  console.error(recordEventLine(event));
+  writeEventLine(event);
 }
 
 export function decodeFaithfulnessDiagnostic(

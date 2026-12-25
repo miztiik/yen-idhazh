@@ -70,16 +70,16 @@ describe("one event, one line", () => {
 
   test("goes to the standard error unless a writer is handed in", () => {
     const written: string[] = [];
-    const original = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string | Uint8Array) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    const original = console.error;
+    console.error = (line: unknown) => { written.push(String(line)); };
     try {
       createGardenerEventEmitter({ context: createRootContext() })("RawFileSkipped", { severity: "info", path: "state/x" });
     } finally {
-      process.stderr.write = original;
+      console.error = original;
     }
 
     expect(written).toHaveLength(1);
-    expect(written[0]?.endsWith("}\n")).toBe(true);
+    expect(written[0]?.endsWith("}")).toBe(true);
   });
 });
 

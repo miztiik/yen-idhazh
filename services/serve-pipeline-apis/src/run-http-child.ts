@@ -1,5 +1,6 @@
 /** Run one native listener until its private parent pipe closes, with bounded awaited shutdown. */
 import { createInterface } from "node:readline";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { HttpChildFailure, HttpChildFailurePolicy, HttpChildKind } from "./http-child-failure";
 
 type HttpServer = { stop(force?: boolean): Promise<void> };
@@ -26,10 +27,10 @@ export async function runHttpChild<Failure extends HttpChildFailure>(
     closed = true;
     cancellation.abort(new Error("HTTP child supervisor closed"));
     if (shutdownMs !== undefined) forceTimer ??= setTimeout(() => {
-      console.error(JSON.stringify({ event: `${kind.toLowerCase()}_shutdown_forced` }));
-      void server?.stop(true).catch(error => console.error(JSON.stringify({
+      writeEventLine({ event: `${kind.toLowerCase()}_shutdown_forced` });
+      void server?.stop(true).catch(error => writeEventLine({
         event: `${kind.toLowerCase()}_forced_close_failed`, ...failure.describe(error),
-      })));
+      }));
       process.exit(2);
     }, shutdownMs);
     const current = server;
@@ -59,7 +60,7 @@ export async function runHttpChild<Failure extends HttpChildFailure>(
       stop();
       throw failure.create(`${kind}_STARTUP_CLOSED`, "Supervisor left before listener startup");
     }
-    console.log(JSON.stringify(started.ready));
+    process.stdout.write(`${JSON.stringify(started.ready)}\n`);
     await new Promise<void>(resolveClosed => {
       if (closed) resolveClosed();
       else lines.once("close", resolveClosed);
@@ -68,7 +69,7 @@ export async function runHttpChild<Failure extends HttpChildFailure>(
   } catch (error) {
     const captured = failure.startup(error, kind);
     original = captured.error;
-    console.log(JSON.stringify(captured.packet));
+    process.stdout.write(`${JSON.stringify(captured.packet)}\n`);
     throw original;
   } finally {
     try {

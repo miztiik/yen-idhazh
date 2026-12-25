@@ -3,7 +3,7 @@ import type { HttpChildFailure, HttpChildFailurePolicy, HttpChildKind } from "./
 import type { SupervisionSettings } from "./load-settings";
 import type { ApiReady, ApiReadiness } from "./api-startup";
 import { tailChildDiagnostics } from "./tail-child-diagnostics";
-import { RUN_LOG_ENV } from "./record-event-line";
+import { RUN_LOG_ENV, writeEventLine } from "@idhazh/common-contracts/write-event-line";
 export type HttpChildObservation = {
   phase: "started" | "ready" | "startup_failed" | "stopping" | "stopped" | "forced" | "cleanup_failed";
   pid: number;
@@ -133,7 +133,7 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
       } catch (error) {
         cleanupFailure = error;
         if (error instanceof Error && "code" in error && error.code === `${input.kind}_SHUTDOWN_TIMEOUT`) {
-          if (input.observe === undefined) console.error(JSON.stringify({ event: `${input.kind.toLowerCase()}_child_forced`, pid: child.pid }));
+          if (input.observe === undefined) writeEventLine({ event: `${input.kind.toLowerCase()}_child_forced`, pid: child.pid });
           input.observe?.({ phase: "forced", pid: child.pid });
           child.kill("SIGKILL");
           try {

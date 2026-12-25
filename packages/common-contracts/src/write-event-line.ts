@@ -1,15 +1,21 @@
-/** Which line does the console show for an event, once the run log holds the event whole? */
+/** How does one event reach the run log and the console? */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { loadRunLogSettings } from "./load-run-log-settings";
+import { writeLogLine } from "./write-log-line";
 
 // The file that keeps every event of a job. A job names it where it uploads it, and a process whose output another
 // process reads gets none, so each event is kept once.
 export const RUN_LOG_ENV = "IDHAZH_RUN_LOG";
 
+/** Keep the whole event in the run log and print its console line. */
+export function writeEventLine(event: unknown, whole?: string): void {
+  writeLogLine(recordEventLine(event, whole));
+}
+
 /**
- * Append the whole event to the run log, where one is named, and return the line the console shows. A line is
- * shortened only once the run log holds it whole.
+ * Append the whole event to the run log, where one is named, and return the line the console shows, for a caller
+ * that decorates the line or prints it on stdout. A line is shortened only once the run log holds it whole.
  */
 export function recordEventLine(event: unknown, whole: string = JSON.stringify(event), root: string = process.cwd()): string {
   const path = process.env[RUN_LOG_ENV];
