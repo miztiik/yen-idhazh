@@ -218,6 +218,10 @@ performance commit, sends
 it back for another rebuild. A longer budget allows more rebuilds; it does not
 make one cheaper.
 Other writers keep their existing deadlines.
+After a push, checking whether it reached `main` may wait until the same
+deadline, and always at least `minimum_confirm_seconds`, so one slow fetch on a
+busy `main` does not end a job that still has time to retry. A push whose
+outcome still cannot be checked is never repeated.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
