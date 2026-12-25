@@ -40,9 +40,9 @@ The adapter sends one strict, versioned request to
 uses checkout-relative POSIX roots, the registry, native historical admissions
 and `LEDGER_DECLARATIONS` to settle the answer. Python validates the complete
 response and each row against the existing Pydantic contract before an operator
-command uses it. The legacy Python ledger package remains only for the retained
-producer and fixture writers in this migration phase; the hand tools do not
-depend on its read logic.
+command uses it. The legacy Python ledger package remains only for retained
+producer writers in this migration phase; the hand tools do not depend on its
+read logic.
 
 ## How a piece comes in
 
@@ -59,8 +59,8 @@ Table A - What is left in Python
 | A3 | spaCy text analysis: `services/text_analysis/spacy` | The digest's work job and the pipeline tests start it through the `text-analysis-service` action, so Python stays installed there. It brings no heavy dependency: its lock has no `torch` or `transformers`, because the configured pipelines are the small, medium and large English models (`config/text-analysis/settings.json`), which are convolutional, not transformer. [How the service runs](text-analysis/text-analysis-api.md). | A TypeScript equivalent with recorded mention, sentence and span parity, or a decision to drop what it provides. Changing a configured pipeline to a transformer one would add `torch` and `transformers` to this service, and that change would carry its own move to TypeScript. |
 | A4 | Story-dataset tools: `backend/idhazh/story_dataset/`, the offline article-neighbour evaluation | A person runs them; no workflow runs them. Their encoding commands import `torch` and `sentence-transformers`, which the Python package does not install. `numpy` is not in the base install: these modules run where the `dev` extra (through `scikit-learn` and `scipy`) installs it. | A person retires them or ports them. Porting the encoding needs one text-encoder preset for each candidate that survives and a check against recorded vectors at a measured tolerance; the one candidate that runs remote model code (`trust_remote_code` in `config/encoder-comparison.json`) has no preset path (Level 5). |
 | A8 | Topic grouping and its scores: `services/track-topics/worker/` (BERTopic; `gensim` for coherence, a 27 MB wheel) | No mature TypeScript library covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` give parts of it, without class-based TF-IDF, representative documents or model saving. The workers embed nothing and install no PyTorch; only the [topic service](track-topics.md) runs them. | A TypeScript pipeline whose topics a person judges as good as these on the same stories (Level 5). |
-| A10 | The test copy of the site: `backend/utilities/build_canary_day.py` | It builds the fixture site the browser tests run against, through the Python ledger writer and contracts. Published pages never run it. | A TypeScript builder that writes the same fixture. |
-| A11 | Hand tools in `backend/utilities` and `idhazh telemetry`, with Python contracts and the native ledger-read bridge | A person runs them for labelling, the reference set and lookups; no digest or publication job runs them. Their ledger reads cross the strict TypeScript command boundary, while the retained fixture and producer writers still use the legacy Python door. | Move each tool, then retire the remaining writer and fixture boundary. |
+| A10 | The test copy of the site: `backend/utilities/build_canary_day.py` | It builds the fixture site the browser tests run against with Python contracts. Ledger rows and run-shard counts cross the native canary fixture bridge to `packages/ledger-file-writer`; published pages never run it. | A TypeScript builder that writes the same fixture. |
+| A11 | Hand tools in `backend/utilities` and `idhazh telemetry`, with Python contracts and the native ledger-read bridge | A person runs them for labelling, the reference set and lookups; no digest or publication job runs them. Their ledger reads cross the strict TypeScript command boundary, while retained producer writers still use the legacy Python door. | Move each tool, then retire the remaining writer boundary. |
 
 ## See also
 
