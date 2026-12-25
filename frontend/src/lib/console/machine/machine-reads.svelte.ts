@@ -118,7 +118,8 @@ export function useMachineReads(request: MachineReadOptions) {
 		const read = async () => {
 			if (!current()) return;
 			const batch = coalesceLedgerQueries(selected);
-			const reads = selected.map(async ({ id, query }) => {
+			const historySession = readSession('item-health');
+			await Promise.all(selected.map(async ({ id, query }) => {
 				const owns = () => current() && sessions.get(query.ledger) === readSession(query.ledger);
 				try {
 					const input = batch.get(id);
@@ -130,19 +131,17 @@ export function useMachineReads(request: MachineReadOptions) {
 					console.warn(`[machine] The ${query.name} record could not be read.`, error);
 					publish(id, failed);
 				}
+			}));
+			// The token warnings read the whole item record, so they wait until the plotted values arrive.
+			const owns = () => current() && historySession === readSession('item-health');
+			if (!readHistory || options === null || !owns()) return;
+			await readTokenHistory(widest, options, owns).then((result) => {
+				if (result !== null && owns()) publishHistory(result);
+			}, (error: unknown) => {
+				if (!owns()) return;
+				console.warn('[machine] Earlier token history did not arrive.', error);
+				publishHistory(failedHistory);
 			});
-			if (readHistory && options !== null) {
-				const session = readSession('item-health');
-				const owns = () => current() && session === readSession('item-health');
-				reads.push(readTokenHistory(widest, options, owns).then((result) => {
-					if (result !== null && owns()) publishHistory(result);
-				}, (error: unknown) => {
-					if (!owns()) return;
-					console.warn('[machine] Earlier token history did not arrive.', error);
-					publishHistory(failedHistory);
-				}));
-			}
-			await Promise.all(reads);
 		};
 		// Held slices can finish synchronously. Publish them outside this tracking effect.
 		void Promise.resolve().then(read).then(() => {

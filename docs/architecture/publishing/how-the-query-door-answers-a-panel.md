@@ -183,6 +183,10 @@ browser HTTP cache may keep it for as long as that version names it. A year
 file read by byte range is asked for at that address with one more part,
 `read`, which no earlier read used.
 
+Whole data files are asked for with `priority: 'low'`. A page can want many at
+once over one connection, and without the hint the engine's own code, which no
+query can run without, waits behind them.
+
 ### The packed-to-live handoff
 
 A registered `raw-and-compact` ledger consented for publication uses the live
@@ -680,10 +684,14 @@ Node build does.
 ## Where the parquet reader comes from
 
 **The engine downloads it, the way DuckDB-Wasm does on any site.** The engine
-links only DuckDB's core functions, so the first query over parquet makes it fetch
-the parquet add-on - `<repository>/v<DuckDB version>/wasm_eh/parquet.duckdb_extension.wasm`,
+links only DuckDB's core functions, so it fetches the parquet add-on -
+`<repository>/v<DuckDB version>/wasm_eh/parquet.duckdb_extension.wasm`,
 3,218,307 bytes for DuckDB 1.5.4 and 522,051 with brotli - and it checks the
-add-on's signature before loading it. `<repository>` is
+add-on's signature before loading it. In a browser, `engine.ts` asks for it with
+`LOAD parquet` as soon as the engine starts and does not wait, so the download
+runs while data files arrive; the worker answers in order, so a query over
+parquet still waits for it. In Node the first query over parquet asks.
+`<repository>` is
 `ledger.engine_extension_repository` in `config/idhazh.json`, DuckDB's own host by
 default. `engine.ts` tells the engine that address with `SET
 custom_extension_repository`, and the page's `connect-src` admits its origin
