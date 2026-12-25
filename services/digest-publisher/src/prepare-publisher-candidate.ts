@@ -212,7 +212,7 @@ export async function preparePublisherCandidate(input: {
       snapshot, candidate: staged, registrations: input.registrations, date, generatedAt: input.completedAt,
       configRoot, ...consoleConfig,
       sources: sourceHealth.rows.map(row => ({
-        retired: row.retired, reliability: row.reliability, reliability_reads: row.reliability_articles,
+        retired: row.retired, reliability: row.reliability, reliability_articles: row.reliability_articles,
         publications: row.publications, source_failures: row.source_failures,
       })),
       compaction: { compactionLagDays: NO_QUEUED_ROWS, rowsUncompacted: NO_QUEUED_ROWS, coversThrough: date },

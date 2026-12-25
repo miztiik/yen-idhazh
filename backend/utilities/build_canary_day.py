@@ -1281,11 +1281,11 @@ def console_payloads(*, state_root: Path, digest_root: Path) -> int:
         "minimumDecisions": collect.source_yield_alarm_min_decisions,
         "sources": [
             {
-                "retired": row["retired"],
-                "reliability": row["reliability"],
-                "reliability_reads": row["reliability_articles"],
-                "publications": row["publications"],
-                "source_failures": row["source_failures"],
+                name: row[name]
+                for name in (
+                    "retired", "reliability_articles", "reliability", "publications",
+                    "source_failures",
+                )
             }
             for row in view["sources"]
         ],
