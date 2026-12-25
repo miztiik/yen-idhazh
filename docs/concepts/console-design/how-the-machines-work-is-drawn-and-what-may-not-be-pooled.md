@@ -31,11 +31,15 @@ owns the calculations and source ledgers.
 - Time per article shows the middle shard of each run or UTC day, not one
   point per shard: hundreds of shard points are unreadable. The band spans
   the 10th to 90th percentile shard. Never pool article and verdict times.
-- Shard memory comes last. The solid blue portion is used RAM and the
-  unfilled portion reaches to that sample's capacity. The extra marks name
-  the lowest observed used RAM and the display guide; neither fills the gap.
-  The list names the tightest measured shards and lets the operator choose
-  which sampled process peaks to inspect.
+- Shard memory comes last and plots RAM left, not RAM used: used RAM filled
+  almost every column. The line is the least any measured shard had left, and
+  the shading reaches the shard with the most. The axis is logarithmic, so
+  gigabytes left on a tight run and on a roomy one both stay readable. Two
+  dashed lines mark the runner's capacity and the room guide; the guide is
+  neutral ink so it cannot read as an orange settings-change line. The list
+  names the tightest shards, with a bar for each one's share left, and lets the
+  operator choose which sampled process peaks to inspect. The key sits under
+  them.
 - An individual process's resident peak may overlap another sample in memory
   or occur at a different time. Do not stack or sum process peaks. No memory
   row or no process sample is an explicit absence, not a zero.

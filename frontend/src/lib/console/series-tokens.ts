@@ -33,7 +33,6 @@ export const SERIES_TOKENS = {
 	'model-server-memory': '--chart-memory-model-server',
 	'worker-memory': '--chart-memory-worker',
 	'free-memory': '--chart-measure',
-	'held-memory': '--chart-memory-held',
 	'robots-check': '--chart-fetch-robots',
 	'waiting-headers': '--chart-fetch-headers',
 	retries: '--chart-fetch-retries',

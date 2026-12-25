@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -450,8 +450,8 @@ each measured point without inventing peaks or dips between neighbours. Two
 points or a flat stretch may still look straight. This changes how the line is
 drawn, not what was measured: marks, readouts, and gaps stay where they were.
 Held steps, dotted step guides, points-only marks, and reference lines keep
-their shapes. A trace inside a spread band follows the same interpolation as
-the edges so it cannot appear outside its own band.
+their shapes. A spread band's edges use the same curve as the trace inside it,
+so a band never changes a line's shape.
 
 The console needs evidence in its first viewport, not a second header above
 every route. Labelled rail navigation and a compact factual band leave room for

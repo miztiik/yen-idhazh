@@ -51,7 +51,6 @@
     "slower_machines_min_articles": 10,
     "slowest_articles_rows": 20,
     "memory_plot_limit_gib": 16,
-    "memory_bar_gap_share": 0.42,
     "memory_small_process_mib": 512,
     "context_min_values": 2,
     "read_write_history_runs": 30,

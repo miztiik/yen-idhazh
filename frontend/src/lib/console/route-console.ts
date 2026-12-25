@@ -156,10 +156,6 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(!Number.isSafeInteger(finite.memory_plot_limit_gib) || finite.memory_plot_limit_gib <= 0)) {
 			throw new Error(`${path} knobs.memory_plot_limit_gib must be a positive whole number`);
 		}
-		if (route === 'machine' && Object.hasOwn(finite, 'memory_bar_gap_share') &&
-			(finite.memory_bar_gap_share < 0 || finite.memory_bar_gap_share >= 1)) {
-			throw new Error(`${path} knobs.memory_bar_gap_share must be a share below one`);
-		}
 		if (route === 'machine') {
 			for (const [name, limit] of [['serving_processor_limit', 4], ['memory_tightest_shards', 3]] as const) {
 				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1 || finite[name] > limit)) {

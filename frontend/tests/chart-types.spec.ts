@@ -162,12 +162,20 @@ test('held steps, point-only readings and a collapsed spread retain their drawin
 		{ label: 'Guide', token: '--chart-1', points: trend, lineStyle: 'step-guide' },
 		{ label: 'Dots', token: '--chart-1', points: trend, lineStyle: 'points' }
 	], options)!.lines;
-	expect(band.path).toMatch(/^M[^A-Z]+L[^A-Z]+L[^A-Z]+$/);
+	expect(band.path).toBe(dateSeries([{ ...counted, points: trend }], options)!.lines[0]!.path);
 	expect(band.spread.startsWith(band.path)).toBe(true);
 	expect(step.path.match(/L/g)).toHaveLength(4);
 	expect(guide).toMatchObject({ path: step.path, dotted: true });
 	expect(dots.path).toBe('');
 	expect(dots.points.map(({ alone }) => alone)).toEqual([true, true, true]);
+});
+
+test('a band explained in its own reading adds no edge rows and must state its range', () => {
+	const trend = points.map((point) => ({ ...point, shown: `${point.spread.low}-${point.spread.high}` }));
+	const geometry = dateSeries([{ ...counted, points: trend, spreadLabels: 'in-reading' }], options)!;
+	expect(geometry.readout.series.map(({ label }) => label)).toEqual(['Count']);
+	expect(geometry.lines[0]!.spread).not.toBe('');
+	expect(() => dateSeries([{ ...counted, spreadLabels: 'in-reading' }], options)).toThrow(/range/);
 });
 
 test('a tooltip-only series sets the axis and the readout and draws nothing', () => {

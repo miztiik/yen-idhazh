@@ -1,6 +1,6 @@
 # The mark shapes a panel may reach for
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Chart types, the house style they draw with, five named mark shapes and
 three panel-level controls. **Each view in a panel uses one chart type, and a mark
@@ -334,11 +334,8 @@ a caller supplies readings, never a second drawing rule.
 A range mark has a typical end and a named upper end, and the reader learns that shape
 once. **A mark whose two ends are two different measurements is a different
 mark**, and giving it the range mark's field names would have taught a reader to
-read a floor as a median. So it carries its own names.
-
-In the [Hardware RAM chart](how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory),
-used RAM and its paired recorded capacity are the two ends. The gap tells how much
-memory was available, not how long it stayed available or when it recovered.
+read a floor as a median. So it carries its own names: `rankedList` draws one as
+`ends: {end}`.
 
 ## A dated line declares which settings it can compare
 
@@ -372,9 +369,12 @@ high}`. `dateSeries` refuses one that does not, and refuses one drawn as a stack
 which draws no band. Its readout then holds the series' own row followed by one
 row for each edge, so the tooltip and the strip print the figures that bound the
 band, and the two edge rows take `spreadPaint` as their swatch, one colour with
-the band. An optional `unit` on the series is printed after each of those
-readings, so a share reads `92%`. Faithfulness is the one caller, with
-`Median (p50)`, `Lower quartile (p25)` and `Upper quartile (p75)`.
+the band. A plot where two rows per series would bury the reading passes
+`spreadLabels: 'in-reading'` instead, and every banded point's `shown` gives the
+range; the Hardware serving lanes do. An optional `unit` on the series is
+printed after each of those readings, so a share reads `92%`. Faithfulness names
+`Median (p50)`, `Lower quartile (p25)` and `Upper quartile (p75)`; Hardware's
+task CPU names the 10th and 90th percentile shard.
 
 The value axis says that unit too, so the axis and the strip cannot disagree
 about it. Where every series on the axis names one unit, each tick is the shared
