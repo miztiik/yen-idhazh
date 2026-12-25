@@ -2,8 +2,7 @@
 
 The peer of `month_partition`, which holds the month boundaries, and both stay
 live because both grains do. A day is a path of three segments, so the questions
-here are what one segment may be, which empty date folders a deleted file leaves
-behind, and which days a window names.
+here are what one segment may be and which days a window names.
 
 Every reader of a day folder asks this module what a segment is - the ledger
 door's raw day folders (`ledger/raw_files.py`) and the trial-ledger check
@@ -46,34 +45,6 @@ def is_segment(name: str, width: int) -> bool:
     return len(name) == width and name.isascii() and name.isdigit()
 
 
-def drop_empty_day_dirs(day: Path) -> None:
-    """Remove every date directory a deleted file leaves empty behind it.
-
-    Not tidiness: a reader of a day tree walks every year and month directory it
-    finds, so a deletion that left them would make the walk cost more each year
-    while removing the rows that walk exists to read.
-
-    It climbs while the directory's own name is a date segment. A file inside a
-    `<DD>/` day folder leaves a day, a month and a year; a published copy named
-    for its month leaves nothing. A ledger root is never a date segment, so the
-    climb stops there without being told where there is.
-
-    Here rather than beside any one caller, because every task that deletes a
-    dated file owes the same thing to the same walk.
-    """
-    directory = day.parent
-    for _ in range(3):
-        if not (
-            is_segment(directory.name, SEGMENT_WIDTH) or is_segment(directory.name, YEAR_WIDTH)
-        ):
-            return
-        try:
-            directory.rmdir()
-        except OSError:
-            return
-        directory = directory.parent
-
-
 def days_in_window(today: str, within_days: int) -> list[str]:
     """The dates a cover of `within_days` names, newest first.
 
@@ -87,13 +58,3 @@ def days_in_window(today: str, within_days: int) -> list[str]:
     """
     end = date_type.fromisoformat(today)
     return [(end - timedelta(days=offset)).isoformat() for offset in range(within_days + 1)]
-
-
-def days_before(first_kept: date_type, lookback: int) -> list[date_type]:
-    """The `lookback` days immediately before an exclusive boundary, oldest first."""
-    if lookback < 1:
-        raise ValueError("day lookback must be at least one")
-    return [
-        first_kept - timedelta(days=offset)
-        for offset in range(lookback, 0, -1)
-    ]

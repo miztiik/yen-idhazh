@@ -1,9 +1,8 @@
-"""What a date segment is, which empty date folders a delete leaves, and which days a window names.
+"""What a date segment is, and which days a window names.
 
 Every day-folder reader asks `day_partition.is_segment` what a year, a month and
 a day may be called, so the ASCII rule is held here once rather than by each
-reader. Every tree here is built under `tmp_path`, so these checks cost the same
-whatever the committed ledgers hold (`CLAUDE.md` Guardrail #12, section 12).
+reader.
 """
 
 from __future__ import annotations
@@ -36,29 +35,6 @@ def test_a_published_day_is_addressed_by_its_date_alone() -> None:
 def test_a_segment_is_ascii_digits_of_its_own_width(name: str, width: int, is_one: bool) -> None:
     """Fails when the ASCII clause goes, or a width is no longer exact."""
     assert day_partition.is_segment(name, width) is is_one
-
-
-def test_a_delete_drops_the_date_folders_it_empties_and_stops_at_the_root(
-    tmp_path: Path,
-) -> None:
-    """A day, a month and a year go when they hold nothing else; the ledger root stays.
-
-    A reader walks every year and month folder it finds, so a folder a delete
-    left empty is one more step on every later read.
-    """
-    root = tmp_path / "state" / "a-ledger"
-    gone = root / "2026" / "09" / "07" / "a.json"
-    kept = root / "2026" / "08" / "31" / "b.json"
-    for path in (gone, kept):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("{}", encoding="ascii", newline="\n")
-
-    gone.unlink()
-    day_partition.drop_empty_day_dirs(gone)
-
-    assert not (root / "2026" / "09").exists(), "the emptied day and month are gone"
-    assert kept.exists(), "a month that still holds a day is kept, and its year with it"
-    assert root.is_dir(), "the ledger root is never a date segment, so the climb stops there"
 
 
 def test_a_window_names_both_of_its_ends() -> None:

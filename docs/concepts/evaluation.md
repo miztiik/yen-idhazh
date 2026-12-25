@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -743,7 +743,7 @@ remove the retained HHEM evaluation or its provenance.
 | What it is | Why it took this shape | What section 1a changes |
 | --- | --- | --- |
 | [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
-| [`../../backend/idhazh/evals/hhem.py`](../../backend/idhazh/evals/hhem.py) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
+| [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
 | the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../backend/idhazh/evals/labels.py`](../../backend/idhazh/evals/labels.py), [`../../backend/utilities/label_queue.py`](../../backend/utilities/label_queue.py) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and the CLI has no `--model`, no `--from-file` and no stdin path | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
 | [`../../backend/idhazh/contracts/review_queue.py`](../../backend/idhazh/contracts/review_queue.py) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 

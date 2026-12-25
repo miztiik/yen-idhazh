@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import math
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -46,7 +45,7 @@ def unit(*values: float) -> tuple[float, ...]:
 
 
 def item(date: str, item_id: str, vector: tuple[float, ...] | None) -> CorpusItem:
-    return CorpusItem(date=date, item_id=item_id, entities=(), vector=vector)
+    return CorpusItem(date=date, item_id=item_id, vector=vector)
 
 
 # --------------------------------------------------------------------------
@@ -229,21 +228,6 @@ def test_evaluate_counts_a_found_answer_and_an_unjudged_slot() -> None:
     assert outcome.unlabelled == 1
 
 
-def test_the_entity_tier_needs_a_slug_on_enough_items() -> None:
-    corpus = Corpus(
-        items=(
-            CorpusItem("2026-08-21", "ai-01", ("acme",), unit(1.0, 0.0)),
-            CorpusItem("2026-08-21", "ai-02", ("acme", "beta"), unit(1.0, 0.1)),
-            CorpusItem("2026-08-22", "ai-03", ("acme",), unit(1.0, 0.2)),
-        )
-    )
-    queries = retrieval.entity_queries(corpus, min_items=3)
-    assert [query.id for query in queries] == ["entity-acme"]
-    assert queries[0].query == "acme"
-    assert len(queries[0].relevant) == 3
-    assert retrieval.entity_queries(corpus, min_items=4) == ()
-
-
 def test_a_day_written_by_another_encoder_contributes_no_vectors(tmp_path: Path) -> None:
     """A wrong-space vector decodes perfectly and every score it makes is noise."""
     day = tmp_path / "frontend/public/digest/2026/08/21"
@@ -345,37 +329,3 @@ def test_query_vectors_follow_input_order_through_the_search_encoder() -> None:
     queries = tuple(LabelledQuery(id=text, query=text, intent="", relevant=()) for text in texts)
 
     assert retrieval.embed_queries(queries, encoder=encoder) == encoder.encode(texts)
-
-
-# --------------------------------------------------------------------------
-# The entity tier
-# --------------------------------------------------------------------------
-
-
-def test_the_entity_tier_builds_one_query_per_slug_that_clears_the_floor() -> None:
-    """One query per entity slug carried by enough items, built generically.
-
-    The real archive's entity counts shift with every publish, so the property
-    asserted here is the one that has to hold regardless of which slugs clear
-    the floor on any given day: built from a hand-made corpus rather than the
-    committed archive, it says the same thing on any corpus.
-    """
-    corpus = Corpus(
-        items=(
-            CorpusItem("2026-08-21", "ai-01", ("acme", "beta"), unit(1.0, 0.0)),
-            CorpusItem("2026-08-21", "ai-02", ("acme",), unit(1.0, 0.1)),
-            CorpusItem("2026-08-22", "ai-03", ("acme", "beta"), unit(1.0, 0.2)),
-            CorpusItem("2026-08-22", "ai-04", ("beta",), unit(1.0, 0.3)),
-            CorpusItem("2026-08-23", "ai-05", ("gamma",), unit(1.0, 0.4)),
-        )
-    )
-    counts = Counter(slug for item in corpus.items for slug in item.entities)
-    expected = sorted(slug for slug, carried in counts.items() if carried >= 3)
-    queries = retrieval.entity_queries(corpus, min_items=3)
-
-    assert [query.id for query in queries] == [f"entity-{slug}" for slug in expected]
-    for query in queries:
-        slug = query.id.removeprefix("entity-")
-        assert len(query.relevant) >= 3, "a query below the floor must not be built"
-        assert len(query.relevant) == counts[slug], "the relevant set is every item carrying it"
-        assert query.query == slug.replace("-", " ")

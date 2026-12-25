@@ -1,15 +1,2 @@
-"""Expose retained summary length measurements and checker identity."""
+"""Tools that judge summaries and search results."""
 
-from idhazh.evals.metrics import (
-    METRICS_VERSION,
-    compression,
-    scorer_version,
-    word_count,
-)
-
-__all__ = [
-    "METRICS_VERSION",
-    "compression",
-    "scorer_version",
-    "word_count",
-]

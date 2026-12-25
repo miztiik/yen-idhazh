@@ -1,32 +1,17 @@
-"""Compute retained lengths, and identify the checker that wrote a row."""
+"""Identify the faithfulness checker that wrote a row."""
 
 from __future__ import annotations
 
-import re
 from typing import Final
 
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.evals.hhem import CHUNK_ANCHOR
 
 # The checker bundle changed; the HHEM weights, window and thresholds did not.
 METRICS_VERSION: Final = "6"
 
-_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'.,-]*")
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\s\n]+")
-
-
-def words(text: str) -> list[str]:
-    return _WORD.findall(text)
-
-
-def word_count(text: str) -> int:
-    return len(words(text))
-
-
-def compression(summary: str, source: str) -> float:
-    """Summary length over source length, not a confidence input."""
-    total = word_count(source)
-    return word_count(summary) / total if total else 0.0
+#: How the scorer places its last window. Recorded beside the window size, so a
+#: ledger row names the geometry that produced it.
+CHUNK_ANCHOR: Final = "anchored"
 
 
 def scorer_version(

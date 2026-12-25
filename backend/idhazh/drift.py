@@ -34,7 +34,6 @@ from idhazh.day_partition import days_in_window
 #: interpretable against the rules in force when it fired.
 DRIFT_VERSION: Final = "idhazh-drift-4"
 
-FAILURE_RATE_MAX: Final = 0.20
 GITHUB_ISSUE_BODY_MAX_BYTES: Final = 65536
 
 type Series = tuple[str, str]
@@ -300,15 +299,6 @@ def compare(
     return assess(
         recent, baseline, config=config or DriftConfig(), minimum_rows=minimum_rows
     ).findings
-
-
-def failure_rate(succeeded: int, attempted: int) -> float:
-    return 0.0 if attempted <= 0 else 1 - (succeeded / attempted)
-
-
-def extraction_is_rotting(succeeded: int, attempted: int) -> bool:
-    """A host that keeps failing extraction has changed shape, not gone quiet."""
-    return failure_rate(succeeded, attempted) > FAILURE_RATE_MAX
 
 
 def shortfall(
