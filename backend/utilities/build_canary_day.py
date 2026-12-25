@@ -37,7 +37,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Final, NamedTuple
 
-from idhazh import config, ledger
+from idhazh import config
 from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.choose_searchable_text import is_readable, text_for
 from idhazh.contracts.article import ARTICLE_WRITE_VERSION, Article, ArticleStatus
@@ -66,7 +66,11 @@ from idhazh.contracts.feed_health import (
     RobotsOutcome,
     derive_endpoint_key,
 )
-from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
+from idhazh.contracts.file_envelope import (
+    HOST_FINGERPRINT_PRODUCER,
+    RowIdentity,
+    WriterIdentity,
+)
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.host_fingerprint import (
     HOST_HARDWARE_VERSION,
@@ -94,7 +98,7 @@ from idhazh.contracts.task_performance import (
     PROMPT_TOKENS,
     TaskPerformanceRow,
 )
-from idhazh.evals import metrics, score, writer
+from idhazh.evals import metrics, score
 from idhazh.pack_vectors import vector_bytes
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
 from idhazh.telemetry.publish import series
@@ -104,6 +108,9 @@ DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
+CANARY_LEDGER_BRIDGE = (
+    config.REPO_ROOT / "services/gardener/src/write-canary-ledger-fixtures.ts"
+)
 PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
 LIVE_RECORD_WRITER = config.REPO_ROOT / "services/live-telemetry/src/write-fixture-records.ts"
 SOURCE_HEALTH_WRITER = (
@@ -126,13 +133,18 @@ PRODUCER: Final = "utilities.build_canary_day"
 
 type FixtureRow = ItemHealthRow | HostFingerprintRow
 
-#: The two ledgers `build-canary.mjs` writes rows for, and the key each fixture
-#: record is written under once. That script writes them as CSV, one file a run,
-#: under its own folder beside the state tree, and `--file-fixture-rows` files
-#: them through the door.
-FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, tuple[type[FixtureRow], tuple[str, ...]]]] = {
-    LedgerName.ITEM_HEALTH: (ItemHealthRow, ledger.ITEM_HEALTH_KEY),
-    LedgerName.HOST_FINGERPRINT: (HostFingerprintRow, ledger.HOST_FINGERPRINT_KEY),
+class _FixtureWrite(NamedTuple):
+    ledger: LedgerName
+    covers: str
+    writer: WriterIdentity
+    rows: Sequence[Contract]
+
+
+#: The two ledgers `build-canary.mjs` writes as CSV rows beside the state tree.
+#: The native bridge validates their declared row keys before filing any file.
+FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, type[FixtureRow]]] = {
+    LedgerName.ITEM_HEALTH: ItemHealthRow,
+    LedgerName.HOST_FINGERPRINT: HostFingerprintRow,
 }
 
 #: The ledgers the site reads from packed files, so the fixture packs them: every ledger
@@ -588,6 +600,102 @@ def _run_native_fixture(operation: str, payload: object, *roots: Path) -> str:
     return completed.stdout
 
 
+def _run_canary_bridge(payload: object) -> dict[str, object]:
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required for native canary ledger fixtures")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(CANARY_LEDGER_BRIDGE)],
+        cwd=config.REPO_ROOT,
+        input=json.dumps(payload),
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"{CANARY_LEDGER_BRIDGE.as_posix()} failed:\n{completed.stderr}"
+        )
+    report = json.loads(completed.stdout)
+    if not isinstance(report, dict) or not all(isinstance(key, str) for key in report):
+        raise TypeError("the canary ledger bridge did not return a JSON object")
+    return report
+
+
+def _reported_integer(report: Mapping[str, object], name: str) -> int:
+    value = report.get(name)
+    if not isinstance(value, int):
+        raise TypeError(f"the canary ledger bridge did not return an integer {name}")
+    return value
+
+
+def _file_ledger_writes(state: Path, writes: Sequence[_FixtureWrite]) -> int:
+    report = _run_canary_bridge({
+        "operation": "write",
+        "state_root": str(state.resolve()),
+        "files": [
+            {
+                "ledger": write.ledger.value,
+                "covers": write.covers,
+                "writer": write.writer.model_dump(mode="json"),
+                "rows": [row.model_dump(mode="json") for row in write.rows],
+            }
+            for write in writes
+        ],
+    })
+    return _reported_integer(report, "filed")
+
+
+def file_ledger_rows(
+    state: Path,
+    rows: Sequence[Contract],
+    *,
+    ledger: LedgerName,
+    covers: str,
+    identity: WriterIdentity,
+) -> int:
+    """File fixture rows through the native ledger writer selected by their declaration."""
+    if not rows:
+        return 0
+    return _file_ledger_writes(state, [_FixtureWrite(ledger, covers, identity, rows)])
+
+
+def stored_ledger_rows(
+    state: Path, which: LedgerName, days: Sequence[str]
+) -> list[tuple[RowIdentity, dict[str, object]]]:
+    """Read one fixture ledger's bounded settled days beside their stored identities."""
+    report = _run_canary_bridge({
+        "operation": "read",
+        "state_root": str(state.resolve()),
+        "ledger": which.value,
+        "days": list(days),
+    })
+    records = report.get("rows")
+    if not isinstance(records, list):
+        raise TypeError("the canary ledger bridge did not return a row list")
+    stored: list[tuple[RowIdentity, dict[str, object]]] = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise TypeError("the canary ledger bridge returned a non-object row")
+        identity = record.get("identity")
+        row = record.get("row")
+        if not isinstance(row, dict) or not all(isinstance(key, str) for key in row):
+            raise TypeError("the canary ledger bridge returned an invalid stored payload")
+        stored.append((RowIdentity.model_validate(identity), row))
+    return stored
+
+
+def read_ledger_rows[FixtureContract: Contract](
+    state: Path,
+    which: LedgerName,
+    days: Sequence[str],
+    *,
+    model: type[FixtureContract],
+) -> list[FixtureContract]:
+    """Read one fixture ledger's bounded days through their declared model."""
+    return [model.model_validate(row) for _, row in stored_ledger_rows(state, which, days)]
+
+
 def _write_fixture_days(
     target: Path,
     *,
@@ -889,7 +997,7 @@ def file_story_clusters_fixture(state: Path, day: DigestDay, *, digest_bytes: by
         vector_cache_hits=0,
         vector_cache_misses=0,
     )
-    ledger.persist(
+    file_ledger_rows(
         state,
         [row],
         ledger=LedgerName.STORY_CLUSTERS,
@@ -1220,13 +1328,11 @@ def health(state: Path) -> int:
     the console still reads what was saved, once `pack_fixture_ledgers` packs it.
     """
     rows = _health_rows()
-    for run_id, date in sorted({(row.run_id, row.date) for row in rows}):
-        ledger.persist(
-            state,
-            [row for row in rows if row.run_id == run_id],
-            ledger=LedgerName.FEED_HEALTH,
-            covers=date,
-            identity=WriterIdentity(
+    writes = [
+        _FixtureWrite(
+            LedgerName.FEED_HEALTH,
+            date,
+            WriterIdentity(
                 run_id=run_id,
                 attempt=1,
                 job=ServerJob.PLAN,
@@ -1234,8 +1340,11 @@ def health(state: Path) -> int:
                 producer=PRODUCER,
                 git_sha=FIXTURE_SHA,
             ),
+            [row for row in rows if row.run_id == run_id],
         )
-    return len(rows)
+        for run_id, date in sorted({(row.run_id, row.date) for row in rows})
+    ]
+    return _file_ledger_writes(state, writes)
 
 
 def _fixture_digest(*parts: str) -> str:
@@ -1360,14 +1469,42 @@ def _fixture_writer(run_id: str) -> WriterIdentity:
     )
 
 
+def file_run_shards(digest: Path, state: Path) -> int:
+    """File each named canary manifest count through the native run-shards writer."""
+    window = max(config.load().appearance.console.window_presets)
+    first = calendar_date.fromisoformat(DATE) - timedelta(days=window - 1)
+    requested = [
+        (first + timedelta(days=offset)).isoformat() for offset in range(window)
+    ]
+    days = [
+        day
+        for day in requested
+        if digest.joinpath(*day.split("-"), "run.json").is_file()
+    ]
+    if not days:
+        return 0
+    report = _run_canary_bridge({
+        "operation": "write-run-shards",
+        "digest_root": str(digest.resolve()),
+        "state_root": str(state.resolve()),
+        "days": days,
+        "writer": _fixture_writer(SCORE_RUN_ID).model_dump(mode="json"),
+    })
+    return _reported_integer(report, "records")
+
+
 def file_scores(state: Path, items: Sequence[DigestItem], evaluation: EvaluationConfig) -> int:
     """File the day's rows through the writer the pipeline files with.
 
     Not rows written by hand: the contract validates every field, and a column
     added to `EvalRow` lands here without this file being told about it.
     """
-    return writer.file_measurements(
-        state, score_rows(items, evaluation), identity=_fixture_writer(SCORE_RUN_ID)
+    return file_ledger_rows(
+        state,
+        score_rows(items, evaluation),
+        ledger=LedgerName.SUMMARY_QUALITY_EVALS,
+        covers=DATE,
+        identity=_fixture_writer(SCORE_RUN_ID),
     )
 
 
@@ -1379,10 +1516,11 @@ def scored_keys(state: Path) -> dict[str, str]:
     two derivations of one key is how a fixture comes to disagree with the
     contract it stands in for.
     """
-    days = ledger.held_days(state, LedgerName.SUMMARY_QUALITY_EVALS)
     return {
         row.item_id: row.url_key
-        for row in ledger.load_days(state, LedgerName.SUMMARY_QUALITY_EVALS, days, model=EvalRow)
+        for row in read_ledger_rows(
+            state, LedgerName.SUMMARY_QUALITY_EVALS, [DATE], model=EvalRow
+        )
     }
 
 
@@ -1396,14 +1534,16 @@ def file_fixture_rows(state: Path, staged: Path) -> dict[LedgerName, int]:
     production job and shard, so closing one host cannot replace its siblings.
     """
     filed: dict[LedgerName, int] = {}
-    for which, (model, key) in FIXTURE_ROW_LEDGERS.items():
+    writes: list[_FixtureWrite] = []
+    roots: list[Path] = []
+    for which, model in FIXTURE_ROW_LEDGERS.items():
         root = staged / which.value
         if not root.is_dir():
             continue
         count = 0
         for day, files in _staged_days(root).items():
             by_run: dict[str, list[FixtureRow]] = {}
-            for row in _staged_rows(files, model, key):
+            for row in _staged_rows(files, model):
                 by_run.setdefault(row.run_id, []).append(row)
             for run_id, rows in by_run.items():
                 if which == LedgerName.HOST_FINGERPRINT:
@@ -1415,20 +1555,22 @@ def file_fixture_rows(state: Path, staged: Path) -> dict[LedgerName, int]:
                             host = HostHardwareRow.model_validate(
                                 row.model_dump(include=set(HostHardwareRow.model_fields)),
                             )
-                        ledger.persist(
-                            state,
-                            [host],
-                            ledger=which,
-                            covers=day,
-                            identity=_host_fixture_writer(host),
-                        )
+                        writes.append(_FixtureWrite(
+                            which, day, _host_fixture_writer(host), [host]
+                        ))
+                        count += 1
                 else:
-                    ledger.persist(
-                        state, rows, ledger=which, covers=day, identity=_fixture_writer(run_id)
-                    )
-                count += len(rows)
-        shutil.rmtree(root)
+                    writes.append(_FixtureWrite(
+                        which, day, _fixture_writer(run_id), rows
+                    ))
+                    count += len(rows)
         filed[which] = count
+        roots.append(root)
+    written = _file_ledger_writes(state, writes) if writes else 0
+    if written != sum(filed.values()):
+        raise RuntimeError("the native fixture writer filed a different staged row count")
+    for root in roots:
+        shutil.rmtree(root)
     return filed
 
 
@@ -1462,16 +1604,19 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             (YESTERDAY, 1, 1, 1, False, 8000, 10.0),  # A null link cannot replace a legacy pair.
         ]
     )
-    stored = ledger.load_stored_days(
-        state, LedgerName.HOST_FINGERPRINT,
-        {day for day, *_ in observations}, model=HostFingerprintRow,
+    stored = stored_ledger_rows(
+        state,
+        LedgerName.HOST_FINGERPRINT,
+        sorted({day for day, *_ in observations}),
     )
     hosts = {
-        (held.identity.run_id, held.identity.shard): held.identity for held in stored
-        if held.identity.job == ServerJob.WORK or (
-            held.identity.pipeline_name == DIGEST_PIPELINE and held.identity.task_name == "work"
+        (identity.run_id, identity.shard): identity
+        for identity, _ in stored
+        if identity.job == ServerJob.WORK or (
+            identity.pipeline_name == DIGEST_PIPELINE and identity.task_name == "work"
         )
     }
+    writes: list[_FixtureWrite] = []
     for day, run, shard, attempt, linked, tokens, seconds in observations:
         run_id = f"{day}-{run}"
         host = hosts[run_id, shard]
@@ -1486,33 +1631,39 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             "host_unit_id": host.unit_id if linked else None,
             PROMPT_TOKENS: tokens, PROMPT_SECONDS: seconds,
         })
-        ledger.persist(
-            state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=day, identity=identity
-        )
-    if late:
-        return len(observations)
-    for held in stored:
-        host = held.identity
-        if host.pipeline_name != "council" or host.task_name != "judge-content-similarity-judge":
-            continue
-        identity = WriterIdentity.for_pipeline_task(
-            run_id=host.run_id, attempt=host.attempt, shard=host.shard, git_sha=FIXTURE_SHA,
-            pipeline_name="council", task_name="serve-content-similarity-judge", producer=PRODUCER,
-        )
-        row = TaskPerformanceRow.model_validate({
-            "version": TaskPerformanceRow.schema_version(), "date": DATE, "run_id": host.run_id,
-            "shard": host.shard, "pipeline_name": identity.pipeline_name,
-            "task_name": identity.task_name, "task_kind": "model-serving", "outcome": "success",
-            "subject_id": "canary", "host_unit_id": host.unit_id,
-            PROMPT_TOKENS: 400, PROMPT_SECONDS: 10,
-            GENERATION_TOKENS: 120, GENERATION_SECONDS: 30,
-            CONTEXT_PEAK: 488,
-        })
-        ledger.persist(
-            state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=DATE, identity=identity
-        )
-        return len(observations) + 1
-    raise ValueError("the serving canary has no Council judge host")
+        writes.append(_FixtureWrite(
+            LedgerName.TASK_PERFORMANCE, day, identity, [row]
+        ))
+    if not late:
+        for host, _ in stored:
+            if (
+                host.pipeline_name != "council"
+                or host.task_name != "judge-content-similarity-judge"
+            ):
+                continue
+            identity = WriterIdentity.for_pipeline_task(
+                run_id=host.run_id, attempt=host.attempt, shard=host.shard, git_sha=FIXTURE_SHA,
+                pipeline_name="council", task_name="serve-content-similarity-judge",
+                producer=PRODUCER,
+            )
+            row = TaskPerformanceRow.model_validate({
+                "version": TaskPerformanceRow.schema_version(), "date": DATE,
+                "run_id": host.run_id, "shard": host.shard,
+                "pipeline_name": identity.pipeline_name, "task_name": identity.task_name,
+                "task_kind": "model-serving", "outcome": "success", "subject_id": "canary",
+                "host_unit_id": host.unit_id, PROMPT_TOKENS: 400, PROMPT_SECONDS: 10,
+                GENERATION_TOKENS: 120, GENERATION_SECONDS: 30, CONTEXT_PEAK: 488,
+            })
+            writes.append(_FixtureWrite(
+                LedgerName.TASK_PERFORMANCE, DATE, identity, [row]
+            ))
+            break
+        else:
+            raise ValueError("the serving canary has no Council judge host")
+    filed = _file_ledger_writes(state, writes)
+    if filed != len(writes):
+        raise RuntimeError("the native fixture writer filed a different serving row count")
+    return filed
 
 
 def _staged_days(root: Path) -> dict[str, list[Path]]:
@@ -1544,29 +1695,15 @@ def _names_a_day(day: str) -> bool:
         return False
 
 
-def _staged_rows(
-    files: Sequence[Path], model: type[FixtureRow], key: tuple[str, ...]
-) -> list[FixtureRow]:
-    """Every row of one staged day, read through its contract, each key once.
+def _staged_rows(files: Sequence[Path], model: type[FixtureRow]) -> list[FixtureRow]:
+    """Every staged row of one day, read through the fixture's Python row contract.
 
-    A key filed twice is refused rather than settled here: the door settles two
-    rows of one key by its own rule when a reader asks, and a fixture that meant
-    one record should not depend on which rule picks it.
+    The native bridge checks the declared ledger key before it writes any row.
     """
     rows: list[FixtureRow] = []
-    held: set[tuple[str, ...]] = set()
     for path in files:
         with path.open("r", encoding="utf-8", newline="") as handle:
-            for cells in csv.DictReader(handle):
-                row = model.from_csv_row(cells)
-                record = tuple(str(getattr(row, name)) for name in key)
-                if record in held:
-                    raise ValueError(
-                        f"{path.name} files {dict(zip(key, record, strict=True))} a second "
-                        "time on its day. Each fixture record is one row"
-                    )
-                held.add(record)
-                rows.append(row)
+            rows.extend(model.from_csv_row(cells) for cells in csv.DictReader(handle))
     return rows
 
 
@@ -1759,6 +1896,7 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
         ],
     }
     filed: dict[LedgerName, int] = {}
+    writes: list[_FixtureWrite] = []
     for which in PACKED_LEDGERS:
         ledger_rows = rows.get(which)
         if ledger_rows is None:
@@ -1769,14 +1907,10 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 "job": ServerJob.SAVE_COUNCIL_RESULTS,
                 "producer": "council.session",
             })
-        ledger.persist(
-            state,
-            ledger_rows,
-            ledger=which,
-            covers=DATE,
-            identity=identity,
-        )
+        writes.append(_FixtureWrite(which, DATE, identity, ledger_rows))
         filed[which] = len(ledger_rows)
+    if _file_ledger_writes(state, writes) != sum(filed.values()):
+        raise RuntimeError("the native fixture writer filed a different published row count")
     filed[LedgerName.PAGES_PUBLICATIONS] = file_run_records(
         PAGES_RECORD_WRITER, state, "--target-sha", FIXTURE_SHA
     )
@@ -1857,7 +1991,7 @@ def file_unpacked_fixture_day(state: Path) -> int:
         outcome=ItemOutcome.OK,
         code=None,
     )
-    ledger.persist(
+    file_ledger_rows(
         state,
         [row],
         ledger=LedgerName.ITEM_HEALTH,
@@ -1947,20 +2081,11 @@ def main() -> int:
         print(json.dumps(scored_keys(args.state), sort_keys=True))
         return 0
     if args.file_fixture_rows is not None:
-        from idhazh.telemetry.run_shards import backfill
-
         filed = file_fixture_rows(args.state, args.file_fixture_rows)
         filed.update(file_published_fixture_rows(args.state))
         if args.with_serving_fixture:
             filed[LedgerName.TASK_PERFORMANCE] = file_serving_fixture_rows(args.state)
-        backfill(
-            args.out, args.state,
-            first=(calendar_date.fromisoformat(DATE) - timedelta(
-                days=max(config.load().appearance.console.window_presets) - 1
-            )).isoformat(),
-            through=DATE,
-            identity=_fixture_writer(SCORE_RUN_ID),
-        )
+        file_run_shards(args.out, args.state)
         pack_fixture_ledgers(args.state)
         if args.with_serving_fixture:
             filed[LedgerName.TASK_PERFORMANCE] += file_serving_fixture_rows(args.state, late=True)
@@ -2012,10 +2137,13 @@ def main() -> int:
     # the browser suite, so without the rebuild it would show days and no
     # stories - and the suite would pass on a page a reader cannot use.
     index_root = search_index_root(args.out)
-    indexed: dict[str, int] = json.loads(_run_native_fixture(
+    indexed: dict[str, object] = json.loads(_run_native_fixture(
         "write-records", {"date": DATE, "dates": [*quiet, DATE]}, args.out, args.state,
     ))
-    metrics_path = ledger.path(args.state, LedgerName.DAY_METRICS, DATE)
+    metrics_name = indexed.get("day_metrics")
+    if not isinstance(metrics_name, str) or not metrics_name.startswith("state/"):
+        raise TypeError("the native fixture writer did not return its day-metrics path")
+    metrics_path = args.state / Path(*metrics_name.removeprefix("state/").split("/"))
     named_day = args.out.joinpath(*DATE.split("-"))
     digest_file = named_day / "digest.json"
     digest = hashlib.sha256(digest_file.read_bytes()).hexdigest()[:12]
@@ -2038,7 +2166,8 @@ def main() -> int:
     )
     print(f"wrote {metrics_path.as_posix()}: 1 day-metrics record")
     print(
-        f"wrote {index_root.as_posix()}: {indexed['months']} month(s), {indexed['entries']} entries"
+        f"wrote {index_root.as_posix()}: {indexed['months']} month(s), "
+        f"{indexed['entries']} entries"
     )
     return 0
 

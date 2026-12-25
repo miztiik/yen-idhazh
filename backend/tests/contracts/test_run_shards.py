@@ -165,7 +165,7 @@ def test_native_recovery_keeps_numeric_counts_and_original_filing_order(tmp_path
 import { RunManifestSchema } from './packages/common-contracts/src/schemas/digest-run-manifest.schema.ts';
 import { runShardsContract } from './packages/common-contracts/src/schemas/run-shards-row.schema.ts';
 import { readLedgerFile } from './packages/ledger-file-writer/src/read-ledger-file.ts';
-import { recordDigestRunShards } from './backend/digest-publication/src/record-digest-run-shards.ts';
+import { recordDigestRunShards } from './packages/ledger-file-writer/src/record-digest-run-shards.ts';
 
 const input = JSON.parse(await Bun.stdin.text());
 const previousFiles = await Promise.all(input.paths.map(path =>

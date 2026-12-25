@@ -207,7 +207,6 @@ test('real packed Hardware keeps CPU identity, counts and serving evidence on th
 const FETCH_STATES = [
 	'import json, sys',
 	'from pathlib import Path',
-	'from idhazh import ledger',
 	'from idhazh.contracts.base import derive_url_key',
 	'from idhazh.contracts.item_health import ItemHealthRow, ItemStage, ItemOutcome, FailureCode',
 	'from idhazh.contracts.ledger_name import LedgerName',
@@ -217,7 +216,7 @@ const FETCH_STATES = [
 	'for suffix, code, status in [("rate", FailureCode.HTTP_RATE_LIMITED, 429), ("network", FailureCode.NETWORK_ERROR, None)]:',
 	'    url = "https://canary.example/fetch-" + suffix',
 	'    rows.append(ItemHealthRow(version=ItemHealthRow.schema_version(), date=canary.DATE, run_id=canary.SCORE_RUN_ID, item_id="fetch-" + suffix + "-0001", url_key=derive_url_key(url), canonical_url=url, vertical="ai", source_id="canary-" + suffix, stage=ItemStage.FETCH, outcome=ItemOutcome.FAILED, code=code, http_status=status))',
-	'ledger.persist(root / "state", rows, ledger=LedgerName.ITEM_HEALTH, covers=canary.DATE, identity=canary._fixture_writer(canary.SCORE_RUN_ID))',
+	'canary.file_ledger_rows(root / "state", rows, ledger=LedgerName.ITEM_HEALTH, covers=canary.DATE, identity=canary._fixture_writer(canary.SCORE_RUN_ID))',
 	'canary.pack_fixture_ledgers(root / "state")',
 	'print(json.dumps({"day": canary.DATE, "rows": len(rows)}))'
 ].join('\n');

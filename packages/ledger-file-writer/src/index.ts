@@ -1,5 +1,7 @@
 /** Expose registered ledger readers, writers and file identities. */
 export { persistLedger } from "./persist-ledger";
+export { recordDigestRunShards } from "./record-digest-run-shards";
+export type { DigestRunShardManifest } from "./record-digest-run-shards";
 export { writeAtomically } from "./atomic-file";
 export { persistRawLedger } from "./persist-raw";
 export { persistCompactLedger } from "./persist-compact";
