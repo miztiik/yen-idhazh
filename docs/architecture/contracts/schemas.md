@@ -39,6 +39,11 @@ generic compact-index contracts retain their Pydantic declarations. The two
 judge ledgers use the native declarations and historical bridge described
 [below](#similarity-reason-compatibility), without planner current-only rules.
 
+`PrivatePathSchema` in the shared primitive contracts owns the private
+checkout-relative POSIX path rule. The listener package re-exports that same
+schema for startup callers already importing its public API; the operator-ledger
+command imports the shared owner directly.
+
 The digest worker handoffs - `Article`, `Summary`, `EvalRow`, `ItemHealthRow`,
 `VisualDecision` and `PipelineInputs` - and the published payloads `DigestDay`,
 `DigestView`, `ConsoleBand`, `RunManifest`, `DigestRunFragment`, `SearchIndex`,
@@ -1094,6 +1099,11 @@ platform and trust limits still apply.
 **The generated layer went on 2026-09-23, and the hand copy plus two tests replaced it.** Until that date a generator wrote 66 JSON Schemas and 66 TypeScript modules from the Python models, and CI regenerated both and failed on any diff. What it bought was real - a Python model, a JSON Schema and a TypeScript interface cannot be kept in step by hand, and the failure is always the same one: two of the three agree and the third was edited in a hurry. What it cost was the reviewer's attention: one commit in ten touched those two trees, so about one review in ten opened on 1,573,101 bytes of regenerated diff, and six names in two frontend modules were the whole of what any of it served. Sixty-one of the sixty-six schemas were read by nothing but the gate that checked they had been generated. The replacement is narrower and says the same thing: the copy is small, it is hand-written, and three named tests fail when it falls behind. Authority: Fowler.
 
 Making `version` a date-stamp rather than an integer is a small choice with a specific payoff: when an old payload turns up, the question is always "how old is this shape?", and an integer cannot answer it without consulting a table. Authority: Fowler.
+
+**The private path rule belongs with shared process contracts.** A command must
+not depend on a server package merely to reuse a checkout-relative path
+validator. Moving the one schema keeps the listener's public import compatible
+while letting process-only consumers depend on the shared contract package.
 
 **What the replacement does not cover, stated rather than implied.** A generator held every shape in step whether or not anybody had thought about it; three tests hold the shapes somebody named. `frontend/src/lib/payload/types.ts` is the gap: it mirrors four contracts by hand and no test binds it. That was true before this change too - it was the one mirror the generator never replaced - but the generated tree beside it made it look like an exception rather than the rule. Binding it is a row nobody has written.
 

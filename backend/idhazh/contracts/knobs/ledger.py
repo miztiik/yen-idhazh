@@ -11,6 +11,9 @@ ephemeral live snapshot branch that serves uncompacted intraday Parquet files.
 `engine_extension_repository` is read by the site build alone: it is
 where the query engine that reads these files downloads its add-ons, and the one
 origin for that the page's `connect-src` admits.
+
+`native_ledger_timeout_seconds` bounds the TypeScript process retained Python
+hand tools use to read and settle door ledgers.
 """
 
 from __future__ import annotations
@@ -88,6 +91,15 @@ class LedgerConfig(Model):
         description=(
             "Maximum number of uncompacted UTC days scanned per ledger after `compact_through` "
             "when building a live telemetry snapshot."
+        ),
+    )
+    native_ledger_timeout_seconds: float = Field(
+        default=120.0,
+        gt=0,
+        description=(
+            "How long a retained Python hand tool waits for one native TypeScript "
+            "operator-ledger read to finish. Lower values make a stalled reader fail "
+            "sooner; the caller does not silently return a partial answer."
         ),
     )
     engine_extension_repository: str = Field(
