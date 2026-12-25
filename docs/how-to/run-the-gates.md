@@ -394,8 +394,8 @@ native lifecycle and diagnostic safety.
 Use the Bun version the workflows pin. Internal packages are `link:`
 dependencies: Bun links the sibling's source folder and does not install the
 sibling's own dependencies, so install every package you run.
-`tools/check-publication` is installed with npm and keeps `file:`, which npm
-links the same way. Regenerate lockfiles on Linux.
+`frontend` and `tools/check-publication` are installed with npm and keep
+`file:`, which npm links the same way. Regenerate lockfiles on Linux.
 
 For changes to the summary evaluation caller (`tools/summary-eval`) or
 standalone faithfulness scorer (`services/faithfulness-scorer`), install locked
