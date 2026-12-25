@@ -272,8 +272,7 @@ makes the command refuse the ledger and print the sentence as the reason.
 
   Most ledgers use 2200 bytes. `test_page_ceilings.py` requires at least twice
   the heaviest index the retention periods can produce. It also requires the
-  `config/ledgers.json` limit to be at least twice that file's compressed size,
-  so a new family can require raising it.
+  `config/ledgers.json` limit to be at least twice that file's compressed size.
 - In `tools/check-publication/src/published-ledger-contracts.ts`, import the
   contract from `@idhazh/common-contracts` and add
   `"example-notes": ExampleNoteRowContract,` to `nativeContracts`. Without it
