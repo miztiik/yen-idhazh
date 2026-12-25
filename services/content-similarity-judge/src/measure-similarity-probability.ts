@@ -1,4 +1,5 @@
 /** Compare one comparable prior fit against this attempt's new pairs, not its own training set. */
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
 import { JudgeProbabilityEvidence, readDiagnostic, UpperFitEvidence } from "./declare-similarity-diagnostics";
 import { UpperFitMeaning, compareInvocations } from "./declare-similarity-history";
@@ -33,7 +34,7 @@ export function upperFitText(evidence: ThresholdEvidence, stamp: MeaningStamp | 
     if (fit.success) return canonicalSimilarityJson(jsonFit(fit.data), false);
     reason = "invalid_fit_evidence";
   }
-  console.info(JSON.stringify({ stage: "review-thresholds", date, run_id: runId, upper_fit_evidence: reason }));
+  process.stdout.write(`${recordEventLine({ stage: "review-thresholds", date, run_id: runId, upper_fit_evidence: reason })}\n`);
   return null;
 }
 

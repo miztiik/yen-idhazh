@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readServingPreset } from "./load-serving-settings";
 import { describeServingCache, prepareObservedModelAssets, SERVING_JOB_SCRATCH } from "./prepare-native-assets";
 import { requireMatchingModelObservation, resolveModelObservation } from "./resolve-model-observation";
@@ -86,14 +87,14 @@ if (import.meta.main) {
   try { await main(process.cwd(), process.argv.slice(2), cancellation.signal); }
   catch (error) {
     if (error instanceof ServingCommandFailed) {
-      console.error("The command inside the serving task failed");
+      writeLogLine("The command inside the serving task failed");
       process.exitCode = error.exitCode;
     } else if (error instanceof ServingJobInputError) {
-      console.error(error.message);
+      writeLogLine(error.message);
       process.exitCode = 1;
     } else {
       // Errors from parsers and system tools can contain local paths or credential-bearing transport details.
-      console.error("Serving job failed to admit, prepare or run the selected model. Check the serving events.");
+      writeLogLine("Serving job failed to admit, prepare or run the selected model. Check the serving events.");
       process.exitCode = 1;
     }
   } finally {

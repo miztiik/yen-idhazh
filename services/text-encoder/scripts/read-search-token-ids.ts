@@ -1,4 +1,5 @@
 /** Which token ids does the search encoder's own loader read for each text of a search request? */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { SearchTextsRequestSchema } from "../src/declare-search-contracts";
 import { loadSearchConfig } from "../src/load-search-config";
 import { loadSearchModel } from "../src/load-search-model";
@@ -21,6 +22,6 @@ async function main() {
 
 // A message of this file's own, or of the loader's: none of them quotes a text.
 main().catch(error => {
-  process.stderr.write(`read-search-token-ids failed: ${error instanceof Error ? error.message : "unknown"}\n`);
+  writeLogLine(`read-search-token-ids failed: ${error instanceof Error ? error.message : "unknown"}`);
   process.exitCode = 1;
 });

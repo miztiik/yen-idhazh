@@ -2,6 +2,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DigestDateSchema, DigestDaySchema, DigestTimestampSchema } from "@idhazh/common-contracts/schemas/digest-day";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 import { writeAtomically } from "../../../packages/ledger-file-writer/src/atomic-file";
 
@@ -37,7 +38,7 @@ export async function writeCanaryFixtureRecords(
   if (!day || days.some((held, index) => held.date !== dates[index])) throw new Error("Fixture day does not match its named file");
   const { prepareDayMetrics } = await import("./prepare-day-metrics");
   const metrics = await prepareDayMetrics({ stateRoot, configRoot, date, day, manifest });
-  for (const warning of metrics.warnings) console.warn(JSON.stringify(warning));
+  for (const warning of metrics.warnings) writeEventLine(warning);
   if (metrics.write !== null) {
     await writeFixtureFile(join(stateRoot, ...metrics.write.path.split("/").slice(1)), metrics.write.bytes);
   }
@@ -95,7 +96,7 @@ export async function writeCanaryFixtureBand(
     requiredFeedDays: config.feed_history_required_days,
     compaction: { compactionLagDays: 0, rowsUncompacted: 0, coversThrough: null },
   });
-  for (const warning of warnings) console.warn(JSON.stringify(warning));
+  for (const warning of warnings) writeEventLine(warning);
   const path = join(dirname(digestRoot), "console", "band.json");
   const held = Bun.file(path);
   if (await held.exists() && await held.text() === json) return 0;

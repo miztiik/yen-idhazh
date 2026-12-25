@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { createBoundServingClient, SERVING_BINDING_ENV } from "./bind-serving-client";
 import { ServingApiError } from "./declare-serving-api";
@@ -173,7 +174,7 @@ if (import.meta.main) {
     await main(process.cwd(), process.argv.slice(2), cancellation.signal);
   } catch (error) {
     const code = error instanceof ServingApiError ? ` (${error.code})` : "";
-    console.error(process.env[SERVING_BINDING_ENV] === undefined
+    writeLogLine(process.env[SERVING_BINDING_ENV] === undefined
       ? "Probability reading unavailable: run inside the job-local llama serving task."
       : `Probability reading unavailable${code}: check the selected preset and serving events.`);
     process.exitCode = 1;

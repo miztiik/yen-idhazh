@@ -103,17 +103,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
-        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install the draw and report tools
-        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        run: pip install -e .
-
       # Install-only: the planner's package links the machine runtime's packages
       # (host-probes among them), so they are installed before it. No listener starts
       # in this job. The page-planning script reads and cleans each page in process,
@@ -124,9 +113,14 @@ jobs:
       - uses: ./.github/actions/digest-work-runtime
         if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
 
-      - name: Install the page planner
+      - name: Install the draw and page planner
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+          bun install --frozen-lockfile --ignore-scripts --cwd services/digest-worker
 
       # One release selection reaches every runner and its runtime stamp.
       - id: runtime
@@ -150,14 +144,9 @@ jobs:
       - name: Pick the articles
         id: pick
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        env:
-          PICK_SEED: ${{ github.run_id }}
-          RUN_EXECUTION: ${{ github.run_id }}
-          RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_draw.py pick --seed "$PICK_SEED" \
-            --execution "$RUN_EXECUTION" --commit "$RUN_COMMIT" \
+          bun run --no-install services/digest-worker/scripts/draw-digest-trial-pages.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # One selected-articles file, in the planner's format, written once from the
@@ -189,7 +178,7 @@ jobs:
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case.py jobs \
+          bun run --no-install services/digest-worker/scripts/list-digest-trial-runners.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       - name: Validate and select retained native Articles
@@ -248,6 +237,8 @@ jobs:
     # What one runner may take, and `pipeline-tests.budget_minutes` is where it
     # is written. A test holds the two together.
     timeout-minutes: 140
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     strategy:
       # One runner that fails costs its own shards, never its siblings': the
       # rest still report what the model did with their articles.
@@ -266,8 +257,8 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      # The one file every runner works, from the plan job. It lands where
-      # `pipeline_test_case.py` looks for it.
+      # The one file every runner works, from the plan job. It lands where the
+      # trial's prepare step and `run-digest-trial.ts` read it.
       - name: Take the selected articles
         uses: actions/download-artifact@v8
         with:
@@ -417,6 +408,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   retained:
     needs: plan
     if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
@@ -425,6 +419,8 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.retained_budget_minutes) }}
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - uses: actions/checkout@v6
         with:
@@ -490,6 +486,9 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   # Every runner's articles, put back together per test case and read against
   # the draw. A runner that failed is still reported: its articles are named as
   # missing rather than dropped from the table.
@@ -503,14 +502,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
+      - uses: ./.github/actions/machine-apis
 
-      - name: Install
-        run: pip install -e .
+      - name: Install the trial report
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --ignore-scripts --cwd services/digest-worker
 
       - name: Take what the test cases produced
         uses: actions/download-artifact@v8
@@ -529,8 +526,8 @@ jobs:
           EXPECTED_ITEM_IDS: ${{ needs.plan.outputs.item_ids }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case_report.py \
-            --expected "$EXPECTED_ITEM_IDS" | tee -a "$GITHUB_STEP_SUMMARY"
+          bun run --no-install services/digest-worker/scripts/report-digest-trial.ts \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The runners' own measurements, kept. Its own job because it is the only
   # thing here that writes to the repository. The runners read the open web;
