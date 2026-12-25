@@ -76,11 +76,11 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
-          version: '0.9.7'
+          version: '>=0.9.7'
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.5.0'
+          bun-version: '>=1.5.0'
 
       - name: Verify the provider dependency locks
         run: |

@@ -15,6 +15,7 @@ import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row
 import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
 import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
+import { readOperatorLedgerHistory } from "../src/read-operator-ledger";
 
 const root = resolve(import.meta.dir, "../../..");
 const day = "2026-08-21";
@@ -253,5 +254,78 @@ test("warns and continues when an index or one raw file cannot be read", async (
     expect(result.rows.map(held => held.model_id)).toEqual([String(row.model_id)]);
     expect(result.complete).toBe(false);
     expect(result.warnings.map(warning => warning.kind)).toEqual(["index", "raw"]);
+  });
+});
+
+test("degrades when named raw and compact paths are not regular entries", async () => {
+  await withState(async state => {
+    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
+    const rawDay = join(state, "raw", "summary-quality-evals", ...day.split("-"));
+    await put(rawDay, "not a directory");
+    const raw = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day,
+      ledger: "summary-quality-evals",
+    });
+    expect(raw.rows).toEqual([]);
+    expect(raw.warnings.map(warning => warning.kind)).toEqual(["raw"]);
+
+    await rm(rawDay);
+    const compact = await file(
+      state, "summary-quality-evals", [row], writer(1), 1, "daily",
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+    await index(state, "summary-quality-evals", "daily", [compact]);
+    const candidate = join(
+      state, "compact", "summary-quality-evals", "daily", "2026", "08", "21.parquet",
+    );
+    await rm(candidate);
+    await mkdir(candidate, { recursive: true });
+    const named = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day,
+      ledger: "summary-quality-evals",
+    });
+    expect(named.rows).toEqual([]);
+    expect(named.warnings.map(warning => warning.kind)).toEqual(["compact"]);
+    const history = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+    expect(history.rows).toEqual([]);
+    expect(history.warnings.map(warning => warning.kind)).toEqual(["compact"]);
+  });
+});
+
+test("history orders an earlier raw day before a later compact period", async () => {
+  await withState(async state => {
+    const fixtureRow = await fixture("eval-row/high.json");
+    const earlyDate = "2026-08-20";
+    const laterDate = "2026-09-01";
+    const early = {
+      ...fixtureRow,
+      date: earlyDate,
+      run_id: `${earlyDate}-1`,
+      model_id: "earlier-raw",
+    };
+    const later = {
+      ...fixtureRow,
+      date: laterDate,
+      run_id: `${laterDate}-1`,
+      model_id: "later-compact",
+    };
+    await file(state, "summary-quality-evals", [early], writer(1), 1, undefined, false, earlyDate);
+    const monthly = await file(
+      state, "summary-quality-evals", [later], writer(2), 2, "monthly", false, laterDate,
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", [monthly]);
+    await index(state, "summary-quality-evals", "daily", []);
+
+    const result = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+
+    expect(result.complete).toBe(true);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ date: earlyDate, model_id: "earlier-raw" });
   });
 });

@@ -1,6 +1,7 @@
 """How does the text-analysis service bind its contracts and runtime to the host?"""
 
 import asyncio
+import importlib.metadata
 import time
 from typing import Literal, cast
 
@@ -130,7 +131,7 @@ def _observe_health(
         active_requests=runtime.active_requests,
         max_concurrent_requests=settings.max_concurrent_requests,
         pool_ready=runtime.pool_ready,
-        spacy_version=settings.spacy_version,
+        spacy_version=importlib.metadata.version("spacy"),
         default_features=settings.default_features,
         allowed_features=settings.allowed_features,
         languages=_health_capabilities(settings),

@@ -35,11 +35,11 @@
     "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
     "@idhazh/task-performance": "link:../task-performance",
-    "hono": "4.13.13",
+    "hono": ">=4.13.13",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "1.5.0",
+    "@types/bun": ">=1.5.0",
     "typescript": "^5.9.3"
   }
 }
