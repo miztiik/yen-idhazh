@@ -71,21 +71,18 @@ test("native controls cannot overwrite this caller's messages or decoding contro
     assert.throws(() => buildModelRequest(runtime, "system", "article", { type: "json_object" }), /INVALID_REQUEST/);
   }));
 
-test("the scratch candidate changes the pointer and trial root, not committed controls or preset bytes", () =>
+test("the scratch candidate changes the pointer, not committed controls or preset bytes", () =>
   withConfig(async root => {
     const configRoot = join(root, "config");
     const modelsFile = "models/independent-substitution.json";
     mkdirSync(join(configRoot, "models"), { recursive: true });
-    const app = readJson<{ models_file: string; run: Record<string, unknown> }>("config/idhazh.json");
+    const app = readJson<{ models_file: string }>("config/idhazh.json");
     writeFileSync(join(configRoot, "idhazh.json"), JSON.stringify(app));
     copyFileSync(join(committedConfig, "llama-serving.json"), join(configRoot, "llama-serving.json"));
     copyFileSync(join(root, modelsFile), join(configRoot, modelsFile));
-    await assert.rejects(() => stageCandidateConfig(root, modelsFile, "../production"));
-    await stageCandidateConfig(root, modelsFile, "pipeline-tests");
+    await stageCandidateConfig(root, modelsFile);
     const scratch = join(root, "backend/var/candidate-config");
-    assert.deepEqual(JSON.parse(readFileSync(join(scratch, "idhazh.json"), "utf8")), {
-      ...app, models_file: modelsFile, run: { ...app.run, trial_state_dirname: "pipeline-tests" },
-    });
+    assert.deepEqual(JSON.parse(readFileSync(join(scratch, "idhazh.json"), "utf8")), { ...app, models_file: modelsFile });
     assert.deepEqual(readFileSync(join(scratch, modelsFile)), readFileSync(join(configRoot, modelsFile)));
     assert.equal(existsSync(join(scratch, "llama-serving.json")), false);
     assert.equal(existsSync(join(scratch, app.models_file)), false);

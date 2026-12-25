@@ -9,7 +9,7 @@ import { z } from "zod";
 import { admitDigestServing } from "../src/admit-digest-serving";
 import { digestTrialCaseLayout, readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 
-const CaseApp = z.looseObject({ visuals: z.looseObject({ enabled_kinds: z.array(z.string()) }), run: z.looseObject({}) });
+const CaseApp = z.looseObject({ visuals: z.looseObject({ enabled_kinds: z.array(z.string()) }) });
 
 function overrideServerFlag(server: Record<string, unknown>, flags: readonly [string, string], value: number | null) {
   if (value === null) return;
@@ -55,8 +55,6 @@ export async function stageDigestTrialConfig(root: string, id: unknown, observat
   requireMatchingModelObservation(candidate, observation);
   const app = CaseApp.parse((await readServingConfigFile(candidateRoot, "idhazh.json")).json);
   if (!testCase.asks_for_a_visual_plan) app.visuals.enabled_kinds = [];
-  app.run.trial_state_dirname = "pipeline-tests";
-  app.run.trial_case_dirname = testCase.id;
   const model = await readServingConfigFile(candidateRoot, candidate.models_file);
   if (createHash("sha256").update(model.contents).digest("hex") !== candidate.preset_sha256) {
     throw new Error("The trial candidate changed after observation admission");

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -12,7 +11,6 @@ import pytest
 from pydantic import StrictBool, ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-from idhazh import config
 from idhazh.contracts import app_config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig, ChartConfig
@@ -22,6 +20,7 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
+from idhazh.contracts.knobs.run import RunConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
@@ -33,7 +32,6 @@ from ._fixtures import (
     CONFIG_NOT_OWNED,
     MULTI_OUTLET_LEAD_KNOBS,
     committed_models,
-    copy_config,
 )
 
 pytestmark = pytest.mark.contract
@@ -164,24 +162,16 @@ def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> No
         AppConfig.model_validate({})
 
 
-def test_a_trial_case_requires_a_trial_state_root() -> None:
-    with pytest.raises(ValidationError, match=r"run\.trial_case_dirname requires"):
-        AppConfig.model_validate(
-            {"models_file": "models/test.json", "run": {"trial_case_dirname": "one-case"}}
-        )
-
-
-def test_a_trial_case_may_not_reuse_a_ledger_root(tmp_path: Path) -> None:
-    """The case slug is checked against the state roots the ledger registry owns."""
-    copy_config(tmp_path)
-    path = tmp_path / "config" / "idhazh.json"
-    raw = json.loads(read_text(path))
-    raw["run"]["trial_state_dirname"] = "pipeline-tests"
-    raw["run"]["trial_case_dirname"] = "raw"
-    path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-    with pytest.raises(ValueError, match=r"run\.trial_case_dirname .*'raw'"):
-        config.load(path.parent)
+def test_old_config_discards_the_trial_folders_and_current_refuses_them() -> None:
+    raw: dict[str, object] = {
+        "version": "2026-12-25T02:00",
+        "models_file": "models/test.json",
+        "run": {"trial_state_dirname": "pipeline-tests", "trial_case_dirname": "one-case"},
+    }
+    assert AppConfig.model_validate(raw).run == RunConfig()
+    raw["version"] = "2026-12-25T18:00"
+    with pytest.raises(ValidationError, match=r"run\.trial_state_dirname is gone"):
+        AppConfig.model_validate(raw)
 
 
 def test_the_config_refuses_a_pages_cap_above_the_platforms_own() -> None:

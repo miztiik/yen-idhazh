@@ -532,8 +532,7 @@ quality or comparative speed across different runner machines.
 Give each case its own trial root named `<case>` to prevent filename
 collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 `state/compact/pipeline-tests/<case>/`, traces at
-`state/raw/traces/pipeline-tests/<case>/`. The case slug is separate from the shared
-`run.trial_state_dirname` root. Only the commit job has write permission. Each
+`state/raw/traces/pipeline-tests/<case>/`. Only the commit job has write permission. Each
 shard seals its results the way a Digest Work shard does and uploads only that
 sealed folder. The commit job
 (`services/digest-worker/scripts/land-digest-trial-evidence.ts`) admits each shard

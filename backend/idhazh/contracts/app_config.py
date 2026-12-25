@@ -152,11 +152,18 @@ class AppConfig(Contract):
                 "the retired run.safety_ceiling_per_run is discarded from explicitly "
                 "dated configurations through 2026-12-19, including the earlier same-day format; "
                 "the retired summarize.max_paragraphs and summarize.target_max_words are "
-                "discarded from configurations dated before 2026-12-23"
+                "discarded from configurations dated before 2026-12-23; "
+                "the retired run.trial_state_dirname and run.trial_case_dirname are "
+                "discarded from configurations dated before 2026-12-25T18:00"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-25T18:00",
+            change="Remove run.trial_state_dirname and run.trial_case_dirname.",
+            why="Trial results move under their case when they land, so nothing reads them.",
+        ),
         ChangelogEntry(
             version="2026-12-25T02:00",
             change="Add summarize.max_prompt_tokens, the most tokens a summary request sends.",
@@ -174,11 +181,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-22",
-            change="Add optional summarizer_reasoning and console.show_panel_query.",
-            why="The digest may override thinking; the console's query button can be left out.",
-        ),
-        ChangelogEntry(
-            version="2026-12-19",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -377,6 +379,20 @@ class AppConfig(Contract):
             return {
                 **data,
                 "summarize": without_retired_keys(summarize, "max_paragraphs", "target_max_words"),
+            }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_trial_folders(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-25T18:00"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {
+                **data,
+                "run": without_retired_keys(run, "trial_state_dirname", "trial_case_dirname"),
             }
         return data
 

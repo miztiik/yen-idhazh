@@ -323,9 +323,7 @@
   "run": {
     "shard_timeout_minutes": 90,
     "shard_wrap_up_minutes": 7,
-    "success_floor_pct": 80,
-    "trial_case_dirname": "a-case-nobody-runs",
-    "trial_state_dirname": "a-trial-nobody-runs"
+    "success_floor_pct": 80
   },
   "similarity": {
     "holdout_reach_days": 365
