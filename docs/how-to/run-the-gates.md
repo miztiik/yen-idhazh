@@ -976,7 +976,7 @@ publication or compare model quality.
 
 ### Versions are minimums
 
-Manifests, workflows and encoder presets state the oldest release they accept,
+Manifests, workflows and service settings state the oldest release they accept,
 such as `>=1.5.0`, so a newer release needs no change here. A `>=` range also
 lets a lockfile refresh take a new major release; CI is the check. The lockfiles
 decide the library releases an install runs. Bun and uv have no lockfile, so a
