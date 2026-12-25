@@ -40,6 +40,8 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     strategy:
       fail-fast: false
       matrix:
@@ -50,6 +52,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: &small_model_sources |
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             config
             packages/common-contracts
             packages/data-delivery
@@ -82,6 +85,8 @@ jobs:
           overwrite: true
           if-no-files-found: warn
           retention-days: ${{ needs.plan.outputs.retention_days }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   report:
     needs: [plan, shard]
