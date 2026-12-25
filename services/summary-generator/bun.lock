@@ -9,10 +9,10 @@
         "@idhazh/llama-serving": "link:../llama-serving",
         "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
         "zod": "^3.23.8",
-        "zod-to-json-schema": "3.25.2",
+        "zod-to-json-schema": ">=3.25.2",
       },
       "devDependencies": {
-        "@types/bun": "1.5.0",
+        "@types/bun": ">=1.5.0",
         "@types/node": "^22.8.0",
         "tsx": "^4.19.2",
         "typescript": "^5.6.3",

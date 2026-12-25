@@ -71,15 +71,16 @@ function readVector(embedding: Tensor, dimensions: number): number[] {
 }
 
 export async function loadEncoderModel(preset: EncoderPreset, assets: string): Promise<EncoderModel> {
-  const versions = preset.runtime_versions;
-  if (Bun.version !== versions.bun) throw new Error("Bun does not match the encoder preset");
+  const required = preset.runtime_versions;
+  if (!Bun.semver.satisfies(Bun.version, required.bun)) throw new Error("Bun does not meet the encoder preset");
   const root = await verifyEncoderAssets(preset, assets);
 
   const { AutoConfig, AutoTokenizer, AutoModel, env, LogLevel } = await import("@huggingface/transformers")
     .catch(() => { throw new Error("The native encoder runtime could not be loaded"); });
-  if (env.version !== versions.transformers_js || env.backends.onnx.versions?.node !== versions.onnxruntime_node ||
+  if (!Bun.semver.satisfies(env.version, required.transformers_js) ||
+      !Bun.semver.satisfies(env.backends.onnx.versions?.node ?? "", required.onnxruntime_node) ||
       !env.backends.onnx.getSupportedDevices?.().includes("cpu")) {
-    throw new Error("The native CPU runtime does not match the encoder preset");
+    throw new Error("The native CPU runtime does not meet the encoder preset");
   }
   env.logLevel = LogLevel.NONE;
   env.allowRemoteModels = false;

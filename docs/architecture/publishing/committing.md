@@ -203,14 +203,9 @@ the digest version and embeddings, keeping historical story bytes intact
 without adding anything to the site bundle. Both candidate checks read the
 canary list from the exact execution revision. On a newer base it preserves the prepared
 bytes, refuses a competing change to a target, and refreshes the inventory
-over the winning base. The pipeline-test
-publisher checks downloaded artifacts, executed raw identities and declared
-case roots before invoking the same publisher. A file whose bytes are already
-the committed plain blob at its path is left out before the identity check: a
-runner's checkout holds the day's earlier dispatches, so its artifact carries
-their files beside its own. Empty artifacts, and artifacts holding only such
-files, publish nothing; a different committed blob at an existing path and
-foreign local bytes are refused.
+over the winning base. The pipeline-test commit job admits each sealed trial
+shard, reads its rows back and then invokes the same transaction; a refused shard
+is left out and the others land.
 
 ## The deadline bounds retries
 
@@ -332,17 +327,16 @@ trace. A success must match the confirmed commit and complete target set.
 An absent, foreign or ambiguous outcome provides no count and cannot
 authorize replay. The HTTP status and body are unchanged.
 
-### Deliver completed Python output to main
+### Deliver completed files to main
 
-Verified trials keep their admission and writer identity in Python.
-Each producer starts one Bun child with the checkout and source root, sends the exact
-named writes and their original Git evidence over stdin, and reads one
-validated result from stdout. The child's write permissions come from config and
-the ledger registry, not from paths in the batch. Neither
-the request nor the result is retained as a new artifact. Each caller still
-reports its own terminal outcome.
+A caller hands `landCompletedMainBatch` from `@idhazh/data-delivery` its
+checkout, a source root holding the completed files, and the exact named writes
+and their original Git evidence. The write permissions come from config and the
+ledger registry, not from paths in the batch. Neither the request nor the result
+is retained as a new artifact. Each caller still reports its own terminal
+outcome.
 
-The child uses the exact-base transaction on each inspected tip. Immutable
+The writer uses the exact-base transaction on each inspected tip. Immutable
 files already present with identical bytes are not staged again. A different
 blob, unsafe parent, or clean filter that changes confirmed bytes refuses
 delivery. Replacements and deletions must match their original plain-file
@@ -360,8 +354,8 @@ not use this transaction. The
 [Pages run record](../../reference/api-routing.md#current-pages-publication-family)
 and the
 [Live telemetry run record](../../reference/api-routing.md#current-live-telemetry-family)
-call it from TypeScript, with no child process, and so do the Gardener's shard and
-control-evidence landings.
+call it, and so do the Gardener's shard and control-evidence landings, Assemble's
+Work evidence and the pipeline-test commit job.
 
 ### Land Work evidence from Assemble
 
@@ -522,39 +516,29 @@ renderer. Task consolidation does not give the Git API report or upload
 responsibilities. The report precedes the artifact upload; cleanup waits for
 confirmed delivery and preserves an earlier producer failure.
 
-For a Python publisher adapter, use this sequence:
+For a job that lands its own completed files, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before starting native delivery.
-It supplies Bun and the existing native packages. A built-site column check
-still validates its own output; runtime setup does not validate a site.
-
-1. Reuse an adapter when its policy fits. See
-   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
+1. Reuse a caller when its policy fits: see
+   [`land-work-evidence.ts`](../../../services/digest-publisher/src/land-work-evidence.ts)
+   for Work shards and
+   [`land-digest-trial-shards.ts`](../../../services/digest-publisher/src/land-digest-trial-shards.ts)
+   for pipeline tests.
 2. Declare the writer's owned paths and ledger prefixes independently of its
-   output. Build a ledger prefix from the ledger registry with `raw_root` for a
-   raw-and-compact ledger and `tree_root` for any other, both in
-   [`ledger/paths.py`](../../../backend/idhazh/ledger/paths.py). Do not grant
-   blanket `state` permission.
+   output, from the ledger registry. Do not grant blanket `state` permission.
 3. Take the completed files from a named source, such as the paths the producer
-   returns or its artifact tree, even on failure. Record the executed
-   `WriterIdentity`, and check that each raw file's envelope names the executed
-   run, attempt and code revision before you build its `Write`, as
-   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py)
-   does. A hash proves bytes, not permission.
-4. Build
-   [`PublicationRequest`](../../../backend/utilities/publication_request.py)
-   with exact hashes, independent write/delete permissions and the actual
-   source data revision in `source_tip`. Keep the executed code revision in
-   the identity. A deletion needs its source `Entry` and completion proof.
-5. Choose recovery from the workflow's intent. `Write.immutable=True` retains
-   completed bytes and refuses a different committed file at that name.
-   Mutable writes and deletions reject a changed source baseline, as Gardener
-   does. This path cannot rebuild inputs or merge generated text.
-6. Load `config/push-retry.json` with
-   [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
-   call [`publish_completed_main`](../../../backend/utilities/native_publication.py).
-   Do not add a Git push loop. Keep producer failure separate from publication status:
-   completed diagnostics can land while failed work still exits nonzero.
+   returns or a manifest it sealed, even on failure. Check that each file was
+   written by the executed run, attempt and code revision. A hash proves bytes,
+   not permission.
+4. Call `landCompletedMainBatch` with exact hashes, independent write and delete
+   permissions and the actual source data revision in `source_tip`. A deletion
+   needs its original baseline.
+5. Choose recovery from the workflow's intent. An immutable write retains
+   completed bytes and refuses a different committed file at that name. Mutable
+   writes and deletions reject a changed source baseline, as Gardener does. This
+   path cannot rebuild inputs or merge generated text.
+6. Load `config/push-retry.json` with `PushRetrySchema` and do not add a Git push
+   loop. Keep producer failure separate from publication status: completed
+   diagnostics can land while failed work still exits nonzero.
 7. Test through a real local bare origin, not a fake Git result. Cover a stale
    source, foreign staged files, sparse checkout and immutable collisions.
    Start with
@@ -616,16 +600,11 @@ The Gardener packs planner ledgers with the TypeScript maintainer in
 the shard's one delivery batch. The maintainer is not a second publisher and gives
 no permission to alter another family.
 
-The pipeline-test publisher asks that an artifact file belong to the invoking
-dispatch only when its bytes are new to the repository. A runner gathers a whole
-UTC day from a checkout that already holds the day's earlier dispatches, so
-every later dispatch uploads their committed files beside its own. The
-ownership check vouches for bytes about to enter the repository; a file that is
-already the committed plain blob at its path adds none. Leaving it out removes
-no refusal: every other file meets the same checks, and a different blob at an
-existing path is still refused. The rule is not applied in `gather`, because
-that runs beside fetched text and a filter that dropped this dispatch's own
-files would publish nothing and still succeed.
+A pipeline-test shard uploads only what it sealed, so a dispatch carries none of
+the day's earlier files and every file must belong to the executed run, attempt
+and code revision. The commit job reads every row back because the runner that
+wrote it read the open web, and it refuses a bad shard alone so that one runner's
+failure does not cost the others' measurements.
 
 Ordinary Git delivery uses a private index and checks exact changes rather than
 rebasing a checkout, staging a directory, or resolving text conflicts. Those

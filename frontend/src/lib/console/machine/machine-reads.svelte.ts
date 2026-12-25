@@ -46,8 +46,9 @@ export function useMachineReads(request: MachineReadOptions) {
 	let settled = $state.raw<Readonly<Partial<Record<string, RetainedReading<Answer>>>>>({});
 	let tokenHistory = $state.raw<RetainedReading<TokenHistory> | undefined>(undefined);
 	let unavailablePanels = $state.raw<ReadonlySet<string>>(new Set());
-	let busy = $state(false);
-	let epoch = 0, priorGeneration = -1, priorRetry = 0;
+	let plotting = $state(false), checking = $state(false);
+	// Only the newest token-warning read may publish.
+	let epoch = 0, historyTurn = 0, priorGeneration = -1, priorRetry = 0;
 	let priorView = '';
 	const generation = useTelemetryGeneration();
 	const asks = $derived.by(() => {
@@ -102,7 +103,8 @@ export function useMachineReads(request: MachineReadOptions) {
 		}) : active;
 		const readHistory = options !== null && (!retryOnly || heldHistory === undefined ||
 			heldHistory.failedAttempt !== null || historyFault(heldHistory.displayed));
-		busy = selected.length > 0 || readHistory;
+		plotting = selected.length > 0;
+		checking = readHistory;
 		if (retryOnly) retryAsks(selected.map((ask) => ask.query));
 		const current = () => mounted && ticket === epoch && request.tab() === tab && request.window() === span &&
 			request.widest() === widest && generation() === refresh;
@@ -132,9 +134,14 @@ export function useMachineReads(request: MachineReadOptions) {
 					publish(id, failed);
 				}
 			}));
-			// The token warnings read the whole item record, so they wait until the plotted values arrive.
-			const owns = () => current() && historySession === readSession('item-health');
-			if (!readHistory || options === null || !owns()) return;
+			if (!current()) return;
+			if (sameView) unavailablePanels = new Set([...priorUnavailable].filter((panel) =>
+				!(PANEL_QUERIES[panel] ?? []).every((query) => recovered.has(query.name))));
+			plotting = false;
+			// The token warnings read the whole item record, so they follow the plotted values and hold nothing back.
+			if (!readHistory || options === null || historySession !== readSession('item-health')) return;
+			const turn = ++historyTurn;
+			const owns = () => current() && turn === historyTurn && historySession === readSession('item-health');
 			await readTokenHistory(widest, options, owns).then((result) => {
 				if (result !== null && owns()) publishHistory(result);
 			}, (error: unknown) => {
@@ -145,16 +152,13 @@ export function useMachineReads(request: MachineReadOptions) {
 		};
 		// Held slices can finish synchronously. Publish them outside this tracking effect.
 		void Promise.resolve().then(read).then(() => {
-			if (!current()) return;
-			if (sameView) unavailablePanels = new Set([...priorUnavailable].filter((panel) =>
-				!(PANEL_QUERIES[panel] ?? []).every((query) => recovered.has(query.name))));
-			busy = false;
+			if (current()) checking = false;
 		}, (error: unknown) => {
 			if (!current()) return;
 			console.warn('[machine] The active Hardware reads could not start.', error);
 			for (const { id } of selected) publish(id, failed);
 			if (readHistory) publishHistory(failedHistory);
-			busy = false;
+			plotting = checking = false;
 		});
 	});
 
@@ -164,7 +168,7 @@ export function useMachineReads(request: MachineReadOptions) {
 		const panelAsks = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => byName.get(query.name) ?? []);
 		if (panelAsks.length === 0) return undefined;
 		const queries = panelReadQueries(panelAsks.map(({ query }) => answer(query)), panelAsks.map(() => displayRange));
-		if (busy || panelAsks.some(({ id }) => settled[id] === undefined)) return { queries };
+		if (plotting || panelAsks.some(({ id }) => settled[id] === undefined)) return { queries };
 		return {
 			queries,
 			refresh: () => {
@@ -193,11 +197,12 @@ export function useMachineReads(request: MachineReadOptions) {
 					}
 					// The token warnings come from a second read of the item record, outside the plotted values.
 					if (panelId !== 'read-against-written' || outcome !== 'refreshed' || widest === null) return outcome;
+					const turn = ++historyTurn;
 					const history = await readTokenHistory(widest, request.tokenOptions(), inView, true).catch((error: unknown) => {
 						console.warn('[machine] Earlier token history could not be reread.', error);
 						return failedHistory;
 					});
-					if (history === null || !inView()) return 'superseded';
+					if (history === null || !inView() || turn !== historyTurn) return 'superseded';
 					tokenHistory = settleHardwareReading(tokenHistory, history, historyFault);
 					return historyFault(history) ? 'unavailable' : outcome;
 				});
@@ -208,7 +213,7 @@ export function useMachineReads(request: MachineReadOptions) {
 	return {
 		answer,
 		controls,
-		get busy() { return busy; },
+		get busy() { return plotting || checking; },
 		get answers() { return answers; },
 		get sourceNotes() { return sourceNotes; },
 		get stale() { return stale; },

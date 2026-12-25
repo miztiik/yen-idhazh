@@ -154,9 +154,6 @@ A ledger inside an existing family adds only the inner entry to that family's
 - Add `"example-notes"` to `LedgerNameSchema` in
   `packages/common-contracts/src/schemas/envelope.schema.ts`. The TypeScript
   writer refuses a name that is not there.
-- For a new family, add its name to the expected set in
-  `test_the_claimed_roots_differ_from_the_base_only_by_the_names_given`
-  (`backend/tests/contracts/test_ledger_registry.py`).
 
 The registry load check and `test_native_typescript_bindings.py` refuse a name
 that one side holds and the other lacks. Add no other list of ledger names or

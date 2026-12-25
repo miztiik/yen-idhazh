@@ -19,8 +19,9 @@ installation and checks.
 
 `config/text-encoder/settings.json` selects the default preset. The
 [text-only FP32 preset](../../config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json)
-pins the export revision, runtime versions, dimensions, context, thread count,
-prefix and SHA-256 of every file the loader needs. Preparation downloads
+fixes the export revision, dimensions, context, thread count, prefix and SHA-256
+of every file the loader needs, and states the oldest runtime versions it
+accepts. Preparation downloads
 only the FP32 graph, its separate weight file, and the named config and
 tokenizer files. It stages verified bytes atomically; the listener checks the
 manifest again and loads from disk only. The loader follows the

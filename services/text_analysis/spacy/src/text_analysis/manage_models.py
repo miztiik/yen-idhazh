@@ -8,6 +8,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from packaging.specifiers import SpecifierSet
+
 if TYPE_CHECKING:
     from spacy.language import Language
 
@@ -46,10 +48,18 @@ def _installed_version(package: str) -> str:
         raise ModelUnavailableError from None
 
 
-def verify_spacy_runtime(settings: ServiceSettings) -> None:
-    """Verify the configured spaCy distribution without importing model weights."""
-    if _installed_version("spacy") != settings.spacy_version:
+def meets_requirement(installed: str, requirement: str) -> bool:
+    """Accept ">=x.y.z" or newer; a bare "x.y.z" accepts only that release."""
+    clause = requirement if requirement.startswith(">=") else f"=={requirement}"
+    return installed in SpecifierSet(clause)
+
+
+def verify_spacy_runtime(settings: ServiceSettings) -> str:
+    """Return the installed spaCy release the settings accept, without importing weights."""
+    installed = _installed_version("spacy")
+    if not meets_requirement(installed, settings.spacy_version):
         raise ModelUnavailableError
+    return installed
 
 
 def _unavailable_features(
@@ -121,7 +131,7 @@ def load_selected_model(
     selected_model = selected_language.profiles.get(profile)
     if selected_model is None:
         raise ModelUnavailableError
-    verify_spacy_runtime(settings)
+    spacy_version = verify_spacy_runtime(settings)
     if _installed_version(selected_model.package) != selected_model.version:
         raise ModelUnavailableError
 
@@ -137,7 +147,7 @@ def load_selected_model(
     if (
         nlp.lang != language
         or model_version != selected_model.version
-        or _installed_version("spacy") != settings.spacy_version
+        or _installed_version("spacy") != spacy_version
     ):
         raise ModelUnavailableError
 
@@ -148,7 +158,7 @@ def load_selected_model(
             profile=profile,
             package=selected_model.package,
             model_version=model_version,
-            spacy_version=settings.spacy_version,
+            spacy_version=spacy_version,
         ),
         unavailable_features=_unavailable_features(
             nlp,

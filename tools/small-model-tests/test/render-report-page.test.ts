@@ -23,15 +23,15 @@ const set: ArticleSet = {
     id: "a1", source: "digest", title: "<script>x</script>", text: "Opening words here.\nThe ending nobody may republish.",
     url: "https://example.org/a", publisher: "example", published_at: "2026-12-25T08:00:00Z", length_line: null,
     reference: {
-      model_id: "prod", title: "<b>Prod title</b>", summary: "Prod summary.", stances: { axis: "left" }, tags: [],
+      model_id: "prod", title: "<b>Prod title</b>", summary: "Prod summary.", stances: { axis: "not-applicable" }, tags: [],
       prompt: "[article text]", summary_ms: 80_000, decode_tokens_per_s: 6, cpu_model: "cpu", peak_memory_bytes: 6e9,
     },
   }],
 };
 
 const render = (results: ShardResult[], fullText = false) => renderReportPage({
-  results, set, settings, labels: { axis: "Direction", left: "Left", right: "Right" },
-  missing: ["tags"], links: null, fullText,
+  results, set, settings, labels: { axis: "Direction", "not-applicable": "none", right: "Right" },
+  missing: ["tags"], links: null, fullText, reportId: "20261225-1", inlineCss: fullText ? ".tokens{}" : null,
 });
 
 describe("report page", () => {
@@ -40,25 +40,30 @@ describe("report page", () => {
     shard("stance", answer({ stances: { axis: "right" } })),
   ];
 
-  test("shows every reply as text, never as markup", () => {
+  test("shows every reply as text, never as markup, under its report number", () => {
     const page = render(results);
     expect(page).not.toContain("<script>");
     expect(page).not.toContain("<b>Prod");
     expect(page).toContain("default-src 'none'");
-    // The site build stages the tokens one level up; the policy has to let that stylesheet load.
-    expect(page).toContain('<link rel="stylesheet" href="../tokens.css">');
+    expect(page).toContain("Report 20261225-1");
+    // The site build stages the stylesheets one level up; the policy has to let them and the font load.
+    expect(page).toContain('<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../frame.css">');
     expect(page).toContain("style-src 'self'");
+    expect(page).toContain("font-src 'self'");
   });
 
-  test("publishes an excerpt and keeps the whole article for the download", () => {
+  test("publishes an excerpt; the download keeps the whole article and its own styles", () => {
     expect(render(results)).not.toContain("nobody may republish");
-    expect(render(results, true)).toContain("<p>The ending nobody may republish.</p>");
+    const full = render(results, true);
+    expect(full).toContain("<p>The ending nobody may republish.</p>");
+    expect(full).toContain("<style>.tokens{}</style>");
+    expect(full).not.toContain('href="../tokens.css"');
   });
 
   test("marks a stance unlike production's and explains a failed reply", () => {
     const page = render(results);
-    expect(page).toContain('<td class="differs">Right <span class="mark">differs</span></td>');
-    expect(page).toContain("Small gives Prod's stance on 0 of 1 questions");
+    expect(page).toContain('<td class="differs m0">Right <span class="chip">differs</span></td>');
+    expect(page).toContain("The one difference: Small picked a side, Prod picked none.");
     expect(page).toContain("cut off at the reply length limit");
     expect(page).toContain("[30 blank characters]");
     expect(page).toContain("No result for: Tags.");

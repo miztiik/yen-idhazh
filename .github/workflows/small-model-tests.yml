@@ -41,6 +41,7 @@ jobs:
             .github/actions/machine-apis
             .github/actions/upload-run-log
             config
+            frontend/src/styles
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
@@ -89,10 +90,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
-      - uses: astral-sh/setup-uv@v7
-      - name: Install the model runtime and the test tool
+      - name: Install the model server and the test tool
         run: |
-          uv tool install "$(jq -r '.runtime_package' config/serve-litert.json)"
           # Bun links each local package, so each needs its own install.
           bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
@@ -103,6 +102,8 @@ jobs:
       - name: Test this task on each model
         env:
           TASK: ${{ matrix.task }}
+          # The server lists the runtime's releases with it; its engine process never receives it.
+          GITHUB_TOKEN: ${{ github.token }}
         run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-shard"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -121,7 +122,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One publish at a time: each run replaces the same page.
+    # One publish at a time: numbers the report and replaces the newest copy.
     concurrency:
       group: small-model-report
       cancel-in-progress: false
@@ -149,16 +150,19 @@ jobs:
         with:
           name: small-model-articles
           path: ${{ runner.temp }}/small-model-articles
+      - id: name
+        name: Number the report
+        run: bun run --no-install tools/small-model-tests/src/name-report.ts
       - name: Merge the shards
-        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-report"
+        run: bun run --no-install tools/small-model-tests/src/merge-shards.ts --in "$RUNNER_TEMP/small-model-shards" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --report-id "${{ steps.name.outputs.report_id }}" --out "$RUNNER_TEMP/small-model-report"
       - uses: actions/upload-artifact@v7
         with:
           name: small-model-report-${{ github.run_attempt }}
           path: ${{ runner.temp }}/small-model-report
           if-no-files-found: error
           retention-days: ${{ needs.plan.outputs.retention_days }}
-      # Replacing the page, Git over HTTPS packs thin and needs the old page's blob, which this
-      # blobless checkout lacks; so lazy fetching stays on.
+      # Replacing the newest copy, Git over HTTPS packs thin and needs the old page's blob, which
+      # this blobless checkout lacks; so lazy fetching stays on.
       - name: Publish the report page
         if: ${{ github.ref == 'refs/heads/main' }}
-        run: bun run --no-install tools/small-model-tests/src/publish-report.ts --page "$RUNNER_TEMP/small-model-report/index.html"
+        run: bun run --no-install tools/small-model-tests/src/publish-report.ts --page "$RUNNER_TEMP/small-model-report/index.html" --report-id "${{ steps.name.outputs.report_id }}"

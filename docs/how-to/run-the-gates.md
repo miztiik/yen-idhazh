@@ -389,23 +389,10 @@ The [API reference](../reference/gliner-api.md) owns payload and configuration
 details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
 native lifecycle and diagnostic safety.
 
-### Log calls in TypeScript
-
-Every line a TypeScript process logs goes through `writeEventLine`,
-`writeLogLine` or `writeLogText` in `packages/common-contracts`
-([run log](../reference/serve-pipeline-apis.md#run-log)). CI fails on any other
-use of `console`, `process.stderr`, `Bun.stderr` or a write to file descriptor 2
-in the folders the check names. `process.stdout` stays free for results a later
-step reads.
-
-```powershell
-npm ci --ignore-scripts --prefix .\tools\check-log-writes
-npm run --prefix .\tools\check-log-writes check
-```
-
 ### Independent TypeScript packages and services
 
-Use the Bun version the workflows pin. Internal packages are `link:`
+Use Bun 1.5.0 or newer; the workflows take the newest release. Internal
+packages are `link:`
 dependencies: Bun links the sibling's source folder and does not install the
 sibling's own dependencies, so install every package you run.
 `frontend` and `tools/check-publication` are installed with npm and keep
@@ -972,6 +959,17 @@ These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
 
 ## Design rationale
+
+### Versions are minimums
+
+Manifests, workflows and service settings state the oldest release they accept,
+such as `>=1.5.0`, so a newer release needs no change here. A `>=` range also
+lets a lockfile refresh take a new major release; CI is the check. The lockfiles
+decide the library releases an install runs. Bun and uv have no lockfile, so a
+new release reaches a scheduled run before CI has tested it. For vectors,
+[the standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+is the check, not an exact version. Model revisions and file hashes stay exact:
+they name which bytes to load.
 
 ### Internal packages are linked, not copied
 
@@ -1662,19 +1660,22 @@ selector this repository controls, and the same mistake had already switched off
 an injection canary in `canaries.spec.ts`
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md#running-the-gates)).
 
-**The canary day carries every ledger the console reads.** The run manifest, the
-feed-health rows and the score rows are all written by `build_canary_day.py`.
-The Pages, Live telemetry and Gardener records are filed through the services
-that own their rows (`write-fixture-records.ts` in `services/pages-publication`,
-`services/live-telemetry` and `services/gardener`).
+**The canary day carries every ledger the console reads.** The run manifest,
+feed-health rows and score rows are coordinated by `build_canary_day.py`. The
+fixture ledger bridge in `services/gardener` validates those rows against the
+native ledger declarations and files them through
+`packages/ledger-file-writer`. The Pages, Live telemetry and Gardener records
+are filed through the services that own their rows (`write-fixture-records.ts`
+in `services/pages-publication`, `services/live-telemetry` and
+`services/gardener`).
 The item-health and machine rows are made by `build:canary` as CSV beside the
-state tree, and `build_canary_day.py --file-fixture-rows` files them through the
-ledger door, which validates every row against its contract. The fixture then
-packs every ledger the Data explorer offers, and feed health, with the
-Gardener's compaction (`services/gardener/src/pack-fixture-ledgers.ts`), each
-ledger under its own compaction task turned live, because the console reads
-only packed days. A pass that stops with work left or sets a file aside fails
-the build. The
+state tree, and `build_canary_day.py --file-fixture-rows` gives them to that
+bridge, which checks every row's schema and declared key before it writes any
+file. The fixture then packs every ledger the Data explorer offers, and feed
+health, with the Gardener's compaction
+(`services/gardener/src/pack-fixture-ledgers.ts`), each ledger under its own
+compaction task turned live, because the console reads only packed days. A pass
+that stops with work left or sets a file aside fails the build. The
 score rows are shaped rather than picked at random - eight items from 38 to 6100
 source words, cut and uncut, across all three confidence bands, and two of them
 record no length before the cut, so the console cannot say whether they were

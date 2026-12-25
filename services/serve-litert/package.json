@@ -3,7 +3,7 @@
   "version": "2026.12.25",
   "private": true,
   "type": "module",
-  "description": "Serve one LiteRT model behind a llama-serving-shaped API. The job installs the LiteRT-LM runtime, which does inference; Hono routes and Zod validates. No browser bundle.",
+  "description": "Serve one LiteRT model behind a llama-serving-shaped API. A child process runs the LiteRT-LM library, which does inference; koffi calls it, the hub client fetches weights, Hono routes and Zod validates. No browser bundle.",
   "exports": {
     "./client": "./src/request-completion.ts",
     "./contracts": "./src/declare-serving-contracts.ts",
@@ -16,12 +16,14 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@huggingface/hub": "^2.19.0",
     "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "hono": "^4.10.0",
+    "koffi": "^3.5.1",
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/bun": "1.5.0",
+    "@types/bun": ">=1.5.0",
     "typescript": "^5.9.3"
   }
 }

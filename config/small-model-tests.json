@@ -4,6 +4,7 @@
   "input_max_chars": 8000,
   "digest_articles": 2,
   "excerpt_chars": 400,
+  "report_days": 365,
   "model_names": {
     "ornith-1-5-9b-q4-k-m": "Ornith 1.5 9B",
     "gemma-4-e2b-it": "Gemma 4 E2B"

@@ -12,6 +12,7 @@ state a page can show is the defect this file guards against.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -23,15 +24,17 @@ import pytest
 from support.paths import FIXTURES_DIR, REPO_ROOT
 from support.search_encoder_service import SearchEncoderServer
 
-from idhazh import config, ledger
+from idhazh import config
 from idhazh.ask_search_encoder import (
     SEARCH_ENCODER_BINDING_VARIABLE,
     SearchEncoderClient,
     SearchEncoderError,
 )
 from idhazh.choose_searchable_text import text_for
+from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
+from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.source_form import SourceForm
@@ -259,8 +262,11 @@ def test_one_published_item_is_both_an_abstract_and_cut() -> None:
 
 def filed_rows(state: Path) -> list[EvalRow]:
     """The day's score rows as the ledger door reads them back."""
-    return ledger.load_days(
-        state, LedgerName.SUMMARY_QUALITY_EVALS, [build_canary_day.DATE], model=EvalRow
+    return build_canary_day.read_ledger_rows(
+        state,
+        LedgerName.SUMMARY_QUALITY_EVALS,
+        [build_canary_day.DATE],
+        model=EvalRow,
     )
 
 
@@ -274,6 +280,42 @@ def test_the_scores_are_filed_by_the_pipelines_writer(tmp_path: Path) -> None:
     assert build_canary_day.file_scores(tmp_path, published(), evaluation()) == len(rows)
 
     assert filed_rows(tmp_path) == rows
+
+
+def test_staged_item_health_rows_file_through_the_native_bridge(tmp_path: Path) -> None:
+    staged = tmp_path / "fixture-rows"
+    day = staged / LedgerName.ITEM_HEALTH.value / Path(*build_canary_day.DATE.split("-"))
+    day.mkdir(parents=True)
+    url = "https://canary.example.com/staged-item"
+    row = ItemHealthRow(
+        version=ItemHealthRow.schema_version(),
+        date=build_canary_day.DATE,
+        run_id=build_canary_day.SCORE_RUN_ID,
+        item_id="ai-0001",
+        url_key=derive_url_key(url),
+        canonical_url=url,
+        vertical="ai",
+        source_id="canary",
+        stage=ItemStage.PUBLISH,
+        outcome=ItemOutcome.OK,
+        code=None,
+    )
+    with (day / "run.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=ItemHealthRow.csv_columns())
+        writer.writeheader()
+        writer.writerow(row.csv_row())
+
+    state = tmp_path / "state"
+    assert build_canary_day.file_fixture_rows(state, staged) == {
+        LedgerName.ITEM_HEALTH: 1,
+    }
+    assert not (staged / LedgerName.ITEM_HEALTH.value).exists()
+    assert build_canary_day.read_ledger_rows(
+        state,
+        LedgerName.ITEM_HEALTH,
+        [build_canary_day.DATE],
+        model=ItemHealthRow,
+    ) == [row]
 
 
 def test_scored_keys_command_exits_with_the_filed_rows(tmp_path: Path) -> None:
@@ -369,7 +411,9 @@ def test_a_build_leaves_no_file_an_earlier_build_wrote(
     )
     assert (root / "publication.json").read_text(encoding="utf-8") == "written before this build\n"
     dates = [build_canary_day.earlier_days()[0], build_canary_day.DATE]
-    receipts = ledger.load_days(root / "state", LedgerName.STORY_CLUSTERS, dates, model=StoryClustersRow)
+    receipts = build_canary_day.read_ledger_rows(
+        root / "state", LedgerName.STORY_CLUSTERS, dates, model=StoryClustersRow
+    )
     assert {row.date: row.digest_sha256 for row in receipts} == {
         date: hashlib.sha256(
             (root / "digest").joinpath(*date.split("-"), "digest.json").read_bytes()

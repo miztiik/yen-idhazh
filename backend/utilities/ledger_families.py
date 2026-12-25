@@ -26,11 +26,8 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
-from idhazh.ledger import paths
-
-#: The two roots a ledger that goes through the door files under, in order.
-THE_TWO_ROOTS = (paths.RAW_DIRNAME, paths.COMPACT_DIRNAME)
+from idhazh.contracts.ledgers import Grain, LedgerEntry
+from idhazh.ledger_registry import STATE_DIRNAME, THE_TWO_ROOTS, read_registry
 
 
 def _files_in(root: Path, files: Sequence[Path]) -> int:
@@ -45,7 +42,8 @@ def files_held(state_dir: Path, held: LedgerEntry, files: Sequence[Path]) -> int
     """Count only the named files that belong to this ledger."""
     if held.grain is Grain.RAW_AND_COMPACT:
         return sum(
-            _files_in(state_dir.joinpath(root, *held.prefix), files) for root in THE_TWO_ROOTS
+            _files_in(state_dir.joinpath(root, *held.prefix), files)
+            for root in THE_TWO_ROOTS
         )
     return _files_in(state_dir.joinpath(*held.prefix), files)
 
@@ -56,9 +54,7 @@ def _counted(count: int) -> str:
 
 def listing(config_dir: Path, state_dir: Path, names: Sequence[str]) -> list[str]:
     """One block of lines per family, in the order the registry lists them."""
-    registry = LedgersConfig.from_json(
-        (config_dir / paths.REGISTRY_FILENAME).read_text(encoding="utf-8")
-    )
+    registry = read_registry(config_dir)
     from utilities.named_inputs import named_files
 
     state_dir = state_dir.resolve()
@@ -83,7 +79,7 @@ def listing(config_dir: Path, state_dir: Path, names: Sequence[str]) -> list[str
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("config"))
-    parser.add_argument("--state", type=Path, default=Path(paths.STATE_DIRNAME))
+    parser.add_argument("--state", type=Path, default=Path(STATE_DIRNAME))
     parser.add_argument(
         "--file", action="append", required=True, help="Named path relative to state/."
     )

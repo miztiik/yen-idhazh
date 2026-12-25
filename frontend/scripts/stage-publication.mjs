@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { assetBaseUrl } from '../asset-base.js';
 import { projectDay } from '../src/lib/payload/project.ts';
+import { numberedReports } from './lab-reports.mjs';
 import { stagedPath } from './staged-publication.mjs';
 
 if (process.argv[2] === '--project-day') {
@@ -110,13 +111,19 @@ const registryTarget = join('static', 'config', 'ledgers.json');
 if (existsSync(registrySource)) stage(readFileSync(registrySource), registryTarget);
 else rmSync(registryTarget, { force: true });
 
-// Operator pages a workflow commits whole under public/, served at the same path.
-// They link the design tokens staged here, so they take the site's colours.
-for (const page of ['lab/small-model-tests/index.html']) {
-	const source = join(publicRoot, ...page.split('/'));
-	if (!existsSync(source)) continue;
-	stage(readFileSync(source), join('static', ...page.split('/')));
+// Operator pages a workflow commits whole under public/, served at the same path. Small-model
+// reports are numbered per day and found by name over the configured days; the publisher writes
+// the newest one beside them, so without it there are none to look for.
+// They link the stylesheets staged here, so they take the site's colours and type.
+const latestReport = 'lab/small-model-tests/index.html';
+if (existsSync(join(publicRoot, ...latestReport.split('/')))) {
+	const { report_days: reportDays } = JSON.parse(readFileSync(join('..', 'config', 'small-model-tests.json'), 'utf8'));
+	if (!Number.isInteger(reportDays) || reportDays < 1) throw new Error('config report_days must be a positive integer');
+	for (const page of [latestReport, ...numberedReports(publicRoot, reportDays, new Date())]) {
+		stage(readFileSync(join(publicRoot, ...page.split('/'))), join('static', ...page.split('/')));
+	}
 	stage(readFileSync(join('src', 'styles', 'tokens.css')), join('static', 'lab', 'tokens.css'));
+	stage(readFileSync(join('src', 'styles', 'frame.generated.css')), join('static', 'lab', 'frame.css'));
 }
 
 console.log(

@@ -39,6 +39,17 @@ command uses it. The legacy Python ledger package remains only for retained
 producer writers in this migration phase; the hand tools do not depend on its
 read logic.
 
+Python hand tools now read door ledgers through
+`backend/idhazh/native_ledger.py`, not through the Python renderer's reader.
+The adapter sends one strict, versioned request to
+`backend/digest-publication/src/read-operator-ledger-command.ts`; TypeScript
+uses checkout-relative POSIX roots, the registry, native historical admissions
+and `LEDGER_DECLARATIONS` to settle the answer. Python validates the complete
+response and each row against the existing Pydantic contract before an operator
+command uses it. The legacy Python ledger package remains only for retained
+producer writers in this migration phase; the hand tools do not depend on its
+read logic.
+
 ## How a piece comes in
 
 A piece that runs a transformer moves the way HHEM scoring and the search vectors did. Convert the checkpoint to a graph the TypeScript runtime reads and prove it on recorded cases, serve it from a TypeScript process on a [job-local listener](../reference/serve-pipeline-apis.md#listener-authority), and give any Python caller a thin client with no in-process fallback ([the faithfulness scorer](evaluation/digest-faithfulness.md), [the search encoder](text-encoder.md#the-search-encoder)). Each row says what that would take for its piece. Retiring a piece or choosing another model is a change to a boundary: `CLAUDE.md` section 6 puts it at Level 4 or 5.
