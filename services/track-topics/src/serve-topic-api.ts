@@ -9,7 +9,7 @@ import { captureTopicFailure, TrackTopicsError } from "./capture-topic-failure";
 import { createTopicApp } from "./create-topic-app";
 import { loadTrackTopicsSettings } from "./declare-topic-settings";
 import { createStoryEncoder } from "./encode-story-texts";
-import { createGenerator } from "./generate-text";
+import { createGenerator, sha256 } from "./generate-text";
 import { readTrackTopicsIdentity, TrackTopicsStartupSchema } from "./read-topic-startup";
 import { createFaithfulnessScorer } from "./score-faithfulness";
 
@@ -26,7 +26,7 @@ export function runTopicApiServer() {
         const encoder = startup.encoder_binding === null ? null : await createStoryEncoder({
           root, settings, bindingFile: join(root, startup.encoder_binding), signal,
         });
-        const generate = process.env[SERVING_BINDING_ENV] === undefined ? null : await createGenerator(root);
+        const serving = process.env[SERVING_BINDING_ENV] === undefined ? null : await createGenerator(root);
         const score = process.env[BINDING_ENV] === undefined ? null : await createFaithfulnessScorer(root);
         const identity = readTrackTopicsIdentity(startup, process.pid);
         signal.throwIfAborted();
@@ -35,7 +35,11 @@ export function runTopicApiServer() {
             identity,
             create: () => createTopicApp({
               root, directory: startup.directory, modelDirectory: startup.model_directory, settings,
-              prompts: { label: label!, digest: digest! }, encoder, generate, score,
+              prompts: { label: label!, digest: digest! }, encoder, generate: serving?.generate ?? null,
+              generation: serving && {
+                ...serving.model, label_prompt_sha256: sha256(label!), digest_prompt_sha256: sha256(digest!),
+              },
+              score,
             }),
           }));
           return { server, ready: { ...identity, port: server.port } };

@@ -1,0 +1,201 @@
+name: Track topics
+
+# Once a day, place the last 14 days of published stories into topics and events, name and
+# digest only what is new, and keep the map for the next run. Topics are fitted again weekly,
+# or sooner when new stories stop fitting them. Only the record job writes to the repository,
+# and it writes this run's host fingerprint and task performance rows.
+
+on:
+  schedule:
+    # After the last digest run of the UTC day.
+    - cron: '30 23 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: auto, fit (force a refit) or update (keep the saved topics)
+        type: choice
+        options: [auto, fit, update]
+        default: auto
+      days:
+        description: Window length in days; empty uses config/track-topics.json
+        type: string
+        default: ''
+      record:
+        description: Land the telemetry rows on main
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-topics
+  cancel-in-progress: false
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  PRESET: config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json
+  RUN_DIR: backend/var/track-topics/run
+  PREVIOUS_DIR: backend/var/track-topics/previous
+  MEASURE: bun run --no-install services/track-topics/src/measure-topic-stage.ts
+  JOB: bun run --no-install services/track-topics/src/run-topic-job.ts
+  ENCODER: bun run --no-install services/text-encoder/src/run-text-encoder-task.ts
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/track-topics/worker/requirements.txt
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - name: Install the topic service and everything it runs
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
+                         services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
+                         services/cluster-stories services/host-fingerprints services/host-probes \
+                         services/task-performance services/text-encoder services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+          python -m pip install -r services/track-topics/worker/requirements.txt
+          python -m pip install --no-deps "bertopic>=0.17.4"
+      - name: Prepare the encoder
+        run: bun run services/text-encoder/scripts/prepare-assets.ts --preset "$PRESET"
+      - name: Select the model runtime
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - id: serving
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+      - name: Prepare the faithfulness model
+        run: bun run --cwd services/faithfulness-scorer prepare-assets
+      - name: Restore the vectors of stories already encoded
+        uses: actions/cache/restore@v6
+        with:
+          path: backend/var/track-topics/vector-cache
+          key: track-topics-vectors-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: track-topics-vectors-
+      - name: Restore the map the last successful run saved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          last=$(gh run list --workflow track-topics.yml --branch main --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -z "$last" ] || ! gh run download "$last" --name topic-state --dir "$PREVIOUS_DIR"; then
+            echo "::notice::No saved topic map, so the topics are fitted from scratch"
+          fi
+      - name: Place the window's stories into topics and events
+        env:
+          MODE: ${{ inputs.mode || 'auto' }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          set -euo pipefail
+          # A run delayed past midnight still ends its window on the day it was scheduled for.
+          args=(build --to "$(date -u -d '-3 hours' +%F)" --mode "$MODE" --previous "$PREVIOUS_DIR/topic-map.json")
+          if [ -n "$DAYS" ]; then args+=(--days "$DAYS"); fi
+          $MEASURE --stage build -- $ENCODER --preset "$PRESET" -- $JOB "${args[@]}"
+      - name: Name new topics and digest changed events
+        env:
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+        run: >-
+          $MEASURE --stage describe --
+          bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config --
+          bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- --
+          $JOB describe
+      - name: Score the names and measure quality
+        run: $MEASURE --stage score -- $ENCODER --preset "$PRESET" -- $JOB score
+      - name: Write the report and the run summary
+        if: always() && hashFiles('backend/var/track-topics/run/topic-map.json') != ''
+        run: $MEASURE --stage report -- $JOB report
+      - name: Show the model server log
+        if: failure()
+        run: tail -n 60 llama-server.log || true
+      - name: Save the map for the next run
+        uses: actions/upload-artifact@v7
+        with:
+          name: topic-state
+          path: ${{ env.RUN_DIR }}/topic-map.json
+          retention-days: 90
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: topic-report
+          path: |
+            ${{ env.RUN_DIR }}/topic-report.html
+            ${{ env.RUN_DIR }}/summary.md
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Upload the fitted model
+        uses: actions/upload-artifact@v7
+        with:
+          name: topic-model
+          path: ${{ env.RUN_DIR }}/model
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Upload the telemetry rows
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: topic-telemetry
+          path: |
+            ${{ env.RUN_DIR }}/telemetry/receipts.json
+            ${{ env.RUN_DIR }}/telemetry/state
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Keep the vectors for the next run
+        uses: actions/cache/save@v6
+        with:
+          path: backend/var/track-topics/vector-cache
+          key: track-topics-vectors-${{ github.run_id }}-${{ github.run_attempt }}
+
+  record:
+    needs: map
+    if: >-
+      always() && needs.map.result != 'skipped' && github.ref == 'refs/heads/main'
+      && (github.event_name != 'workflow_dispatch' || inputs.record)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/publication-runtime
+      - name: Install the telemetry writer
+        run: |
+          set -euo pipefail
+          for package in services/serve-pipeline-apis services/host-fingerprints services/task-performance \
+                         services/host-probes services/track-topics; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        id: telemetry
+        with:
+          name: topic-telemetry
+          path: ${{ env.RUN_DIR }}/telemetry
+      - name: Land this run's host fingerprint and task performance rows
+        if: steps.telemetry.outcome == 'success'
+        run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts

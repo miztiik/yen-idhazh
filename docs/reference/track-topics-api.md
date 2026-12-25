@@ -1,26 +1,26 @@
 # Track topics API
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The job-local API of the [topic service](../architecture/track-topics.md). It
 listens on the `track-topics` listener in `config/hono-server.json` (loopback,
 port 8804). Every request and response has a schema in
-`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-24`.
+`services/track-topics/src/declare-topic-contracts.ts`, version `2026-12-25`.
 
 ## Methods
 
 | Method | Path | Needs | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/2026-12-24/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available |
-| GET | `/api/2026-12-24/get-track-topics-schema` | - | OpenAPI document |
-| POST | `/api/2026-12-24/build-topic-map` | encoder | Stories to topics, story groups, events and measures |
-| POST | `/api/2026-12-24/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
-| POST | `/api/2026-12-24/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
-| POST | `/api/2026-12-24/assign-story-topics` | encoder | New stories to a saved map's topics, or `-1` |
-| POST | `/api/2026-12-24/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
+| GET | `/api/2026-12-25/get-track-topics-health` | - | Which of embedding, generation and faithfulness are available, and which model and prompts write text |
+| GET | `/api/2026-12-25/get-track-topics-schema` | - | OpenAPI document |
+| POST | `/api/2026-12-25/build-topic-map` | encoder | Stories, a mode and the saved map to topics, story groups, events and measures |
+| POST | `/api/2026-12-25/label-topic` | llama | Keywords and topic sentences to a short name and one sentence, or why not |
+| POST | `/api/2026-12-25/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
+| POST | `/api/2026-12-25/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 
-`assign-story-topics` and `score-topic-map` refuse another encoder's vectors
-(`preset_sha256`), because a centroid only means something in its own space.
+`score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
+centre only means something in its own space. `build-topic-map` fits again
+instead.
 
 ## Errors
 
@@ -35,13 +35,15 @@ A refusal body is `{"version", "code"}`.
 
 ## Running it
 
-Set up once:
+The [`Track topics` workflow](../../.github/workflows/track-topics.yml) runs the
+whole pipeline every day. To run it by hand, set up once:
 
 1. Run `bun install --frozen-lockfile --cwd <package>` for each of
-   `packages/common-contracts`, `packages/ledger-file-writer` and, under
-   `services/`, `serve-pipeline-apis`, `llama-serving`, `faithfulness-scorer`,
-   `cluster-stories`, `host-fingerprints`, `host-probes`, `task-performance`,
-   `text-encoder` and `track-topics`.
+   `packages/common-contracts`, `packages/ledger-file-writer`,
+   `packages/data-delivery` and, under `services/`, `serve-pipeline-apis`,
+   `llama-serving`, `faithfulness-scorer`, `cluster-stories`,
+   `host-fingerprints`, `host-probes`, `task-performance`, `text-encoder` and
+   `track-topics`.
 2. `python -m pip install -r services/track-topics/worker/requirements.txt`,
    then `python -m pip install --no-deps "bertopic>=0.17.4"`.
 3. `bun run services/text-encoder/scripts/prepare-assets.ts --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json`
@@ -54,7 +56,7 @@ model bindings come from the existing job wrappers:
 ```text
 bun run services/text-encoder/src/run-text-encoder-task.ts \
   --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json -- \
-  bun run services/track-topics/src/run-topic-job.ts build
+  bun run services/track-topics/src/run-topic-job.ts build --previous <saved topic-map.json>
 
 bun run services/llama-serving/src/run-serving-job.ts run --config-root config -- \
   bun run services/faithfulness-scorer/src/run-faithfulness-task.ts --allow-unscored -- \
@@ -67,10 +69,16 @@ bun run services/text-encoder/src/run-text-encoder-task.ts \
 bun run services/track-topics/src/run-topic-job.ts report
 ```
 
-`build` takes `--to` (a UTC day) and `--days`. Outputs go to
-`backend/var/track-topics/run` unless `--out` says otherwise:
-`topic-map.json`, `topic-report.html`, `summary.md` and the saved BERTopic
-model in `model/`.
+`build` takes `--to` (a UTC day), `--days`, `--previous` and `--mode`
+(`auto`, `fit` or `update`); without a saved map it fits. Outputs go to
+`backend/var/track-topics/run` unless `--out` says otherwise: `topic-map.json`,
+`topic-report.html`, `summary.md` and, after a fit, the saved BERTopic model in
+`model/`.
+
+The workflow wraps each command in
+`measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's
+fingerprint and the stage's performance under `telemetry/`;
+`record-topic-telemetry.ts` lands those rows on `main`.
 
 ## Logging
 

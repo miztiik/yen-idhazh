@@ -31,9 +31,11 @@ type Alarm = "good" | "watch" | "plain";
 const MEASURE_NAMES: Record<MeasureId, string> = {
   outlier_share: "Unassigned", silhouette: "Silhouette", dbcv: "DBCV", coherence_cv: "Coherence (C_v)",
   keyword_diversity: "Keyword variety", largest_topic_share: "Largest topic", label_faithfulness: "Name faithfulness",
-  label_parse_rate: "Replies parsed", digest_pass_rate: "Digests passed",
+  label_parse_rate: "Replies parsed", digest_pass_rate: "Digests passed", new_unassigned_share: "New stories unassigned",
 };
-const SHARES = new Set<MeasureId>(["outlier_share", "keyword_diversity", "largest_topic_share", "label_parse_rate", "digest_pass_rate"]);
+const SHARES = new Set<MeasureId>([
+  "outlier_share", "keyword_diversity", "largest_topic_share", "label_parse_rate", "digest_pass_rate", "new_unassigned_share",
+]);
 
 function measureText(measure: QualityMeasure): { value: string; note: string } {
   const show = (value: number) => SHARES.has(measure.id) ? percent(value) : value.toFixed(2);
