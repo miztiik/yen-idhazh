@@ -136,8 +136,8 @@ jobs:
           bun-version: '1.5.0'
 
       # Required: a plan that cannot import its own packages is a failed wake.
-      # `bun install` of the Gardener package copies every `file:` package it
-      # names, so each one has to be in the sparse checkout above.
+      # The Gardener package links every `link:` package it names to its source,
+      # so each one has to be in the sparse checkout above.
       - name: Install what planning imports
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
@@ -296,8 +296,8 @@ jobs:
     steps:
       # The Gardener service comes from the workflow revision, never from the
       # newer tip this job reads and rewrites, and its checkout keeps no
-      # credential. The list is the plan job's: `bun install` of the Gardener
-      # package copies every `file:` package it names.
+      # credential. The list is the plan job's: the Gardener package links every
+      # `link:` package it names.
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
@@ -455,7 +455,7 @@ jobs:
       HISTORY_ATTEMPT: ${{ needs.history.outputs.control_attempt }}
     steps:
       # The append reads only config and what the Gardener service imports. The
-      # named native packages are that service's `file:` dependencies and theirs,
+      # named native packages are that service's `link:` dependencies and theirs,
       # and what the machine listener it starts to time itself runs on; nothing
       # else of the repository is checked out.
       - uses: actions/checkout@v6

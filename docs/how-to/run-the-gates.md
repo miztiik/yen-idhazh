@@ -296,12 +296,7 @@ commands so they use the checked environment. The manual scoring workflow keeps
 its frozen uv preparation. No lock, model extra, backend installation or
 destination changes.
 
-If Bun cannot copy a local `file:` dependency on Windows, repeat its locked
-install with `--linker=isolated`; do not change either package manifest or lock.
-After a source merge, refresh copied local dependencies with
-`--force --linker=isolated` before diagnosing a missing-field type error as an
-application defect.
-Keep local `file:` resolutions in committed Bun locks POSIX-separated,
+Keep local `link:` resolutions in committed Bun locks POSIX-separated,
 including nested dependencies. Windows paths that install locally can fail
 on the Linux runner that actually scores summaries.
 
@@ -396,10 +391,15 @@ native lifecycle and diagnostic safety.
 
 ### Independent TypeScript packages and services
 
+Use the Bun version the workflows pin. Internal packages are `link:`
+dependencies: Bun links the sibling's source folder and does not install the
+sibling's own dependencies, so install every package you run.
+`tools/check-publication` is installed with npm and keeps `file:`, which npm
+links the same way. Regenerate lockfiles on Linux.
+
 For changes to the summary evaluation caller (`tools/summary-eval`) or
 standalone faithfulness scorer (`services/faithfulness-scorer`), install locked
-dependencies (using `--linker=isolated` on Windows if file copying is blocked),
-then run:
+dependencies, then run:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\packages\common-contracts
@@ -425,8 +425,7 @@ orchestration, sibling failure isolation and escaped Markdown reporting without
 downloading model weights.
 
 For changes to the manual text-analysis caller (`tools/text-analysis-caller`),
-install `@idhazh/common-contracts` and the caller package (using
-`--linker=isolated` on Windows if file copying is blocked), then run:
+install `@idhazh/common-contracts` and the caller package, then run:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\packages\common-contracts
@@ -484,8 +483,7 @@ bounds, scratch evidence and the publication boundary.
 
 For the Gardener (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
-task performance recorder and the host probes) and the package itself (using
-`--linker=isolated` on Windows if file copying is blocked), then check and test it. The
+task performance recorder and the host probes) and the package itself, then check and test it. The
 package's own check and tests run in the `gardener` job; the `gates` job installs it too,
 because some backend tests compact with the real Gardener. It also installs
 `services/pages-publication` and `services/live-telemetry`, through which the canary
@@ -960,6 +958,16 @@ These are transport, native execution and receipt checks. They do not dispatch
 publication or compare model quality.
 
 ## Design rationale
+
+### Internal packages are linked, not copied
+
+Bun 1.4 and later install a `file:` folder dependency as a hard-linked copy, and
+1.3 symlinked it to the source. A copy gives each consumer its own instance of
+the sibling's modules, so `instanceof` fails across packages and a source-path
+import no longer meets the package import. `link:` installs one symlink to the
+folder and keeps one instance. Rejected: `--backend=symlink`, which also
+symlinks registry packages and breaks their resolution, and the isolated linker,
+which still copies folders.
 
 ### One real site build
 
