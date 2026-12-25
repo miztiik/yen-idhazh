@@ -1,9 +1,7 @@
 /** Materialize one confirmed publication tip's inventory and caller-resolved state inputs. */
-import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { lstat, mkdir, readFile, realpath, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { WriterIdentitySchema } from "../../../packages/common-contracts/src/schemas/envelope.schema";
 import {
   PublicationInventoryDefaults,
   PublicationInventorySchema,
@@ -11,19 +9,15 @@ import {
 import {
   NativeRelativePathSchema,
 } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
-import { PublicationReceiptSchema } from "../../../packages/common-contracts/src/schemas/publication-receipt.schema";
 import {
   CommitShaSchema,
   RelPathSchema,
 } from "../../../packages/common-contracts/src/schemas/primitives";
 import { writeAtomically } from "../../../packages/ledger-file-writer/src/atomic-file";
-import { z } from "zod";
 
 const INVENTORY_PATH = "frontend/public/publication.json";
 const IMPORTED_STATE_REF = "refs/worktree/publication-input-state";
-const RECEIPT_ROOT = "backend/var/publication";
 const MAX_GIT_PATH_ARGUMENT_BYTES = 16_000;
-const PublicationReceiptJobSchema = z.enum(["work", "assemble", "backfill"]);
 const GIT_ENVIRONMENT_KEYS = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -35,13 +29,6 @@ const GIT_ENVIRONMENT_KEYS = [
   "GIT_PREFIX",
 ] as const;
 
-export type PublishedInputReceiptJob = "work" | "assemble" | "backfill";
-
-export type PublishedInputReceiptContext = {
-  job: PublishedInputReceiptJob;
-  identity: z.input<typeof WriterIdentitySchema>;
-};
-
 export type MaterializePublishedInputsInput = {
   /** Absolute root of the owned job checkout. */
   repositoryRoot: string;
@@ -49,8 +36,6 @@ export type MaterializePublishedInputsInput = {
   observedTip: string;
   /** Exact bounded state file or partition paths resolved from committed settings. */
   stateInputs: readonly string[];
-  /** Optional receipt identity used only to preserve this invocation's completed writes. */
-  receipt?: PublishedInputReceiptContext;
 };
 
 export type MaterializePublishedInputsResult = {
@@ -336,61 +321,6 @@ function validateInventory(value: unknown): Inventory {
   return inventory;
 }
 
-function receiptPaths(job: PublishedInputReceiptJob): string[] {
-  if (job === "work") {
-    return [
-      `${RECEIPT_ROOT}/work/work-0.json`,
-      `${RECEIPT_ROOT}/work/record-0.json`,
-    ];
-  }
-  if (job === "assemble") return [`${RECEIPT_ROOT}/assemble/assemble-0.json`];
-  return [`${RECEIPT_ROOT}/operator/backfill-0.json`];
-}
-
-function sameIdentity(
-  left: z.infer<typeof WriterIdentitySchema>,
-  right: z.infer<typeof WriterIdentitySchema>,
-): boolean {
-  return left.run_id === right.run_id
-    && left.attempt === right.attempt
-    && left.job === right.job
-    && left.pipeline_name === right.pipeline_name
-    && left.task_name === right.task_name
-    && left.shard === right.shard
-    && left.producer === right.producer
-    && left.git_sha === right.git_sha;
-}
-
-async function readKnownWrites(
-  repositoryRoot: string,
-  receipt: PublishedInputReceiptContext | undefined,
-): Promise<Map<string, string>> {
-  const writes = new Map<string, string>();
-  if (receipt === undefined) return writes;
-  const job = PublicationReceiptJobSchema.parse(receipt.job);
-  const identity = WriterIdentitySchema.parse(receipt.identity);
-  const expectedJob = job === "backfill" ? "operator" : job;
-  if (identity.job !== expectedJob || identity.shard !== 0) {
-    throw new Error("Receipt job does not match the identified writer");
-  }
-  for (const path of receiptPaths(job)) {
-    await assertSafeFile(repositoryRoot, path);
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(join(repositoryRoot, ...path.split("/")));
-    } catch (error) {
-      if (isMissing(error)) continue;
-      throw error;
-    }
-    const parsed = PublicationReceiptSchema.parse(JSON.parse(bytes.toString("utf8")));
-    if (!sameIdentity(parsed.identity, identity)) {
-      throw new Error(`Publication receipt belongs to another invocation: ${path}`);
-    }
-    for (const [writtenPath, digest] of Object.entries(parsed.writes)) writes.set(writtenPath, digest);
-  }
-  return writes;
-}
-
 function isMissing(error: unknown): boolean {
   return error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT";
 }
@@ -465,7 +395,6 @@ async function checkNamedInputs(
   headEntries: Map<string, GitEntry>,
   incoming: Map<string, GitEntry>,
   priorState: Map<string, GitEntry>,
-  knownWrites: Map<string, string>,
 ): Promise<Map<string, Buffer>> {
   const paths = [...new Set([...incoming.keys(), ...priorState.keys()])];
   const stagedEntries = await indexEntries(repositoryRoot, paths);
@@ -499,9 +428,6 @@ async function checkNamedInputs(
     const local = await readFile(join(repositoryRoot, ...path.split("/")));
     const incomingEntry = incoming.get(path);
     if (incomingEntry !== undefined && local.equals(incomingBytes.get(path)!)) continue;
-    const knownDigest = knownWrites.get(path);
-    if (knownDigest !== undefined
-      && createHash("sha256").update(local).digest("hex") === knownDigest) continue;
     const importedEntry = priorState.get(path);
     localChanges.push({ path, local, importedEntry, baseline });
   }
@@ -562,17 +488,14 @@ export async function materializePublishedInputs(
       .map(entry => `frontend/public/${namedPath(entry.path)}`),
   ];
   const stateInputs = namedStateInputs(input.stateInputs);
-  const [incomingResult, importedStateResult, knownWritesResult] = await Promise.allSettled([
+  const [incomingResult, importedStateResult] = await Promise.allSettled([
     treeReader.entries(observedTip, [...publicInputs, ...stateInputs], true),
     readImportedStateTip(repositoryRoot, head),
-    readKnownWrites(repositoryRoot, input.receipt),
   ]);
   if (incomingResult.status === "rejected") throw incomingResult.reason;
   if (importedStateResult.status === "rejected") throw importedStateResult.reason;
-  if (knownWritesResult.status === "rejected") throw knownWritesResult.reason;
   const incoming = incomingResult.value;
   const importedStateTip = importedStateResult.value;
-  const knownWrites = knownWritesResult.value;
   const missingPublicInputs = publicInputs.filter(path => !incoming.has(path));
   if (missingPublicInputs.length > 0) {
     throw new Error(`Publication inventory names absent files: ${missingPublicInputs.join(", ")}`);
@@ -588,9 +511,7 @@ export async function materializePublishedInputs(
       head,
       [...new Set([...incoming.keys(), ...priorState.keys()])],
     );
-  const incomingBytes = await checkNamedInputs(
-    repositoryRoot, headEntries, incoming, priorState, knownWrites,
-  );
+  const incomingBytes = await checkNamedInputs(repositoryRoot, headEntries, incoming, priorState);
   for (const [path, bytes] of incomingBytes) {
     await assertSafeFile(repositoryRoot, path);
     const target = join(repositoryRoot, ...path.split("/"));

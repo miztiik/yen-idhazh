@@ -485,8 +485,7 @@ effects.
 
 After confirmed delivery, the native materializer reads the inventory and
 explicitly named state inputs from the observed commit. It refuses foreign
-local changes, preserves only completed writes proven by the invocation's
-receipt, and removes stale state within the named scopes. Its private
+local changes and removes stale state within the named scopes. Its private
 worktree ref records the state baseline for a later materialization.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
