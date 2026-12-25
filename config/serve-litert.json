@@ -1,9 +1,12 @@
 {
-  "version": "2026-12-24",
+  "version": "2026-12-25",
   "hostname": "127.0.0.1",
   "port": 8805,
-  "engine_port": 8806,
-  "runtime_package": "litert-lm",
+  "runtime": {
+    "releases_url": "https://api.github.com/repos/google-ai-edge/LiteRT-LM/releases?per_page=30",
+    "asset_prefix": "litert_lm_c_api-",
+    "library": "lib/linux_x86_64/liblitert-lm.so"
+  },
   "startup_timeout_seconds": 900,
   "request_timeout_seconds": 600,
   "max_request_bytes": 1048576,

@@ -1,14 +1,19 @@
-/** How is the LiteRT-LM server child started for one model, watched for memory and stopped? */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import type { SmallModel } from "./declare-serving-contracts";
+/** How is the engine process started for one model, asked, watched for memory and stopped? */
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { EngineAnswerSchema } from "./declare-engine-messages";
+import type { EngineAnswer, EngineCommand } from "./declare-engine-messages";
+import { ServingError } from "./declare-serving-contracts";
+import type { CompletionRequest, SmallModel } from "./declare-serving-contracts";
+import { readEngineAnswer } from "./read-engine-reply";
 
 const STARTUP_TAIL_CHARS = 4000;
 const KILL_AFTER_MS = 10_000;
+const ENGINE_PROCESS = fileURLToPath(new URL("./run-engine-process.ts", import.meta.url));
 
-// The runtime gets no job secret: only what it needs to find Python, its cache and its own home.
-export function runtimeEnvironment(home: string): Record<string, string> {
-  const env: Record<string, string> = { LITERT_LM_DIR: home };
+// The engine process gets no job secret: only what it needs to run and to load its library.
+export function engineEnvironment(): Record<string, string> {
+  const env: Record<string, string> = {};
   for (const name of ["PATH", "HOME", "TMPDIR", "LANG", "LD_LIBRARY_PATH"]) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
@@ -16,79 +21,112 @@ export function runtimeEnvironment(home: string): Record<string, string> {
   return env;
 }
 
-export function runtimeExecutable(): string {
-  const executable = Bun.which("litert-lm");
-  if (executable === null) throw new Error("litert-lm is not installed");
-  return executable;
-}
-
-export async function readRuntimeVersion(home: string): Promise<string> {
-  const child = Bun.spawn([runtimeExecutable(), "--version"], { env: runtimeEnvironment(home), stderr: "ignore" });
-  const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  const version = /\d+\.\d+\.\d+\S*/.exec(output)?.[0];
-  if (code !== 0 || version === undefined) throw new Error("litert-lm did not report its version");
-  return version;
-}
-
-export async function startEngine(input: {
-  model: SmallModel; home: string; port: number; startupMs: number; signal: AbortSignal;
-}) {
-  const { model, home, port, startupMs, signal } = input;
-  // A listener already on the port would receive article text meant for our child.
-  const occupied = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } })
-    .then(socket => { socket.end(); return true; }, () => false);
-  if (occupied) throw new Error(`Port ${port} is already in use, so no engine was started`);
-  await mkdir(home, { recursive: true });
-  await writeFile(join(home, "config.json"), JSON.stringify({
-    default: { backend: "cpu", cpu_thread_count: model.cpu_threads, max_num_tokens: model.context_tokens },
-  }));
-  const child = Bun.spawn([runtimeExecutable(), "serve", "--host", "127.0.0.1", "--port", String(port)], {
-    env: runtimeEnvironment(home), stdin: "ignore", stdout: "ignore", stderr: "pipe",
+function spawnEngineProcess() {
+  let pending: { resolve: (answer: unknown) => void; reject: (error: unknown) => void } | null = null;
+  const child = Bun.spawn([process.execPath, "--no-install", ENGINE_PROCESS], {
+    env: engineEnvironment(), stdin: "ignore", stdout: "ignore", stderr: "pipe",
+    ipc(message) {
+      pending?.resolve(message);
+      pending = null;
+    },
+    onExit() {
+      pending?.reject(new ServingError("MODEL_UNREACHABLE"));
+      pending = null;
+    },
   });
-  // Startup output holds no prompt. Request errors print the prompt, so output is dropped once the server answers.
+  // Loading prints no prompt. A refused request can print one, so output is dropped once the model is loaded.
   let tail = "";
-  let answering = false;
+  let loaded = false;
   const drained = (async () => {
     const decoder = new TextDecoder();
     for await (const chunk of child.stderr) {
-      if (!answering) tail = (tail + decoder.decode(chunk, { stream: true })).slice(-STARTUP_TAIL_CHARS);
+      if (!loaded) tail = (tail + decoder.decode(chunk, { stream: true })).slice(-STARTUP_TAIL_CHARS);
     }
   })();
+  // A child killed by a signal has no exit code.
+  const exited = () => child.exitCode !== null || child.signalCode !== null;
+
+  async function ask(command: EngineCommand, signal: AbortSignal): Promise<EngineAnswer> {
+    signal.throwIfAborted();
+    if (exited()) throw new ServingError("MODEL_UNREACHABLE");
+    // A blocking library call cannot be interrupted, so a request that runs out of time ends the process.
+    const abort = () => {
+      pending?.reject(signal.reason);
+      pending = null;
+      child.kill("SIGKILL");
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const answer = await new Promise((resolve, reject) => {
+        pending = { resolve, reject };
+        child.send(command);
+      });
+      return EngineAnswerSchema.parse(answer);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  }
 
   async function stop() {
-    if (child.exitCode === null) child.kill("SIGTERM");
+    if (!exited()) child.kill("SIGTERM");
     const force = setTimeout(() => child.kill("SIGKILL"), KILL_AFTER_MS);
     await child.exited;
     clearTimeout(force);
     await drained;
   }
 
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + startupMs;
-  // A child killed by a signal has no exit code.
-  const exited = () => child.exitCode !== null || child.signalCode !== null;
-  try {
-    while (true) {
-      signal.throwIfAborted();
-      if (exited()) throw new Error(`litert-lm serve exited during startup:\n${tail}`);
-      const reply = await fetch(`${origin}/v1/models`, { signal: AbortSignal.timeout(2_000) }).catch(() => null);
-      if (reply?.ok && !exited()) break;
-      if (Date.now() > deadline) throw new Error(`litert-lm serve did not answer in time:\n${tail}`);
-      await Bun.sleep(500);
+  return {
+    ask,
+    stop,
+    exited,
+    startupOutput: () => tail,
+    markLoaded() {
+      loaded = true;
+      tail = "";
+    },
+    // Linux keeps the process's peak resident memory in its own process table.
+    async peakMemoryBytes(): Promise<number | null> {
+      const status = await readFile(`/proc/${child.pid}/status`, "utf8").catch(() => "");
+      const kib = /^VmHWM:\s+(\d+) kB$/mu.exec(status)?.[1];
+      return kib === undefined ? null : Number(kib) * 1024;
+    },
+  };
+}
+
+export async function startEngine(input: {
+  model: SmallModel; library: string; weights: string; maxReplyBytes: number; signal: AbortSignal;
+}) {
+  const { model, library, weights, maxReplyBytes } = input;
+
+  async function load(signal: AbortSignal) {
+    const engine = spawnEngineProcess();
+    try {
+      const answer = await engine.ask({
+        type: "load", library, weights, context_tokens: model.context_tokens, cpu_threads: model.cpu_threads,
+      }, signal);
+      if (answer.type !== "loaded") throw new Error(answer.type === "failed" ? answer.message : "no load answer");
+    } catch (error) {
+      const output = engine.startupOutput();
+      await engine.stop();
+      throw new Error(`The engine process did not load ${model.id}: ${error instanceof Error ? error.message : error}\n${output}`);
     }
-  } catch (error) {
-    await stop();
-    throw error;
-  }
-  answering = true;
-  tail = "";
-
-  // Linux keeps the child's peak resident memory in its own process table.
-  async function peakMemoryBytes(): Promise<number | null> {
-    const status = await readFile(`/proc/${child.pid}/status`, "utf8").catch(() => "");
-    const kib = /^VmHWM:\s+(\d+) kB$/mu.exec(status)?.[1];
-    return kib === undefined ? null : Number(kib) * 1024;
+    engine.markLoaded();
+    return engine;
   }
 
-  return { origin, stop, peakMemoryBytes };
+  let engine = await load(input.signal);
+  let peak: number | null = null;
+
+  return {
+    async complete(request: CompletionRequest, signal: AbortSignal) {
+      // A timeout or a crash ended the last process, so this request gets a fresh one.
+      if (engine.exited()) engine = await load(signal);
+      const answer = await engine.ask({ type: "generate", request }, signal);
+      const measured = await engine.peakMemoryBytes();
+      if (measured !== null) peak = Math.max(peak ?? 0, measured);
+      return readEngineAnswer(answer, { model: model.id, maxTokens: request.max_tokens, maxReplyBytes });
+    },
+    peakMemoryBytes: async () => peak,
+    stop: () => engine.stop(),
+  };
 }
