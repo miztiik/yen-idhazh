@@ -10,7 +10,10 @@ import { makeCheckout, removeCheckouts } from "./make-checkout";
 afterAll(removeCheckouts);
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const RETRY = { deadline_seconds: { default: 300, "run-tasks": 600 }, base_step_seconds: 1, ceiling_seconds: 8, ceiling_after: 4 };
+const RETRY = {
+  deadline_seconds: { default: 300, "run-tasks": 600 }, base_step_seconds: 1, ceiling_seconds: 8, ceiling_after: 4,
+  minimum_confirm_seconds: 30,
+};
 const IDENTITY = { name: "Publisher Fixture", email: "publisher@example.test" };
 const RETRY_FILE = "config/push-retry.json";
 const IDENTITY_FILE = "config/data-delivery.json";
