@@ -3,9 +3,9 @@ import {
   CANARY_RUN_VERSION, CANARY_VERDICT_VERSION, COUNCIL_RUN_RECORD_VERSION,
   ROW_IDENTITY_COLUMN_VERSIONS, SIMILARITY_HOLDOUT_PAIR_VERSION,
   STORY_CLUSTERS_ROW_VERSION, STORY_GROUPING_ROW_VERSION, TASK_PERFORMANCE_VERSION,
-  CanaryRunRowSchema, CanaryVerdictRowSchema, CouncilRunRecordSchema, LiveTelemetryRunRowContract,
-  PagesPublicationRowContract, SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  TaskPerformanceRawContracts,
+  CanaryRunRowSchema, CanaryVerdictRowSchema, CollectionPruneRowContract, CouncilRunRecordSchema,
+  LiveTelemetryRunRowContract, PagesPublicationRowContract, SimilarityHoldoutPairSchema, StoryClustersRowSchema,
+  StoryGroupingRowSchema, TaskPerformanceRawContracts, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
@@ -19,6 +19,7 @@ import {
 type ContractSource = { schema: z.ZodType; schemaVersion: string };
 
 const nativeContracts: Readonly<Record<string, ContractSource>> = {
+  gardener: CollectionPruneRowContract,
   "pair-verdicts": SimilarityPairRowContract,
   "threshold-history": SimilarityThresholdStoredRowContract,
   "story-grouping": { schema: StoryGroupingRowSchema, schemaVersion: STORY_GROUPING_ROW_VERSION },
@@ -29,6 +30,7 @@ const nativeContracts: Readonly<Record<string, ContractSource>> = {
   "canary-verdicts": { schema: CanaryVerdictRowSchema, schemaVersion: CANARY_VERDICT_VERSION },
   "pages-publications": PagesPublicationRowContract,
   "live-telemetry-runs": LiveTelemetryRunRowContract,
+  "visual-prunes": VisualPruneRowContract,
 };
 
 export function typeToLogical(type: PublishedType): LogicalType {

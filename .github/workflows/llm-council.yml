@@ -44,6 +44,8 @@ concurrency:
 
 env:
   COUNCIL_RETAIN_REPORT_EVIDENCE: 'true'
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
 
 jobs:
   job_bounds:
@@ -101,6 +103,9 @@ jobs:
           path: backend/var/council/outgoing/job_bounds
           if-no-files-found: warn
           retention-days: 3
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   draw:
     needs: job_bounds
@@ -242,6 +247,9 @@ jobs:
           # that died between judging and committing.
           retention-days: 3
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   judge:
     env:
       COUNCIL_SELECTION: ${{ needs.draw.outputs.selection }}
@@ -369,6 +377,9 @@ jobs:
           # a unit's verdicts outlive the run that produced them.
           retention-days: 3
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   save_council_results:
     permissions:
       contents: write
@@ -493,3 +504,6 @@ jobs:
           path: backend/var/council
           if-no-files-found: warn
           retention-days: 3
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

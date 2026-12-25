@@ -7,15 +7,6 @@ from support.paths import CONTRACT_FIXTURES_DIR, read_text
 from idhazh.contracts.base import Contract
 
 FIXTURE_NAMES = {
-    "collection-prune-row": (
-        "a-compaction-that-recovered-three-periods.json",
-        "a-dry-walk-that-counted-past-its-ceiling.json",
-        "a-live-fold-beside-a-dry-window.json",
-        "a-live-walk-past-a-member-github-kept.json",
-        "a-pass-github-did-not-answer.json",
-        "ceiling-reached.json",
-        "exhausted-dry-run.json",
-    ),
     "council-run-record": (
         "a-part-that-ran-the-model.json",
         "a-selection-that-ran-no-model.json",
@@ -38,7 +29,6 @@ FIXTURE_NAMES = {
     ),
     "published-row": ("one-item.json",),
     "seen-row": ("first-sight.json",),
-    "visual-prune-row": ("fuse-tripped.json", "policy-off.json"),
 }
 
 

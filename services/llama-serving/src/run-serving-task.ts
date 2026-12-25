@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createCloudEvent, createRootContext, type CloudEvent, type OperationMetadata } from "@idhazh/common-contracts";
 import type { LlamaModelPreset, LlamaRuntimeRelease, ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
+import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
@@ -56,6 +57,7 @@ export async function runServingTask<T>(input: {
   probeMs: number;
   pollMs: number;
   metricsMs: number;
+  progressMs: number;
   toolTimeoutMs: number;
   signal: AbortSignal;
   context?: OperationMetadata | undefined;
@@ -105,7 +107,7 @@ export async function runServingTask<T>(input: {
       type: "llama-serving.lifecycle", context,
       data: { phase, code, elapsed_ms: performance.now() - started }, parseData: value => Lifecycle.parse(value),
     });
-    console.error(JSON.stringify(event));
+    console.error(recordEventLine(event));
     input.retainLifecycle?.(event);
   };
   const run = () => withOwnedNativeModel({
@@ -126,6 +128,7 @@ export async function runServingTask<T>(input: {
           transport: createNativeServingTransport({
             origin, assertOwned: model.assertOwned, timeoutMs: input.requestTimeoutMs, signal: model.signal, limits,
           }),
+          progressIntervalMs: input.progressMs,
         }),
       });
       const listener = await serveApiApp(host, app);

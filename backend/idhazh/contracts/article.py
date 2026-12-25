@@ -215,7 +215,7 @@ class Article(Contract):
     truncated_at_tokens: int | None = Field(default=None, ge=1)
     context_cropped: StrictBool = Field(
         default_factory=bool,
-        description="Whether model context shortened the saved text. Absence means false.",
+        description="Whether the model's input limit shortened the saved text. Absent means false.",
     )
 
     published_at: Timestamp | None = None

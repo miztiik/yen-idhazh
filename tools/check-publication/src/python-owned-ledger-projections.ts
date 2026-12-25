@@ -93,36 +93,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "unit_id:s"
     ]
   },
-  "visual-prunes": {
-    schemaVersion: "2026-12-24",
-    fields: [
-      "version:s",
-      "date:s",
-      "run_id:s",
-      "policy_months:i",
-      "max_deletes_per_run:i",
-      "dry_run:b",
-      "cutoff_date:s?",
-      "window_start:s?",
-      "window_end:s?",
-      "candidates_found:i",
-      "deleted:i",
-      "skipped_by_fuse:i",
-      "fuse_tripped:b",
-      "bytes_reclaimed:i",
-      "oldest_kept:s?",
-      "payload_bytes_before:i",
-      "payload_bytes_after:i",
-      "ledger:s",
-      "covers:s",
-      "attempt:i",
-      "job:s?",
-      "pipeline_name:s?",
-      "task_name:s?",
-      "shard:i",
-      "unit_id:s"
-    ]
-  },
   "visual-design-attempts": {
     schemaVersion: "2026-11-25",
     fields: [
@@ -428,62 +398,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "pipeline_name:s?",
       "task_name:s?",
       "shard:i",
-      "unit_id:s"
-    ]
-  },
-  "gardener": {
-    schemaVersion: "2026-10-09",
-    fields: [
-      "version:s",
-      "date:s",
-      "task:s",
-      "run_id:s",
-      "attempt:i",
-      "job:s",
-      "shard:i",
-      "since:s?",
-      "until:s?",
-      "max_deletes_per_run:i?",
-      "dry_run:b",
-      "candidates_seen:i",
-      "selected:i",
-      "deleted:i",
-      "bytes_freed:i",
-      "stopped_because:s",
-      "fault:s?",
-      {
-        name: "recovered",
-        nullable: false,
-        type: {
-          kind: "list",
-          nullable: false,
-          columnType: false,
-          itemNullable: false,
-          itemType: {
-            kind: "struct",
-            nullable: false,
-            columnType: false,
-            fields: [
-              { name: "note", nullable: false, type: { kind: "scalar", nullable: false, columnType: false, scalar: "string" } },
-              { name: "subject", nullable: false, type: { kind: "scalar", nullable: false, columnType: false, scalar: "string" } },
-            ],
-          },
-        },
-      },
-      "resume_from:s?",
-      "handled_through:s?",
-      "duration_ms:i",
-      "work_ended_at:s",
-      "cone_bytes:i?",
-      "downloaded_bytes:i?",
-      "fold_dry_run:b?",
-      "folded_days:i?",
-      "folded_files:i?",
-      "folded_months:i?",
-      "ledger:s",
-      "covers:s",
-      "pipeline_name:s?",
-      "task_name:s?",
       "unit_id:s"
     ]
   },

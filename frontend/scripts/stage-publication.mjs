@@ -111,9 +111,12 @@ if (existsSync(registrySource)) stage(readFileSync(registrySource), registryTarg
 else rmSync(registryTarget, { force: true });
 
 // Operator pages a workflow commits whole under public/, served at the same path.
+// They link the design tokens staged here, so they take the site's colours.
 for (const page of ['lab/small-model-tests/index.html']) {
 	const source = join(publicRoot, ...page.split('/'));
-	if (existsSync(source)) stage(readFileSync(source), join('static', ...page.split('/')));
+	if (!existsSync(source)) continue;
+	stage(readFileSync(source), join('static', ...page.split('/')));
+	stage(readFileSync(join('src', 'styles', 'tokens.css')), join('static', 'lab', 'tokens.css'));
 }
 
 console.log(

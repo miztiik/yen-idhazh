@@ -1,8 +1,7 @@
 """Does naming the days a read will open name every file it could open, and no other?
 
 The names are pinned literally for a window that crosses a month and a year, so a change to the
-compact folder layout, or to the way a day is spelled, fails here by name. The digest tool's
-window is the same function over the days that end on its last day.
+compact folder layout, or to the way a day is spelled, fails here by name.
 
 What this cannot settle is whether a given reader opens only these files: a tenant's own
 declaration is held against its loaders in the tenant's tests.
@@ -14,7 +13,6 @@ import pytest
 
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger.window_inputs import inputs_of_days
-from utilities.publication_inputs import ledger_window
 
 pytestmark = pytest.mark.contract
 
@@ -78,10 +76,3 @@ def test_a_stamp_that_is_not_a_day_is_refused(stamp: str) -> None:
     """A declaration naming a folder nothing reads would look complete and fetch the wrong files."""
     with pytest.raises(ValueError):
         inputs_of_days(WHICH, [stamp])
-
-
-def test_the_digest_tools_window_is_the_days_that_end_on_its_last_day() -> None:
-    assert ledger_window(WHICH, through="2027-01-01", days=2) == inputs_of_days(
-        WHICH, ["2026-12-31", "2027-01-01"]
-    )
-    assert ledger_window(WHICH, through="2027-01-01", days=0) == INDEXES

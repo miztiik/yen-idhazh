@@ -2,10 +2,9 @@
 
 One row per retired feed endpoint, filed under `state/raw/feed-retirements/`
 through the ledger door. No job files one now: the saved rows stay readable
-through `ledger.load_retirements`, and the source-health view marks each
-address they name as retired. A row never edits `config/sources.json`, which
-stays the registry a person curates. `csv_row` below spells a row as text cells,
-which is how the door's settlement names a cell a dropped row held, and
+through `ledger.load_retirements`. A row never edits `config/sources.json`,
+which stays the registry a person curates. `csv_row` below spells a row as text
+cells, which is how the door's settlement names a cell a dropped row held, and
 `from_csv_row` reads those cells back.
 
 Retirement is filed against the endpoint and never against the feed. The key is

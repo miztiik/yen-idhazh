@@ -120,8 +120,8 @@ jobs:
           path: ${{ runner.temp }}/small-model-report
           if-no-files-found: error
           retention-days: ${{ needs.plan.outputs.retention_days }}
+      # Replacing the page, Git over HTTPS packs thin and needs the old page's blob, which this
+      # blobless checkout lacks; so lazy fetching stays on.
       - name: Publish the report page
         if: ${{ github.ref == 'refs/heads/main' }}
-        env:
-          GIT_NO_LAZY_FETCH: '1'
         run: bun run --no-install tools/small-model-tests/src/publish-report.ts --page "$RUNNER_TEMP/small-model-report/index.html"

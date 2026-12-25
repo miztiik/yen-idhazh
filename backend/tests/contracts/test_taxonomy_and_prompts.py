@@ -11,7 +11,6 @@ from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.contracts.item_health import (
     FAILURE_CODE_STAGES,
-    SOURCE_NEUTRAL_FAILURE_CODES,
     TERMINAL_STAGES,
     FailureCode,
     ItemHealthRow,
@@ -24,7 +23,6 @@ from ._fixtures import (
     DOC_ITEM_HEALTH,
     DOC_ONE_URL,
     backticked,
-    paragraph_after,
     taxonomy_fixture,
 )
 
@@ -149,57 +147,11 @@ def test_classification_vocabulary_respects_configured_stance_gates() -> None:
         Taxonomy.model_validate(missing_question)
 
 
-def test_recorded_item_health_codes_never_count_against_a_source() -> None:
-    assert FailureCode.NOT_ATTEMPTED in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.MODEL_UNREACHABLE in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.MODEL_REFUSED in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.NOT_PROSE in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.TOO_SHORT not in SOURCE_NEUTRAL_FAILURE_CODES
-    assert FailureCode.HTTP_CLIENT_ERROR not in SOURCE_NEUTRAL_FAILURE_CODES
-
-
-def test_a_signal_that_publishes_is_never_charged_to_a_source() -> None:
-    """`counts_against_source` reads the outcome before it reads the code.
-
-    A signal that records and still publishes would otherwise charge its feed for
-    every story the feed published. The three shape signals whose switch is off
-    ride on an `ok` row and are neutral twice over - by outcome and by the set.
-    `too_short` is the one whose switch the committed config turns on, so it is
-    free where the item published and charged where the item was rejected, which
-    is what spares a feed registered as publishing abstracts.
-    """
-    for code in (
-        FailureCode.NOT_PROSE,
-        FailureCode.BOILERPLATE,
-        FailureCode.CONTAMINATED,
-    ):
-        assert code in SOURCE_NEUTRAL_FAILURE_CODES, f"{code.value} rides on an ok row"
-
-    published = ItemHealthRow.from_json(
-        read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "published.json")
-    )
-    short_and_published = published.model_copy(
-        update={"outcome": ItemOutcome.OK, "code": FailureCode.TOO_SHORT}
-    )
-    short_and_rejected = published.model_copy(
-        update={"outcome": ItemOutcome.FAILED, "code": FailureCode.TOO_SHORT}
-    )
-    assert not short_and_published.counts_against_source
-    assert short_and_rejected.counts_against_source
-
-
 @pytest.mark.parametrize(
     "code", [FailureCode.COPIED_SOURCE, FailureCode.LEAKED_ADDRESS], ids=lambda c: c.value
 )
-def test_a_refused_reply_is_the_models_fault_and_never_the_feeds(code: FailureCode) -> None:
-    """A wire service publishing short briefs must not be quarantined for our model.
-
-    `collect.availability_strikes_before_rest` is 5, so leaving either code out
-    of the source-neutral set would take a working feed off the list on the fifth
-    copy.
-    """
+def test_a_refused_reply_stops_at_summarize(code: FailureCode) -> None:
     assert FAILURE_CODE_STAGES[code] == frozenset({ItemStage.SUMMARIZE})
-    assert code in SOURCE_NEUTRAL_FAILURE_CODES
 
 
 @pytest.mark.parametrize(
@@ -222,13 +174,11 @@ def test_a_refused_reply_survives_the_ledger_round_trip(code: FailureCode) -> No
     restored = ItemHealthRow.from_csv_row(row.csv_row())
     assert restored.code is code
     assert restored.summary_words == 44
-    assert restored.counts_against_source is False
     assert restored == row
 
 
-def test_a_prompt_that_did_not_fit_is_our_budget_and_not_the_sources_fault() -> None:
+def test_a_prompt_that_did_not_fit_stops_at_summarize() -> None:
     """The article was long. The context window and the truncation cap are ours."""
-    assert FailureCode.CONTEXT_EXCEEDED in SOURCE_NEUTRAL_FAILURE_CODES
     assert FAILURE_CODE_STAGES[FailureCode.CONTEXT_EXCEEDED] == frozenset({ItemStage.SUMMARIZE})
 
 
@@ -236,9 +186,8 @@ def test_an_item_health_row_written_before_the_context_code_still_reads() -> Non
     """Section 10's release blocker for an additive enum member.
 
     A row this month's ledger already holds carries the previous schema stamp
-    and a code minted before today. It must still load, and it must still read
-    as source-neutral, or a committed ledger stops parsing on the day the
-    vocabulary grows.
+    and a code minted before today. It must still load, or a committed ledger
+    stops parsing on the day the vocabulary grows.
     """
     row = ItemHealthRow.from_json(
         read_text(CONTRACT_FIXTURES_DIR / "item-health-row" / "summarize-model-unreachable.json")
@@ -247,7 +196,6 @@ def test_an_item_health_row_written_before_the_context_code_still_reads() -> Non
     assert row.version == "2026-08-24T18:30"
     assert row.version != ItemHealthRow.schema_version()
     assert row.code is FailureCode.MODEL_UNREACHABLE
-    assert row.counts_against_source is False
     assert ItemHealthRow.from_csv_row(row.csv_row()) == row
 
 
@@ -317,15 +265,3 @@ def test_the_pages_that_name_the_summarize_codes_still_agree_with_the_enum() -> 
     listed = re.findall(r"^\| Summary `([a-z_]+)`", read_text(DOC_ONE_URL), re.MULTILINE)
     assert set(listed) == summarize_only
     assert len(listed) == len(summarize_only), "the one-URL page lists a code twice"
-
-
-def test_the_item_health_page_splits_the_codes_the_way_the_contract_does() -> None:
-    """The source-neutral split is a promise about which feed gets quarantined."""
-    text = read_text(DOC_ITEM_HEALTH)
-    neutral = {code.value for code in SOURCE_NEUTRAL_FAILURE_CODES}
-
-    assert backticked(paragraph_after(text, "never count against a source:")) == neutral
-    assert (
-        backticked(paragraph_after(text, "can count against the source:"))
-        == {code.value for code in FailureCode} - neutral
-    )

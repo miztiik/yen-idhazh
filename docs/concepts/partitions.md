@@ -226,14 +226,13 @@ indexes. No derived summary changes what a later reader can recover.
 
 **A day tree's filenames are an index of which days the ledger holds, and a
 bridge reads that index instead of doing calendar arithmetic.**
-`telemetry.publish.source_health._recent_item_health` wants the newest
-`source_yield_min_complete_days` dates the ledger actually recorded, which is not
-the set a calendar window of the same width names - a gap in the record leaves
-the window short, and widening it until it is long enough reads back to the first
-run the project made. `ledger.held_days` reads that index from the two compact
-indexes and the raw day folders' names, so the newest `keep` days are the answer
-and no data file behind them is opened. A month name could not do this: it says
-only that the ledger holds records somewhere inside that month.
+`ledger.held_days` reads that index from the two compact indexes and the raw day
+folders' names, so a reader that wants the newest recorded dates takes them from
+the end of the list and no data file behind them is opened. A calendar window of
+the same width is not that set - a gap in the record leaves it short, and
+widening it until it is long enough reads back to the first run the project
+made. A month name could not do this either: it says only that the ledger holds
+records somewhere inside that month.
 
 What day grain buys is the two properties in the first bullet, and a
 windowed read that opens exactly the days it names - where a 90-day cover over
@@ -307,7 +306,7 @@ commitment to convert any of them.
 
 | Collection | Path | Writer | Why not |
 | --- | --- | --- | --- |
-| Source health view | `frontend/public/source-health.json` | `telemetry.publish.source_health`, run on demand | One document, written whole each time the fold runs. Assemble no longer runs it, so the committed copy is the fold of 2026-12-08 and nothing refreshes it. Its read is bounded to the recorded dates it needs, so it does not walk all history to write the same document. |
+| Source health view | `frontend/public/source-health.json` | Digest Publisher, at every publication | One document, written whole each time. Its read is bounded to named days, so it does not walk all history to write the same document. |
 | Clean article corpus | `<dataset_root>/corpus.meta.json` and its named `active/<sha256>.jsonl` parts | Native harvester, optional digest publication | Location, capacity and monthly replacement bounds come from dedicated harvester config. Exact LF bytes and no merge driver preserve part identities. Gardener alone writes the separate `corpus-squash.meta.json` history checkpoint. |
 | Published days | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | Digest Publisher | Partitioned by **day**. The month partitions above are keyed off this tree, and so is the published ledger. |
 

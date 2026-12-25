@@ -25,7 +25,6 @@ from idhazh.contracts import (
     console_band,
 )
 from idhazh.contracts.base import Contract
-from idhazh.contracts.source_health_view import SourceHealthView
 
 
 @dataclass(frozen=True)
@@ -47,7 +46,8 @@ class ConsolePayload:
     why: str
 
 
-#: The remaining public projections, in the order a cold load needs them.
+#: The Python-declared public projections, in the order a cold load needs them.
+#: The source view is declared in TypeScript (`packages/common-contracts`).
 #:
 #: The band is fetched first. Native ledger indexes own the route's date reach.
 CONSOLE_PAYLOADS: Final[tuple[ConsolePayload, ...]] = (
@@ -59,17 +59,6 @@ CONSOLE_PAYLOADS: Final[tuple[ConsolePayload, ...]] = (
         why=(
             "The one thing an operator reads first: did it work, what is worst, how "
             "much room is left."
-        ),
-    ),
-    ConsolePayload(
-        reader="payload.ts sourceHealthView()",
-        published_to="frontend/public/source-health.json",
-        contract=SourceHealthView,
-        forbidden=frozenset(),
-        why=(
-            "The source census, already published. It is on this list because a list "
-            "that omitted what is already done would read as a list of what is left, "
-            "and the next reader would have to work out which."
         ),
     ),
 )

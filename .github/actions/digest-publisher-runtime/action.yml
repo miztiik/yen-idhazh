@@ -25,7 +25,7 @@ runs:
       run: |
         set -euo pipefail
         for package in backend/visuals backend/digest-publication services/data-delivery \
-                       services/digest-publisher services/harvest-corpus services/model-guardrails; do
+                       services/digest-publisher services/feed-ingest-plan services/harvest-corpus services/model-guardrails; do
           bun install --frozen-lockfile --ignore-scripts --cwd "$package"
         done
         npm ci --ignore-scripts --prefix tools/check-publication

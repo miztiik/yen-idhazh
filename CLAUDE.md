@@ -1,6 +1,6 @@
 # Yen Idhazh: Engineering Contract
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Non-negotiable contract for any human or AI agent working in this repo.
 
@@ -120,7 +120,7 @@ These operationalize the guardrails and shape every subsystem.
 
 - **Producers.** Structured records to stderr, set up once at each entry point.
 - **Frontend.** The browser console, and only the browser console. A published page logs what a reader would need to hand back when something looks wrong. No SDK, no beacon, no request to a collector.
-- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), so a log line and a persisted payload never disagree about what happened.
+- **Every log record is the event payload.** A stage logs the same structured envelope it emits (section 1a), and a run that keeps a run log keeps each envelope whole there. The console may show fewer of its fields (`config/run-log.json`), never a different value, so a log line and a persisted payload never disagree about what happened.
 - **Secrets never reach a log record.** Not a token, not a signed URL, not a request header.
 - **Observability telemetry** Producer telemetry collated and persisted through commits under `/state`, sharded by time granularity - preferably daily, or falling back to month or year.
 
