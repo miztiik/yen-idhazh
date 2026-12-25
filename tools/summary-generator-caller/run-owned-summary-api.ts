@@ -11,7 +11,11 @@ async function run(signal: AbortSignal) {
   writeFileSync(listenerLog, "", "utf8");
   const listener = await startSummaryApi({
     signal,
-    writeEvent: event => appendFileSync(listenerLog, `${JSON.stringify(event)}\n`, "utf8"),
+    writeEvent: event => {
+      const line = JSON.stringify(event);
+      appendFileSync(listenerLog, `${line}\n`, "utf8");
+      console.error(line);
+    },
   });
   try {
     await waitSummaryApi(undefined, signal);
