@@ -1,11 +1,11 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-25
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
 It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md),
-whose model the package's second, optional process [serves to Python callers](#the-search-encoder).
+whose model the package's second, optional process [serves to other callers](#the-search-encoder).
 
 ## Install and prepare
 
@@ -97,8 +97,9 @@ state or authorize a release.
 ## The search encoder
 
 The search encoder is a second process in this package. It serves 384-wide
-vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors from the weights a reader's tab queries them with. It is
+vectors from the int8 MiniLM the browser also loads, so the digest publisher and
+other callers write and measure search vectors with the weights a reader's tab
+queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
@@ -239,8 +240,9 @@ environment; no environment value can name another address. Its `encode(texts)` 
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
 `max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
 search vectors, the vector backfill and the retrieval tool, and
-`classification_encoding.max_tokens` for article tags. The work shard uses the
-client for [article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
+`classification_encoding.max_tokens` for article tags. The digest work shard calls the
+same route from TypeScript for
+[article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad

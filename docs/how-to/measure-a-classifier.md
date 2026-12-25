@@ -1,6 +1,6 @@
 # Measure a classifier
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How `corpus/reference-dataset-1/` is built, why it is built that way, and what a
 person does with it. It exists so that an accuracy figure for the article
@@ -86,10 +86,10 @@ machine listener that serves the cleaner. `plan` and `verify` do not reach it:
 `bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split --extractor <reader identity>`
 ([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 
-- **`plan`** walks every committed day, subtracts the fine-tuning window and its
-  holdout, and takes at most `reference_dataset.rows_per_domain_max` articles
-  from each registrable domain, round-robin. Without that cap the set is the two
-  largest wire services and a tail.
+- **`plan`** reads the days named with `--day`, drops every address the set
+  already holds, and takes at most `reference_dataset.rows_per_domain_max`
+  articles from each registrable domain, round-robin. Without that cap the set is
+  the two largest wire services and a tail.
 - **`split`** draws the split and **refuses to write anything** if any check
   above fails. It names what failed.
 - **`verify`** re-runs every check over what is committed, and adds one more: the
@@ -97,12 +97,10 @@ machine listener that serves the cleaner. `plan` and `verify` do not reach it:
   reading of a text, so a text edited in place makes its label a reading of
   nothing.
 
-`plan` is the one growing read and it is a verb a person types, never a step
-anything schedules (Guardrail #12). Measured 2026-09-13 on an Intel Core
-i7-1265U: 23 committed days, 24,244,409 bytes, 9,278 items, 1.3 seconds. It
-rises by about one day and 1 MB every day the pipeline runs. Nothing repeats it:
-the tests are driven from `tests/fixtures/reference-dataset/`, and `verify`
-reads only the frozen set and the capped fine-tuning window.
+`plan` reads only the days it is given (Guardrail #12). Measured 2026-09-13 on an
+Intel Core i7-1265U over 23 committed days: 24,244,409 bytes, 9,278 items, 1.3
+seconds. The tests are driven from `tests/fixtures/reference-dataset/`, and
+`verify` reads only the frozen set.
 
 ## What the set is not a fair sample of
 

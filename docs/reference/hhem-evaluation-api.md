@@ -1,6 +1,6 @@
 # HHEM evaluation API
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 Which fields, identities and startup settings the standalone TypeScript HHEM
 evaluator (`services/faithfulness-scorer`) accepts on its `2026-12-17`
@@ -55,13 +55,13 @@ Table B - Result fields
 | Id | Field | Contract |
 | --- | --- | --- |
 | B1 | `version`, `status` | `"2026-12-17"`; status is `complete`, `partial` or `failed`. |
-| B2 | `execution_id`, `request_id`, `correlation_id`, `terminal_event_id` | Execution UUIDv4; nullable caller UUIDv4 values before validation; nullable CloudEvents UUIDv4 when terminal stderr logging fails. |
+| B2 | `service_instance_id`, `pid`, `execution_id`, `request_id`, `correlation_id` | The answering process; execution UUIDv4; nullable caller UUIDv4 values before validation. |
 | B3 | `hhem`, `hhem_full`, `hhem_delta` | Nullable finite scores in `[0, 1]`. `hhem_delta` is `hhem - hhem_full` in `[-1, 1]` when both scores exist, otherwise `null`. |
 | B4 | `effective_settings` | Resolved `{ chunk_words, chunk_overlap_words, hhem_full, include_window_details }`, or `null` before valid resolution. |
 | B5 | `windows` | Nullable `{ primary, full, full_reused_primary }` with `planned` (`>= 1`) and `scored` (`0 <= scored <= planned`). |
-| B6 | `model` | Nullable `FaithfulnessModelIdentity` (`model_id`, `onnx_subpath`, `tokenizer_id`, `verified_onnx_sha256`, `verified_tokenizer_sha256`, `max_length`, `runtime_versions` for `bun`, `onnxruntime_node`, `tokenizers`). |
+| B6 | `model` | Nullable `FaithfulnessModelIdentity` (`checkpoint`, `conversion`, `foundation`, `revision`, `weights_sha256`, `graph_sha256`, `tokenizer_sha256`, `runtime_versions` for `bun`, `onnxruntime`, `tokenizers`). |
 | B7 | `timings_ms` | Nullable nonnegative finite `queue_wait`, `primary_scoring`, `full_scoring`, `total` in milliseconds. |
-| B8 | `errors` | Closed `FaithfulnessErrorDetail` array (`empty` on `complete`; nonempty on `partial` and `failed`). |
+| B8 | `errors` | Closed `ErrorDetail` array (empty on `complete`; nonempty on `partial` and `failed`). |
 | B9 | `window_details` | Optional `{ primary, full }` arrays of `{ index, start_word, end_word, score }` present only when `include_window_details` resolved `true`. |
 
 `FaithfulnessHealthSchema` (`version: "2026-12-17"`) reports
@@ -71,7 +71,7 @@ Table B - Result fields
 
 ## Safe errors
 
-`FaithfulnessErrorDetailSchema` contains `code`, `phase` (`service`, `request`,
+`ErrorDetailSchema` contains `code`, `phase` (`service`, `request`,
 `queue`, `primary`, `full`), nullable `field`, nullable `window_index` and a
 fixed `message`. Unknown caller property names and raw values are discarded.
 
@@ -85,29 +85,29 @@ Table C - Closed error codes and HTTP status
 | C4 | `BODY_TOO_LARGE` | 413: `execution.max_request_bytes` exceeded. |
 | C5 | `UNSUPPORTED_MEDIA` | 415: non-JSON media type or content encoding. |
 | C6 | `QUEUE_FULL` | 429: waiting queue full; includes `Retry-After`. |
-| C7 | `QUEUE_TIMEOUT`, `SERVICE_STOPPED`, `MODEL_NOT_READY` | 503: queue wait expired (`Retry-After` included) or scorer not ready. |
+| C7 | `QUEUE_TIMEOUT`, `SERVICE_STOPPED`, `WORKER_NOT_READY` | 503: queue wait expired (`Retry-After` included) or scorer not ready. |
 | C8 | `EVALUATION_TIMEOUT` | 504: `execution.request_timeout_ms` expired during primary or full scoring. |
-| C9 | `MODEL_LOAD_FAILED`, `MODEL_SCORING_FAILED`, `INVALID_MODEL_OUTPUT`, `LOGGING_FAILED`, `INTERNAL_ERROR` | 500: ONNX session, output validation, stderr CloudEvents or internal failure. |
+| C9 | `MODEL_LOAD_FAILED`, `MODEL_IDENTITY_CHANGED`, `MODEL_SCORING_FAILED`, `INVALID_MODEL_OUTPUT`, `INTERNAL_ERROR` | 500: ONNX session, model identity, output validation or internal failure. |
+| C10 | `CLIENT_DISCONNECTED` | No HTTP status: the caller left before delivery, and only server diagnostics carry it. |
 
 ## Authored startup settings and preparation
 
 `config/summary-evals/faithfulness-scorer.json` (`version: "2026-12-17"`) owns
-model coordinates, runtime bounds, window defaults and CloudEvents logging.
-`config/hono-server.json` owns the `faithfulness-scorer` loopback listener
-(`127.0.0.1:8797`). No model commit SHAs or file digests are hardcoded in
-committed config.
+model sources, runtime bounds and window defaults. `config/hono-server.json`
+owns the `faithfulness-scorer` loopback listener (`127.0.0.1:8797`). No model
+commit SHAs or file digests are hardcoded in committed config. Prepared assets
+and their `verified-assets.json` live under `backend/var/faithfulness-scorer/`.
 
 Table D - Committed settings in `config/summary-evals/faithfulness-scorer.json`
 
 | Id | Keys | Default values |
 | --- | --- | --- |
-| D1 | `model.huggingface_id`, `model.onnx_subpath`, `model.tokenizer_huggingface_id` | `vectara/hallucination_evaluation_model` (`onnx/model.onnx`) and `google/flan-t5-base` (`tokenizer.json`). |
-| D2 | `model.cache_dir`, `verification.evidence_path` | `backend/models/faithfulness-scorer` and `backend/var/faithfulness-scorer/verified-assets.json`. |
-| D3 | `execution.max_request_bytes`, `execution.body_read_timeout_ms`, `execution.request_timeout_ms` | `1048576` bytes (1 MiB), `5000` ms body read, `120000` ms evaluation deadline. |
+| D1 | `checkpoint`, `conversion`, `foundation` | `vectara/hallucination_evaluation_model`, `FamiliarTools/HHEM-2.1-Open-onnx` and `google/flan-t5-base`. |
+| D2 | `max_artifact_bytes`, `max_tokenizer_bytes`, `metadata_timeout_seconds` | `500000000` bytes, `5000000` bytes and `180` seconds. |
+| D3 | `execution.threads`, `execution.max_request_bytes`, `execution.body_read_timeout_ms`, `execution.request_timeout_ms` | `2` threads, `1048576` bytes (1 MiB), `5000` ms body read, `120000` ms evaluation deadline. |
 | D4 | `scoring.chunk_words`, `scoring.chunk_overlap_words`, `scoring.max_windows_per_comparison` | `5000` words, `500` overlap words, `256` windows maximum per comparison. |
 | D5 | `response.hhem_full`, `response.include_window_details` | `false`, `false`. |
 | D6 | `queue.capacity`, `queue.wait_timeout_ms`, `queue.retry_after_seconds` | `8` waiting slots, `60000` ms queue wait, `2` seconds `Retry-After`. |
-| D7 | `logging.level`, `logging.max_event_bytes` | `INFO` and `4096` UTF-8 bytes per CloudEvents JSONL record. |
 
 Prepare verified local ONNX assets before starting the standalone server:
 

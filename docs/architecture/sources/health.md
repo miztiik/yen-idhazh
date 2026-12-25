@@ -1,6 +1,6 @@
 # Source Health
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What the source-health view says about each active source, what the saved feed rows still record, and what the console draws from both. Nothing on this page decides a run.
 
@@ -16,15 +16,15 @@ Three ledgers describe how a source behaved. The ledger door files each one ([..
 
 | Ledger | One row is | Filed by | Read by |
 | --- | --- | --- | --- |
-| `feed-health`, under `state/raw/feed-health/` and `state/compact/feed-health/` | one feed read in one run | the former Python plan stage; no job files one now | the console band and the Voices failure panel |
-| `feed-retirements`, under `state/raw/feed-retirements/` and `state/compact/feed-retirements/` | one feed address a run stopped asking | the former Python path; no job files one now | nothing |
+| `feed-health`, under `state/raw/feed-health/` and `state/compact/feed-health/` | one feed read in one run | no job files one now | the console band and the Voices failure panel |
+| `feed-retirements`, under `state/raw/feed-retirements/` and `state/compact/feed-retirements/` | one feed address a run stopped asking | no job files one now | nothing |
 | `item-health`, under `state/raw/item-health/` and `state/compact/item-health/` | one planned item in one run | the work shards and assemble ([item-health.md](item-health.md)) | the view's publishing record |
 
 Nothing writes the first two ledgers now, so the rows already saved are the whole record. The committed `feed-retirements` ledger holds no row. The view is built from the planner's history instead ([below](#three-facts-about-one-address-published-as-three-facts)).
 
 ## One feed read, one row
 
-The former Python plan stage filed one row per feed per run, whether or not the run published. The days a source is worth measuring on are the days a run went badly, and a failure count only reads against the reads it is out of. The cells:
+The saved rows are one per feed per run, filed whether or not the run published. The days a source is worth measuring on are the days a run went badly, and a failure count only reads against the reads it is out of. The cells:
 
 | Cell | What it answers |
 | --- | --- |
@@ -92,10 +92,10 @@ The console band counts feeds resting, failing and unread from the settled feed-
 
 ## One row per feed per run, enforced rather than assumed
 
-`(run_id, feed_id)` is what makes two rows the same record (`ledger.FEED_HEALTH_KEY`). A feed is read once in a run, so two rows under one key are two accounts of one event.
+`(run_id, feed_id)` is what makes two rows the same record. A feed is read once in a run, so two rows under one key are two accounts of one event.
 
 - **A re-run replaces its first try.** Two attempts at one job are one work unit, and the door keeps the file of the higher attempt whole ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)). Packing a day settles it the same way.
-- **Two writers that are not attempts at one work unit settle by `contracts.feed_health.supersedes`**, reached through `ledger.FEED_HEALTH_RULE`. The read that carried entries wins, whichever row is newer: an account that got articles is the read that happened, and an empty one against an address that had just delivered describes that read rather than the feed. Between two rows that agree on that, the later `checked_at` wins. A tie leaves the row already on record.
+- **Two writers that are not attempts at one work unit settle by `preferAnsweredFeedHealth`** ([`prefer-answered-feed-health.ts`](../../../packages/ledger-file-writer/src/settle/prefer-answered-feed-health.ts)). The read that carried entries wins, whichever row is newer: an account that got articles is the read that happened, and an empty one against an address that had just delivered describes that read rather than the feed. Between two rows that agree on that, the later `checked_at` wins. A tie leaves the row already on record.
 - **Every reader settles before it counts.** `consoleBandFeedTrouble` serves the band, and `settled` in `frontend/src/lib/feed-health.ts` serves the console.
 
 ## The saved retirement row

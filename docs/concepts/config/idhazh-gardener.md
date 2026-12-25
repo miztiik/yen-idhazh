@@ -12,9 +12,9 @@ what a knob is at all is [../config.md](../config.md).
 `GardenerConfigSchema` and `TaskPolicySchema`
 (`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
 `gardener-task.schema.ts`) declare both inputs and admit what the tables below
-say. No Python model reads them.
+say.
 [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
-says how the Gardener's persisted rows are held to their Python models.
+says which shapes outlive a run and which words Python keeps a copy of.
 
 ## `config/gardener/config/idhazh_gardener.json`
 

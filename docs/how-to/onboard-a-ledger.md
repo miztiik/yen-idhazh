@@ -1,6 +1,6 @@
 # Onboard a Ledger That TypeScript Writes and Reads
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Which edits does a new ledger need before a TypeScript job can write it and
 TypeScript code can read it, and which check refuses each one left out? A
@@ -55,7 +55,6 @@ ledger:
 | Python edit | Why it is needed |
 | --- | --- |
 | The `LedgerName` member (step 2) | The registry refuses to load a name that has none |
-| A new family in one registry test (step 2) | The test names every folder the registry claims |
 | Three test lists (step 4) | Unless a list says TypeScript owns a ledger's row, the tests look for a Python model of it |
 | A `row_columns()` entry, only when a console panel queries the ledger (step 7) | The panel test checks each query's columns against the row |
 
@@ -192,11 +191,15 @@ row through the current contract. A row without `date` also sets
   ledger that neither it nor a model covers, and a case table no list names.
 - In `backend/tests/ledger/test_ledger_files.py`, in
   `test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader`,
-  take the ledger out of `native` beside the Pages run records, or the test
+  add the ledger to `typescript_only` beside the Pages run records, or the test
   reports that it has no key and no row contract:
 
 ```python
-native = door - planner - {LedgerName.PAGES_PUBLICATIONS, LedgerName.EXAMPLE_NOTES}
+typescript_only = {
+    LedgerName.PAGES_PUBLICATIONS,
+    # ... the ledgers already listed
+    LedgerName.EXAMPLE_NOTES,
+}
 ```
 
 ### 5. Name the writer
@@ -274,7 +277,8 @@ Add no Data explorer example query
 ledger: `test_explorer_examples_bind.py` binds each example against Python row
 contracts. A console panel query over the ledger also needs its columns in
 `row_columns()` in `backend/tests/contracts/test_panel_queries.py`;
-`pages_publication_columns()` there reads them from the TypeScript schema.
+`writer_columns("ExampleNoteRowContract")` there reads them from the TypeScript
+writer.
 
 ### 8. Write rows
 

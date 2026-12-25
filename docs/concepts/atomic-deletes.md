@@ -1,6 +1,6 @@
 # Atomic deletes
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What does "atomic" mean for a delete in this project, and why is a range not one?
 
@@ -93,11 +93,10 @@ put 49 files back if the 50th fails. It also leaves two deletion shapes in the
 codebase, which is the thing a reusable core exists to prevent.
 
 **What the change cost, named.** One test property was replaced rather than
-extended: `test_a_move_that_fails_part_way_leaves_the_tree_as_it_was` asserted
-the all-or-nothing rollback, which is exactly the shape the decision removed. The
-property that replaced it is held for a ledger on the door by the test "reports
-what it did when a write fails part way, exits 1, and the same command finishes
-it" in
+extended: the all-or-nothing rollback, which is exactly the shape the decision
+removed. The property that replaced it is held for a ledger on the door by the
+test "reports what it did when a write fails part way, exits 1, and the same
+command finishes it" in
 [`services/gardener/test/prune-ledger-days.test.ts`](../../services/gardener/test/prune-ledger-days.test.ts).
 
 ## See also

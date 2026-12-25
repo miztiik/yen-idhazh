@@ -95,7 +95,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   with Python 3.12 can abort, and Python 3.14 can hang. Run
   `backend/tests/ledger/test_engine_threads.py` on `ubuntu-latest` with Python
   3.12 to compare thread counts around each engine call.
-- **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over a gardener planner test file (since removed) stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two planner test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
+- **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over one test file stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
 - Confirm the interpreter and imported package belong to the intended environment and checkout. Use the documented `IDHAZH_PYTHON` setting for frontend commands that invoke Python.
 - **A tokenizer advisory can print a closed-stream traceback without refusing
   the input.** Quiet resource imports can leave a retained logger using a closed
@@ -122,12 +122,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   `ValueError` alone. A "corrupt payload" recovery case stayed green on an
   accidental `ValidationError` (seen 2026-11-18). The tell is a case that still
   passes after the check it names is switched off. Give the refusal a typed
-  reason and assert that, never the message text:
-  ```python
-  with pytest.raises(RecoveryRefusalError) as caught:
-      worker_files(selected, archives)
-  assert caught.value.reason is RefusalReason.WORKER_PAYLOAD_INVALID
-  ```
+  reason and assert that, never the message text.
 - **A ZIP test for a backslash in an entry name never reaches the backslash check on Windows.**
   `zipfile` rewrites the OS separator to `/` both when it writes a name and when
   it reads one, so `folder\escape` reaches the code as `folder/escape` and the
@@ -144,12 +139,11 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
 - **A compaction test or profile reads as a code regression; it is a slow
   Windows machine.** On a shared Windows box, every small-file open or atomic
   rename the compaction code performs can cost around 30 ms, almost
-  certainly from antivirus scanning the worktree and the system temp folder.
-  The same profile on a stock GitHub `ubuntu-latest` runner took the same
-  file operations well under a millisecond each - see "Where the remaining
-  time goes" in
-  [what-a-compaction-pass-costs.md](../benchmarks/what-a-compaction-pass-costs.md).
-  Before suspecting the code, compare against that Linux reading. Excluding
+  certainly from antivirus scanning the worktree and the system temp folder. A
+  2026-10-03 profile of one fixture measured 27.7 ms per open and 36.2 ms per
+  rename on such a box; the same run on a stock GitHub `ubuntu-latest` runner
+  took well under a millisecond for each.
+  Before suspecting the code, compare against a Linux reading. Excluding
   the worktree and temp folders from the Windows antivirus scanner is the
   person's own machine choice; an agent does not change machine settings to
   fix this.

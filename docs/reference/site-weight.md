@@ -1,6 +1,6 @@
 # What a reader downloads
 
-**Last Updated**: 2026-10-07
+**Last Updated**: 2026-12-25
 
 The published site's size, the bytes a browser receives, and the rules for
 measuring both. [pipeline-cost.md](pipeline-cost.md) covers production compute.
@@ -37,8 +37,7 @@ build before reporting its size or remaining capacity. Use the commands in
 - **Published ledger columns:** parquet footer columns in the same built tree.
   The same native gate reads only the staged `state/` copy, whose
   published-ledger span is capped to the widest console window, so the check
-  does not grow with repository history. The digest workflow's separate Python
-  commands remain until its publisher cutover.
+  does not grow with repository history.
 - **Transfer size:** compressed bytes of the document and fetched assets needed
   for the interaction being measured. `bundle-gate` checks the configured HTML
   and payload bounds; an HTML-only reading misses later downloads.

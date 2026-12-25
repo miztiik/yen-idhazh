@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -8,7 +8,7 @@ This page holds the rules every config file obeys. What one individual knob does
 
 ## What `config/` is
 
-`config/` holds **human-edited, schema-validated tunable knobs**. Both sides read it: `backend/` at build time, and `frontend/` wherever a published surface needs one. Every config file conforms to a typed model in `backend/idhazh/contracts/` before the logic that reads it exists, and to the schema generated from it ([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md)). A config file that fails its schema fails the build (`CLAUDE.md` section 1a).
+`config/` holds **human-edited, schema-validated tunable knobs**. Both sides read it: `backend/` and `services/` at build time, and `frontend/` wherever a published surface needs one. Every config file conforms to a typed schema - a Zod schema under `packages/` or `services/`, or a Pydantic model in `backend/idhazh/contracts/` - before the logic that reads it exists ([../architecture/contracts/schemas.md](../architecture/contracts/schemas.md)). A config file that fails its schema fails the build (`CLAUDE.md` section 1a).
 
 An authored config file is not a recorded pipeline payload. The
 [authored-input update rule](#removing-a-config-field-updates-its-authored-inputs)
@@ -26,7 +26,7 @@ Measured 2026-09-17, before the rule was enforced: `idhazh.json` did not name **
 
 `test_the_config_file_names_every_knob_it_owns` holds every file in `CONFIG_FILES` to this. The fix when it fails is never a hand edit: regenerate through the model, then put back what another file owns.
 
-**What this costs, stated rather than implied.** `idhazh.json` grew from 9,499 to 10,133 bytes and `appearance.json` from 2,856 to 2,911. A reader now scrolls past knobs nobody has moved off their default. That is the price of the alternative being a control surface you can only discover by reading Python.
+**What this costs, stated rather than implied.** `idhazh.json` grew from 9,499 to 10,133 bytes and `appearance.json` from 2,856 to 2,911. A reader now scrolls past knobs nobody has moved off their default. That is the price of the alternative being a control surface you can only discover by reading code.
 
 ## Where a knob is written up
 
@@ -117,7 +117,7 @@ The fix, on 2026-08-26, was a `keywords` list on each lens and each event, holdi
 
 The lesson generalises past this file: **a config entry that declares a thing must also declare how the thing is decided, or it is decoration.** An id and a display name describe a label. They never describe a rule.
 
-The same day found the third shape of the same failure, and it is the worst of them: **a knob that is read, but always against an empty input.** A watchlist score bonus was read on every planned item and added to the score under `if watchlist_hit`, and it could never fire, because `watchlist_hit` was tested against a `watchlist_keys` the caller hardcoded to the empty set. Nothing here was dead code and nothing was unread config, and the term still never moved a number. A test asserting "the bonus lifts the score" passed the whole time, because the test supplied the flag itself. The check that would have caught it pins each term's **size** against its knob rather than only its direction.
+The same day found the third shape of the same failure, and it is the worst of them: **a knob that is read, but always against an empty input.** A watchlist score bonus was read on every planned item and added only when the story named a watched entity, and it could never fire, because the caller matched against an empty set of names. Nothing here was dead code and nothing was unread config, and the term still never moved a number. A test asserting "the bonus lifts the score" passed the whole time, because the test supplied the flag itself. The check that would have caught it pins each term's **size** against its knob rather than only its direction.
 
 ### Removing a config field updates its authored inputs
 
@@ -125,7 +125,7 @@ Repository-authored configuration does not need a persisted-payload version,
 changelog or read-side migration (`CLAUDE.md` section 10).
 
 Remove the key from its declaration and named authored inputs in the same
-commit. `extra="forbid"` still refuses a stale key by name. When a fixture
+commit. A strict schema still refuses a stale key by name. When a fixture
 preserves an older guarantee, keep the fields that provide that evidence;
 unrelated settings can follow the current config reader.
 

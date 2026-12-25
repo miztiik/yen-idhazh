@@ -101,7 +101,7 @@ The command reads trace files from that day alone and applies the current
 retention `window` in `config/gardener/traces.json`, the only Gardener setting
 it reads, even when expired files remain.
 Missing or expired traces leave health visible with a reason.
-The diagnostic matches the retained Python per-item trace ID or the validated
+The diagnostic matches an older per-item trace ID or the validated
 item ID in native Work's W3C analysis and scoring spans. It also checks the
 native span's run and shard against the writer file. Untagged shard work and
 older native spans remain unattributed.

@@ -1,6 +1,6 @@
 # Planner data in the published site
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-25
 
 Which planner table files may a site build publish?
 
@@ -28,10 +28,11 @@ fallback.
 
 ## The final column check
 
-The existing `Check published ledger columns` CI step runs the Python
-published-column command on the built site. It delegates planner-file checking
-to the TypeScript validator; Python does not own a second planner row model.
-The HTTP operator API is not part of this check.
+CI's built-site check,
+[`check-built-site.ts`](../../../tools/check-publication/src/check-built-site.ts),
+checks the published Parquet columns of the built site. It delegates planner
+files to the TypeScript planner-file validator. The HTTP operator API is not
+part of this check.
 
 The gate remains strict. Export admission prevents old incompatible files from
 being presented as current published data, rather than weakening the final

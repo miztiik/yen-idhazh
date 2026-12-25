@@ -1,6 +1,6 @@
 # What a visual plan may say, and what happens to one that is refused
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a chart answer becomes a plan, the four things a plan may not carry, the
 deterministic checks it has to clear, and the ladder a refused plan may step
@@ -12,7 +12,7 @@ who decides a picture at all is [visuals.md](visuals.md).
 
 ## The plan a compiler draws from, and the four things it may not carry
 
-`VisualPlan` in [`backend/idhazh/contracts/visual.py`](../../../backend/idhazh/contracts/visual.py)
+`VisualPlanSchema` in [`backend/visuals/src/declare-visual-plan.ts`](../../../backend/visuals/src/declare-visual-plan.ts)
 is the only thing a compiler is allowed to read, and code builds it: the model never writes
 one ([how](#a-chart-answer-becomes-a-plan-in-code)). It carries
 element references and closed vocabularies: a decision, a purpose, a type, one channel per encoding
@@ -22,14 +22,11 @@ A historical plan can still carry a caption, an explicit emphasis or confidence.
 
 What it may not carry is as much of the contract as what it holds.
 
-Cross-field failures identify both the field and the rule as native structured
-errors. A decline carrying content reports `visual_plan_decline_empty`; a
-visual missing a required field reports `visual_plan_field_required`; a
-reference outside the plan's declared elements reports
-`visual_plan_reference_declared`. Their `field` context names the offending
-field, including an encoding role when relevant. These errors preserve the
-same accepted plans and schema; they do not clear contradictory fields or
-turn an invalid decline into a valid answer. The
+Cross-field failures name the field and the rule: `VisualPlanSchema` adds an
+issue at the field's path for a decline that carries content, a visual missing
+a required field, or a reference outside the plan's declared elements. It never
+clears a contradictory field or turns an invalid decline into a valid answer.
+The
 [decision path](visuals.md#every-none-says-which-gate-refused-it) carries the
 safe diagnosis without copying the rejected payload.
 
@@ -38,7 +35,7 @@ safe diagnosis without copying the rejected payload.
 | **No geometry** | Geometry is a number, and the plan's schema admits exactly one number, `confidence`, which is bounded and never drawn. The model's answer has none, and a payload that names a pixel names a key nothing declares; an undeclared key does not load. |
 | **No literal values** | Every drawn figure is reached through a verified element. The proposal's literal value never supplies the drawing. |
 | **No fabricated source labels** | The model's wording stays in `presentation`, separate from reading references. Historical plans may still carry `display_labels` for source labels. |
-| **No `alt_text`** | The field is not declared, it is named in `FORBIDDEN_FIELDS`, and the module refuses to import if one is added back. |
+| **No `alt_text`** | The field is not declared, and the strict `VisualPlanSchema` refuses a payload that carries it. |
 
 **The geometry ban is what keeps the compiler swappable.** A plan that names a pixel is a plan bound
 to one renderer, and the renderer is a choice this project has already changed once. Nothing in the
@@ -134,9 +131,8 @@ rules are firing.
 ### Config selects requests; code owns correctness
 
 The operator selects names in `visuals.enabled_types` in `config/idhazh.json`.
-Its native `VisualType` enum is declared once in
-`backend/idhazh/contracts/visual_type.py`, and remains importable from
-`contracts/visual.py`. The config rejects unknown or repeated names and an
+The `VisualType` vocabulary is declared once, as `VisualTypeSchema` in
+`packages/common-contracts/src/schemas/visual-data.schema.ts`. The config rejects unknown or repeated names and an
 empty list. Retired names remain readable in historical configuration but are
 excluded from effective selection.
 
@@ -300,13 +296,14 @@ admit more downgrades, so the bar would loosen exactly as quality fell. It is ne
 integer population gives an integer floor and nothing is interpolated into a mark count no published
 visual ever drew.
 
-The worker reads the existing item-health ledger's committed raw and compact
-files through `ledger.load_days` before it starts a shard. It names only the
-previous `visuals.downgrade_lookback_days` UTC dates, excluding the publication
-day; the default is 30 days. Qualifying rows have an OK item outcome, equal
-known requested/delivered types, zero replacement depth and a positive
-delivered mark count. Downgrades, failed deliveries and historical unknowns
-cannot lower the floor.
+Before a shard starts, `prepare-work-visual-history.ts` in
+`services/digest-publisher` reads the item-health ledger's committed raw and
+compact files and hands the worker those rows. It names only the previous
+`visuals.downgrade_lookback_days` UTC dates, excluding the publication day; the
+default is 30 days. Qualifying rows have an OK item outcome, equal known
+requested/delivered types, zero replacement depth and a positive delivered mark
+count. Downgrades, failed deliveries and historical unknowns cannot lower the
+floor.
 
 Keep the newest `visuals.downgrade_max_samples_per_type` qualifying rows per
 type, default 256, ordered by `(date, item_ended_at or "", run_id, item_id)`
@@ -356,18 +353,8 @@ outcomes. The
 [historical compatibility rule](where-a-drawing-becomes-pixels.md#historical-visual-kinds-do-not-enable-a-retired-reader)
 preserves old outcome facts without keeping the retired feature alive.
 
-**Why every field of the model's answer is required, including the null ones.** A field with a
-default is absent from the schema's `required` list, and a constrained decoder emits exactly what
-`required` forces. On an earlier reply shape the model returned a confident `kind` of `chart` with no
-bars in it, twice, because `points` was optional. Required-and-null is the honest shape: every key is
-present, and one the answer does not use is null.
-
-**Why the reason is decoded before the decision.** Pydantic emits properties in declaration order and
-llama.cpp builds its grammar in that order, so **field order is decode order**. With the decision first
-the model committed to an answer and then filled the reason by copying the prompt's own rules back -
-observed live, verbatim, on an earlier reply shape. With the reason first (`why` before `type`), one plain
-sentence about the item grounds the choice that follows. With thinking off it is the model's only room to
-reason; whether it improves answers is read off published runs.
+**Field order is decode order.** llama.cpp builds its grammar in the reply schema's declaration
+order, so moving a field in that schema changes what the model decides first.
 
 **Why the prompt states no base rate.** The first prompt said "Almost always it does not", "the
 right answer roughly two times in three", and "When in doubt, choose none". At `temperature=0`
@@ -419,7 +406,7 @@ story text without a chart.
 | A model checks the plan | A judge that shares the failure modes of the thing judged is not a measurement. `CLAUDE.md` section 1a would now permit one and this subsystem still refuses: every check the plan needs is a comparison against the article's own element table, which is committed data - so the model buys nothing and costs the only guarantee the subsystem sells. |
 | Return one refusal string from the validator | Cheaper to write and it makes every rule unfalsifiable at once. Nothing can then say which check fired, so no check can be retired, tuned or shown to work - and a fixture that trips three rules proves none of them. |
 | Compare unit strings for equality in the validator | Cheaper, and wrong in the direction that matters: it refuses `4,200 tonnes` beside `4.2 kt`, which is the pair a reader most needs joined, while accepting `tonnes` beside `t` only by accident of spelling. |
-| Put the per-type role table in `config/` | It is a relation between two Python enums, and a JSON file can reference neither - so the copy there would be a second spelling that drifts from both. It is also not a knob: a config edit that let a `bar` draw `bins` would publish a plan no compiler has a template for. |
+| Put the per-type role table in `config/` | It is a relation between two closed vocabularies, and a JSON file can reference neither - so the copy there would be a second spelling that drifts from both. It is also not a knob: a config edit that let a `bar` draw `bins` would publish a plan no compiler has a template for. |
 | An eighteen-branch union, one per type, instead of one encodings object | A writer would have to pick a branch before it has picked a type. |
 | A `label` encoding role beside the `labels` field | It names the same marks twice inside one plan, and a plan that names them twice can name them two ways with nothing to settle which. |
 | `confidence` as the ladder's escalating floor | The contract says it gates nothing, and it is the one free number a model can write, which a plan built from a table does not carry - so gating it would let a model decide its own publication on its own say-so. `CLAUDE.md` section 1a permits a model verdict to decide publication; it does not make this number worth trusting, and gating it would also destroy it as a diagnostic. |

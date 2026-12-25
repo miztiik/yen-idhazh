@@ -1,6 +1,6 @@
 # Visual planning and rendering
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How an item gets a numeric chart or - most of the time - nothing at
 all: which pass decides, which gate refuses, and what every refusal is called.
@@ -307,7 +307,7 @@ flowchart TD
 | `C2` | Decides from the article and references reading IDs (before `label`) and display text inside `visual` JSON fields only; cannot author a measured value. |
 | `VP` | Resolves source references into the existing typed plan; no geometry, literal value, authored labels or alt text. |
 | `VV` | Ten checks: elements exist; semantically compatible; units convertible; roles valid for the type; enough data; no duplicate in a role; no invented values; numerals matched; plan version current; stacked parts equal a separate declared whole |
-| `VC` | The chart compiler: the one place chart numbers come into being, each arithmetic result resolved over Tier 1 elements through the closed four-function allow-list - `count`, `sum`, `share_of_declared_whole`, `convert` |
+| `VC` | The chart compiler: the one place chart numbers come into being, each arithmetic result resolved over Tier 1 elements through the closed allow-list - `count`, `sum`, `share_of_declared_whole`, `convert`, `negative_magnitude` |
 | `DJ` | The day's text, and for each item a pointer: the visual's `kind`, its `state`, and where its file is. **No visual data, ever** |
 | `VJ` | A chart as `VisualData`: `item_id`, `type`, `renderer_version`, the flat `marks` pool with provenance, and the encoding that assigns marks to channels |
 | `ROUTE` | Only `chart` or absent/null historical kinds draw. Retired kinds become no visual, including in cached-day ingestion |

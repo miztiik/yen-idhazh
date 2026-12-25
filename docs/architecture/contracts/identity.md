@@ -245,8 +245,8 @@ invented hash. Initial dispatch uses the same normalized URL that was hashed.
 Every actual redirect hop passes the existing target checks and preserves its
 query; its destination is evidence, not a replacement for the initial key.
 
-This rule belongs to the native TypeScript planner.
-[Python normalization](../sources/discovery.md#one-address-per-story),
+This rule belongs to the native TypeScript planner. The
+[labelling tools' address rule](../sources/discovery.md#one-address-per-story),
 public digest identifiers, configured feed slugs and health endpoint keys
 retain their separate rules. No cross-language normalization parity is claimed.
 The [native history contract](../sources/planner-feed-history.md#raw-and-compact-copies)

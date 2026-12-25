@@ -1,6 +1,6 @@
 # Which probabilities llama-server returns under a grammar, 2026-09-21
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and the
 date is in the title; a re-run of this measurement REPLACES this page and moves
 **Last Updated**, and git history holds what it said.
@@ -41,7 +41,7 @@ flag loses the column with no error to read.
 
 | | |
 | --- | --- |
-| Instrument | Retired Python native-completion probe: 3 runs per mode, requesting `n_probs: 25` |
+| Instrument | A one-off native-completion probe: 3 runs per mode, requesting `n_probs: 25` |
 | Weights | `Qwen3.5-9B-Q4_K_M.gguf`, sha256 `03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8` - the file selected for this reading |
 | Build | `b10444-5f754ea0e`, read off `/props` on the running process |
 | Flags | Taken from the preset used by the recorded run |

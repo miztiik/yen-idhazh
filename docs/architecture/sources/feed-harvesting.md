@@ -1,10 +1,10 @@
 # Isolated feed harvesting
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 How do configured feeds become sanitized article candidates?
 This build-time path is the digest's only feed and article intake; there is no
-Python acquisition fallback. The [trust boundary](trust-boundary.md) governs fetched data.
+second acquisition path. The [trust boundary](trust-boundary.md) governs fetched data.
 
 ## Public entry
 
@@ -266,7 +266,7 @@ extraction and content admission.
 Validated work facts feed the run's
 [batched health counters](../contracts/feed-ingest-feedback.md#completed-unit-persistence).
 Actual work-day clocks are separate from the saved age clock.
-Shared Python item-health inputs retain their original format. The
+Shared item-health inputs retain their original format. The
 [native history projection](planner-feed-history.md) defines which failure
 codes can exclude an article without rejecting files that hold other codes.
 

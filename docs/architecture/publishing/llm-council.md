@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -172,9 +172,9 @@ shutdown that fails after every draw finished, with nothing left running, is a
 diagnostic event and a red step; the days it had already prepared stay `ready`,
 because their bytes were verified before the shutdown began.
 
-The native versioned `PreparationReceipt` in
-`backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
-revision, judge and date. Its state distinguishes:
+The versioned `CouncilPreparationReceiptSchema` in
+`packages/common-contracts/src/schemas/council-worker.schema.ts` binds the run,
+attempt, revision, judge and date. Its state distinguishes:
 
 - `ready`: the selected positive width and at least one validated task file.
   Only this state produces judging cells.
@@ -592,11 +592,12 @@ Host compaction keeps the generic pipeline, task and shard identity separate
 from the actual workflow job label. The listener links only the exact
 admitted opening from that runner.
 
-**Writers declare their paths beside themselves.** Tenant paths come back from
-`committed_paths` on the protocol. The venue declares `COUNCIL_RUN_RECORDS` and
-`HOST_FINGERPRINT` beside its resolver; their staging paths come from the ledger
-registry. The collecting utility uses these independent declarations and returns
-without a production record or push when no selected judge is active.
+**Writers declare their paths beside themselves.** Each loaded judge carries its
+own `paths`, and the [tenant loader](../../../tools/council-caller/src/load-council-tenants.ts)
+names the venue's two ledgers, `council-run-records` and `host-fingerprint`; their
+staging paths come from the ledger registry. The collecting job uses these
+independent declarations and returns without a production record or push when
+no selected judge is active.
 Paused trial settlement remains downloadable and never grants publication
 permission.
 

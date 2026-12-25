@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -29,7 +29,7 @@ Each stage consumes one validated payload and emits another. It never reaches in
 - **Every stage is invocable alone**, with a file in and a file out. A stage that can only run as part of the whole pipeline cannot be tested, and is a design error.
 - **Every boundary is a fixture.** Because a payload is plain serializable data, a real captured payload can be replayed in a test with no mocks and no network (Guardrail #7).
 
-The payload shapes are Pydantic models under `backend/idhazh/contracts/`, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
+The payload shapes are Zod schemas under `packages/common-contracts/` or Pydantic models under `backend/idhazh/contracts/`, written before the logic that reads them (Guardrail #3). See [../architecture/contracts/schemas.md](../architecture/contracts/schemas.md).
 
 ## The stages
 
@@ -43,7 +43,7 @@ In order, with what each one owns:
 | **Evaluate** | Scoring the summary, and knowing what each score cannot see. See [evaluation.md](evaluation.md). | One eval row per item, appended to the committed ledger. |
 | **Plan a visual** | Deciding whether an item gets a chart or nothing - where "nothing" is a frequent and correct answer. It runs in the worker that summarized the item, after a valid summary, inside that worker's own time limit. When the model gives no answer, the run log separates a request the server refused because the prompt was too long from a server that never answered at all: the item is decided with no visual either way, but only one of the two means a process is down. See [../architecture/publishing/visuals.md](../architecture/publishing/visuals.md). | A visual decision per item, for the items it reached. |
 | **Render** | Producing the visual the planner asked for. A render failure degrades the item to no visual; it never fails the item. | The visual asset, or nothing. |
-| **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/item-health/`. |
+| **Assemble** | Collecting whatever finished into the published digest, including when some items did not finish. It also completes the item-health census, because it is the only stage that sees every planned item - a worker has already committed the rows for the items it settled, and Assemble adds the rest. See [../architecture/publishing/layout.md](../architecture/publishing/layout.md). | One dated day payload plus its run manifest under `frontend/public/digest/`, and one item-health row per planned item under `state/raw/item-health/`. |
 
 **Collect and Assemble are the only stages that see the whole day.** Everything between them sees exactly one item, which is what allows the middle of the pipeline to run as many independent workers. The TypeScript planner runs Collect, and the Extract of each page it fetches, before any worker starts; it hands the workers one selected-articles file ([Content refresh](../reference/github-actions.md#content-refresh)).
 
@@ -188,8 +188,8 @@ These invariants hold regardless of how the batches are sized:
  [../architecture/contracts/determinism.md](../architecture/contracts/determinism.md).
 - **The picture records what it cost.** Each run
   manifest carries `items_routed` and `route_ms`, the total over the items the
-  work stage decided. Those are the wire keys the manifest froze; the Python is
-  `items_decided` and `decision_ms`. `route_ms` is null when nothing decided, which is a
+  work stage decided. Those are the wire keys the manifest froze; the Python
+  `RunRecord` reads them as `items_decided` and `decision_ms`. `route_ms` is null when nothing decided, which is a
   different fact from zero. A picture is decided inside the shard that read the
   article, so it is bounded by `run.shard_timeout_minutes` along with everything
   else the item costs, and it travels inside its item's decision rather than in
@@ -243,7 +243,7 @@ lists every ledger:
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/` | the canary jobs | What did the pipeline do with each planted hostile input? |
-| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as the Python Collect stage recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, the source-health fold reads the feed rows when it is run on demand, and the Data explorer offers the seen rows |
+| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as earlier runs recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, and the Data explorer offers the seen rows |
 
 Three rules hold for all of them:
 

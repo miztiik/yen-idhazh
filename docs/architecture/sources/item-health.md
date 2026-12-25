@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -23,8 +23,8 @@ item on each run, whether the item succeeds or fails. Two stages write it: a
 shard's `record` stage files its own items when the shard finishes, and the
 shard's commit step commits them once. Assemble writes the whole day's census
 afterwards. Each write is a parquet file of its
-own inside the day, through `ledger.persist`: the ledger door names it, and
-nothing else ever opens that path
+own inside the day, through `persistLedger` in `packages/ledger-file-writer`:
+the ledger door names it, and nothing else ever opens that path
 ([../contracts/persistence.md](../contracts/persistence.md)). A worker also
 leaves its own copy of the row beside the item's other payloads, which is
 [the file below](#the-row-on-the-shard-before-the-ledger-has-it).
@@ -66,20 +66,21 @@ What compaction keeps, what it expires and how the reader floor is checked is
 
 ## The structure
 
-Three files carry one item-health row, and each owns one thing:
+These files carry one item-health row, and each owns one thing:
 
 | Where | What it owns |
 | --- | --- |
 | `backend/idhazh/contracts/item_health.py` | the shape: field order, types, enums, the validator, and `csv_columns` |
 | `ItemHealthRow` | the contract. Every column is declared here first (Guardrail #3) |
-| `backend/idhazh/ledger/persist.py` | the ledger door: the raw file each write becomes, its name and its envelope |
-| `backend/idhazh/ledger/ledger_files.py` | the read: `load_days` for named days and `load_ledger_rows` for the whole ledger, each day settled |
+| `packages/common-contracts/src/schemas/item-health-row.schema.ts` | the Zod copy the workers and assemble write through |
+| `packages/ledger-file-writer` | the ledger door: the raw file each write becomes, its name and its envelope |
+| `backend/idhazh/native_ledger.py` | the Python read for hand tools: `load_days` for named days and `load_ledger_rows` for the whole ledger, answered by the TypeScript reader |
 
 **One definition of the column list.** A raw file's columns are the contract's
-fields in order, typed by `backend/idhazh/ledger/arrow_schema.py`, and
-`ItemHealthRow.csv_columns` returns the same `tuple(model_fields)` for the
-published projection. A writer and a reader cannot disagree, and there is no
-second list to forget.
+fields in order, which `backend/tests/ledger/test_ledger_column_parity.py` holds
+the Zod copy to, and `ItemHealthRow.csv_columns` returns the same
+`tuple(model_fields)` for the published projection. A writer and a reader cannot
+disagree, and there is no second list to forget.
 
 **The file layout.** One directory per calendar day of the `date` column, nested
 `<YYYY>/<MM>/<DD>/` under `state/raw/item-health/`, and one parquet file inside it
@@ -171,8 +172,8 @@ the first call's prompt and was answered for it, so `cached_tokens` over the ite
 can include both the reused prefix and reuse between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
 Native Work asks for a separate visual plan only when the item has eligible
-chart evidence. A historical `summarize_and_plan` reply already includes the
-plan's cost in its summary slot.
+chart evidence. On an older row whose one reply both summarized and planned, the
+plan's cost is already in the summary slot.
 
 **The row is a census, not an error log.** Successes and failures share one file
 because a rate needs its denominator beside its numerator.
@@ -614,7 +615,7 @@ from active feeds in that window, across 17 feeds, none losing more than 5, agai
 an alarm that needs 30 decisions. So a feed that breaks in bulk is caught at once
 and a feed that occasionally runs short is left alone. Re-measure before quoting
 this: read the window's days of the item-health ledger through
-`ledger.load_days`, keep `code == "too_short"` and group by `source_id`.
+`native_ledger.load_days`, keep `code == "too_short"` and group by `source_id`.
 
 `boilerplate` left that list on 2026-09-17 and came back the same day, and it is
 the only code that has ever moved. It went when a ledger started feeding the
@@ -705,8 +706,7 @@ writer opens a new one. Two tests asked every committed file for a row older
 than the column and went red on 2026-09-01, when a fresh file arrived with 63
 rows and none of them older than either column. The population a migration check
 is about is the rows, and the way to get one that cannot age out is to build the
-older generation rather than to look for it
-(`backend/tests/test_ledger.py::A_RETIRED_GENERATION`).
+older generation rather than to look for it.
 
 ## Caveats
 
@@ -855,8 +855,8 @@ after its summary is written ([Every item, every run, one row](#every-item-every
 Most of what lands in this row is not ours. `cpu_model` comes from a kernel
 file, `summary_finish_reason` and
 `label_finish_reason` from the runtime, `model_quantisation` from committed
-config, and `detail` from whatever went wrong - which, whenever a Pydantic
-`ValidationError` is what went wrong, quotes the value it refused. A page title
+config, and `detail` from whatever went wrong - which, whenever a validation
+error is what went wrong, quotes the value it refused. A page title
 with a curly quote in it therefore arrives inside the message that says the
 title was refused.
 
@@ -866,18 +866,13 @@ columns take a lowercase name. So a character outside the class made the row
 raise - and the row that raised was the one reporting the failure. The evidence
 and the item were lost together, over a dash.
 
-The column closes that itself. `base.fits_its_column` puts `base.fit_cell`
-inside validation, so the fold runs for whoever built the row - the stage, a
-re-file reading an old heading, a test harness, a writer nobody has written yet.
-It reads the class and the length off the column being written, folds Western
-punctuation to its ASCII spelling, replaces each run of anything left with a
-single `?`, and returns a stated floor rather than an empty string where nothing
-survives. There is no door to miss because there is no door.
-
-**A helper a producer has to remember is the shape this replaced, and it had
-already been forgotten.** The fold lived in the log recorder, while the census
-row was built by a path that never called it. So the hardening covered the log
-and left the CSV as it was.
+The workers and assemble therefore fold `detail` before they build a row
+(`foldItemHealthDetail` in `packages/common-contracts`). The Python contract
+folds its text columns inside validation too: `base.fits_its_column` puts
+`base.fit_cell` there, reading the class and the length off the column being
+written. Either fold turns Western punctuation into its ASCII spelling, replaces
+each run of anything left with a single `?`, and returns a stated floor rather
+than an empty string where nothing survives.
 
 Two things the fold will not do. It never folds a column whose rule names an
 identity: `item_id`, `url_key`, `canonical_url`, `vertical` and `source_id` have

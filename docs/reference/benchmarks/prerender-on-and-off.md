@@ -1,6 +1,6 @@
 # What prerendering weighs, on and off, 2026-09-12
 
-**Last Updated**: 2026-09-15
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -49,7 +49,7 @@ Remove-Item frontend/build, frontend/.svelte-kit -Recurse -Force   # retry until
 npm --prefix frontend run build
 Get-ChildItem frontend/build -Recurse -File | Measure-Object Length -Sum
 npm --prefix frontend run bundle-gate
-python -m idhazh site-weight --site-tree build                     # from frontend/
+bun run --cwd tools/check-publication src/check-built-site.ts --site-tree frontend/build
 ```
 
 **The cases are interleaved rather than run three-then-three** because the box

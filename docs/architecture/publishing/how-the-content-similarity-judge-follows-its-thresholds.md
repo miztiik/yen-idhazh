@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -1112,14 +1112,12 @@ beyond the starts came from a simulation over the replayed pools of those nights
 nothing below 0.88 had been judged.
 
 Preparation, shard execution and review use the same settings and canary
-declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`;
-neither has a Python mirror. The runner report likewise has one TypeScript
-declaration, with its unchanged `2026-12-10` stamp. The two ledger contracts now
-also use shared native declarations, with historical admission through the
-[ledger bridge](../contracts/persistence.md#the-door). Their Python lifecycle
-and physical renderer remain unchanged. The native declarations are the only
-row and publication column source; Python mirrors and their drift comparisons
-are removed after transferring their behavioral coverage.
+declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`.
+The runner report likewise has one TypeScript declaration, with its unchanged
+`2026-12-10` stamp. The two ledger contracts are shared TypeScript declarations
+and the only row and publication column source: the TypeScript writer files the
+rows, the Gardener compacts them, and Python reads them through the
+[ledger bridge](../contracts/persistence.md#the-door).
 
 | Key | Default | What it sets |
 | --- | ---: | --- |
@@ -1350,9 +1348,10 @@ short on a sparse night. Stopping depends on usable count, not the balance of YE
 and non-YES answers, and uses the same bounded ledger input (Guardrail #12).
 
 **Identical-headline overrides stay out of cosine fits.** A shared headline scores 1.0
-outright regardless of its cosine, so pooling `headline=True` rows into `evidence_near`
+outright regardless of its cosine, so pooling headline-matched rows into `evidenceNear`
+(`services/content-similarity-judge/src/select-threshold-evidence.ts`)
 would pin the upper logistic curve artificially near 1.0 whenever `upper` approaches 0.94
-or higher. Excluding `headline=True` inside `evidence_near` keeps the logistic curve purely
+or higher. Leaving them out of `evidenceNear` keeps the logistic curve purely
 about cosine similarity while headline matches are still judged and reported in
 `fully_similar` diagnostics.
 
@@ -1382,7 +1381,7 @@ the small slices at its end.
 
 **The shards are CI jobs, not processes on one runner.** The runner is 2 physical cores
 behind 4 logical CPUs, and one `llama-server` on the configured weights plus the shard's
-Python held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
+own processes held at most 10.04 to 11.62 GiB at once, 64 to 74 percent of the runner's 15.61 GiB
 (measured 2026-11-16 over the eight digest work shards of run 2026-11-16-43901478491;
 [model-file.md](../../concepts/config/model-file.md) has how the server uses memory). The
 shards also commit nothing: one job downloads every shard's verdicts and makes one push, so

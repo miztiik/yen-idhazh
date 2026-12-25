@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -21,9 +21,9 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 
 | Ledger | Answers | Grain | Read window |
 | --- | --- | --- | --- |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | When did the Python plan first see this address, for an article whose feed carried no date? Rows already filed under the run's digest date, the newest from 2026-12-08; no job files a new one and no run reads one. The Data explorer may offer them | raw and compact | none; `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input |
+| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | When did the plan first see this address, for an article whose feed carried no date? Rows already filed under the run's digest date, the newest from 2026-12-08; no job files a new one and no run reads one. The Data explorer may offer them | raw and compact | none; `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input |
 | `state/raw/published/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Have we already run this? One file per assemble job | raw and compact | `collect.published_window_days` |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed, the newest from 2026-12-08; no job files a new one | raw and compact | `HEALTH_WINDOW_DAYS` |
+| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed, the newest from 2026-12-08; no job files a new one | raw and compact | the console band's window of the newest days |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did every planned item do? One row per planned item per run, one file per writer | raw and compact | the console window, through compact indexes |
 | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this address gone for good? A row files under the day the address was retired; no job files one, and the committed ledger holds none | raw and compact | the whole tree |
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
@@ -103,8 +103,8 @@ The five planner formats have no snapshot head, revision chain or separate
 score ledger. [The field reference](../../reference/feed-planner-ledgers.md)
 defines their identities, captured values, counters and independent windows.
 One selected-text artifact supplies summarizer input but is not a sixth
-committed ledger. The global Python health family and its public JSON remain
-unchanged.
+committed ledger. The older `feed-health` ledger and the public health JSON are
+separate from these formats.
 
 The run-shards ledger publishes `RunRecord.shards` exactly. Digest Publisher
 files changed counts in the same batch as the staged manifest. An absent count
@@ -124,10 +124,10 @@ The console reads the feed record at build time from its packed files under `sta
 `state/raw/item-health/` is the fastest-growing ledger in the table above. The
 console reads compact rows through the registry-bound query door and compact
 indexes; new raw rows wait for compaction. There is no monthly public telemetry
-projection. Backend windowed reads still use `ledger.load_days`
+projection. Python operator tools read named days through `native_ledger.load_days`
 ([persistence.md](persistence.md#reading-a-whole-ledger)).
 
-`state/raw/feed-retirements/` is read whole, by `ledger.load_retirements`, because a retirement has no time bound; nothing calls it now. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
+`state/raw/feed-retirements/` has no time bound, because a retirement is permanent, and no code reads it now. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
 
 ## The gardener
 
@@ -139,13 +139,11 @@ Two tasks read it: `workflow-runs` and `workflow-artifacts` each read their own 
 
 The published ledger files by the day the published tree itself uses. The assemble job files one raw file under `state/raw/published/` for the day its own rows name, and writes no other day.
 
-Its read carries `collect.published_window_days`, which the committed config sets to 730, or two years: `ledger.load_published` names the days in range and reads those days and no others. A cover of `-1` reads every held month instead, one at a time. **The day grain is what makes a finite cover possible**: a reader opens the days its window names and skips the rest.
+Its read carries `collect.published_window_days`, which the committed config sets to 730, or two years: the planner names the days in range and reads those days and no others, and it accepts no unbounded cover. Story clustering's read of the same ledger also accepts `-1`, which walks from the first ledger year. **The day grain is what makes a finite cover possible**: a reader opens the days its window names and skips the rest.
 
 Daily size follows the work actually published across runs. There is no daily
 publication count ceiling; scheduled triggers live in
 [the digest workflow](../../../.github/workflows/digest.yml).
-
-The unbounded read folds one held month into the answer before it reads the next, whatever the history holds. `backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time` builds six months and checks that the unbounded path asks for each held month. This is a behavior check, not a peak-memory measurement. See [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
 ## Why the two whole-read ledgers file by day anyway
 

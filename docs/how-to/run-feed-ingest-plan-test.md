@@ -1,6 +1,6 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-25
 
 How do you check the TypeScript planner without changing daily publication?
 Use offline cases for validation. The manual workflow performs real feed work
@@ -102,9 +102,8 @@ bun run --cwd services/feed-ingest-plan check
 bun run --cwd services/feed-ingest-plan test
 ```
 
-Planner contracts are owned and tested in TypeScript; do not compare them with
-retired Python planner models. A change to a Python-owned shape copied into
-TypeScript still runs the native binding test:
+Planner contracts are owned and tested in TypeScript. A change to a Python-owned
+shape copied into TypeScript still runs the native binding test:
 
 ```text
 python -m pytest backend/tests/contracts/test_native_typescript_bindings.py
@@ -138,8 +137,7 @@ For resource-address changes, combine `article-url-cleanup.test.ts`,
 The named URL vectors check both article and feed-document hashes, exact
 query-bearing dispatches, checked redirects, private-target refusals and
 serialized length bounds. The recorder matches the complete URL; it never
-falls back to a query-free response. Keep Python normalization outside this
-native check and do not claim cross-language parity.
+falls back to a query-free response.
 
 The generated bare-origin case executes the actual commit CLI, checks the
 new remote metadata without raw-day indexes, replays it safely and verifies that

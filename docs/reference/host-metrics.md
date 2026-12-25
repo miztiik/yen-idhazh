@@ -455,10 +455,10 @@ Copying measures median read-plus-write throughput with two cache-sized
 buffers; it does not measure L3 hit or miss counts and runs outside fetch/parse
 CPU windows.
 
-The HHEM workflow helper keeps Python's startup UUIDs and `startup_id` handshake
-unchanged. It passes only pipeline, task and run into the native host identity,
+The HHEM workflow helper identifies each start by a `startup_id` UUID in its
+handshake. It passes only pipeline, task and run into the native host identity,
 then starts a local profile operation. Its existing machine projection contains
-measurements, not a tracing link to uninstrumented Python work. The evaluator's
+measurements, not a tracing link to uninstrumented work. The evaluator's
 separate UUID correlation field and server telemetry response remain unchanged.
 
 The separate default-off [cache probes](host-cache-probes.md) measure exact
