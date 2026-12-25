@@ -64,7 +64,7 @@ export function rankingDiscount(view: SourceHealthView | null, cap: number) {
 	const drawn = discounted.slice(0, cap);
 	const geometry = rankedList(drawn.map((row) => ({
 		label: row.sourceId, value: 1 - row.factor,
-		context: `${row.articles} captured articles`,
+		context: `${row.articles} article checks`,
 		status: row.onTheFloor ? 'on the floor' : undefined
 	})), { rules: [{ at: 1 - snapshot.floor, label: 'the most the ranking takes' }] });
 	if (geometry) {

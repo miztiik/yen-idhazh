@@ -82,9 +82,9 @@ does not serialize another console configuration or an article ledger.
 6. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
    supplied no item row. The ranked value is `1 - reliability`, heaviest
-   discount first, with most captured articles breaking ties. The rule is
+   discount first, with most article checks breaking ties. The rule is
    `1 - reliability_floor`, "the most the ranking takes." Only discounted feeds
-   with captured articles get bars. Measured full-weight feeds and unmeasured
+   with article checks get bars. Measured full-weight feeds and unmeasured
    default-full-weight feeds are separately counted in the tail. The panel names
    the publication's run and the reliability span.
 7. **`why-chosen` - Why the newest day's articles were chosen.** Native

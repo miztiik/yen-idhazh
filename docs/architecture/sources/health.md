@@ -134,7 +134,7 @@ Reading, retirement and the publishing record are decided from different rows, a
 | --- | --- | --- |
 | Reading | What did the address last answer? | the planner's `feed-health-state` rows, labelled as below |
 | Retirement | Has the planner retired the address? | the same rows |
-| Publishing record | What was it offered, and what did it publish? | item-health, plus the planner's article refusals |
+| Publishing record | What was it offered, and what did it publish? | item-health, plus the addresses the planner refused (`rejected-articles`) |
 
 | Reading | What the planner's history shows |
 | --- | --- |
@@ -146,7 +146,7 @@ Reading, retirement and the publishing record are decided from different rows, a
 
 **No column combines two of them.** One credibility score across them was refused: they are different questions with different remedies, and one number tells an operator that something is wrong and nothing about what to do.
 
-**The reliability factor rides beside them and is not another fact of the same kind.** A row's `reliability` is the share of its authority the planner keeps when it ranks: the share of the source's captured articles it admitted over `collect.reliability_window_days`, never below `collect.reliability_floor`. It is 1.0, with `reliability_articles` 0, when nothing was captured, the history is incomplete or `curate_articles.source_reliability_penalty_enabled` is off. The page draws the published factor and does not reduce the rows again, because a second derivation of one factor is two verdicts.
+**The reliability factor rides beside them and is not another fact of the same kind.** A row's `reliability` is the share of its authority the planner keeps when it ranks: the share of the source's article checks it admitted over `collect.reliability_window_days`, never below `collect.reliability_floor`. An article seen by several runs is checked in each, and `reliability_articles` counts those checks. The factor is 1.0, with `reliability_articles` 0, when nothing was checked, the history is incomplete or `curate_articles.source_reliability_penalty_enabled` is off. The page draws the published factor and does not reduce the rows again, because a second derivation of one factor is two verdicts.
 
 **Every state names what the reader loses while it holds.** A state named and not costed is a state nobody can weigh, so the console prints the cost beside each count.
 
@@ -158,7 +158,7 @@ Reading, retirement and the publishing record are decided from different rows, a
 
 ### The publishing record counts addresses, not rows
 
-**An opportunity is one distinct address on a complete UTC date.** A date can run several times and a retried address writes a row on each attempt, so counting rows would multiply both sides of the ratio by however often the schedule fired. A publication is that same address reaching publish on any attempt of that date. An article the planner refuses for a reason the source owns never reaches item-health, so it adds one opportunity and one source-owned loss.
+**An opportunity is one distinct address on a complete UTC date.** A date can run several times and a retried address writes a row on each attempt, so counting rows would multiply both sides of the ratio by however often the schedule fired. A publication is that same address reaching publish on any attempt of that date. An article the planner refuses for a reason the source owns never reaches item-health, so its address is read from `rejected-articles` and adds one opportunity and one source-owned loss, however many runs refused it. The planner's own fault rule decides which refusals are the source's (`isSourceRefusal`).
 
 **Today is never a complete date.** The run is still working, so its addresses have not all been attempted, and counting them would report every source as having failed work it has not reached.
 
@@ -187,7 +187,7 @@ Retirement of a **source** is a person moving a feed into the `retired` key of `
 
 ## Who reads the saved rows
 
-- **The source view** reads the planner's history over the longer of its lifecycle and reliability windows plus `feedback.request_report_closed_days`, and the item-health days of its publishing record. It reads named days only, so neither read grows with the ledgers (Guardrail #12). It reads neither `feed-health` nor `feed-retirements`.
+- **The source view** reads the planner's history over the longer of its lifecycle and reliability windows plus `feedback.request_report_closed_days`, and the item-health and `rejected-articles` days of its publishing record. It reads named days only, so no read grows with the ledgers (Guardrail #12). It reads neither `feed-health` nor `feed-retirements`.
 - **The console band** reads the feed-health days the widest console window preset reaches and counts feeds resting, failing and unread as above.
 - **The Voices failure panel** reads the packed `state/compact/feed-health/` rows at build time. It asks for eight cells - `run_id`, `date`, `feed_id`, `checked_at`, `outcome`, `status`, `items` and `detail` - and no panel draws the address a read asked or what its `robots.txt` said.
 

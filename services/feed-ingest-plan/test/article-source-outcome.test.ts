@@ -4,8 +4,9 @@ import {
   createChildContext, createRootContext, FeedIngestCandidateSchema, PlannerStageContextSchema,
   HarvestDiagnosticsSchema, SourceArticleOutcomeSchema, SourceSnapshotSchema, createCandidateId, deriveUrlKey,
 } from "@idhazh/common-contracts";
+import type { RejectedArticleRow } from "@idhazh/common-contracts";
 import { HarvestArticleResultSchema } from "../src/harvest-feeds/harvest-types";
-import { resolveArticleSourceOutcome } from "../src/article-source-outcome";
+import { isSourceRefusal, resolveArticleSourceOutcome } from "../src/article-source-outcome";
 import { recordRejection } from "../src/harvest-feeds/record-rejection";
 import { attributeIngestOutcome } from "../src/attribute-ingest-outcomes";
 import { createRunHealth } from "../src/run-health";
@@ -100,6 +101,18 @@ test("technical admission uses access and words, not publication age or selectio
   expect(resolveArticleSourceOutcome(paywall, 10, [401, 403], at)?.reason_code).toBe("PAYWALL_OR_BLOCKED");
   expect(SourceArticleOutcomeSchema.safeParse({ disposition: "admitted", reason_code: "EXTRACT_EMPTY", settled_at: at }).success).toBe(false);
   expect(SourceArticleOutcomeSchema.safeParse({ disposition: "source_refused", reason_code: null, settled_at: at }).success).toBe(false);
+});
+
+test("a saved refusal row names a source fault by the same rule", () => {
+  const row = (reason_code: RejectedArticleRow["reason_code"], fetch_failure: RejectedArticleRow["fetch_failure"] = null,
+    http_status: number | null = null) => isSourceRefusal({ reason_code, fetch_failure, http_status });
+  expect(row("PAYWALL_OR_BLOCKED")).toBe(true);
+  expect(row("REJECTED_SCREENING_MIN_WORDS")).toBe(true);
+  expect(row("EXTRACT_EMPTY")).toBe(true);
+  expect(row("FETCH_FAILED_HTTP", "http", 404)).toBe(true);
+  expect(row("FETCH_FAILED", "network")).toBe(false);
+  expect(row("EXTRACT_FAILED")).toBe(false);
+  expect(row("ALREADY_PUBLISHED")).toBe(false);
 });
 
 test("measured quality rejection stays unresolved and is counted once without a source refusal", () => {

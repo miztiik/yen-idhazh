@@ -83,7 +83,7 @@ can include the current candidate.
 | --- | --- | --- |
 | `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
 | `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
-| `stage-digest-source-health.ts` | `source-health.json` | the planner's `feed-health-state` rows and article refusals, and item-health, over named days |
+| `stage-digest-source-health.ts` | `source-health.json` | the planner's `feed-health-state` and `rejected-articles` rows, and item-health, over named days |
 
 The native publication reader for DayMetrics loads only the named UTC day of
 `summary-quality-evals` and `item-health`. It selects an indexed year, month,

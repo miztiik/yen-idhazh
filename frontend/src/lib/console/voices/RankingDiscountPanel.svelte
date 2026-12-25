@@ -13,7 +13,7 @@
 	reserved={{ width, height, name: 'ranking-discount', label: 'Ranking discounts', kind: 'rankedList', emptyStyle: 'empty', missingNote: 'No ranking discounts are available.' }}>
 	{#if discount !== null && discount.snapshot.counted > 0}
 		<p data-lede>{discount.lede}</p>
-		<p class="notes" data-window-exempt="ranking-discount">The planner ranks a feed by the share of its captured articles it admitted over {discount.snapshot.windowDays} days, never below the floor. A feed with no measured share keeps full weight; that is not a measured perfect record.</p>
+		<p class="notes" data-window-exempt="ranking-discount">The planner ranks a feed by the share of its article checks that passed over {discount.snapshot.windowDays} days, never below the floor. An article seen by several runs is checked each time. A feed with no measured share keeps full weight; that is not a measured perfect record.</p>
 		<div class="evidence discount-evidence"><RankedList caption="Ranking discounts" geometry={discount.geometry} maxText={discount.maxText} unmeasuredNote="The ranking factor was not recorded." emptyNote="No feed was discounted by this run." tail={discount.tail}/></div>
 	{/if}
 </Panel>

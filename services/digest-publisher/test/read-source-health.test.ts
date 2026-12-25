@@ -3,7 +3,9 @@ import { afterEach, expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FeedHealthStateRowContract, ItemHealthRowContract, WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  FeedHealthStateRowContract, ItemHealthRowContract, RejectedArticleRowContract, WriterIdentitySchema,
+} from "@idhazh/common-contracts";
 import { endpointKey } from "../../feed-ingest-plan/src/read-ledger-history/read-feed-history";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { buildSourceHealthView } from "../src/build-source-health-view";
@@ -57,10 +59,27 @@ test("planner history, source refusals and census rows reach one view", async ()
     ...JSON.parse(await readFile(join(repository, "tests", "fixtures", "contracts", "item-health-row", "published.json"), "utf8")),
     date: DAY, run_id: `${DAY}-7`, source_id: "a", url_key: "b".repeat(64), vertical: null,
   });
+  const refused = (candidate: number, reason_code: "PAYWALL_OR_BLOCKED" | "ALREADY_PUBLISHED") =>
+    RejectedArticleRowContract.schema.parse({
+      date: DAY, run_id: `${DAY}-7`, attempt: 1, candidate_id: `00000000-0000-4000-8000-00000000000${candidate}`,
+      url_key: "c".repeat(64), feed_id: "a", stage: "screen-article-candidates", reason_code,
+      freshness_cutoff_at: null, http_status: null, fetch_failure: null, error_code: null,
+      pacing_time_ms: null, pacing_settings: null,
+    });
+  const plannerEntry = (name: "feed-health-state" | "rejected-articles") => ({
+    name, family: "feed-ingest-plan", grain: "raw-and-compact" as const,
+    lifecycle_status: "active" as const, prefix: ["feed-ingest-plan", name],
+  });
   await persistLedger({
     ledger: "feed-health-state", outputRoot: stateRoot, rowContract: FeedHealthStateRowContract, rows: [health],
-    registryEntry: { name: "feed-health-state", family: "feed-ingest-plan", grain: "raw-and-compact",
-      lifecycle_status: "active", prefix: ["feed-ingest-plan", "feed-health-state"] },
+    registryEntry: plannerEntry("feed-health-state"),
+    ledgerSettings: settings, period: { tier: "raw", covers: DAY }, writerContext: writer("plan"),
+    updatedAt: `${DAY}T08:00:00.000Z`,
+  });
+  await persistLedger({
+    ledger: "rejected-articles", outputRoot: stateRoot, rowContract: RejectedArticleRowContract,
+    rows: [refused(1, "PAYWALL_OR_BLOCKED"), refused(2, "PAYWALL_OR_BLOCKED"), refused(3, "ALREADY_PUBLISHED")],
+    registryEntry: plannerEntry("rejected-articles"),
     ledgerSettings: settings, period: { tier: "raw", covers: DAY }, writerContext: writer("plan"),
     updatedAt: `${DAY}T08:00:00.000Z`,
   });
@@ -72,7 +91,9 @@ test("planner history, source refusals and census rows reach one view", async ()
   });
   const config = await readSourceHealthConfig(configRoot);
   const evidence = await readSourceHealthEvidence({ root, configRoot, config, now: "2026-01-04T06:00:00Z" });
-  expect(evidence.refusals).toEqual([{ date: DAY, source_id: "a", count: 1 }]);
+  expect(evidence.refusals).toEqual([
+    { date: DAY, source_id: "a", url_key: "c".repeat(64) }, { date: DAY, source_id: "a", url_key: "c".repeat(64) },
+  ]);
   const view = buildSourceHealthView({
     ...evidence, settings: config.settings, today: "2026-01-04", run_id: "2026-01-04-8", generated_at: "2026-01-04T06:00:00Z",
   });

@@ -32,7 +32,7 @@ export const SourceHealthRowSchema = z.strictObject({
   retired_on: DateStampSchema.nullable(),
   ...offerCounts,
   reliability: FiniteSchema.min(0).max(1).describe("Share of its authority the planner keeps when it ranks this source."),
-  reliability_articles: CountSchema.describe("Articles that share was measured over; 0 means no discount was applied."),
+  reliability_articles: CountSchema.describe("Article checks the share was measured over, one per run that saw the article; 0 means no discount."),
   recent_days: z.array(SourceDayYieldSchema),
   days_under_the_mark: CountSchema,
   retires_on: DateStampSchema.nullable(),

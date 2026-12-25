@@ -1,15 +1,16 @@
-/** Which active sources and planner history feed one source view? */
+/** Which active sources, planner history and refused addresses feed one source view? */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SourceArticleRefusalReasonSchema, SourcesFileSchema } from "@idhazh/common-contracts";
+import { RejectedArticleRowContract, SourcesFileSchema } from "@idhazh/common-contracts";
+import { isSourceRefusal } from "../../feed-ingest-plan/src/article-source-outcome";
+import { mapPool } from "../../feed-ingest-plan/src/map-pool";
 import { endpointKey, readFeedHistory } from "../../feed-ingest-plan/src/read-ledger-history/read-feed-history";
+import { readPlannerDay } from "../../feed-ingest-plan/src/read-ledger-history/read-planner-history";
 import { daysAscending } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
-import type { CensusItem, SourceEvidence, SourceRefusals } from "./build-source-health-view";
+import type { CensusItem, SourceEvidence, SourceRefusal } from "./build-source-health-view";
 import { readSourceHealthSettings } from "./read-source-health-settings";
-
-const PLANNER_HISTORY = "feed-health-state";
 
 export async function readSourceHealthConfig(configRoot: string) {
   const read = async (name: string) => JSON.parse(await readFile(join(configRoot, name), "utf8")) as unknown;
@@ -18,14 +19,17 @@ export async function readSourceHealthConfig(configRoot: string) {
     read("sources.json").then(value => SourcesFileSchema.parse(value)),
     read("ledgers.json").then(parseLedgerCatalog),
   ]);
-  const family = ledgers.families.find(held => held.ledgers.some(entry => entry.name === PLANNER_HISTORY));
-  if (family === undefined) throw new Error("The planner history ledger is not registered");
-  const health = {
-    name: PLANNER_HISTORY, family: family.name, grain: "raw-and-compact" as const,
-    lifecycle_status: family.lifecycle_status, prefix: ledgers.require(PLANNER_HISTORY).prefix.split("/"),
+  const registration = (name: "feed-health-state" | "rejected-articles") => {
+    const family = ledgers.families.find(held => held.ledgers.some(entry => entry.name === name));
+    if (family === undefined) throw new Error(`The planner ledger ${name} is not registered`);
+    return {
+      name, family: family.name, grain: "raw-and-compact" as const,
+      lifecycle_status: family.lifecycle_status, prefix: ledgers.require(name).prefix.split("/"),
+    };
   };
   return {
-    settings, health, planner,
+    settings, planner,
+    health: registration("feed-health-state"), refused: registration("rejected-articles"),
     sources: sources.feeds.filter(feed => feed.status === "active"),
   };
 }
@@ -76,34 +80,25 @@ export async function readSourceHealthEvidence(input: {
     article_pass_rate: held.article_pass_rate ?? null, article_captures: held.article_captures ?? null,
   }]));
 
-  // A later attempt of one run replaces its first, so only the highest attempt counts.
-  const admissions = new Map<string, (typeof history.uses.article_admission.rows)[number]>();
-  for (const row of history.uses.article_admission.rows) {
-    if (endpoints.get(row.feed_id) !== row.endpoint_key) continue;
-    const key = JSON.stringify([row.date, row.run_id, row.feed_id]);
-    if ((admissions.get(key)?.attempt ?? 0) <= row.attempt) admissions.set(key, row);
-  }
-  const refusals: SourceRefusals[] = [...admissions.values()].map(row => ({
-    date: row.date, source_id: row.feed_id,
-    count: row.rejection_counts.filter(reason => reason.subject === "article" && reason.attribution === "feed"
-      && SourceArticleRefusalReasonSchema.safeParse(reason.reason_code).success)
-      .reduce((sum, reason) => sum + reason.count, 0),
-  }));
-
   const items: CensusItem[] = [];
-  let recorded = 0, warnings = 0;
+  const recorded: string[] = [];
+  let warnings = 0;
   for (const date of [...days.census].reverse()) {
-    if (recorded === settings.min_complete_days) break;
+    if (recorded.length === settings.min_complete_days) break;
     const day = await readDayMetricsLedger({
       stateRoot: join(root, "state"), configRoot: input.configRoot, date, ledger: "item-health",
     });
     warnings += day.warnings.length;
     if (day.rows.length === 0) continue;
-    recorded++;
+    recorded.push(date);
     items.push(...day.rows);
   }
+  const refusedDays = await mapPool(recorded, planner.harvest.concurrency,
+    date => readPlannerDay(root, config.refused, { day: date }, RejectedArticleRowContract));
+  const refusals: SourceRefusal[] = refusedDays.flatMap(day => day.rows.filter(isSourceRefusal)
+    .map(row => ({ date: row.date, source_id: row.feed_id, url_key: row.url_key })));
   return {
     feeds: config.sources.map(({ id, title }) => ({ id, title })), evidence, items, refusals,
-    warnings: warnings + history.days.filter(day => !day.complete).length,
+    warnings: warnings + history.days.filter(day => !day.complete).length + refusedDays.filter(day => !day.complete).length,
   };
 }

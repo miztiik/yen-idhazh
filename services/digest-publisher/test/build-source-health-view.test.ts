@@ -14,6 +14,9 @@ const seen: SourceEvidence = {
 function item(date: string, address: number, code: ItemHealthFailureCode | null = null, source_id = "a"): CensusItem {
   return { date, source_id, url_key: String(address).padStart(64, "0"), outcome: code === null ? "ok" : "failed", code };
 }
+function refusal(date: string, address: number) {
+  return { date, source_id: "a", url_key: String(address).padStart(64, "0") };
+}
 function build(over: Partial<Parameters<typeof buildSourceHealthView>[0]> = {}) {
   return buildSourceHealthView({
     feeds: [{ id: "a", title: "A" }], evidence: new Map([["a", seen]]), items: [], refusals: [], settings,
@@ -21,7 +24,7 @@ function build(over: Partial<Parameters<typeof buildSourceHealthView>[0]> = {}) 
   });
 }
 
-test("offers are distinct addresses on the newest complete days plus the planner's source refusals", () => {
+test("offers are distinct addresses on the newest complete days, refused ones counted once", () => {
   const view = build({
     items: [
       item("2026-01-01", 9), item("2026-01-02", 1), item("2026-01-02", 1, "no_text"), item("2026-01-02", 2, "paywalled"),
@@ -29,8 +32,8 @@ test("offers are distinct addresses on the newest complete days plus the planner
       item("2026-01-04", 5),
     ],
     refusals: [
-      { date: "2026-01-01", source_id: "a", count: 5 }, { date: "2026-01-02", source_id: "a", count: 2 },
-      { date: "2026-01-04", source_id: "a", count: 9 },
+      refusal("2026-01-01", 6), refusal("2026-01-02", 7), refusal("2026-01-02", 7), refusal("2026-01-02", 8),
+      refusal("2026-01-02", 1), refusal("2026-01-04", 9),
     ],
   });
   expect([view.first_date, view.last_date, view.complete_dates]).toEqual(["2026-01-02", "2026-01-03", 2]);

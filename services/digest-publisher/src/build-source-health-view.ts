@@ -19,8 +19,8 @@ export type SourceEvidence = Readonly<{
 }>;
 
 export type CensusItem = Pick<ItemHealthRow, "date" | "url_key" | "source_id" | "outcome" | "code">;
-/** Articles the planner refused for a reason the source owns, on one day. */
-export type SourceRefusals = Readonly<{ date: string; source_id: string; count: number }>;
+/** One address the planner refused, on one day, for a reason the source owns. */
+export type SourceRefusal = Readonly<{ date: string; source_id: string; url_key: string }>;
 
 type Counts = { opportunities: number; publications: number; source_failures: number };
 
@@ -28,8 +28,8 @@ function censusDates(items: readonly CensusItem[], today: string, keep: number):
   return [...new Set(items.filter(item => item.date < today).map(item => item.date))].sort().slice(-keep);
 }
 
-// One address on one day is one offer however many runs tried it, and a publication outranks a loss.
-function countOffers(items: readonly CensusItem[], refused: number): Counts {
+// One address on one day is one offer however many runs tried or refused it, and a publication outranks a loss.
+function countOffers(items: readonly CensusItem[], refusals: readonly SourceRefusal[]): Counts {
   const offered = new Set<string>(), published = new Set<string>(), lost = new Set<string>();
   for (const item of items) {
     const address = `${item.date} ${item.url_key}`;
@@ -37,10 +37,15 @@ function countOffers(items: readonly CensusItem[], refused: number): Counts {
     if (item.outcome === "ok") published.add(address);
     else if (countsAgainstSource(item)) lost.add(address);
   }
+  for (const refusal of refusals) {
+    const address = `${refusal.date} ${refusal.url_key}`;
+    offered.add(address);
+    lost.add(address);
+  }
   return {
-    opportunities: offered.size + refused,
+    opportunities: offered.size,
     publications: published.size,
-    source_failures: [...lost].filter(address => !published.has(address)).length + refused,
+    source_failures: [...lost].filter(address => !published.has(address)).length,
   };
 }
 
@@ -103,7 +108,7 @@ export function buildSourceHealthView(input: {
   feeds: readonly { id: string; title: string }[];
   evidence: ReadonlyMap<string, SourceEvidence>;
   items: readonly CensusItem[];
-  refusals: readonly SourceRefusals[];
+  refusals: readonly SourceRefusal[];
   settings: SourceHealthSettings;
   today: string;
   run_id: string;
@@ -114,15 +119,14 @@ export function buildSourceHealthView(input: {
   const inside = new Set(dates);
   const axis = dates.slice(-settings.dwell_days);
   const itemsBySource = Map.groupBy(input.items.filter(item => inside.has(item.date)), item => item.source_id);
-  const refused = new Map<string, number>();
-  for (const { date, source_id, count } of input.refusals) {
-    if (inside.has(date)) refused.set(`${source_id} ${date}`, (refused.get(`${source_id} ${date}`) ?? 0) + count);
-  }
+  const refusalsBySource = Map.groupBy(input.refusals.filter(refusal => inside.has(refusal.date)), refusal => refusal.source_id);
   const rows = [...input.feeds].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map((feed): SourceHealthRow => {
     const items = itemsBySource.get(feed.id) ?? [];
+    const refused = refusalsBySource.get(feed.id) ?? [];
     const byDate = Map.groupBy(items, item => item.date);
-    const days = axis.map(date => ({ date, ...countOffers(byDate.get(date) ?? [], refused.get(`${feed.id} ${date}`) ?? 0) }));
-    const totals = countOffers(items, dates.reduce((sum, date) => sum + (refused.get(`${feed.id} ${date}`) ?? 0), 0));
+    const refusedByDate = Map.groupBy(refused, refusal => refusal.date);
+    const days = axis.map(date => ({ date, ...countOffers(byDate.get(date) ?? [], refusedByDate.get(date) ?? []) }));
+    const totals = countOffers(items, refused);
     const evidence = input.evidence.get(feed.id);
     const rate = settings.penalty_enabled ? evidence?.article_pass_rate ?? null : null;
     const retiredAt = evidence?.retired_at ?? null;

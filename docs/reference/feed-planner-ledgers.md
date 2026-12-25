@@ -344,7 +344,8 @@ failure row. Distinct captured inputs for one URL remain distinct rows.
 There is no nullable-identity settlement fallback. Feed refusals and malformed
 article entries do not become terminal article rows.
 Grouped health counters remain the source for health totals, so
-rejection rows are not counted again.
+rejection rows are not counted again. The source-health view reads them only to
+count each refused address once a day in its publishing record.
 See the [combined runner](../architecture/sources/feed-plan-runner.md#real-composition-and-identity)
 for which stage owns each write.
 

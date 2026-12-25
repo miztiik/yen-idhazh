@@ -10,7 +10,8 @@ import { selectConsoleBandFeedDays } from "../../../backend/digest-publication/s
 import type { PublisherBaseSnapshot, PublisherNamedFile } from "./publisher-base-snapshot";
 
 type Period = CompactIndex["period"];
-type Ledger = "summary-quality-evals" | "item-health" | "feed-health" | "feed-health-state" | "host-fingerprint" | "task-performance";
+type Ledger = "summary-quality-evals" | "item-health" | "feed-health" | "feed-health-state" | "rejected-articles"
+  | "host-fingerprint" | "task-performance";
 type Warning = { ledger: Ledger; kind: "raw"; path: string; date: string };
 const periods: readonly Period[] = ["yearly", "monthly", "daily"];
 
@@ -126,7 +127,8 @@ export async function materializeConsoleInputs(input: {
   }
   const indexes = new Map<Ledger, Map<Period, CompactIndex>>();
   const ledgers: readonly Ledger[] = ["summary-quality-evals", "item-health", "feed-health",
-    ...(input.sourceHealthDays === undefined ? [] : ["feed-health-state" as const]), "host-fingerprint", "task-performance"];
+    ...(input.sourceHealthDays === undefined ? [] : ["feed-health-state" as const, "rejected-articles" as const]),
+    "host-fingerprint", "task-performance"];
   const indexPath = (ledger: Ledger, period: Period) => `state/compact/${catalog.require(ledger).prefix}/index/${period}.json`;
   await prefetch(ledgers.flatMap(ledger => periods.map(period => indexPath(ledger, period))));
   for (const ledger of ledgers) {
@@ -168,7 +170,10 @@ export async function materializeConsoleInputs(input: {
   }
   ledgerDays("summary-quality-evals", [...new Set([today, ...daysAscending(prior, anchor)])], true);
   ledgerDays("item-health", [...new Set([today, anchor, ...input.sourceHealthDays?.census ?? []])], true);
-  if (input.sourceHealthDays !== undefined) ledgerDays("feed-health-state", input.sourceHealthDays.planner, true);
+  if (input.sourceHealthDays !== undefined) {
+    ledgerDays("feed-health-state", input.sourceHealthDays.planner, true);
+    ledgerDays("rejected-articles", input.sourceHealthDays.census, true);
+  }
   ledgerDays("host-fingerprint", daysAscending(offset(first, -1), anchor), true);
   ledgerDays("task-performance", daysAscending(offset(first, -1), anchor), false);
   ledgerDays("feed-health", feedSelected, false);
