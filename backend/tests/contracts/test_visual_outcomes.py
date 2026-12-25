@@ -14,7 +14,7 @@ from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.contracts.visual_telemetry import ValidatorCheck
-from idhazh.render.chart import can_compile
+from idhazh.contracts.visual_type import NUMERIC_TYPES
 
 pytestmark = [pytest.mark.contract, pytest.mark.visual]
 
@@ -158,7 +158,7 @@ def test_an_unwritten_visual_cannot_claim_a_delivered_type() -> None:
 
 def test_current_defaults_are_numeric_and_historical_names_remain_inert() -> None:
     knobs = VisualsConfig()
-    supported = {visual_type for visual_type in VisualType if can_compile(visual_type)}
+    supported = set(NUMERIC_TYPES)
     assert set(knobs.enabled_types) == supported
     assert set(knobs.select_types()) == supported
     assert not knobs.type_selection_enabled

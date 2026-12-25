@@ -4,7 +4,17 @@ import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { renderConfigured } from './support/server-render';
 import { serverCompiler } from './support/server-render';
-import { isVisualData, MAX_PIE_PARTS, publishedVisualData, refusedVisualData, RENDERER_VERSION } from '../src/lib/payload/drawing';
+import {
+    DRAWABLE, ENCODING_ROLES, isVisualData, MAX_PIE_PARTS, OPTIONAL_EMPHASIS_VERSION, publishedVisualData,
+    refusedVisualData, RENDERER_VERSION
+} from '../src/lib/payload/drawing';
+import { DISPLAY_UNIT_SYMBOLS } from '../src/lib/visual/unit-symbol';
+import {
+    EncodingRoleSchema, OPTIONAL_EMPHASIS_VERSION as COMPILED_EMPHASIS_VERSION, VISUAL_RENDERER_VERSION
+} from '../../packages/common-contracts/src/schemas/visual-data.schema';
+import { DISPLAY_UNIT_SYMBOLS as COMPILED_UNIT_SYMBOLS } from '../../backend/visuals/src/compile-visual-alt-text';
+import { COMPILED_VISUAL_TYPES } from '../../backend/visuals/src/compile-visual-capabilities';
+import { UNIT_DIMENSIONS } from '../../backend/visuals/src/declare-visual-vocabulary';
 import { drawBars, drawDots, drawLines, drawSlopes, drawVisual, statedBars, statedDots, statedLines, statedSlopes, statedDrawing } from '../src/lib/visual/bar';
 import { formatNumber, numberFormat } from './support/number-format';
 import { drawScatter, statedScatter } from '../src/lib/visual/scatter';
@@ -320,6 +330,15 @@ test('the browser pie-part cap matches the configured producer limit', () => {
         visuals: { max_pie_parts: number };
     };
     expect(MAX_PIE_PARTS).toBe(config.visuals.max_pie_parts);
+});
+
+test('the browser draws the chart vocabulary the compiler writes', () => {
+    expect(RENDERER_VERSION).toBe(VISUAL_RENDERER_VERSION);
+    expect(OPTIONAL_EMPHASIS_VERSION).toBe(COMPILED_EMPHASIS_VERSION);
+    expect([...ENCODING_ROLES]).toEqual(EncodingRoleSchema.options);
+    expect([...DRAWABLE].sort()).toEqual([...COMPILED_VISUAL_TYPES].sort());
+    expect(DISPLAY_UNIT_SYMBOLS).toEqual(COMPILED_UNIT_SYMBOLS);
+    expect(Object.keys(DISPLAY_UNIT_SYMBOLS).sort()).toEqual(Object.keys(UNIT_DIMENSIONS).sort());
 });
 
 test.describe('what may not be drawn', () => {

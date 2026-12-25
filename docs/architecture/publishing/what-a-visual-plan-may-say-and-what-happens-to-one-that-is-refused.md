@@ -97,19 +97,15 @@ same mark both ways. Historical label references remain readable.
 
 ## The validator refuses, and each check refuses on its own
 
-`backend/idhazh/visual_validator.py` reads one plan and one article's element table and returns the
-checks that did not hold. An empty answer means the plan may be drawn. Ten checks, all of them
-deterministic code over committed data - **no check calls a model, and a test reads the module's own
-imports so none can start to**. `CLAUDE.md` section 1a now permits a model verdict to decide what
+`backend/visuals/src/validate-visual-plan.ts` reads one plan and one article's element table and returns the
+checks that did not hold. An empty answer means the plan may be drawn. The checks are all
+deterministic code over committed data - **no check calls a model**. `CLAUDE.md` section 1a now permits a model verdict to decide what
 publishes; this validator still refuses to be one, because every check it needs is a comparison
-against committed data. It reads the same test against
-`visual_vocabulary.py`, or moving a table out of the validator would move it out from under the
-guard.
+against committed data.
 
-It is a sibling module rather than part of the planner. A validator is not a contract, so it may
-import both `contracts/visual.py` and `contracts/element.py`, which a contract may not
-([`../contracts/schemas.md`](../contracts/schemas.md)); and the planner it would otherwise sit inside
-is the module being replaced.
+The validator is a module of its own rather than part of the plan request: it may import both the
+plan and the element shapes, which a contract may not
+([`../contracts/schemas.md`](../contracts/schemas.md)).
 
 | Check | What must hold | What it catches |
 | --- | --- | --- |
@@ -131,11 +127,9 @@ which rule fired, so no rule can ever be retired, tuned or trusted. It also deci
 `element_exists` resolves first and every later check reads resolved elements only, or one absent
 element would trip four rules at once and the report would name the wrong cause.
 
-`backend/tests/test_visual_validator.py` holds **one fixture per check, each tripping only its own**,
-asserted as `[rejection.check for rejection in rejections] == [check]` rather than as a membership -
-a membership passes while three other rules are firing. Each check was also neutered in turn against
-its own fixture, and all eleven left the plan accepted, so every one of them is the sole cause of the
-refusal it is credited with.
+`backend/visuals/test/validate-visual-plan.test.ts` holds the refusal cases for the checks, asserted
+by the check that refused rather than by membership alone - a membership passes while three other
+rules are firing.
 
 ### Config selects requests; code owns correctness
 
@@ -163,22 +157,18 @@ and the capabilities line of the request. Neither changes
 the shared system turn.
 
 `visuals.min_chart_points`, `visuals.max_chart_points` and `visuals.histogram_bins` are knobs and
-are read from `config/` (Guardrail #6). The tables are not knobs, and since 2026-09-09 they are not the
-validator's either: `backend/idhazh/visual_vocabulary.py` holds which roles a type may fill, which
+are read from `config/` (Guardrail #6). The tables are not knobs:
+`backend/visuals/src/declare-visual-vocabulary.ts` holds which roles a type may fill, which
 kinds may fill a channel, which channels are drawn on a measured axis, which units measure the same
 thing, and the two date-stamps over those tables.
 
 **Two stages read them, which is why they have a module of their own.** The validator asks whether a
-plan holds to the vocabulary; the resolver asks what a plan that already holds to it displays. Until
-the split, `derived_values.py` imported five names out of `visual_validator.py` - and that reads as
-a later stage borrowing an earlier stage's constant, when what it really was is a shared vocabulary
-with no home, sitting in whichever consumer happened to be written first. Facts about the visual
-language now sit below both stages, and `derived_values.py` no longer imports the validator at all.
+plan holds to the vocabulary; the resolver asks what a plan that already holds to it displays. Facts
+about the visual language sit below both stages, so neither borrows the other's constants.
 
-It is not a contract and does not sit under `contracts/`: it holds no persisted shape, it generates
-no schema, and it imports `idhazh.elements`, which a contract may not (`CLAUDE.md` section 4). The
-move changed no behaviour and moved neither stamp - **a date-stamp that changes because a file moved
-is a date-stamp that lies**, which is the same argument that keeps both of them out of `config/`.
+It is not a persisted contract: it holds no saved shape and generates no schema. A file move changes
+no behaviour and moves neither stamp - **a date-stamp that changes because a file moved is a
+date-stamp that lies**, which is the same argument that keeps both of them out of `config/`.
 
 - **Which roles a type may fill** is a relation between the native `VisualType`
  and `EncodingRole` enums. Config selects names validated by those enums; it

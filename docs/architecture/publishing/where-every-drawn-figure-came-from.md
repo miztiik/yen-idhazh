@@ -65,9 +65,8 @@ how a formatting rule becomes permission to state a figure the article never gav
 
 The line is drawn on **scale, not spelling**. `tonne` and `t` are two names for one unit, so a
 channel holding both draws them unchanged and the axis label picks a spelling - that is formatting.
-`kt` beside them is a thousand-fold difference, and moving it earns a chain. On the committed
-`units-convert` plan, which passes all ten validator checks and was not drawable before this, that
-is one converted mark out of three.
+`kt` beside them is a thousand-fold difference, and moving it earns a chain. A plan holding two
+tonne bars and one kilotonne bar draws one converted mark out of three.
 
 Nothing is lost, which is what makes conversion safe here. An element's Tier 1 `span_excerpt` is the
 article's own characters and is never overwritten, so a reader who wants the figure the article
@@ -144,7 +143,7 @@ marks a chart may draw" and a histogram's bars are marks.
 A histogram's bars are counts rather than figures the article wrote, so
 `visuals.histogram_bins` sets their number. It defaults to three and stays
 inside the existing two-to-eight mark window. The model cannot choose the bin
-count or the rule: `idhazh.derived_values` divides the range into equal-width
+count or the rule: `backend/visuals/src/resolve-visual-values.ts` divides the range into equal-width
 bins, includes each lower edge, excludes each upper edge except the final one,
 and stamps that arithmetic with `DERIVED_VALUE_VERSION`.
 
@@ -165,16 +164,16 @@ validator names, and only values that crowd into one end of their own range get 
 
 ### The resolver refuses with a value, because the caller degrades
 
-`resolve_displayed_values` returns a `Resolution`: the figures it drew, or one `Refusal` naming the
-check that stopped it. It is the counterpart of the validator's `Rejection` and it exists for the
+`resolveDisplayedValues` returns a `Resolution`: the figures it drew, or one refusal naming the
+check that stopped it. It is the counterpart of the validator's rejection and it exists for the
 same reason - a refusal that cannot say which rule fired is a rule nobody can retire, tune or show to
 work.
 
-**It returns rather than raises because the empty bin above is reachable on a plan the validator
-passed.** Thirteen of the fourteen refusals restate one of the ten checks, so a caller meeting one of
-those resolved a plan it never validated - this run's own arithmetic being wrong. The fourteenth,
-`values_have_spread`, is the resolver's own: values crowding into one end of their own range leave a
-bar empty with a figure for every bin, and no check above refuses that. The paragraph above says the
+**It returns rather than throws because the empty bin above is reachable on a plan the validator
+passed.** Almost every refusal restates one of the validator's checks, so a caller meeting one of
+those resolved a plan it never validated - this run's own arithmetic being wrong. `values_have_spread`
+is the resolver's own: values crowding into one end of their own range leave a
+bar empty with a figure for every bin, and no validator check refuses that. The paragraph above says the
 item degrades and publishes no picture, and a caller can only do that if the refusal is something it
 reads off the return. A caller that has to remember a `try` is a caller who will one day not, and the
 `try` it forgets takes a whole day's digest off the air to punish one story - the trade `CLAUDE.md`
@@ -183,10 +182,10 @@ section 1a already refuses.
 **The two empty-bin causes carry different names, and the difference is what an operator acts on.**
 `enough_values_for_bins` says the article was thin; `values_have_spread` says
 `visuals.histogram_bins` is set higher than the article's figures can fill. Folded into one name,
-every empty bar reads as the knob. The functions and the helpers under them still raise
-`DerivedValueError`, which now carries the same check name - reaching `convert` with two units that
+every empty bar reads as the knob. The functions and the helpers under them still throw
+`DerivedValueError`, which carries the same check name - a conversion between two units that
 do not measure the same thing is a bug rather than an article with a problem, and the boundary a
-stage calls is the one place that turns the raise into a refusal.
+stage calls is the one place that turns the throw into a refusal.
 
 ## Arithmetic stamps, and none of them is a config key
 
@@ -195,14 +194,14 @@ edit without editing the table it stamps is a stamp that lies, and every derived
 it lies with it. Which units measure the same thing is arithmetic - a kilotonne is a thousand tonnes
 whatever anybody configures - so the table and its date-stamp stay in code, for the second of the two
 reasons the role table stays there. The first reason does not carry over: the unit table references no
-Python enum, so a JSON copy of it would be readable in a way a copy of the role table is not.
+vocabulary enum, so a JSON copy of it would be readable in a way a copy of the role table is not.
 
 | Stamp | Stamps | Recorded by | Where |
 | --- | --- | --- | --- |
-| `PLAN_VOCABULARY_VERSION` | which roles a type may fill | `VisualPlan.plan_version` | `visual_vocabulary.py` |
-| `UNIT_TABLE_VERSION` | which units measure the same thing, and by what factor | a `convert` chain | `visual_vocabulary.py` |
-| `DERIVED_VALUE_VERSION` | the original four functions and the binning rule | original arithmetic chains | `derived_values.py` |
-| `NEGATIVE_MAGNITUDE_VERSION` | selected negative magnitudes and their optional normalization | a `negative_magnitude` chain | `derived_values.py` |
+| `PLAN_VOCABULARY_VERSION` | which roles a type may fill | `VisualPlan.plan_version` | `declare-visual-vocabulary.ts` |
+| `UNIT_TABLE_VERSION` | which units measure the same thing, and by what factor | a `convert` chain | `declare-visual-vocabulary.ts` |
+| `DERIVED_VALUE_VERSION` | the original four functions and the binning rule | original arithmetic chains | `declare-derived-value.ts` |
+| `NEGATIVE_MAGNITUDE_VERSION` | selected negative magnitudes and their optional normalization | a `negative_magnitude` chain | `declare-derived-value.ts` |
 
 **Row 3 shipped one stamp over two tables and it is split here, because the two answer different
 questions to different readers.** `plan_version_current` compares a plan against

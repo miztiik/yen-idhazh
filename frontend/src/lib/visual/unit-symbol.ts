@@ -1,4 +1,4 @@
-const DISPLAY_UNIT_SYMBOLS: Readonly<Record<string, string>> = {
+export const DISPLAY_UNIT_SYMBOLS: Readonly<Record<string, string>> = {
 	w: 'W',
 	watt: 'W',
 	kw: 'kW',
