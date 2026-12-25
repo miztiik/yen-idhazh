@@ -40,7 +40,6 @@
 		.map((key) => ({ ...processors.get(key)!, cohorts: cohorts.filter((cohort) => cohort.processor === key) })));
 	const shownWorks = $derived([...works.values()].filter((work) =>
 		shown.some((processor) => processor.cohorts.some((cohort) => cohort.work === work.key))));
-	const digestShown = $derived(shown.some((processor) => processor.cohorts.some((cohort) => cohort.pipeline === DIGEST_PIPELINE)));
 
 	const pills = $derived(ends.order.map((key) => {
 		const { name, colour } = processors.get(key)!;
@@ -67,7 +66,7 @@
 	const primary = $derived(stateOf(hosts) === 'ready' ? stateOf(serving) : stateOf(hosts));
 	const help = $derived([
 		`Each pill shows that processor's middle ${ends.phase ?? 'decode'} rate over the window. The fastest and slowest start turned on.`,
-		'Lines are each day\'s middle value (P50). Thin lines and hover text give the slowest 1% (P1).',
+		'Lines are each day\'s middle value (P50). Shading in L3 tier lanes spans the 10th to 90th percentile (P10-P90) of that day\'s shard runs; hover text gives it in both views.',
 		'Model cores are model-server CPU time divided by ready-work time.',
 		'The rates describe the work the pipeline recorded, not a CPU benchmark.'
 	]);
@@ -95,12 +94,12 @@
 					{work.kind} &middot; {work.model ?? 'model not recorded'}
 				</li>
 			{/each}
-			{#if view === 'lanes' && digestShown}
+			{#if view === 'lanes'}
 				<li>
 					<svg width="20" height="8" viewBox="0 0 20 8" aria-hidden="true">
-						<path d="M1 4h18" stroke="currentColor" stroke-width="1" />
+						<rect width="20" height="8" rx="2" fill="currentColor" style="opacity: var(--chart-spread-mix)" />
 					</svg>
-					Slowest 1% (Digest)
+					P10-P90
 				</li>
 			{/if}
 		</ul>

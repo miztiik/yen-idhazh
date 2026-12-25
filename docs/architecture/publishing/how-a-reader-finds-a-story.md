@@ -1,6 +1,6 @@
 # How a reader finds a story
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-25
 
 How the archive answers a submitted question, and how a day page filters its own
 stories. Both use the same published vectors and on-device encoder; their
@@ -37,8 +37,9 @@ inventory and the newest registered date. There are no topic pills, date
 inventory, totals, retention paragraph or archive footer. Other routes keep
 their shared footer.
 
-`ui.archive_top_viewports` controls how far a reader scrolls before a lower-right
-Top button appears. It respects safe-area insets, returns keyboard focus to the
+`ui.archive_top_viewports` controls how far a reader scrolls before the shared
+lower-right back-to-top button appears; other pages show it once their header
+has left the window. It respects safe-area insets, returns keyboard focus to the
 page heading and avoids smooth scrolling when reduced motion is requested.
 
 ## Search reads the same month index, and says how far back it read

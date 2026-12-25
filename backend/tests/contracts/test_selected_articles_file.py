@@ -10,7 +10,6 @@ from typing import Any, cast
 import pytest
 from support.paths import REPO_ROOT
 
-from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.selected_articles_file import (
     SELECTED_ARTICLES_VERSION,
     SelectedArticle,
@@ -18,7 +17,6 @@ from idhazh.contracts.selected_articles_file import (
     SelectedRatings,
     TimingBasis,
 )
-from idhazh.read_selected_articles import TIME_SOURCE
 
 pytestmark = pytest.mark.contract
 
@@ -104,8 +102,6 @@ def test_the_copy_speaks_the_planners_vocabularies(planner: dict[str, Any]) -> N
     article = resolved(planner["properties"]["articles"]["items"], planner)
 
     assert {basis.value for basis in TimingBasis} == set(article["properties"]["timing_basis"]["enum"])
-    assert set(TIME_SOURCE) == set(TimingBasis)
-    assert set(TIME_SOURCE.values()) == set(TimeSource)
     assert planner["properties"]["schema_version"]["const"] == SELECTED_ARTICLES_VERSION
     assert SelectedArticlesFile.model_fields["schema_version"].annotation.__args__ == (  # type: ignore[union-attr]
         SELECTED_ARTICLES_VERSION,

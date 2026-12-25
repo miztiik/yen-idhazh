@@ -10,8 +10,7 @@ vectors, or raises `SearchEncoderError`.
 
 An environment variable never redirects it (Guardrail #11): article text goes only where a
 committed value sends it, and the binding carries a lease and no address. Nothing falls back
-to another encoder: a run with no process fails at its first call and says why, which is the
-failure an optional step (`run_optional_step`) is there to take.
+to another encoder: a run with no process fails at its first call and says why.
 """
 
 from __future__ import annotations

@@ -36,7 +36,6 @@ _IDENTITY_CELLS: Final = frozenset(RowIdentity.model_fields)
 _LEGACY_PAYLOAD: Final = frozenset(LegacyHostFingerprintRow.model_fields)
 _HISTORICAL_PAYLOAD: Final = frozenset(HostFingerprintRow.model_fields)
 _HARDWARE_PAYLOAD: Final = frozenset(HostHardwareRow.model_fields)
-_MODEL_CELLS: Final = _HISTORICAL_PAYLOAD - _HARDWARE_PAYLOAD
 KNOWN_CELLS: Final = _IDENTITY_CELLS | _LEGACY_PAYLOAD | _HISTORICAL_PAYLOAD | {RETIRED_HOST_CLOCK}
 
 
@@ -93,26 +92,6 @@ def _columns_by_name(layout: HostLayout) -> dict[str, Column]:
 
 def columns_for(layout: HostLayout) -> tuple[Column, ...]:
     return tuple(_columns_by_name(layout).values())
-
-
-def layout_for_footer(envelope: FileEnvelope, names: Iterable[str]) -> HostLayout:
-    """Select a physical profile; only a compact file may mix row generations."""
-    columns = set(names)
-    legacy_cpu = bool(columns & LEGACY_CPU_FIELDS)
-    if envelope.row_schema_version in (HOST_HARDWARE_VERSION, HOST_FINGERPRINT_VERSION):
-        if envelope.tier is Tier.RAW and envelope.row_schema_version == HOST_HARDWARE_VERSION:
-            return HostLayout()
-        return HostLayout(
-            historical=legacy_cpu or bool(columns & _MODEL_CELLS),
-            legacy_cpu=legacy_cpu,
-            retired_clock=(
-                envelope.row_schema_version == HOST_HARDWARE_VERSION
-                and RETIRED_HOST_CLOCK in columns
-            ),
-        )
-    return HostLayout(
-        historical=True, legacy_cpu=legacy_cpu, retired_clock=RETIRED_HOST_CLOCK in columns,
-    )
 
 
 def layout_for_rows(rows: Iterable[Mapping[str, Any]]) -> HostLayout:

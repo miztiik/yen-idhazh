@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import ast
-import importlib
 import json
 import re
-from types import ModuleType
 
 import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
-from idhazh import cli
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.collect import SUPERSEDED_COLLECT_NAMES, CollectConfig
 from idhazh.contracts.knobs.models import ModelsConfig
@@ -70,46 +66,6 @@ def test_a_cleanup_knob_left_in_the_app_config_is_sent_to_its_declaration(
     with pytest.raises(ValidationError, match=re.escape(f"{block}.{knob} is now")) as refusal:
         AppConfig.model_validate(payload)
     assert file in str(refusal.value)
-
-
-def test_the_router_exposes_no_name_a_stage_owns() -> None:
-    """`idhazh.cli` picks which stage runs. It is never a second name for one.
-
-    A re-export reads as convenience and costs two things. It is an import path
-    nobody declared - a caller writes `cli.stage_work` and the router becomes
-    the listed home of code it does not contain, so the next reader looks for
-    the work in the wrong file. And it makes one shape of redirect silent:
-    `setattr(cli, "_picture_faults", ...)` rebinds the router's copy while the
-    stage goes on calling the shipped rule out of its own module, so the test
-    passes against the thing it meant to replace.
-
-    So the router imports stage modules and never the names inside them. This
-    checks the imports in the named router file and their loaded bindings.
-    """
-    path = REPO_ROOT / "backend" / "idhazh" / "cli.py"
-    tree = ast.parse(read_text(path))
-    imports = [
-        (node.module, alias.name, alias.asname or alias.name)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom)
-        and node.module is not None
-        and node.module.startswith("idhazh.stages")
-        for alias in node.names
-    ]
-    assert imports, "cli.py no longer imports its stages"
-    leaked = []
-    for module, name, bound in imports:
-        assert module == "idhazh.stages", f"cli.py imports a name inside {module}"
-        imported = getattr(cli, bound)
-        if not isinstance(imported, ModuleType):
-            leaked.append(f"cli.{bound} is not a stage module")
-        else:
-            assert imported is importlib.import_module(f"{module}.{name}")
-    assert not leaked, (
-        "the router re-exports a name a stage owns, so a caller can reach the stage "
-        "through cli and a redirect left on cli would bind a copy nothing reads. "
-        "Import the module, not the name: " + "; ".join(leaked)
-    )
 
 
 def test_the_console_falls_back_to_the_strike_count_the_pipeline_reads() -> None:

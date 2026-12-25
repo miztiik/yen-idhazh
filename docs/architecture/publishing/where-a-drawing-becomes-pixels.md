@@ -254,19 +254,11 @@ and now selects a per-item `.json`, because the file the browser fetches has to 
 bundle. `visuals.asset_base_url` still switches both halves together - where a visual is asked
 for and whether it also ships cannot disagree.
 
-## One plan becomes one set of marks, and `compile_chart` is the only thing that makes them
+## One plan becomes one set of marks, and `compileVisualChart` is the only thing that makes them
 
-`backend/idhazh/render/chart.py` holds the compiler the plan contract was written for. It takes one
-validated `VisualPlan` and one article's `ElementTable`, resolves every mark through
-`resolve_displayed_values`, and returns the alt text and the published `VisualData` together.
-
-**The file kept its name and the package kept its name.** `chart.py` says what it produces rather
-than how, and it still produces a chart - as data now rather than as pixels. Stripping it in place
-is also the diff a reviewer can read: the resolution path, which is the whole safety argument,
-shows as untouched lines rather than as a file that arrived from nowhere. Renaming `render/` would
-move 23 importers and a dozen doc references for no behaviour, and the moment that is worth an hour
-is the one where plans 15 to 18 add the second visual vocabulary and somebody has to name a new
-module anyway (Fowler, 2026-09-13).
+`backend/visuals/src/compile-visual-chart.ts` takes one validated plan and one article's element
+table, resolves every mark through `resolveDisplayedValues`, and returns the alt text and the
+published `VisualData` together.
 
 **One resolution, two outputs.** The sentence a screen reader hears and the data a browser draws
 are built from the same resolved marks in one pass, so the picture a reader sees and the sentence
@@ -285,7 +277,7 @@ plan reaches this compiler.
 
 **Only a supported type is compiled.** This build compiles `bar`, `dot`, `slope`,
 `line`, `scatter`, `bubble`, `stacked_bar`, `pie` and `histogram`; a plan for any
-other declared chart type raises `CompileError` naming it rather than publishing
+other declared chart type is refused by name rather than publishing
 a picture nobody planned. The [request](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings)
 offers the forms enabled in config that this compiler supports.
 
@@ -372,21 +364,18 @@ or a URL. Appearance stays with the site's tokens.
 **A plan this build cannot compile leaves the item decided to nothing, and that is the contract's
 rule rather than a shortcut.** `render_failed` means marks were compiled and their file did not
 land, and `VisualDecision` refuses a `render_failed` that carries no spec - so a plan that never
-compiled has nothing to record there. `render_planned_visual` in `render/write.py` is the whole path
-in one call for exactly that reason: the decision arrives as the `none` it is, a successful compile
-promotes it to a `chart` through the contract's own validation, and a caller never has to remember a
-`try`.
+compiled has nothing to record there. `services/digest-worker/src/build-digest-visual-decision.ts`
+is the whole path: the decision arrives as `none`, and only a successful compile promotes it to a
+`chart` through the contract's own validation.
 
-**The oracle is the published figure against the element table.** `backend/tests/test_render.py`
-compiles the committed `bar` plan and asserts every published figure equals the one its element
-states, in the plan's own channel order; a second case doubles one element's figure and requires that
-one mark to double with the other three untouched, which is what an equality on a single table
-cannot say. The browser's half is `frontend/tests/visual-legibility.spec.ts`, which checks that
-source-backed marks, visible readings and the accessible description reach the reader together.
+**The oracle is the published figure against the element table.**
+`backend/visuals/test/compile-visual-chart.test.ts` compiles committed plans and checks the
+published figures against the ones their elements state. The browser's half is
+`frontend/tests/visual-legibility.spec.ts`, which checks that source-backed marks, visible readings
+and the accessible description reach the reader together.
 
-**The canary day carries three compiled visuals and one written by hand**, built by
-`backend/utilities/build_canary_day.py` from committed plans and tables, so the browser suite
-reads back the marks the backend oracle compiled. Driven from the canary and never from
+**The canary day carries three compiled visuals and one written by hand**, so the browser suite
+reads back compiled marks. Driven from the canary and never from
 `frontend/public/digest/`, because a test may not cost more as the archive grows (Guardrail #12).
 The hand-written one carries the case a compiled plan cannot - bars with no unit on their axis - and
 another story is planned with no file, which is what keeps a visual that is not a published chart on
@@ -411,11 +400,10 @@ without replacing what the article wrote. The reader refuses older or malformed
 chart data rather than guessing.
 
 `visuals.max_label_characters` defaults to 40 displayed characters, including
-the three dots. For a longer source span, the shared
-`idhazh.text_fit.fit_source_span` helper keeps the opening source characters
+the three dots. For a longer source span, `visualMarkText` in
+`backend/visuals/src/compile-visual-labels.ts` keeps the opening source characters
 that fit and appends `...`; shorter spans pass through unchanged. It does not
-rewrite source wording, and it has no dependency on chart code so other visual
-compilers can reuse it. Stacked-bar labels remain uncapped.
+rewrite source wording. Stacked-bar labels remain uncapped.
 
 If different source labels become identical after shortening, the chart is
 refused before its data is written. The item still publishes without a picture,

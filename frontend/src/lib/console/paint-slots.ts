@@ -21,7 +21,6 @@ export const CONSOLE_PAINT_SLOTS = {
 		'--chart-prompt-cached': 6,
 		'--chart-memory-model-server': 1,
 		'--chart-memory-worker': 3,
-		'--chart-memory-held': 4,
 		'--chart-histogram-completed': 3,
 		'--chart-fetch-robots': 3,
 		'--chart-fetch-headers': 2,

@@ -24,12 +24,12 @@ from support.paths import CONFIG_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import Contract, ServerJob
+from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import Period, RowIdentity, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
 from idhazh.contracts.seen import PublishedRow
-from idhazh.contracts.visual_prune import VisualPruneRow
-from idhazh.ledger import lifecycle, paths
+from idhazh.ledger import paths
 
 from ._fixtures import fixture_rows
 
@@ -89,41 +89,16 @@ def _wrote(state: Path, write: Callable[[], object]) -> bool:
 
 
 def _persist(state: Path) -> bool:
-    row = _first(VisualPruneRow)
+    row = _first(FeedHealthRow)
     return bool(
         ledger.persist(
             state,
             [row],
-            ledger=LedgerName.VISUAL_PRUNES,
+            ledger=LedgerName.FEED_HEALTH,
             covers=A_DAY,
             identity=_identity(ServerJob.ASSEMBLE),
         )
     )
-
-
-@pytest.mark.parametrize("status", [LedgerLifecycleStatus.PAUSED, LedgerLifecycleStatus.RETIRED])
-def test_raw_trial_exception_requires_exact_root_run_and_attempt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: LedgerLifecycleStatus
-) -> None:
-    which = LedgerName.VISUAL_PRUNES
-    _pause(monkeypatch, _family_of(which), status)
-    trial = tmp_path / "trial" / "state"
-    identity = _identity(ServerJob.ASSEMBLE)
-    row = _first(VisualPruneRow)
-
-    def write(root: Path, writer: WriterIdentity) -> list[Path]:
-        return ledger.persist(root, [row], ledger=which, covers=A_DAY, identity=writer)
-
-    assert not write(trial, identity), "a different state root alone is not authorization"
-    with lifecycle.isolated_trial(trial, identity=identity):
-        assert not write(tmp_path / "state", identity)
-        assert not write(trial, identity.model_copy(update={"run_id": "2026-09-24-999"}))
-        assert not write(trial, identity.model_copy(update={"attempt": 2}))
-        assert not ledger.accepts_new_rows(which, 1), "non-raw writers keep their family gate"
-        written = write(trial, identity)
-        assert bool(written) is (status is LedgerLifecycleStatus.PAUSED)
-        assert all(path.is_relative_to(trial) for path in written)
-    assert not write(trial, identity), "the production gate returns when the trial exits"
 
 
 #: Every route that records new rows and asks the check, with the ledger it
@@ -131,7 +106,7 @@ def test_raw_trial_exception_requires_exact_root_run_and_attempt(
 #: history and the digest fragment are driven through their stages in their own
 #: modules' tests.
 ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
-    "persist": (LedgerName.VISUAL_PRUNES, 1, _persist),
+    "persist": (LedgerName.FEED_HEALTH, 1, _persist),
     "append_published": (
         LedgerName.PUBLISHED,
         1,
@@ -179,14 +154,14 @@ def test_every_checked_route_writes_nothing_into_a_paused_family_and_says_so_onc
 def test_a_retired_family_is_skipped_exactly_like_a_paused_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    _pause(monkeypatch, _family_of(LedgerName.VISUAL_PRUNES), LedgerLifecycleStatus.RETIRED)
+    _pause(monkeypatch, _family_of(LedgerName.FEED_HEALTH), LedgerLifecycleStatus.RETIRED)
 
     with caplog.at_level(logging.WARNING, logger="idhazh"):
         wrote = _persist(tmp_path / "state")
 
     assert not wrote
     assert [r.getMessage() for r in caplog.records if SKIPPED in r.getMessage()] == [
-        f"{SKIPPED} ledger=visual-prunes family=visual-prunes status=retired rows=1"
+        f"{SKIPPED} ledger=feed-health family=feed-health status=retired rows=1"
     ]
 
 
@@ -216,20 +191,20 @@ def test_a_raw_write_is_skipped_whatever_job_carries_it(
     meant a paused family silently took rows anyway, and it would have taken a
     machine row from a gardener wake the moment one was wired up.
     """
-    _pause(monkeypatch, _family_of(LedgerName.VISUAL_PRUNES))
+    _pause(monkeypatch, _family_of(LedgerName.FEED_HEALTH))
 
     with caplog.at_level(logging.WARNING, logger="idhazh"):
         written = ledger.persist(
             tmp_path / "state",
-            [_first(VisualPruneRow)],
-            ledger=LedgerName.VISUAL_PRUNES,
+            [_first(FeedHealthRow)],
+            ledger=LedgerName.FEED_HEALTH,
             covers=A_DAY,
             identity=_identity(job),
         )
 
     assert written == [], f"a paused family took a new row because {job.value} wrote it"
     assert [r.getMessage() for r in caplog.records if SKIPPED in r.getMessage()] == [
-        f"{SKIPPED} ledger=visual-prunes family=visual-prunes status=paused rows=1"
+        f"{SKIPPED} ledger=feed-health family=feed-health status=paused rows=1"
     ]
 
 
@@ -242,10 +217,10 @@ def test_the_compact_tier_repacks_a_paused_family(
     never stops it. Skipping it after the raw files it packs were aged out would
     lose rows while the run reported success.
     """
-    row = _first(VisualPruneRow)
-    _pause(monkeypatch, _family_of(LedgerName.VISUAL_PRUNES))
+    row = _first(FeedHealthRow)
+    _pause(monkeypatch, _family_of(LedgerName.FEED_HEALTH))
     unit = ledger.unit_id(
-        ledger=LedgerName.VISUAL_PRUNES,
+        ledger=LedgerName.FEED_HEALTH,
         covers=row.date,
         run_id=A_RUN,
         job=ServerJob.ASSEMBLE,
@@ -254,7 +229,7 @@ def test_the_compact_tier_repacks_a_paused_family(
     )
     filed = ledger.StoredRow(
         identity=RowIdentity(
-            ledger=LedgerName.VISUAL_PRUNES,
+            ledger=LedgerName.FEED_HEALTH,
             covers=row.date,
             run_id=A_RUN,
             attempt=1,
@@ -269,8 +244,8 @@ def test_the_compact_tier_repacks_a_paused_family(
         written = ledger.persist_period(
             tmp_path / "state",
             [filed],
-            model=VisualPruneRow,
-            ledger=LedgerName.VISUAL_PRUNES,
+            model=FeedHealthRow,
+            ledger=LedgerName.FEED_HEALTH,
             period=Period.DAILY,
             covers=row.date,
             identity=_identity(ServerJob.ASSEMBLE),

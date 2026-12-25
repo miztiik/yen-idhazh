@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -508,15 +508,14 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their case tables run in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
 
-Five ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+Three ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
 | Ledger | File | Pydantic model and stamp |
 | --- | --- | --- |
 | `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
 | `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
-| `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-12-24` |
 | `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
 
 Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract`, which is `{ schemaVersion, schema }`, the shape `LedgerRowContract` in `packages/ledger-file-writer` takes. The copies follow one set of rules:
@@ -524,7 +523,7 @@ Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract
 - **Strict.** An unknown key is refused, as the model refuses it.
 - **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
 - **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
-- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the five models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the three models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
 
 The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
 
@@ -629,7 +628,7 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 
 The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event is a CloudEvents envelope: its `type` comes from that table, its data carries `severity`, and a field with no value is `null`. `period-refused` carries `reason`, the packing maintainer's closed refusal word or null. The shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names. `gardener_shard_over_download_budget` names the three folders a shard over `max_downloaded_mb` downloaded most under. An event is a log line with no persisted copy, so none has a migration. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window.
 
-Python stays the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). Their Zod files are hand copies that keep the Pydantic stamp and changelog, and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds them to the models: field order, nullability, defaults, vocabularies, the physical Parquet columns of the row, and one accept-or-refuse case table run through both validators. The config and task declarations have no Python model, because only TypeScript reads them. The copies are stricter than Pydantic in two declared places: a receipt with no stamp or another stamp is refused, and so is any lax coercion, such as a numeric string or a boolean for a count.
+TypeScript is the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`, with its stop reasons, recovery notes and fault words in `gardener-fault.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). None has a Pydantic model, and a receipt with no stamp or another stamp is refused. Python keeps copies of two word lists only, a declaration's retention window (`Window` in `idhazh.first_kept_day`) and the ledger-fault words (`LedgerFault`), and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds both to TypeScript.
 
 ## What is still hand-written elsewhere
 
@@ -726,7 +725,7 @@ The shapes, and where each one lives once written:
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
 | `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `<dataset_root>/corpus.meta.json` |
-| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
+| `CorpusSquashCheckpointSchema` (TypeScript) | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
 | `LiveIndexSchema` (TypeScript) | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).
@@ -778,12 +777,13 @@ missing key or invalid date instead of guessing that cleanup is due.
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** `speedForHost` in
-`frontend/src/lib/console/machine/serving-speed.ts` defines when the legacy
-prompt pair (`server_prompt_tokens`, `server_prompt_seconds`) is read: only for
-a host record of an older version that carried it, and only when no serving row
-matches that host, run and attempt. New serving observations come from the
-server's own `GET /metrics` body, decoded by `readNativeServingCounters` in
+**Historical model readings remain readable.** `read_host_prompt_totals` in
+`backend/idhazh/telemetry/host_prompt_totals.py` and the Data explorer example
+`Prompt throughput by machine kind` read the legacy prompt pair
+(`server_prompt_tokens`, `server_prompt_seconds`) only from an older host record
+that carried it, and only when no serving row matches that host, run and
+attempt. New serving observations come from the server's own `GET /metrics`
+body, decoded by `readNativeServingCounters` in
 `services/llama-serving/src/read-native-model.ts` and recorded as
 `task-performance` rows.
 
@@ -951,7 +951,7 @@ Two more clauses, and each one has already cost a day:
 - **A model's size, vendor or revision never appears in an identifier for a role or knob.** `summarizer` names the role. The `models_file` pointer chooses a [preset](../../concepts/config/model-file.md); serving code does not branch on its filename.
 - **A word that is wrong is renamed early, not when it is convenient.** `route` named a dispatch decision and the stage makes a planning decision. It reached a module, a contract, a schema stem, two config keys, a workflow job, an enum member, two TypeScript fields and about two hundred sentences before anybody paid it off. Every plan written against the wrong word writes more of it, so the bill grows with the calendar and never with the difficulty.
 
-Two names in this repository do not take the word a glossary would give them, recorded here so they are not argued twice. **`visual_planner.py`** is the module filename, decided ahead of any glossary because a glossary names steps and not files; the stage it was named for retired on 2026-09-13 and the file kept the name, because what it still holds is the gate and the ladder that decide a picture. **`density_floor`** was chosen over the more formal term outright.
+One name in this repository does not take the word a glossary would give it, recorded here so it is not argued twice. **`density_floor`** was chosen over the more formal term outright.
 
 **A definition that turns out to be false does not stop the term binding.** `Ledger` is defined as "never edited in place" and the corpus window rewrites at its edge. The word is still the identifier; the narrowed definition on the page that owns it governs what it means. Narrow the definition there rather than minting a second word.
 
@@ -979,7 +979,7 @@ Existing helper callers keep their layout. These producers preserve fields, valu
 older layouts load normally and take the new layout when rewritten.
 
 The retired public run-days encoder is gone; native manifest layout is unchanged.
-`SourceHealthView` puts each source, including its nested history,
+`SourceHealthViewSchema`'s writer puts each source, including its nested history,
 on one line. `ConsoleBand` puts routes and runs on one line each.
 `PublicationInventory` puts file entries and changelog records on one line
 each. `VisualData` puts chart marks on one line each and keeps the encoding
@@ -1053,7 +1053,7 @@ The shapes this subsystem owns. `CLAUDE.md` section 10 states the three rules th
 | **Stage payloads** | Each pipeline stage | The next stage, and any re-run |
 | **The eval ledger** | The record and assemble stages, through the ledger door | The dashboard, and any trend query |
 | **The fingerprint ledger** | Nothing since 2026-09-12 | Anyone reading the ten rows it already holds |
-| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console, reading the saved feed-health rows; the source-health fold, when run on demand, reading the saved feed-health and retirement rows |
+| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran; the console and its band, reading the saved feed-health rows |
 | **The run manifest** | The assemble stage | A later run, and anyone auditing what produced what |
 | **Config** | A human | Both `backend/` and, where a surface needs it, `frontend/` |
 | **Published payloads** | The assemble stage | The published site |

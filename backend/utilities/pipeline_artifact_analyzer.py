@@ -1,7 +1,7 @@
 """Read one item's model call as a report: what it cost, and what came back.
 
 The census row says a reply was 4,735 tokens where it used to be 279. It cannot
-say what the model was asked. `idhazh.capture` writes that text to a run
+say what the model was asked. The Digest worker writes that text to a run
 artifact, one file per call per item, and this turns an item's captures into a
 document read top to bottom: what looks wrong, what the call cost, what the
 reply actually says, and the raw text last.

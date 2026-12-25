@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 Which data does each feed planner ledger retain?
 
@@ -146,6 +146,9 @@ run's actual work. Carry-forward rows do not claim a new check.
 Daily totals and an API/public `recent_days` view are derived from the bounded
 run rows. Compaction packs the rows; it does not turn run counters into daily
 totals or add together saved rolling reliability results.
+
+The Digest Publisher also reads these rows, over named days, to rebuild the
+[source-health view](../architecture/sources/health.md#three-facts-about-one-address-published-as-three-facts).
 
 ### Table C - Feed health fields
 
@@ -341,7 +344,8 @@ failure row. Distinct captured inputs for one URL remain distinct rows.
 There is no nullable-identity settlement fallback. Feed refusals and malformed
 article entries do not become terminal article rows.
 Grouped health counters remain the source for health totals, so
-rejection rows are not counted again.
+rejection rows are not counted again. The source-health view reads them only to
+count each refused address once a day in its publishing record.
 See the [combined runner](../architecture/sources/feed-plan-runner.md#real-composition-and-identity)
 for which stage owns each write.
 
@@ -354,14 +358,10 @@ Schemas under `packages/common-contracts/src/schemas/` define these rows.
 The gardener delegates planner validation and compaction to the TypeScript
 writer.
 
-The digest workers and assembly read the selected-articles workflow artifact
-through a small hand-written Python copy of its declared shape,
-`backend/idhazh/contracts/selected_articles_file.py`, which names only the fields
-Python uses and ignores the rest. `backend/idhazh/read_selected_articles.py` then makes three mappings: `time_source` from B28
-(`unavailable` is unknown, `published_at` is feed, otherwise first seen),
-`rank_score` as B18 plus the header's `rank_offset`, and timestamps cut to whole
-seconds. B38 and B39 are read, never recomputed. Two tests hold the copy in step
-with the TypeScript schema: one over each field's name and requiredness, one
+The digest workers read the selected-articles workflow artifact in TypeScript.
+Python keeps a small hand-written copy of its declared shape,
+`backend/idhazh/contracts/selected_articles_file.py`. Two tests hold the copy in
+step with the TypeScript schema: one over each field's name and requiredness, one
 over the vocabularies and the version
 (`backend/tests/contracts/test_selected_articles_file.py`). A planner change to
 the file's version moves the copy and both tests in the same change.

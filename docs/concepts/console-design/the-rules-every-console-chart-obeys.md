@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -399,9 +399,11 @@ When a series is drawn as an open-bottom hollow outline bar, its key uses a
 matching outline swatch (`swatchStyle: 'outline'`) in both the standing readout
 and the hover tooltip so key and mark agree one to one.
 
-**A shaded band is keyed by the rows for its two edges.** A band has no mark of
-its own to name, so each edge is a row in the strip and the tooltip, wearing the
-band's tint, and no separate band key is drawn beside the strip.
+**A shaded band is keyed by the rows for its two edges, or by the range in its
+own row.** A band has no mark of its own to name, so each edge is a row in the
+strip and the tooltip, wearing the band's tint, and no separate band key is
+drawn beside the strip. A plot with many banded series, where two rows each
+would bury the readings, gives the range in the series' own row instead.
 
 **A chart of separate records reads one record at a time, in the same strip.** A
 square per run, a bar per shard, a tile per feed-day: these marks share no

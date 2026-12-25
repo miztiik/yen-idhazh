@@ -8,16 +8,12 @@ from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh.contracts.appearance_config import StoryChartGeometryConfig
-from idhazh.contracts.visual import EncodingRole, VisualType
+from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_data import (
-    OPTIONAL_EMPHASIS_VERSION,
-    RENDERER_VERSION,
     VisualData,
     VisualEncoding,
     VisualMark,
 )
-from idhazh.render.chart import DISPLAY_UNIT_SYMBOLS, can_compile
-from idhazh.visual_vocabulary import UNIT_DIMENSIONS
 
 pytestmark = pytest.mark.contract
 
@@ -39,28 +35,6 @@ def test_frontend_story_chart_geometry_matches_its_native_contract() -> None:
     assert found is not None
     fields = set(re.findall(r"^\t(\w+):", found[1], re.M))
     assert fields == set(StoryChartGeometryConfig.model_fields)
-
-
-def test_frontend_chart_vocabularies_match_the_native_contract() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/payload/drawing.ts")
-    assert f"export const RENDERER_VERSION = '{RENDERER_VERSION}';" in source
-    assert f"const OPTIONAL_EMPHASIS_VERSION = '{OPTIONAL_EMPHASIS_VERSION}';" in source
-    for name, expected in (
-        ("ENCODING_ROLES", [role.value for role in EncodingRole]),
-        ("DRAWABLE", [visual_type.value for visual_type in VisualType if can_compile(visual_type)]),
-    ):
-        found = re.search(rf"export const {name} = \[(.*?)\] as const;", source, re.S)
-        assert found is not None
-        assert re.findall(r"'([^']*)'", found[1]) == expected
-
-
-def test_frontend_stacked_unit_symbols_match_the_native_renderer() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/visual/unit-symbol.ts")
-    found = re.search(r"const DISPLAY_UNIT_SYMBOLS\b[^=]*= \{(.*?)\n\};", source, re.S)
-    assert found is not None
-    symbols = dict(re.findall(r"^\s*(\w+): '([^']*)',?\r?$", found[1], re.M))
-    assert symbols == DISPLAY_UNIT_SYMBOLS
-    assert set(symbols) == set(UNIT_DIMENSIONS)
 
 
 @pytest.mark.parametrize("change", ["old-renderer", "missing-emphasis", "category-emphasis"])

@@ -34,6 +34,7 @@ import {
 } from "./prepare-digest-visual-plan";
 
 const SummarizeSettingsSchema = z.strictObject({
+  max_prompt_tokens: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().nonnegative(),
@@ -250,6 +251,13 @@ function schemaJson(schema: z.ZodType): Record<string, unknown> {
 }
 
 type DigestMessage = { role: "system" | "user"; content: string };
+
+type DigestPromptArticle = Pick<Article, "title" | "text"> & Partial<Pick<Article, "truncated">>;
+
+/** A shortened text can drop what the headline names, and the model then invents it. */
+function promptTitle(article: DigestPromptArticle): string {
+  return article.truncated ? "" : article.title ?? "";
+}
 
 function digestMessages(exchange: DigestModelExchange, title: string, text: string, addendum = ""): DigestMessage[] {
   return [
@@ -553,14 +561,14 @@ export function digestModelReplyLimit(exchange: DigestModelExchange): number {
 
 export function buildDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: Pick<Article, "title" | "text">;
+  article: DigestPromptArticle;
 }) {
   const schema = summaryReplySchema(input.exchange.taxonomy);
   const text = input.article.text ?? "";
   const length = summaryLengthLine(input.exchange, splitDigestSourceWords(text).length);
   return payloadFor(
     input.exchange.runtime,
-    digestMessages(input.exchange, input.article.title ?? "", text, `\n\n${length}`),
+    digestMessages(input.exchange, promptTitle(input.article), text, `\n\n${length}`),
     "digest_summary",
     schemaJson(schema),
     digestModelReplyLimit(input.exchange),
@@ -569,7 +577,7 @@ export function buildDigestSummaryRequest(input: {
 
 export async function countDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: Pick<Article, "title" | "text">;
+  article: DigestPromptArticle;
   signal: AbortSignal;
 }) {
   const window = input.exchange.contextWindowTokens;
@@ -682,7 +690,7 @@ export function buildDigestVisualRequest(input: {
     addendumBytes: Buffer.byteLength(addendum, "utf8"),
     payload: payloadFor(
       input.exchange.runtime,
-      digestMessages(input.exchange, input.article.title ?? "", input.article.text ?? "", addendum),
+      digestMessages(input.exchange, promptTitle(input.article), input.article.text ?? "", addendum),
       "digest_visual_plan",
       schemaJson(schema),
       digestModelReplyLimit(input.exchange),

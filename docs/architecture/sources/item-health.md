@@ -45,20 +45,6 @@ stage. Unattributed time is the only column that can catch a regression in a
 stage nobody has thought to name yet, which is how a five-fold slowdown ran for
 six days in September 2026 without any surface reporting it.
 
-### Diagnosing missing columns
-
-Run these from the repository root when investigating a field:
-
-```text
-python backend/utilities/item_health_provenance.py --source <Python-file> --ledger <ledger-file>
-```
-
-Repeat `--source` and `--ledger` to name more files. Source paths are relative
-to the repository root. Ledger paths are relative to `state/`. The report opens
-only those files and describes only their rows. Do not paste its
-dated output into architecture docs. A static producer scan cannot prove a value
-reaches the row or is correct, and a blank cell is not evidence of zero work.
-
 The ledger is append-only: a writer adds a file to the day and nothing edits a
 file that is already there. Native compaction packs those rows into lossless day,
 month and year files. A year expires 36 calendar months after it ends under
@@ -153,19 +139,17 @@ prose below turns on, not the complete list defined by the contract:
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
 Optional fields are nullable, and an older row can lack a field added later.
-Each field's description is on the contract. Use
-[column diagnostics](#diagnosing-missing-columns) to inspect what produces and
-populates it rather than relying on a saved snapshot.
+Each field's description is on the contract.
 
 **`stage_gap_ms` is the load-bearing one.** It is `item_total_ms` minus every
 named stage, and it is the only column that can catch a regression in a stage
 nobody named - every other timing column can only report on work somebody
 already thought to measure. It is signed on purpose: a negative value means two
 named stages overlapped, or two clocks disagreed, and clamping it to zero would
-hide exactly the thing it exists to report. The named stages are `fetch_ms`,
-`extract_ms`, `analyze_ms`, `summarize_ms` and `faithfulness_ms`
-(`telemetry.record.NAMED_STAGE_MS`); `label_ms` and `summary_ms` split
-`summarize_ms` and are not subtracted again.
+hide exactly the thing it exists to report. Native Work subtracts `analyze_ms`,
+`summarize_ms` and `faithfulness_ms`
+([`record-digest-item-timing.ts`](../../../services/digest-worker/src/record-digest-item-timing.ts));
+`label_ms` and `summary_ms` split `summarize_ms` and are not subtracted again.
 
 Native Work removes the time parked between preparation and model work from
 the item clock. It records the request stopwatch separately from the whole
@@ -525,13 +509,13 @@ not the current digest floor. Older rows still read.
 gone, so no run produces it, and an older row still reads.
 
 `FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
-an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
+an item. Add it to `SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`
+when a failure is not chargeable
 to a feed. `collect.settled_failure_codes` controls the planner's
 [same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
 including capacity and infrastructure failures. A signal that can still publish also needs
 permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
-shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
-drives every code through the census.
+shared vocabulary and run diagnostics in step.
 
 A native Digest reply rejected for
 [editorial assignments in reader prose](../summarize/prompt.md#the-shape-is-not-the-whole-check)
@@ -610,7 +594,7 @@ Twenty codes never count against a source:
 `leaked_address`
 
 A row that reached the digest never counts either, whatever code it carries.
-`counts_against_source` reads the outcome before it reads the list, so a signal
+`countsAgainstSource` reads the outcome before it reads the list, so a signal
 that records and still publishes is free twice over.
 
 Three of the four extract signals are on that list, and the reason is mechanical
@@ -645,8 +629,9 @@ The remaining nine can count against the source:
 `http_client_error`, `http_server_error`, `network_error`,
 `no_text`, `no_title`, `paywalled`, `too_short`, `unsupported_form`, `unknown`
 
-The contract carries this as data on the enum side, not as prose only, because a
-later source-health reader uses it.
+The split is data in the item-health failure contract
+(`SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`), and the
+source-health view reads it there. A test holds this page to it.
 
 `model_unreachable` records nothing answering at the job's model server
 address - the process is gone, the port is closed, the connection was refused.
@@ -781,7 +766,7 @@ ID formats.
 **The failed share is not the source failure rate.** 324 of the 1200 committed
 rows are `failed`, but twelve of the nineteen codes those rows carry never count
 against a source - `model_unreachable` is our own server being down,
-`robots_denied` is a publisher's stated wish. Filter on `counts_against_source`
+`robots_denied` is a publisher's stated wish. Filter with `countsAgainstSource`
 before calling anything a source's fault.
 
 **Shape signals ride on `ok` rows.** `too_short`, `not_prose`, `boilerplate` and
@@ -890,9 +875,9 @@ single `?`, and returns a stated floor rather than an empty string where nothing
 survives. There is no door to miss because there is no door.
 
 **A helper a producer has to remember is the shape this replaced, and it had
-already been forgotten.** The fold lived at `ItemRecorder.note`, which builds a
-log line; the census row is constructed in `telemetry.classify_item`, which
-never called it. So the hardening covered the log and left the CSV as it was.
+already been forgotten.** The fold lived in the log recorder, while the census
+row was built by a path that never called it. So the hardening covered the log
+and left the CSV as it was.
 
 Two things the fold will not do. It never folds a column whose rule names an
 identity: `item_id`, `url_key`, `canonical_url`, `vertical` and `source_id` have
@@ -936,7 +921,7 @@ DEFAULT says, not what the code can express, and the difference matters: a curat
 turns one on is using a choice left to them, not overriding the rule. **The
 committed config turns `reject_too_short` on**; the other three switches are
 false. The [extraction controls](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
-describe which short pieces can continue. The row preserves both the signal
+say what happens to short text. The row preserves both the signal
 and its outcome.
 
 **`contaminated` asks the page how long its own article is, rather than asking
@@ -1028,7 +1013,7 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | Keep the worker's rows in the `items-*` artifact and raise its retention | The artifact is never committed and expires, so a longer retention delays the loss rather than preventing it. The committed row is what a later run and the console read. |
 | Let a worker record every item it was planned, not only the settled ones | An item the shard was interrupted on would be filed as a failure, and an append-only ledger cannot take that back. |
 | Add a visual-planning or render outcome column | Neither is a terminal item stage: a render failure degrades an item, never fails it. The run manifest and the day payload already carry what the planner did. |
-| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The failure is loud from 2026-09-14 as the `item.visual.failed` event, whose `src` is the stage that broke rather than the stage the item ended at. |
+| Record a render failure as a `visual` row here | It would say the item stopped where it did not - the item publishes, shorter - and it would take one off the `publish` count that `day_metrics` and the console read. The row still shows it: a planned type with no rendered type. |
 | Split the model-server peak into a prefill half and a decode half | There is no single boundary to cut on: an item's model time is a read then a write, repeated once per span the active model decodes in, and how many spans that is comes from config rather than from the pipeline (the design rationale above gives the rule). `prefill_ms` equals `label_prefill_ms + summary_prefill_ms` on 370 of 370 rows carrying two calls (2026-09-17), so the flat cells are already the sum over whatever ran. The split is reachable in-process, since the stage knows which span is running while it runs. **What is refused is the persisted form, and what refusing costs is named rather than implied.** The reader loses the ability to say which half of the model call holds the peak, so a context cut and an output-length cut cannot be told apart on evidence. What it would cost to take: `label_started_at` and `summary_started_at` are task-named timestamp columns, and they would freeze into a contract a call shape one config value controls - clear the thinking marker in a model file and every reader of those columns is wrong with nothing failing. The instrument that answers it without that price is a sample taken inside a call, which costs a sampler change and no new column. |
 
 ## See also

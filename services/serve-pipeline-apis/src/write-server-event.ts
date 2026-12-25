@@ -4,9 +4,17 @@ import { join } from "node:path";
 import type { z } from "zod";
 import { createChildContext, createCloudEvent } from "@idhazh/common-contracts";
 import type { CloudEvent, OperationMetadata } from "@idhazh/common-contracts";
-import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema, serverLogFilename } from "./server-evidence";
+import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema, ServerLifecycleEventSchema, serverLogFilename } from "./server-evidence";
 import type { ApiGroup, ServerRun } from "./server-evidence";
 import { RequestFailureEventSchema } from "./create-request-failure-event";
+import { REQUEST_COMPLETION_EVENT_TYPE, RequestCompletionEventSchema } from "./create-request-completion-event";
+import { recordEventLine } from "./record-event-line";
+
+const HOSTING_EVENTS = new Map<string, z.ZodType<CloudEvent<unknown>>>([
+  ["typescript_api_request_failed", RequestFailureEventSchema],
+  [REQUEST_COMPLETION_EVENT_TYPE, RequestCompletionEventSchema],
+  [SERVER_LIFECYCLE_EVENT_TYPE, ServerLifecycleEventSchema],
+]);
 
 export type ServerEventInput = Pick<z.infer<typeof ServerEventDataSchema>, "phase">
   & Partial<Pick<z.infer<typeof ServerEventDataSchema>, "severity" | "duration_ms" | "exit_code" | "code">>;
@@ -34,7 +42,8 @@ export function createServerEventWriter<Profile, NativeData = never>(input: {
   const profiles = new Map<string, Profile>();
   function publish<Data>(event: CloudEvent<Data>, mirror = true, annotation?: EventAnnotation) {
     const line = `${JSON.stringify(event)}\n`;
-    process.stderr.write(annotation === undefined ? line : [...annotation.before, line.slice(0, -1), ...annotation.after].join("\n") + "\n");
+    const shown = recordEventLine(event, line.slice(0, -1));
+    process.stderr.write(annotation === undefined ? `${shown}\n` : [...annotation.before, shown, ...annotation.after].join("\n") + "\n");
     if (mirror && available && descriptor !== undefined) {
       try { appendFileSync(descriptor, line, "utf8"); }
       catch { unavailable(); }
@@ -76,9 +85,12 @@ export function createServerEventWriter<Profile, NativeData = never>(input: {
         invalidDiagnostic();
         return;
       }
-      if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
-        if ("type" in raw && raw.type === "typescript_api_request_failed") {
-          const event = RequestFailureEventSchema.safeParse(raw);
+      if (raw !== null && typeof raw === "object" && !Array.isArray(raw) && "type" in raw) {
+        // Events every group admits: the hosting layer's own, and those of a server the child itself runs, since a
+        // server never writes its own lifecycle to stderr.
+        const hosting = typeof raw.type === "string" ? HOSTING_EVENTS.get(raw.type) : undefined;
+        if (hosting !== undefined) {
+          const event = hosting.safeParse(raw);
           if (event.success) publish(event.data);
           else invalidDiagnostic();
           return;

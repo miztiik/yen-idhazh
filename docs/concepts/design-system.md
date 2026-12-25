@@ -59,7 +59,8 @@ and the At a glance cards share a clear blue publication role, distinct from
 both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
 The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
-uses solid measurement blue and leaves available RAM unfilled. The
+draws RAM left in measurement blue, shaded from the tightest shard to the
+roomiest. The
 [summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
 uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
@@ -219,8 +220,7 @@ Horizontal comparison bars keep pill ends using the configured `--radius-full`.
 Shared `chart-bar` and `chart-bar-stack` styles round each complete filled
 outline; additive joins stay flush, including when an end segment is narrower
 than the radius. Rounding never changes measured lengths, scales, markers or
-overflow. Range bands, job squares, background regions and icons are not
-comparison bars.
+overflow. Range bands, background regions and icons are not comparison bars.
 
 Draw against the actual content width in CSS pixels. Do not shrink a wide drawing until its labels are unreadable. Reserve the figure's dimensions to avoid layout shifts; choose a simpler layout when the available width cannot hold its labels.
 The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.md#design-rationale)

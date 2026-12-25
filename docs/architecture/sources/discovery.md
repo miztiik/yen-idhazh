@@ -66,10 +66,10 @@ Deduplication is the whole point of collecting from many feeds, and it only work
 - The fragment goes; a trailing slash goes from a non-root path.
 - **What remains of the query is kept and sorted.** Stripping every parameter would be simpler and wrong: on plenty of sites the query *is* the article.
 
-Known Python limitation: `backend/idhazh/discover.py` decodes retained query
-pairs and rejoins them without URL encoding. `?a=x%26b%3Dy` and `?a=x&b=y`
-therefore become the same address and `url_key`. Retaining a parameter does not
-preserve encoded delimiters. Native TypeScript follows its separate
+The reference-set builder still canonicalises in Python
+(`backend/idhazh/canonicalise_url.py`), which decodes retained query pairs and
+rejoins them without URL encoding, so `?a=x%26b%3Dy` and `?a=x&b=y` become one
+address. Production follows the TypeScript
 [resource address rule](../contracts/identity.md#typescript-resource-addresses).
 
 Identity is the digest of the canonical address, and it lives in a payload field - never in a path, a filename or a URL. Paths are for humans and for globs.
@@ -397,7 +397,7 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 - [freshness.md](freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../publishing/autotune-entity-linking.md](../publishing/autotune-entity-linking.md) - **the watchlist is a term list a person writes, so an alias nobody wrote down is an entity nobody finds.** That page is where a fitted match would be argued, and it records that relationships between entities have no definition yet; it is a stub today.
 - [../../concepts/placement.md](../../concepts/placement.md) - what the day does with these scores: one order over every story, and the frame over its head.
-- [health.md](health.md) - what the saved feed rows say, and what the saved source-health view folds from them.
+- [health.md](health.md) - what the saved feed rows say, and what the source-health view publishes.
 - [feed-availability.md](feed-availability.md) - the planner's rest and retirement rules.
 - [trust-boundary.md](trust-boundary.md) - what happens to the text once a discovered link is fetched.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the Collect stage and the invariants that hold across all stages.

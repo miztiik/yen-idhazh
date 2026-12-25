@@ -28,8 +28,6 @@ pytestmark = pytest.mark.contract
 #: row, the field takes the place of the door's own cell. So each one is a line
 #: written here on purpose, and a ledger with none is written with an empty set.
 ENVELOPE_NAMED_FIELDS: Final[Mapping[LedgerName, frozenset[str]]] = {
-    LedgerName.GARDENER: frozenset({"attempt", "job", "run_id", "shard"}),
-    LedgerName.VISUAL_PRUNES: frozenset({"run_id"}),
     LedgerName.VISUAL_DESIGN_ATTEMPTS: frozenset({"run_id"}),
     LedgerName.FEED_RETIREMENTS: frozenset(),
     LedgerName.ITEM_HEALTH: frozenset({"run_id", "tier"}),

@@ -53,7 +53,8 @@
   "entries": [
     {"bytes": 44560,"covers": "2026-11-13","rows": 1},
     {"bytes": 46626,"covers": "2026-12-14","rows": 1},
-    {"bytes": 46931,"covers": "2026-12-18","rows": 2}
+    {"bytes": 46931,"covers": "2026-12-18","rows": 2},
+    {"bytes": 48668,"covers": "2026-12-23","file_sha256": "26344dcbd894f511c445e1b3e6923caace147527587a1ed3bdef63e2ccc7f088","rows": 1}
   ],
   "ledger": "item-health",
   "period": "daily",

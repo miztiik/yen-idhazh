@@ -403,7 +403,6 @@
 	--chart-prompt-cached: #d397d9;
 	--chart-memory-model-server: #6ac4d3;
 	--chart-memory-worker: #ff7eb6;
-	--chart-memory-held: #dde1e6;
 	--chart-histogram-completed: #ff7eb6;
 	--chart-fetch-robots: #ff7eb6;
 	--chart-fetch-headers: #90a8ff;
@@ -571,7 +570,6 @@
 	--chart-prompt-cached: #8b538e;
 	--chart-memory-model-server: #126e81;
 	--chart-memory-worker: #9f1853;
-	--chart-memory-held: #343a3f;
 	--chart-histogram-completed: #9f1853;
 	--chart-fetch-robots: #9f1853;
 	--chart-fetch-headers: #1746a2;

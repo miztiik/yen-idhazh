@@ -8,9 +8,9 @@ Every writer here that records new rows asks `lifecycle.accepts_new_rows` first,
 and writes nothing into a paused or retired family; `append_published` asks
 through `persist`, which asks for every pipeline write.
 
-Four readers here read a ledger that lives under `state/raw/` and
+Three readers here read a ledger that lives under `state/raw/` and
 `state/compact/` - `load_published`,
-`load_health_history`, `load_retirements` and `load_visual_prunes` - and all four read it
+`load_health_history` and `load_retirements` - and all three read it
 through `ledger/ledger_files.py`, which reads the yearly files, then the monthly
 files, then the daily files, then the raw days no compact index names, each date
 from exactly one of them. One of their writers is here, `append_published`, and it
@@ -32,13 +32,12 @@ from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.recorded_instant import instant_bounds
 from idhazh.contracts.seen import PublishedRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import ledger_files
 from idhazh.ledger.persist import persist
 
 #: How far back a health read looks, in days the ledger holds. Not a policy - just
-#: enough history to reach into last month, so the source-health view and the
-#: console band can fold the failures a feed ran up across a month boundary.
+#: enough history to reach into last month, so a reader can fold the failures a
+#: feed ran up across a month boundary.
 HEALTH_WINDOW_DAYS: Final = 31
 
 
@@ -136,26 +135,6 @@ def load_retirements(state_dir: Path) -> list[FeedRetirementRow]:
     """
     return ledger_files.load_ledger_rows(
         state_dir, LedgerName.FEED_RETIREMENTS, model=FeedRetirementRow
-    )
-
-
-def load_visual_prunes(state_dir: Path) -> list[VisualPruneRow]:
-    """Every cleanup pass on record, oldest day first, one row per run. Never windowed.
-
-    The question is whether the backlog is shrinking, which is about the whole
-    series - so this reads every day the raw ledger holds and no window saves it
-    anything. That is the trade `docs/architecture/contracts/state-ledgers.md`
-    states for this ledger.
-
-    One row per `(date, run_id)`: a second attempt at one run replaces the first
-    through the work unit, and a second row for one run from anywhere else walked
-    the same tree and reported the same counts, so the first is kept. A file this
-    build cannot read is skipped with a warning, for the reason `load_retirements`
-    gives: this ledger is a report, and refusing to start because an old report
-    cannot be read would cost a reader the day.
-    """
-    return ledger_files.load_ledger_rows(
-        state_dir, LedgerName.VISUAL_PRUNES, model=VisualPruneRow
     )
 
 

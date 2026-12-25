@@ -31,7 +31,6 @@ from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.seen import PublishedRow, SeenRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger.arrow_schema import (
     Column,
     ColumnType,
@@ -256,7 +255,6 @@ def test_a_uuid_uses_its_json_string_and_round_trips(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "model",
     [
-        VisualPruneRow,
         FeedRetirementRow,
         ItemHealthRow,
         EvalRow,

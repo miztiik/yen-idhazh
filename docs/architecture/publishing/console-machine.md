@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Hardware answers which runners handled the work, what it cost, and what the
 model read and wrote. Runners, CPU/RAM Use and Model performance have static
@@ -52,8 +52,9 @@ line style tells the kind of work.
 Prefill and decode sit side by side, stacked on a phone, each headed by the
 shown processor ranked fastest. `L3 tier lanes` gives each processor its own
 plot on one Y axis per phase. `Combined raw` puts every trace on one plot per
-phase, coloured by processor. Lines are daily medians; lanes add a thin line
-for Digest's slowest 1%, and hover text gives it elsewhere.
+phase, coloured by processor. Lines are daily medians of shard runs. Lanes
+shade each day's 10th to 90th percentile, and hover text gives the hovered
+phase's range in both views.
 Each lane heading gives the selected day's rate and model server cores;
 `Combined raw` gives the cores under the headline, and hover text gives them
 for every line. Divide the measured model-server process CPU milliseconds by
@@ -78,12 +79,12 @@ of one run or one UTC day, and the band on task CPU spans the 10th to 90th
 percentile shard.
 
 RAM uses the task API's lowest available KiB and the total from that same
-sample. The blue fill is total minus available, not the sum of process peaks.
-Each period shows the capacity paired with the highest measured RAM use.
-A separate line identifies the lowest measured use. The configured room guide
-is not a platform limit. The detail selects among up to the configured number
-of shards with the least RAM left. Sampled resident peaks name their process
-and inventory coverage. They can overlap and are never added.
+sample. Each period's line is the least RAM any measured shard had left, and its
+shading reaches the shard with the most, on a logarithmic axis. Dashed lines
+mark the runner capacity from config and the room guide, which is not a
+platform limit. The detail selects among up to the configured number of shards
+with the least RAM left. Sampled resident peaks name their process and
+inventory coverage. They can overlap and are never added.
 
 `task_cgroup` and `process_measurements` remain in the existing
 `task-performance` schema. The slice projects these named nested cells to JSON

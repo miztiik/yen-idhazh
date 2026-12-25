@@ -24,7 +24,6 @@ import { processorUse, timePerUnit } from '../src/lib/console/machine/task-resou
 import { cacheDistribution, promptDistributions } from '../src/lib/console/machine/prompt-distributions';
 import { cohortCoreDays, servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
-import type { FleetView } from '../src/lib/charts/fleet';
 import { hardwareReadingFault, settleHardwareReading } from '../src/lib/console/machine/retained-reading';
 import type { Answer } from '../src/lib/console/voices/record';
 
@@ -76,18 +75,14 @@ test('Hardware section links use the app base and a closed tab path, never an un
 	expect(machineGroupHref('https://outside.invalid/', groups, '/project/')).toBeUndefined();
 });
 
-test('Runner run slots count unnumbered jobs and retries, but not jobs without a run ID', () => {
+test('Runner run slots count every job of a run, and leave out a job with no run ID', () => {
 	const date = '2026-12-21';
-	const job = { runId: 'run-a', row: 'same-cache', job: null, pipelineName: 'digest',
-		taskName: 'work', shard: null, machine: 'Test CPU', swatch: 'currentColor', rate: null };
-	const view: Pick<FleetView, 'days' | 'lines'> = { days: [date], lines: [[
-		{ ...job, attempt: 1 }, { ...job, attempt: 2 }, { ...job, runId: '' }
-	]] };
-	const [day] = runnerSlots(view, [date], 'day');
-	const [run] = runnerSlots(view, [date], 'run');
+	const job = { date, runId: 'run-a', row: 'same-cache' };
+	const jobs = [job, job, { ...job, runId: '' }];
+	const [day] = runnerSlots(jobs, [date], 'day');
+	const [run] = runnerSlots(jobs, [date], 'run');
 	expect(day.counts.get('same-cache')).toBe(3);
 	expect(run.counts.get('same-cache')).toBe(2);
-	expect(run.rows.map((row) => row.attempt)).toEqual([1, 2]);
 });
 
 test('Serving ranks processors by Digest medians, not sample counts, and falls back to prefill', () => {
@@ -170,7 +165,8 @@ test('Native task Parquet keeps task CPU, process CPU and paired API RAM distinc
 	expect(timePerUnit(ready)).toEqual({ cpu: 1.5, low: 1.5, high: 1.5, elapsed: 1, model: 0.75 });
 	expect(processorUse(ready)).toMatchObject({ task: 1.5, runner: 2, outside: 0.5, runnerShare: 37.5, allowed: [4] });
 	const measured = ramEnvelope(shardRam(ram.rows, hostFor), 3);
-	expect(measured.highest).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, used: 4096, available: 4096, inventory: 'partial',
+	expect(measured.most).toBe(4096);
+	expect(measured.tight[0]).toMatchObject({ cpu: 'Measured CPU', capacity: 8192, available: 4096, inventory: 'partial',
 		processes: [{ role: 'model-server', slot: 0, kib: 6144 }] });
 	const serving: Row = { date, run_id: 'run-a', attempt: 1, pipeline_name: 'digest', task_name: 'serve-summarizer',
 		host_unit_id: 'host-a', task_kind: 'model-serving', subject_id: 'test-model',
