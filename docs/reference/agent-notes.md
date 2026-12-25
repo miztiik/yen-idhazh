@@ -1,6 +1,6 @@
 # Agent Notes
 
-**Last Updated**: 2026-10-27
+**Last Updated**: 2026-12-25
 
 Environment and tool quirks that make a command lie about its result in this
 repository. Each entry is a trap that cost real time at least once: the false
@@ -25,7 +25,7 @@ trap even when the run was a browser suite.
 | --- | --- | --- |
 | [agent-notes/git-and-github.md](agent-notes/git-and-github.md) | `git`, `git worktree`, `gh` | You are branching, merging, cleaning up a worktree, or reading a CI run. |
 | [agent-notes/shell-and-tools.md](agent-notes/shell-and-tools.md) | `pwsh`, Git Bash, the editor's own file and search tools, `pip`, `npm ci` | A command returned nothing, returned the wrong thing, or edited a file you were not in. |
-| [agent-notes/gates-and-builds.md](agent-notes/gates-and-builds.md) | `test:changed`, `pytest`, `ruff`, `mypy`, the schema export, `npm run build`, the canary day | A gate is red, green or slow for a reason that is not your change. |
+| [agent-notes/gates-and-builds.md](agent-notes/gates-and-builds.md) | `test:changed`, `pytest`, `ruff`, `mypy`, `npm run build`, the canary day | A gate is red, green or slow for a reason that is not your change. |
 | [agent-notes/browser.md](agent-notes/browser.md) | Playwright, the integrated browser, the service worker, the Svelte components a spec drives | A page test fails on something the page does correctly by hand. |
 
 Command-specific entries live on those pages. The two entries below stay

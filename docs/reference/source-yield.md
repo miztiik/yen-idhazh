@@ -1,6 +1,6 @@
 # What our sources give us
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-25
 
 What our sources actually give us, and what the rules around them cost: how many
 configured feeds resolve, what the `robots.txt` policy recovered while it ran, and
@@ -125,10 +125,10 @@ belongs in `config/sources.json` and not in the extractor.
 ## Lead coverage newline boundary
 
 **Measured 2026-08-23** on a developer machine (Windows, Python 3.12.12), by
-extracting 17 recorded short-source pages with the Python extractor,
+extracting 17 recorded short-source pages with the extractor of the time,
 comparing the old capitalised-run expression against the fixed
 metric, and scoring five hand-written `publish_brief` summaries through
-`score.band` at `hhem = 0.95`. Spread is not available because this is a
+the faithfulness band rule at `hhem = 0.95`. Spread is not available because this is a
 deterministic string metric.
 
 | Check | Before | After |

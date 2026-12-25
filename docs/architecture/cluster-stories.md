@@ -233,7 +233,9 @@ shortened for a test, so a draw call that skips `requestClusterDraw` would be
 cut at five minutes on a slow runner and no test would say so.
 
 The setting has other readers, so the limit moves for all of them together: the
-Digest's Python client uses it as its socket timeout, the helper as its own
+Digest's cluster client
+([`own-story-services.ts`](../../services/cluster-stories/src/own-story-services.ts))
+uses it as its default request limit, the helper as its own
 per-request deadline, and `requireClusterPlanningFit` adds it once per date to
 the Council planning bound (two dates at 15 minutes need 36.83 minutes of the
 45 allowed). The Digest's slowest measured first call was 505 s, 56 percent of

@@ -37,8 +37,8 @@ trace context in W3C headers. Callers can match the response trace ID to the
 request and distinguish the receiver span from the request span without
 reading service logs.
 
-The Python digest caller keeps its existing confidence cuts and calls the
-window route unchanged. When scoring cannot start or fails for an item, the
+The digest worker keeps its own confidence cuts and calls the
+window route. When scoring cannot start or fails for an item, the
 digest can still publish the item as not scored. No older scorer is loaded as a
 fallback.
 
@@ -59,8 +59,8 @@ memory, not only time, before widening the window.
 
 ## Design rationale
 
-Running the existing graph directly removes PyTorch, Transformers, `onnx`,
-`safetensors` and `huggingface-hub` from Python without changing the model or
+Running the existing graph directly needs no PyTorch, Transformers, `onnx`,
+`safetensors` or `huggingface-hub`, and changes neither the model nor the
 thresholds. Verification uses a fail-closed ONNX `ModelProto` wire scanner,
 bounded `safetensors` header/FP32 reader and `onnxruntime-node` session check
 rather than `onnx-proto` (which predates `ModelProto.functions`, `training_info`

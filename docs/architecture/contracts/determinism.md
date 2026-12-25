@@ -1,6 +1,6 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What a run records about its own inputs, where each value is read from, and how a change between runs shows. This page owns the enumeration and what the record cannot see.
 
@@ -27,7 +27,7 @@ It is determinism *given identical logits*, which is weaker than it sounds. Ever
 
 **`seed` is what repeatability rests on.** Same inputs and the same seed is the same reply; same inputs and a different seed is a different one. It is never the *determinism* control, because there is no determinism to control - it is the reproducibility control, which is a different and honest claim.
 
-**What this costs, stated.** Two runs over one article can differ in wording with nothing changed and nothing wrong. The gate that would refuse that is retired, and there is no temperature at which it comes back: a summarizer does not need to say a thing the same way twice, and a gate that fires across runner CPU classes for reasons unrelated to a regression gets switched off within a month. What a run records instead is `wording_spread`, a count of how many distinct wordings each item drew, with its denominator, blocking nothing ([../../concepts/evaluation.md](../../concepts/evaluation.md)). Qualification has ten gates and every one of them is asked of every run.
+**What this costs, stated.** Two runs over one article can differ in wording with nothing changed and nothing wrong. No gate refuses that, at any temperature: a summarizer does not need to say a thing the same way twice, and a gate that fires across runner CPU classes for reasons unrelated to a regression gets switched off within a month.
 
 ## The record is the enumeration
 
@@ -110,10 +110,10 @@ stamp a build from a different host or treat a historical
 `build-not-recorded` value as evidence that the build stayed the same.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
-decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
-that reads pages stamps `extractor_version` from its parsing and cleaning code and
-the libraries it runs, not from its transport code, and `PipelineInputs` records
-nothing else about which pages a run is allowed to read. Changing that leaves the
+decision.** The planner that reads pages stamps `extractor_version` from its
+parsing and cleaning code and the libraries it runs, not from its transport code,
+and `PipelineInputs` records nothing else about which pages a run is allowed to
+read. Changing that leaves the
 record where it was, so two runs under different fetch policies read as one
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)). Adding it is one
 field and one changelog entry; it is unwritten because nothing has yet needed to
@@ -157,7 +157,7 @@ Both were one `a=1;b=2` string until 2026-09-22. Joined, the whole field moved w
 
 Plan 41 did both in one week. The model file took llama-server's own flag names on 2026-09-21, so `cache_type_k=q8_0` became `-ctk=q8_0` - the same switch, the same value, a different word. The same plan deleted two decode caps that bounded nothing. Joined, the console would have told an operator that **the sampling settings, the model server switches and the turn markers changed** on the first day plan 41 published: three of seventeen recorded inputs, all false, on a change whose whole intent was to emit the same flags verbatim. A published day is never rewritten, so the rule would have been permanent, and every reading either side of it marked uncomparable.
 
-Read key by key it is not a change at all. The console's rule already says a day that only STOPPED using one of yesterday's values changed nothing, so a deleted setting is a key that is absent. A renamed switch is read through `RENAMED_FLAGS` in `backend/idhazh/contracts/fingerprint.py` and compares against itself. The rule is computed when the page renders rather than stored, so it applies to the days already published as readily as to tomorrow's.
+Read key by key it is not a change at all. The console's rule already says a day that only STOPPED using one of yesterday's values changed nothing, so a deleted setting is a key that is absent. A renamed switch is read through `RENAMED_FLAGS` in `frontend/src/lib/console/settings-moved.ts` and compares against itself. The rule is computed when the page renders rather than stored, so it applies to the days already published as readily as to tomorrow's.
 
 The third field, `turn_markers_sha256`, could not be saved the same way: a published day carries the digest and not the markers, so there is nothing to recompute from. It moved once on 2026-09-22 for a reason worth naming - every one of the eight markers came back byte-identical when they stopped being typed and started being read off the model's own template, and the digest moved because it covered `string.Template`'s source, where `$role` and `${role}` differ and substitute the same. The digest worker's `digestTurnMarkersSha256` digests what the markers write rather than what writes them, so a placeholder spelling can never move the record again.
 

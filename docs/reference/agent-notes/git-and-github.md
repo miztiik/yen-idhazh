@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -133,11 +133,6 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
   sibling jobs still run. Confirm completion through the jobs API, then retrieve
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
-- **Historical Python Digest runs may end in a bare exception type and
-  frames such as `idhazh.stages.assemble:301`.** The Python crash printer
-  intentionally omits the message and source line. Read the frame at the
-  run's `headSha` and use the dependency version from that job's Install step
-  when reproducing it.
 - **For current Digest publication, read the native Publisher diagnostics in
   the `assemble` job.** The `digest_publish_failed` event gives the refusal
   code. For a failed gate, the forwarded diagnostics name the failing step

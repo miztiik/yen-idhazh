@@ -252,9 +252,9 @@ operator's block, file it under a key nothing reads, and raise nothing. Every
 one of the six is now refused with its own name and the sentence "is gone and
 nothing replaces it" - because nothing does, and pointing a lost operator at a
 successor that is also missing is the same defect one level down.
-The remaining training-only `finetune` block was retired with Python harvesting
-on 2026-12-06. Older app configurations discard it; current configurations
-refuse it. The independent summarizer model and reference dataset are unchanged.
+The training-only `finetune` block was retired on 2026-12-06. Older app
+configurations discard it; current configurations refuse it. The independent
+summarizer model and reference dataset are unchanged.
 
 Workflow steps select through the shared serving contract rather than
 extracting model fields from raw JSON.
@@ -422,9 +422,9 @@ upstream bytes reproduce an earlier measurement.
 
 Eight values decide where a turn opens and closes, how a reply begins, and how
 this model is asked to reason. They
-lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
-global file with no model key, in a package this project writes, holding a fact
-about somebody else's weights. A model whose turns differ was a source edit, and
+lived in one global file with no model key until 2026-09-13, in a package this
+project writes, holding a fact about somebody else's weights. A model whose turns
+differ was a source edit, and
 a swap that left them behind raised nothing. Seven of them are now
 [read off the running model's own template](../../../services/digest-worker/src/derive-digest-turn-markers.ts)
 and typed nowhere, and the one that cannot

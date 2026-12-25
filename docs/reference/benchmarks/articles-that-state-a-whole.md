@@ -1,6 +1,6 @@
 # How often an article states a whole its parts add up to, 2026-09-13
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 Living, one question one answer. The reading below was taken on one day and
 the date is in the title; a re-run of this measurement REPLACES this page and
 moves **Last Updated**, and git history holds what it said.
@@ -219,7 +219,7 @@ with four other agents working on the box**, which is most of why the worst
 reading is seven times the best. The point they support is only that this is a
 thing a person runs while waiting, not a thing that needs a job.
 
-The Python training corpus was retired on 2026-12-06. The figures and examples
+That training corpus was retired on 2026-12-06. The figures and examples
 above remain historical results for that named population, not current
 instructions, and the old population cannot be rebuilt.
 

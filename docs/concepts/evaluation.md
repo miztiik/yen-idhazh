@@ -95,7 +95,7 @@ naming a number nobody measured.
 **The committed rows were rewritten**, by a one-shot utility retired on
 2026-09-13 with the month layout it addressed, in the commit that added the rule
 (`CLAUDE.md` section 10). It recovered rather than guessed. An article under the
-cap **is** the text the model saw - `truncate_to_tokens` returns the body
+cap **is** the text the model saw - truncation returns such a body
 unchanged, and `Article.word_count` counts that same string - so its full length
 equals its recorded seen length exactly, and **2,204 rows got a real number
 back**. The **142** rows sitting on the cap were emptied: extract discarded that
@@ -729,7 +729,7 @@ remove the retained HHEM evaluation or its provenance.
 
 **A re-observation writes no row (2026-08-24).** The page has said since it was written that an item whose inputs did not change writes no row at all, and the writer did not enforce it. The rule was the better one - a ledger of measurements, not of times the pipeline looked - so the code changed. Authority: Fowler, closing known defect 6.
 
-**A fingerprint change restarts the run-day count at zero (2026-08-27).** The requirement above has asked for ten run-days at one `scorer_version` and one `pipeline_fingerprint` since it was written, and the page never said what happens when one of the two moves. The count goes back to zero, and it has to. The fingerprint exists so that ten days of scores are ten days of the *same* pipeline; a count carried across a model swap would average two different systems and present the result as one measurement. This is not a policy bolted on afterwards. `model_sha256` is a declared field of `PipelineInputs` in [`../../backend/idhazh/contracts/fingerprint.py`](../../backend/idhazh/contracts/fingerprint.py), and the stamp was a digest over that model's own serialization, so a model swap could not leave the stamp still - and neither could a reworded prompt, a llama.cpp rebuild, a changed truncation cap, or any other declared input. **Nothing has written that column since 2026-09-12 and the method that produced it went on 2026-09-21**, so this rule now describes the rows already committed rather than a stamp a run still takes; what a live run records instead is named values, one per input ([../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)). Authority: the determinism contract, read rather than argued.
+**A fingerprint change restarts the run-day count at zero (2026-08-27).** The requirement above has asked for ten run-days at one `scorer_version` and one `pipeline_fingerprint` since it was written, and the page never said what happens when one of the two moves. The count goes back to zero, and it has to. The fingerprint exists so that ten days of scores are ten days of the *same* pipeline; a count carried across a model swap would average two different systems and present the result as one measurement. This is not a policy bolted on afterwards. `model_sha256` is a declared field of `PipelineInputs` in [`../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts`](../../packages/common-contracts/src/schemas/pipeline-inputs.schema.ts), and the stamp was a digest over that model's own serialization, so a model swap could not leave the stamp still - and neither could a reworded prompt, a llama.cpp rebuild, a changed truncation cap, or any other declared input. **Nothing has written that column since 2026-09-12 and the method that produced it went on 2026-09-21**, so this rule now describes the rows already committed rather than a stamp a run still takes; what a live run records instead is named values, one per input ([../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)). Authority: the determinism contract, read rather than argued.
 
 **The measured reset rate (2026-08-27, `state/scores.csv` and `state/fingerprints.csv` at commit `c08d8b5`).** 2,232 eval rows, written by 18 runs across **5 scored run-days** (`2026-08-22` to `2026-08-26`), carry **5 distinct `pipeline_fingerprint` values** and **4 distinct `scorer_version` values** - one new pipeline stamp per scored day, on average. `2026-08-26` alone carried three different (`scorer_version`, `pipeline_fingerprint`) pairs: the stamp moved at that day's second run and again at its fifth, and the scorer version moved at the fifth with it. Every one of those 2,232 rows names the same `model_id`, `qwen3-8b-q4-k-m` - the model did not change once and the stamp still moved four times, so a model swap is *one* cause of a reset rather than the cause. `state/fingerprints.csv` holds a single row, because the ledger that expands a stamp into its inputs only started on 2026-08-26; four of the five stamps can no longer be expanded at all. Authority: measurement.
 
@@ -746,7 +746,7 @@ remove the retained HHEM evaluation or its provenance.
 | [`../../backend/visuals/src/validate-visual-plan.ts`](../../backend/visuals/src/validate-visual-plan.ts) - the checks over a visual plan, all deterministic code | a judge that shares the failure modes of the thing judged is not a measurement, so no check calls a model | a model judge is permitted |
 | [`../../services/faithfulness-scorer/src/evaluate-faithfulness.ts`](../../services/faithfulness-scorer/src/evaluate-faithfulness.ts) - a separate cross-encoder that scores faithfulness | an independent check was needed, because a summarizer grading itself agrees with itself for exactly the reasons you wanted the check | the summarizer's own model may judge. Keeping a separate instrument is an argument about measurement error now, not a rule |
 | the human label ledger - [`../../backend/idhazh/contracts/label_row.py`](../../backend/idhazh/contracts/label_row.py), [`../../backend/idhazh/evals/labels.py`](../../backend/idhazh/evals/labels.py), [`../../backend/utilities/label_queue.py`](../../backend/utilities/label_queue.py) | `labeller` is a required name checked against `evaluation.labellers`, there is no `model_id` and no nullable author, and the CLI has no `--model`, no `--from-file` and no stdin path | a model could fill it. Doing so still needs a schema change, a changelog entry and a Level 5 consultation, and that is the control that survives |
-| [`../../backend/idhazh/contracts/review_queue.py`](../../backend/idhazh/contracts/review_queue.py) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
+| [`../../services/digest-publisher/src/digest-review-queue.ts`](../../services/digest-publisher/src/digest-review-queue.ts) - a day's visual decisions, laid out for a person | a model verdict could not reach publication, so the tree gates nothing and no publish decision reads it | a verdict can reach publication now |
 
 **This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the four is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.
 
@@ -808,7 +808,7 @@ has a second, hidden population behind it.
 **Every run records the rate and the draw, whichever way the draw went.**
 `RunRecord` carries `evaluation_enabled`, `evaluation_sample_rate`,
 `evaluation_sampled` and `scorer_version`
-([`../../backend/idhazh/contracts/run_manifest.py`](../../backend/idhazh/contracts/run_manifest.py)).
+([`../../packages/common-contracts/src/schemas/digest-run-manifest.schema.ts`](../../packages/common-contracts/src/schemas/digest-run-manifest.schema.ts)).
 Four facts, because an empty ledger has four causes and an absence looks
 identical for all of them: the switch was off, the run was not drawn, the weights
 would not load, or the run never reached the scorer. `scorer_version` is null
@@ -839,8 +839,8 @@ Committing the scores rather than deriving them is what makes a claim about last
 The row shape travels with the file. Every file records the version stamp of the shape its rows were written under, and the door refuses a file written under a newer shape than the build reading it, naming the file and both stamps.
 
 **The ledger records measurements, not runs.** A measurement is its address,
-its output words and its scorer version - `OBSERVATION_KEY` in
-[`../../backend/idhazh/ledger/keys.py`](../../backend/idhazh/ledger/keys.py).
+its output words and its scorer version - the `summary-quality-evals` key in
+[`declare-ledger-settlement.ts`](../../packages/ledger-file-writer/src/declare-ledger-settlement.ts).
 Pipeline version, date, run, article-input digest and item slot are not part of
 it, so a changed output or scorer is a new measurement. The writer reads
 nothing before it files: a work shard and the assemble job each file what they

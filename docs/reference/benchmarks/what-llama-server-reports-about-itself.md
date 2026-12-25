@@ -1,6 +1,6 @@
 # What llama-server reports about its own runtime settings
 
-**Last Updated**: 2026-10-10
+**Last Updated**: 2026-12-25
 What the native server reported about its settings in the recorded run, and
 where: its log, `/props` or `/metrics`. This is a historical measurement, not
 a command for the [current serving task](../ci-model-runtime.md).
@@ -30,7 +30,7 @@ correction from that run: on build 10598 the named state is
 **Method.** The binary reports 32,592 MiB of host memory. Taken
 2026-09-09 between 01:42 and 01:50 local. Eleven server starts: one at the
 default verbosity, one at `-lv 9`, and three each at `-lv 4` with no flag, with
-`-fa on` and with `-fa off`. The then-current Python launcher built the
+`-fa on` and with `-fa off`. The launcher of the time built the
 arguments from that run's committed preset; this was not a hand-written
 launch. Absolute paths below were rewritten to their repository-relative form.
 
@@ -121,7 +121,7 @@ The compute buffer says so independently: 112.01 MiB, the same as `-fa on`, and
 460 MiB below `-fa off`. Whether it also resolves that way on a runner's
 processor is untested and is not a question a laptop can answer.
 
-### The check this made writable, and why it is gone
+### The check this made writable
 
 Against `llama-server.log`, after the server is healthy and with `-lv 4` passed:
 
@@ -142,10 +142,10 @@ at `n_ctx` 8192 it is 112.01 MiB with attention fused and 572.01 MiB without.
 Corroboration is worth the line because the log grammar is llama.cpp's and moves
 between builds, while the buffer difference is arithmetic and does not.
 
-**The Python log checker was deleted on 2026-09-21.** No stage or operator tool
-called it. The readings in this page are historical, not a live check for
-which kernel ran. The preset's requested flag is still recorded under
-`runtime_flags`; it is not evidence that the kernel enabled flash attention.
+**Nothing runs this check.** The readings in this page are historical, not a
+live check for which kernel ran. The preset's requested flag is still recorded
+under `runtime_flags`; it is not evidence that the kernel enabled flash
+attention.
 
 ### `/props` settles the build and the window, and cannot settle flash attention
 

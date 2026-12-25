@@ -1,6 +1,6 @@
 # What drawing costs, and what has been retired for it
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Three renderers and one whole stage have been deleted from this pipeline, each
 on a measurement rather than a preference. This page keeps those measurements so
@@ -30,57 +30,14 @@ error anywhere on the page. The day cannot recover: the day fold keeps an alread
 so the four later runs of that day re-decide the same items at full price and their answers are
 discarded.
 
-Three things changed, and each one addresses a different link in that chain:
+The repair was to bound the stage's own clock below the job's, upload even from a cancelled job,
+drop the diagram decisions that had filled 46.9% of each day, decide the highest-ranked items
+first, and skip items the day had already published. The lesson holds for any long job: bound the
+work inside it, hand over what was made however the job ends, and do the most valuable work first.
 
-| Change | What it stops |
-| --- | --- |
-| `stage_visual_planner` stops at `run.visual_planner_budget_minutes` (40) | The job is never cancelled, so it always reaches its upload step. |
-| The `visuals` upload runs on `always` | Even a job cancelled for some other reason hands over what it made. |
-| `visuals.enabled_kinds` drops `diagram` | 46.9% of the day stops reaching the model at all, so far more items fit inside the same budget. |
-| The planner skips what the day already published | Runs 2 to 5 stop re-deciding run 1's items for an answer the assembler discards. |
-
-**The budget stop is not a rare event, and that is now measured.** Over the eleven committed runs
-that decided anything, the stage spends its **whole** budget on ten of them and leaves items
-undecided on nine, at a median of 48.9 seconds an asked item and a median of 18 items left
-([Current job-cost guidance](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
-So a run that hits the bound is the normal case rather than a symptom, and **a single run's figure
-must not be quoted as what the stage costs** - the fastest run on record is 1.7 times faster per
-item than the next, which is enough to make an ordinary run look like a regression. What would
-change the picture is sharding the stage, not tuning the number.
-
-**The planner visits the best story first.** The plan is vertical-major, so stopping part-way down
-it would cost whole verticals their pictures while the weakest story in the first vertical kept
-one. `plannable_items` sorts by `rank_score` before the loop, which is the rule
-`_within_ceiling` already follows for the safety ceiling: drop the weakest stories across every
-vertical, never a suffix.
-
-**The planner skips an item the day's committed digest already carries.** The day
-fold (`assemble.prepare_day`) keeps an already-published item and discards the
-new run's copy. So a later run's decision for one
-of those items is computed, written, read back and thrown away. Without the
-skip, later runs could spend their budget re-deciding earlier items at 20 to 40
-measured seconds each, and the items they actually introduce queue behind them.
-This is the resumability invariant the rest
-of the pipeline already holds - a re-run costs only the unfinished items - applied to the one stage
-that did not. It reads the committed `digest.json` the same way the asset counter reads the
-committed directory, so it needs no handshake with the assembler.
-
-The corollary is worth stating plainly: **an item published without a visual can never gain one.**
-That is a property of the day fold, not of the planner, and it is why a run cancelled at the bound
-cost its day permanently rather than for one run. Changing it means letting a later run mutate a
-published item, which is a decision about the day payload rather than about the planner.
-
-**An item the stage never reached writes no payload.** That is the same fact `items_routed` already
-reports - "items the planner reached" - and it is what an item looks like today when the planner
-never starts. A budget stop is the stage stopping, not a decision about an item, so it does not
-borrow `asked_the_model` and does not move `items_prefiltered`, which counts one specific cause.
-The run log names the count and the mean that produced it.
-
-The job's `timeout-minutes` is 50 against a 40-minute stage budget. It is the backstop, not the
-budget, and the 10 minutes between them are the fixed cost the stage clock never sees - checkout,
-weights, install, model start. Both numbers came down together on 2026-08-25, because a job bound
-20 minutes above the stage bound is 20 minutes in which a stuck stage burns runner wall-clock past
-its own limit. Raising either one is the move Guardrail #2 forbids.
+**An item published without a visual can never gain one.** That is a property of the day fold, and
+it is why a run cancelled at its bound cost its day permanently rather than for one run. Changing
+it means letting a later run mutate a published item, which is a decision about the day payload.
 
 ## The kill line for chart drawing, registered before the data was read
 
@@ -188,24 +145,21 @@ under gitignored `backend/var/`, travels as a one-day artifact, and the publishe
 `DigestVisual` carries no spec at all, so the text is unreachable 24 hours after a
 run. The reader lost nothing, because the reader never received Mermaid. It also
 lost data on the way back - the parser matched edges and threw them away, so order
-came from a sort and two different graphs drew identically. And the diagram family
-is being rebuilt on a plan that carries nodes and edges natively, so serialising
-that to `flowchart TD` and reading it back with a regex would end with less than it
-began. Deleted 2026-09-05 on the same scan: zero committed items carry a diagram.
+came from a sort and two different graphs drew identically. Deleted 2026-09-05 on
+the same scan: zero committed items carry a diagram.
 
 **The Vega-Lite renderer is the third one deleted, and this one was the reader's.**
 `vl-convert` bundled the Vega toolchain as a Rust extension and turned a compiled spec into an
 SVG under `frontend/public/digest/<YYYY>/<MM>/<DD>/<item_id>.svg`, beside the payload that
 referenced it. Measured 2026-08-22 (8 vCPU, `vl-convert-python` 1.9.0.post1): 2,568 ms for the
 first render in a process, 49 ms warm, about 7 KB of SVG - the cold cost being engine boot,
-paid once per run rather than once per item. It went on 2026-09-13 with the dependency, its
-mypy override, the 495 committed drawings, the canvas knobs only it read, and `render_visual`,
-the one call that turned a spec into a file.
+paid once per run rather than once per item. It went on 2026-09-13 with the dependency, the
+495 committed drawings and the canvas knobs only it read.
 
 **It was also not deterministic inside one process, and that was found while scoping the row
 that deleted it.** Vega's clip-path id counter was global to the process, so the first render
 of a titled plan emitted `clip1` to `clip4`, the second `clip5` to `clip8`, and at `clip10` the
-id gained a digit and the file gained a byte. `_drawn` ran once per item inside one shard
+id gained a digit and the file gained a byte. Drawing ran once per item inside one shard
 process, so **an asset's bytes depended on where its item sat in the render order**. Measured
 2026-09-13 on the development box against
 `tests/fixtures/visual-validator/plans/passes.json`: three renders of one plan in one process
@@ -220,39 +174,6 @@ property the data can carry: compiling one plan twice gives one document.
 
 ## Design rationale
 
-**Why our own SVG for diagrams rather than Mermaid's own renderer.** `mermaid-cli` drives a
-headless Chromium. That is roughly 300 MB of install and seconds per render, on a runner with a
-6 h budget, to draw a chain of labelled boxes for perhaps one item in ten. The Mermaid source is
-still what gets persisted, so the record is portable and anyone can re-render it with the real
-toolchain. What we decline to do is ship a browser to lay out six rectangles.
-
-**Diagram drawing is off, on the measurement it was waiting for.** The doc used to say "diagram
-drawing stays enabled until one run separates the three explanations - no exemplar in the prompt,
-`min_diagram_steps` blocking short answers, or news items genuinely not being flowcharts." That run
-landed. `32804437110` logs the draft kind beside the final kind: **17 chart drafts, 71 `none`
-drafts, and 0 diagram drafts in 88 items.** The model is not asking for diagrams and our checks are
-not rejecting them, so the first explanation is the live one - and the second and third cannot be
-told apart without a prompt change nobody has a reason to make. Across 703 decided items on
-2026-08-24/25 diagram drawing produced nothing at all. Meanwhile it was the reason the reachability gate
-could never fire, which cost 46.9% of every day at 20.7 to 40.3 s an item.
-
-So diagram drawing is switched off in `visuals.enabled_kinds`, and the contract default follows, because a
-fresh clone should not pay for it either (Guardrail #6: the sane default is the measured one). Nothing
-else changes: the `diagram` enum member, the Mermaid writer, the SVG layout and their tests all
-stay, and `TestToDecision` keeps both cases on so the rejection paths and the injection canaries still
-hold. Turning it back on is one word in `config/idhazh.json`. The prompt still describes diagrams;
-it was left alone on purpose, because editing it changes the decode grammar and would invalidate
-the 21 s and 40 s figures this whole page rests on. A draft that asks for one now folds to `none`
-with a rationale naming the switch.
-
-**This is a pause, not a descope, and the condition to reopen it is written down.** Authority:
-Jony, 2026-08-25. Two things bring diagram drawing back together, never separately: a prompt carrying a diagram
-exemplar that, measured offline against fixture articles, drafts diagrams at a rate surviving the
-post-model checks - AND a hand-read sample showing those drafts carry an order the summary does not
-already state. The first alone only proves a model will say "diagram" when asked to. The experiment
-runs against fixtures, off the daily path, because on the daily path its bill is paid by readers:
-every day it runs, the gate cannot fire and the planner spends the hour before publishing nothing.
-
 **A day with no visuals says nothing to the reader.** Authority: Jony, 2026-08-25. "No picture" is
 the normal answer for an item, so a day where the planner died reads exactly like a day where
 nothing earned one, and both are honest. A line about our own missing machinery is the one thing on
@@ -260,28 +181,14 @@ the page a reader can neither verify nor act on. `items_failed` stays, because a
 something the reader actually lost. The planner's failure belongs where an operator looks: the run
 manifest's `items_routed` and `route_ms`, and the console.
 
-**Why the budget became a stop rather than a louder warning.** `run.visual_planner_budget_minutes` already
-existed and already logged when the stage went over. It fired after the fact, into a log nobody
-reads until a reader notices a day with no pictures - and by then the run had already been
-cancelled and had already binned its artifact. A warning that only ever describes a loss is not a
-control. The same field then stopped the loop, which was the smallest change that made the job fit its
-bound by design instead of by which host it drew (Guardrail #2). The knob retired with the stage on
-2026-09-13.
-
 ## Rejected alternatives
 
 | Option | Why rejected |
 | --- | --- |
-| Raise `visuals`'s `timeout-minutes` | The budget is the platform, not a preference (Guardrail #2). It also fixes nothing: the per-item cost doubles between runner hosts, so any bound is a coin toss until the work inside it is bounded. |
-| Shard the `visuals` job across a matrix | **Unblocked on 2026-08-27 and still not built.** It was blocked on the asset name: a per-vertical counter seeded from the day's directory meant four shards would each read the same highest ordinal and two would write `energy-01.svg`, silently, long before any commit. Naming the asset from the item id removes that, so sharding is now an ordinary throughput change rather than a contract one - and it is the strongest lever left, because the stage spends its whole 40-minute budget on ten of the eleven runs on record. Nobody has measured what a sharded planner costs in cache restores and model loads against what it saves, and that measurement is the work. |
-| Cap the number of items the planner may consider | A count has to be set for the worst host, so a fast host would decide 88 items and then idle for half an hour. The clock is the thing that runs out, so bound the clock. The same proposal moved back to the planning step was refused on 2026-08-25 for this reason and three more, including that it would delete about 436 items from a 731-item day - [../sources/freshness.md](../sources/freshness.md). |
-| Give a budget-stopped item a `VisualDecision` saying so | It would land in `items_prefiltered`, which counts one specific cause, and it would freeze a `none` into the published day that a later run can never lift. Not writing a payload is what an unreached item already looks like. |
 | A keyword pre-filter to rescue the diagram drawing | Fetched words would steer our control flow. Guardrail #11 in spirit, with no prompt involved. |
 | Diffusion for charts | Produces a beautiful picture of a chart with hallucinated axis labels. |
-| A charting library in the renderer | `vl-convert` took a spec to SVG with no browser and no runtime JavaScript. **Retired 2026-09-13**: the reader's browser draws the chart now, so there is no renderer for a library to be in. |
 | `mermaid-cli` for diagrams | A headless Chromium to lay out a linear chain of boxes. |
 | PNG or WebP for charts and diagrams | A bar chart is a dozen paths. The vector is smaller than any raster of it, stays sharp on a phone, and costs the retention budget less. Raster stays the right answer for a photographic image. |
-| Keep `image` out of the enum until it is built | A payload must be able to say `image`, and the four-way vocabulary is a contract. The gate belongs in config, so switching it on is an edit rather than a schema change. |
 | A funnel of bars for the four chart counts on the console | The stages fall by an order of magnitude - 88 reached, 47 asked, 17 drafted, 9 published on 2026-08-25 - so the bar the decision rests on is the one a reader can barely see. A table gives every stage the same weight. |
 | A model filter or a model legend on the console Charts table | A filter over two values hides half the data and saves nobody any work. When a second model has run enough days to compare, the ledger it is read from has to be truthful first. |
 
@@ -292,5 +199,5 @@ bound by design instead of by which host it drew (Guardrail #2). The knob retire
 - [one-visual-one-file-and-the-race-between-two-runs.md](one-visual-one-file-and-the-race-between-two-runs.md) - the naming rule that unblocked sharding.
 - [console.md](console.md) - the operator surface the Charts table sits on.
 - [../sources/freshness.md](../sources/freshness.md) - the item cap this stage's budget was refused in favour of.
-- [../../concepts/config/run-limits.md](../../concepts/config/run-limits.md) - the retired stage budget, and the job bounds that outlived it.
+- [../../concepts/config/run-limits.md](../../concepts/config/run-limits.md) - the job bounds that outlived the stage budget.
 - `docs/archive/measurements-2026-08.md`, removed with git history holding it - the per-item costs every figure here rests on.

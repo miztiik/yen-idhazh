@@ -1,6 +1,6 @@
 # Publisher identity
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How is a publisher ID created once, then kept stable as names and feeds change?
 
@@ -27,8 +27,9 @@ The hand-curated [source catalog](../../../config/sources.json) declares
 the publisher registry beside feed references. Feed entries reference only
 IDs with reviewed publication evidence; missing or uncertain evidence stays
 null.
-Existing story grouping uses the recorded `source_name` masthead through
-`outlet_of`, as the masthead rule describes. That text key is not an immutable
+Existing story grouping uses the recorded `source_name` masthead, casefolded and
+trimmed (`services/cluster-stories/src/draw-story-pairs.ts`), as the masthead
+rule describes. That text key is not an immutable
 publisher ID. This contract does not replace it or change story grouping.
 
 ## Creation and review
@@ -142,8 +143,9 @@ historical-read meanings as well as the scalar spelling.
 Hand-written catalog configuration uses reader-native validation of the
 fields its readers compute on, under `CLAUDE.md` Guardrail #3. It does not need
 a second persisted-payload schema just because it is configuration.
-Publisher identity is carried by the Pydantic-owned shared snapshot and the
-TypeScript copy, with versioned compatible readers and the named binding tests.
+Publisher identity is carried by the TypeScript `SourceSnapshotSchema` and by the
+Python `Sources` and `FeedHealthRow` contracts, with versioned compatible readers
+and the named binding tests.
 Follow
 [the schema contract](schemas.md#what-holds-the-copy-in-step), including
 `backend/tests/contracts/test_native_typescript_bindings.py`.
@@ -177,7 +179,7 @@ The isolated planner does not use that ID as a count key or score penalty.
 Its [current-run diversity calculation](../sources/feed-curation.md#current-score-and-exact-choice)
 uses independent feed and website counts. Missing publisher identity neither
 blocks selection nor removes either penalty. This does not add mappings,
-backfill historical identity or change production Python selection.
+backfill historical identity or change production selection.
 
 ## Manual acceptance checklist
 

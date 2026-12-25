@@ -1,6 +1,6 @@
 # Where a drawing becomes pixels
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
 This page holds that rule, what it cost and what it
@@ -181,7 +181,7 @@ further up against the 1 GB site cap.
 
 ## The contract, and the one field the day payload gains
 
-`VisualData` in `backend/idhazh/contracts/visual_data.py` is the shape of that file.
+`VisualDataSchema` in `packages/common-contracts/src/schemas/visual-data.schema.ts` is the shape of that file.
 The data and framing travel together.
 
 | Part | What it is |
@@ -189,8 +189,8 @@ The data and framing travel together.
 | `item_id`, `type` | Which story, and which of the declarable forms. A new type costs an enum member, never a new document format. |
 | `declared_whole_element_id`, `declared_whole` | The independently cited source quantity and wording for a pie, or the source quantity named by a stacked bar's category mark. Other chart types carry nulls. |
 | `histogram_unit`, `histogram_unit_table_version` | The unit used for histogram edges, and the unit-table stamp when mixed units needed normalization. Other chart types carry nulls. |
-| `marks` | **A flat pool, not a list of rows.** Each mark carries what it says (`text`), what it measures (`value` with its `unit`), and where that came from - `element_id` for a slice of the article, or `derived` for a chain through the four-function allow-list. Histogram counts carry their recorded edges and every source quantity they counted. Exactly one provenance form is checked. |
-| `encoding` | Which marks fill which channel, by id, mirroring `PlanEncodings` role for role. Every role is a key and an unused one is empty. |
+| `marks` | **A flat pool, not a list of rows.** Each mark carries what it says (`text`), what it measures (`value` with its `unit`), and where that came from - `element_id` for a slice of the article, or `derived` for a chain through the closed function list. Histogram counts carry their recorded edges and every source quantity they counted. Exactly one provenance form is checked. |
+| `encoding` | Which marks fill which channel, by id, mirroring `PlanEncodingsSchema` role for role. Every role is a key and an unused one is empty. |
 | `title`, `caption` | Nullable, sanitized plan prose. The browser writes text nodes, never markup. |
 | `emphasized_mark_id` | One measured mark for an explicit selection, or null in the optional-emphasis document version. Older data keeps its selection. The renderer version is unchanged. |
 
@@ -208,10 +208,9 @@ the flow diagram's node table says it is - a pointer - and the chart data never 
 `VisualData.renderer_version` is the one place a drawing contract's version is stated. Not on a
 mark, not on the decision, not in the day payload.
 
-**Two homes is a failure this subsystem has already had.** `spec_format` carried the same idea in a
-second place, the two disagreed on 2026-09-05T18:00, and what disagreeing looks like from a reader's
-seat is a page drawing yesterday's numbers under today's rules. A version in one place can be wrong.
-A version in two places can be *inconsistent*, and nothing downstream can tell which one to believe.
+**Two homes is how a page draws yesterday's numbers under today's rules.** A version in one place
+can be wrong. A version in two places can be *inconsistent*, and nothing downstream can tell which
+one to believe.
 
 The reader's page accepts only the current renderer and refuses anything else. That is what lets
 the shape move at all: a later build publishes a later stamp, an older cached page does not draw it,
@@ -464,7 +463,7 @@ or null path remains the same chartless payload older days already carry.
 | --- | --- |
 | Fold the chart data into `digest.json` | The day payload is never deleted, so chart data inside it would be undeletable and `retention.image_months` would have nothing to act on. It would also make every reader download data for charts 94.7 percent of stories do not have. |
 | A list of rows in `VisualData` instead of a flat mark pool | A row is a geometry decision, so the contract grows a case per type and stops being data - and a row list cannot express four names against three figures, which is the mis-shaped payload the reader's page has to refuse. |
-| State `renderer_version` in a second place | `spec_format` carried the same idea twice, the two disagreed on 2026-09-05T18:00, and nothing downstream can tell which of two versions to believe. |
+| State `renderer_version` in a second place | Two copies can disagree, and nothing downstream can tell which of two versions to believe. |
 | A visual placeholder when a drawing refuses | It makes "we correctly decided this needed no picture" look identical to a failed image, and 94.7 percent of stories already have no visual. |
 | Install `d3-selection` or `d3-axis` for the reading page | Nothing here joins, enters or exits; `d3-axis` writes a 10px font that would be imported in order to be undone. A package absent from the lockfile cannot be imported onto a reading page. |
 | Keep the name beside its bar at every width | A name column can occupy most of a phone card. Moving the name above its own mark preserves both readable type and the length of the numeric axis. |

@@ -197,16 +197,12 @@ both matched, and the result is wrapped in the table with the article's identity
 and the hash of the text every span indexes. It is a pure function over its
 input: nothing is committed, and every span is proved by re-slicing it.
 
-**The offsets are not new work.** The retired planner's `numeric_facts`
-computed `match.start` and `match.end`, and threw them away.
-This pass keeps them and cuts `span_excerpt` at them.
+**Each match keeps its offsets**, and `span_excerpt` is cut at them.
 
-**What the pass keeps that the fact reader dropped.** `numeric_facts` picked a few bars
-for one chart, so it collapsed a figure repeated across two periods into one
-fact, dropped a magnitude at or below two, dropped a bare year, and stopped at 16.
-Every one of those is correct for choosing bars and wrong for a candidate set -
-the collapsed repeat is exactly the series a trend chart exists to show. Nothing
-in the candidate pass dedupes and nothing drops on size.
+**Nothing in the candidate pass dedupes and nothing drops on size.** Choosing bars
+for one chart would collapse a figure repeated across two periods, drop a
+magnitude at or below two and drop a bare year. A candidate set must keep them
+all: the collapsed repeat is exactly the series a trend chart exists to show.
 
 **The span ends where the reading ends.** A trailing word is inside a quantity's
 span only when it was read as the unit, so `1,200 MW` and `$4.5 billion` are
@@ -336,32 +332,26 @@ which no published payload may carry.
 whether a span moved onto identical characters elsewhere: the excerpt, the value
 and the unit are unchanged there, and only `sentence_index` could be stale.
 
-## `context` is gone, and this is the sentence saying so
+## A pointer, not a copied window
 
-The retired planner's `NumericFact` carried `context`: a whitespace-cleaned
-window of the words around a number, about 50 characters back and 30 forward,
-snapped to word boundaries. This shape does not have it.
-
-A derived string is replaced by a pointer. `sentence_index` plus the span says
-where the words are, and `Article.text` still holds them, so nothing keeps a
-second copy of the reader's sentence. That derived string retired with its
-producer on 2026-09-13, and this contract never carried it.
+An element carries no copy of the words around it. `sentence_index` plus the span
+says where they are, and `Article.text` still holds them, so nothing keeps a
+second copy of the reader's sentence.
 
 ## Design rationale
 
 ### Break the build on what our own code gets wrong; degrade the item on what one article's data can
 
-`derived_provenance_complete` breaks the build. A displayed value tracing to
-neither a Tier 1 element nor a complete provenance chain is a number our own code
-could not follow, so it is already wrong everywhere that path runs.
+A displayed value tracing to neither a Tier 1 element nor a complete derived chain
+is refused by the validator, and that one item publishes with no picture
+([the two provenance invariants](../publishing/where-every-drawn-figure-came-from.md#the-two-provenance-invariants)).
 
-`span_integrity_pass` degrades the item. Span drift is a source text moving -
-true of one article, and saying nothing about a sibling. A day of 500 stories
-must not fall to one drifted span.
-
-That asymmetry is the whole rule, and it is why the span invariant is the only
-exception: every other integrity claim here is a claim about arithmetic we
-control.
+Span integrity is the one invariant asked on both sides of a boundary. Extraction
+raises `SpanDriftError` when an excerpt does not match the article text it was just
+cut from, because that is this run's own arithmetic being wrong. The item-health
+measure records `span_integrity: false` for that item instead: span drift is a
+source text moving, true of one article and saying nothing about a sibling, and a
+day of 500 stories must not fall to one drifted span.
 
 ### A date takes the characters from any quantity it touches
 
@@ -394,8 +384,9 @@ kinds make.
 
 ### The verbatim slice is `span_excerpt`
 
-`raw` is whitespace-cleaned and drops the magnitude word and the unit -
-`"$4.5 billion"` becomes `"$4.5"` - so it is not a slice of anything.
+A name like `raw` invites a cleaned copy, and a copy that drops the magnitude
+word and the unit turns `"$4.5 billion"` into `"$4.5"`, which is not a slice of
+anything.
 
 `surface` already means "a place something is shown" in 458 sentences across this
 repository, `CLAUDE.md` included. A second meaning inside one contract
@@ -447,14 +438,13 @@ asked for.
 | Option | Why rejected | Authority |
 | --- | --- | --- |
 | Name the slice `surface` | The word already means "a place something is shown" in 458 sentences here, `data-surface` included. A second meaning inside one contract makes the word stop carrying information | Fowler |
-| Name the slice `raw`, or reuse `NumericFact.raw` | It is whitespace-cleaned and drops the magnitude word and the unit, so it is not a slice and cannot prove provenance | Fowler, row 4 decision 2 |
+| Name the slice `raw` | The word invites a cleaned copy, and a copy that drops the magnitude word or the unit is not a slice and cannot prove provenance | Fowler, row 4 decision 2 |
 | Two fields: the slice plus a normalised reading form | Normalising is a judgement, so it cannot be Tier 1 without breaking the tier; in Tier 2 it duplicates `entity` and `measure_canonical`; for a quantity it is derivable from `value` and `unit` | Andre |
 | A per-element text hash | Redundant against the per-article hash plus the re-slice, and it is a hash per element on every article for ever | Fowler |
 | One flat tier | Then nothing distinguishes a character range code cut from a word a model chose, which is the entire trust argument | Andre |
 | Ship only the two kinds that have producers | Six kinds in one contract with one changelog entry is cheaper than four later widenings of a persisted shape | Fowler |
 | Carry the element cap in the contract | A cap is a tunable and lives in `config/` (Guardrail #6). The shape says what an element is, never how many a producer keeps | Fowler |
-| Reuse `numeric_facts` as the candidate source | It collapses a figure repeated across two periods, drops a magnitude at or below two, drops a bare year, nulls a stop-listed unit and stops at 16. Every one of those is right for picking bars and wrong for a candidate set | Row 2 decision 2 |
-| Repair `numeric_facts` in place instead of adding a pass | Its caller wants the drops. Two callers want opposite things, so they are two functions | Fowler |
+| Build candidates with a chart's bar-picking rules | Picking bars collapses a figure repeated across two periods, drops a magnitude at or below two, drops a bare year, nulls a stop-listed unit and stops at 16. Every one of those is right for picking bars and wrong for a candidate set | Row 2 decision 2 |
 | Count the candidates after the cap | A capped counter returns a plausible integer, so the failure is silent. The count is taken before the cap or it is not a count | Andre |
 | One total instead of a count per kind | It stops answering the density question as soon as the date extractor writes into the same table, and a total cannot be split back apart | Fowler |
 | The quantity wins an overlap, or the longer span wins, or the first pass wins | Length and pass order are accidents of how the code is arranged. On the captured pages the quantity reading was the wrong one every time: eight dropped quantities, eight of them years, two of them years with the next word read as a unit | Andre |

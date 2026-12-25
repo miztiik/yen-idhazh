@@ -1,6 +1,6 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
@@ -112,7 +112,7 @@ earns those opportunities. A rising internal score is not the objective.
 | --- | --- | --- |
 | 1 | Treat membership and execution as earned. | A newcomer gets a bounded trial. Evidence can increase, reduce, suspend or end its allocation. Keep its identity and history after removal. |
 | 2 | Keep facts, assessments and decisions distinguishable. | Actual HTTP results, timings and counts are observations. Quality is an assessment. Eligibility and allocation are policy decisions made from both. |
-| 3 | Make scoring methods replaceable and combinable. | Deterministic Python, LLM and human assessments can have different influence on different signals. Python computes the composite; that does not imply every assessment is deterministic. |
+| 3 | Make scoring methods replaceable and combinable. | Deterministic code, LLM and human assessments can have different influence on different signals. Code computes the composite; that does not imply every assessment is deterministic. |
 | 4 | Give new sources a starting belief, not a lifetime advantage. | Use a reference median for ordinary sources and configurable higher quality priors for official, trusted or human-curated sources. Distinguish a favorable prior from earned confidence. |
 | 5 | Let evidence and starting advantages age. | Recent sustained delivery matters more than old success. Quiet weekly feeds lose evidence freshness, not receive invented failure observations. |
 | 6 | Reward useful delivery and charge attributable waste. | Include lost selection slots, wasted requests and wasted model work. Keep their units and causes separate. More output or cheaper prose is not automatically better journalism. |
@@ -371,9 +371,8 @@ current behavior. Include age and possible drift bias in any claimed interval;
 do not attach a standard Beta or UCB confidence label to arbitrary blended,
 correlated assessments without validating its assumptions.
 
-Python owns this arithmetic in production. The isolated TypeScript
-exception covers only the nonsemantic operational-waste score; it does not
-change production planning or authorize qualitative scoring. LLM and human
+Code owns this arithmetic in production, and this proposal authorizes no
+qualitative scoring. LLM and human
 assessment outputs retain their method, rubric, model/prompt or reviewer
 revision. Topic classification is a separate output from numeric assessment.
 Changing its accepted labels can still change coverage allocation, so its
@@ -491,8 +490,7 @@ or daily participation would change its meaning and needs a contract revision.
 
 The isolated TypeScript planner's
 [structured exclusions](feed-harvesting.md#inputs-and-identity) preserve the
-configured editorial intent without matching unrelated query text. This does not change
-the Python runtime. Identity-changing query cleanup and migration are removed
+configured editorial intent without matching unrelated query text. Identity-changing query cleanup and migration are removed
 from this delivery; the [identity contract](../contracts/identity.md) remains
 unchanged.
 
@@ -657,7 +655,7 @@ so automatic score refresh is not advertised as automatic model improvement.
 
 All three can have configurable action authority. Formula revisions can be
 selected automatically from evaluated alternatives where delegated; they do
-not require self-modifying, untested Python. The current implementation contains
+not require self-modifying, untested code. The current implementation contains
 none of this new tuning loop.
 
 ### Detect drift without confusing its cause
@@ -817,7 +815,7 @@ because it can control allocation; the component evidence remains necessary
 because the remedy depends on what failed. An RSS response alone cannot justify
 continued article work, and rank-only demotion may still spend the same slots.
 
-Python-only scoring is a possible starting mode,
+Code-only scoring is a possible starting mode,
 not a permanent architecture restriction. Hybrid deterministic, LLM and human
 assessment is within the design space. Classification and qualitative numeric
 assessment are separate capabilities with separately tunable influence.
@@ -885,9 +883,9 @@ The
 [planning completion boundary](feed-ingest-audit.md#partial-results-and-boundaries)
 separates isolated output proof from those downstream responsibilities.
 
-Python news-pipeline producer/consumer migration, console migration to the
-derived ledgers, and retirement of global `feed-health` remain deferred. Keep
-the legacy outputs until all named Python and console consumers are migrated
+Console migration to the
+derived ledgers and retirement of global `feed-health` remain deferred. Keep
+the legacy outputs until every named console consumer is migrated
 and verified.
 Planner storage validation and compaction do not complete that migration.
 
@@ -931,8 +929,8 @@ writing them as a plan earlier states decisions nobody made.
 | [packages/feed-probe](../../../packages/feed-probe/) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
 | [build-source-health-view.ts](../../../services/digest-publisher/src/build-source-health-view.ts) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
 | [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
-| [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
-| [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; Python matcher changes and identity-changing query cleanup are not authorized here. |
+| [source.schema.ts](../../../packages/common-contracts/src/schemas/source.schema.ts) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
+| [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; identity-changing query cleanup is not authorized here. |
 | [build-source-health-view.test.ts](../../../services/digest-publisher/test/build-source-health-view.test.ts) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
 
 Preserve the maintainer's ability to augment, replace and retire metrics. A metric

@@ -1,6 +1,6 @@
 # What a published item says about itself
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Beyond its words, a published story carries five fields saying why it is on the
 page and whose clock its time came off, plus two saying whether another source
@@ -11,7 +11,7 @@ sits and what a reader's address looks like is [layout.md](layout.md).
 ## An item says why it is here, and whose clock its time is
 
 Items carry facts from the run that selected them. The table below describes
-[saved Python ranking evidence](../sources/discovery.md#ranking-is-arithmetic-not-judgement).
+[the ranking evidence saved on older items](../sources/discovery.md#ranking-is-arithmetic-not-judgement).
 Current selection comes from the TypeScript planner; it does not fill
 missing historical fields or recompute the older scores. An item published now
 carries `carried_by`, `watchlist_hit` and `on_front_page` as null, because the
@@ -19,13 +19,13 @@ planner's selection records none of them.
 
 | Field | What it says | What it is not | What it buys in the order |
 | --- | --- | --- | --- |
-| `carried_by` | How many feeds carried **this one address** today. | Not "also covered by N sources". Two outlets writing their own piece produce two addresses and both read 1. The honest cross-outlet version is a different measurement. | In saved Python ranking, a flat 0.25 step, **once**, at two carriers or more. Three carriers bought the same as two, and six bought the same as two. The count is published and only the fact was paid for. |
-| `watchlist_hit` | The story names an entity on the watchlist. | Not an importance grade. It is one bonus term of several. | In saved Python ranking, a bonus of 0.5 - the fourth and smallest of the four ranked terms. |
+| `carried_by` | How many feeds carried **this one address** today. | Not "also covered by N sources". Two outlets writing their own piece produce two addresses and both read 1. The honest cross-outlet version is a different measurement. | In older saved scores, a flat 0.25 step, **once**, at two carriers or more. Three carriers bought the same as two, and six bought the same as two. The count is published and only the fact was paid for. |
+| `watchlist_hit` | The story names an entity on the watchlist. | Not an importance grade. It is one bonus term of several. | In older saved scores, a bonus of 0.5 - the fourth and smallest of the four ranked terms. |
 | `on_front_page` | An aggregator voted for it. | A vote, never a discovery - a salience feed never puts a new address in the pool. | **Nothing, since 2026-09-13.** It fired on 8 of 5,682 published stories while being worth more than a tier step, so it was retired as a term and kept as a fact. |
 | `rank_score` | The score recorded by the original selection. `RunRecord.rank_version` identifies its calculation. | Not a quality score or confidence band, and not proof that different ranking versions use the same scale. | It helps order the original run's items and is one input to lead selection. |
 | `time_source` | Which clock `published_at` came from: `feed`, `first_seen`, or `unknown`. | Not a second timestamp. There is one time on the item and this says whose it is. | Nothing directly. `published_at` feeds the recency term and this says whose clock it came off. |
 
-**`carried_by` bought a great deal more until 2026-09-13, and what it bought was a claim the page refuses in words.** The term multiplied a story's authority by `1 + repetition_weight * (carried_by - 1)`, so two feeds doubled it and three tripled it, with no ceiling. Because the field counts feeds carrying **one address** it measures syndication rather than agreement, so what the ranker was paying for was the same wire copy arriving twice - while [../../concepts/digest.md](../../concepts/digest.md) already refused to print "three sources covered this" on the grounds that the number does not support the claim. Measured 2026-09-13 over the 13 committed days that carry `rank_score`: a second feed carries 5.7 percent of the stream and those stories held 20.8 percent of the head; at a flat step they hold 7.7 percent. **The field is written and read exactly as before** - no payload schema moved - and only what the ranker pays for it changed.
+**`carried_by` counts syndication, not agreement.** It counts feeds carrying **one address**, so a second carrier is the same wire copy arriving twice, and [../../concepts/digest.md](../../concepts/digest.md) refuses to print "three sources covered this" on that number. Scores saved before 2026-09-13 multiplied a story's authority once per extra feed, with no ceiling. Measured 2026-09-13 over the 13 committed days that carry `rank_score`, a second feed carried 5.7 percent of the stream and those stories held 20.8 percent of the head; with the flat step that later scores record, they hold 7.7 percent.
 
 **All five are optional, and an absent one reads as unknown.** Every day published before the fields existed omits all five - 11 days and 3,596 items when they landed, counted 2026-08-31 - and not one of them was rewritten (`CLAUDE.md` section 10). A reader of the payload - our own page included - must not fill an absent field with a default, because every plausible default is a false claim: `0` for `carried_by` says no feed carried the story, `false` for `on_front_page` denies a vote that was never counted, and `0.0` for `rank_score` puts the story at the bottom of its desk. `null` is the only honest answer and the contract test over every committed day asserts it.
 
@@ -80,11 +80,11 @@ score from before the correction does not grade the new text.
 
 ### Why the archive kept the fields before corrections used them
 
-**Deleting the fields is not the cheap option it looks like.** Every persisted model is `extra="forbid"`, so a model without the two fields rejects every payload that carries them. Measured on this checkout, 2026-08-26: six committed days, 2,121 items, 2,121 carrying `updated_at`, 2,107 carrying `updated_by_run`, and **zero** carrying a value in either. Removal costs a read-side migration that strips two keys from every day forever, or a rewrite of all six committed payloads. Retention deletes nothing today (every `config/gardener/<task>.json` carries `dry_run: true`, and the 13-month window `image_months` took on 2026-09-13 reaches no committed day), so waiting for the old payloads to age out is not available either. That is the whole price, and the reader gets nothing for it.
+**Deleting the fields is not the cheap option it looks like.** Every persisted schema is strict, so a schema without the two fields rejects every payload that carries them. Measured on this checkout, 2026-08-26: six committed days, 2,121 items, 2,121 carrying `updated_at`, 2,107 carrying `updated_by_run`, and **zero** carrying a value in either. Removal costs a read-side migration that strips two keys from every day forever, or a rewrite of all six committed payloads. Retention deletes nothing today (every `config/gardener/<task>.json` carries `dry_run: true`, and the 13-month window `image_months` took on 2026-09-13 reaches no committed day), so waiting for the old payloads to age out is not available either. That is the whole price, and the reader gets nothing for it.
 
 **The named trigger that would revive revision is a summarizer model swap, and it fired on 2026-08-27** ([../../concepts/evaluation.md](../../concepts/evaluation.md)). A better summarizer is the one event that makes words already published worth rewriting; a bug fix in the pipeline is not, and neither is a new field. Nothing was revised, and that is the correct answer here rather than an oversight: no comparison against the retired model was ever run, so nothing measured says the new summaries are better, and rewriting published words on an unmeasured hunch is the move Guardrail #10 forbids. What the swap does change is the run-manifest join the two fields exist for - from the first day the new model publishes, a day can hold summaries from two different models, so the join now has something to join.
 
-**The promise is pinned by a test, not by this paragraph.** `backend/tests/pipeline/` asserts that a second run over an item the day already holds leaves its words, its `updated_at` and its `updated_by_run` untouched. A sentence on a page drifted once; the test fails the day the gates stop holding, which forces this page to be corrected in the same commit.
+**The promise is pinned by a test, not by this paragraph.** [`assemble-digest-day.test.ts`](../../../backend/digest-publication/test/assemble-digest-day.test.ts) asserts that a second run over an address the edition already holds leaves the saved day, its words and its `updated_at` and `updated_by_run` untouched. A sentence on a page drifted once; the test fails the day the gates stop holding, which forces this page to be corrected in the same commit.
 
 ## Rejected alternatives
 
@@ -93,7 +93,7 @@ score from before the correction does not grade the new text.
 | Filling an absent field with a default | Every plausible default is a false claim: `0` for `carried_by` says no feed carried the story, `false` for `on_front_page` denies a vote nobody counted, and `0.0` for `rank_score` puts the story at the bottom of its desk. `null` is the only honest answer. |
 | Reading a `T00:00:00Z` stamp as "the feed gave a date and no clock" | A story genuinely published at midnight parses to the same thing - 47 of 4,713 committed stories are stamped exactly that - so the heuristic would mislabel a real midnight story. |
 | A shared time rail down the stream's leading edge | It groups stories into hour-wide runs and draws one marker per run, so most stories carry no time at all. |
-| Deleting `updated_at` and `updated_by_run` | Every persisted model is `extra="forbid"`, so removal costs a read-side migration that strips two keys from every day forever, or a rewrite of every committed payload - and the reader gets nothing for it. |
+| Deleting `updated_at` and `updated_by_run` | Every persisted schema is strict, so removal costs a read-side migration that strips two keys from every day forever, or a rewrite of every committed payload - and the reader gets nothing for it. |
 | Rewriting published summaries after the 2026-08-27 model swap | No comparison against the retired model was ever run, so nothing measured says the new summaries are better, and rewriting published words on an unmeasured hunch is the move Guardrail #10 forbids. |
 
 ## See also

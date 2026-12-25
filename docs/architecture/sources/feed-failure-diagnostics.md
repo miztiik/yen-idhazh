@@ -1,10 +1,10 @@
 # Feed and article failure diagnostics
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Which operation failed, what evidence survives it, and which durations were
 actually measured? This is the isolated TypeScript planner's diagnostic
-contract, not a claim of complete parity with production Python extraction.
+contract.
 [Harvesting](feed-harvesting.md) owns the request and extraction controls.
 
 ## One observation through every boundary
