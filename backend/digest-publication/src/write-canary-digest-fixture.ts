@@ -81,5 +81,5 @@ async function run(command: string | undefined, root: string | undefined, state:
 if (import.meta.main) {
   const [command, root, state] = Bun.argv.slice(2);
   const result = await run(command, root, state, JSON.parse(await Bun.stdin.text()));
-  if (result !== undefined) console.log(JSON.stringify(result));
+  if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
 }

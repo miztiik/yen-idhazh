@@ -39,6 +39,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: &small_model_sources |
             .github/actions/machine-apis
+            .github/actions/upload-run-log
             config
             packages/common-contracts
             packages/data-delivery
@@ -46,8 +47,8 @@ jobs:
             services/data-delivery
             services/host-fingerprints
             services/host-probes
+            services/serve-litert
             services/serve-pipeline-apis
-            services/serve-small-model
             services/task-performance
             tools/small-model-tests
       - id: read
@@ -60,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIGEST_RUN: ${{ inputs.digest_run }}
         run: |
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
           bun run --no-install tools/small-model-tests/src/pick-articles.ts --digest-run "$DIGEST_RUN" --out "$RUNNER_TEMP/small-model-articles"
       - uses: actions/upload-artifact@v7
@@ -76,6 +77,8 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     strategy:
       fail-fast: false
       matrix:
@@ -86,12 +89,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
-      - uses: astral-sh/setup-uv@v7
-      - name: Install the model runtime and the test tool
+      - name: Install the model server and the test tool
         run: |
-          uv tool install "$(jq -r '.runtime_package' config/serve-small-model.json)"
           # Bun links each local package, so each needs its own install.
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
       - uses: actions/download-artifact@v8
         with:
@@ -100,6 +101,8 @@ jobs:
       - name: Test this task on each model
         env:
           TASK: ${{ matrix.task }}
+          # The server lists the runtime's releases with it; its engine process never receives it.
+          GITHUB_TOKEN: ${{ github.token }}
         run: bun run --no-install tools/small-model-tests/src/run-shard.ts --task "$TASK" --articles "$RUNNER_TEMP/small-model-articles/articles.json" --out "$RUNNER_TEMP/small-model-shard"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -110,6 +113,8 @@ jobs:
           overwrite: true
           if-no-files-found: warn
           retention-days: ${{ needs.plan.outputs.retention_days }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   report:
     needs: [plan, shard]
@@ -131,7 +136,7 @@ jobs:
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
       - run: |
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd tools/small-model-tests

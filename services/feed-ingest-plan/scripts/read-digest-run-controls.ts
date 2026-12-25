@@ -1,6 +1,7 @@
 /** Which controls does a digest run carry beyond the planner's own outputs? */
 import { join } from "node:path";
 import { AccountingDaySchema, PositiveCountSchema } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { readPlanSettings } from "../src/load-plan-inputs";
 import { writeGitHubOutputs } from "./feed-ingest-plan-outputs";
@@ -50,7 +51,7 @@ export async function readDigestRunControls(root: string, environment: Record<st
 if (import.meta.main) {
   try { await readDigestRunControls(process.cwd(), process.env); }
   catch (error) {
-    console.error(error instanceof Error ? error.message : "The digest run controls could not be read");
+    writeLogLine(error instanceof Error ? error.message : "The digest run controls could not be read");
     process.exitCode = 1;
   }
 }

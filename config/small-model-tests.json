@@ -20,6 +20,5 @@
     "stance": { "prompt_file": "prompts/small-model/judge-stance.txt", "max_tokens": 256, "top_k": 1 },
     "tags": { "prompt_file": "prompts/small-model/pick-tags.txt", "max_tokens": 128, "top_k": 1 }
   },
-  "engine_benchmark": null,
   "artifact_retention_days": 30
 }

@@ -162,9 +162,9 @@ machine API process is not substituted for that subject.
 
 ## Run log
 
-The pipeline workflows set `IDHAZH_RUN_LOG` to a file that keeps every event of
-a job whole, one JSON object a line. Each job uploads it for 7 days as
-`run-log-<job>-<random>`
+Every workflow that runs these APIs sets `IDHAZH_RUN_LOG` to a file that keeps
+every event of a job whole, one JSON object a line. Each job uploads it for 7
+days as `run-log-<job>-<random>`
 ([upload action](../../.github/actions/upload-run-log/action.yml)). Every
 process logs through the shared functions in
 [`write-event-line.ts`](../../packages/common-contracts/src/write-event-line.ts)
@@ -213,9 +213,10 @@ The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
 
 A child writes its diagnostics to a temporary file that the supervisor reads
-while the child runs and once more after it exits. A pipe is not used because
-Bun 1.3.13 can end a child's stderr stream early while the parent reads another
-stream, which drops every later line without a word.
+while the child runs and once more after it exits. A pipe is not used: before
+1.3.14, Bun could end a child's stderr stream early while the parent read another
+stream, which dropped every later line without a word, and a file keeps every
+line however the runtime handles streams.
 
 A server that runs other servers relays their events too. The writer passes a
 nested server's lifecycle events on unchanged, and the host's decoder adds the

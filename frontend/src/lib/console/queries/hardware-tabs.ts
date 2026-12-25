@@ -29,7 +29,7 @@ export const servingProcessQuery = {
 export const readyTaskQuery = {
 	name: 'readyTaskQuery', ledger: 'task-performance',
 	columns: [...taskIdentity, 'elapsed_ms', 'model_seconds', 'task_cgroup', 'machine_cpu_busy_pct', 'machine_cpu_steal_pct',
-		'completed_count', 'outcome'],
+		'completed_count', 'outcome', 'model_calls'],
 	where: readyWork, span: 'window'
 } as const satisfies PanelQuery;
 

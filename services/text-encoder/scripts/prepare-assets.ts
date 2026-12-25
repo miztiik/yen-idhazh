@@ -4,6 +4,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import type { EncoderPreset } from "../src/declare-encoder-contracts";
 import { loadEncoderConfig, readEncoderOptions } from "../src/load-encoder-config";
 import {
@@ -97,13 +98,13 @@ if (import.meta.main) {
   try {
     const options = readEncoderOptions(Bun.argv.slice(2), false);
     if (options.help) {
-      console.log("Usage: bun run prepare-assets [--root PATH] [--settings PATH] [--preset PATH] [--assets PATH]");
+      process.stdout.write("Usage: bun run prepare-assets [--root PATH] [--settings PATH] [--preset PATH] [--assets PATH]\n");
     } else {
       const config = await loadEncoderConfig(options);
       await prepareAssets(config.preset, config.assets, config.settings.asset_timeout_ms);
     }
   } catch (error) {
-    console.error(error instanceof EncoderAssetError
+    writeLogLine(error instanceof EncoderAssetError
       ? `Encoder assets (${error.code}): ${error.message}`
       : "Invalid encoder preparation options or configuration.");
     process.exitCode = 1;

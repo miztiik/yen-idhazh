@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
 import { createChildContext, createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import { writeTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   generatorRepositoryRoot, GeneratorLoggingSchema, readGeneratorConfig,
 } from "../../services/summary-generator/src/config/load-generator-config.js";
@@ -88,14 +89,15 @@ export async function runSummaryApi(options: SummaryWorkflowOptions = {}): Promi
   }
   const levels = GeneratorLoggingSchema.shape.level.options;
   if (levels.indexOf(config.logging.level) <= levels.indexOf("INFO")) {
-    const diagnostic = JSON.stringify({
+    const record = {
       code: event.type, source: event.source, id: event.id, time: event.time,
       traceparent: event.traceparent, prompt_sha256: response.result.prompt_sha256,
-    });
+    };
+    const diagnostic = JSON.stringify(record);
     if (Buffer.byteLength(diagnostic, "utf8") > config.logging.max_event_bytes) {
       throw new Error("The caller diagnostic exceeds its configured allowance.");
     }
-    console.error(diagnostic);
+    writeEventLine(record, diagnostic);
   }
   return event;
 }
@@ -105,10 +107,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const event = await runSummaryApi();
     process.stdout.write(JSON.stringify(event.data.result) + "\n");
   } catch (error) {
-    console.error(JSON.stringify({
+    writeEventLine({
       code: "SUMMARY_API_FAILED", source: SUMMARY_GENERATOR_TESTS_EVENT_SOURCE,
       failure: { kind: isHttpTimeout(error) ? "timeout" : "api_failure" },
-    }));
+    });
     process.exitCode = 1;
   }
 }

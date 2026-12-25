@@ -4,6 +4,8 @@ import { mkdir, readFile } from "node:fs/promises";
 import { cpus, totalmem, release } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
   createEvaluationChatTransport, openSimilarityEvaluationServing, pairSimilarityEvaluationConfig, readOfflineSimilarityConfig,
@@ -77,7 +79,7 @@ export async function captureReasonReading(
     });
   } catch (error) {
     // Transport failures are observations, never an invented verdict or a retry.
-    process.stderr.write(`${JSON.stringify({ event: "judge_reason_transport_failed", ...scheduled, error: error instanceof Error ? error.name : "Error" })}\n`);
+    writeEventLine({ event: "judge_reason_transport_failed", ...scheduled, error: error instanceof Error ? error.name : "Error" });
     return ReasonMeasurementReadingSchema.parse({
       ...scheduled, started_at_ms: started, wall_ms: performance.now() - start, request, raw: null,
       error: signal.aborted ? "measurement_deadline" : error instanceof Error ? error.name : "Error",
@@ -164,7 +166,7 @@ if (import.meta.main) {
   runMeasureJudgeReasonsCli(process.argv.slice(2)).then(
     code => process.exit(code),
     (error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
+      writeLogLine(`${error instanceof Error ? error.stack : String(error)}`);
       process.exit(1);
     },
   );

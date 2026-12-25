@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { CouncilDateSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { buildCouncilMatrix } from "./build-council-matrix";
 import { councilInvocation, encodeCouncilSelection, identifyCouncilRun, readCouncilSelection, selectedDates } from "./council-invocation";
 import { PLANNER_EVENTS } from "./council-preparation-files";
@@ -107,7 +108,7 @@ if (import.meta.main) {
     for (const [key, value] of Object.entries(output)) if (value !== undefined) process.stdout.write(`${key}=${value}\n`);
     process.exitCode = code;
   } catch (error) {
-    process.stderr.write(`${JSON.stringify({ event: "council_local_command_failed", error: errorName(error) })}\n`);
+    writeEventLine({ event: "council_local_command_failed", error: errorName(error) });
     process.exitCode = 2;
   } finally {
     process.off("SIGINT", stop);

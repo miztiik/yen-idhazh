@@ -32,7 +32,6 @@ publishes.
 
 from __future__ import annotations
 
-import hashlib
 from typing import Annotated, ClassVar, Self
 
 from pydantic import Field, StringConstraints, model_validator
@@ -144,10 +143,6 @@ class PipelineTestCase(Model):
         ),
     )
 
-    @property
-    def slots(self) -> int:
-        """How many shards share one of this test case's model servers at a time."""
-        return self.n_parallel or 1
 
 class PipelineTestsConfig(Contract):
     """`config/pipeline-tests.json` - the candidate addresses and the test cases."""
@@ -257,47 +252,3 @@ class PipelineTestsConfig(Contract):
         if self.articles_a_dispatch > len(self.candidates):
             raise ValueError("the draw asks for more addresses than the list holds")
         return self
-
-    def shard_count(self) -> int:
-        """How many shards a dispatch's articles split into, for every test case alike."""
-        return -(-self.articles_a_dispatch // self.articles_a_shard)
-
-    def runners(self, test_case: PipelineTestCase) -> int:
-        """How many machines one test case needs: each serves one model to `slots` shards."""
-        return -(-self.shard_count() // test_case.slots)
-
-    def shards_on(self, test_case: PipelineTestCase, runner: int) -> tuple[int, ...]:
-        """Which shards one runner of a test case works, all at once against its server.
-
-        Consecutive shard numbers, so a two-slot runner holds two shards. The
-        draw assigns its articles to shards round robin, so each of them has its
-        own. A runner past the last shard holds none.
-        """
-        first = runner * test_case.slots
-        return tuple(range(first, min(first + test_case.slots, self.shard_count())))
-
-    def runs(self) -> tuple[tuple[PipelineTestCase, int], ...]:
-        """Every enabled test case and runner a dispatch starts a job for, in config order."""
-        return tuple(
-            (test_case, runner)
-            for test_case in self.test_cases
-            if test_case.enabled
-            for runner in range(self.runners(test_case))
-        )
-
-    def draw(self, seed: str) -> tuple[PipelineTestCandidate, ...]:
-        """The addresses this dispatch reads, decided once by the seed it was given.
-
-        The seed is the CI run id, which GitHub allocates and nothing in the run
-        can compute, so two dispatches read different articles and the log can say
-        which ones a result belongs to. The ordering is a digest of the seed and
-        the address rather than `random.shuffle`, so it does not depend on which
-        Python built the runner, and re-running this function with the same seed
-        and the same list returns the same articles anywhere.
-        """
-
-        def rank(candidate: PipelineTestCandidate) -> str:
-            payload = f"{seed}\n{candidate.url}".encode()
-            return hashlib.sha256(payload).hexdigest()
-
-        return tuple(sorted(self.candidates, key=rank)[: self.articles_a_dispatch])

@@ -3,6 +3,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { withMachineSession } from "@idhazh/host-probes/machine-session";
 import type { MachineSession } from "@idhazh/host-probes/machine-session";
 import { readVerifiedHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
@@ -18,7 +19,7 @@ const PIPELINE = "small-model-test";
 type Workflow = { run_id: string; attempt: number; git_sha: string; job: string };
 
 const warn = (title: string, error: unknown) =>
-  console.error(`::warning title=${title}::${error instanceof Error ? error.message : "unavailable"}`);
+  writeLogLine(`::warning title=${title}::${error instanceof Error ? error.message : "unavailable"}`);
 
 /** Time each reply through Task Performance; a reading that cannot be recorded never asks the model again. */
 export function timeRepliesWith(session: Pick<MachineSession, "timeTask">, hostUnitId: string | null): TimeReply {
@@ -45,7 +46,7 @@ async function runShard(root: string, task: TaskName, articlesPath: string, out:
   const stop = new AbortController();
   const home = join(root, "backend", "var", "small-model-tests", "runtime");
   const run = (preset: string, timeReply: TimeReply) =>
-    runModel({ root, home, preset, plan, articles, settings, signal: stop.signal, timeReply });
+    runModel({ root, home, preset, plan, articles, signal: stop.signal, timeReply });
 
   const date = new Date().toISOString().slice(0, 10);
   const execution = {

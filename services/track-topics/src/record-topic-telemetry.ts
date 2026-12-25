@@ -48,6 +48,6 @@ if (import.meta.main) {
     directory: `${values.out ?? "backend/var/track-topics/run"}/telemetry`,
     runId: process.env.GITHUB_RUN_ID ?? "local",
   });
-  console.log(JSON.stringify(result ?? { status: "no-receipts" }));
+  process.stdout.write(`${JSON.stringify(result ?? { status: "no-receipts" })}\n`);
   if (result !== null && !["landed", "already-on-main", "no-changes"].includes(result.status)) process.exitCode = 1;
 }

@@ -1,14 +1,13 @@
 /** Which settled evaluation and item-health rows belong to one UTC day? */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import type { z } from "zod";
+import type { DayMetricsWarningSchema } from "./declare-publication-warnings";
 import type { EvalRow } from "@idhazh/common-contracts/schemas/eval-row";
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 import { readOperatorLedgerDays } from "./read-operator-ledger";
 
 export type DayMetricsLedger = "summary-quality-evals" | "item-health";
-type Warning = {
-  ledger: DayMetricsLedger; date: string; path: string;
-  kind: "index" | "index-missing" | "raw" | "compact" | "lost" | "settled-cell";
-  cell?: string;
-};
+type Warning = Omit<z.infer<typeof DayMetricsWarningSchema>, "event">;
 export type DayMetricsLedgerRead<T> = { rows: T[]; complete: boolean; warnings: Warning[] };
 
 /** Reads only the two registered families, three named indexes and the requested day or its compact period. */
@@ -33,7 +32,7 @@ export async function readDayMetricsLedger(
       ledger, date: warning.date ?? input.date, path: warning.path, kind: warning.kind,
       ...(warning.cell === undefined ? {} : { cell: warning.cell }),
     };
-    process.stderr.write(`${JSON.stringify({ event: "day-metrics-ledger-read", ...mapped })}\n`);
+    writeEventLine({ event: "day-metrics-ledger-read", ...mapped });
     return mapped;
   });
   return { rows: read.rows as (EvalRow | ItemHealthRow)[], complete: read.complete, warnings };

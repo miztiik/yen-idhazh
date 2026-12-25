@@ -1,9 +1,10 @@
 /** Does a trusted command run only while a private machine listener is up, and never when the listener will not start? */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { openCommandRun, withoutMachineApiEnv } from "./run-owned-command";
 import { readFailureCode, withMachineListener } from "./with-machine-listener";
 
 function warn(stage: string, error: unknown) {
-  console.error(`::warning title=Machine listener::${stage}: ${readFailureCode(error, "MACHINE_LISTENER_UNAVAILABLE")}`);
+  writeLogLine(`::warning title=Machine listener::${stage}: ${readFailureCode(error, "MACHINE_LISTENER_UNAVAILABLE")}`);
 }
 
 export async function runListenerTask(input: {
@@ -30,7 +31,7 @@ export async function runListenerTask(input: {
       warn("listener failed after the command started", error);
       return await run.execute(command);
     }
-    console.error(
+    writeLogLine(
       `::error title=Machine listener::the command was not run because the listener did not start: `
       + readFailureCode(error, "MACHINE_LISTENER_UNAVAILABLE"),
     );
