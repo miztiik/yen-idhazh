@@ -252,7 +252,7 @@ The price is a wider read before the first fetch, bounded by the cover rather th
 - [planner-feed-history.md](planner-feed-history.md) - the planner's own first-sight and feed-health evidence.
 - [discovery.md](discovery.md) - how a feed enters the catalog and how the source set changes.
 - [../contracts/schemas.md](../contracts/schemas.md) - the row contracts under `state/`, and the rule that decides when a ledger shards.
-- [health.md](health.md) - the saved feed-health and retirement rows, and the source-health view folded from them.
+- [health.md](health.md) - the saved feed-health and retirement rows, and the source-health view.
 - [../contracts/determinism.md](../contracts/determinism.md) - the recorded input manifest that makes "this re-run changed nothing" checkable.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the stages, and which of them see the whole day.
 - [../../concepts/config.md](../../concepts/config.md) - where these knobs live and the knob-versus-fact rule.

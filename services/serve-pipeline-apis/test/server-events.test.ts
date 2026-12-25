@@ -1,13 +1,15 @@
 /** Are accepted diagnostics mirrored safely, append-only and optional? */
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createRootContext, readCloudEvent } from "@idhazh/common-contracts";
+import { createCloudEvent, createRootContext, readCloudEvent } from "@idhazh/common-contracts";
 import { ServerEventDataSchema, serverLogFilename } from "../src/server-evidence";
 import type { ServerRun } from "../src/server-evidence";
 import { createRequestFailureEvent, readRequestFailureEvent } from "../src/create-request-failure-event";
+import { recordEventLine, RUN_LOG_ENV } from "../src/record-event-line";
+import { RUN_LOG_SETTINGS_VERSION, RunLogSettingsSchema } from "../src/load-run-log-settings";
 
 async function writeEvents(directory: string, run: ServerRun, moduleLine?: string, annotate = false) {
   const child = Bun.spawn([process.execPath, fileURLToPath(new URL("./write-server-events.ts", import.meta.url))], {
@@ -70,6 +72,23 @@ test("invalid diagnostic JSON remains a safe warning", async () => {
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test("a lifecycle event from a server the child runs is relayed as it stands", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "api-nested-"));
+  const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
+  const nested = createCloudEvent({
+    source: "/services/serve-pipeline-apis", type: "hono.server", context: createRootContext(),
+    data: {
+      server_name: "hono-server", group: "text-encoder", run_id: "700", attempt: 3,
+      severity: "info", phase: "ready", duration_ms: 1, exit_code: null, code: null,
+    },
+    parseData: value => ServerEventDataSchema.parse(value),
+  });
+  try {
+    const { error } = await writeEvents(directory, run, JSON.stringify(nested));
+    expect(error.trim().split("\n").map(line => JSON.parse(line))[1]).toEqual(nested);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test("an opted-in writer puts its caller's lines around a native event, only around one, and never into the log file", async () => {
   const directory = await mkdtemp(join(tmpdir(), "api-annotated-"));
   const run = { run_id: "700", attempt: 3, started_at: "2026-11-04T00:00:00Z", context: createRootContext() };
@@ -97,6 +116,38 @@ test("a writer that does not opt in writes a native event alone, as every group 
     expect(lines.filter(line => JSON.parse(line).type === "fixture_native")).toHaveLength(1);
     expect(await readFile(join(directory, serverLogFilename("machine", run)), "utf8")).toBe(`${error}`);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a run log that cannot be written leaves the whole line on the console", () => {
+  process.env[RUN_LOG_ENV] = tmpdir();
+  try {
+    expect(recordEventLine({ type: "fixture" })).toBe('{"type":"fixture"}');
+  } finally { delete process.env[RUN_LOG_ENV]; }
+});
+
+test("the console shows a short line only once the run log holds the event whole", async () => {
+  const root = await mkdtemp(join(tmpdir(), "run-log-"));
+  const event = {
+    specversion: "1.0", id: "e-1", source: "/services/fixture", type: "hono.server", time: "2026-12-25T00:00:00Z",
+    data: { server_name: "hono-server", group: "gardener", phase: "ready", code: null },
+  };
+  try {
+    await mkdir(join(root, "config"));
+    await writeFile(join(root, "config", "run-log.json"), JSON.stringify({
+      version: RUN_LOG_SETTINGS_VERSION, console: "short", short_omits: ["specversion", "id", "source", "data.server_name"],
+    }));
+    expect(recordEventLine(event, undefined, root)).toBe(JSON.stringify(event));
+    process.env[RUN_LOG_ENV] = join(root, "events.log");
+    expect(recordEventLine(event, undefined, root))
+      .toBe('{"time":"2026-12-25T00:00:00Z","type":"hono.server","group":"gardener","phase":"ready"}');
+    expect(await readFile(join(root, "events.log"), "utf8")).toBe(`${JSON.stringify(event)}\n`);
+    expect(RunLogSettingsSchema.safeParse(
+      await Bun.file(new URL("../../../config/run-log.json", import.meta.url)).json(),
+    ).success).toBe(true);
+  } finally {
+    delete process.env[RUN_LOG_ENV];
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("native request failures use the listener source and the relay preserves the previous source", async () => {

@@ -23,7 +23,7 @@ from idhazh.contracts.file_envelope import (
 )
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
-from idhazh.ledger import json_lines, keys, parquet, stored_output
+from idhazh.ledger import json_lines, keys, parquet
 from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.persist import (
@@ -238,7 +238,6 @@ def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
         )
         [path] = seed_native_judge_raw(state, which, [payload], identity=writer)
         expected[day], writers[day], raw[day] = payload, writer, path
-    assert stored_output.check_raw_day(state, which, "2026-12-21")
 
     task = f"compact-content-similarity-judge-{which.value}"
 
@@ -254,11 +253,9 @@ def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
         assert path.is_file()
         assert load_registered_stored([path], ledger=which, model=declaration)[0].row == payload
         assert not raw[day].exists()
-        assert stored_output.check_compact_period(state, which, Period.DAILY, day)
     compact_on("2027-02-20")
     month = door.compact_path(state, which, Period.MONTHLY, "2026-12", fmt=Format.PARQUET)
     assert month.is_file()
-    assert stored_output.check_compact_period(state, which, Period.MONTHLY, "2026-12")
 
     # A late higher attempt must replace the entire original row after its month was packed.
     late = expected["2026-12-21"] | {"config_versions": '{"judge-test.json":"2026-12-21"}'}
@@ -276,7 +273,6 @@ def test_native_rows_survive_daily_monthly_and_reopened_yearly_compaction(
     compact_on("2027-04-10")
     year = door.compact_path(state, which, Period.YEARLY, "2026", fmt=Format.PARQUET)
     assert year.is_file() and not month.exists()
-    assert stored_output.check_compact_period(state, which, Period.YEARLY, "2026")
     selected = door.load_stored_days(
         state, which, ["2026-12-21", "2026-12-31"], model=declaration,
     )

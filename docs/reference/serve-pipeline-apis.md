@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -148,7 +148,7 @@ retain their own readiness and failure checks. Cancellation, stop signals and
 parent-pipe loss close the owned application. Shutdown aborts admitted requests, awaits module cleanup,
 closes profile workers and parser work, and reaps only the owned child.
 Original work failure and cleanup failure remain separate.
-The supervisor also drains the child diagnostic stream before closing its
+The supervisor also reads the child's remaining diagnostics before closing its
 mirror. A child already observed to exit, including by signal, keeps its
 original exit failure without a duplicate shutdown failure. A nonzero
 shutdown of a live ready child remains a cleanup failure even when the caller
@@ -159,6 +159,32 @@ and private pipe. A sibling retains its process identity and completed native
 results; explicit cancellation of their enclosing task can stop both.
 Profile requests still name the measured PID and kernel start ticks. The
 machine API process is not substituted for that subject.
+
+## Run log
+
+The pipeline workflows set `IDHAZH_RUN_LOG` to a file that keeps every event of
+a job whole, one JSON object a line. Each job uploads it for 7 days as
+`run-log-<job>-<random>`
+([upload action](../../.github/actions/upload-run-log/action.yml)). A process
+that writes the console appends the event there and then prints it. A child
+whose lines its parent reads gets no run log: the parent records each line it
+relays, so each event is kept once. Without the variable, as in tests and local
+runs, no run log is written. The path is set by the job that uploads it, not by
+config, so a file nobody uploads is never written.
+
+Once the run log holds an event, the console shows the short form that
+`config/run-log.json` describes. `console` is `short` or `whole`;
+`short_omits` names the envelope fields, or `data.<name>` fields, to leave out.
+A short line holds the time, the type, the data and the rest of the envelope,
+without omitted or null fields:
+
+```text
+{"time":"2026-12-25T02:31:07.120Z","type":"hono.server","group":"gardener","severity":"info","phase":"ready","duration_ms":340.675027}
+```
+
+A line that is not a CloudEvent, or that the run log could not keep, is printed
+whole. Parents reading a child, per-group server logs and the run log always get
+the whole event.
 
 ## Diagnostics and current-task evidence
 
@@ -175,11 +201,21 @@ Local callers use their existing invocation identity and attempt one.
 Restarting a group in the same run appends a fresh start event. Different
 groups never share a current mirror.
 `src/declare-event-source.ts` supplies `/services/serve-pipeline-apis` for new
-listener lifecycle and request-failure events. Delivery has its own source.
+listener lifecycle, request and request-failure events. Delivery has its own source.
 The [identity contract](../architecture/contracts/identity.md#native-api-support)
 defines which historical sources the readers accept.
 The existing common-contracts helpers allocate and validate event and operation
 metadata without a tracing provider, exporter or global active context.
+
+A child writes its diagnostics to a temporary file that the supervisor reads
+while the child runs and once more after it exits. A pipe is not used because
+Bun 1.3.13 can end a child's stderr stream early while the parent reads another
+stream, which drops every later line without a word.
+
+A server that runs other servers relays their events too. The writer passes a
+nested server's lifecycle events on unchanged, and the host's decoder adds the
+events its own nested servers emit: the Publisher admits those of the story,
+machine and delivery servers it runs.
 
 Server diagnostics contain startup, readiness, stop, safe error codes and
 observed lifecycle facts, but no process IDs. Private readiness, supervision,
@@ -247,7 +283,11 @@ declared failure code, never article text, a host row, profile, measurement or
 path. A handled command does not claim that a measurement was available.
 
 Shared hosting validates its own `typescript_api_request_failed` subtype,
-with only `API_OPERATION_FAILED` in its data. It imports no native package.
+with only `API_OPERATION_FAILED` in its data, and writes one
+`api_request_completed` event for every request it answers, health checks
+included: the group, method, path, status and duration, on the caller's trace.
+A path that is not plain route text is recorded as null, and no query, header or
+body is recorded. Shared hosting imports no native package.
 Accepted native envelopes are mirrored unchanged, including source, occurrence
 ID, UTC time, carrier and data. Invalid or unknown types produce
 `CHILD_DIAGNOSTIC_INVALID`, not a replacement event. Every API in the

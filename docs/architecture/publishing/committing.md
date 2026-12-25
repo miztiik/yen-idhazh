@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -160,7 +160,7 @@ run IDs, not the old block positions. A safe retry only regenerates derived
 files. Retained assembly can reuse a byte-equal fragment when every fragment
 item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
-replace the legacy global source-health view.
+rebuild the source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
 plan its planner's selected-articles file makes, read in memory; no plan file is
@@ -227,7 +227,9 @@ Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Pushes name
-the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+the candidate SHA and main explicitly, with `--no-thin`. Git over HTTPS packs
+thin regardless, so replacing a file from a blobless checkout needs that file's
+old blob: such a caller must leave lazy fetching on. Exact-base delivery
 also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.
@@ -533,19 +535,12 @@ still validates its own output; runtime setup does not validate a site.
    raw-and-compact ledger and `tree_root` for any other, both in
    [`ledger/paths.py`](../../../backend/idhazh/ledger/paths.py). Do not grant
    blanket `state` permission.
-3. Observe the real producer inside
-   [`completed_writes.collect`](../../../backend/idhazh/completed_writes.py).
-   Keep completed writes even on failure. Record the executed `WriterIdentity`,
-   and check that each raw file's envelope names the executed run, attempt and
-   code revision before you build its `Write`, as
+3. Take the completed files from a named source, such as the paths the producer
+   returns or its artifact tree, even on failure. Record the executed
+   `WriterIdentity`, and check that each raw file's envelope names the executed
+   run, attempt and code revision before you build its `Write`, as
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py)
-   does. A receipt proves bytes, not permission.
-   Telemetry projections use the shared observed atomic-write helpers without
-   changing their paths, encoders or skip-if-unchanged rules. Direct file writes
-   bypass observation: a changed projection would be omitted from the receipt
-   and candidate, then refused as foreign local bytes by `published-inputs`.
-   A clean build checkout alone would hide that refusal without publishing the
-   update.
+   does. A hash proves bytes, not permission.
 4. Build
    [`PublicationRequest`](../../../backend/utilities/publication_request.py)
    with exact hashes, independent write/delete permissions and the actual

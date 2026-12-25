@@ -45,7 +45,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import SeenRow
-from idhazh.contracts.visual_prune import VisualPruneRow
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.persist import file_columns
 
@@ -61,7 +61,7 @@ STAGING: Final = ".maintenance-staging"
 #: What a file says that depends on the clock or the engine and so cannot be the same in two implementations.
 VOLATILE: Final = frozenset({"written_at_ms", "file_id", "writer", "writer_version"})
 
-PRUNES: Final = LedgerName.VISUAL_PRUNES
+LEADS: Final = LedgerName.TOP_STORIES_SELECTED_TOP_STORIES
 FEEDS: Final = LedgerName.FEED_HEALTH
 SHARDS: Final = LedgerName.RUN_SHARDS
 SEEN: Final = LedgerName.SEEN
@@ -159,44 +159,46 @@ class Case:
         ).data
 
 
-def prune(day: str, run: str, *, oldest_kept: str | None = None, size: int = 10) -> VisualPruneRow:
-    return VisualPruneRow(
-        version=VisualPruneRow.schema_version(), date=day, run_id=f"{day}-{run}", policy_months=-1,
-        max_deletes_per_run=200, dry_run=True, candidates_found=0, deleted=0, skipped_by_fuse=0,
-        fuse_tripped=False, bytes_reclaimed=0, oldest_kept=oldest_kept, payload_bytes_before=size,
-        payload_bytes_after=size,
+def lead(day: str, run: str, *, age_hours: float | None = None, revision: int = 10) -> SelectedTopStoryRow:
+    return SelectedTopStoryRow(
+        version=SelectedTopStoryRow.schema_version(), date=day, run_id=f"{day}-{run}", digest_revision=revision,
+        digest_sha256="a" * 64, assembly_git_sha="b" * 40, algorithm="centroid-cluster-and-watchlist",
+        algorithm_version="2026-12-05", selection_config_sha256="c" * 64, position=1, leads_selected=1,
+        item_id="world-01", source_id="example-wire", cluster_anchor_item_id="world-01", score=1.5,
+        shared_subject_term=0.0, multi_outlet_term=0.0, faithful_outlets_today=1, freshness=1.0,
+        reason_kind="watchlist", from_yesterday=False, from_desk_fallback=False, age_hours=age_hours,
     )
 
 
-def file_prunes(root: Path, rows: list[VisualPruneRow], run: str, *, attempt: int = 1, shard: int = 0) -> None:
+def file_leads(root: Path, rows: list[SelectedTopStoryRow], run: str, *, attempt: int = 1, shard: int = 0) -> None:
     day = rows[0].date
     identity = writer_identity(f"{day}-{run}", attempt=attempt, shard=shard, job=ServerJob.PLAN)
-    ledger.persist(root / ledger.STATE_DIRNAME, rows, ledger=PRUNES, covers=day, identity=identity)
+    ledger.persist(root / ledger.STATE_DIRNAME, rows, ledger=LEADS, covers=day, identity=identity)
 
 
-def raw_prunes_day(root: Path, day: str) -> list[Path]:
+def raw_leads_day(root: Path, day: str) -> list[Path]:
     """Four raw files: a first attempt, its re-run, another unit, and a duplicate key with a cell the kept row lacks."""
-    file_prunes(root, [prune(day, "1", size=10)], "1")
-    file_prunes(root, [prune(day, "1", size=20)], "1", attempt=2)
-    file_prunes(root, [prune(day, "2", size=30)], "2")
-    file_prunes(root, [prune(day, "2", size=30, oldest_kept="2026-11-01")], "2", shard=1)
-    return raw_files(root, PRUNES, day)
+    file_leads(root, [lead(day, "1", revision=10)], "1")
+    file_leads(root, [lead(day, "1", revision=20)], "1", attempt=2)
+    file_leads(root, [lead(day, "2", revision=30)], "2")
+    file_leads(root, [lead(day, "2", revision=30, age_hours=2.0)], "2", shard=1)
+    return raw_files(root, LEADS, day)
 
 
 def case_day_first_wins(tmp: Path) -> Case:
-    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_prunes_day(tmp, DAY))
+    return Case(LEADS, Period.DAILY, DAY, tmp, raw_leads_day(tmp, DAY))
 
 
 def case_day_cap(tmp: Path) -> Case:
-    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_prunes_day(tmp, DAY), most=2)
+    return Case(LEADS, Period.DAILY, DAY, tmp, raw_leads_day(tmp, DAY), most=2)
 
 
 def case_day_with_existing_file(tmp: Path) -> Case:
-    file_prunes(tmp, [prune(DAY, "1", size=10)], "1")
-    existing = file_packed(tmp, PRUNES, Period.DAILY, DAY, raw=raw_files(tmp, PRUNES, DAY))
-    file_prunes(tmp, [prune(DAY, "1", size=20)], "1", attempt=2)
-    file_prunes(tmp, [prune(DAY, "3", size=40)], "3")
-    return Case(PRUNES, Period.DAILY, DAY, tmp, raw_files(tmp, PRUNES, DAY), [existing])
+    file_leads(tmp, [lead(DAY, "1", revision=10)], "1")
+    existing = file_packed(tmp, LEADS, Period.DAILY, DAY, raw=raw_files(tmp, LEADS, DAY))
+    file_leads(tmp, [lead(DAY, "1", revision=20)], "1", attempt=2)
+    file_leads(tmp, [lead(DAY, "3", revision=40)], "3")
+    return Case(LEADS, Period.DAILY, DAY, tmp, raw_files(tmp, LEADS, DAY), [existing])
 
 
 def case_day_preference(tmp: Path) -> Case:
@@ -236,31 +238,31 @@ def case_day_dateless(tmp: Path) -> Case:
 
 
 def two_day_files(tmp: Path) -> list[Path]:
-    days = [file_packed(tmp, PRUNES, Period.DAILY, DAY, raw=raw_prunes_day(tmp, DAY))]
-    file_prunes(tmp, [prune(NEXT_DAY, "1")], "1")
-    days.append(file_packed(tmp, PRUNES, Period.DAILY, NEXT_DAY, raw=raw_files(tmp, PRUNES, NEXT_DAY)))
+    days = [file_packed(tmp, LEADS, Period.DAILY, DAY, raw=raw_leads_day(tmp, DAY))]
+    file_leads(tmp, [lead(NEXT_DAY, "1")], "1")
+    days.append(file_packed(tmp, LEADS, Period.DAILY, NEXT_DAY, raw=raw_files(tmp, LEADS, NEXT_DAY)))
     return days
 
 
 def case_month(tmp: Path) -> Case:
-    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, compact=two_day_files(tmp))
+    return Case(LEADS, Period.MONTHLY, MONTH, tmp, compact=two_day_files(tmp))
 
 
 def case_reopened_month(tmp: Path) -> Case:
-    month = file_packed(tmp, PRUNES, Period.MONTHLY, MONTH, compact=two_day_files(tmp))
-    file_prunes(tmp, [prune(NEXT_DAY, "1", size=50)], "1", attempt=2)
-    file_prunes(tmp, [prune(NEXT_DAY, "7", size=60)], "7")
-    return Case(PRUNES, Period.MONTHLY, MONTH, tmp, raw_files(tmp, PRUNES, NEXT_DAY), [month])
+    month = file_packed(tmp, LEADS, Period.MONTHLY, MONTH, compact=two_day_files(tmp))
+    file_leads(tmp, [lead(NEXT_DAY, "1", revision=50)], "1", attempt=2)
+    file_leads(tmp, [lead(NEXT_DAY, "7", revision=60)], "7")
+    return Case(LEADS, Period.MONTHLY, MONTH, tmp, raw_files(tmp, LEADS, NEXT_DAY), [month])
 
 
 def case_year(tmp: Path) -> Case:
     months: list[Path] = []
     for number, day in ((1, "2026-01-05"), (2, "2026-02-11"), (3, "2026-03-30")):
-        file_prunes(tmp, [prune(day, str(number))], str(number))
-        file_prunes(tmp, [prune(day, str(number + 10))], str(number + 10))
-        daily = file_packed(tmp, PRUNES, Period.DAILY, day, raw=raw_files(tmp, PRUNES, day))
-        months.append(file_packed(tmp, PRUNES, Period.MONTHLY, day[:7], compact=[daily]))
-    return Case(PRUNES, Period.YEARLY, "2026", tmp, compact=months)
+        file_leads(tmp, [lead(day, str(number))], str(number))
+        file_leads(tmp, [lead(day, str(number + 10))], str(number + 10))
+        daily = file_packed(tmp, LEADS, Period.DAILY, day, raw=raw_files(tmp, LEADS, day))
+        months.append(file_packed(tmp, LEADS, Period.MONTHLY, day[:7], compact=[daily]))
+    return Case(LEADS, Period.YEARLY, "2026", tmp, compact=months)
 
 
 # --- host fingerprints: every generation in one union layout ---

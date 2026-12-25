@@ -152,6 +152,8 @@ describe("fitDigestSummaryArticle", () => {
     thinking?: boolean;
     requestMs?: number;
     shardMs?: number;
+    cap?: number;
+    text?: string;
   }) {
     const transport: RecordedDigestTransport = async (url, payload, _timeout, signal) => {
       if (url.endsWith("/apply-template")) return { prompt: JSON.stringify(payload.messages) };
@@ -164,13 +166,15 @@ describe("fitDigestSummaryArticle", () => {
     const runtime = await recordedDigestExchange(resolve(import.meta.dir, "../../.."), transport);
     const exchange = {
       ...runtime, contextWindowTokens, reportPromptCount: () => {},
+      summarize: { ...runtime.summarize, max_prompt_tokens: input.cap ?? 1_000 },
       runtime: {
         ...runtime.runtime, thinkingEnabled: input.thinking ?? false, timeoutMs: input.requestMs ?? 5_000,
         sampling: { ...runtime.runtime.sampling, max_tokens: replyLimit },
       },
     };
     const [item] = prepareDigestShardArticles({
-      selection: selectionWith(source), shard: 0, dispatchCount: 1, truncationCapTokens: 100, minimumSourceWords: 1,
+      selection: selectionWith(input.text ?? source), shard: 0, dispatchCount: 1,
+      truncationCapTokens: 100, minimumSourceWords: 1,
     });
     const signal = new AbortController().signal;
     const fitted = await fitDigestSummaryArticle({
@@ -203,31 +207,55 @@ describe("fitDigestSummaryArticle", () => {
     expect(counted).toEqual([JSON.stringify(sent[0]!.messages)]);
   });
 
-  test("does not preflight a thinking preset", async () => {
-    const { article } = await fitWith({
-      thinking: true,
-      count: () => { throw new Error("Thinking presets do not search for an excerpt"); },
-    });
-    expect(article.text).toBe(source);
-    expect(article).not.toHaveProperty("context_cropped");
-  });
-
-  test("refuses a whole passage without full reply room instead of using a line break as a cut", async () => {
+  test("cuts at the longest paragraph break within the prompt cap and drops the headline", async () => {
+    const text = "Alpha one two.\n\nBravo three four.\n\nCharlie five six.";
     const counted: string[] = [];
-    const { article, summarize } = await fitWith({
+    const { article } = await fitWith({
+      text, cap: 12,
       count: prompt => {
         counted.push(prompt);
-        return counted.length === 1 ? contextWindowTokens : contextWindowTokens - replyLimit + 1;
+        return 4 + 4 * ["Alpha", "Bravo", "Charlie"].filter(word => prompt.includes(word)).length;
       },
     });
-    expect(counted).toHaveLength(2);
-    expect(counted[1]).toContain(JSON.stringify(excerpt).slice(1, -1));
-    expect(counted[1]).not.toContain("independently audited");
+    expect(article).toMatchObject({
+      text: "Alpha one two.\n\nBravo three four.", word_count: 6, source_word_count: 9,
+      context_cropped: true, truncated: true,
+    });
+    expect(counted[0]).toContain("A recorded headline");
+    expect(counted.slice(1).filter(prompt => prompt.includes("A recorded headline"))).toEqual([]);
+  });
+
+  test("cuts a thinking preset to the prompt cap without asking for reply room", async () => {
+    const { article } = await fitWith({
+      thinking: true, cap: contextWindowTokens - 1,
+      count: prompt => prompt.includes("independently audited") ? contextWindowTokens : contextWindowTokens - 1,
+    });
+    expect(article.text).toBe(excerpt);
+    expect(article.context_cropped).toBe(true);
+  });
+
+  test("cuts at a word when no paragraph break leaves reply room", async () => {
+    const { article } = await fitWith({
+      count: prompt => prompt.includes("provisional")
+        ? contextWindowTokens : contextWindowTokens - replyLimit,
+    });
+    expect(article.text).toBe("The source puts wind output at 40 MW,\naccording to its");
+    expect(article).toMatchObject({ word_count: 11, context_cropped: true });
+  });
+
+  test("refuses a source when not even one word leaves reply room", async () => {
+    let probes = 0;
+    const { article, summarize } = await fitWith({
+      count: () => {
+        probes += 1;
+        return probes === 1 ? contextWindowTokens : contextWindowTokens - replyLimit + 1;
+      },
+    });
     expect(article.text).toBe(source);
     expect(article).not.toHaveProperty("context_cropped");
     const { summary } = await summarize();
     expect(summary.failure_code).toBe("context_exceeded");
-    expect(summary.failure_detail).toContain("no whole paragraph prefix");
+    expect(summary.failure_detail).toContain("no source prefix fits");
   });
 
   for (const bound of ["request", "shard"] as const) {
@@ -248,7 +276,7 @@ describe("fitDigestSummaryArticle", () => {
       expect(candidateAnswered).toBe(false);
       expect(article.text).toBe(source);
       expect((await summarize()).summary).toMatchObject({
-        failure_code: "model_timed_out", failure_detail: "Digest whole-paragraph crop search timed out",
+        failure_code: "model_timed_out", failure_detail: "Digest source crop search timed out",
       });
     });
   }

@@ -12,11 +12,13 @@ import type { CorpusStage } from "./stage-digest-corpus";
 import type { stageDigestConsole } from "./stage-digest-console";
 import type { stageDigestObservations } from "./stage-digest-observations";
 import type { stageDigestRunShards } from "./stage-digest-run-shards";
+import type { stageDigestSourceHealth } from "./stage-digest-source-health";
 import type { stagePublishedEvidence } from "./stage-published-evidence";
 import type { stageStoryClustersEvidence } from "./stage-story-clusters-evidence";
 import type { stageTopStoriesObservations } from "./stage-top-stories-observations";
 
 type ConsoleStage = Awaited<ReturnType<typeof stageDigestConsole>>;
+type SourceHealthStage = Awaited<ReturnType<typeof stageDigestSourceHealth>>;
 type ObservationStage = Awaited<ReturnType<typeof stageDigestObservations>>;
 type RunShardsStage = Awaited<ReturnType<typeof stageDigestRunShards>>;
 type PublishedStage = Awaited<ReturnType<typeof stagePublishedEvidence>>;
@@ -32,6 +34,7 @@ export async function prepareDigestDelivery(input: {
   story: StoryStage;
   topStories: TopStoriesStage;
   console: ConsoleStage;
+  sourceHealth: SourceHealthStage;
   corpus?: CorpusStage | null;
   writer: WriterIdentity;
   /** Work evidence already confirmed on main, by state-relative path to byte count. */
@@ -72,15 +75,17 @@ export async function prepareDigestDelivery(input: {
   const writes: PublisherWrite[] = [
     ...candidate.writes.filter(write => write.path !== inventory.path),
     ...ledgerWrites,
+    ...input.sourceHealth.writes,
     ...input.console.writes,
   ];
   if (!inventoryBytes.equals(inventory.baseline.bytes)) {
     writes.push({ kind: "replace", path: inventory.path, sourcePath: inventory.path });
   }
+  const outputStages = [candidate, ...ledgerStages, input.sourceHealth, input.console];
   const permissions = {
-    add: [...candidate.permissions.add, ...ledgerStages.flatMap(stage => stage.permissions.add), ...input.console.permissions.add],
-    replace: [...candidate.permissions.replace, ...ledgerStages.flatMap(stage => stage.permissions.replace), ...input.console.permissions.replace],
-    delete: [...candidate.permissions.delete, ...ledgerStages.flatMap(stage => stage.permissions.delete), ...input.console.permissions.delete],
+    add: outputStages.flatMap(stage => stage.permissions.add),
+    replace: outputStages.flatMap(stage => stage.permissions.replace),
+    delete: outputStages.flatMap(stage => stage.permissions.delete),
   };
   const required = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
   const confirmationPaths = required.operations.map(operation => operation.path);

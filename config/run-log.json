@@ -1,0 +1,15 @@
+{
+  "version": "2026-12-25",
+  "console": "short",
+  "short_omits": [
+    "specversion",
+    "id",
+    "source",
+    "datacontenttype",
+    "traceparent",
+    "tracestate",
+    "data.server_name",
+    "data.run_id",
+    "data.attempt"
+  ]
+}

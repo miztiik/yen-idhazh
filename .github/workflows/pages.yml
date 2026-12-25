@@ -25,6 +25,10 @@ permissions:
 # nothing has read a config file yet, and there is no value a knob could hold
 # that makes cancelling a live deploy right (Guardrail #6).
 
+env:
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
 jobs:
   # An automatic run may reuse already deployed code, or code verified by CI.
   # Generated data can advance without starting CI. Manual publication remains
@@ -84,6 +88,9 @@ jobs:
           DISPATCHED_REF: ${{ github.event.workflow_run.head_branch || github.ref_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: bun run services/pages-publication/src/run-decide-publication.ts >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   build:
     needs: decide
@@ -199,3 +206,6 @@ jobs:
           PAGES_SITE_BYTES: ${{ needs.build.outputs.site_bytes }}
           PAGES_SITE_FILES: ${{ needs.build.outputs.site_files }}
         run: bun run services/pages-publication/src/run-record-publication.ts
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

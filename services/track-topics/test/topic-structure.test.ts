@@ -2,10 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { EventAnchors } from "../../cluster-stories/src/extract-event-anchors";
 import { assignThreshold, assignTopic } from "../src/assign-story-topics";
-import type { Story } from "../src/declare-topic-contracts";
+import { carryEventDigests } from "../src/carry-event-digests";
+import { carryStoryTopics } from "../src/carry-story-topics";
+import type { PreviousTopicMap, Recipe, Story, StoryEvent, Topic } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { groupStoryReports } from "../src/group-story-reports";
 import { linkStoryEvents, type LinkableGroup } from "../src/link-story-events";
+import { matchTopics } from "../src/match-topic-keys";
+import { planTopicRun } from "../src/plan-topic-run";
 
 const root = join(import.meta.dir, "../../..");
 const HOUR = 3_600_000;
@@ -72,4 +76,68 @@ test("a new story joins the nearest topic only above that topic's own cut-off", 
   expect(assignTopic([1, 0.1], topics).topic_id).toBe(0);
   expect(assignTopic([0.8, 0.6], topics).topic_id).toBe(1);
   expect(assignTopic([-1, -1], topics).topic_id).toBe(-1);
+});
+
+test("a run refits without a usable saved map, on a recipe change, drift or age, and otherwise updates", () => {
+  const recipe: Recipe = {
+    encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "t", event_prefix: "e",
+    settings_version: "v",
+  };
+  const saved = { recipe, topics: [{}], refit_due: false, fitted_on: "2026-12-20" } as unknown as PreviousTopicMap;
+  const plan = (previous: PreviousTopicMap | null, extra: { mode?: "auto" | "fit" | "update"; day?: string } = {}) =>
+    planTopicRun({ previous, mode: extra.mode ?? "auto", recipe, day: extra.day ?? "2026-12-21", fitEveryDays: 7 });
+  expect(plan(null)).toBe("first_run");
+  expect(plan({ ...saved, recipe: { ...recipe, preset_sha256: "other" } })).toBe("recipe_changed");
+  expect(plan(saved)).toBeNull();
+  expect(plan(saved, { day: "2026-12-27" })).toBe("scheduled");
+  expect(plan({ ...saved, refit_due: true })).toBe("drift");
+  expect(plan({ ...saved, refit_due: true }, { mode: "update" })).toBeNull();
+  expect(plan(saved, { mode: "fit" })).toBe("requested");
+});
+
+test("a refitted topic keeps its key only when most of the stories both runs held agree", () => {
+  const saved = [["a", "b", "c", "d"], ["e", "f", "g"]];
+  const fitted = [["e", "f", "g", "new"], ["a", "b", "x"], ["c", "d", "y"]];
+  const shared = new Set(["a", "b", "c", "d", "e", "f", "g"]);
+  const matches = matchTopics(fitted, saved, shared, { match_overlap: 0.5, match_min_shared: 3 });
+  // The first fitted topic continues the second saved one; no half of the split keeps the other's key.
+  expect(matches).toEqual([{ saved: 1, overlap: 1 }, null, null]);
+});
+
+test("an update keeps each story's topic, places new ones and drops a topic with no stories left", () => {
+  const topic = (topic_id: number, centroid: number[]): Topic => ({
+    topic_id, topic_key: `t-${topic_id}`, first_seen: "2026-12-20", label: `name ${topic_id}`, summary: "s",
+    label_reason: null, label_faithfulness: 0.9, keywords: [], topic_sentences: [{ story_id: "gone", sentence: "Gone." }],
+    story_count: 1, source_count: 1, central_story_ids: [], centroid, assign_threshold: 0.5,
+  });
+  const previous = {
+    topics: [topic(0, [1, 0]), topic(1, [0, 1])],
+    story_groups: [
+      { group_id: "a", story_ids: ["a"], central_story_id: "a", topic_id: 0, probability: 0.7 },
+      { group_id: "gone", story_ids: ["gone"], central_story_id: "gone", topic_id: 1, probability: 1 },
+    ],
+  } as unknown as PreviousTopicMap;
+  const members = [[story("a")], [story("b")], [story("c")]];
+  const grouped = {
+    members, representatives: members.map(group => group[0]!), vectors: [[0, 1], [1, 0.1], [-1, -1]],
+    byId: new Map(members.flat().map(row => [row.story_id, row])),
+  };
+  const { placed, fresh, unassigned } = carryStoryTopics(grouped, previous);
+  // A known story keeps its saved topic even though its vector now points elsewhere.
+  expect(placed.groups.map(group => group.topic_id)).toEqual([0, 0, -1]);
+  expect([fresh, unassigned]).toEqual([2, 1]);
+  expect(placed.topics.map(row => [row.topic_key, row.label, row.story_count, row.topic_sentences.length]))
+    .toEqual([["t-0", "name 0", 2, 0]]);
+});
+
+test("a saved digest is kept until its event gains a report or loses one it read", () => {
+  const event = (story_ids: string[], digest: StoryEvent["digest"] = null): StoryEvent => ({
+    event_id: `event-${story_ids[0]}`, topic_id: -1, group_ids: story_ids, central_group_id: story_ids[0]!, story_ids,
+    source_count: 1, first_published_at: null, last_published_at: null, digest,
+  });
+  const digest = { report_story_ids: ["a", "b"] } as NonNullable<StoryEvent["digest"]>;
+  const saved = [event(["a", "b", "c"], digest)];
+  const kept = (ids: string[]) => carryEventDigests([event(ids)], saved)[0]!.digest !== null;
+  expect([kept(["a", "b", "c"]), kept(["a", "b"]), kept(["a", "b", "d"]), kept(["a", "c"])])
+    .toEqual([true, true, false, false]);
 });

@@ -8,11 +8,9 @@
  * it never used.
  *
  * So the rule lives here rather than in the page, in one place a test can drive
- * with rows it made up, and it is the same loop `discover.streak` runs over the
- * same evidence `discover.settled` leaves.
- * `backend/idhazh/contracts/feed_health.py` and `backend/idhazh/discover.py`
- * are the source of truth; this is a reader of the same ledger and it has to
- * agree with them.
+ * with rows it made up. The planner decides the rest
+ * (`services/feed-ingest-plan/src/availability/feed-lifecycle.ts`); this is a
+ * reader of the same ledger and it has to agree with it.
  */
 
 import { plural, shortDate } from './format';

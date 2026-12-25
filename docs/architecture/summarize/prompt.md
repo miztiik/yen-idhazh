@@ -249,7 +249,7 @@ reachable roles, not whether the story deserves that chart.
 Preparation re-slices the selected readings from the original element
 table over `Article.text`.
 A mention whose offsets do not cut those words is dropped. The
-[element contract](../extraction/elements.md#the-two-kinds-only-a-labeller-can-find)
+[element contract](../extraction/elements.md#what-the-text-analysis-service-adds)
 owns those meanings and the anchoring rules.
 
 ### What is in the prompt bytes, and who wrote each part
@@ -307,20 +307,22 @@ limit; longer articles may have a smaller reasoning budget.
 
 Native Work renders and counts each actual summary request before sending it.
 The live slot window comes from the shard's single server properties read; a
-missing or invalid window stops startup. With thinking off, the whole prepared
-article is sent unchanged if at least one output token fits. The summary reply
-limit is reduced only when the remaining room is smaller than the configured
-limit. Only when no reply token fits does Work render and count shorter
-paragraph prefixes of the sanitized body, within the extraction word cap.
-It takes the longest intact prefix that leaves room for the configured reply
-limit, before comparing a same-launch resume, assigning labels, analyzing
+missing or invalid window stops startup. A request within
+[`summarize.max_prompt_tokens`](../../concepts/config/summary-length.md#what-the-prompt-states)
+that leaves at least one output token is sent with the whole prepared article,
+thinking or not. The summary reply limit is reduced only when the remaining
+room is smaller than the configured limit. A request over the cap, or one with
+no reply token left, makes Work render and count shorter paragraph prefixes of
+the sanitized body, within the extraction word cap, and take the longest one
+within the cap that leaves room for the configured reply limit (a thinking run
+needs only the cap). If no paragraph prefix fits, it cuts at a word instead.
+This happens before comparing a same-launch resume, assigning labels, analyzing
 the text or saving the Article. That same excerpt goes to the summary, optional
 chart and seen-text score. After preparation, only full-source scoring uses
 the original body.
-If no whole prefix fits, generation does not start and the item records
+If not even one word fits, generation does not start and the item records
 `context_exceeded`. If the search hits the earlier of the request and shard
 deadlines, it records `model_timed_out` rather than guessing an excerpt.
-Runs that think retain their existing admission behavior.
 The item log compares this count with the completion's reported prompt tokens,
 including cached tokens, and warns when the values disagree or usage is absent.
 It records count and generation-call times and signed room. A native HTTP 400
@@ -396,7 +398,7 @@ Re-tokenize the complete rendered requests for a candidate model. Recorded incum
 
 ## The title is ours, and the source's is only a fallback
 
-Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body. Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
+Ask for actor and action without hype, withheld facts or a question addressed to the reader. Fence the source headline like the body; a shortened article goes to the model without it ([why](#design-rationale)). Require a title in the decoded draft so the model attempts it. Publish the model's headline as it wrote it, with extra spaces collapsed; no word range applies to it. Fall back to the source headline, and then `Untitled item`, only when the model's is blank, carries an address or is longer than the payload's title field holds (500 characters).
 
 An absent source headline does not block summarization. The article keeps that
 absence; the generated title belongs to the summary, not to the source.
@@ -419,7 +421,23 @@ Prompt changes affect new work, not frozen published days. Do not rebuild the ar
 
 ## Design rationale
 
-**The opening line does not stop openings restating the headline.** It asks for a
+**Why the summary request is capped at 10,000 tokens.** Reading the prompt and
+writing the reply share one request timeout, 22.1 minutes for the current
+preset. Measured 2026-12-25 on hosted runners, the slowest read rate was
+10.9 tokens a second (AMD EPYC 7763) and the slowest write rate 1.72 (Intel
+Xeon 8573C), so a 10,000-token prompt and a 200-word summary finish in about
+20 minutes. A 27,764-token paper took 17 minutes only to read on faster
+processors. The cap counts the served tokenizer's tokens, not words, because
+science text costs nearly twice as many tokens a word as news. Only the few
+longest articles are cut, at a paragraph break, and each records
+`context_cropped`.
+
+**A shortened article goes without its headline.** A headline can name people
+or events whose paragraphs were cut, and the model then invents facts about
+them. On 2026-12-25 a roundup of deaths was cut before the entries for two
+actors its headline named, and the model gave them dates and ages that were not
+in the text, although the system prompt forbids outside facts. The start of the
+text still states the topic.**The opening line does not stop openings restating the headline.** It asks for a
 fact the title leaves out, but the model writes its title first and then opens on
 the same event: 19 of 20 openings sampled on 2026-12-23 restated the headline, no
 better than under the earlier ask for a sentence that "adds to" the title. Test

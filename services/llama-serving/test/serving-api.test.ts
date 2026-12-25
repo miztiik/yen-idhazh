@@ -1,5 +1,5 @@
 /** Exercise the real dated API and native adapter with in-memory HTTP exchanges. */
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { createRootContext } from "@idhazh/common-contracts";
 import { LLAMA_SERVING_CONTRACT_VERSION } from "@idhazh/common-contracts/schemas/llama-serving";
 import { createBoundServingClient, readServingBinding, SERVING_BINDING_ENV, type ServingBinding } from "../src/bind-serving-client";
@@ -37,7 +37,9 @@ const chat = {
 const message = { content: "Answer.", reasoning_content: null };
 const nativeChoice = { message, index: 0, finish_reason: "stop" };
 
-function fixture(send: ServingHttpSend, options?: { limits?: ServingLimits; assertOwned?: () => void }) {
+function fixture(send: ServingHttpSend, options?: {
+  limits?: ServingLimits; assertOwned?: () => void; progressIntervalMs?: number;
+}) {
   const context = createRootContext();
   const lifetime = new AbortController();
   const bounds = options?.limits ?? limits;
@@ -45,7 +47,10 @@ function fixture(send: ServingHttpSend, options?: { limits?: ServingLimits; asse
   const transport = createNativeServingTransport({
     origin: nativeOrigin, assertOwned: options?.assertOwned ?? (() => {}), timeoutMs: 2000, signal, limits: bounds,
   }, send);
-  const app = createServingApp({ host: new URL(origin).host, lease, context, signal, readiness, limits: bounds, transport });
+  const app = createServingApp({
+    host: new URL(origin).host, lease, context, signal, readiness, limits: bounds, transport,
+    progressIntervalMs: options?.progressIntervalMs,
+  });
   const client = createServingClient({ origin, lease, timeoutMs: 2000, limits: bounds, context, signal },
     async (url, { method, headers, body, signal }) => {
       const init = { method, body: body ?? null, headers: new Headers(headers), signal };
@@ -259,6 +264,39 @@ test("ownership must still hold after receiving a valid native response", async 
   await expect(client.render({ messages })).rejects.toMatchObject({ code: "NOT_READY", status: 503 });
   expect(sent).toBe(1);
   await app.close();
+});
+
+test("a running completion logs the slot's counts until it settles", async () => {
+  const progress: unknown[] = [];
+  const seen = Promise.withResolvers<void>();
+  const report = spyOn(console, "error").mockImplementation(line => {
+    const event = JSON.parse(String(line));
+    if (event.type !== "llama-serving.progress") return;
+    progress.push(event.data);
+    seen.resolve();
+  });
+  try {
+    let slotReads = 0;
+    const { app, client } = fixture(async target => {
+      if (target.pathname === "/slots") {
+        slotReads += 1;
+        if (slotReads === 1) return new Response(null, { status: 500 });
+        return Response.json([
+          { is_processing: true, id_task: 1, n_prompt_tokens_processed: 2048, next_token: [{ n_decoded: 3 }] },
+        ]);
+      }
+      await seen.promise;
+      return Response.json({ choices: [nativeChoice] });
+    }, { progressIntervalMs: 5 });
+    await expect(client.complete(chat)).resolves.toMatchObject({ choices: [{ message }] });
+    expect(progress[0]).toMatchObject({
+      operation: "generate-model-completion", prompt_tokens_processed: 2048, tokens_decoded: 3,
+    });
+    const readsAtCompletion = slotReads;
+    await Bun.sleep(30);
+    expect(slotReads).toBe(readsAtCompletion);
+    await app.close();
+  } finally { report.mockRestore(); }
 });
 
 test("a stalled native reply is cancelled by its body deadline or by application close", async () => {

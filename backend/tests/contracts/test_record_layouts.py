@@ -15,7 +15,6 @@ from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual_data import VisualData
@@ -31,7 +30,6 @@ from idhazh.contracts.watchlist import Watchlist
         (RunManifest, "run-manifest/two-runs.json", {"config_digests", "verticals"}),
         (ConsoleBand, "console-band/newest-day.json", {"routes"}),
         (PublicationInventory, "publication-inventory/published.json", {"entries", "changelog"}),
-        (SourceHealthView, "source-health-view/four-facts.json", {"sources"}),
         (VisualData, "visual-data/bars-from-the-committed-plan.json", {"marks"}),
     ],
 )

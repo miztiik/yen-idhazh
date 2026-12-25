@@ -1,11 +1,12 @@
 # Summary Metrics
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What a retained measurement says about a summary, an extraction or a run.
 
-The work stage writes summary measurements through `to_eval_row` in
-`backend/idhazh/evals/score.py`. `EvalRow` owns their persisted fields.
+Digest Work writes summary measurements through `buildDigestEvalRow` in
+[build-digest-eval-row.ts](../../services/digest-worker/src/build-digest-eval-row.ts).
+`EvalRow` owns their persisted fields.
 [Evaluation](evaluation.md#faithfulness-scored-twice) defines the HHEM
 faithfulness scores, their window geometry and the confidence thresholds.
 
@@ -21,9 +22,8 @@ Table A
 | A4 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
 | A5 | `score_ms` | The faithfulness scorer's elapsed milliseconds for this item, not the model's writing clock. Historical zeroes can mean unmeasured, not instant. |
 
-The work stage composes the retained eval row. Assembly reads that row back
-rather than recomputing its scores. Compression and word helpers remain
-model-free and are also used by extraction and length handling.
+Digest Work composes the retained eval row. Assembly reads that row back
+rather than recomputing its scores.
 
 ## The cut flag says the article was cut
 

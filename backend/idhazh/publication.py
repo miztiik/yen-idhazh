@@ -9,7 +9,7 @@ from typing import Final
 from pydantic import TypeAdapter
 
 from idhazh.atomic_write import write_atomic
-from idhazh.contracts.base import RelPath, StalePayloadError
+from idhazh.contracts.base import RelPath
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.publication_inventory import (
     LegacyPublicationInventory,
@@ -20,24 +20,6 @@ from idhazh.contracts.publication_inventory import (
 # A published protocol filename, shared with the static build's reader.
 PUBLICATION_FILENAME: Final = "publication.json"
 _RELATIVE_PATH: Final = TypeAdapter(RelPath)
-
-
-def read_inventory(public_root: Path) -> PublicationInventory:
-    """Read one named file; never infer missing history from a directory."""
-    path = public_root / PUBLICATION_FILENAME
-    if not path.is_file():
-        raise FileNotFoundError(
-            "publication.json is missing; initialize it with "
-            "python -m utilities.publication_inventory --public-root <root> "
-            "--seed <named-inventory.json>. Use --empty only for a new fixture tree."
-        )
-    try:
-        return PublicationInventory.read(path)
-    except StalePayloadError as error:
-        raise ValueError(
-            "publication.json needs a named-file migration; run "
-            "python -m utilities.publication_inventory --public-root <root> --upgrade"
-        ) from error
 
 
 def initialize_inventory(

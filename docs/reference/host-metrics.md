@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-25
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -34,7 +34,7 @@ operator console, not on the news-reading pages.
 | Schema | `HostHardwareRow` for captures; `HostFingerprintRow` for supported retained hardware and model readings |
 | Ledger | The caller's state root, then `raw/host-fingerprint/<YYYY>/<MM>/<DD>/`; compaction uses the matching `compact/host-fingerprint/` path |
 | Files | one immutable `<file_id>.parquet` per completed write in the day directory. The reader settles the later whole row of the same work unit; neither file is edited. |
-| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. Python callers request captures and retain verified original files rather than collecting or rewriting them. |
+| Producer | [`host-fingerprints`](../../services/host-fingerprints/src/index.ts) API/CLI. |
 | Read by | `/console/machine/`, through the browser questions in `frontend/src/lib/console/queries/machine.ts` and shared helpers in `frontend/src/lib/console/machine/records.ts` |
 | Key | `date`, `run_id`, `pipeline_name`, `task_name`, `shard`; legacy rows use `job` instead. The current `job` is the actual workflow job, not a substitute for a pipeline task. |
 | Switches | `host_fingerprint` for host-row writes; `host_fingerprint_placement_enabled` for placement metadata; `memory_profiling_enabled` for memory/page-fault observations only |
@@ -181,8 +181,6 @@ bun run src/index.ts --serve --state-root generated-state
 `pipeline_name` and `task_name` identify the work independently. Producer
 `telemetry.silicon` preserves the existing host work-unit identity; attempts
 remain separate immutable writes and normal settlement chooses the later whole row.
-For `idhazh fingerprint`, an explicit `--job` names the runner; without it the
-native caller uses `GITHUB_JOB` if present.
 Dates and timestamps are UTC. Integer inputs must be exactly representable
 JavaScript safe integers; values outside that range fail rather than round.
 
@@ -346,8 +344,7 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest profiles the Python `assemble` command on its own
-runner. For Digest shard `work` and the two Council judges, profiling instead
+For Digest shard `work` and the two Council judges, profiling
 brackets [admitted work through local output](task-performance-api.md#time-a-task),
 not the enclosing command. The closed profile is recorded with its declared
 accounting day, run, attempt, shard and revision. Checkout, dependency
@@ -771,8 +768,7 @@ next says something is wrong. It goes down in every shard. **Almost all of that
 is the rows being read in an order the mark was never taken in, and the small
 remainder is the kernel's own rule for what `VmHWM` prints.**
 
-Measured 2026-09-20 over the whole committed `state/item-health/` tree by
-[`backend/utilities/server_memory_mark.py`](../../backend/utilities/server_memory_mark.py)
+Measured 2026-09-20 over the whole committed `state/item-health/` tree
 - 1,250 rows carrying the mark, over 28 day files and 68 jobs. Exact counts over
 committed files, so no spread.
 
