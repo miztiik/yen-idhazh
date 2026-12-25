@@ -62,23 +62,32 @@ test('the audit and the console band prefer one paired observation and keep host
 	}));
 	expect(serving.rows).toHaveLength(5);
 
-	const audit = [
-		'import json, sys',
-		'from pathlib import Path',
-		'from idhazh import ledger',
-		'from idhazh.contracts.ledger_name import LedgerName',
-		'from idhazh.contracts.task_performance import TaskPerformanceRow',
-		'from utilities.reconcile_prefill import reconcile',
-		'roots = [Path(sys.argv[1]), Path(sys.argv[2])]',
-		'runs = [reconcile(root, run_id=run) for root in roots for run in sys.argv[3:]]',
-		'late = ledger.load_days(roots[1], LedgerName.TASK_PERFORMANCE, [sys.argv[6][:10]], model=TaskPerformanceRow)',
-		'assert len(late) == 1 and late[0].prompt_tokens_total == 5000',
-		'print(json.dumps([[r.server.tokens, r.server.seconds, r.server.parts] for r in runs]))'
-	].join('\n');
+	const auditInput = {
+		roots: [state, path.join(canary, 'state')],
+		runs: [`${TODAY}-2`, `${YESTERDAY}-1`, `${TODAY}-1`, `${EARLIER}-1`],
+		configRoot: path.join(REPO, 'config')
+	};
+	const audit = JSON.parse(execFileSync('bun', ['-e', [
+		'import { readConsoleBandHostEvidence } from "./src/read-console-band-host-evidence.ts";',
+		'const input = await Bun.stdin.json();',
+		'const proof = [];',
+		'for (const stateRoot of input.roots) for (const runId of input.runs) {',
+		'  const evidence = await readConsoleBandHostEvidence({ stateRoot, configRoot: input.configRoot, days: [runId.slice(0, 10)], runId });',
+		'  const totals = evidence.hostReadings.flatMap(reading => reading.totals === null ? [] : [reading.totals]);',
+		'  proof.push([totals.reduce((sum, row) => sum + row.tokens, 0), totals.reduce((sum, row) => sum + row.seconds, 0), totals.length]);',
+		'}',
+		'console.log(JSON.stringify(proof));'
+	].join('\n')], {
+		cwd: path.join(REPO, 'backend', 'digest-publication'),
+		input: JSON.stringify(auditInput),
+		encoding: 'utf8'
+	}));
 	const expected = [[3362, 80 + 83.73, 2], [2160, 117.74 + 78.18, 2], [0, 0, 0], [0, 0, 0]];
-	const proof = JSON.parse(python(['-c', audit, state, path.join(canary, 'state'),
-		`${TODAY}-2`, `${YESTERDAY}-1`, `${TODAY}-1`, `${EARLIER}-1`]));
-	expect(proof).toEqual([...expected, ...expected]);
+	expect(audit).toEqual([...expected, ...expected]);
+	const late = await sliceFromDisk(path.join(canary, 'state'), servingSpeedQuery.ledger, {
+		...servingSpeedQuery, from: EARLIER, to: EARLIER
+	});
+	expect(late.rows).toContainEqual(expect.objectContaining({ 'llamacpp:prompt_tokens_total': 5000 }));
 
 	const band = JSON.parse(execFileSync('bun', ['-e', [
 		'import { consoleBandMachineFacts } from "./src/console-band-machine.ts";',
