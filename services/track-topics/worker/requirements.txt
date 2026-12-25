@@ -12,3 +12,5 @@ tqdm
 pyyaml
 packaging
 safetensors
+# Topic coherence (C_v); 4.4 is the first release that runs on numpy 2.
+gensim>=4.4

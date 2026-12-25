@@ -7,9 +7,10 @@ import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventRequestSchema,
   DigestEventResponseSchema, LABEL_TOPIC_PATH, LabelTopicRequestSchema, LabelTopicResponseSchema,
-  TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type StoryEvent, type TopicMap,
+  SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type StoryEvent, type TopicMap,
 } from "./declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
+import { mountTopicLabels } from "./mount-topic-labels";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { renderRunSummary, renderTopicPage } from "./render-topic-report";
 import { superviseTopicTask } from "./supervise-topic-task";
@@ -66,14 +67,15 @@ export async function describeTopicMap(input: {
   const { map, settings } = input;
   const stories = new Map(map.stories.map(story => [story.story_id, story]));
   for (const topic of [...map.topics].sort((a, b) => b.story_count - a.story_count).slice(0, settings.labels.max_topics)) {
-    const central = topic.central_story_ids.map(id => stories.get(id)!);
+    const sentences = topic.topic_sentences.length > 0
+      ? topic.topic_sentences.map(row => row.sentence)
+      : topic.central_story_ids.map(id => stories.get(id)!.title);
     const label = await input.label(LabelTopicRequestSchema.parse({
       version: TRACK_TOPICS_VERSION,
       keywords: topic.keywords.slice(0, settings.labels.keywords).map(keyword => keyword.term.slice(0, 200)),
-      titles: central.slice(0, settings.labels.titles).map(story => story.title),
-      excerpt: (central[0]?.summary ?? "").slice(0, settings.labels.excerpt_chars),
+      sentences: sentences.slice(0, settings.labels.sentences).map(sentence => sentence.slice(0, settings.labels.sentence_chars)),
     }));
-    Object.assign(topic, { label: label.title, summary: label.summary, label_fallback: label.fallback });
+    Object.assign(topic, { label: label.title, summary: label.summary, label_reason: label.reason });
   }
   await input.save(map);
   const events = map.events.filter(event => event.story_ids.length >= 2).slice(0, settings.digests.max_events);
@@ -112,7 +114,8 @@ async function main(argv: readonly string[]) {
   await mkdir(join(root, out), { recursive: true });
   const supervised = (encoderBinding: string | null, request: Parameters<typeof superviseTopicTask>[0]["request"]) =>
     superviseTopicTask({
-      root, directory: `${out}/server`, runId, attempt, encoderBinding, signal: controller.signal, request,
+      root, directory: `${out}/server`, modelDirectory: `${out}/model`, runId, attempt, encoderBinding,
+      signal: controller.signal, request,
     });
 
   if (command === "build") {
@@ -141,6 +144,18 @@ async function main(argv: readonly string[]) {
         digest: request => call(origin, DIGEST_EVENT_PATH, request, DigestEventResponseSchema, settings, signal),
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
+      await mountTopicLabels({
+        root, modelDirectory: join(root, out, "model"), topics: map.topics,
+        timeoutMs: settings.limits.worker_timeout_ms, signal,
+      });
+    });
+  } else if (command === "score") {
+    if (values["encoder-binding"] === undefined) throw new Error("Run score under the text encoder task");
+    const map = await readMap(mapFile);
+    await supervised(values["encoder-binding"], async (origin, signal) => {
+      const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
+      await writeAtomic(mapFile, JSON.stringify(scored));
+      console.log(JSON.stringify(scored.quality));
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);
@@ -149,7 +164,7 @@ async function main(argv: readonly string[]) {
     await writeAtomic(join(root, out, "summary.md"), summary);
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {
-    throw new Error("Usage: run-topic-job <build|describe|report> [--out dir] [--to date] [--days count]");
+    throw new Error("Usage: run-topic-job <build|describe|score|report> [--out dir] [--to date] [--days count]");
   }
 }
 

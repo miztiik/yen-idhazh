@@ -24,6 +24,9 @@ from hdbscan import HDBSCAN  # noqa: E402
 from sklearn.feature_extraction.text import CountVectorizer  # noqa: E402
 from umap import UMAP  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from score_fit import score_fit  # noqa: E402
+
 
 def send(message):
     PROTOCOL.write(json.dumps(message) + "\n")
@@ -156,11 +159,23 @@ def fit(request):
         for topic in sorted({int(topic) for topic in topics})
         if topic >= 0
     }
+    position = {document: index for index, document in enumerate(documents)}
+    representative_docs = model.get_representative_docs() or {}
     return {
         "topics": [int(topic) for topic in topics],
         "probabilities": [float(np.clip(value, 0.0, 1.0)) for value in probabilities],
         "keywords": keywords,
-        "relative_validity": main["relative_validity"],
+        "representatives": {
+            topic: [position[doc] for doc in representative_docs.get(int(topic), [])]
+            for topic in keywords
+        },
+        "scores": score_fit(
+            reduced,
+            model.hdbscan_model.labels_,
+            documents,
+            model.vectorizer_model.build_analyzer(),
+            [[term for term, _ in terms[: words["top_n"]]] for terms in keywords.values()],
+        ),
         "sweep": [main, *sweep],
     }
 

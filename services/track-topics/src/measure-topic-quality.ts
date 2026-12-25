@@ -1,13 +1,36 @@
-/** What do a topic map's own counts say about its quality, with no labelled answers? */
-import type { StoryEvent, StoryGroup, Topic, TopicMetrics } from "./declare-topic-contracts";
+/** What do a topic map's own counts say about its quality, and which targets do they meet? */
+import { cosine } from "./compare-vectors";
+import type {
+  MeasureId, QualityMeasure, StoryEvent, StoryGroup, Topic, TopicMap, TopicMetrics,
+} from "./declare-topic-contracts";
+import type { TrackTopicsSettings } from "./declare-topic-settings";
 
 const share = (part: number, whole: number) => whole === 0 ? 0 : part / whole;
+
+/** Pairs of stories inside one topic that are near copies, or related but not copies. */
+export function countSimilarPairs(
+  topicVectors: readonly (readonly (readonly number[])[])[],
+  bands: Pick<TrackTopicsSettings["quality"], "near_copy_similarity" | "related_similarity">,
+) {
+  let near_copy_pairs = 0, related_pairs = 0;
+  for (const vectors of topicVectors) {
+    for (let i = 0; i < vectors.length; i++) {
+      for (let j = i + 1; j < vectors.length; j++) {
+        const similarity = cosine(vectors[i]!, vectors[j]!);
+        if (similarity >= bands.near_copy_similarity) near_copy_pairs++;
+        else if (similarity >= bands.related_similarity) related_pairs++;
+      }
+    }
+  }
+  return { near_copy_pairs, related_pairs };
+}
 
 export function measureTopicQuality(input: {
   groups: readonly StoryGroup[];
   topics: readonly Topic[];
   events: readonly StoryEvent[];
-  relative_validity: number | null;
+  scores: Pick<TopicMetrics, "silhouette" | "dbcv" | "coherence_cv">;
+  pairs: Pick<TopicMetrics, "near_copy_pairs" | "related_pairs">;
   skipped: number;
 }): TopicMetrics {
   const stories = input.groups.reduce((total, group) => total + group.story_ids.length, 0);
@@ -23,7 +46,44 @@ export function measureTopicQuality(input: {
     outlier_share: share(outliers, stories),
     largest_topic_share: share(Math.max(0, ...input.topics.map(topic => topic.story_count)), stories),
     keyword_diversity: share(new Set(words).size, words.length),
-    relative_validity: input.relative_validity,
+    ...input.scores,
+    ...input.pairs,
     skipped_stories: input.skipped,
   };
+}
+
+function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
+
+export function assessTopicQuality(
+  map: Pick<TopicMap, "metrics" | "topics" | "events">,
+  targets: TrackTopicsSettings["quality"]["targets"],
+): QualityMeasure[] {
+  const labelled = map.topics.filter(topic => topic.label_reason !== "not_labelled");
+  const digests = map.events.flatMap(event => event.digest === null ? [] : [event.digest]);
+  const unusable = labelled.filter(topic => topic.label_reason === "unusable_reply").length
+    + digests.filter(digest => digest.reasons.includes("unusable_reply")).length;
+  const rate = (good: number, total: number) => total === 0 ? null : good / total;
+  const values: Record<MeasureId, number | null> = {
+    outlier_share: map.metrics.outlier_share,
+    silhouette: map.metrics.silhouette,
+    dbcv: map.metrics.dbcv,
+    coherence_cv: map.metrics.coherence_cv,
+    keyword_diversity: map.metrics.keyword_diversity,
+    largest_topic_share: map.metrics.largest_topic_share,
+    label_faithfulness: median(map.topics.flatMap(topic => topic.label_faithfulness === null ? [] : [topic.label_faithfulness])),
+    label_parse_rate: rate(labelled.length + digests.length - unusable, labelled.length + digests.length),
+    digest_pass_rate: rate(digests.filter(digest => !digest.fallback).length, digests.length),
+  };
+  return (Object.keys(values) as MeasureId[]).map(id => {
+    const value = values[id];
+    const at_least = targets[id]?.at_least ?? null;
+    const at_most = targets[id]?.at_most ?? null;
+    const missed = value !== null && ((at_least !== null && value < at_least) || (at_most !== null && value > at_most));
+    return { id, value, at_least, at_most, status: value === null ? "unmeasured" : missed ? "watch" : "good" };
+  });
 }

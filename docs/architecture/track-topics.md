@@ -1,6 +1,6 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
@@ -29,39 +29,58 @@ one digest, which also says what each report adds and where reports disagree.
    HDBSCAN, then keywords. Groups that fit no topic stay unassigned.
 5. **Link events** across days with a second set of vectors (the similarity
    prefix) and the [story-cluster anchor checks](cluster-stories.md).
-6. **Name** each topic and **digest** each multi-report event with the local
-   summary model, then score digests with the
-   [faithfulness scorer](evaluation/digest-faithfulness.md).
-7. **Report** a self-contained HTML page and a run summary.
+6. **Name** each topic (below), **digest** each multi-report event with the
+   local summary model, and score digests with the
+   [faithfulness scorer](evaluation/digest-faithfulness.md). The names are then
+   written back into the saved BERTopic model.
+7. **Score** the map: each name against its topic's centre, then every measure
+   against its target.
+8. **Report** a self-contained HTML page and a run summary.
 
-Steps 1-5 need the encoder; step 6 needs llama serving. They run as separate
-jobs so naming and digests can be repeated without re-embedding.
+Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
+
+## How a topic is named (LimTopic)
+
+Following LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)), the
+model sees each topic's KeyBERT keywords and its **topic sentences**: the first
+sentence of each of BERTopic's three most representative stories. With one
+example in the prompt, it returns a 2 to 4 word name and a one-sentence summary.
+Sentences from several stories keep the name about the topic rather than one
+article. A reply that does not parse, or a title that is a sentence, names the
+topic from its keywords and records why.
 
 ## Where Python is, and why
 
-BERTopic is the only Python. No mature TypeScript library covers its pipeline:
-`umap-js` and `hdbscan-ts` provide parts of it, without class-based TF-IDF,
-representative-document selection or model saving. The worker
-(`services/track-topics/worker/fit_topics.py`) receives vectors in a file and
-asks the TypeScript parent to embed words over stdin and stdout. BERTopic is
+BERTopic and the fit scores are the only Python. No mature TypeScript library
+covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` provide parts of it,
+without class-based TF-IDF, representative-document selection or model saving.
+The workers (`services/track-topics/worker/`) receive vectors in a file and ask
+the TypeScript parent to embed words over stdin and stdout. BERTopic is
 installed without its declared dependencies, so PyTorch is never installed.
+`gensim` computes topic coherence.
 
 ## Settings
 
 `config/track-topics.json` holds every tunable value; a fresh clone runs on it.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
-## Reading the report
+## The quality measures
 
-| Measure | Watch when | What it suggests |
+| Measure | Target | What a miss suggests |
 | --- | --- | --- |
-| Unassigned share | below 10% or above 40% | Clusters too loose, or too strict |
-| Largest topic share | above 15% | One catch-all topic; try `leaf` selection |
-| Keyword variety | below 80% | Topics overlap |
-| Cluster validity | falls between runs | Worse separation (relative DBCV) |
-| Digest fallbacks | above 10% | Prompt or faithfulness problem |
+| Unassigned share | 15% to 30% | Clusters too loose, or too strict |
+| Silhouette, on the 5D projection | 0.35 or more | Topics blur into each other |
+| DBCV (density-based cluster validity) | 0.25 or more | Poor density separation |
+| Coherence (C_v) | 0.55 or more | Keywords that do not occur together |
+| Keyword variety | 75% or more | Topics recycle the same words |
+| Largest topic share | 15% or less | One catch-all topic |
+| Name faithfulness (median cosine of name and summary to the topic centre) | 0.65 or more | Names drifting from their stories |
+| Replies parsed | 98% or more | The prompt or the model is unstable |
+| Digests passed | 90% or more | Summaries failing the fact checks |
 
-These limits are starting estimates. They are read, never used to choose output.
+The map also counts pairs of stories inside a topic that are near copies
+(cosine 0.90 or more) or related (0.65 to 0.90). Targets are read from the
+configuration and never used to choose output.
 
 ## Design rationale
 

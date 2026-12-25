@@ -34,8 +34,8 @@ export function runTopicApiServer() {
           const server = await serveApiApp(startup.server, createApiApp({
             identity,
             create: () => createTopicApp({
-              root, directory: startup.directory, settings, prompts: { label: label!, digest: digest! },
-              encoder, generate, score,
+              root, directory: startup.directory, modelDirectory: startup.model_directory, settings,
+              prompts: { label: label!, digest: digest! }, encoder, generate, score,
             }),
           }));
           return { server, ready: { ...identity, port: server.port } };

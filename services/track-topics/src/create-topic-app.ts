@@ -13,7 +13,8 @@ import {
   ASSIGN_STORY_TOPICS_PATH, AssignStoryTopicsRequestSchema, AssignStoryTopicsResponseSchema,
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
   DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
-  LabelTopicResponseSchema, SCHEMA_PATH, TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema,
+  LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
+  TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema,
   type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -22,10 +23,12 @@ import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { labelStoryTopic } from "./label-story-topic";
 import type { Score } from "./score-faithfulness";
+import { scoreTopicMap } from "./score-topic-map";
 
 export type TopicAppInputs = {
   root: string;
   directory: string;
+  modelDirectory: string;
   settings: TrackTopicsSettings;
   prompts: { label: string; digest: string };
   encoder: StoryEncoder | null;
@@ -119,7 +122,8 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
 
   route(BUILD_TOPIC_MAP_PATH, "build-topic-map", BuildTopicMapRequestSchema, async (request, context, signal) => {
     const map = await buildTopicMap({
-      request, root: input.root, directory: join(input.root, input.directory), settings,
+      request, root: input.root, directory: join(input.root, input.directory),
+      modelDirectory: join(input.root, input.modelDirectory), settings,
       encoder: need(input.encoder), operation: context, signal,
       onStage: (stage, items, elapsed) => writeEvent(createTrackTopicsEvent("track_topics_stage_completed", context, {
         operation: "build-topic-map", stage, duration_ms: elapsed, items, code: null,
@@ -160,6 +164,13 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       body: AssignStoryTopicsResponseSchema.parse({ version: TRACK_TOPICS_VERSION, assignments }),
       items: request.stories.length,
     };
+  });
+
+  route(SCORE_TOPIC_MAP_PATH, "score-topic-map", ScoreTopicMapRequestSchema, async (request, context, signal) => {
+    const map = await scoreTopicMap({
+      map: request.map, settings, encoder: need(input.encoder), operation: context, signal,
+    });
+    return { body: TopicMapSchema.parse(map), items: map.topics.length };
   });
 
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, headers));

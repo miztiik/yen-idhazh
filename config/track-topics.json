@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-23",
+  "version": "2026-12-24",
   "changelog": [
+    {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
     {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
   ],
   "window_days": 14,
@@ -38,8 +39,8 @@
     "prompt_file": "config/prompts/track-topics/label-topic.txt",
     "max_topics": 120,
     "keywords": 8,
-    "titles": 3,
-    "excerpt_chars": 250,
+    "sentences": 3,
+    "sentence_chars": 300,
     "max_tokens": 65,
     "temperature": 0.1,
     "title_chars": 40,
@@ -57,6 +58,21 @@
     "summary_chars": 1200,
     "name_chars": 60,
     "detail_chars": 300
+  },
+  "quality": {
+    "targets": {
+      "outlier_share": {"at_least": 0.15, "at_most": 0.3},
+      "silhouette": {"at_least": 0.35},
+      "dbcv": {"at_least": 0.25},
+      "coherence_cv": {"at_least": 0.55},
+      "keyword_diversity": {"at_least": 0.75},
+      "largest_topic_share": {"at_most": 0.15},
+      "label_faithfulness": {"at_least": 0.65},
+      "label_parse_rate": {"at_least": 0.98},
+      "digest_pass_rate": {"at_least": 0.9}
+    },
+    "near_copy_similarity": 0.9,
+    "related_similarity": 0.65
   },
   "limits": {
     "max_stories": 20000,
