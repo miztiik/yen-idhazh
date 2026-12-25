@@ -79,6 +79,10 @@ if (import.meta.main) {
                 });
                 return Response.json({ cancelled: request.signal.aborted });
               }
+              if (path.startsWith("/log/")) {
+                console.error(`STEP ${path.slice("/log/".length)}`);
+                return new Response(null, { status: 204 });
+              }
               if (path === "/entered") { await entered.promise; return new Response(null, { status: 204 }); }
               if (path === "/fail") throw new Error("PRIVATE_OPERATION_FAILURE");
               return Response.json({ body: await request.text(), origin: bindings?.stage_origin });
