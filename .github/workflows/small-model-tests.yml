@@ -47,8 +47,8 @@ jobs:
             services/data-delivery
             services/host-fingerprints
             services/host-probes
+            services/serve-litert
             services/serve-pipeline-apis
-            services/serve-small-model
             services/task-performance
             tools/small-model-tests
       - id: read
@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIGEST_RUN: ${{ inputs.digest_run }}
         run: |
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
           bun run --no-install tools/small-model-tests/src/pick-articles.ts --digest-run "$DIGEST_RUN" --out "$RUNNER_TEMP/small-model-articles"
       - uses: actions/upload-artifact@v7
@@ -92,9 +92,9 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Install the model runtime and the test tool
         run: |
-          uv tool install "$(jq -r '.runtime_package' config/serve-small-model.json)"
+          uv tool install "$(jq -r '.runtime_package' config/serve-litert.json)"
           # Bun links each local package, so each needs its own install.
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd tools/small-model-tests
       - uses: actions/download-artifact@v8
         with:
@@ -136,7 +136,7 @@ jobs:
           sparse-checkout: *small_model_sources
       - uses: ./.github/actions/machine-apis
       - run: |
-          bun install --frozen-lockfile --cwd services/serve-small-model
+          bun install --frozen-lockfile --cwd services/serve-litert
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd tools/small-model-tests
