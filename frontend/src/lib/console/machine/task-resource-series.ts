@@ -27,6 +27,11 @@ export function processorUse(rows: readonly ReadyWork[]) {
 	};
 }
 
+/** A shard that called no model did none of the work being timed, even if it counts finished units. */
+export function unitWork(rows: readonly ReadyWork[], pipeline: string) {
+	return rows.filter((row) => row.pipeline === pipeline && !!row.completed && !!row.modelCalls);
+}
+
 /** Call with one kind of work. Each shard's time is divided by what it finished; the middle shard stands for the slot. */
 export function timePerUnit(rows: readonly ReadyWork[]) {
 	const each = (field: 'cpuSeconds' | 'elapsedSeconds' | 'modelSeconds') => rows.flatMap((row) => {
