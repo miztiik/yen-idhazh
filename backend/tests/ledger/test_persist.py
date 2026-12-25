@@ -30,7 +30,6 @@ from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_t
 
 from idhazh import ledger
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, Model, RunId, ServerJob
-from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_retirement import FeedRetirementRow
@@ -42,6 +41,7 @@ from idhazh.contracts.file_envelope import (
     Tier,
     WriterIdentity,
 )
+from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import (
     HOST_HARDWARE_VERSION,
     HostFingerprintRow,
@@ -763,17 +763,18 @@ def test_a_period_that_held_nothing_is_still_a_file_with_every_column(tmp_path: 
 
 def test_a_row_naming_another_try_than_its_writer_is_refused(tmp_path: Path) -> None:
     """The union ranks on `attempt`, so a row's own may not contradict the writer that files it."""
-    (row,) = _fixture_rows(CollectionPruneRow)[:1]
-    assert isinstance(row, CollectionPruneRow)
-    mismatched = row.model_copy(update={"attempt": 1})
+    row = HarvestCorpusRun(
+        version="2026-12-06", run_id=A_RUN, attempt=1, date="2026-09-24", digest_date="2026-09-24",
+        observed_at_utc="2026-09-24T00:00:00Z", trigger="scheduled", status="unchanged", input_coverage="read",
+    )
 
     with pytest.raises(ValueError, match="a row names attempt 1 and its writer is 2"):
         ledger.persist(
             tmp_path,
-            [mismatched],
-            ledger=LedgerName.GARDENER,
-            covers=mismatched.date,
-            identity=_identity(attempt=2, job=ServerJob.RUN_TASKS),
+            [row],
+            ledger=LedgerName.HARVEST_CORPUS_RUNS,
+            covers=row.date,
+            identity=_identity(attempt=2),
         )
     assert not tmp_path.exists() or not any(tmp_path.rglob("*.*"))
 

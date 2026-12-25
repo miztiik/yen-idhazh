@@ -496,10 +496,10 @@ def test_a_refused_rows_own_value_never_reaches_either_warning(
 
 
 def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader() -> None:
-    """Python-read ledgers have declarations; planner ledgers and Pages and Live telemetry records are TypeScript's."""
+    """Python-read ledgers have declarations; planner ledgers and the Pages, Live telemetry and Gardener records are TypeScript's."""
     door = {member for member in LedgerName if ledger.entry(member).grain is Grain.RAW_AND_COMPACT}
     planner = {member for member in door if ledger.paths.is_planner_ledger(member)}
-    typescript_only = {LedgerName.PAGES_PUBLICATIONS, LedgerName.LIVE_TELEMETRY_RUNS}
+    typescript_only = {LedgerName.PAGES_PUBLICATIONS, LedgerName.LIVE_TELEMETRY_RUNS, LedgerName.GARDENER}
     native = door - planner - typescript_only
 
     assert door, "the registry files no ledger under the two roots, so nothing is checked"

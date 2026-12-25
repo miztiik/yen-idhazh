@@ -31,7 +31,6 @@ from idhazh.ledger.filenames import (
 )
 from idhazh.ledger.holding_files import HeldFile, find_holding_files
 from idhazh.ledger.keys import (
-    COLLECTION_PRUNE_KEY,
     COUNCIL_RUN_RECORD_KEY,
     COUNTERFACTUAL_SCORE_KEY,
     DATE_CELL,
@@ -198,7 +197,6 @@ __all__ = [  # noqa: RUF022
     # lifecycle.py: whether a ledger takes new rows now.
     "accepts_new_rows",
     # keys.py: what makes two rows one record, and which contract reads one.
-    "COLLECTION_PRUNE_KEY",
     "COUNCIL_RUN_RECORD_KEY",
     "COUNTERFACTUAL_SCORE_KEY",
     "DATE_CELL",

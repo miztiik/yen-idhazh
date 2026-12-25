@@ -23,7 +23,6 @@ from idhazh.contracts.watchlist import Watchlist
 BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
 IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
-    "corpus-squash-checkpoint": {"version": "2026-12-06", "last_run": "2026-11-29"},
     "harvest-corpus-run": {
         "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
         "date": "2026-12-06", "digest_date": "2026-12-05",
@@ -59,13 +58,6 @@ FIXTURE_FILES: Final = (
     "article/fetch-failed.json",
     "article/ok.json",
     "article/truncated.json",
-    "collection-prune-row/a-compaction-that-recovered-three-periods.json",
-    "collection-prune-row/a-dry-walk-that-counted-past-its-ceiling.json",
-    "collection-prune-row/a-live-fold-beside-a-dry-window.json",
-    "collection-prune-row/a-live-walk-past-a-member-github-kept.json",
-    "collection-prune-row/a-pass-github-did-not-answer.json",
-    "collection-prune-row/ceiling-reached.json",
-    "collection-prune-row/exhausted-dry-run.json",
     "compact-index/a-daily-index.json",
     "compact-index/a-lost-day.json",
     "compact-index/a-month-with-lost-days.json",
@@ -118,7 +110,6 @@ FIXTURE_FILES: Final = (
     "model-guardrails-canary-verdict/clean.json",
     "pipeline-tests-config/the-smallest-list-that-draws.json",
     "publication-inventory/published.json",
-    "publication-receipt/completed-writes.json",
     "published-row/one-item.json",
     "raw-day-index/a-json-format-day.json",
     "raw-day-index/a-populated-day.json",

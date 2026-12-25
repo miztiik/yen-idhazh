@@ -47,7 +47,6 @@ from idhazh.contracts.base import (
     derive_url_key,
     normalize_prose,
 )
-from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.digest_day import (
@@ -110,6 +109,7 @@ NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
 PAGES_RECORD_WRITER = config.REPO_ROOT / "services/pages-publication/src/write-fixture-records.ts"
 LIVE_RECORD_WRITER = config.REPO_ROOT / "services/live-telemetry/src/write-fixture-records.ts"
+GARDENER_RECORD_WRITER = config.REPO_ROOT / "services/gardener/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -1710,27 +1710,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
     url = "https://canary.example.com/published-ledger"
     url_key = derive_url_key(url)
     rows: dict[LedgerName, list[Contract]] = {
-        LedgerName.GARDENER: [
-            CollectionPruneRow(
-                version=CollectionPruneRow.schema_version(),
-                date=DATE,
-                task="workflow-artifacts",
-                run_id=SCORE_RUN_ID,
-                attempt=SCORE_ATTEMPT,
-                job=ServerJob.RUN_TASKS,
-                shard=SCORE_SHARD,
-                until=YESTERDAY,
-                max_deletes_per_run=2,
-                dry_run=True,
-                candidates_seen=3,
-                selected=2,
-                deleted=2,
-                bytes_freed=512,
-                stopped_because=StopReason.EXHAUSTED,
-                duration_ms=50,
-                work_ended_at=f"{DATE}T08:12:00Z",
-            )
-        ],
         LedgerName.COUNCIL_RUN_RECORDS: [
             CouncilRunRecord.model_validate(
                 CouncilRunRecord.read(
@@ -1919,8 +1898,6 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
                 "job": ServerJob.SAVE_COUNCIL_RESULTS,
                 "producer": "council.session",
             })
-        elif which is LedgerName.GARDENER:
-            identity = identity.model_copy(update={"job": ServerJob.RUN_TASKS})
         ledger.persist(
             state,
             ledger_rows,
@@ -1933,6 +1910,9 @@ def file_published_fixture_rows(state: Path) -> dict[LedgerName, int]:
         PAGES_RECORD_WRITER, state, "--target-sha", FIXTURE_SHA
     )
     filed[LedgerName.LIVE_TELEMETRY_RUNS] = file_run_records(LIVE_RECORD_WRITER, state)
+    filed[LedgerName.GARDENER] = file_run_records(
+        GARDENER_RECORD_WRITER, state, "--git-sha", FIXTURE_SHA
+    )
     return filed
 
 

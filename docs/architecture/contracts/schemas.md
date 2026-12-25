@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -508,9 +508,9 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their case tables run in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
 
-Five ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+Four ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
 | Ledger | File | Pydantic model and stamp |
 | --- | --- | --- |
@@ -524,7 +524,7 @@ Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract
 - **Strict.** An unknown key is refused, as the model refuses it.
 - **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
 - **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
-- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the five models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the four models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
 
 The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
 
@@ -629,7 +629,7 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 
 The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and five `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped with the day their shape last changed, `2026-12-21`, `2026-12-22` or `2026-12-23`, and read only at the commit that wrote them. An event is a CloudEvents envelope: its `type` comes from that table, its data carries `severity`, and a field with no value is `null`. `period-refused` carries `reason`, the packing maintainer's closed refusal word or null. The shard's last event carries `stale_count` and names at most 20 `stale_paths` (`MAX_STALE_PATHS_NAMED`), so a warning's "and N more" stays true when main changed more paths than the event names. `gardener_shard_over_download_budget` names the three folders a shard over `max_downloaded_mb` downloaded most under. An event is a log line with no persisted copy, so none has a migration. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it. What an omitted `lookback` means for each kind and window is `lookbackPeriodsOf` in `src/declare-gardener-lookback.ts`, because a Zod field default cannot see the window.
 
-Python stays the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). Their Zod files are hand copies that keep the Pydantic stamp and changelog, and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds them to the models: field order, nullability, defaults, vocabularies, the physical Parquet columns of the row, and one accept-or-refuse case table run through both validators. The config and task declarations have no Python model, because only TypeScript reads them. The copies are stricter than Pydantic in two declared places: a receipt with no stamp or another stamp is refused, and so is any lax coercion, such as a numeric string or a boolean for a count.
+TypeScript is the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`, with its stop reasons, recovery notes and fault words in `gardener-fault.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). None has a Pydantic model, and a receipt with no stamp or another stamp is refused. Python keeps copies of two word lists only, a declaration's retention window (`Window` in `idhazh.first_kept_day`) and the ledger-fault words (`LedgerFault`), and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds both to TypeScript.
 
 ## What is still hand-written elsewhere
 
@@ -726,7 +726,7 @@ The shapes, and where each one lives once written:
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
 | `ArticleCorpusRow` | `article-corpus-row` | one line of a manifest-named `<dataset_root>/active/<sha256>.jsonl` part |
 | `ArticleCorpusSnapshot` | `article-corpus-snapshot` | `<dataset_root>/corpus.meta.json` |
-| `CorpusSquashCheckpoint` | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
+| `CorpusSquashCheckpointSchema` (TypeScript) | `corpus-squash-checkpoint` | `<dataset_root>/corpus-squash.meta.json` |
 | `LiveIndexSchema` (TypeScript) | `live-index` | `state/live/index.json` on the ephemeral `live-telemetry` orphan branch, listing settled daily Parquet files strictly after each ledger's compact coverage ([../publishing/live-telemetry.md](../publishing/live-telemetry.md)) |
 
 `state/` holds row-ledger contracts and whole-document contracts. Which ledgers a later run reads back, and what each answers, is [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md).

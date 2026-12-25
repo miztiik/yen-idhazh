@@ -39,7 +39,10 @@ import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
 import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import {
+	describeGardenerTasks, GARDENER_RECOVERIES, GARDENER_STOPS, gardenerHoverFacts, gardenerOutcomes, gardenerReports
+} from '../src/lib/console/operations/gardener-reports';
+import { RecoveryNoteSchema, StopReasonSchema } from '../../packages/common-contracts/src/schemas/gardener-fault.schema';
 import { layoutGardenerAttempts } from '../src/lib/console/operations/layout-gardener-attempts';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
@@ -335,6 +338,11 @@ test('Gardener keeps runs and retries separate and leaves a cross-midnight shard
 		{ key: `${day}-1/1`, state: 'failed', shardStates: ['failed', 'missing'] }
 	]);
 	expect(next.runs).toBe(0);
+});
+
+test('the console names every stop and recovery word the Gardener writes', () => {
+	expect([...GARDENER_STOPS]).toEqual(StopReasonSchema.options);
+	expect([...GARDENER_RECOVERIES]).toEqual(RecoveryNoteSchema.options);
 });
 
 test('Gardener widens a busy day instead of shrinking away its attempt matrices', () => {

@@ -2,8 +2,7 @@
 import { z } from "zod";
 import { DateStampSchema, SchemaVersionSchema } from "./primitives";
 
-// The Pydantic `CorpusSquashCheckpoint` is the authority for this persisted shape, and
-// `test_gardener_typescript_bindings.py` holds this copy to it.
+// The Gardener's cadence stamp, independent of the article snapshot.
 export const CORPUS_SQUASH_CHECKPOINT_VERSION = "2026-12-06" as const;
 
 function isCalendarDay(day: string): boolean {

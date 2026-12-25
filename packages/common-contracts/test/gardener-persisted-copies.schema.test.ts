@@ -1,4 +1,4 @@
-/** Do the corpus-squash checkpoint and the publication receipt keep the shapes the Python models persist? */
+/** Do the corpus-squash checkpoint and the publication receipt keep their persisted shapes? */
 import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
@@ -80,7 +80,7 @@ test("a receipt names writes by relative path and full digest, and carries the w
   expect(issuesOf(PublicationReceiptSchema, { ...receipt, extra: true })).toEqual([{ code: "unrecognized_keys", path: [] }]);
 });
 
-test("a receipt declares its stamp, its reading rule and the changelog the Pydantic model carries", () => {
+test("a receipt declares its stamp, its reading rule and its changelog", () => {
   const metadata = PublicationReceiptSchema.meta() as { version: string; readCompatibility: string; changelog: object[] };
   expect(metadata.version).toBe(PUBLICATION_RECEIPT_VERSION);
   expect(metadata.readCompatibility.startsWith("current_only")).toBe(true);
