@@ -469,7 +469,7 @@ snapshot and call its `resolved_paths` method. Never reuse it for a later
 snapshot. Worker imports build their context from the batch's frozen catalogue,
 not from the latest catalogue.
 
-`python -m idhazh.story_dataset.runner_cli materialize-candidate` takes
+`python -m idhazh.story_dataset.build_vector_snapshots materialize-candidate` takes
 `--candidate-root`, `--candidate`, `--state`, `--source-root` and
 `--output-root`. It concatenates only registered units for that pinned candidate
 into a separate evaluation root. It copies their native arrays and official
