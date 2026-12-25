@@ -7,7 +7,9 @@ const INVALID_ARGUMENT = 3;
 
 export function readEngineFailure({ status, message }: FailedAnswer): ServingError {
   if (message.includes("ContextLimitReached")) return new ServingError("CONTEXT_EXCEEDED");
-  return new ServingError(status === INVALID_ARGUMENT ? "MODEL_REFUSED" : "BAD_REPLY");
+  // A schema the constraint engine cannot compile is the caller's mistake, though the library calls it internal.
+  const refused = status === INVALID_ARGUMENT || message.includes("Failed to create LLGuidance constraint");
+  return new ServingError(refused ? "MODEL_REFUSED" : "BAD_REPLY");
 }
 
 export function readEngineAnswer(answer: EngineAnswer, input: {

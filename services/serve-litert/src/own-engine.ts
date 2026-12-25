@@ -21,9 +21,9 @@ export function engineEnvironment(): Record<string, string> {
   return env;
 }
 
-function spawnEngineProcess() {
+function spawnEngineProcess(script: string) {
   let pending: { resolve: (answer: unknown) => void; reject: (error: unknown) => void } | null = null;
-  const child = Bun.spawn([process.execPath, "--no-install", ENGINE_PROCESS], {
+  const child = Bun.spawn([process.execPath, "--no-install", script], {
     env: engineEnvironment(), stdin: "ignore", stdout: "ignore", stderr: "pipe",
     ipc(message) {
       pending?.resolve(message);
@@ -49,12 +49,9 @@ function spawnEngineProcess() {
   async function ask(command: EngineCommand, signal: AbortSignal): Promise<EngineAnswer> {
     signal.throwIfAborted();
     if (exited()) throw new ServingError("MODEL_UNREACHABLE");
-    // A blocking library call cannot be interrupted, so a request that runs out of time ends the process.
-    const abort = () => {
-      pending?.reject(signal.reason);
-      pending = null;
-      child.kill("SIGKILL");
-    };
+    // A blocking library call cannot be interrupted, so a request that runs out of time ends the process. The wait
+    // ends when the process has exited, so the next request finds it gone and starts a fresh one.
+    const abort = () => child.kill("SIGKILL");
     signal.addEventListener("abort", abort, { once: true });
     try {
       const answer = await new Promise((resolve, reject) => {
@@ -62,6 +59,9 @@ function spawnEngineProcess() {
         child.send(command);
       });
       return EngineAnswerSchema.parse(answer);
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
     } finally {
       signal.removeEventListener("abort", abort);
     }
@@ -95,11 +95,12 @@ function spawnEngineProcess() {
 
 export async function startEngine(input: {
   model: SmallModel; library: string; weights: string; maxReplyBytes: number; signal: AbortSignal;
+  engineProcess?: string;
 }) {
-  const { model, library, weights, maxReplyBytes } = input;
+  const { model, library, weights, maxReplyBytes, engineProcess = ENGINE_PROCESS } = input;
 
   async function load(signal: AbortSignal) {
-    const engine = spawnEngineProcess();
+    const engine = spawnEngineProcess(engineProcess);
     try {
       const answer = await engine.ask({
         type: "load", library, weights, context_tokens: model.context_tokens, cpu_threads: model.cpu_threads,
