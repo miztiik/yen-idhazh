@@ -189,6 +189,15 @@ test('a tooltip-only series sets the axis and the readout and draws nothing', ()
 	expect(geometry.readout.series.at(-1)?.values[0]).toBe('Max 900');
 });
 
+test('a dashed line has square ends, so its gaps are drawn', async () => {
+	const solid: SeriesInput = { label: 'Solid', token: '--chart-1', points: points.map(({ date, value }) => ({ date, value })) };
+	const geometry = dateSeries([solid, { ...solid, label: 'Dashed', token: '--chart-2', dash: '3 2' }], options);
+	const html = await draw('DateSeries', { ...common, geometry });
+	const line = (label: string) => html.match(new RegExp(`<path[^>]*data-series-line="${label}"[^>]*>`))![0];
+	expect(line('Dashed')).toContain('stroke-linecap: butt');
+	expect(line('Solid')).not.toContain('stroke-linecap');
+});
+
 test('a first-column boundary stays inside the frame; no changes print their note; short declines fail', async () => {
 	expect(() => checkedRule({ declined: 'No dates here.' })).toThrow(/five words/);
 	const geometry = dateSeries([counted], { ...options, rule: { changes: [{ date: '2026-09-01', kind: 'settings', words: 'The prompt changed.' }], note: null } });

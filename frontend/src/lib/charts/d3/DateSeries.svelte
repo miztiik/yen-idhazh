@@ -581,8 +581,10 @@
 						{#if geometry.reconciliation}
 							<path class="trace-keyline" d={series.path} fill="none" stroke="var(--color-surface)" />
 						{/if}
+						<!-- A round cap lengthens each dash by the line width, so a dashed line would draw solid. -->
 						<path d={series.path} fill="none" {stroke} stroke-width={strokeWidth}
 							stroke-dasharray={series.guide ? '3 3' : series.dash ?? (series.dotted ? '1 3' : undefined)}
+							style:stroke-linecap={series.dash ? 'butt' : undefined}
 							data-series-guide={series.guide ? '' : undefined} data-series-thin={series.thin ? '' : undefined}
 							data-series-line={series.label} />
 					{/if}
