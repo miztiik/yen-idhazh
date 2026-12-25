@@ -8,6 +8,8 @@ import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
 import { z } from "zod";
 import { readStoryServiceEvent } from "../../cluster-stories/src/read-story-service-event";
 import type { StoryServiceEvent } from "../../cluster-stories/src/read-story-service-event";
+import { SearchEventSchema } from "../../text-encoder/src/create-search-event";
+import type { SearchEvent } from "../../text-encoder/src/create-search-event";
 import {
   createPublisherSiteBudgetEvent, createPublisherWarningEvent, PublisherEventSchema, PublisherSourceHealthEventSchema,
 } from "./create-publisher-event";
@@ -37,7 +39,7 @@ type NativeDiagnosticData = z.infer<typeof PublisherEventSchema>["data"]
   | z.infer<typeof PublisherSourceHealthEventSchema>["data"]
   | ReturnType<typeof createPublisherSiteBudgetEvent>["data"]
   | ReturnType<typeof createPublisherWarningEvent>["data"]
-  | HostedMachineEvent["data"] | StoryServiceEvent["data"] | DataDeliveryDiagnosticData;
+  | HostedMachineEvent["data"] | StoryServiceEvent["data"] | SearchEvent["data"] | DataDeliveryDiagnosticData;
 
 export function decodePublisherDiagnostic(
   raw: unknown, context: OperationMetadata,
@@ -74,7 +76,7 @@ export function decodePublisherDiagnostic(
   if (sourceHealth.success) return { kind: "native_event", createEvent: () => sourceHealth.data };
   const event = PublisherEventSchema.safeParse(raw);
   if (event.success) return { kind: "native_event", createEvent: () => event.data };
-  // The Publisher's own server runs the story, measurement and delivery servers, whose events arrive here.
-  const hosted = readHostedMachineEvent(raw) ?? readStoryServiceEvent(raw);
+  // The Publisher's own server runs the search, story, measurement and delivery servers, whose events arrive here.
+  const hosted = readHostedMachineEvent(raw) ?? readStoryServiceEvent(raw) ?? SearchEventSchema.safeParse(raw).data;
   return hosted === undefined ? readDataDeliveryDiagnostic(raw) : { kind: "native_event", createEvent: () => hosted };
 }

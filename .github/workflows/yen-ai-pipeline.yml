@@ -24,6 +24,8 @@ jobs:
   run-api-pipeline:
     runs-on: ubuntu-latest
     name: LLM Inference API Pipeline
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -127,3 +129,6 @@ jobs:
             saved-summary-requests.jsonl
             ${{ steps.scores.outputs.output_directory }}
             ${{ steps.scores.outputs.log_directory }}
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

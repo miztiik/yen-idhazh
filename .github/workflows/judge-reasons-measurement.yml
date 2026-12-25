@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 330
     env:
       MEASUREMENT_ROOT: backend/var/judge-reasons-measurement
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - uses: actions/checkout@v6
         with:
@@ -150,3 +151,6 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
           path: backend/var/judge-reasons-measurement
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

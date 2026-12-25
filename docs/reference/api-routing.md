@@ -483,7 +483,9 @@ permissions. A lost response does not close the child or replay the command.
 The owner waits within the original deadline for that invocation's private
 terminal result, or reports that it is unavailable.
 
-The owner forwards validated diagnostics separately from the terminal result.
+The owner forwards validated diagnostics separately from the terminal result,
+including its search encoder's events and the warnings its ledger and
+search-index code print. Any other line is refused as `CHILD_DIAGNOSTIC_INVALID`.
 Site budget warnings report the measured size, configured budget and remaining
 headroom. Failed gates name the step and exit code without forwarding raw
 subprocess output.

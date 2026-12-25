@@ -36,7 +36,7 @@ if (import.meta.main) {
   });
   await Bun.write(join(root, ...GIVEN_PAGES_REQUEST_FILE.split("/")), JSON.stringify(request, null, 2));
   // The workflow appends stdout to the step's outputs, so only `key=value` lines go here.
-  console.log(`seed=${env.GITHUB_RUN_ID}`);
-  console.log(`addresses=${request.pages.map(page => page.url).join(" ")}`);
-  console.log(`feeds=${request.pages.map(page => page.feed_id).join(" ")}`);
+  process.stdout.write(`seed=${env.GITHUB_RUN_ID}\n`);
+  process.stdout.write(`addresses=${request.pages.map(page => page.url).join(" ")}\n`);
+  process.stdout.write(`feeds=${request.pages.map(page => page.feed_id).join(" ")}\n`);
 }

@@ -162,9 +162,9 @@ machine API process is not substituted for that subject.
 
 ## Run log
 
-The pipeline workflows set `IDHAZH_RUN_LOG` to a file that keeps every event of
-a job whole, one JSON object a line. Each job uploads it for 7 days as
-`run-log-<job>-<random>`
+Every workflow that runs these APIs sets `IDHAZH_RUN_LOG` to a file that keeps
+every event of a job whole, one JSON object a line. Each job uploads it for 7
+days as `run-log-<job>-<random>`
 ([upload action](../../.github/actions/upload-run-log/action.yml)). Every
 process logs through the shared functions in
 [`write-event-line.ts`](../../packages/common-contracts/src/write-event-line.ts)
