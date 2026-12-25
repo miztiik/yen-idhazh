@@ -32,8 +32,17 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Install
-        run: pip install -e .
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+
+      - name: Install Python and the native ledger reader
+        run: |
+          pip install -e .
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd backend/digest-publication
 
       # Reads the committed ledger. It never re-scores anything: a trend
       # computed against a model that has since moved is not a trend.
