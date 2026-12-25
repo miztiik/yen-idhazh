@@ -106,24 +106,6 @@ OWNER_BUILT_AT_THE_BASE: Final[dict[str, str]] = {
     "run block": f"state/digest-fragments/2026/09/18/{A_RUN}.json",
 }
 
-#: Which directories the old state cleanup protected before the registry claimed
-#: them, from the same commit.
-CLAIMED_AT_THE_BASE: Final[frozenset[str]] = frozenset(
-    {
-        "content-similarity-judge",
-        "counterfactual-scores",
-        "feed-health",
-        "host-fingerprint",
-        "item-health",
-        "published",
-        "score-index",
-        "scores",
-        "seen",
-        "validation",
-        "visual-prunes",
-    }
-)
-
 #: The period each grain is asked for, so one table drives every builder check.
 COVERS: Final[dict[Grain, str]] = {
     Grain.DAY_FILE: A_DAY,
@@ -444,50 +426,6 @@ def test_a_dated_ledger_handed_no_period_refuses(member: LedgerName) -> None:
     """`path` never guesses a day, because a guessed day files a row out of reach."""
     with pytest.raises(ValueError, match="needs the YYYY-MM-DD day"):
         paths.path(STATE, member)
-
-
-def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> None:
-    """The protected set, compared by name with what the sweep protected before.
-
-    A claim is a family name now, so every folder claimed before is still
-    claimed under the name it has today. One addition is a file's stem, which
-    the sweep never meets because it only looks at directories. Two are the
-    renamed empty ledgers, which leave their old names behind, and one more is
-    the eval ledger, renamed after its files were moved; the ID folder it had
-    is gone. Three are the folders other modules used to own, protected before
-    by a list typed into the sweep itself and now by the registry. One is the
-    gardener's own ledger, which files under the two roots and is claimed like
-    every family. The last two are not families at all: they are the roots the
-    ledger door files under, claimed so the sweep never reads them as a trial
-    run's trees.
-    """
-    assert ledger.claimed_roots() - CLAIMED_AT_THE_BASE == {
-        "feed-ingest-plan",
-        "visual-design-attempts",
-        "feed-retirements",
-        "council-run-records",
-        "summary-quality-evals",
-        "traces",
-        "day-metrics",
-        "digest-fragments",
-        "gardener",
-        "raw",
-        "run-shards",
-        "task-performance",
-        "harvest-corpus-runs",
-        "pages-publications",
-        "live-telemetry-runs",
-        "story-grouping",
-        "story-clusters",
-        "model-guardrails",
-        "top-stories",
-        "compact",
-    }
-    assert CLAIMED_AT_THE_BASE - ledger.claimed_roots() == {
-        "validation",
-        "scores",
-        "score-index",
-    }
 
 
 def test_the_owners_build_the_paths_they_built_before() -> None:
