@@ -12,6 +12,7 @@ dependencies = [
     "fastapi>=0.121",
     "local-api-host",
     "opentelemetry-api>=1.45.1",
+    "packaging>=26",
     "pydantic>=2.12,<3",
     "spacy>=3.8.18",
     "spacy-pkuseg>=1.0.2",

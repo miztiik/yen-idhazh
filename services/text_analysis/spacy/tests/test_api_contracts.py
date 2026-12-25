@@ -28,6 +28,7 @@ from text_analysis.declare_api_contracts import (
 )
 from text_analysis.declare_service_settings import (
     ALL_FEATURES,
+    SETTINGS_VERSION,
     ImportantTermsSettings,
     NamedEntitiesSettings,
     ServiceSettings,
@@ -35,12 +36,12 @@ from text_analysis.declare_service_settings import (
 )
 from text_analysis.extract_features import extract_feature_results
 from text_analysis.load_service_settings import load_service_settings
-from text_analysis.manage_models import LoadedModel, _unavailable_features
+from text_analysis.manage_models import LoadedModel, _unavailable_features, meets_requirement
 
 GLOBAL_DEFAULTS = ("relations", "entities", "sentences", "document_metrics")
 
 
-def _settings(version: SettingsVersion = "2026-11-09") -> ServiceSettings:
+def _settings(version: SettingsVersion = SETTINGS_VERSION) -> ServiceSettings:
     """Use the one named configuration contract, altering old-shape inputs in memory."""
     current = load_service_settings(Path(__file__).resolve().parents[4])
     if version == current.version:
@@ -149,6 +150,13 @@ class LanguageSettingsTests(unittest.TestCase):
             NamedEntitiesSettings(label_map={"PERSON": " "})
 
 
+class SpacyRequirementTests(unittest.TestCase):
+    def test_a_minimum_accepts_newer_releases_and_a_bare_version_only_itself(self) -> None:
+        self.assertTrue(meets_requirement("3.9.0", ">=3.8.18"))
+        self.assertFalse(meets_requirement("3.8.17", ">=3.8.18"))
+        self.assertFalse(meets_requirement("3.8.19", "3.8.18"))
+
+
 class ApiBoundaryTests(unittest.TestCase):
     def test_native_factory_preserves_components_guards_and_exact_dated_routes(self) -> None:
         settings = _settings().model_copy(update={"enabled": False})
@@ -179,6 +187,7 @@ class ApiBoundaryTests(unittest.TestCase):
                 self.assertIn(allowed, response.headers["allow"])
             health = client.get(HEALTH_PATH)
             self.assertEqual(health.status_code, 503)
+            self.assertEqual(health.json()["spacy_version"], spacy.__version__)
             self.assertIn("traceparent", health.headers)
             self.assertEqual(
                 client.post(
