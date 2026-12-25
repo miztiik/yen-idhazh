@@ -89,7 +89,7 @@ export interface Retiring {
  *
  * `null` rather than 0 for a source nobody has asked: 0 of 0 is not zero, and a
  * page that prints 0 percent for it makes an accusation the record cannot
- * support. The same rule `SourceHealthRow.source_yield` applies in Python.
+ * support.
  */
 function shareOf(publications: number, decisions: number): number | null {
 	return decisions > 0 ? publications / decisions : null;
@@ -164,7 +164,7 @@ function countdownReadout(
 	];
 	if (row.daysUnder > 0) {
 		said.push(`Under the mark for ${row.daysUnder} ${dayWord(row.daysUnder)} running - ${row.daysUnder} of ${dwellDays}.`);
-		if (row.retiresOn && !row.retired) said.push(`The saved run projected ${row.retiresOn} if yield stayed below the threshold.`);
+		if (row.retiresOn && !row.retired) said.push(`The run projected ${row.retiresOn} if yield stayed below the threshold.`);
 	}
 	return said.join(' ');
 }

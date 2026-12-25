@@ -1,4 +1,4 @@
-/** What ranking discount did the former Python planner record for each feed? */
+/** What ranking discount does the planner give each feed for refused articles? */
 import { shareMarks, type TargetMarks } from '$lib/charts/targetbar';
 import type { SourceHealthView } from '../../server/payload';
 import { rankedList } from '../../charts/d3/rankedList';
@@ -7,7 +7,7 @@ export interface FeedStanding {
 	sourceId: string;
 	title: string;
 	factor: number;
-	reads: number;
+	articles: number;
 	onTheFloor: boolean;
 	marks: TargetMarks | null;
 }
@@ -33,13 +33,13 @@ export function standing(view: SourceHealthView | null, rows: number): Standing 
 			sourceId: row.source_id,
 			title: row.title,
 			factor: row.reliability,
-			reads: row.reliability_reads,
-			onTheFloor: row.reliability_reads > 0 && row.reliability <= view.reliability_floor,
-			marks: row.reliability_reads > 0 ? shareMarks(row.reliability, view.reliability_floor) : null
+			articles: row.reliability_articles,
+			onTheFloor: row.reliability_articles > 0 && row.reliability <= view.reliability_floor,
+			marks: row.reliability_articles > 0 ? shareMarks(row.reliability, view.reliability_floor) : null
 		}))
 		.sort(
 			(a, b) =>
-				a.factor - b.factor || b.reads - a.reads || a.sourceId.localeCompare(b.sourceId)
+				a.factor - b.factor || b.articles - a.articles || a.sourceId.localeCompare(b.sourceId)
 		);
 	const drawn = ranked.slice(0, rows);
 	const hidden = ranked.slice(drawn.length);
@@ -50,7 +50,7 @@ export function standing(view: SourceHealthView | null, rows: number): Standing 
 		feeds: drawn,
 		hidden: hidden.length,
 		hiddenOnTheFloor: hidden.filter((feed) => feed.onTheFloor).length,
-		unmeasured: ranked.filter((feed) => feed.reads === 0).length,
+		unmeasured: ranked.filter((feed) => feed.articles === 0).length,
 		counted: ranked.length,
 		generatedAt: view.generated_at,
 		runId: view.run_id
@@ -60,11 +60,11 @@ export function standing(view: SourceHealthView | null, rows: number): Standing 
 export function rankingDiscount(view: SourceHealthView | null, cap: number) {
 	const snapshot = standing(view, Number.MAX_SAFE_INTEGER);
 	if (snapshot === null) return null;
-	const discounted = snapshot.feeds.filter((row) => row.reads > 0 && row.factor < 1);
+	const discounted = snapshot.feeds.filter((row) => row.articles > 0 && row.factor < 1);
 	const drawn = discounted.slice(0, cap);
 	const geometry = rankedList(drawn.map((row) => ({
 		label: row.sourceId, value: 1 - row.factor,
-		context: `${row.reads} evidence-bearing reads`,
+		context: `${row.articles} captured articles`,
 		status: row.onTheFloor ? 'on the floor' : undefined
 	})), { rules: [{ at: 1 - snapshot.floor, label: 'the most the ranking takes' }] });
 	if (geometry) {
@@ -73,8 +73,8 @@ export function rankingDiscount(view: SourceHealthView | null, cap: number) {
 	}
 	return {
 		snapshot, geometry,
-		lede: `${discounted.length} feeds were discounted by the former planner in run ${snapshot.runId}.`,
+		lede: `${discounted.length} feeds rank lower because the planner refused some of their articles, as of run ${snapshot.runId}.`,
 		maxText: geometry ? `${Math.round(geometry.max * 100)}% discount` : '',
-		tail: `${Math.max(0, discounted.length - cap)} more discounted, ${discounted.slice(cap).filter((row) => row.onTheFloor).length} on the floor; ${snapshot.feeds.filter((row) => row.reads > 0 && row.factor === 1).length} answered every evidence-bearing read. ${snapshot.unmeasured} unread feeds keep full weight; they were not read in ${snapshot.windowDays} days.`
+		tail: `${Math.max(0, discounted.length - cap)} more discounted, ${discounted.slice(cap).filter((row) => row.onTheFloor).length} on the floor; ${snapshot.feeds.filter((row) => row.articles > 0 && row.factor === 1).length} had no article refused. ${snapshot.unmeasured} feeds have no measured share and keep full weight.`
 	};
 }
