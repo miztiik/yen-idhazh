@@ -1174,9 +1174,9 @@ test("Work retains wind decisions before scoring and seals items without optiona
       text, version: ARTICLE_VERSION, context_cropped: true, truncated: true, truncated_at_tokens: 30,
       word_count: words, source_word_count: fullText.split(/\s+/u).length,
     });
-    expect(countedPrompts).toHaveLength(2);
+    expect(countedPrompts).toHaveLength(3);
     expect(countedPrompts[0]).toContain("The report also");
-    expect(countedPrompts[1]).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
+    expect(countedPrompts.at(-1)).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
     expect(summaryMessages[1]!.content).toContain(text);
     expect(summaryMessages[1]!.content).not.toContain("grid expansion");
     expect(await Bun.file(join(itemsDirectory, `${article.item_id}.summary.json`)).json())

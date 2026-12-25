@@ -29,9 +29,19 @@ class SummarizeConfig(Model):
     """What the digest asks the model to write and what it accepts.
 
     The prompt guides are advisory. The summary floor is checked after decoding;
-    it does not change the prompt, grammar or text of an accepted reply.
+    it does not change the prompt, grammar or text of an accepted reply. Only the
+    prompt cap changes what is sent: it cuts a long source.
     """
 
+    max_prompt_tokens: int = Field(
+        default=10_000,
+        ge=1,
+        description=(
+            "Most tokens the summary request may send, counted by the serving "
+            "tokenizer. A longer source is cut at a paragraph break, or at a word "
+            "when no paragraph fits, and marked context_cropped."
+        ),
+    )
     min_summary_chars: int = Field(
         default=60,
         ge=0,

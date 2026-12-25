@@ -1,6 +1,6 @@
 # Model throughput and why it drifts inside a run
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 What the two model rates mean, why the slow half of a run is slow, which CPU
 runtime choices govern throughput, and what a change in either rate is allowed
@@ -85,9 +85,10 @@ is never slowed by previous articles' text.
 
 Digest Work counts the rendered summary request with the served tokenizer
 and checks the live slot size. It caps the answer to the remaining room.
-When the prompt would fill the slot, the non-thinking path tries a shorter
-whole-paragraph prefix. If it cannot make room, it records `context_exceeded`
-without sending that completion.
+When the request is over `summarize.max_prompt_tokens` or would fill the slot,
+it sends a shorter prefix of the article, cut at a paragraph break, or at a
+word when no paragraph fits. If not even one word fits, it records
+`context_exceeded` without sending that completion.
 
 The visual request has a separate check. It includes the original article,
 the visual instructions and readings, and room for its answer, not the
