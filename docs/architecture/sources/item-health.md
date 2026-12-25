@@ -525,7 +525,8 @@ not the current digest floor. Older rows still read.
 gone, so no run produces it, and an older row still reads.
 
 `FailureCode` and `FAILURE_CODE_STAGES` declare the code and where it can stop
-an item. Use `SOURCE_NEUTRAL_FAILURE_CODES` when a failure is not chargeable
+an item. Add it to `SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`
+when a failure is not chargeable
 to a feed. `collect.settled_failure_codes` controls the planner's
 [same-day failure memory](freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day),
 including capacity and infrastructure failures. A signal that can still publish also needs
@@ -610,7 +611,7 @@ Twenty codes never count against a source:
 `leaked_address`
 
 A row that reached the digest never counts either, whatever code it carries.
-`counts_against_source` reads the outcome before it reads the list, so a signal
+`countsAgainstSource` reads the outcome before it reads the list, so a signal
 that records and still publishes is free twice over.
 
 Three of the four extract signals are on that list, and the reason is mechanical
@@ -645,8 +646,9 @@ The remaining nine can count against the source:
 `http_client_error`, `http_server_error`, `network_error`,
 `no_text`, `no_title`, `paywalled`, `too_short`, `unsupported_form`, `unknown`
 
-The contract carries this as data on the enum side, not as prose only, because a
-later source-health reader uses it.
+The split is data in the item-health failure contract
+(`SOURCE_NEUTRAL_FAILURE_CODES` in `packages/common-contracts`), and the
+source-health view reads it there. A test holds this page to it.
 
 `model_unreachable` records nothing answering at the job's model server
 address - the process is gone, the port is closed, the connection was refused.
@@ -781,7 +783,7 @@ ID formats.
 **The failed share is not the source failure rate.** 324 of the 1200 committed
 rows are `failed`, but twelve of the nineteen codes those rows carry never count
 against a source - `model_unreachable` is our own server being down,
-`robots_denied` is a publisher's stated wish. Filter on `counts_against_source`
+`robots_denied` is a publisher's stated wish. Filter with `countsAgainstSource`
 before calling anything a source's fault.
 
 **Shape signals ride on `ok` rows.** `too_short`, `not_prose`, `boilerplate` and

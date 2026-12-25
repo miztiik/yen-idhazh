@@ -160,7 +160,7 @@ run IDs, not the old block positions. A safe retry only regenerates derived
 files. Retained assembly can reuse a byte-equal fragment when every fragment
 item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
-replace the legacy global source-health view.
+rebuild the source-health view.
 
 Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
 plan its planner's selected-articles file makes, read in memory; no plan file is

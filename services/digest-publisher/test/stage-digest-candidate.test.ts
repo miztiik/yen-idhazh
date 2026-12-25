@@ -196,7 +196,8 @@ test("stages the real candidate, preserving base projections and leaving duplica
       snapshot, candidate: stagedCandidate, observations, runShards, published,
       story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
       topStories,
-      console, writer: publisherWriter, signal, landedEvidence: { [landedEvidencePath]: 123 },
+      console, sourceHealth: { rows: [], writes: [], permissions: { add: [], replace: [], delete: [] } },
+      writer: publisherWriter, signal, landedEvidence: { [landedEvidencePath]: 123 },
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";

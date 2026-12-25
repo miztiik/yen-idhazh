@@ -262,7 +262,7 @@ day. See the [workflow reference](../reference/github-actions.md#independent-dig
 - [../concepts/pipeline-loop.md](../concepts/pipeline-loop.md) - what each stage owns.
 - [../concepts/config.md](../concepts/config.md) - the knobs these stages read.
 - [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, and item ids.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view folded from it.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the item census used to read failed runs.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what fetch and extract refuse to do.
 - [../concepts/evaluation.md](../concepts/evaluation.md) - what the scores mean.

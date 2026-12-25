@@ -312,7 +312,7 @@ with no reader on the other end.
 - [../architecture/what-still-runs-in-python.md](../architecture/what-still-runs-in-python.md) - which parts of the pipeline still run in Python, what keeping them costs, and what would move them.
 - [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the canary job that sends planted hostile pages through the planner and a worker.
 - [../how-to/run-the-model-guardrails-canaries.md](../how-to/run-the-model-guardrails-canaries.md) - run the canary jobs and the judge now, and read their results.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record, and the source-health view folded from it.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what Extract does to a stranger's bytes, and the tests that check source and output handling.
 - [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md) - what Summarize asks a model for, and where every number in that ask comes from.
 - [../architecture/publishing/layout.md](../architecture/publishing/layout.md) - what Assemble writes, the reader's routes, and retention.

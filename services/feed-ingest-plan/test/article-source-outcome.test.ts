@@ -4,8 +4,9 @@ import {
   createChildContext, createRootContext, FeedIngestCandidateSchema, PlannerStageContextSchema,
   HarvestDiagnosticsSchema, SourceArticleOutcomeSchema, SourceSnapshotSchema, createCandidateId, deriveUrlKey,
 } from "@idhazh/common-contracts";
+import type { RejectedArticleRow } from "@idhazh/common-contracts";
 import { HarvestArticleResultSchema } from "../src/harvest-feeds/harvest-types";
-import { resolveArticleSourceOutcome } from "../src/article-source-outcome";
+import { isSourceRefusal, resolveArticleSourceOutcome } from "../src/article-source-outcome";
 import { recordRejection } from "../src/harvest-feeds/record-rejection";
 import { attributeIngestOutcome } from "../src/attribute-ingest-outcomes";
 import { createRunHealth } from "../src/run-health";
@@ -102,6 +103,18 @@ test("technical admission uses access and words, not publication age or selectio
   expect(SourceArticleOutcomeSchema.safeParse({ disposition: "source_refused", reason_code: null, settled_at: at }).success).toBe(false);
 });
 
+test("a saved refusal row names a source fault by the same rule", () => {
+  const row = (reason_code: RejectedArticleRow["reason_code"], fetch_failure: RejectedArticleRow["fetch_failure"] = null,
+    http_status: number | null = null) => isSourceRefusal({ reason_code, fetch_failure, http_status });
+  expect(row("PAYWALL_OR_BLOCKED")).toBe(true);
+  expect(row("REJECTED_SCREENING_MIN_WORDS")).toBe(true);
+  expect(row("EXTRACT_EMPTY")).toBe(true);
+  expect(row("FETCH_FAILED_HTTP", "http", 404)).toBe(true);
+  expect(row("FETCH_FAILED", "network")).toBe(false);
+  expect(row("EXTRACT_FAILED")).toBe(false);
+  expect(row("ALREADY_PUBLISHED")).toBe(false);
+});
+
 test("measured quality rejection stays unresolved and is counted once without a source refusal", () => {
   const { at, context: plannerContext, source, article } = recording();
   const candidate = article(10).candidate!;
@@ -175,6 +188,8 @@ test("the source rate stays eight out of ten when only three articles are select
   expect(rows[0]!.article_candidates).toBe(8);
   expect(rows[0]!.rejection_counts.reduce((total, reason) => total + reason.count, 0)).toBe(2);
   expect(summarize().article_pass_rate).toBe(0.8);
+  expect(summarize().article_captures).toBe(10);
   expect(summarize([], true).article_pass_rate).toBeNull();
   expect(summarize(rows, false).article_pass_rate).toBeNull();
+  expect(summarize(rows, false).article_captures).toBeNull();
 });

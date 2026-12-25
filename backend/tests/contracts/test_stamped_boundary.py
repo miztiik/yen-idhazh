@@ -185,7 +185,7 @@ def test_every_console_read_resolves_to_exactly_one_declared_shape() -> None:
         assert entry.contract in CONTRACTS, f"{stem} is not a registered contract ({entry.reader})"
 
     stems = payloads_by_stem()
-    assert set(stems) == {"console-band", "source-health-view"}
+    assert set(stems) == {"console-band"}
     assert set(stems) == {entry.contract.__schema_stem__ for entry in CONSOLE_PAYLOADS}
 
 

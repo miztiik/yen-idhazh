@@ -28,9 +28,8 @@ visual filename comes from the validated day and item identity, not fetched
 prose or a supplied path. It also records the state files it delivers or
 confirmed on `main` in that run, at their byte counts.
 For each month it touches, it records the named search JSON and binary shards,
-the source-health view and the console band. It writes the band but not the
-source-health view, which only its on-demand fold writes, so the committed view
-stays the fold of 2026-12-08. It writes no monthly telemetry or timeline
+the source-health view and the console band, both of which every publication
+with new items rebuilds. It writes no monthly telemetry or timeline
 copies. Retirement removes only the public entries for those copies; native
 state entries, dates and public item counts remain unchanged.
 

@@ -600,58 +600,6 @@ FAILURE_CODE_STAGES: Final[Mapping[FailureCode, frozenset[ItemStage]]] = Mapping
     }
 )
 
-#: The failures that say nothing about the source, so a source-health read
-#: ignores them.
-#:
-#: **`BOILERPLATE` is here because it cannot fire.** `extract.boilerplate_ratio`
-#: compares a page to lines the same host printed elsewhere, and nothing supplies
-#: that second set, so it divides by an empty set and answers 0.0 on every page.
-#: A ledger that fed it shipped on 2026-09-17 and was reverted the same day: over
-#: a full run it moved the signal zero times, against 12,917 committed rows with
-#: no `boilerplate` cell among them. A signal that cannot fire must not count
-#: against a publisher - the only thing it could do is be wrong.
-#:
-#: **`CONTAMINATED` is here because it rides on an `ok` row and because it is
-#: our extractor failing rather than the publisher.** Its outcome already spares
-#: it, because `counts_against_source` charges nothing that reached the digest;
-#: naming it here says it stays free on the day somebody turns its switch on.
-#: `TOO_SHORT` is the one shape signal not on this list, because the committed
-#: config turns its switch on and a rejected stub IS the publisher's doing.
-#: The page does carry the article, and
-#: the same page yields it correctly when read through the container its own
-#: markup names; a front page laid out beside the story is ordinary news-site
-#: furniture. The argument the other way is real - a publisher whose pages
-#: reliably defeat extraction is a worse source - and it loses on evidence, not
-#: on principle: the ratio this signal rests on is a line drawn through 41 pages
-#: of one day, and `collect.availability_strikes_before_rest` is 5, so charging
-#: it to the source would rest a quarantine on that line. Worth asking again once
-#: a full run has said how often it fires.
-SOURCE_NEUTRAL_FAILURE_CODES: Final[frozenset[FailureCode]] = frozenset(
-    {
-        FailureCode.NOT_ATTEMPTED,
-        FailureCode.ROBOTS_DENIED,
-        FailureCode.ROBOTS_UNREACHABLE,
-        FailureCode.BLOCKED_ADDRESS,
-        FailureCode.HTTP_RATE_LIMITED,
-        FailureCode.BOILERPLATE,
-        FailureCode.CONTAMINATED,
-        FailureCode.MODEL_UNREACHABLE,
-        FailureCode.MODEL_REFUSED,
-        FailureCode.MODEL_TIMED_OUT,
-        FailureCode.SHARD_OUT_OF_TIME,
-        FailureCode.CONTEXT_EXCEEDED,
-        FailureCode.NOT_PROSE,
-        FailureCode.OUTPUT_TRUNCATED,
-        FailureCode.LABELS_TRUNCATED,
-        FailureCode.BAD_SHAPE,
-        FailureCode.SUMMARY_TOO_SHORT,
-        FailureCode.LENGTH_OUT_OF_RANGE,
-        FailureCode.COPIED_SOURCE,
-        FailureCode.LEAKED_ADDRESS,
-    }
-)
-
-
 class ItemHealthRow(Contract):
     """One item, one run, one terminal outcome."""
 
@@ -1452,21 +1400,6 @@ class ItemHealthRow(Contract):
             self.planned_type, self.rendered_type, self.downgrade_depth, self.marks
         )
         return self
-
-    @property
-    def counts_against_source(self) -> bool:
-        """Does this failure count against the source in later source-health reads?
-
-        A row that reached the digest never counts, whatever code it carries. A
-        shape signal can ride on an `ok` row, and charging a feed for a story it
-        published would read the signal as a verdict when it is only evidence.
-        This is what spares a feed registered as publishing abstracts: its short
-        items still publish, so `too_short` on its rows stays free even though
-        the same code charges an ordinary feed whose item was rejected.
-        """
-        if self.code is None or self.outcome is ItemOutcome.OK:
-            return False
-        return self.code not in SOURCE_NEUTRAL_FAILURE_CODES
 
     @model_validator(mode="before")
     @classmethod

@@ -22,6 +22,7 @@
     "./schemas/digest-view": "./src/schemas/digest-view.schema.ts",
     "./schemas/search-index": "./src/schemas/digest-search-index.schema.ts",
     "./schemas/run-manifest": "./src/schemas/digest-run-manifest.schema.ts",
+    "./schemas/source-health-view": "./src/schemas/source-health-view.schema.ts",
     "./schemas/console-band": "./src/schemas/console-band.schema.ts",
     "./schemas/publication-inventory": "./src/schemas/publication-inventory.schema.ts",
     "./schemas/summary-input-settings": "./src/schemas/summary-input-settings.schema.ts",

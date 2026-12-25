@@ -1,8 +1,21 @@
 /** Does one original article capture pass deterministic technical admission? */
 import { SourceArticleRefusalReasonSchema } from "@idhazh/common-contracts";
-import type { DropReason, SourceArticleOutcome } from "@idhazh/common-contracts";
+import type { DropReason, RejectedArticleRow, SourceArticleOutcome } from "@idhazh/common-contracts";
 import type { HarvestArticleResult } from "./harvest-feeds/harvest-types";
 import { attributeIngestOutcome } from "./attribute-ingest-outcomes";
+
+/** The same source verdict, read back from a saved refusal row. */
+export function isSourceRefusal(
+  row: Pick<RejectedArticleRow, "reason_code" | "fetch_failure" | "http_status">,
+): boolean {
+  if (!SourceArticleRefusalReasonSchema.safeParse(row.reason_code).success) return false;
+  if (row.reason_code !== "FETCH_FAILED" && row.reason_code !== "FETCH_FAILED_HTTP"
+    && row.reason_code !== "EXTRACT_FAILED") return true;
+  return attributeIngestOutcome({
+    document_kind: "article", operation: row.reason_code === "EXTRACT_FAILED" ? "parse" : "fetch",
+    outcome: "failed", failure_code: row.fetch_failure, http_status: row.http_status, request_phase: null,
+  }) === "source";
+}
 
 export function resolveArticleSourceOutcome(
   article: HarvestArticleResult, minWords: number, blockedStatuses: readonly number[], settledAt: string,

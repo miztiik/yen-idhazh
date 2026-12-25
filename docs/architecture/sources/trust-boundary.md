@@ -130,7 +130,7 @@ What stays is vocabulary, because those rows and traces are still read and the c
 
 | Kept word | Where it lives | Who still reads it |
 | --- | --- | --- |
-| `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The source-health view takes the newest robots answer on record, and the Voices failure panel counts `robots_denied` reads. |
+| `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The Voices failure panel counts `robots_denied` reads. |
 | `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE`, and the two refusal sentences in `ROBOTS_REFUSALS` | `backend/idhazh/contracts/item_health.py`, `backend/idhazh/fetch.py` | The census types an old refusal by reading its sentence back, and the console names both codes. |
 | The `robots_ms` cell, and the `robots` span with its two attributes | `ItemHealthRow`, `backend/idhazh/telemetry/spans.py` | The run timeline and the fetch-time panel read the cell from older rows, and traces written earlier carry the span. |
 

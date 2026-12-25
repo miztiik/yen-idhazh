@@ -127,7 +127,7 @@ indexes; new raw rows wait for compaction. There is no monthly public telemetry
 projection. Backend windowed reads still use `ledger.load_days`
 ([persistence.md](persistence.md#reading-a-whole-ledger)).
 
-`state/raw/feed-retirements/` is read whole, by `ledger.load_retirements`, because a retirement has no time bound; `telemetry.publish.source_health` calls it when its fold is run on demand. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
+`state/raw/feed-retirements/` is read whole, by `ledger.load_retirements`, because a retirement has no time bound; nothing calls it now. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
 
 ## The gardener
 

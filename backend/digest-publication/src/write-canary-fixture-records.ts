@@ -70,7 +70,7 @@ const consoleFacts = z.strictObject({
   reliabilityFloor: z.number().min(0).max(1),
   minimumDecisions: z.int().positive(),
   sources: z.array(z.strictObject({
-    retired: z.boolean(), reliability_reads: z.int().nonnegative(), reliability: z.number().min(0).max(1),
+    retired: z.boolean(), reliability_articles: z.int().nonnegative(), reliability: z.number().min(0).max(1),
     publications: z.int().nonnegative(), source_failures: z.int().nonnegative(),
   })),
 });

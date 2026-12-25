@@ -44,3 +44,13 @@ def test_a_retirement_row_survives_the_ledger_round_trip() -> None:
     assert cells["evidence_run_ids"].count(" ") == len(row.evidence_run_ids) - 1
     assert "," not in cells["evidence_run_ids"], "a comma would need quoting in a union merge"
     assert FeedRetirementRow.from_csv_row(cells) == row
+
+
+def test_a_row_written_before_the_dates_column_still_reads() -> None:
+    """A committed file has no `evidence_dates` header, and its absence is no evidence."""
+    row = FeedRetirementRow.from_json(
+        read_text(CONTRACT_FIXTURES_DIR / "feed-retirement-row" / "gone.json")
+    )
+    older = {name: cell for name, cell in row.csv_row().items() if name != "evidence_dates"}
+
+    assert FeedRetirementRow.from_csv_row(older) == row

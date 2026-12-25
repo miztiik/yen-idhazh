@@ -311,7 +311,6 @@ def test_current_and_historical_failure_codes_retain_their_typed_outcomes(code: 
     if code is FailureCode.SUMMARY_TOO_SHORT:
         assert row.stage is ItemStage.SUMMARIZE
         assert row.detail == "summary has 15 characters; requires at least 60"
-        assert row.counts_against_source is False
         assert ItemHealthRow.from_csv_row(row.csv_row()) == row
 
 

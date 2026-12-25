@@ -8,7 +8,9 @@ import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
 import { z } from "zod";
 import { readStoryServiceEvent } from "../../cluster-stories/src/read-story-service-event";
 import type { StoryServiceEvent } from "../../cluster-stories/src/read-story-service-event";
-import { createPublisherSiteBudgetEvent, createPublisherWarningEvent, PublisherEventSchema } from "./create-publisher-event";
+import {
+  createPublisherSiteBudgetEvent, createPublisherWarningEvent, PublisherEventSchema, PublisherSourceHealthEventSchema,
+} from "./create-publisher-event";
 import {
   PublisherCorpusDropDiagnosticSchema, PublisherSiteBudgetDiagnosticSchema, PublisherWarningDiagnosticSchema,
 } from "./declare-publisher-diagnostics";
@@ -32,6 +34,7 @@ const PublisherDiagnosticSchema = z.union([
   processDiagnostic, siteFailure, PublisherSiteBudgetDiagnosticSchema, PublisherCorpusDropDiagnosticSchema,
 ]);
 type NativeDiagnosticData = z.infer<typeof PublisherEventSchema>["data"]
+  | z.infer<typeof PublisherSourceHealthEventSchema>["data"]
   | ReturnType<typeof createPublisherSiteBudgetEvent>["data"]
   | ReturnType<typeof createPublisherWarningEvent>["data"]
   | HostedMachineEvent["data"] | StoryServiceEvent["data"] | DataDeliveryDiagnosticData;
@@ -67,6 +70,8 @@ export function decodePublisherDiagnostic(
       },
     };
   }
+  const sourceHealth = PublisherSourceHealthEventSchema.safeParse(raw);
+  if (sourceHealth.success) return { kind: "native_event", createEvent: () => sourceHealth.data };
   const event = PublisherEventSchema.safeParse(raw);
   if (event.success) return { kind: "native_event", createEvent: () => event.data };
   // The Publisher's own server runs the story, measurement and delivery servers, whose events arrive here.

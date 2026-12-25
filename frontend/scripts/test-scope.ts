@@ -155,8 +155,7 @@ const MODULE_TESTS: Record<string, string[]> = {
 		'backend/tests/test_ledger.py',
 		'backend/tests/pipeline/',
 		'backend/tests/test_telemetry.py',
-		'backend/tests/test_publish_telemetry.py',
-		'backend/tests/test_publish_source_health.py'
+		'backend/tests/test_publish_telemetry.py'
 	],
 	telemetry: ['backend/tests/test_telemetry.py', 'backend/tests/test_publish_telemetry.py']
 };

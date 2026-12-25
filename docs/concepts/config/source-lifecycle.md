@@ -1,6 +1,6 @@
 # When a feed is rested, retired, or kept out
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-24
 
 Which settings decide when a feed is rested, retired or kept out of the candidate pool, and what the `collect` settings that remain tune now. What a knob is, and what is not one, is [../config.md](../config.md).
 
@@ -10,28 +10,28 @@ The TypeScript planner rests and retires feeds by the `availability` block of `c
 
 ## The `collect` settings that remain
 
-These settings stay in `config/idhazh.json`. They tune what the saved source-health view reports from earlier runs' rows ([../../architecture/sources/health.md](../../architecture/sources/health.md)). They are a curator's controls over that report, and none changes which sources a run reads.
+These settings stay in `config/idhazh.json`. They tune what the source-health view and the console band report ([../../architecture/sources/health.md](../../architecture/sources/health.md)), and none changes which sources a run reads.
 
 | Knob | Default | What it tunes |
 | --- | --- | --- |
-| `availability_strikes_before_rest` | 5 | How many consecutive failed reads make a saved feed read as resting, and how many `skipped` rows end that rest. The view and the console band read it. |
+| `availability_strikes_before_rest` | 5 | How many consecutive failed reads make the console band count a saved feed as resting, and how many `skipped` rows end that rest. |
 | `source_yield_min_complete_days` | 30 | Complete days of item-health evidence the view needs before it prints a yield as a rate, and how many recorded days of item-health it reads. |
 | `source_yield_alarm_point` | 0.5 | The yield under which the view counts a day as under the mark and a source as below the bar. |
 | `source_yield_alarm_min_decisions` | 30 | Addresses a source must have decided before the view judges its yield. |
 | `source_quality_dwell_days` | 14 | Running days under the mark the countdown counts, and how many days its strip draws. |
 | `source_quality_auto_retire` | `false` | Published as `auto_retire`. It changes only whether the Voices panel adds a sentence saying the run did not retire sources on yield. Nothing files a retirement either way. |
 
-`reliability_window_days` (30) and `reliability_floor` (0.5) bound the reliability the view publishes. The planner also reads these two keys for its own reliability ([feed-ingest-policies.md](../../architecture/sources/feed-ingest-policies.md#global-controls-and-evidence)).
+`reliability_window_days` (30) and `reliability_floor` (0.5) bound the reliability the planner ranks with and the view publishes ([feed-ingest-policies.md](../../architecture/sources/feed-ingest-policies.md#global-controls-and-evidence)).
 
 A `collect` block that still spells a setting only the former Python plan stage read is refused by name. The message names the knob, or the key in `config/feed-ingest-plan.json`, that answers the same question, or says the setting is gone when what it tuned is gone. A configuration dated before 2026-12-13 has those settings discarded on read. A config that still spells `quarantine_after_failures` is refused with a message naming `availability_strikes_before_rest`.
 
-**One number starts a rest and the same number ends it.** `discover.resting` takes `availability_strikes_before_rest` once and spends it twice: how many strikes start a rest, and how many skipped rows end it. There is one question here - how much evidence is enough - and a second number would be a second answer to it.
+**One number starts a rest and the same number ends it.** `availabilityEvidence` takes `availability_strikes_before_rest` once and spends it twice: how many strikes start a rest, and how many skipped rows end it. There is one question here - how much evidence is enough - and a second number would be a second answer to it.
 
 **`source_yield_min_complete_days` is a floor on making a judgement, not a threshold on yield.** Below it any yield number is an estimate rather than a measurement (Guardrail #10), and no source may be demoted on one. It is also the span the view's publishing record reads, because how far back to look and how much is enough are one question, and a second knob would be a second answer to it. What the window is for is [../../architecture/sources/health.md](../../architecture/sources/health.md#the-publishing-record-counts-addresses-not-rows).
 
 **The two alarm knobs are a third question, and they are not that floor.** They decide when a source's yield may be judged. `source_yield_alarm_point` is a threshold on a ratio, not a clamp: `reliability_floor` is the lowest a factor may reach, and calling this one a floor too is how the two get confused. `source_yield_alarm_min_decisions` counts decisions a source made, where `source_yield_min_complete_days` counts days of record - a busy source clears the first in days and a weekly one may never clear it, which is the right answer for both.
 
-**`source_quality_auto_retire` files nothing.** The code that filed a retirement from a completed dwell is gone, so no job files one and the saved retirement rows are the whole record. The console draws the dwell countdown, and marks a source retired in that record when a saved retirement row names it. The flag only decides whether the panel adds its sentence ([what the panel draws](../console-design/what-the-quality-and-source-panels-draw.md#a-saved-countdown-is-drawn-as-an-area-never-as-a-fraction-in-a-chip)).
+**`source_quality_auto_retire` files nothing.** The code that filed a retirement from a completed dwell is gone, so no job files one. The console draws the dwell countdown, and marks a source retired when the planner's history retired it. The flag only decides whether the panel adds its sentence ([what the panel draws](../console-design/what-the-quality-and-source-panels-draw.md#a-saved-countdown-is-drawn-as-an-area-never-as-a-fraction-in-a-chip)).
 
 ## A feed does not declare its articles' form
 

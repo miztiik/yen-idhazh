@@ -9,7 +9,7 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	await page.goto('/console/voices/');
 	const savedHealth = page.locator('[data-console-panel-id="source-health"]');
-	await expect(savedHealth.getByRole('heading', { name: 'Saved source health and yield' })).toBeVisible();
+	await expect(savedHealth.getByRole('heading', { name: 'Source health and yield' })).toBeVisible();
 	await expect(savedHealth.getByRole('link', { name: 'Data Explorer' })).toHaveAttribute(
 		'href', /\/console\/data-explorer\/$/
 	);
