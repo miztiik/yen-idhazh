@@ -5,10 +5,10 @@
 
 	let {
 		repoUrl,
-		operator,
-		home,
+		operator = false,
+		home = false,
 		previousEdition = null
-	}: { repoUrl: string; operator: boolean; home: boolean; previousEdition?: string | null } = $props();
+	}: { repoUrl: string; operator?: boolean; home?: boolean; previousEdition?: string | null } = $props();
 </script>
 
 {#snippet sourceCode()}
