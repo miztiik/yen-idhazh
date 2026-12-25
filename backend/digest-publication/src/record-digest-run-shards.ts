@@ -6,6 +6,10 @@ import type { LedgerRegistration, LedgerSettings, ReadLedgerFile } from "@idhazh
 import type { RunManifest } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 
 const ledger = "run-shards";
+export type DigestRunShardManifest = Readonly<{
+  date: RunManifest["date"];
+  runs: readonly Readonly<Pick<RunManifest["runs"][number], "run_id" | "shards">>[];
+}>;
 
 function isLater(row: RunShardsRow, previous: RunShardsRow): boolean {
   if ((row.shards === null) !== (previous.shards === null)) return row.shards !== null;
@@ -14,7 +18,7 @@ function isLater(row: RunShardsRow, previous: RunShardsRow): boolean {
 }
 
 export async function recordDigestRunShards(input: {
-  manifest: RunManifest;
+  manifest: DigestRunShardManifest;
   previousFiles: readonly ReadLedgerFile<RunShardsRow>[];
   writer: WriterIdentity;
   registration: LedgerRegistration;
