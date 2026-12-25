@@ -1,5 +1,6 @@
 /** Follow the latest earlier learned threshold and steer only with compatible saved holds. */
 import { isDeepStrictEqual } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { parseCompactDiagnostic } from "./canonical-similarity-json";
 import {
   type CouncilLedgerRead, FiledPair, JudgeFeedback, type JudgeMeaning, LedgerResult, PAIR_LEDGER, THRESHOLD_LEDGER,
@@ -11,7 +12,7 @@ import { utcDaysBefore } from "./read-similarity-corpus";
 import type { ThresholdKnobs } from "./read-similarity-preparation-settings";
 
 function reportInvalid(ledger: string, part: string) {
-  console.warn(JSON.stringify({ stage: "similarity-prepare", ledger, reason: `invalid_${part}` }));
+  writeEventLine({ stage: "similarity-prepare", ledger, reason: `invalid_${part}` });
 }
 
 export async function filedSimilarityDates(readLedger: CouncilLedgerRead, dates: readonly string[]) {

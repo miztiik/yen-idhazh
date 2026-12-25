@@ -1,6 +1,7 @@
 /** Run one Publisher command independently of recording, retaining verified evidence when work closes. */
 import { join, resolve } from "node:path";
 import { HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
@@ -59,9 +60,9 @@ export async function withPublisherPerformance<T>(input: {
   const performance = collectPublisherPerformance(signal);
   let work: Promise<T> | undefined;
   const runWork = () => work ??= Promise.resolve().then(() => execute(performance));
-  const warn = (step: string) => console.error(JSON.stringify({
+  const warn = (step: string) => writeEventLine({
     event: "publisher_task_performance_unavailable", run_id: run.run_id, step,
-  }));
+  });
   if (signal.aborted) return runWork();
 
   const date = run.started_at.slice(0, 10);

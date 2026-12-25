@@ -3,6 +3,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { withMachineSession } from "@idhazh/host-probes/machine-session";
 import { readVerifiedHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
 import { loadModelPreset } from "@idhazh/serve-small-model/settings";
@@ -41,7 +42,7 @@ async function runShard(root: string, task: TaskName, out: string, workflow: Wor
       run: { run_id: workflow.run_id, attempt: workflow.attempt, started_at: new Date().toISOString(), context: createRootContext() },
       use: async session => {
         const opening = await session.captureOpening(task).catch(error => {
-          console.error(`::warning title=Host fingerprint::${error instanceof Error ? error.message : "unavailable"}`);
+          writeLogLine(`::warning title=Host fingerprint::${error instanceof Error ? error.message : "unavailable"}`);
           return undefined;
         });
         if (opening !== undefined) {
@@ -67,7 +68,7 @@ async function runShard(root: string, task: TaskName, out: string, workflow: Wor
               executeTask: runOnce,
             });
           } catch (error) {
-            console.error(`::warning title=Task timing::${error instanceof Error ? error.message : "unavailable"}`);
+            writeLogLine(`::warning title=Task timing::${error instanceof Error ? error.message : "unavailable"}`);
           }
           models.push(await runOnce());
         }
@@ -75,7 +76,7 @@ async function runShard(root: string, task: TaskName, out: string, workflow: Wor
     });
   } catch (error) {
     // Measurement must not cost the answers: finish the models it did not time.
-    console.error(`::warning title=Task timing::${error instanceof Error ? error.message : "unavailable"}`);
+    writeLogLine(`::warning title=Task timing::${error instanceof Error ? error.message : "unavailable"}`);
   }
   for (const preset of settings.presets.slice(models.length)) models.push(await run(preset));
 

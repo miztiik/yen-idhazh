@@ -3,6 +3,7 @@ import { appendFile, link, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { RelPathSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
@@ -136,14 +137,14 @@ async function runPrivateShard(
         const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory: join(root, "config") });
         recordFiles = record.completed_files;
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
+        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "record_refused" });
       }
       try {
         const { receipts } = await readWorkDeliveryEvidence({
           configDirectory: join(root, "config"), date, writer, performanceDirectory, recordFiles, stateRoot,
           assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
             .map(article => article.item_id)),
-          warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),
+          warn: stage => writeEventLine({ event: "trial_work_evidence_unavailable", stage }),
         });
         for (const receipt of receipts) {
           const parts = receipt.targetPath.split("/").slice(1);
@@ -156,7 +157,7 @@ async function runPrivateShard(
           await link(source, target);
         }
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" }));
+        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" });
       }
     }
   }
@@ -176,14 +177,14 @@ if (import.meta.main) {
   process.on("SIGTERM", stop);
   try {
     const result = await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal);
-    if (result !== undefined) console.log(JSON.stringify(result));
+    if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     const cancelled = controller.signal.aborted;
-    console.error(JSON.stringify({
+    writeEventLine({
       event: "private_digest_shard_failed",
       cancelled,
       failure_kind: cancelled ? undefined : classifyDigestConnectionFailure(error),
-    }));
+    });
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", stop);
