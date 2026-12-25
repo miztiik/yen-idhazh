@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -114,7 +114,7 @@ declaration when a test case begins writing a Parquet ledger. These roots use
 the same packing and expiry settings as production. The production declaration
 still governs production retention and manual prune refusals.
 
-Every `run-tasks` shard installs Bun 1.3.13 and the Gardener's packages. The
+Every `run-tasks` shard installs Bun 1.5.0 and the Gardener's packages. The
 planner maintainer in `packages/ledger-file-writer` packs the five planner
 declarations, so TypeScript owns planner row validation and compaction.
 

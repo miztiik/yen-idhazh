@@ -5,32 +5,26 @@
     "": {
       "name": "@idhazh/small-model-tests",
       "dependencies": {
-        "@idhazh/common-contracts": "file:../../packages/common-contracts",
-        "@idhazh/data-delivery-api": "file:../../services/data-delivery",
-        "@idhazh/host-probes": "file:../../services/host-probes",
-        "@idhazh/serve-small-model": "file:../../services/serve-small-model",
+        "@idhazh/common-contracts": "link:../../packages/common-contracts",
+        "@idhazh/data-delivery-api": "link:../../services/data-delivery",
+        "@idhazh/host-probes": "link:../../services/host-probes",
+        "@idhazh/serve-small-model": "link:../../services/serve-small-model",
         "zod": "^4.1.12",
       },
       "devDependencies": {
-        "@types/bun": "^1.3.0",
+        "@types/bun": "1.5.0",
         "typescript": "^5.9.3",
       },
     },
   },
   "packages": {
-    "@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
-    "@idhazh/data-delivery-api": ["@idhazh/data-delivery-api@file:../../services/data-delivery", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/data-delivery": "file:../../packages/data-delivery", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/data-delivery-api": ["@idhazh/data-delivery-api@link:../../services/data-delivery", {}],
 
-    "@idhazh/host-probes": ["@idhazh/host-probes@file:../../services/host-probes", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/host-fingerprints": "file:../../services/host-fingerprints", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis", "@idhazh/task-performance": "file:../task-performance", "hono": "4.13.13", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/host-probes": ["@idhazh/host-probes@link:../../services/host-probes", {}],
 
-    "@idhazh/serve-small-model": ["@idhazh/serve-small-model@file:../../services/serve-small-model", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "", {}, "sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg=="],
-
-    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-1HsSAuvT4/my0QrXWsyXFdWjKaPeCHsismKZgEEIb8NK13LP6DrMRlsUbvD/0F9mDWK3xDom9AMv3IscxgOnOQ=="],
-
-    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.45.0", "", {}, "sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw=="],
+    "@idhazh/serve-small-model": ["@idhazh/serve-small-model@link:../../services/serve-small-model", {}],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
@@ -38,31 +32,11 @@
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
-    "hono": ["hono@4.13.13", "", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
-
     "typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="],
 
     "undici-types": ["undici-types@8.14.1", "", {}, "sha512-yzyRonQ9qjBl2nyeY0t5/7K6j54Liqfi7zPRCn+GH1a+sIAUG+PMatjpIeKyZKgphmKmvtl5nX7xa3J6RJMqgQ=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
-
-    "@idhazh/data-delivery-api/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
-
-    "@idhazh/data-delivery-api/@idhazh/data-delivery": ["@idhazh/data-delivery@file:../../packages/data-delivery", {}],
-
-    "@idhazh/data-delivery-api/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../../services/serve-pipeline-apis", {}],
-
-    "@idhazh/host-probes/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@file:../../services/host-fingerprints", {}],
-
-    "@idhazh/host-probes/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", {}],
-
-    "@idhazh/host-probes/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../../services/serve-pipeline-apis", {}],
-
-    "@idhazh/host-probes/@idhazh/task-performance": ["@idhazh/task-performance@file:../../services/task-performance", {}],
-
-    "@idhazh/serve-small-model/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
   }

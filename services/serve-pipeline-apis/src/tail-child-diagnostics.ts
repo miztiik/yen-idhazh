@@ -9,9 +9,9 @@ const RELAY_INTERVAL_MS = 50;
 const CHUNK_BYTES = 65_536;
 
 /**
- * The child appends to a file and the parent reads it, not a stream. Bun 1.3.13 can report a false end of a
- * child's stderr stream while the parent reads another stream, which drops every later line without a word;
- * Bun 1.3.14 fixes it.
+ * The child appends to a file and the parent reads it, not a stream: before 1.3.14, Bun could report a false end
+ * of a child's stderr stream while the parent read another stream, which dropped every later line without a
+ * word, and a file keeps every line however the runtime handles streams.
  */
 export function tailChildDiagnostics(write: (line: string) => void) {
   const directory = mkdtempSync(join(tmpdir(), "idhazh-child-stderr-"));

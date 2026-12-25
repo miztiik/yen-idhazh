@@ -5,13 +5,13 @@
     "": {
       "name": "@idhazh/feed-ingest-plan",
       "dependencies": {
-        "@idhazh/common-contracts": "file:../../packages/common-contracts",
-        "@idhazh/data-delivery": "file:../../packages/data-delivery",
-        "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
-        "@idhazh/host-probes": "file:../../services/host-probes",
-        "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-        "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
-        "@idhazh/task-performance": "file:../task-performance",
+        "@idhazh/common-contracts": "link:../../packages/common-contracts",
+        "@idhazh/data-delivery": "link:../../packages/data-delivery",
+        "@idhazh/host-fingerprints": "link:../../services/host-fingerprints",
+        "@idhazh/host-probes": "link:../../services/host-probes",
+        "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+        "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
+        "@idhazh/task-performance": "link:../task-performance",
         "apache-arrow": "^21.2.0",
         "bottleneck": "2.19.5",
         "compromise": "14.19.0",
@@ -27,201 +27,165 @@
         "zod": "^4.1.12",
       },
       "devDependencies": {
-        "@types/bun": "^1.3.0",
+        "@types/bun": "1.5.0",
         "@types/turndown": "5.0.6",
         "typescript": "^5.9.3",
       },
     },
   },
   "packages": {
-    "@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
-    "@idhazh/data-delivery": ["@idhazh/data-delivery@file:../../packages/data-delivery", { "dependencies": { "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/data-delivery": ["@idhazh/data-delivery@link:../../packages/data-delivery", {}],
 
-    "@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@file:../host-fingerprints", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "typescript": "^5.9.3" } }],
+    "@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@link:../host-fingerprints", {}],
 
-    "@idhazh/host-probes": ["@idhazh/host-probes@file:../host-probes", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/host-fingerprints": "file:../../services/host-fingerprints", "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis", "hono": "4.13.13", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/host-probes": ["@idhazh/host-probes@link:../host-probes", {}],
 
-    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@link:../../packages/ledger-file-writer", {}],
 
-    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../serve-pipeline-apis", {}],
 
-    "@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "zod": "^4.1.12" } }],
+    "@idhazh/task-performance": ["@idhazh/task-performance@link:../task-performance", {}],
 
-    "@mixmark-io/domino": ["@mixmark-io/domino@2.2.0", "https://registry.npmjs.org/@mixmark-io/domino/-/domino-2.2.0.tgz", {}, ""],
+    "@mixmark-io/domino": ["@mixmark-io/domino@2.2.0", "", {}, ""],
 
-    "@nodable/entities": ["@nodable/entities@3.1.0", "https://registry.npmjs.org/@nodable/entities/-/entities-3.1.0.tgz", {}, ""],
+    "@nodable/entities": ["@nodable/entities@3.1.0", "", {}, ""],
 
-    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "https://registry.npmjs.org/@opentelemetry/api/-/api-1.9.0.tgz", {}, ""],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
-    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "https://registry.npmjs.org/@opentelemetry/core/-/core-2.12.0.tgz", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, ""],
+    "@types/node": ["@types/node@25.9.9", "", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, ""],
 
-    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.43.0", "https://registry.npmjs.org/@opentelemetry/semantic-conventions/-/semantic-conventions-1.43.0.tgz", {}, ""],
+    "@types/turndown": ["@types/turndown@5.0.6", "", {}, ""],
 
-    "@types/bun": ["@types/bun@1.4.3", "https://registry.npmjs.org/@types/bun/-/bun-1.4.3.tgz", { "dependencies": { "bun-types": "1.4.3" } }, ""],
+    "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "", {}, ""],
 
-    "@types/node": ["@types/node@25.9.9", "https://registry.npmjs.org/@types/node/-/node-25.9.9.tgz", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, ""],
+    "anynum": ["anynum@1.0.1", "", {}, ""],
 
-    "@types/turndown": ["@types/turndown@5.0.6", "https://registry.npmjs.org/@types/turndown/-/turndown-5.0.6.tgz", {}, ""],
+    "apache-arrow": ["apache-arrow@21.2.0", "", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, ""],
 
-    "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.9.12.tgz", {}, ""],
+    "boolbase": ["boolbase@2.0.0", "", {}, ""],
 
-    "anynum": ["anynum@1.0.1", "https://registry.npmjs.org/anynum/-/anynum-1.0.1.tgz", {}, ""],
+    "bottleneck": ["bottleneck@2.19.5", "", {}, ""],
 
-    "apache-arrow": ["apache-arrow@21.2.0", "https://registry.npmjs.org/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, ""],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
-    "boolbase": ["boolbase@2.0.0", "https://registry.npmjs.org/boolbase/-/boolbase-2.0.0.tgz", {}, ""],
+    "commander": ["commander@12.1.0", "", {}, ""],
 
-    "bottleneck": ["bottleneck@2.19.5", "https://registry.npmjs.org/bottleneck/-/bottleneck-2.19.5.tgz", {}, ""],
+    "compromise": ["compromise@14.19.0", "", { "dependencies": { "efrt": "2.9.0", "suffix-thumb": "6.0.0" } }, ""],
 
-    "bun-types": ["bun-types@1.4.3", "https://registry.npmjs.org/bun-types/-/bun-types-1.4.3.tgz", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, ""],
+    "css-select": ["css-select@7.0.0", "", { "dependencies": { "boolbase": "^2.0.0", "css-what": "^8.0.0", "domhandler": "^6.0.1", "domutils": "^4.0.2", "nth-check": "^3.0.1" } }, ""],
 
-    "commander": ["commander@12.1.0", "https://registry.npmjs.org/commander/-/commander-12.1.0.tgz", {}, ""],
+    "css-what": ["css-what@8.0.0", "", {}, ""],
 
-    "compromise": ["compromise@14.19.0", "https://registry.npmjs.org/compromise/-/compromise-14.19.0.tgz", { "dependencies": { "efrt": "2.9.0", "suffix-thumb": "6.0.0" } }, ""],
+    "cssom": ["cssom@0.5.0", "", {}, ""],
 
-    "css-select": ["css-select@7.0.0", "https://registry.npmjs.org/css-select/-/css-select-7.0.0.tgz", { "dependencies": { "boolbase": "^2.0.0", "css-what": "^8.0.0", "domhandler": "^6.0.1", "domutils": "^4.0.2", "nth-check": "^3.0.1" } }, ""],
+    "defuddle": ["defuddle@0.19.5", "", { "dependencies": { "commander": "^12.1.0", "mathml-to-latex": "^1.8.0" }, "optionalDependencies": { "linkedom": "^0.18.12", "temml": "^0.13.3", "turndown": "^7.2.0" }, "bin": "dist/cli.js" }, ""],
 
-    "css-what": ["css-what@8.0.0", "https://registry.npmjs.org/css-what/-/css-what-8.0.0.tgz", {}, ""],
+    "dom-serializer": ["dom-serializer@3.1.1", "", { "dependencies": { "domelementtype": "^3.0.0", "domhandler": "^6.0.0", "entities": "^8.0.0" } }, ""],
 
-    "cssom": ["cssom@0.5.0", "https://registry.npmjs.org/cssom/-/cssom-0.5.0.tgz", {}, ""],
+    "domelementtype": ["domelementtype@2.3.0", "", {}, ""],
 
-    "defuddle": ["defuddle@0.19.5", "https://registry.npmjs.org/defuddle/-/defuddle-0.19.5.tgz", { "dependencies": { "commander": "^12.1.0", "mathml-to-latex": "^1.8.0" }, "optionalDependencies": { "linkedom": "^0.18.12", "temml": "^0.13.3", "turndown": "^7.2.0" }, "bin": "dist/cli.js" }, ""],
+    "domhandler": ["domhandler@6.0.1", "", { "dependencies": { "domelementtype": "^3.0.0" } }, ""],
 
-    "dom-serializer": ["dom-serializer@3.1.1", "https://registry.npmjs.org/dom-serializer/-/dom-serializer-3.1.1.tgz", { "dependencies": { "domelementtype": "^3.0.0", "domhandler": "^6.0.0", "entities": "^8.0.0" } }, ""],
+    "domutils": ["domutils@4.0.2", "", { "dependencies": { "dom-serializer": "^3.0.0", "domelementtype": "^3.0.0", "domhandler": "^6.0.0" } }, ""],
 
-    "domelementtype": ["domelementtype@2.3.0", "https://registry.npmjs.org/domelementtype/-/domelementtype-2.3.0.tgz", {}, ""],
+    "efrt": ["efrt@2.9.0", "", {}, ""],
 
-    "domhandler": ["domhandler@6.0.1", "https://registry.npmjs.org/domhandler/-/domhandler-6.0.1.tgz", { "dependencies": { "domelementtype": "^3.0.0" } }, ""],
+    "entities": ["entities@7.0.1", "", {}, ""],
 
-    "domutils": ["domutils@4.0.2", "https://registry.npmjs.org/domutils/-/domutils-4.0.2.tgz", { "dependencies": { "dom-serializer": "^3.0.0", "domelementtype": "^3.0.0", "domhandler": "^6.0.0" } }, ""],
+    "fast-xml-builder": ["fast-xml-builder@1.3.1", "", { "dependencies": { "path-expression-matcher": "^1.6.2", "xml-naming": "^0.3.0" } }, ""],
 
-    "efrt": ["efrt@2.9.0", "https://registry.npmjs.org/efrt/-/efrt-2.9.0.tgz", {}, ""],
+    "fast-xml-parser": ["fast-xml-parser@5.11.2", "", { "dependencies": { "@nodable/entities": "^3.0.1", "fast-xml-builder": "^1.2.0", "is-unsafe": "^2.0.0", "path-expression-matcher": "^1.6.2", "strnum": "^2.4.2", "xml-naming": "^0.3.0" }, "bin": { "fxparser": "src/cli/cli.js" } }, ""],
 
-    "entities": ["entities@7.0.1", "https://registry.npmjs.org/entities/-/entities-7.0.1.tgz", {}, ""],
+    "feedsmith": ["feedsmith@3.0.1", "", { "dependencies": { "entities": "^7.0.1", "fast-xml-parser": "~5.11.1" } }, ""],
 
-    "fast-xml-builder": ["fast-xml-builder@1.3.1", "https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.1.tgz", { "dependencies": { "path-expression-matcher": "^1.6.2", "xml-naming": "^0.3.0" } }, ""],
+    "flatbuffers": ["flatbuffers@25.9.23", "", {}, ""],
 
-    "fast-xml-parser": ["fast-xml-parser@5.11.2", "https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.11.2.tgz", { "dependencies": { "@nodable/entities": "^3.0.1", "fast-xml-builder": "^1.2.0", "is-unsafe": "^2.0.0", "path-expression-matcher": "^1.6.2", "strnum": "^2.4.2", "xml-naming": "^0.3.0" }, "bin": { "fxparser": "src/cli/cli.js" } }, ""],
+    "hono": ["hono@4.13.13", "", {}, ""],
 
-    "feedsmith": ["feedsmith@3.0.1", "https://registry.npmjs.org/feedsmith/-/feedsmith-3.0.1.tgz", { "dependencies": { "entities": "^7.0.1", "fast-xml-parser": "~5.11.1" } }, ""],
+    "html-escaper": ["html-escaper@3.0.3", "", {}, ""],
 
-    "flatbuffers": ["flatbuffers@25.9.23", "https://registry.npmjs.org/flatbuffers/-/flatbuffers-25.9.23.tgz", {}, ""],
+    "htmlparser2": ["htmlparser2@10.1.0", "", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.3", "domutils": "^3.2.2", "entities": "^7.0.1" } }, ""],
 
-    "hono": ["hono@4.13.13", "https://registry.npmjs.org/hono/-/hono-4.13.13.tgz", {}, ""],
+    "impit": ["impit@0.14.8", "", { "optionalDependencies": { "impit-darwin-arm64": "0.14.8", "impit-darwin-x64": "0.14.8", "impit-linux-arm64-gnu": "0.14.8", "impit-linux-arm64-musl": "0.14.8", "impit-linux-x64-gnu": "0.14.8", "impit-linux-x64-musl": "0.14.8", "impit-win32-arm64-msvc": "0.14.8", "impit-win32-x64-msvc": "0.14.8" } }, ""],
 
-    "html-escaper": ["html-escaper@3.0.3", "https://registry.npmjs.org/html-escaper/-/html-escaper-3.0.3.tgz", {}, ""],
+    "impit-darwin-arm64": ["impit-darwin-arm64@0.14.8", "", { "os": "darwin", "cpu": "arm64" }, "sha512-Km2e4ucyKOMHG4H7z289d8NzR+IRoWIUqdnFtQzsH2x3E5ee66kLaBc7FcMVKhCRPl8cj86Ft1V4Mt9RXBOAcQ=="],
 
-    "htmlparser2": ["htmlparser2@10.1.0", "https://registry.npmjs.org/htmlparser2/-/htmlparser2-10.1.0.tgz", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.3", "domutils": "^3.2.2", "entities": "^7.0.1" } }, ""],
+    "impit-darwin-x64": ["impit-darwin-x64@0.14.8", "", { "os": "darwin", "cpu": "x64" }, "sha512-sXpebv16khhwcEsOVCsYhktxQpmuob6WiF9LMhsxPirFEhAu4uxcgpykiXLTMCwNlWwswxWmlJMgBbsoLPEAkA=="],
 
-    "impit": ["impit@0.14.8", "https://registry.npmjs.org/impit/-/impit-0.14.8.tgz", { "optionalDependencies": { "impit-darwin-arm64": "0.14.8", "impit-darwin-x64": "0.14.8", "impit-linux-arm64-gnu": "0.14.8", "impit-linux-arm64-musl": "0.14.8", "impit-linux-x64-gnu": "0.14.8", "impit-linux-x64-musl": "0.14.8", "impit-win32-arm64-msvc": "0.14.8", "impit-win32-x64-msvc": "0.14.8" } }, ""],
+    "impit-linux-arm64-gnu": ["impit-linux-arm64-gnu@0.14.8", "", { "os": "linux", "cpu": "arm64" }, "sha512-MeXu/hRQkhG+Y9ZN8c7gX4a3H/wG8mmyX78ubDx+8xUQkTZucAbUg7XGIs1WtbSAFMiuOSw7+u7yIACiWbvHXA=="],
 
-    "impit-darwin-arm64": ["impit-darwin-arm64@0.14.8", "https://registry.npmjs.org/impit-darwin-arm64/-/impit-darwin-arm64-0.14.8.tgz", { "os": "darwin", "cpu": "arm64" }, "sha512-Km2e4ucyKOMHG4H7z289d8NzR+IRoWIUqdnFtQzsH2x3E5ee66kLaBc7FcMVKhCRPl8cj86Ft1V4Mt9RXBOAcQ=="],
+    "impit-linux-arm64-musl": ["impit-linux-arm64-musl@0.14.8", "", { "os": "linux", "cpu": "arm64" }, "sha512-ySyLAX9CL9sAy/bigiWLeZb+YiIAe3PBohvUXLy17FiK1UUaWT3SjQSuIc+Qh8B/qOzcKzxHZsY7D3llKT7D8w=="],
 
-    "impit-darwin-x64": ["impit-darwin-x64@0.14.8", "https://registry.npmjs.org/impit-darwin-x64/-/impit-darwin-x64-0.14.8.tgz", { "os": "darwin", "cpu": "x64" }, "sha512-sXpebv16khhwcEsOVCsYhktxQpmuob6WiF9LMhsxPirFEhAu4uxcgpykiXLTMCwNlWwswxWmlJMgBbsoLPEAkA=="],
+    "impit-linux-x64-gnu": ["impit-linux-x64-gnu@0.14.8", "", { "os": "linux", "cpu": "x64" }, "sha512-h1Rti8XwivsHRIsdd2vHTjiEJ1w46aYQhUQzInd4Ps/7c6XoTvGhoi/8W3ltD90q87zmtueQS7+TUCnQnb1O8A=="],
 
-    "impit-linux-arm64-gnu": ["impit-linux-arm64-gnu@0.14.8", "https://registry.npmjs.org/impit-linux-arm64-gnu/-/impit-linux-arm64-gnu-0.14.8.tgz", { "os": "linux", "cpu": "arm64" }, "sha512-MeXu/hRQkhG+Y9ZN8c7gX4a3H/wG8mmyX78ubDx+8xUQkTZucAbUg7XGIs1WtbSAFMiuOSw7+u7yIACiWbvHXA=="],
+    "impit-linux-x64-musl": ["impit-linux-x64-musl@0.14.8", "", { "os": "linux", "cpu": "x64" }, "sha512-Ckku1TBssmvSOQeYilNewqz3ihWqESc/i8nnt1hMySUanJVXK3aKBd82XKi+Rh488Ob8NStx2ntsxn3ASmmlTw=="],
 
-    "impit-linux-arm64-musl": ["impit-linux-arm64-musl@0.14.8", "https://registry.npmjs.org/impit-linux-arm64-musl/-/impit-linux-arm64-musl-0.14.8.tgz", { "os": "linux", "cpu": "arm64" }, "sha512-ySyLAX9CL9sAy/bigiWLeZb+YiIAe3PBohvUXLy17FiK1UUaWT3SjQSuIc+Qh8B/qOzcKzxHZsY7D3llKT7D8w=="],
+    "impit-win32-arm64-msvc": ["impit-win32-arm64-msvc@0.14.8", "", { "os": "win32", "cpu": "arm64" }, "sha512-C0+uSAs1g2bpLyWXx17aZiaNxV0zFDlXqvtGHATs+vrGlohDcMd/Dn+sCCoZ+whkmk1qOSM4vWHItAqSpuOFVQ=="],
 
-    "impit-linux-x64-gnu": ["impit-linux-x64-gnu@0.14.8", "https://registry.npmjs.org/impit-linux-x64-gnu/-/impit-linux-x64-gnu-0.14.8.tgz", { "os": "linux", "cpu": "x64" }, "sha512-h1Rti8XwivsHRIsdd2vHTjiEJ1w46aYQhUQzInd4Ps/7c6XoTvGhoi/8W3ltD90q87zmtueQS7+TUCnQnb1O8A=="],
+    "impit-win32-x64-msvc": ["impit-win32-x64-msvc@0.14.8", "", { "os": "win32", "cpu": "x64" }, ""],
 
-    "impit-linux-x64-musl": ["impit-linux-x64-musl@0.14.8", "https://registry.npmjs.org/impit-linux-x64-musl/-/impit-linux-x64-musl-0.14.8.tgz", { "os": "linux", "cpu": "x64" }, "sha512-Ckku1TBssmvSOQeYilNewqz3ihWqESc/i8nnt1hMySUanJVXK3aKBd82XKi+Rh488Ob8NStx2ntsxn3ASmmlTw=="],
+    "ipaddr.js": ["ipaddr.js@2.5.0", "", {}, ""],
 
-    "impit-win32-arm64-msvc": ["impit-win32-arm64-msvc@0.14.8", "https://registry.npmjs.org/impit-win32-arm64-msvc/-/impit-win32-arm64-msvc-0.14.8.tgz", { "os": "win32", "cpu": "arm64" }, "sha512-C0+uSAs1g2bpLyWXx17aZiaNxV0zFDlXqvtGHATs+vrGlohDcMd/Dn+sCCoZ+whkmk1qOSM4vWHItAqSpuOFVQ=="],
+    "is-unsafe": ["is-unsafe@2.0.2", "", {}, ""],
 
-    "impit-win32-x64-msvc": ["impit-win32-x64-msvc@0.14.8", "https://registry.npmjs.org/impit-win32-x64-msvc/-/impit-win32-x64-msvc-0.14.8.tgz", { "os": "win32", "cpu": "x64" }, ""],
+    "json-with-bigint": ["json-with-bigint@3.5.12", "", {}, ""],
 
-    "ipaddr.js": ["ipaddr.js@2.5.0", "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-2.5.0.tgz", {}, ""],
+    "linkedom": ["linkedom@0.18.13", "", { "dependencies": { "css-select": "^7.0.0", "cssom": "^0.5.0", "html-escaper": "^3.0.3", "htmlparser2": "^10.1.0", "uhyphen": "^0.2.0" }, "peerDependencies": { "canvas": ">= 2" }, "optionalPeers": ["canvas"] }, ""],
 
-    "is-unsafe": ["is-unsafe@2.0.2", "https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.2.tgz", {}, ""],
+    "mathml-to-latex": ["mathml-to-latex@1.8.0", "", { "dependencies": { "@xmldom/xmldom": "^0.9.10" } }, ""],
 
-    "json-with-bigint": ["json-with-bigint@3.5.12", "https://registry.npmjs.org/json-with-bigint/-/json-with-bigint-3.5.12.tgz", {}, ""],
+    "nth-check": ["nth-check@3.0.1", "", { "dependencies": { "boolbase": "^2.0.0" } }, ""],
 
-    "linkedom": ["linkedom@0.18.13", "https://registry.npmjs.org/linkedom/-/linkedom-0.18.13.tgz", { "dependencies": { "css-select": "^7.0.0", "cssom": "^0.5.0", "html-escaper": "^3.0.3", "htmlparser2": "^10.1.0", "uhyphen": "^0.2.0" }, "peerDependencies": { "canvas": ">= 2" }, "optionalPeers": ["canvas"] }, ""],
+    "parquet-wasm": ["parquet-wasm@0.9.0", "", {}, ""],
 
-    "mathml-to-latex": ["mathml-to-latex@1.8.0", "https://registry.npmjs.org/mathml-to-latex/-/mathml-to-latex-1.8.0.tgz", { "dependencies": { "@xmldom/xmldom": "^0.9.10" } }, ""],
+    "path-expression-matcher": ["path-expression-matcher@1.6.2", "", {}, ""],
 
-    "nth-check": ["nth-check@3.0.1", "https://registry.npmjs.org/nth-check/-/nth-check-3.0.1.tgz", { "dependencies": { "boolbase": "^2.0.0" } }, ""],
+    "strnum": ["strnum@2.5.1", "", { "dependencies": { "anynum": "^1.0.1" } }, ""],
 
-    "parquet-wasm": ["parquet-wasm@0.9.0", "https://registry.npmjs.org/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, ""],
+    "suffix-thumb": ["suffix-thumb@6.0.0", "", {}, ""],
 
-    "path-expression-matcher": ["path-expression-matcher@1.6.2", "https://registry.npmjs.org/path-expression-matcher/-/path-expression-matcher-1.6.2.tgz", {}, ""],
+    "temml": ["temml@0.13.5", "", {}, ""],
 
-    "strnum": ["strnum@2.5.1", "https://registry.npmjs.org/strnum/-/strnum-2.5.1.tgz", { "dependencies": { "anynum": "^1.0.1" } }, ""],
+    "tldts": ["tldts@7.4.19", "", { "dependencies": { "tldts-core": "^7.4.19" }, "bin": "bin/cli.js" }, ""],
 
-    "suffix-thumb": ["suffix-thumb@6.0.0", "https://registry.npmjs.org/suffix-thumb/-/suffix-thumb-6.0.0.tgz", {}, ""],
+    "tldts-core": ["tldts-core@7.4.19", "", {}, ""],
 
-    "temml": ["temml@0.13.5", "https://registry.npmjs.org/temml/-/temml-0.13.5.tgz", {}, ""],
+    "tslib": ["tslib@2.8.1", "", {}, ""],
 
-    "tldts": ["tldts@7.4.19", "https://registry.npmjs.org/tldts/-/tldts-7.4.19.tgz", { "dependencies": { "tldts-core": "^7.4.19" }, "bin": "bin/cli.js" }, ""],
+    "turndown": ["turndown@7.2.4", "", { "dependencies": { "@mixmark-io/domino": "^2.2.0" } }, ""],
 
-    "tldts-core": ["tldts-core@7.4.19", "https://registry.npmjs.org/tldts-core/-/tldts-core-7.4.19.tgz", {}, ""],
+    "typescript": ["typescript@5.9.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, ""],
 
-    "tslib": ["tslib@2.8.1", "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz", {}, ""],
+    "uhyphen": ["uhyphen@0.2.0", "", {}, ""],
 
-    "turndown": ["turndown@7.2.4", "https://registry.npmjs.org/turndown/-/turndown-7.2.4.tgz", { "dependencies": { "@mixmark-io/domino": "^2.2.0" } }, ""],
+    "undici-types": ["undici-types@8.11.2", "", {}, ""],
 
-    "typescript": ["typescript@5.9.3", "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, ""],
+    "xml-naming": ["xml-naming@0.3.0", "", {}, ""],
 
-    "uhyphen": ["uhyphen@0.2.0", "https://registry.npmjs.org/uhyphen/-/uhyphen-0.2.0.tgz", {}, ""],
+    "zod": ["zod@4.6.7", "", {}, ""],
 
-    "undici-types": ["undici-types@8.11.2", "https://registry.npmjs.org/undici-types/-/undici-types-8.11.2.tgz", {}, ""],
+    "@types/node/undici-types": ["undici-types@7.24.6", "", {}, ""],
 
-    "xml-naming": ["xml-naming@0.3.0", "https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.0.tgz", {}, ""],
+    "bun-types/@types/node": ["@types/node@26.6.5", "", { "dependencies": { "undici-types": "~8.9.0" } }, ""],
 
-    "zod": ["zod@4.6.7", "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz", {}, ""],
+    "dom-serializer/domelementtype": ["domelementtype@3.0.0", "", {}, ""],
 
-    "@idhazh/host-fingerprints/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "dom-serializer/entities": ["entities@8.1.0", "", {}, ""],
 
-    "@idhazh/host-fingerprints/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "domhandler/domelementtype": ["domelementtype@3.0.0", "", {}, ""],
 
-    "@idhazh/host-probes/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "domutils/domelementtype": ["domelementtype@3.0.0", "", {}, ""],
 
-    "@idhazh/host-probes/@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@file:../host-fingerprints", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "typescript": "^5.9.3" } }],
+    "htmlparser2/domhandler": ["domhandler@5.0.3", "", { "dependencies": { "domelementtype": "^2.3.0" } }, ""],
 
-    "@idhazh/host-probes/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "htmlparser2/domutils": ["domutils@3.2.2", "", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, ""],
 
-    "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "bun-types/@types/node/undici-types": ["undici-types@8.9.0", "", {}, ""],
 
-    "@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+    "htmlparser2/domutils/dom-serializer": ["dom-serializer@2.0.0", "", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.2", "entities": "^4.2.0" } }, ""],
 
-    "@idhazh/task-performance/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
-
-    "@idhazh/task-performance/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:..\\..\\packages\\ledger-file-writer", {}],
-
-    "@idhazh/task-performance/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:..\\serve-pipeline-apis", {}],
-
-    "@types/node/undici-types": ["undici-types@7.24.6", "https://registry.npmjs.org/undici-types/-/undici-types-7.24.6.tgz", {}, ""],
-
-    "bun-types/@types/node": ["@types/node@26.6.5", "https://registry.npmjs.org/@types/node/-/node-26.6.5.tgz", { "dependencies": { "undici-types": "~8.9.0" } }, ""],
-
-    "dom-serializer/domelementtype": ["domelementtype@3.0.0", "https://registry.npmjs.org/domelementtype/-/domelementtype-3.0.0.tgz", {}, ""],
-
-    "dom-serializer/entities": ["entities@8.1.0", "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz", {}, ""],
-
-    "domhandler/domelementtype": ["domelementtype@3.0.0", "https://registry.npmjs.org/domelementtype/-/domelementtype-3.0.0.tgz", {}, ""],
-
-    "domutils/domelementtype": ["domelementtype@3.0.0", "https://registry.npmjs.org/domelementtype/-/domelementtype-3.0.0.tgz", {}, ""],
-
-    "htmlparser2/domhandler": ["domhandler@5.0.3", "https://registry.npmjs.org/domhandler/-/domhandler-5.0.3.tgz", { "dependencies": { "domelementtype": "^2.3.0" } }, ""],
-
-    "htmlparser2/domutils": ["domutils@3.2.2", "https://registry.npmjs.org/domutils/-/domutils-3.2.2.tgz", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, ""],
-
-    "@idhazh/host-fingerprints/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "bun-types/@types/node/undici-types": ["undici-types@8.9.0", "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz", {}, ""],
-
-    "htmlparser2/domutils/dom-serializer": ["dom-serializer@2.0.0", "https://registry.npmjs.org/dom-serializer/-/dom-serializer-2.0.0.tgz", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.2", "entities": "^4.2.0" } }, ""],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
-
-    "htmlparser2/domutils/dom-serializer/entities": ["entities@4.5.0", "https://registry.npmjs.org/entities/-/entities-4.5.0.tgz", {}, ""],
+    "htmlparser2/domutils/dom-serializer/entities": ["entities@4.5.0", "", {}, ""],
   }
 }

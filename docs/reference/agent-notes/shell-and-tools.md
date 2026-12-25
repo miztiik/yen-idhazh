@@ -34,26 +34,16 @@ Checks before trusting command output or an editor operation. Keep instructions 
   python -c "import sys;p=sys.argv[1];b=open(p,'rb').read();print(b.count(b'\r\n'));open(p,'wb').write(b.replace(b'\r\n',b'\n'))" <path>
   ```
 
-## Bun local file dependencies
+## Bun linked local packages
 
-**A current source export can read as missing from its installed file dependency.**
-Bun 1.3.13 on Windows can retain copied package files: an edited index is visible
-but a new exported file is absent. Refresh with the frozen install's `--force
---linker=isolated`; do not change source types or lockfiles to match the stale copy.
-A source-binding oracle also checks the resolved path, not only matching bytes.
-If the install still resolves a copied package, bind only the confirmed local
-junction to the manifest's exact `file:` target and verify `realpath` again.
-Never remove its target, edit package sources, or change shared package settings.
+Internal packages are `link:` dependencies: Bun links each to its source folder
+and does not install that package's own dependencies.
 
-**A first frozen install of a package with `file:` dependencies can fail with `EPERM: failed copying files from cache to destination` (seen 2026-12-18, Bun 1.3.13, Windows).**
-The registry dependencies install, the exit code is 1 and the dependency's directory under `node_modules/@idhazh/` is left empty. The same frozen install with `--force --linker=isolated` succeeds; run `git status` after it, because a lockfile it rewrote is not a result to keep. If the `EPERM` comes back, delete that package's `node_modules` and run `bun install --frozen-lockfile --linker=isolated --backend=copyfile --cwd <dir>` (seen 2026-12-24, Bun 1.3.13, Windows).
-
-**`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19, Bun 1.3.13, Windows, a fresh worktree).**
-The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. With only the planner installed by `--frozen-lockfile --force --linker=isolated` the check printed 683 errors, 189 of them `Cannot find module` (104 for `zod`); a plain frozen install printed 1,695, because its `file:` copies failed first. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches the same way, then check again (it passed with no output in 244 s):
+**`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19).**
+The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches, then check again:
 ```powershell
-'services/feed-ingest-plan','packages/common-contracts','packages/data-delivery','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/summary-generator' | ForEach-Object { bun install --frozen-lockfile --force --linker=isolated --cwd $_ }
+'services/feed-ingest-plan','packages/common-contracts','packages/data-delivery','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/summary-generator' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
 ```
-`services/host-fingerprints` exited 1 on both of its installs (`EEXIST: File exists: failed to link package @idhazh/common-contracts`) with every package installed and the check passing, so judge by the check and not by that exit code.
 
 ## Bun request bodies
 
