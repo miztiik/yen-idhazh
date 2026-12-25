@@ -234,7 +234,9 @@ needs to look at.
 **What it does settle is the cost.** A single 1,923-word pass costs **less** than
 today's two or three 900-word passes, not more: 4.278 s against 4.815 s a pass on
 the hardware in the reference page. Whichever way the label queue eventually
-points, a one-slice window is affordable.
+points, a one-slice window is affordable in time; check its
+[memory cost](../architecture/evaluation/digest-faithfulness.md#memory-grows-faster-than-the-word-count)
+as well.
 
 ## Two rules that are easy to break by accident
 
