@@ -253,7 +253,8 @@
     "format": "json",
     "live_base_url": "https://live.example.test/telemetry",
     "live_branch": "staging-telemetry",
-    "live_max_tail_days": 14
+    "live_max_tail_days": 14,
+    "native_ledger_timeout_seconds": 45.0
   },
   "lens_weights": {
     "counterfactual_multiplier": 1.6,

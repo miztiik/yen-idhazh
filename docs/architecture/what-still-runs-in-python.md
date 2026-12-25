@@ -44,11 +44,17 @@ Python hand tools now read door ledgers through
 The adapter sends one strict, versioned request to
 `backend/digest-publication/src/read-operator-ledger-command.ts`; TypeScript
 uses checkout-relative POSIX roots, the registry, native historical admissions
-and `LEDGER_DECLARATIONS` to settle the answer. Python validates the complete
-response and each row against the existing Pydantic contract before an operator
-command uses it. The legacy Python ledger package remains only for retained
-producer writers in this migration phase; the hand tools do not depend on its
-read logic.
+and `LEDGER_DECLARATIONS` to settle the answer. It admits a selected compact
+file once for that request, then filters its rows for each requested UTC day.
+Python validates the complete response and each row against the existing
+Pydantic contract before an operator command uses it. A nonzero native exit
+keeps one bounded refusal line, at most 512 ASCII characters, naming the
+checkout-relative command file without a TypeScript source dump. A valid
+successful response may carry stderr diagnostics. The process wait comes from
+`ledger.native_ledger_timeout_seconds` in `config/idhazh.json`; a timeout raises
+instead of returning partial rows. The legacy Python ledger package remains only
+for retained producer writers in this migration phase; the hand tools do not
+depend on its read logic.
 
 ## How a piece comes in
 
