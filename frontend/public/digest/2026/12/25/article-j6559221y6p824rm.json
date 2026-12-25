@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of global output (%)",
+    "y": "Critical material"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-j6559221y6p824rm",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Gallium production","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Tungsten production","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Germanium and antimony production","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Rare earth elements","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2733-2736","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "99"},
+    {"derived": null,"element_id": "quantity-2767-2770","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "83"},
+    {"derived": null,"element_id": "quantity-2784-2787","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "68"},
+    {"derived": null,"element_id": "quantity-2827-2830","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "69"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China's share of global production in critical materials",
+  "type": "dot",
+  "version": "2026-11-25"
+}
