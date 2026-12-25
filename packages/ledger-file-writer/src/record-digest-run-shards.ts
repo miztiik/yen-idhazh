@@ -1,14 +1,16 @@
 /** Which manifest counts need a new immutable run-shards ledger file? */
 import { RUN_SHARDS_ROW_VERSION, runShardsContract } from "@idhazh/common-contracts";
 import type { RunShardsRow, WriterIdentity } from "@idhazh/common-contracts";
-import { createFileId, createUnitId, persistLedger } from "@idhazh/ledger-file-writer";
-import type { LedgerRegistration, LedgerSettings, ReadLedgerFile } from "@idhazh/ledger-file-writer";
-import type { RunManifest } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
+import { createFileId } from "./uuid/file-id";
+import { createUnitId } from "./uuid/unit-id";
+import { persistLedger } from "./persist-ledger";
+import type { LedgerRegistration, LedgerSettings } from "./ledger-types";
+import type { ReadLedgerFile } from "./read-parquet";
 
 const ledger = "run-shards";
 export type DigestRunShardManifest = Readonly<{
-  date: RunManifest["date"];
-  runs: readonly Readonly<Pick<RunManifest["runs"][number], "run_id" | "shards">>[];
+  date: RunShardsRow["date"];
+  runs: readonly Readonly<Pick<RunShardsRow, "run_id" | "shards">>[];
 }>;
 
 function isLater(row: RunShardsRow, previous: RunShardsRow): boolean {

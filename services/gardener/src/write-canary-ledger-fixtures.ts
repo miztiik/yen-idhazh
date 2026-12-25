@@ -6,14 +6,13 @@ import {
   WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import {
-  LEDGER_DECLARATIONS, persistLedger, readLedgerDay,
+  LEDGER_DECLARATIONS, persistLedger, readLedgerDay, recordDigestRunShards,
 } from "@idhazh/ledger-file-writer";
 import type {
   DoorLedgerDeclaration, LedgerDeclaration, LedgerRowContract, PersistedLedgerFile,
   ReadLedgerFile, StoredLedgerRow,
 } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
-import { recordDigestRunShards } from "../../../backend/digest-publication/src/record-digest-run-shards";
 import {
   foldersOf, compactIndexPathOf,
 } from "./name-ledger-folders";
