@@ -1,6 +1,6 @@
 /** What do the small-model test settings and one shard's result hold? */
 import { SlugSchema } from "@idhazh/common-contracts";
-import { CompletionResponseSchema, ReadinessSchema } from "@idhazh/serve-small-model/contracts";
+import { CompletionResponseSchema, ReadinessSchema } from "@idhazh/serve-litert/contracts";
 import { z } from "zod";
 
 export const TEST_VERSION = "2026-12-25";

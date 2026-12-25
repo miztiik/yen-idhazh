@@ -562,12 +562,12 @@ While a completion (S4) runs, the listener reads the slot and logs a
 [progress event](ci-model-runtime.md#one-owner-spans-startup-inference-and-shutdown)
 with the tokens read and written.
 
-## Current small-model family
+## Current serve-litert family
 
-`services/serve-small-model` answers for one model on the job's loopback. Its
+`services/serve-litert` answers for one LiteRT model on the job's loopback. Its
 paths and contracts are declared in
-`services/serve-small-model/src/declare-serving-contracts.ts`; the
-[architecture page](../architecture/serve-small-model.md) lists the operations.
+`services/serve-litert/src/declare-serving-contracts.ts`; the
+[architecture page](../architecture/serve-litert.md) lists the operations.
 
 ## Current pages publication family
 

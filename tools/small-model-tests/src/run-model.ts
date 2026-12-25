@@ -1,8 +1,8 @@
 /** What does one model answer for one task's articles, and how fast? */
-import { requestCompletion } from "@idhazh/serve-small-model/client";
-import { ServingError } from "@idhazh/serve-small-model/contracts";
-import { startSmallModelServer } from "@idhazh/serve-small-model/server";
-import { loadModelPreset } from "@idhazh/serve-small-model/settings";
+import { requestCompletion } from "@idhazh/serve-litert/client";
+import { ServingError } from "@idhazh/serve-litert/contracts";
+import { startLitertServer } from "@idhazh/serve-litert/server";
+import { loadModelPreset } from "@idhazh/serve-litert/settings";
 import { ModelResultSchema } from "./declare-test-contracts";
 import type { Answer, ModelResult, TestArticle } from "./declare-test-contracts";
 import { buildRequest, readAnswer } from "./plan-task";
@@ -45,7 +45,7 @@ export async function runModel(input: {
   };
   try {
     const model = await loadModelPreset(root, preset);
-    const server = await startSmallModelServer({ root, preset, home, signal });
+    const server = await startLitertServer({ root, preset, home, signal });
     try {
       result.readiness = server.readiness;
       for (const [index, article] of articles.entries()) {

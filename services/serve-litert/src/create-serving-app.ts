@@ -4,15 +4,15 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { SMALL_MODEL_EVENT_SOURCE } from "./declare-event-source";
+import { LITERT_EVENT_SOURCE } from "./declare-event-source";
 import {
-  CompletionRequestSchema, CompletionResponseSchema, FailureSchema, ReadinessSchema, ROUTES, ServingError,
-  SMALL_MODEL_API_VERSION,
+  CompletionRequestSchema, CompletionResponseSchema, FailureSchema, LITERT_API_VERSION, ReadinessSchema, ROUTES,
+  ServingError,
 } from "./declare-serving-contracts";
 import type { CompletionRequest, CompletionResponse, FailureCode, Readiness } from "./declare-serving-contracts";
 
 const RequestOutcome = z.strictObject({
-  version: z.literal(SMALL_MODEL_API_VERSION),
+  version: z.literal(LITERT_API_VERSION),
   operation: z.string().min(1),
   elapsed_ms: z.number().nonnegative(),
   outcome: z.enum(["completed", "refused", "failed"]),
@@ -50,11 +50,11 @@ export function createServingApp(input: {
     for (const [name, value] of Object.entries(writeTraceContext(context))) response.headers.set(name, value);
     response.headers.set("Cache-Control", "no-store");
     console.error(JSON.stringify(createCloudEvent({
-      source: SMALL_MODEL_EVENT_SOURCE,
-      type: "serve-small-model.request",
+      source: LITERT_EVENT_SOURCE,
+      type: "serve-litert.request",
       context,
       data: {
-        version: SMALL_MODEL_API_VERSION, operation, elapsed_ms: performance.now() - started,
+        version: LITERT_API_VERSION, operation, elapsed_ms: performance.now() - started,
         outcome: code === null ? "completed" : response.status < 500 ? "refused" : "failed", code,
       },
       parseData: value => RequestOutcome.parse(value),
@@ -64,8 +64,8 @@ export function createServingApp(input: {
 
   const app = new Hono({ strict: true });
   app.get(ROUTES.readiness, c => answer(c, "get-model-readiness", async () => readiness));
-  app.get(ROUTES.schema, c => answer(c, "get-small-model-schema", async () => ({
-    version: SMALL_MODEL_API_VERSION,
+  app.get(ROUTES.schema, c => answer(c, "get-litert-schema", async () => ({
+    version: LITERT_API_VERSION,
     request: z.toJSONSchema(CompletionRequestSchema),
     response: z.toJSONSchema(CompletionResponseSchema),
     readiness: z.toJSONSchema(ReadinessSchema),

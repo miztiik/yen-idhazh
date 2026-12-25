@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@idhazh/serve-small-model",
+      "name": "@idhazh/serve-litert",
       "dependencies": {
         "@idhazh/common-contracts": "file:../../packages/common-contracts",
         "hono": "^4.10.0",
