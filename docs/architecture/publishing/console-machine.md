@@ -96,21 +96,23 @@ The native `item-health` rows supply summary prompt samples and the context
 size divided by recorded parallel slots. The two prompt panels share a run/day
 selection. Each size retains its own actual samples, P90 use and room,
 min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The use panel draws
-P90 and the longest prompt against the slot ceilings on a logarithmic or linear
-token axis, and its bar shows the largest prompt's share of its slot. The
+P90 and the longest prompt against the slot ceilings on a logarithmic token
+axis, and its bar shows the largest prompt's share of its slot. The
 longest prompt and its remaining room are separate headlines from the same
 tightest slot; movement stays neutral when the capacity set or the tightest
 capacity changes. The plot does not fill the gap above the maximum. No run
 reuses a daily percentile.
 
 Cache boxes show each call's cached share: lowest, middle half, median and
-highest prompt, on an axis fitted to those shares. The headline and the bar
-divide summed cached tokens by summed prompt tokens. Summary and Visual
-planning are separate, and one key under both gives each share and prompt
-count. Earlier call kinds appear only when recorded. Cache, Read and Written
-share one inspected run or day. Read and Written show only totals, using the
-same paired articles and independent scales, with faint shading under each
-line. A pin holds the shared value while hover can inspect another column.
+highest prompt, on an axis fitted to those shares. Both candle charts outline
+each box and cap its whiskers, and draw solid only when a column is too narrow
+for an outline. The headline and the bar divide summed cached tokens by summed
+prompt tokens. Summary and Visual planning are separate, and one key under both
+gives each share and prompt count. Earlier call kinds appear only when
+recorded. Cache, Read and Written share one inspected run or day. Read and
+Written show only totals, using the same paired articles and independent
+scales, with faint shading under each line. A pin holds the shared value while
+hover can inspect another column.
 
 A click, a tap or Enter on a chart pins that run or day. The same gesture again,
 or the pin chip, releases it and the panel returns to its newest reading. A
