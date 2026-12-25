@@ -6,6 +6,9 @@ import { generatorRepositoryRoot, loadGeneratorConfig } from "./config/load-gene
 import { createBoundServingClient, loadModelRuntime, readServingBinding } from "./config/load-model-runtime.js";
 import { SUMMARY_GENERATOR_EVENT_SOURCE } from "./declare-event-source.js";
 
+// The caller that writes its own listener log prints through the same recorder as every other process.
+export { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+
 export function serveSummaryApi(options: SummaryHandlerOptions) {
   // Idle timeout 0: the handler's body and selected-model deadlines bound each request.
   return serveApiApp(

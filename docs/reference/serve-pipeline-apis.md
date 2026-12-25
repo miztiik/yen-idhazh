@@ -172,6 +172,20 @@ relays, so each event is kept once. Without the variable, as in tests and local
 runs, no run log is written. The path is set by the job that uploads it, not by
 config, so a file nobody uploads is never written.
 
+Once the run log holds an event, the console shows the short form that
+`config/run-log.json` describes. `console` is `short` or `whole`;
+`short_omits` names the envelope fields, or `data.<name>` fields, to leave out.
+A short line holds the time, the type, the data and the rest of the envelope,
+without omitted or null fields:
+
+```text
+{"time":"2026-12-25T02:31:07.120Z","type":"hono.server","group":"gardener","severity":"info","phase":"ready","duration_ms":340.675027}
+```
+
+A line that is not a CloudEvent, or that the run log could not keep, is printed
+whole. Parents reading a child, per-group server logs and the run log always get
+the whole event.
+
 ## Diagnostics and current-task evidence
 
 The supervisor streams brief accepted CloudEvents to stderr and the same
