@@ -2,8 +2,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createCloudEvent, createRootContext, type CloudEvent, type OperationMetadata } from "@idhazh/common-contracts";
 import type { LlamaModelPreset, LlamaRuntimeRelease, ModelObservation } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
@@ -107,7 +107,7 @@ export async function runServingTask<T>(input: {
       type: "llama-serving.lifecycle", context,
       data: { phase, code, elapsed_ms: performance.now() - started }, parseData: value => Lifecycle.parse(value),
     });
-    console.error(recordEventLine(event));
+    writeEventLine(event);
     input.retainLifecycle?.(event);
   };
   const run = () => withOwnedNativeModel({
