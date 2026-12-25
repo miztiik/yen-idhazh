@@ -1,6 +1,6 @@
 # What gets summarized
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 The knobs that decide how much of an article is read, whether it is summarized
 at all, and what a digest summary needs to publish. The truncation cap bounds
@@ -74,11 +74,18 @@ rejection gates.
   takes `max_verbatim_words` (longest quoted phrase) and `max_title_words`
   (headline word guide).
 - `config/prompts/request-summary-length.txt` is one line added after each
-  article. It asks for `summary_share_of_source` (default 0.15) of the article's
-  words, counted on the text sent after the input cap, in paragraphs of about
+  article. The worker computes the word count from the article's words, counted
+  on the text sent after the input cap:
+  `summary_words_ceiling * (1 - exp(-summary_share_of_source * words / summary_words_ceiling))`.
+  A short article is asked for about `summary_share_of_source` (default 0.2) of
+  its words, and the ask tapers smoothly toward `summary_words_ceiling`
+  (default 200) without passing it. The line asks for paragraphs of about
   `words_per_paragraph` (default 60), each `min_sentences_per_paragraph` to
-  `max_sentences_per_paragraph` sentences. A 1,000-word article is asked for
-  about 150 words in 3 paragraphs. The total has no minimum or maximum.
+  `max_sentences_per_paragraph` sentences.
+
+  | Article words | 200 | 800 | 1,500 | 5,000 |
+  | --- | --- | --- | --- | --- |
+  | Words asked | 36 | 110 | 155 | 199 |
 
 Whether the call asks for a plan at all is `visuals.enabled_kinds`: a
 pipeline-test case that runs the summary-only path sets that list empty, and an
@@ -97,12 +104,15 @@ bands, the overshoot policy and the title word range were deleted rather than
 kept as hints. Rejected: keeping the bands as a line on the console, which would
 be a number with no producer behind it.
 
-**The asked length is a share of the source, not a fixed band.** One band such
-as "at most 180 words" asks a short note and a long study for the same length,
-so one is padded and the other squeezed. A share compresses both by the same
-ratio, with no floor or ceiling to pull a summary away from its source. The line
-follows the article, so the system text stays identical across items and the
-chart request still reuses the system text and article as its prefix.
+**The asked length is a share of the source that tapers to a ceiling, not a
+fixed band.** One band such as "at most 180 words" asks a short note and a long
+study for the same length, so one is padded and the other squeezed. A plain
+share has the opposite fault: a long article is asked for a summary of thousands
+of words, which the model cannot write inside the request timeout. The taper
+keeps the typical article's ask close to the plain share and bends long ones
+toward the ceiling, so no article sits against a hard edge. The line follows the
+article, so the system text stays identical across items and the chart request
+still reuses the system text and article as its prefix.
 
 **One setting answers whether the call plans a picture.** `summarize.asks_for_a_visual_plan`
 was a second spelling of `visuals.enabled_kinds`: only the prompt stamp read it, and an

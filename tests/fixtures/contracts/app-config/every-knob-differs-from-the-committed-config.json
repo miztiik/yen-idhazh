@@ -336,7 +336,8 @@
     "max_verbatim_words": 15,
     "min_sentences_per_paragraph": 3,
     "min_summary_chars": 42,
-    "summary_share_of_source": 0.2,
+    "summary_share_of_source": 0.3,
+    "summary_words_ceiling": 320,
     "words_per_paragraph": 80
   },
   "text_analysis": {
