@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { AssetReceipt, EVALUATE_VERSION } from "../src/declare-faithfulness-api";
 import {
   DEFAULT_FAITHFULNESS_SETTINGS_PATH,
@@ -296,9 +297,9 @@ if (import.meta.main) {
       root: values.root,
       settingsPath: values.settings,
     });
-    console.log(manifest);
+    process.stdout.write(`${manifest}\n`);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : "Faithfulness asset preparation failed");
+    writeLogLine(error instanceof Error ? error.message : "Faithfulness asset preparation failed");
     process.exitCode = 1;
   }
 }

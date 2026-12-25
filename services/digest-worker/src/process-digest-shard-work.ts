@@ -6,6 +6,7 @@ import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contrac
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { VisualType } from "@idhazh/visuals";
 import { buildDigestEvalRow } from "./build-digest-eval-row";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
@@ -140,7 +141,7 @@ export async function processDigestShardWork(input: {
             await input.recordVisual?.({ article: work.article, summary, visual });
           } catch {
             input.signal.throwIfAborted();
-            console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
+            writeEventLine({ event: "digest_visual_attempt_unavailable", stage: "write" });
           }
           await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
           if (input.scoring !== undefined) {
@@ -161,7 +162,7 @@ export async function processDigestShardWork(input: {
                   });
                 } catch {
                   input.signal.throwIfAborted();
-                  console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
+                  writeEventLine({ event: "digest_private_evidence_unavailable" });
                 }
               }
               await writeProgress?.({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow });

@@ -1,5 +1,6 @@
 /** Append one Actions summary from saved evidence, without running or settling any Council work. */
 import { appendFile } from "node:fs/promises";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readCouncilReport } from "./read-council-report";
 import { readCouncilMachineReport } from "./read-council-report-machine";
 import { REPORT_BYTES } from "./read-council-report-proof";
@@ -25,7 +26,7 @@ if (import.meta.main) {
     const logs = await writeCouncilReport(process.cwd(), process.env);
     if (logs.length) process.stdout.write(`${logs.join("\n")}\n`);
   } catch {
-    console.error("::error title=Council reporting::Could not write the Council summary; collection outcome is unchanged");
+    writeLogLine("::error title=Council reporting::Could not write the Council summary; collection outcome is unchanged");
     process.exitCode = 1;
   }
 }

@@ -75,15 +75,15 @@ async function main(argv: readonly string[]) {
     const dates = windowDates(to, days);
     const stories = await readPublishedStories(root, settings.published_root, dates);
     const previous = values.previous === undefined ? null
-      : await readPreviousMap(resolve(root, values.previous), message => console.log(message));
+      : await readPreviousMap(resolve(root, values.previous), message => process.stdout.write(`${message}\n`));
     const request = BuildTopicMapRequestSchema.parse({
       version: TRACK_TOPICS_VERSION, window: { from: dates[0]!, to }, stories, mode: values.mode ?? "auto", previous,
     });
-    console.log(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}`);
+    process.stdout.write(`Building a topic map from ${stories.length} stories, ${dates[0]} to ${to}\n`);
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const map = await call(origin, BUILD_TOPIC_MAP_PATH, request, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(map));
-      console.log(JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages }));
+      process.stdout.write(`${JSON.stringify({ fit_reason: map.fit_reason, ...map.metrics, stages: map.stages })}\n`);
     });
   } else if (command === "describe") {
     const map = await readMap(mapFile);
@@ -109,7 +109,7 @@ async function main(argv: readonly string[]) {
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
-      console.log(JSON.stringify(scored.quality));
+      process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);

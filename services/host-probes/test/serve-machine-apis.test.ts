@@ -435,8 +435,8 @@ test("one machine session files one opening, then a reading for each task timed 
       },
     });
     if (opening === undefined) throw new Error("The opening must be filed");
-    expect(readings.map(reading => [reading.result, reading.taskError === undefined, reading.performanceFiles.length]))
-      .toEqual([[undefined, false, 1], ["later", true, 1]]);
+    expect(readings.map(reading => [reading.result, reading.taskError === undefined, reading.performanceFiles.length, reading.performanceRow?.task_name]))
+      .toEqual([[undefined, false, 1, "failing-task"], ["later", true, 1, "deferred-task"]]);
 
     const registration = await loadTaskPerformanceRegistration(join(fixture.root, "config", "ledgers.json"));
     const rows = [];

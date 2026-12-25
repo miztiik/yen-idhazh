@@ -1,6 +1,7 @@
 /** Time one bounded reply without treating its trace as authority for the request or payload. */
 import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 
 export type OwnedHttpTiming = {
   operation: OperationMetadata;
@@ -11,7 +12,7 @@ export type OwnedHttpTiming = {
 type TimingFailure = "NO_BOUNDED_RESPONSE" | "UNUSABLE_RECEIVING_TRACE" | "TIMING_RECEIPT_REJECTED";
 
 export function warnUnobservedHttpTiming(task: string, code: TimingFailure): void {
-  console.error(JSON.stringify({ event: "native_operation_timing_unavailable", task, code }));
+  writeEventLine({ event: "native_operation_timing_unavailable", task, code });
 }
 
 export function readMatchedResponseContext(headers: Headers, sent: OperationMetadata): OperationMetadata | undefined {

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { EvaluationSplitSchema, type EvaluationSplit } from "@idhazh/common-contracts";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import { captureSimilarityEvaluationFile, emitEvaluationEvent, type EvaluationChatTransport, type EvaluationEventSink } from "./capture-similarity-evaluation";
 import { DEFAULT_CONFIG_DIR, freezeSimilarityEvaluationFiles, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { scoreSimilarityEvaluationFiles } from "./score-similarity-evaluation";
@@ -52,7 +53,7 @@ export async function runEvaluateSimilarityJudgeCli(
   } = {},
 ): Promise<number> {
   const writeOut = io.stdout ?? (text => process.stdout.write(text));
-  const writeErr = io.stderr ?? (text => process.stderr.write(text));
+  const writeErr = io.stderr ?? writeLogText;
   const repoRoot = io.repoRoot ?? REPO_ROOT;
 
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {

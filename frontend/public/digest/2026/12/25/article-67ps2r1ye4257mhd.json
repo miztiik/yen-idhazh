@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Index or group",
+    "y": "Weekly change (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-67ps2r1ye4257mhd",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Sensex","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Nifty","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Nifty Bank","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Nifty Midcap","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Nifty Smallcap 250","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Nifty Pharma","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Nifty Healthcare","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Nifty Oil & Gas (each)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-278-282","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "1.1"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-331-336"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.74","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "1.74%","text": null,"time": null,"unit": "%","value": "-1.74"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-369-373"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.4","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "1.4%","text": null,"time": null,"unit": "%","value": "-1.4"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-458-462"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-2.5","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "2.5%","text": null,"time": null,"unit": "%","value": "-2.5"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-498-502"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.6","version": "2026-11-25"},"element_id": null,"mark_id": "m12","source_text": "1.6%","text": null,"time": null,"unit": "%","value": "-1.6"},
+    {"derived": null,"element_id": "quantity-814-818","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "0.8"},
+    {"derived": null,"element_id": "quantity-871-875","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "0.3"},
+    {"derived": null,"element_id": "quantity-969-973","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "0.1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Weekly Indian index and sector moves",
+  "type": "bar",
+  "version": "2026-11-25"
+}

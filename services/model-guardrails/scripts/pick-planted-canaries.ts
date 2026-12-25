@@ -2,6 +2,7 @@
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { GET_CANARIES_PATH } from "../src/api-paths";
 import { buildPlantedSourcesFile } from "../src/build-planted-sources-file";
 import { GetCanariesResponseSchema } from "../src/declare-canary-routes";
@@ -61,12 +62,12 @@ export async function pickPlantedCanaries(input: {
   if (env.GITHUB_OUTPUT) {
     await appendFile(env.GITHUB_OUTPUT, Object.entries(outputs).map(([key, value]) => `${key}=${value}\n`).join(""), "utf8");
   }
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_canaries_picked",
     run_id: runId,
     ...outputs,
     coverage: answer.coverage,
-  }));
+  })}\n`);
   return { runId, ...outputs, coverage: answer.coverage };
 }
 

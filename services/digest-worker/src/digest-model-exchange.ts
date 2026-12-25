@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { SummarizerReasoningSchema } from "@idhazh/common-contracts/summarizer-reasoning";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { GenerateModelCompletionRequestSchema, ServingApiError } from "@idhazh/llama-serving/contracts";
 import type {
   GenerateModelCompletionRequest, GenerateModelCompletionResponse,
@@ -426,7 +427,7 @@ async function sendCompletion(
         room_tokens: count.window - count.tokens, count_ms: count.elapsedMs, generation_ms: elapsedMs,
       };
       if (exchange.reportPromptCount !== undefined) exchange.reportPromptCount(entry, mismatch);
-      else (mismatch ? console.warn : console.error)(JSON.stringify(entry));
+      else writeEventLine(entry);
     }
     const observation = {
       call, elapsedMs, readings: result?.readings ?? null, budgetTokens,
@@ -438,7 +439,7 @@ async function sendCompletion(
         article, call, payload, ...(result === undefined ? {} : { reply: result.reply }),
       }) ?? undefined;
     } catch {
-      console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
+      writeEventLine({ event: "digest_private_capture_unavailable", call });
     }
     exchange.reportModelCall?.(observation, capture);
   }

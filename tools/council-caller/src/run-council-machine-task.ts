@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { HOST_FINGERPRINT_PRODUCER, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { captureMachineFingerprint } from "@idhazh/host-probes/machine-telemetry";
 import { runRecordingTask, withMachineRecording } from "@idhazh/host-probes/recording-task";
 import { COUNCIL_DIRECTORY, CouncilCellSchema, CouncilInvocationSchema } from "@idhazh/model-guardrails/prepared-contracts";
@@ -121,7 +122,7 @@ export function measureCouncilBounds<Result>(input: {
   const writer = WriterIdentitySchema.parse({ ...opening, job: null, producer: TASK_PERFORMANCE_PRODUCER });
   return measureProfiledCouncilTask({
     ...input, pid: process.pid, date, store, writer, opening: { date, store, writer: opening },
-    kind: "workflow-task", subject: null, warn: reason => console.error(`::warning title=Council bounds telemetry::${reason}`),
+    kind: "workflow-task", subject: null, warn: reason => writeLogLine(`::warning title=Council bounds telemetry::${reason}`),
   });
 }
 
@@ -131,7 +132,7 @@ if (import.meta.main) {
   if (mode === "capture" && separator === undefined) {
     try { await captureCouncilRunner(input); }
     catch {
-      console.error("::warning title=Council machine telemetry::Could not retain the runner's opening fingerprint");
+      writeLogLine("::warning title=Council machine telemetry::Could not retain the runner's opening fingerprint");
       process.exitCode = 1;
     }
   } else if (mode === "run" && separator === "--" && command.length > 0) {

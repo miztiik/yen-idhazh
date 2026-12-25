@@ -5,18 +5,20 @@ import { measureEngineSpeed } from "@idhazh/serve-small-model/engine-speed";
 import { startSmallModelServer } from "@idhazh/serve-small-model/server";
 import { loadModelPreset, loadServingSettings } from "@idhazh/serve-small-model/settings";
 import { ModelResultSchema } from "./declare-test-contracts";
-import type { Answer, ModelResult, TestSettings } from "./declare-test-contracts";
-import type { Article } from "./load-test-run";
+import type { Answer, ModelResult, TestArticle, TestSettings } from "./declare-test-contracts";
 import { buildRequest, readAnswer } from "./plan-task";
 import type { TaskPlan } from "./plan-task";
 
+/** Runs one reply under a task name and returns it with the elapsed time that reading recorded. */
+export type TimeReply = (taskName: string, ask: () => Promise<Answer>) => Promise<Answer>;
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
 
-async function answer(origin: string, plan: TaskPlan, model: string, article: Article, signal: AbortSignal): Promise<Answer> {
+async function answer(origin: string, plan: TaskPlan, model: string, article: TestArticle, signal: AbortSignal): Promise<Answer> {
   const started = performance.now();
   const base = {
     article_id: article.id, source: article.source, title: article.title,
-    input_chars: article.title.length + article.text.length,
+    input_chars: article.title.length + article.text.length, elapsed_ms: null,
   };
   try {
     const reply = await requestCompletion(origin, buildRequest(plan, model, article), signal);
@@ -35,10 +37,10 @@ async function answer(origin: string, plan: TaskPlan, model: string, article: Ar
 
 /** One model's failure is recorded and the other models still run. */
 export async function runModel(input: {
-  root: string; home: string; preset: string; plan: TaskPlan; articles: Article[];
-  settings: TestSettings; signal: AbortSignal;
+  root: string; home: string; preset: string; plan: TaskPlan; articles: TestArticle[];
+  settings: TestSettings; signal: AbortSignal; timeReply: TimeReply;
 }): Promise<ModelResult> {
-  const { root, home, preset, plan, articles, settings, signal } = input;
+  const { root, home, preset, plan, articles, settings, signal, timeReply } = input;
   const result: ModelResult = {
     preset, readiness: null, engine_speed: null, peak_memory_bytes: null, error: null, answers: [],
   };
@@ -47,8 +49,9 @@ export async function runModel(input: {
     const server = await startSmallModelServer({ root, preset, home, signal });
     try {
       result.readiness = server.readiness;
-      for (const article of articles) {
-        result.answers.push(await answer(server.origin, plan, model.id, article, signal));
+      for (const [index, article] of articles.entries()) {
+        result.answers.push(await timeReply(`${plan.task}-${model.id}-a${index + 1}`,
+          () => answer(server.origin, plan, model.id, article, signal)));
       }
       result.peak_memory_bytes = await server.peakMemoryBytes();
     } finally {
