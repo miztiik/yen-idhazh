@@ -18,11 +18,12 @@ const Data = z.strictObject({
   cluster_elapsed_ms: Duration.optional(),
   vector_cache_hits: z.int().nonnegative().optional(),
 });
-export const ClusterEventSchema = CloudEventSchema.safeExtend({
+export const ClusterEventSchema = z.strictObject({
+  ...CloudEventSchema.shape,
   source: z.literal(source),
   type: z.enum(["cluster-stories.lifecycle", "cluster-stories.request"]),
   data: Data,
-}).meta({
+}).refine(value => CloudEventSchema.safeParse(value).success).meta({
   version: CLUSTER_EVENT_VERSION,
   readCompatibility: "current_only; the process that runs the cluster listener reads its events",
   changelog: [{ version: CLUSTER_EVENT_VERSION, change: "Use the shared CloudEvents envelope and W3C trace." }],
