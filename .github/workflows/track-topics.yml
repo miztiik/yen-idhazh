@@ -34,6 +34,8 @@ concurrency:
 
 env:
   ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
   PRESET: config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json
   RUN_DIR: backend/var/track-topics/run
   PREVIOUS_DIR: backend/var/track-topics/previous
@@ -177,6 +179,8 @@ jobs:
         with:
           path: backend/var/track-topics/vector-cache
           key: track-topics-vectors-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   record:
     needs: map
@@ -208,3 +212,5 @@ jobs:
       - name: Land this run's host fingerprint and task performance rows
         if: steps.telemetry.outcome == 'success'
         run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
+      - uses: ./.github/actions/upload-run-log
+        if: always()

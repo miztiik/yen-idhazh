@@ -1,5 +1,6 @@
 /** Run pair filing before threshold review without discovering artifacts or writing a ledger. */
 import { resolve } from "node:path";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { buildSimilarityThresholdRow } from "./build-similarity-threshold-row";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { THRESHOLD_LEDGER } from "./declare-similarity-history";
@@ -70,7 +71,7 @@ export async function loadSimilaritySettlement({ root, configRoot, readLedger }:
         ...probabilityColumns(filed, history.history, date, runId, judge.draw.thresholds_lookback_days, judge.diagnostics.probability_bins),
       });
       const saved = await save(THRESHOLD_LEDGER, SimilarityThresholdRowContract, [reviewed], PRODUCER);
-      console.info(JSON.stringify({
+      process.stdout.write(`${recordEventLine({
         stage: "review-thresholds", date, run_id: runId, filed: saved,
         lower: reviewed.lower_threshold_after, upper: reviewed.upper_threshold_after,
         lower_held_because: reviewed.lower_held_because, upper_held_because: reviewed.upper_held_because,
@@ -78,7 +79,7 @@ export async function loadSimilaritySettlement({ root, configRoot, readLedger }:
         runners_reported: reviewed.runners_reported, runners_expected: reviewed.runners_expected,
         pairs_dealt: reviewed.pairs_dealt, pairs_valid: reviewed.pairs_valid, pairs_agreed: reviewed.pairs_agreed,
         score_drift_status: reviewed.score_drift_status, judge_probability_status: reviewed.judge_probability_status,
-      }));
+      })}\n`);
       return { outcome: persisted || saved ? "completed" : "nothing_to_do" };
     },
   };

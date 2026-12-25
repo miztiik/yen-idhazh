@@ -11,6 +11,8 @@ import {
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogBytes } from "@idhazh/common-contracts/write-log-line";
 
 export interface ByteConsoleSink {
   write(record: Uint8Array): number;
@@ -19,7 +21,11 @@ export interface ByteConsoleSink {
 
 export const stderrConsoleSink: ByteConsoleSink = {
   write(record: Uint8Array): number {
-    return writeSync(2, record, 0, record.byteLength);
+    const written = writeLogBytes(record);
+    // Each record is one validated event line; the console keeps the child's own bytes.
+    const line = new TextDecoder().decode(record).trimEnd();
+    recordEventLine(JSON.parse(line), line);
+    return written;
   },
 };
 

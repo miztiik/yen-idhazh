@@ -4,5 +4,5 @@ import { readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 
 if (import.meta.main) {
   // One compact line, because a step output is one line.
-  console.log(`jobs=${JSON.stringify(listDigestTrialRuns(await readDigestTrialPolicy(process.cwd())))}`);
+  process.stdout.write(`jobs=${JSON.stringify(listDigestTrialRuns(await readDigestTrialPolicy(process.cwd())))}\n`);
 }

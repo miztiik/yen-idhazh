@@ -2,6 +2,7 @@
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
 import type { CloudEvent } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import type { EventAnnotation } from "@idhazh/serve-pipeline-apis/events";
 import { annotateGardenerEvent } from "./annotate-gardener-event";
@@ -40,7 +41,7 @@ async function runGardenerShard(root: string, signal: AbortSignal): Promise<numb
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
-  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
+  if (environment.unprepared) writeLogLine(UNPREPARED_WARNING);
   const context = createRootContext();
   const reply = await superviseGardenerTask({
     root, settings, signal,
@@ -55,7 +56,7 @@ async function runGardenerShard(root: string, signal: AbortSignal): Promise<numb
   });
   if (reply.status === "refused") {
     const report = reportGardenerRefusal(reply);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     return report.exitCode;
   }
   return finishGardenerShard(reply, {
@@ -73,7 +74,7 @@ if (import.meta.main) {
     process.exitCode = await runGardenerShard(root, controller.signal);
   } catch (error) {
     const report = reportGardenerFailure(error, root, controller.signal.aborted);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     process.exitCode = report.exitCode;
   } finally {
     process.off("SIGINT", stop);

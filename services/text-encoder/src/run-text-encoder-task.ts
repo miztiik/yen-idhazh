@@ -136,7 +136,7 @@ if (import.meta.main) {
   try {
     const options = readEncoderOptions(Bun.argv.slice(2), true);
     if (options.help) {
-      console.log("Usage: bun run src/run-text-encoder-task.ts [--root DIR] [--settings FILE] [--preset FILE] [--assets DIR] [--recording-context FILE] -- COMMAND [ARGS]");
+      process.stdout.write("Usage: bun run src/run-text-encoder-task.ts [--root DIR] [--settings FILE] [--preset FILE] [--assets DIR] [--recording-context FILE] -- COMMAND [ARGS]\n");
     } else {
       process.exitCode = await runTextEncoderTask(options);
     }
