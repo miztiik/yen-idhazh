@@ -261,7 +261,7 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "visual_plan_tokens_written",
         ),
         "backend/utilities/server_memory_mark.py": ("llama_rss_peak_bytes",),
-        "backend/idhazh/visual_population.py": (
+        "services/digest-worker/src/read-digest-visual-history.ts": (
             "planned_type", "rendered_type", "downgrade_depth", "marks",
         ),
     }

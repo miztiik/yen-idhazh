@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pyarrow.parquet
 import pytest
+from pydantic import ValidationError
 from support.ledger import writer_identity
 from support.paths import REPO_ROOT
 
@@ -19,6 +20,8 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Format, Period
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.visual import PlanDecision
+from idhazh.contracts.visual_decision import NoneReason, VisualState
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
 from idhazh.ledger import keys, parquet, raw_files
 from idhazh.ledger.persist import file_columns, read_envelope
@@ -323,3 +326,17 @@ def test_date_arguments_require_explicit_real_utc_days(
     assert result.stdout == b""
     assert b"--date" in result.stderr
     assert not (tmp_path / "state").exists()
+
+
+def test_old_attempts_remain_readable_without_invented_outcome_evidence() -> None:
+    old = VisualAttemptRow(
+        version="2026-10-27T11:32", date=DAYS[0], run_id=f"{DAYS[0]}-1", item_id="energy-01",
+        decision=PlanDecision.NONE, none_reason=NoneReason.MODEL_DECLINED,
+        state=VisualState.ABSENT,
+    )
+    read = VisualAttemptRow.from_csv_row(old.csv_row())
+    assert read == old
+    assert read.planned_type is read.rendered_type is None
+    assert read.gate_floor_applied is None
+    with pytest.raises(ValidationError):
+        VisualAttemptRow.model_validate(old.model_dump() | {"planned_type": "bar"})

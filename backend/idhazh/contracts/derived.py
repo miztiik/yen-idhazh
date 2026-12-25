@@ -104,9 +104,10 @@ DerivedUnit = Annotated[str, StringConstraints(min_length=1, max_length=UNIT_MAX
 class DerivedFunction(StrEnum):
     """The five ways code may reach a number the article did not write.
 
-    Each member's arithmetic is defined by the implementation of the same name in
-    `idhazh.derived_values`, and `inputs` is ordered because two of them read the
-    order: a share's part comes first and its whole follows.
+    Each member's arithmetic is defined by the function of the same name in the
+    visual compiler (`backend/visuals/src/resolve-visual-values.ts`), and
+    `inputs` is ordered because two of them read the order: a share's part comes
+    first and its whole follows.
     """
 
     #: How many of the input elements there are. Unitless - a count of things

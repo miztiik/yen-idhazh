@@ -9,9 +9,9 @@ import type { VisualData } from './types';
 const VISUAL_DATA_PATH =
 	/^digest\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})\.json$/;
 
-/** Protocol stamp, held to the Python authority by the visual binding test. */
+/** Protocol stamps, held to the compiler's by the drawing vocabulary test. */
 export const RENDERER_VERSION = '2026-10-27T05:00';
-const OPTIONAL_EMPHASIS_VERSION = '2026-11-21';
+export const OPTIONAL_EMPHASIS_VERSION = '2026-11-21';
 export const DRAWABLE = ['bar', 'dot', 'line', 'scatter', 'bubble', 'slope', 'stacked_bar', 'pie', 'histogram'] as const;
 export const MAX_PIE_PARTS = 5;
 export const MAX_MARKS_PER_CHANNEL = 8;
