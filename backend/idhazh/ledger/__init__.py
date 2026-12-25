@@ -43,7 +43,6 @@ from idhazh.ledger.keys import (
     ITEM_HEALTH_KEY,
     ITEM_HEALTH_RULE,
     OBSERVATION_KEY,
-    VISUAL_PRUNE_KEY,
     Preference,
     door_contract,
     door_key,
@@ -119,7 +118,6 @@ from idhazh.ledger.rows import (
     load_health_history,
     load_published,
     load_retirements,
-    load_visual_prunes,
 )
 
 # Grouped by the module that holds each name, so this list reads as the index of
@@ -209,7 +207,6 @@ __all__ = [  # noqa: RUF022
     "ITEM_HEALTH_KEY",
     "ITEM_HEALTH_RULE",
     "OBSERVATION_KEY",
-    "VISUAL_PRUNE_KEY",
     "Preference",
     "door_contract",
     "door_key",
@@ -236,5 +233,4 @@ __all__ = [  # noqa: RUF022
     "load_health_history",
     "load_published",
     "load_retirements",
-    "load_visual_prunes",
 ]

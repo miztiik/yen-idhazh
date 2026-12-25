@@ -93,36 +93,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "unit_id:s"
     ]
   },
-  "visual-prunes": {
-    schemaVersion: "2026-12-24",
-    fields: [
-      "version:s",
-      "date:s",
-      "run_id:s",
-      "policy_months:i",
-      "max_deletes_per_run:i",
-      "dry_run:b",
-      "cutoff_date:s?",
-      "window_start:s?",
-      "window_end:s?",
-      "candidates_found:i",
-      "deleted:i",
-      "skipped_by_fuse:i",
-      "fuse_tripped:b",
-      "bytes_reclaimed:i",
-      "oldest_kept:s?",
-      "payload_bytes_before:i",
-      "payload_bytes_after:i",
-      "ledger:s",
-      "covers:s",
-      "attempt:i",
-      "job:s?",
-      "pipeline_name:s?",
-      "task_name:s?",
-      "shard:i",
-      "unit_id:s"
-    ]
-  },
   "visual-design-attempts": {
     schemaVersion: "2026-11-25",
     fields: [

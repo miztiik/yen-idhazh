@@ -140,6 +140,9 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       }),
       pruneCases.accept("a window that is one day", { window_start: "2025-09-01", window_end: "2025-09-01" }),
       pruneCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      pruneCases.accept("a row written before the window cells", {
+        version: "2026-09-06T13:00", window_start: undefined, window_end: undefined,
+      }),
       pruneCases.refuse("a fuse flag that disagrees with the skipped count", { fuse_tripped: false }),
       pruneCases.refuse("a switched-off policy that names a cutoff", { ...switchedOff, cutoff_date: "2025-10-02" }),
       pruneCases.refuse("a live policy with no cutoff", { cutoff_date: null }),
