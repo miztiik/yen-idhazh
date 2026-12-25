@@ -107,9 +107,8 @@ def _bounded_native_refusal(stderr: str) -> str:
         (line.split("error:", 1)[1].strip() for line in lines if "error:" in line),
         lines[0] if lines else "",
     )
-    reason = reason.replace(str(REPO_ROOT), "<checkout>")
-    reason = reason.replace(REPO_ROOT.as_posix(), "<checkout>")
-    reason = re.sub(r"""[A-Za-z]:[\\/][^\s"'`]+""", "<absolute-path>", reason)
+    reason = reason.replace("\\", "/").replace(f"{REPO_ROOT.as_posix()}/", "")
+    reason = re.sub(r"""[A-Za-z]:/[^\s"'`]+""", "<absolute-path>", reason)
     reason = re.sub(r"""(?<![A-Za-z0-9._-])/[^\s"'`]+""", "<absolute-path>", reason)
     reason = " ".join(reason.split()).encode("ascii", "backslashreplace").decode("ascii")
     if reason.startswith(_CLI):

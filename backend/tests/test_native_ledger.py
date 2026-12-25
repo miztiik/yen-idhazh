@@ -86,6 +86,13 @@ def test_real_native_refusal_is_one_checkout_relative_error_line() -> None:
     assert "\n" not in reason
 
 
+def test_real_native_refusal_names_the_missing_file_relative_to_the_checkout() -> None:
+    request = _request().model_copy(update={"config_root": "docs"})
+
+    with pytest.raises(ValueError, match=r"lstat 'docs/ledgers\.json'"):
+        native_ledger._command(request, timeout_seconds=20)
+
+
 def test_native_process_has_a_real_subprocess_timeout() -> None:
     with pytest.raises(RuntimeError, match="timed out after"):
         native_ledger._command(_request(), timeout_seconds=0.000001)
