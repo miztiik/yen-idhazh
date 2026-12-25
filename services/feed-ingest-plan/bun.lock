@@ -5,13 +5,13 @@
     "": {
       "name": "@idhazh/feed-ingest-plan",
       "dependencies": {
-        "@idhazh/common-contracts": "file:../../packages/common-contracts",
-        "@idhazh/data-delivery": "file:../../packages/data-delivery",
-        "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
-        "@idhazh/host-probes": "file:../../services/host-probes",
-        "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
-        "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
-        "@idhazh/task-performance": "file:../task-performance",
+        "@idhazh/common-contracts": "link:../../packages/common-contracts",
+        "@idhazh/data-delivery": "link:../../packages/data-delivery",
+        "@idhazh/host-fingerprints": "link:../../services/host-fingerprints",
+        "@idhazh/host-probes": "link:../../services/host-probes",
+        "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+        "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
+        "@idhazh/task-performance": "link:../task-performance",
         "apache-arrow": "^21.2.0",
         "bottleneck": "2.19.5",
         "compromise": "14.19.0",
@@ -34,29 +34,23 @@
     },
   },
   "packages": {
-    "@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
+    "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
-    "@idhazh/data-delivery": ["@idhazh/data-delivery@file:../../packages/data-delivery", { "dependencies": { "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
+    "@idhazh/data-delivery": ["@idhazh/data-delivery@link:../../packages/data-delivery", {}],
 
-    "@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@file:../host-fingerprints", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "typescript": "^5.9.3" } }],
+    "@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@link:../host-fingerprints", {}],
 
-    "@idhazh/host-probes": ["@idhazh/host-probes@file:../host-probes", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/host-fingerprints": "file:../../services/host-fingerprints", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis", "@idhazh/task-performance": "file:../task-performance", "hono": "4.13.13", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
+    "@idhazh/host-probes": ["@idhazh/host-probes@link:../host-probes", {}],
 
-    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
+    "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@link:../../packages/ledger-file-writer", {}],
 
-    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
+    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../serve-pipeline-apis", {}],
 
-    "@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "zod": "^4.1.12" } }],
+    "@idhazh/task-performance": ["@idhazh/task-performance@link:../task-performance", {}],
 
     "@mixmark-io/domino": ["@mixmark-io/domino@2.2.0", "", {}, ""],
 
     "@nodable/entities": ["@nodable/entities@3.1.0", "", {}, ""],
-
-    "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "", {}, ""],
-
-    "@opentelemetry/core": ["@opentelemetry/core@2.12.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, ""],
-
-    "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.43.0", "", {}, ""],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
@@ -172,30 +166,6 @@
 
     "zod": ["zod@4.6.7", "", {}, ""],
 
-    "@idhazh/host-fingerprints/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-fingerprints/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints": ["@idhazh/host-fingerprints@file:../host-fingerprints", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance": ["@idhazh/task-performance@file:../task-performance", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis", "zod": "^4.1.12" } }],
-
-    "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/task-performance/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/task-performance/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/task-performance/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
     "@types/node/undici-types": ["undici-types@7.24.6", "", {}, ""],
 
     "bun-types/@types/node": ["@types/node@26.6.5", "", { "dependencies": { "undici-types": "~8.9.0" } }, ""],
@@ -212,35 +182,9 @@
 
     "htmlparser2/domutils": ["domutils@3.2.2", "", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, ""],
 
-    "@idhazh/host-fingerprints/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/task-performance/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/task-performance/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
     "bun-types/@types/node/undici-types": ["undici-types@8.9.0", "", {}, ""],
 
     "htmlparser2/domutils/dom-serializer": ["dom-serializer@2.0.0", "", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.2", "entities": "^4.2.0" } }, ""],
-
-    "@idhazh/host-probes/@idhazh/host-fingerprints/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance/@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
-
-    "@idhazh/host-probes/@idhazh/task-performance/@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "1.5.0", "typescript": "^5.9.3" } }],
 
     "htmlparser2/domutils/dom-serializer/entities": ["entities@4.5.0", "", {}, ""],
   }
