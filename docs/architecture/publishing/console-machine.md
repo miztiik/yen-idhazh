@@ -73,10 +73,11 @@ the same shard. Throttling and host steal, when recorded, appear only in the
 key.
 
 Time per article divides each successful ready-work shard's task CPU, elapsed
-and model seconds by its completed units. A pill picks Digest articles or
-Council verdicts, so the two are never pooled. Each point is the middle shard
-of one run or one UTC day, and the band on task CPU spans the 10th to 90th
-percentile shard.
+and model seconds by its completed units. A shard that called no model is left
+out, because what it finished was not the work being timed. A pill picks Digest
+articles or Council verdicts, so the two are never pooled. Each point is the
+middle shard of one run or one UTC day, and the band on task CPU spans the 10th
+to 90th percentile shard.
 
 RAM uses the task API's lowest available KiB and the total from that same
 sample. Each period's line is the least RAM any measured shard had left, and its
