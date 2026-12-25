@@ -139,7 +139,9 @@ production.** The Python encoder ran under an exactly pinned `onnxruntime` and a
 not: the day the first reading used was written on CPUs of five models, and a fresh
 re-encode on one machine differs from it on 3.3 to 5.6 percent of bytes,
 because an int8 kernel rounds by instruction set. A pin removes one cause of
-movement, the release, and leaves the other. The service's lockfile still fixes
+movement, the release, and leaves the other, so the encoder preset states the
+oldest runtime versions it accepts rather than one release. The service's
+lockfile still fixes
 its release for an ordinary install, but nothing reads the lock as a promise
 about the bytes, and a measured reading costs less than a promise the project
 cannot keep. When `services/text-encoder/bun.lock`

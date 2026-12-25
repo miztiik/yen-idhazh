@@ -69,12 +69,12 @@ test("the scratch candidate changes the selection without moving the serving rec
     await writeFile(join(authorityRoot, "llama-serving.json"), JSON.stringify(settings));
     const app = {
       models_file: "models/other-model.json", model_server: { base_url: "http://[::1]:8080/" },
-      run: { trial_state_dirname: null, delivery_enabled: false },
+      run: { delivery_enabled: false },
     };
     await writeFile(join(authorityRoot, "idhazh.json"), JSON.stringify(app));
     const bytes = JSON.stringify({ version: LLAMA_SERVING_CONTRACT_VERSION, summarizer: entry });
     await writeFile(join(authorityRoot, preset.models_file), bytes);
-    await stageCandidateConfig(root, preset.models_file, "test-trial");
+    await stageCandidateConfig(root, preset.models_file);
     const path = join(configRoot, preset.models_file);
     const selected = await readServingPreset({ configRoot, authorityRoot });
     expect(selected.entry).toEqual(preset.entry);
@@ -82,7 +82,7 @@ test("the scratch candidate changes the selection without moving the serving rec
     expect(selected.preset_sha256).toBe(digest(bytes));
     expect(selected.native).toEqual({ url: "http://[::1]:8080", host: "::1", port: 8080 });
     const pointer = join(configRoot, "idhazh.json");
-    const scratch = { ...app, models_file: preset.models_file, run: { ...app.run, trial_state_dirname: "test-trial" } };
+    const scratch = { ...app, models_file: preset.models_file };
     expect(JSON.parse(await readFile(pointer, "utf8"))).toEqual(scratch);
     await writeFile(path, JSON.stringify({
       version: LLAMA_SERVING_CONTRACT_VERSION, summarizer: { ...entry, revision: "f".repeat(40) },
@@ -91,7 +91,7 @@ test("the scratch candidate changes the selection without moving the serving rec
     await writeFile(path, bytes);
     await writeFile(pointer, JSON.stringify({ ...scratch, model_server: { base_url: "http://127.0.0.1:8081" } }));
     await expect(readServingPreset({ configRoot, authorityRoot })).rejects.toThrow("cannot change the committed model server address");
-    await expect(stageCandidateConfig(root, "../config/idhazh.json", undefined)).rejects.toThrow();
+    await expect(stageCandidateConfig(root, "../config/idhazh.json")).rejects.toThrow();
   });
 });
 

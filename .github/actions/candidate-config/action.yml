@@ -6,26 +6,17 @@ inputs:
     description: Models file relative to config; empty uses the committed pointer.
     required: false
     default: ''
-  trial_state:
-    description: >-
-      The trial state root under `state/`, as `run.trial_state_dirname`.
-      A case-specific config may add `run.trial_case_dirname` below this root.
-      Empty keeps the committed value, which is production.
-    required: false
-    default: ''
 
 runs:
   using: composite
   steps:
     - uses: oven-sh/setup-bun@v2
       with:
-        bun-version: '1.5.0'
+        bun-version: '>=1.5.0'
     - shell: bash
       env:
         CANDIDATE_MODELS_FILE: ${{ inputs.models_file }}
-        CANDIDATE_TRIAL_STATE: ${{ inputs.trial_state }}
       run: |
         set -euo pipefail
         bun install --frozen-lockfile --cwd services/llama-serving
-        bun run --no-install services/llama-serving/src/stage-candidate-config.ts \
-          --models-file="$CANDIDATE_MODELS_FILE" --trial-state="$CANDIDATE_TRIAL_STATE"
+        bun run --no-install services/llama-serving/src/stage-candidate-config.ts --models-file="$CANDIDATE_MODELS_FILE"

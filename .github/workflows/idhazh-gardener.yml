@@ -133,7 +133,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.5.0'
+          bun-version: '>=1.5.0'
 
       # Required: a plan that cannot import its own packages is a failed wake.
       # The Gardener package links every `link:` package it names to its source,
@@ -237,7 +237,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.5.0'
+          bun-version: '>=1.5.0'
 
       # Required: a shard that cannot import its own packages is a failed wake.
       - name: Install what the shard imports
@@ -320,7 +320,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.5.0'
+          bun-version: '>=1.5.0'
 
       # Required: a job that cannot import its own packages is a failed wake,
       # and the next daily wake tries again.
