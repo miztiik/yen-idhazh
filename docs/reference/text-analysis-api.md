@@ -181,14 +181,14 @@ capabilities declare `null`. Disabled language defaults are empty.
 
 | Setting | Initial value or rule |
 | --- | --- |
-| `version` | `2026-11-09` with newest-first changelog |
+| `version` | `2026-12-25` with newest-first changelog |
 | `enabled` | `true` |
 | listener | `127.0.0.1:3020` |
 | maximum body | `1,048,576` bytes |
 | body-read deadline | `5,000` milliseconds |
 | graceful shutdown | `15,000` milliseconds |
 | `max_concurrent_requests` | `2`; schema permits one or two |
-| `spacy_version` | `3.8.18` |
+| `spacy_version` | `>=3.8.18`; the service reports the installed release |
 | model versions | `3.8.0` |
 | logging | `INFO`, maximum event size `4,096` bytes |
 
