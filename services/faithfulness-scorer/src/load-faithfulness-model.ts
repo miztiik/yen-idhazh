@@ -23,6 +23,8 @@ export async function loadFaithfulnessModel(
   threads: number,
 ): Promise<FaithfulnessModel> {
   const tokenizer = Tokenizer.fromFile(tokenizerFile);
+  // ONNX Runtime warns about devices it cannot list on a CI machine; only its errors belong in the log.
+  env.logLevel = "error";
   const session = await InferenceSession.create(graph, {
     executionProviders: ["cpu"], executionMode: "sequential", intraOpNumThreads: threads,
   });

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { createRootContext, readCloudEvent } from "@idhazh/common-contracts";
+import { createCloudEvent, createRootContext, readCloudEvent } from "@idhazh/common-contracts";
 import { ServerEventDataSchema, serverLogFilename } from "../src/server-evidence";
 import type { ServerRun } from "../src/server-evidence";
 import { createRequestFailureEvent, readRequestFailureEvent } from "../src/create-request-failure-event";
@@ -67,6 +67,23 @@ test("invalid diagnostic JSON remains a safe warning", async () => {
     expect(events.find(event => event.data.phase === "module_failed")?.data)
       .toMatchObject({ severity: "warning", code: "CHILD_DIAGNOSTIC_INVALID" });
     expect(error).not.toContain("PRIVATE_INVALID_JSON");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("a lifecycle event from a server the child runs is relayed as it stands", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "api-nested-"));
+  const run = { run_id: "700", attempt: 3, started_at: "2026-11-05T00:00:00Z", context: createRootContext() };
+  const nested = createCloudEvent({
+    source: "/services/serve-pipeline-apis", type: "hono.server", context: createRootContext(),
+    data: {
+      server_name: "hono-server", group: "text-encoder", run_id: "700", attempt: 3,
+      severity: "info", phase: "ready", duration_ms: 1, exit_code: null, code: null,
+    },
+    parseData: value => ServerEventDataSchema.parse(value),
+  });
+  try {
+    const { error } = await writeEvents(directory, run, JSON.stringify(nested));
+    expect(error.trim().split("\n").map(line => JSON.parse(line))[1]).toEqual(nested);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
