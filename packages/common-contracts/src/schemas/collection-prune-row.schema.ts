@@ -5,9 +5,16 @@ import {
 } from "./primitives";
 import { GardenerFaultSchema, RecoveryNoteSchema, StopReasonSchema, stopFor } from "./gardener-fault.schema";
 
-// The Pydantic `CollectionPruneRow` is the authority for this persisted shape: the key order below is the
-// physical column order, `cone_bytes` and the four fold cells are retired but stay because committed files
-// carry those columns, and `test_gardener_typescript_bindings.py` holds this copy to the model.
+// One row per task per wake, whatever the task walked. This schema declares the persisted shape: the key
+// order below is the physical column order, and `cone_bytes` and the four fold cells are retired but stay
+// because committed files carry those columns.
+//
+// `stopped_because` says whether a pass cleared its backlog, and `fault` why one that stopped did. `recovered`
+// lists the faults the pass recorded instead of stopping. Neither holds text the pass read: a word, a period
+// and a member id are all either carries (Guardrail #11).
+//
+// `deleted` and `bytes_freed` mean the same on a dry run as on a live one: what the pass took, or would have
+// taken. `dry_run` says which.
 export const COLLECTION_PRUNE_ROW_VERSION = "2026-10-09" as const;
 
 // A member's id as its own collection spells it: a GitHub artifact or run is a decimal number, and a ledger
@@ -32,26 +39,31 @@ const collectionPruneRowCells = z.strictObject({
   date: DateStampSchema.describe("The UTC day the pass ran."),
   task: SlugSchema.describe("The name of the task's declaration, which is the file's stem under `config/gardener/`."),
   run_id: RunIdSchema,
-  attempt: z.int().min(1),
-  job: ServerJobSchema,
-  shard: count,
+  attempt: z.int().min(1).describe("Which attempt of that run; a re-run keeps its run and counts up."),
+  job: ServerJobSchema.describe("The job that ran the task: `run-tasks`, or `history`, the one job that rewrites history."),
+  shard: count.describe("Which shard of that job; two shards of one run each land their own record."),
   since: nullableDay.describe("The oldest day a member could be created on and still qualify; null when the window has no lower end."),
   until: nullableDay.describe("The newest day a member could be created on and still qualify, inclusive; null when the window has no upper end."),
   max_deletes_per_run: count.nullable().describe("The ceiling in force. Null is no ceiling at all. 0 is a survey."),
-  dry_run: z.boolean(),
-  candidates_seen: count,
-  selected: count,
-  deleted: count,
-  bytes_freed: count,
-  stopped_because: StopReasonSchema,
-  fault: GardenerFaultSchema.nullable().default(null),
-  recovered: z.array(RecoverySchema).default(() => []),
-  resume_from: MemberIdSchema.nullable().default(null),
-  handled_through: nullableDay,
-  duration_ms: count,
-  work_ended_at: TimestampSchema,
-  cone_bytes: nullableCount,
-  downloaded_bytes: nullableCount,
+  dry_run: z.boolean().describe("True when the pass only reported; nothing was deleted."),
+  candidates_seen: count.describe("Members the listing yielded before the pass stopped, within its period range; never the size of the collection."),
+  selected: count.describe("Of those, how many the window held."),
+  deleted: count.describe("How many the pass removed, or would have removed on a dry run."),
+  bytes_freed: count.describe("What those deletes freed, or would free; 0 for members with no readable size."),
+  stopped_because: StopReasonSchema.describe("Why the pass ended."),
+  fault: GardenerFaultSchema.nullable().default(null).describe("Why a failed or deferred pass stopped; never the text of an error."),
+  recovered: z.array(RecoverySchema).default(() => [])
+    .describe("Faults the pass recorded instead of stopping, one note per period or member, in the order met."),
+  resume_from: MemberIdSchema.nullable().default(null).describe(
+    "The member the next pass begins at; on a dry run that walked from a mark, where a live pass would begin. "
+    + "Null on an exhausted pass, and on one that failed before it could name a member."),
+  handled_through: nullableDay.describe(
+    "The newest UTC day through which every member was handled by a pass with this row's `dry_run`; "
+    + "the next pass starts the day after it."),
+  duration_ms: count.describe("This task's own wall clock, not the shard's and not the push."),
+  work_ended_at: TimestampSchema.describe("The UTC instant the shard finished its work and began to publish."),
+  cone_bytes: nullableCount.describe("Retired: bytes of the shard's owned folders. New rows leave it null."),
+  downloaded_bytes: nullableCount.describe("Bytes the shard fetched for its tasks, the same on every row of its record."),
   // The four fold cells record a fold that no longer runs; empty says "did not run", where 0 says "ran and found nothing".
   fold_dry_run: z.boolean().nullable().default(null),
   folded_days: nullableCount,
