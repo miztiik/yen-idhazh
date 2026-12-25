@@ -1,6 +1,6 @@
 {
   "version": "2026-12-24",
-  "presets": ["models/gemma-4-e2b-it-litert.json", "models/qwen3-5-2b-int8-litert.json"],
+  "presets": ["models/gemma-4-e2b-it-litert.json"],
   "input_max_chars": 8000,
   "tasks": {
     "summarize": {
@@ -14,7 +14,7 @@
     "stance": { "prompt_file": "prompts/small-model/judge-stance.txt", "max_tokens": 256, "top_k": 1 },
     "tags": { "prompt_file": "prompts/small-model/pick-tags.txt", "max_tokens": 128, "top_k": 1 }
   },
-  "engine_benchmark": { "prefill_tokens": 1024, "decode_tokens": 256 },
+  "engine_benchmark": null,
   "examples": [
     {
       "id": "chip-export-ban",
