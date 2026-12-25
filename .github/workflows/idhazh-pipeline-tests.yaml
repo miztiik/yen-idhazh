@@ -237,6 +237,8 @@ jobs:
     # What one runner may take, and `pipeline-tests.budget_minutes` is where it
     # is written. A test holds the two together.
     timeout-minutes: 140
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     strategy:
       # One runner that fails costs its own shards, never its siblings': the
       # rest still report what the model did with their articles.
@@ -406,6 +408,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
   retained:
     needs: plan
     if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
@@ -414,6 +419,8 @@ jobs:
     permissions:
       contents: read
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.retained_budget_minutes) }}
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - uses: actions/checkout@v6
         with:
@@ -478,6 +485,9 @@ jobs:
           path: backend/var/retained-article-verification/
           if-no-files-found: error
           retention-days: 90
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()
 
   # Every runner's articles, put back together per test case and read against
   # the draw. A runner that failed is still reported: its articles are named as

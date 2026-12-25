@@ -32,6 +32,8 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
     steps:
       - uses: actions/checkout@v6
 
@@ -109,3 +111,6 @@ jobs:
             ${{ steps.prepare.outputs.output_directory }}/logs/
             ${{ steps.prepare.outputs.native_log_directory }}/
           if-no-files-found: warn
+
+      - uses: ./.github/actions/upload-run-log
+        if: always()

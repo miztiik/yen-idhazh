@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createCloudEvent, createRootContext } from "@idhazh/common-contracts";
 import { PreparedBatchDeliveryError } from "@idhazh/data-delivery";
 import { ENCODER_VERSION } from "../../text-encoder/src/declare-encoder-contracts";
+import { SEARCH_VERSION } from "../../text-encoder/src/declare-search-contracts";
 import {
   describeDigestPublisherRoutes, DIGEST_PUBLISH_VERSION, PublishDigestReceiptSchema,
   PublishDigestRefusalSchema, PublishDigestRequestSchema, PublishDigestResultSchema,
@@ -175,15 +176,25 @@ test("the supervisor forwards typed site warnings and cleanup or gate failures w
   });
 });
 
-test("the supervisor forwards the events of the servers the Publisher runs and its own file warning", () => {
+test("the supervisor forwards the events of the servers the Publisher runs and its own file warnings", () => {
   const context = createRootContext();
   const relayed = [
     { source: "/services/cluster-stories", type: "cluster-stories.request", data: { phase: "completed", articles: 2 } },
     { source: "/services/text-encoder", type: "text-encoder.lifecycle", data: { version: ENCODER_VERSION, phase: "ready" } },
+    { source: "/services/text-encoder/search-encoder", type: "search-encoder.lifecycle", data: { version: SEARCH_VERSION, phase: "started" } },
     { source: "/services/host-probes", type: "host_probe_completed", data: { operation: "sample", outcome: "handled" } },
   ].map(input => createCloudEvent({ ...input, context, parseData: value => value }));
   for (const event of [...relayed, {
     event: "published-history-file-skipped", day: "2026-12-20",
     path: "state/compact/published/2026/12.parquet", reason: "unreadable-ledger-file",
-  }]) expect(decodePublisherDiagnostic(event, context).kind).toBe("native_event");
+  }, {
+    event: "day-metrics-ledger-read", ledger: "item-health", date: "2026-12-20", kind: "settled-cell",
+    path: "raw/item-health/2026/12/20", cell: "machine_job",
+  }, {
+    event: "console-band-host-evidence", ledger: "host-fingerprint", day: "2026-12-20", kind: "index-missing",
+    path: "compact/host-fingerprint/index/daily.json",
+  }, { event: "search-index.incompatible-embeddings", date: "2026-12-20", model_id: "earlier-model", dimensions: 384, dtype: "int8" },
+  { event: "search-index.invalid-vector", date: "2026-12-20", item_id: "item-1", dimensions: 768 },
+  { event: "ledger_write_skipped", ledger: "published", family: "published", lifecycle_status: "paused", row_count: 1 },
+  ]) expect(decodePublisherDiagnostic(event, context).kind).toBe("native_event");
 });
