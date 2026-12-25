@@ -10,6 +10,7 @@ and a fold of it would invent a total nobody reads (`docs/concepts/telemetry.md`
 from __future__ import annotations
 
 import re
+import sys
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -92,11 +93,23 @@ def _day_segments(value: str) -> tuple[str, str, str]:
 
 
 @cache
-def _trace_prefix() -> tuple[str, ...]:
+def _committed_trace_prefix() -> tuple[str, ...]:
     entry = registry_entries(read_registry())[LedgerName.TRACES]
     if entry.grain is not Grain.DAY_TREE:
         raise ValueError("the traces registry entry is not a day tree")
     return entry.prefix
+
+
+def _trace_prefix() -> tuple[str, ...]:
+    # Trial writers already carry an override in the retained path registry.
+    if "idhazh.ledger.paths" in sys.modules:
+        from idhazh.ledger.paths import entry
+
+        active = entry(LedgerName.TRACES)
+        if active.grain is not Grain.DAY_TREE:
+            raise ValueError("the traces registry entry is not a day tree")
+        return active.prefix
+    return _committed_trace_prefix()
 
 
 def committed_trace_day_path(state_dir: Path, date: str) -> Path:

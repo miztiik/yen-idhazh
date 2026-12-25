@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
@@ -37,6 +38,22 @@ def test_a_committed_trace_path_sits_under_its_run_day(tmp_path: Path) -> None:
         state, run_id="2026-08-21-1", attempt=1, job=ServerJob.WORK, shard=0
     )
     assert path == state / "traces" / "2026" / "08" / "21" / "2026-08-21-1-1-work-00.jsonl"
+
+
+def test_an_active_trial_registry_moves_only_the_trace_root(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    with ledger.use_registry(ledger.overlay_registry(("pipeline-tests", "sample"))):
+        path = committed_trace_path(
+            state, run_id="2026-08-21-1", attempt=1, job=ServerJob.WORK, shard=0
+        )
+        relative = committed_trace_relpath(
+            run_id="2026-08-21-1", attempt=1, job=ServerJob.WORK, shard=0
+        )
+
+    suffix = Path("raw") / "traces" / "pipeline-tests" / "sample" / "2026" / "08" / "21"
+    suffix /= "2026-08-21-1-1-work-00.jsonl"
+    assert path == state / suffix
+    assert relative == f"state/{suffix.as_posix()}"
 
 
 def test_a_run_id_that_is_not_a_date_and_ordinal_is_refused() -> None:
