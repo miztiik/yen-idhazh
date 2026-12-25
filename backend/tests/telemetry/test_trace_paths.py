@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from idhazh import ledger
 from idhazh.contracts.base import ServerJob
+from idhazh.ledger import overlay_registry, use_registry
 from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
 
@@ -42,7 +42,7 @@ def test_a_committed_trace_path_sits_under_its_run_day(tmp_path: Path) -> None:
 
 def test_an_active_trial_registry_moves_only_the_trace_root(tmp_path: Path) -> None:
     state = tmp_path / "state"
-    with ledger.use_registry(ledger.overlay_registry(("pipeline-tests", "sample"))):
+    with use_registry(overlay_registry(("pipeline-tests", "sample"))):
         path = committed_trace_path(
             state, run_id="2026-08-21-1", attempt=1, job=ServerJob.WORK, shard=0
         )
