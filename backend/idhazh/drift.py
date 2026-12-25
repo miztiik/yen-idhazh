@@ -24,7 +24,7 @@ from statistics import median
 from typing import Final
 from urllib.parse import urlsplit
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.knobs.evaluation import DriftConfig
 from idhazh.contracts.ledger_name import LedgerName
@@ -114,9 +114,9 @@ def read_windows(state_dir: Path, *, today: date, recent_days: int, baseline_day
     """Read only the days touched by two completed-day UTC windows.
 
     `day_partition.days_in_window` names both ends, so a cover of `n` days reads
-    the rows of at most `n + 1` days and reads exactly those days, through the
-    ledger door's bounded day read (`ledger.load_days`): each day from the one
-    file that serves it, settled on its own.
+    the rows of at most `n + 1` days and reads exactly those days through the
+    native operator reader: each day comes from the one file that serves it and
+    is settled on its own.
 
     A day the ledger never recorded holds no row, which is not a fault: a run
     that scored nothing that day wrote nothing that day.
@@ -130,7 +130,9 @@ def read_windows(state_dir: Path, *, today: date, recent_days: int, baseline_day
     dates = days_in_window(
         (today - timedelta(days=1)).isoformat(), recent_days + baseline_days - 1
     )
-    rows = ledger.load_days(state_dir, LedgerName.SUMMARY_QUALITY_EVALS, dates, model=EvalRow)
+    rows = native_ledger.load_days(
+        state_dir, LedgerName.SUMMARY_QUALITY_EVALS, dates, model=EvalRow
+    )
     for row in rows:
         when = date.fromisoformat(row.date)
         if not baseline_start <= when < today:

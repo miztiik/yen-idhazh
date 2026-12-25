@@ -74,7 +74,7 @@ from idhazh import config  # noqa: E402
 from idhazh.contracts.label_row import LabelRow, LabelTag, LabelVerdict  # noqa: E402
 from idhazh.evals import evidence, labels  # noqa: E402
 from idhazh.evals.writer import records as _score_records  # noqa: E402
-from idhazh.ledger import STATE_DIRNAME  # noqa: E402
+from idhazh.ledger_registry import STATE_DIRNAME  # noqa: E402
 from idhazh.sanitize import sanitize  # noqa: E402
 
 RULE: Final = "-" * 72

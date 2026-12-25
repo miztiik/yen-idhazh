@@ -11,10 +11,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from idhazh import config, crash_trace, ledger
+from idhazh import config, crash_trace
+from idhazh.ledger_registry import STATE_DIRNAME
 from idhazh.telemetry import cli as telemetry_cli
 
-STATE_ROOT: Path = config.REPO_ROOT / ledger.STATE_DIRNAME
+STATE_ROOT: Path = config.REPO_ROOT / STATE_DIRNAME
 
 
 def main(argv: Sequence[str] | None = None) -> int:

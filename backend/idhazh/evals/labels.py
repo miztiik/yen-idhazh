@@ -36,8 +36,12 @@ from pathlib import Path
 from typing import Final, NamedTuple
 
 from idhazh.contracts.label_row import LabelRow
-from idhazh.ledger import read_header as _read_header
-from idhazh.ledger import require_matching_header
+from idhazh.evals.csv_file import (
+    read_header as _read_header,
+)
+from idhazh.evals.csv_file import (
+    require_matching_header,
+)
 
 LEDGER_RELPATH: Final = "state/labels.csv"
 
