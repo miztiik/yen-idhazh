@@ -5,11 +5,9 @@ import {
   parseSourceFeedNames,
   SourceFeedNamesProjectionSchema,
 } from "../src/schemas/summary-input-settings.schema";
-import { wordsAtTokenCap } from "../src/words-at-token-cap";
 
 const request = z.object({
   appConfigs: z.array(z.unknown()),
-  capTokens: z.array(z.number().int()),
   sourceCases: z.array(z.unknown()),
   sourceConfig: z.unknown(),
 }).parse(await Bun.stdin.json());
@@ -28,7 +26,6 @@ const appResults = request.appConfigs.map((payload) => {
 });
 
 process.stdout.write(`${JSON.stringify({
-  capWords: request.capTokens.map(wordsAtTokenCap),
   feedNames: parseSourceFeedNames(request.sourceConfig),
   sourceResults,
   appResults,

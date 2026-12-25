@@ -76,13 +76,14 @@ built for that request.
 
 ```powershell
 python backend/utilities/build_reference_dataset.py plan --day 2026-09-01
-python backend/utilities/build_reference_dataset.py split
+python backend/utilities/build_reference_dataset.py split --extractor <reader identity>
 python backend/utilities/build_reference_dataset.py verify
 ```
 
-`split` records the cleaner's identity on each row, so run it under the machine
-listener that serves the cleaner. `plan` and `verify` do not reach it:
-`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split`
+`split` records the reader's and the cleaner's identity on each row. Name the
+reader that produced the text with `--extractor`, and run `split` under the
+machine listener that serves the cleaner. `plan` and `verify` do not reach it:
+`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split --extractor <reader identity>`
 ([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 
 - **`plan`** walks every committed day, subtracts the fine-tuning window and its

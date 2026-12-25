@@ -120,13 +120,13 @@ and they are not JavaScript shells hiding their text from the extractor.
 short-form sources that were extracted properly - a release tag, an abstract,
 a short blog post. That makes the low count a **source-selection** result
 rather than an extraction defect, and it is why raising the floor's pass rate
-belongs in `config/sources.json` and not in `extract.py`.
+belongs in `config/sources.json` and not in the extractor.
 
 ## Lead coverage newline boundary
 
 **Measured 2026-08-23** on a developer machine (Windows, Python 3.12.12), by
-extracting the 17 committed `tests/fixtures/short-sources/` HTML fixtures with
-`to_article`, comparing the old capitalised-run expression against the fixed
+extracting 17 recorded short-source pages with the Python extractor,
+comparing the old capitalised-run expression against the fixed
 metric, and scoring five hand-written `publish_brief` summaries through
 `score.band` at `hhem = 0.95`. Spread is not available because this is a
 deterministic string metric.

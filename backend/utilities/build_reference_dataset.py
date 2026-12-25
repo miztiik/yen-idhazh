@@ -57,7 +57,8 @@ from urllib.parse import urlsplit
 
 from courlan import extract_domain
 
-from idhazh import config, extract
+from idhazh import config
+from idhazh.canonicalise_url import canonicalise
 from idhazh.contracts.article import ArticleStatus
 from idhazh.contracts.base import canonical_json, derive_text_digest, derive_url_key
 from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
@@ -80,7 +81,6 @@ from idhazh.contracts.reference_dataset import (
     ReferenceSelectionTotals,
     ReferenceSplit,
 )
-from idhazh.discover import canonicalise
 from idhazh.sanitize import sanitizer_version
 from utilities import scan_reference_articles as quality
 
@@ -363,6 +363,7 @@ def build_rows(
     dataset_dir: Path,
     *,
     fetched_on: str,
+    extractor_version: str,
 ) -> list[ReferenceDatasetRow]:
     """One row per candidate whose article text is on disk, in `url_key` order."""
     rows: list[ReferenceDatasetRow] = []
@@ -384,7 +385,7 @@ def build_rows(
                 title=candidate.title,
                 article_words=len(text.split()),
                 article_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
-                extractor_version=extract.EXTRACTOR_VERSION,
+                extractor_version=extractor_version,
                 sanitizer_version=sanitizer_version(),
                 fetched_on=fetched_on,
             )
@@ -398,6 +399,7 @@ def split(
     asked: ReferenceDatasetConfig,
     *,
     fetched_on: str | None,
+    extractor_version: str,
 ) -> int:
     """Draw the split, and refuse to write a set that fails any check."""
     candidates = read_candidates(work_dir)
@@ -406,7 +408,9 @@ def split(
         return 1
 
     day = fetched_on or datetime.now(UTC).strftime("%Y-%m-%d")
-    rows = build_rows(candidates, dataset_dir, fetched_on=day)
+    rows = build_rows(
+        candidates, dataset_dir, fetched_on=day, extractor_version=extractor_version
+    )
     if not rows:
         print(f"no candidate has article text under {shown(dataset_dir / ARTICLES_DIRNAME)}")
         return 1
@@ -866,6 +870,14 @@ def export_extraction(
             record.model_copy(update={"source_line": row.source_line, "source_url": row.source_url})
         )
 
+    extractors = {record.extractor_version for record in exported if record.extractor_version}
+    if len(extractors) != 1:
+        print(
+            f"the saved articles name {len(extractors)} extractors, not one, "
+            "so nothing was exported"
+        )
+        return 1
+
     target = dataset_dir / EXTRACTIONS_DIRNAME / run_id / ARTICLES_FILENAME
     _write_atomically(
         target, canonical_json([record.model_dump(mode="json") for record in exported])
@@ -903,7 +915,7 @@ def export_extraction(
             started_at=str(marker["started_at"]),
             finished_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             manifest_sha256=str(marker["manifest_sha256"]),
-            extractor_version=extract.EXTRACTOR_VERSION,
+            extractor_version=extractors.pop(),
             sanitizer_version=sanitizer_version(),
             unique_attempted=len(identities),
             succeeded=len({record.url_key for record in kept}),
@@ -1481,6 +1493,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     splitting = verbs.add_parser("split", help="Draw the split, or refuse and say why.")
     splitting.add_argument("--fetched-on", default=None, help="YYYY-MM-DD. Defaults to today.")
+    splitting.add_argument(
+        "--extractor", required=True, help="Identity of the reader that produced the text."
+    )
     verbs.add_parser("verify", help="Re-check the committed set.")
     importing = verbs.add_parser(
         "import-urls", help="Build the supplied-URL collection's manifest. No network."
@@ -1585,7 +1600,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.verb == "split":
         return split(
-            args.dataset_dir, args.work_dir, asked, fetched_on=args.fetched_on
+            args.dataset_dir,
+            args.work_dir,
+            asked,
+            fetched_on=args.fetched_on,
+            extractor_version=args.extractor,
         )
     return verify(args.dataset_dir, asked)
 

@@ -176,11 +176,11 @@ regenerating four schemas and cutting a release. That is the opposite of the
 rule this page opens with, and it is why the lens vocabulary had not moved.
 
 **What closes the vocabulary is this file, and it always was.** Nothing can
-invent a label: [`../../backend/idhazh/tag.py`](../../backend/idhazh/tag.py)
-returns keys of the mapping it is handed, and the only mapping the pipeline
-hands it is built here - so a hostile page can win itself a word we already
-publish and can never mint one (Guardrail #11). The Python type was a second copy of
-that guarantee, and a second copy is what drifts.
+invent a label:
+[`classify-digest-labels.ts`](../../services/digest-worker/src/classify-digest-labels.ts)
+picks ids from the lists this file declares, so a hostile page can win itself a
+word we already publish and can never mint one (Guardrail #11). The Python type
+was a second copy of that guarantee, and a second copy is what drifts.
 
 **What the open type buys is that a frozen day still reads.** A closed type
 refuses a payload whose word this file has since stopped carrying, so the only

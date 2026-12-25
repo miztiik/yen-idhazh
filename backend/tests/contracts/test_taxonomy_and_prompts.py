@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
+from idhazh import config
 from idhazh.contracts.item_health import (
     FAILURE_CODE_STAGES,
     TERMINAL_STAGES,
@@ -17,7 +18,7 @@ from idhazh.contracts.item_health import (
     ItemOutcome,
     ItemStage,
 )
-from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
+from idhazh.contracts.taxonomy import EventDef, LensDef, LifecycleStatus, Taxonomy
 
 from ._fixtures import (
     DOC_ITEM_HEALTH,
@@ -265,3 +266,34 @@ def test_the_pages_that_name_the_summarize_codes_still_agree_with_the_enum() -> 
     listed = re.findall(r"^\| Summary `([a-z_]+)`", read_text(DOC_ONE_URL), re.MULTILINE)
     assert set(listed) == summarize_only
     assert len(listed) == len(summarize_only), "the one-URL page lists a code twice"
+
+
+def test_every_offered_lens_and_event_carries_terms() -> None:
+    """An empty list is legal and silent. A tombstone or a draft is left out on purpose."""
+    taxonomy = config.load(CONFIG_DIR).taxonomy
+    withheld = (LifecycleStatus.RETIRED, LifecycleStatus.DRAFT)
+    lenses = [lens for lens in taxonomy.lenses if lens.status not in withheld]
+    events = [event for event in taxonomy.events if event.status not in withheld]
+
+    assert lenses and events, "a taxonomy with no offered lens or event tags nothing"
+    assert [lens.id for lens in lenses if not lens.keywords] == []
+    assert [event.id for event in events if not event.keywords] == []
+
+
+@pytest.mark.parametrize("entry_type", (LensDef, EventDef), ids=("lens", "event"))
+def test_keyword_models_accept_curated_phrases(entry_type: type[LensDef] | type[EventDef]) -> None:
+    terms = ["AI", "ai-roi", "AI/ROI", "AI ROI", "R&D", "v2.0", "O'Reilly"]
+    entry = entry_type(id="example", display_name="Example", keywords=terms)
+    assert entry.keywords == terms
+
+
+@pytest.mark.parametrize("entry_type", (LensDef, EventDef), ids=("lens", "event"))
+@pytest.mark.parametrize(("keyword", "refusal"), [("--", "string_pattern_mismatch"), ("a", "string_too_short")])
+def test_keyword_models_refuse_a_term_that_would_match_anything(
+    entry_type: type[LensDef] | type[EventDef], keyword: str, refusal: str
+) -> None:
+    with pytest.raises(ValidationError) as refused:
+        entry_type(id="example", display_name="Example", keywords=[keyword])
+    assert [(error["loc"], error["type"]) for error in refused.value.errors()] == [
+        (("keywords", 0), refusal)
+    ]

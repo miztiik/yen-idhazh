@@ -933,7 +933,7 @@ writing them as a plan earlier states decisions nobody made.
 | [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
 | [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
 | [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; Python matcher changes and identity-changing query cleanup are not authorized here. |
-| [test_discover.py](../../../backend/tests/test_discover.py) and [build-source-health-view.test.ts](../../../services/digest-publisher/test/build-source-health-view.test.ts) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
+| [build-source-health-view.test.ts](../../../services/digest-publisher/test/build-source-health-view.test.ts) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |
 
 Preserve the maintainer's ability to augment, replace and retire metrics. A metric
 definition names its meaning, unit, direction, range, evidence source, version

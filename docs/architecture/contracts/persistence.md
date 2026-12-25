@@ -340,7 +340,7 @@ a named read refusal.
 
 **A hole is served and reported.** From the first day the compact periods cover to the newest day they reach, every day must be named. A day that is not is a hole: its rows went somewhere no reader finds them. It is logged by name, and any raw files it still has are read. An index this build cannot read is read as absent, with a warning, so the reader serves the raw files it can still find rather than nothing.
 
-**Coverage serves its days without a file.** The reader does not fetch a file for an `empty` period or a `lost` day. It warns by name for lost dates. The trial state verifier in `backend/idhazh/ledger/stored_output.py` counts coverage as a recorded period and refuses a file it finds at that path.
+**Coverage serves its days without a file.** The reader does not fetch a file for an `empty` period or a `lost` day. It warns by name for lost dates.
 
 `ledger.load_retirements` reads this way and keeps its signature. It asks about its ledger's whole history, which violates the fixed-size input rule in [CLAUDE.md](../../../CLAUDE.md) Guardrail #12. A reader of item-health, summary-quality-evals or host-fingerprint names its days and calls `load_days`; one that calls `load_ledger_rows` is asking about the whole history and must use a fixed-size input.
 

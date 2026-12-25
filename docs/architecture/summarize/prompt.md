@@ -249,7 +249,7 @@ reachable roles, not whether the story deserves that chart.
 Preparation re-slices the selected readings from the original element
 table over `Article.text`.
 A mention whose offsets do not cut those words is dropped. The
-[element contract](../extraction/elements.md#the-two-kinds-only-a-labeller-can-find)
+[element contract](../extraction/elements.md#what-the-text-analysis-service-adds)
 owns those meanings and the anchoring rules.
 
 ### What is in the prompt bytes, and who wrote each part

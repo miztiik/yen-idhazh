@@ -6,16 +6,12 @@ import json
 
 import pytest
 
-from idhazh import extract
 from idhazh.contracts.base import derive_output_digest
 from idhazh.contracts.base import derive_text_digest as text_digest
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
-from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.evals import metrics
 from idhazh.evals.score import to_eval_row
-from idhazh.fetch import FetchResult
 
 from ._builders import (
     FULL_TEXT,
@@ -168,28 +164,11 @@ def test_the_row_digests_the_text_the_scorer_was_given() -> None:
     assert built.source_digest != built.output_digest, "the premise is not the summary"
 
 
-def test_the_two_source_word_counts_are_one_counter_before_and_after_the_cap() -> None:
-    """Built by the real extractor, so the pair is a genuine cut and not two counters.
-
-    `source_words` larger than `source_words_before_cap` is impossible when
-    one string is a cut of the other. It happened on 590 of the 2,232 rows
-    written before this, which is what proved the pair was measuring
-    `len(_WORD.findall(t))` against `len(t.split())` on one post-cap string.
-    """
-    extraction = ExtractConfig(truncation_cap_tokens=256)
-    source_word_count = int(extraction.truncation_cap_tokens / extract.TOKENS_PER_WORD) + 1
-    body = " ".join(f"word{n}" for n in range(source_word_count))
-    cut = extract.to_article(
-        plan().items[0],
-        FetchResult(
-            FetchOutcome.OK,
-            status=200,
-            body=f"<html><body><article><p>{body}</p></article></body></html>".encode(),
-        ),
-        config=extraction,
-        fetched_at="2026-08-21T06:00:00Z",
+def test_the_two_source_word_counts_come_off_the_article() -> None:
+    """Not off `full_text`: a counter over the scored string measured the cap, not the cut."""
+    cut = article().model_copy(
+        update={"truncated": True, "word_count": 12, "source_word_count": 4000}
     )
-    assert cut.truncated, "the fixture must actually be cut, or this proves nothing"
 
     built = to_eval_row(
         item=plan().items[0],
@@ -206,12 +185,7 @@ def test_the_two_source_word_counts_are_one_counter_before_and_after_the_cap() -
         scored_at="2026-08-21T06:18:02Z",
     )
 
-    assert built.source_words_before_cap == cut.source_word_count == source_word_count
-    assert built.source_words == cut.word_count
-    assert built.source_words < built.source_words_before_cap
-    assert built.source_words_before_cap != metrics.word_count(FULL_TEXT), (
-        "the column must come off the article, not off whatever full_text was passed"
-    )
+    assert (built.source_words, built.source_words_before_cap) == (12, 4000)
 
 
 def test_two_premises_digest_apart_and_the_same_premise_digests_the_same() -> None:
