@@ -58,8 +58,8 @@ describe("the tasks this build serves", () => {
   const NAMED = Object.keys(GARDENER_TASKS.named).sort();
   const COMPACTIONS = [...declarations.tasks].filter(([, policy]) => policy.kind === "compaction").map(([name]) => name).sort();
 
-  test("are the five retention tasks by name, and one compaction task for every compaction declaration", () => {
-    expect(NAMED).toEqual(["digest-fragments", "telemetry-aggregate", "traces", "trials", "visual-prune"]);
+  test("are the four retention tasks by name, and one compaction task for every compaction declaration", () => {
+    expect(NAMED).toEqual(["digest-fragments", "traces", "trials", "visual-prune"]);
     for (const name of NAMED) expect(bindGardenerTask(name, "retention")).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
     expect(COMPACTIONS).not.toEqual([]);
     for (const name of COMPACTIONS) expect(bindGardenerTask(name, "compaction")).toBe(GARDENER_TASKS.shared.compaction);
@@ -80,14 +80,6 @@ describe("the tasks this build serves", () => {
 
     expect(served.ownedLedgers).toHaveLength(1);
     expect(committedPolicy(name).owns).toEqual([stagedPathOf(foldersOf(catalog.require(ledger ?? "")))]);
-  });
-
-  test("telemetry-aggregate owns no folder, and the ledger it is bound to own is the one its declaration appends to", () => {
-    const served = bindGardenerTask("telemetry-aggregate", "retention");
-    const policy = committedPolicy("telemetry-aggregate");
-
-    expect(policy.owns).toEqual([]);
-    expect(served.ownedLedgers).toEqual(policy.appends_to);
   });
 
   test("the two picture-window tasks keep one window, a whole number of thirty-day months, so the report's months are exact", () => {

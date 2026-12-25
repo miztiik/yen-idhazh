@@ -1,0 +1,59 @@
+{
+  "axis_titles": {
+    "size": "Shares traded (lakh)",
+    "x": "Share-price decline (per cent)",
+    "y": "Value traded (crore rupees)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-tv42qc6qvxhxeabm",
+  "marks": [
+    {"derived": null,"element_id": "quantity-434-446","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "513300000"},
+    {"derived": null,"element_id": "quantity-645-660","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "11295200000"},
+    {"derived": null,"element_id": "quantity-782-794","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "929500000"},
+    {"derived": null,"element_id": "quantity-309-322","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "6.03"},
+    {"derived": null,"element_id": "quantity-496-509","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "3.91"},
+    {"derived": null,"element_id": "quantity-703-716","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "3.42"},
+    {"derived": null,"element_id": "quantity-410-420","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "share","value": "2432000"},
+    {"derived": null,"element_id": "quantity-616-626","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "share","value": "7007000"},
+    {"derived": null,"element_id": "quantity-758-768","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "share","value": "5881000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m9","source_text": null,"text": "MobiKwik","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Paytm","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Pine Labs","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Fintech stocks' fall and trading",
+  "type": "bubble",
+  "version": "2026-11-25"
+}

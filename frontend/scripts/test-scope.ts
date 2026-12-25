@@ -49,11 +49,11 @@ const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-pipeline-apis|summary-generator|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-pipeline-apis|serve-small-model|summary-generator|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
-	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
 	/^\.github\/(?:actions\/(?:council-runtime|digest-work-runtime)\/|workflows\/(?:backfill\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/

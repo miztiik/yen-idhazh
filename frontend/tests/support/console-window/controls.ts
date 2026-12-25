@@ -13,13 +13,15 @@ export function config() { return JSON.parse(
 		today_anchor?: 'right' | 'centre';
 	};
 }; }
-export function telemetry() { return JSON.parse(
+export function itemHealth() { return JSON.parse(
 	readFileSync(
-		resolve(process.cwd(), '..', 'config', 'gardener', 'telemetry-aggregate.json'),
+		resolve(process.cwd(), '..', 'config', 'gardener', 'compact-item-health.json'),
 		'utf8'
 	)
 ) as {
-	series?: Record<string, { unit: string; value?: number }>;
+	monthly_window?: { unit: string };
+	yearly_keep_months?: number;
+	yearly_prune_enable?: boolean;
 }; }
 export function presets() { return config().console?.window_presets ?? [1, 7, 14, 30, 90]; }
 export function defaultDays() { return config().console?.default_window_days ?? 14; }

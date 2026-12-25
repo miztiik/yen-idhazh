@@ -8,7 +8,7 @@ import {
 } from "./name-ledger-folders";
 import type { LedgerFolders } from "./name-ledger-folders";
 import {
-  addUtcDays, daysFromTo, daysOfMonth, isMonthStem, isUtcDay, monthsBefore, monthsBetween, oldestMonthKept,
+  addUtcDays, daysFromTo, daysOfMonth, isMonthStem, isUtcDay, monthsBetween,
 } from "./name-utc-periods";
 
 // Task declarations own stable roots. The task's window chooses the periods below those roots, so neither a
@@ -28,13 +28,6 @@ function dayWindow(name: string, policy: RetentionPolicy, today: string): [strin
   return [addUtcDays(last, -lookbackPeriodsOf(policy)), last];
 }
 
-// The expired months and their configured lookback, oldest first.
-function monthWindow(policy: RetentionPolicy, today: string): [string, string] {
-  if (policy.window.unit !== "months") throw new TaskInputError("this task does not have a month window");
-  const months = monthsBefore(oldestMonthKept(today, policy.window.value), lookbackPeriodsOf(policy) + 1);
-  return [months[0] ?? "", months.at(-1) ?? ""];
-}
-
 /**
  * The fixed period range this scheduled retention task may read, or null for any other kind. A compaction has
  * none: each of its steps chooses its own periods from its ledger's marks.
@@ -43,7 +36,6 @@ export function scheduledRange(name: string, policy: TaskPolicy, today: string):
   if (policy.kind !== "retention") return null;
   switch (policy.window.unit) {
     case "days": return dayWindow(name, policy, today);
-    case "months": return monthWindow(policy, today);
     case "forever": return null;
   }
 }

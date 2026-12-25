@@ -150,7 +150,7 @@ none can be sent.
   validator's issue code, such as `too_small`, `invalid_type`, `invalid_union`,
   `unrecognized_keys` or `custom`. `<path>` is the dotted keys the contract declares
   down to the fault, with the position of a list item left out and a key the file
-  made up, one a record holds such as a name under `series`, shown as `*`. A fault at
+  made up or supplied through a record, shown as `*`. A fault at
   the top of the file has no keys, so it reads `unrecognized_keys@`.
 - One word of the closed list of hand-written rules. A reader that checks a rule
   by hand, where no contract names it, has one word for the rule, and two keys that
@@ -159,7 +159,7 @@ none can be sent.
   config page.
 
 For example `too_small@window.value`, `custom@monthly_keep_days`,
-`invalid_key@series.*` and `not-a-whole-day-count`. Only the first fault of a file is
+`invalid_type@declared.*` and `not-a-whole-day-count`. Only the first fault of a file is
 named, and the rules it can name are listed in
 [Gardener config](../concepts/config/idhazh-gardener.md#what-the-loader-refuses).
 

@@ -37,9 +37,6 @@ const yearPacked = (ledger: string, keptMonths: number | null = null) => compact
 const trial = (changes: Declaration = {}) => compaction("gardener", {
   state_roots: ["state/pipeline-tests"], owns: ["state/raw/pipeline-tests/gardener", "state/compact/pipeline-tests/gardener"], ...changes,
 });
-const aggregate = (fullGrain: Declaration, summary: Declaration, changes: Declaration = {}) => retention({
-  window: fullGrain, max_deletes_per_run: null, series: { "full-grain": fullGrain, aggregate: summary }, ...changes,
-});
 const publishedReader = (days: number): Partial<DeclarationFacts> => ({
   app: { ...FACTS.app, collect: { ...FACTS.app.collect, published_window_days: days } },
 });
@@ -70,16 +67,6 @@ describe("a set that breaks one rule", () => {
       { "compact-counterfactual-scores": compaction("counterfactual-scores", { monthly_window: months(1) }) }, LONG_LENS],
     ["compact-content-similarity-judge-holdout-pairs", "window-under-reader-days",
       { "compact-content-similarity-judge-holdout-pairs": compaction("holdout-pairs", { monthly_window: months(1) }) }],
-    ["traces", "series-on-another-task", { traces: retention({ series: { "full-grain": days(7) } }) }],
-    ["telemetry-aggregate", "series-not-the-tasks-trees", { "telemetry-aggregate": retention({ series: { "full-grain": days(7) } }) }],
-    ["telemetry-aggregate", "series-not-the-tasks-trees", {
-      "telemetry-aggregate": aggregate(months(14), months(24), { series: { "full-grain": months(14), aggregate: months(24), "public-copy": months(14) } }),
-    }],
-    ["telemetry-aggregate", "window-not-full-grain", { "telemetry-aggregate": aggregate(months(14), months(24), { window: months(15) }) }],
-    ["telemetry-aggregate", "ceiling-with-series", { "telemetry-aggregate": aggregate(months(14), months(24), { max_deletes_per_run: 5 }) }],
-    ["telemetry-aggregate", "summary-not-longer", { "telemetry-aggregate": aggregate(months(14), months(14)) }],
-    ["telemetry-aggregate", "window-under-console-read", { "telemetry-aggregate": aggregate(months(13), months(24)) }],
-    ["health", "window-under-console-read", { health: owning("state/feed-health", months(13)) }],
     ["compact-feed-health", "window-under-console-read", { "compact-feed-health": compaction("feed-health", { monthly_window: months(12) }) }],
     ["digest-fragments", "picture-window-not-stated", { "digest-fragments": owning("state/fragments", days(389)) }],
     ["old-runs", "collection-misnamed", { "old-runs": buildDeclaration("collection") }],
@@ -89,8 +76,8 @@ describe("a set that breaks one rule", () => {
     ["compact-gardener", "explorer-months-unbounded", { "compact-gardener": compaction("gardener", { monthly_window: { unit: "forever" } }) }],
     ["compact-gardener", "explorer-reach-under-widest-preset", { "compact-gardener": compaction("gardener", { daily_keep_days: 31, monthly_window: months(1) }) }],
     ["compact-gardener", "explorer-reach-under-widest-preset", { "compact-gardener": yearPacked("gardener", 1) }],
-    ["compact-item-health", "reach-under-a-series", {
-      "compact-item-health": compaction("item-health", { monthly_window: months(3) }), "telemetry-aggregate": aggregate(months(14), months(24)),
+    ["compact-item-health", "window-under-console-read", {
+      "compact-item-health": compaction("item-health", { monthly_window: months(3) }),
     }],
     ["compact-trial-gardener", "trial-roots-not-trial", { "compact-trial-gardener": trial({ state_roots: ["state"] }) }],
     ["compact-trial-gardener", "trial-owns-not-its-folders", { "compact-trial-gardener": trial({ owns: ["state/raw/gardener"] }) }],
@@ -116,9 +103,8 @@ test("a set on every boundary is accepted", () => {
     "compact-published": yearPacked("published", 36),
     "compact-trial-gardener": trial(),
     "digest-fragments": owning("state/fragments", days(390)),
-    health: owning("state/feed-health", months(14)),
+    "compact-feed-health": compaction("feed-health", { monthly_window: months(13) }),
     "old-seen": owning("state/seen", days(90)),
-    "telemetry-aggregate": aggregate(months(14), months(24), { owns: ["state/item-health"] }),
     trials: owning("state/pipeline-tests/scratch", days(45)),
   })).toBeNull();
 });

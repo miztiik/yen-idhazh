@@ -3,7 +3,6 @@ import type { TaskKind } from "@idhazh/common-contracts";
 import type { ServedTask } from "./declare-task-function";
 import { COMPACTION_TASK } from "./run-compaction";
 import { DIGEST_FRAGMENTS_TASK } from "./run-digest-fragments-retention";
-import { TELEMETRY_AGGREGATE_TASK } from "./run-telemetry-aggregate";
 import { TRACES_TASK } from "./run-traces-retention";
 import { TRIALS_TASK } from "./run-trials-retention";
 import { VISUAL_PRUNE_TASK } from "./run-visual-prune";
@@ -25,7 +24,6 @@ export const GARDENER_TASKS = {
   named: {
     [TRACES_TASK.name]: TRACES_TASK,
     [DIGEST_FRAGMENTS_TASK.name]: DIGEST_FRAGMENTS_TASK,
-    [TELEMETRY_AGGREGATE_TASK.name]: TELEMETRY_AGGREGATE_TASK,
     [TRIALS_TASK.name]: TRIALS_TASK,
     [VISUAL_PRUNE_TASK.name]: VISUAL_PRUNE_TASK,
   },

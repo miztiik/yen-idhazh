@@ -2,7 +2,7 @@
 import type { TaskPolicy, TaskWindow } from "./schemas/gardener-task.schema";
 
 // How many earlier periods a scheduled pass also examines when its declaration names no `lookback`: seven days
-// for a day-grain pass, two months for a month-grain one.
+// for a retention pass and two months for a compaction's first pass.
 export const DEFAULT_DAY_LOOKBACK_PERIODS = 7;
 export const DEFAULT_MONTH_LOOKBACK_PERIODS = 2;
 
@@ -26,9 +26,9 @@ function defaultRetentionLookback(window: TaskWindow): number {
   switch (window.unit) {
     case "days":
       return DEFAULT_DAY_LOOKBACK_PERIODS;
-    case "months":
-      return DEFAULT_MONTH_LOOKBACK_PERIODS;
     case "forever":
       return 0;
+    case "months":
+      throw new Error("retention tasks use day or forever windows");
   }
 }

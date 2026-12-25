@@ -23,8 +23,6 @@ describe("the range a scheduled task reads", () => {
     ["a task that counts its window to the day before it", "traces", { window: { unit: "days", value: 7 } }, ["2026-09-13", "2026-09-20"]],
     ["a task whose reader keeps today and the window's days before it", "digest-fragments", { window: { unit: "days", value: 7 } }, ["2026-09-12", "2026-09-19"]],
     ["a window of days with its own lookback", "traces", { window: { unit: "days", value: 7 }, lookback: 2 }, ["2026-09-18", "2026-09-20"]],
-    ["a window of months, with the default lookback", "telemetry-aggregate", { window: { unit: "months", value: 14 } }, ["2025-05", "2025-07"]],
-    ["a window of months with its own lookback", "telemetry-aggregate", { window: { unit: "months", value: 14 }, lookback: 1 }, ["2025-06", "2025-07"]],
     ["a window that keeps for ever", "traces", { window: { unit: "forever" } }, null],
   ])("%s", (_label, name, changes, range) => {
     expect(scheduledRange(name, retention(changes), TODAY)).toEqual(range);
@@ -92,21 +90,21 @@ describe("the paths a task may list", () => {
 
   test("a task that reads a ledger names its day, the ledger's periods and marks, and nothing else", () => {
     const policy = retention({
-      owns: ["frontend/public/telemetry"], appends_to: ["item-health-summary"],
-      reads: ["state/compact/item-health", "state/raw/item-health", "state/raw/item-health-summary"], window: { unit: "months", value: 14 },
+      owns: ["state/traces"], reads: ["state/compact/item-health", "state/raw/item-health"],
+      window: { unit: "days", value: 14 },
     });
 
-    expect(pathsOf("telemetry-aggregate", policy, ["2026-09-20", "2026-09-20"])).toEqual([
-      "frontend/public/telemetry/2026/09/20", "frontend/public/telemetry/2026/09/20.json", "frontend/public/telemetry/2026/09/20.jsonl",
-      "frontend/public/telemetry/2026/09/20.parquet", "state/compact/item-health/daily/2026/09/20.json", "state/compact/item-health/daily/2026/09/20.parquet",
+    expect(pathsOf("traces", policy, ["2026-09-20", "2026-09-20"])).toEqual([
+      "state/compact/item-health/daily/2026/09/20.json", "state/compact/item-health/daily/2026/09/20.parquet",
       "state/compact/item-health/index/daily.json", "state/compact/item-health/index/monthly.json", "state/compact/item-health/index/yearly.json",
       "state/compact/item-health/yearly/2026/2026.json", "state/compact/item-health/yearly/2026/2026.parquet",
-      "state/raw/item-health-summary/2026/09/20", "state/raw/item-health/2026/09/20",
+      "state/raw/item-health/2026/09/20", "state/traces/2026/09/20", "state/traces/2026/09/20.json",
+      "state/traces/2026/09/20.jsonl", "state/traces/2026/09/20.parquet",
     ]);
   });
 
   test("a month range names the month's folder, its files in each format, the ledger's daily folder and its year", () => {
-    const policy = retention({ owns: ["state/seen-summary"], reads: ["state/compact/item-health"], window: { unit: "months", value: 14 } });
+    const policy = retention({ owns: ["state/seen-summary"], reads: ["state/compact/item-health"], window: { unit: "days", value: 14 } });
 
     expect(pathsOf("summary", policy, ["2026-07", "2026-08"])).toEqual([
       "state/compact/item-health/daily/2026/07", "state/compact/item-health/daily/2026/08",
@@ -121,7 +119,7 @@ describe("the paths a task may list", () => {
   });
 
   test("a raw ledger folder names its month folders for a month range", () => {
-    const policy = retention({ owns: [], reads: ["state/raw/item-health"], window: { unit: "months", value: 14 } });
+    const policy = retention({ owns: [], reads: ["state/raw/item-health"], window: { unit: "days", value: 14 } });
 
     expect(pathsOf("summary", policy, ["2026-07", "2026-08"])).toEqual(["state/raw/item-health/2026/07", "state/raw/item-health/2026/08"]);
   });

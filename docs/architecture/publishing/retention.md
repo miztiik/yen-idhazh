@@ -16,7 +16,7 @@ own the active windows, deletion ceilings and dry-run settings.
 - Keep every period a supported reader can request. Compare calendar windows at their actual partition boundaries; do not approximate every month as thirty days.
 - Respect each task's ownership, lifecycle status, dry-run setting and deletion ceiling. Do not assume all tasks have the same mode.
 - Review the dry-run list before enabling deletion. Enabling a task is an explicit configuration decision, not a side effect of adding it.
-- Write and validate any required summary before removing its source files. A failed write or reconciliation leaves the source intact.
+- Validate a compact replacement before removing the source files it represents. A failed write or reconciliation leaves the source intact.
 - Deletion is atomic per file or collection member, not per whole range. An interrupted pass reports what happened and where it stopped; it does not promise to restore earlier deletions.
 
 Removing a committed file bounds the live tree, not its Git history. Only the
@@ -76,15 +76,14 @@ that constrain them belong to
 | --- | --- |
 | Seen addresses | Keep the planner's full read window. Delete only older days, using the same window rule as the reader. |
 | Published identities | Preserve the information that prevents duplicate publication. The manual prune refuses this ledger. |
-| Item health | Write and validate the required day-and-stage summary before an aged source month's rows are deleted. |
+| Item health | Pack every native row losslessly. The console's read window is a retention floor, and yearly expiry removes old rows through the item-health compaction declaration. |
 | Feed health | Delete expired records when no reader needs them; do not invent an unused aggregate. Feed retirements have a separate policy so cleanup does not revive retired sources. |
 | Summary-quality evals | `compact-summary-quality-evals` may pack rows. A row goes only with its year, when yearly expiry reaches it 36 calendar months after it ends. |
 | Raw and compact ledgers | Follow the ledger's compaction declaration. A legacy task's retirement must not silently shorten the period retained. |
 | Trial records and other task-owned data | Follow the owning declaration, not a blanket cleanup of `state/`. |
 
-An aggregate must outlive the full-detail data it replaces. A summary can be
-larger than a very small source partition; that alone does not make it invalid.
-Claims about aggregated data must stay within what the aggregate preserves.
+No item-health summary replaces the source rows. A derived day-metrics document
+may supply totals without changing what the native item-health ledger retains.
 
 ### Eval rows
 
@@ -176,7 +175,7 @@ and the collection's cleanup policy, within GitHub's supported limits.
 - Retention follows reader needs and declared age windows, not old size snapshots or predicted cap dates.
 - Scheduled cleanup reads a fixed window: the latest expired period plus its configured lookback. A report counts that window; an operator names an inclusive range to drain older backlog, rather than making every wake scan it.
 - Visual-prune byte totals and coverage describe its named candidate days, and `oldest_kept` reads the first day in the kept window. This keeps the report cost fixed as the archive grows.
-- Summaries are verified before deletion because the history rewrite can make a mistaken deletion permanent.
+- Compact replacements are verified before deletion because the history rewrite can make a mistaken deletion permanent.
 - Preserving observation identities prevents archival from turning repeat measurements into new evidence.
 - Dry runs, deletion ceilings and progress reports let an operator inspect and finish bounded cleanup.
 - A reader must know whether a visual was removed, a render failed or a day never existed. Those states must not share one misleading message.
