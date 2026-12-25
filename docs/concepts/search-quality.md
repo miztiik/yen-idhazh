@@ -469,7 +469,7 @@ snapshot and call its `resolved_paths` method. Never reuse it for a later
 snapshot. Worker imports build their context from the batch's frozen catalogue,
 not from the latest catalogue.
 
-`python -m idhazh.story_dataset.runner_cli materialize-candidate` takes
+`python -m idhazh.story_dataset.build_vector_snapshots materialize-candidate` takes
 `--candidate-root`, `--candidate`, `--state`, `--source-root` and
 `--output-root`. It concatenates only registered units for that pinned candidate
 into a separate evaluation root. It copies their native arrays and official
@@ -477,9 +477,9 @@ metadata, checks source text, order, settings, model revision and numeric bytes,
 and records the immutable state and unit hashes. It performs no inference.
 An unknown historical revision stays unknown; no historical row is borrowed
 to fill a new candidate's missing coverage.
-Import validates all retained and incoming units once per result, then publishes
-one immutable candidate state and its cursor. A bad later unit publishes no
-partial state; exact units retained before an interruption are reused.
+`python -m idhazh.story_dataset.candidate_cli import` validates every retained
+unit and the incoming one, then publishes one immutable candidate state. A unit
+that fails validation publishes no state.
 
 Prediction and evaluation require the exact candidate snapshot hash in frozen
 development settings. Once confirmation is opened, another settings hash is
