@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isNonblankUtf8 } from "../codepoints";
 import { NonblankUtf8Schema } from "./caller-settings.schema";
 
-export const SPACY_WIRE_CONTRACT_VERSION = "2026-12-17" as const;
+export const SPACY_WIRE_CONTRACT_VERSION = "2026-12-25" as const;
 export const SPACY_SETTINGS_PATH = "config/text-analysis/settings.json" as const;
 export const SPACY_ANALYZE_PATH = "/api/2026-11-08/run-ner-spacy" as const;
 export const SPACY_HEALTH_PATH = "/api/2026-11-08/get-spacy-health" as const;
@@ -27,7 +27,7 @@ export type SpacyFeatureName = (typeof SPACY_FEATURES)[number];
 const SpacyFeatureSchema = z.enum(SPACY_FEATURES);
 const SpacyProfileSchema = z.enum(["sm", "md", "lg"]);
 const SpacyLanguageSchema = z.enum(["en", "zh", "ta"]);
-const SpacySettingsVersionSchema = z.enum(["2026-11-07", "2026-11-08", "2026-11-09"]);
+const SpacySettingsVersionSchema = z.enum(["2026-11-07", "2026-11-08", "2026-11-09", "2026-12-25"]);
 
 export const SpacyListenerSettingsSchema = z.strictObject({
   host: z.literal("127.0.0.1"),
@@ -139,7 +139,7 @@ export const SpacyServiceSettingsSchema = z.strictObject({
   enabled: z.boolean().default(true),
   listener: SpacyListenerSettingsSchema,
   max_concurrent_requests: z.int().min(1).max(2),
-  spacy_version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  spacy_version: z.string().regex(/^(>=)?\d+\.\d+\.\d+$/),
   default_features: z.array(SpacyFeatureSchema).min(1),
   allowed_features: z.array(SpacyFeatureSchema).min(1),
   languages: z.strictObject({
@@ -174,10 +174,14 @@ export const SpacyServiceSettingsSchema = z.strictObject({
   }
 }).meta({
   version: SPACY_WIRE_CONTRACT_VERSION,
-  readCompatibility: "Supports 2026-11-07, 2026-11-08, and 2026-11-09 spaCy settings files.",
+  readCompatibility: "Supports 2026-11-07, 2026-11-08, 2026-11-09, and 2026-12-25 spaCy settings files.",
   changelog: [
     {
       version: SPACY_WIRE_CONTRACT_VERSION,
+      change: "Accept a minimum spaCy version.",
+    },
+    {
+      version: "2026-12-17",
       change: "Validate spaCy settings, HTTP payloads, and stderr CloudEvents in TypeScript.",
     },
   ],
