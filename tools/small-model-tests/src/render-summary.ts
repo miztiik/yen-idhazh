@@ -28,16 +28,19 @@ export function speedCells(model: ModelResult) {
   };
 }
 
-const HEADER = "| Task | Model | CPU | Load s | Peak GB | Benchmark prefill tok/s | Benchmark decode tok/s | First text s | Decode tok/s | Schema-valid |\n"
-  + "|---|---|---|---|---|---|---|---|---|---|\n";
-
 export function renderSpeedTable(results: readonly ShardResult[]): string {
+  // The runtime's benchmark columns appear only when one ran.
+  const benchmarked = results.some(result => result.models.some(model => model.engine_speed !== null));
+  const bench = (cells: string[]) => benchmarked ? cells : [];
+  const head = ["Task", "Model", "CPU", "Load s", "Peak GB", ...bench(["Benchmark prefill tok/s", "Benchmark decode tok/s"]),
+    "First text s", "Decode tok/s", "Schema-valid"];
   const rows = results.flatMap(result => result.models.map(model => {
     const cell = speedCells(model);
-    return `| ${result.task} | ${escapeText(modelName(model))} | ${escapeText(result.host?.cpu_model ?? "-")} | ${cell.load_s} | `
-      + `${cell.peak_gb} | ${cell.bench_prefill} | ${cell.bench_decode} | ${cell.first_text_s} | ${cell.decode} | ${cell.valid} |`;
+    return [result.task, escapeText(modelName(model)), escapeText(result.host?.cpu_model ?? "-"), cell.load_s, cell.peak_gb,
+      ...bench([cell.bench_prefill, cell.bench_decode]), cell.first_text_s, cell.decode, cell.valid];
   }));
-  return `${HEADER}${rows.join("\n")}\n`;
+  const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  return [line(head), line(head.map(() => "---")), ...rows.map(line)].join("\n") + "\n";
 }
 
 function renderAnswer(model: ModelResult, answer: Answer): string {

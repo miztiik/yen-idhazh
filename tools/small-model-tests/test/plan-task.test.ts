@@ -28,6 +28,14 @@ describe("task plans", () => {
     expect(tags.system).not.toContain("- ai-roi: ");
   });
 
+  test("a summary request carries production's length line; other tasks do not", async () => {
+    const article = { title: "T", text: "Borders first.", length_line: "Write the summary in about 9 words." };
+    const summarize = await plan("summarize");
+    expect(summarize.system).not.toContain("$");
+    expect(buildRequest(summarize, "m", article).messages[1]!.content).toEndWith(`\n\n${article.length_line}`);
+    expect(buildRequest(await plan("tags"), "m", article).messages[1]!.content).not.toContain(article.length_line);
+  });
+
   test("a reply counts only when it matches the task's schema", async () => {
     const summarize = await plan("summarize");
     const summary = "The government barred sales of advanced AI chips to four countries on national security grounds.";
