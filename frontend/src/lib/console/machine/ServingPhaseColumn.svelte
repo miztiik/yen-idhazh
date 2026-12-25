@@ -50,7 +50,7 @@
 		});
 		const day = trace.days.get(date);
 		return [`${phases.join(' / ')} tok/s`, coresOn(trace, date),
-			day && day.count > 1 ? `P10-P90 ${format(day.low)}-${format(day.high)} (${day.count} shard runs)` : ''
+			day && day.count > 1 ? `${phase} P10-P90 ${format(day.low)}-${format(day.high)} (${day.count} shard runs)` : ''
 		].filter(Boolean).join(', ');
 	}
 	function middle(trace: Trace, label: string, token: ChartToken): SeriesInput {

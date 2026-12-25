@@ -65,7 +65,7 @@
 		most === null ? [] : [{ label: 'Measured shards', value: String(slots[index].rows.length), swatch: null }]));
 	const references = $derived([
 		{ label: 'Runner capacity', gib: runnerGib, paint: 'var(--chart-context-limit)' },
-		{ label: 'Room guide, not a limit', gib: guide, paint: 'var(--chart-run-warning)' }
+		{ label: 'Room guide, not a limit', gib: guide, paint: 'var(--color-text-secondary)' }
 	]);
 
 	const repeated = $derived(new Set(detail?.processes

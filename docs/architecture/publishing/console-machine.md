@@ -53,8 +53,8 @@ Prefill and decode sit side by side, stacked on a phone, each headed by the
 shown processor ranked fastest. `L3 tier lanes` gives each processor its own
 plot on one Y axis per phase. `Combined raw` puts every trace on one plot per
 phase, coloured by processor. Lines are daily medians of shard runs. Lanes
-shade each day's 10th to 90th percentile, and hover text gives that range in
-both views.
+shade each day's 10th to 90th percentile, and hover text gives the hovered
+phase's range in both views.
 Each lane heading gives the selected day's rate and model server cores;
 `Combined raw` gives the cores under the headline, and hover text gives them
 for every line. Divide the measured model-server process CPU milliseconds by

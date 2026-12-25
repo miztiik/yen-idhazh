@@ -33,11 +33,13 @@ owns the calculations and source ledgers.
   the 10th to 90th percentile shard. Never pool article and verdict times.
 - Shard memory comes last and plots RAM left, not RAM used: used RAM filled
   almost every column. The line is the least any measured shard had left, and
-  the shading reaches the shard with the most. The token axis is logarithmic,
-  so gigabytes left on a tight run and on a roomy one both stay readable. Two
-  dashed lines mark the runner's capacity and the room guide. The list names the
-  tightest shards, with a bar for each one's share left, and lets the operator
-  choose which sampled process peaks to inspect. The key sits under them.
+  the shading reaches the shard with the most. The axis is logarithmic, so
+  gigabytes left on a tight run and on a roomy one both stay readable. Two
+  dashed lines mark the runner's capacity and the room guide; the guide is
+  neutral ink so it cannot read as an orange settings-change line. The list
+  names the tightest shards, with a bar for each one's share left, and lets the
+  operator choose which sampled process peaks to inspect. The key sits under
+  them.
 - An individual process's resident peak may overlap another sample in memory
   or occur at a different time. Do not stack or sum process peaks. No memory
   row or no process sample is an explicit absence, not a zero.
