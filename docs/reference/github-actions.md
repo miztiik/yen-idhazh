@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-25
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -17,6 +17,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
+| `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
 | `digest-plan.yml` | `Digest Plan` | none | Seal one selection and its Work controls without Git delivery |
 | `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
@@ -489,6 +490,16 @@ tree and pushes with `--no-thin --force-with-lease` to `ledger.live_branch`
 [live telemetry snapshots](../architecture/publishing/live-telemetry.md).
 After recording the first publish outcome, one final snapshot pass exposes the
 completed run without recording another outcome or overwriting the first result.
+
+## Track topics
+
+`track-topics.yml` places the last 14 days of published stories into topics and
+events once a day. The `map` job reads the repository and the previous run's
+artifacts; it cannot write. The `record` job has `contents: write` and lands the
+run's host fingerprint and task performance rows on `main`, unless a manual run
+sets `record` off. A dispatch takes `mode` (`auto`, `fit` or `update`) and
+`days`; a run with `days` set does not replace the saved map.
+See [running every day](../architecture/track-topics.md#running-every-day).
 
 ## LLM council permissions
 

@@ -11,7 +11,7 @@ import type { Generate } from "../src/generate-text";
 import { distinctKeywords, labelStoryTopic } from "../src/label-story-topic";
 import { assessTopicQuality } from "../src/measure-topic-quality";
 import { renderRunSummary, renderTopicPage } from "../src/render-topic-report";
-import { chooseReports } from "../src/run-topic-job";
+import { chooseReports, describeTopicMap } from "../src/describe-topic-map";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -97,8 +97,9 @@ const map: TopicMap = TopicMapSchema.parse({
   version: TRACK_TOPICS_VERSION, window: { from: "2026-12-09", to: "2026-12-22" }, generated_at: "2026-12-23T00:00:00Z",
   recipe: { encoder_model: "m", encoder_revision: "r", preset_sha256: "s", topic_prefix: "", event_prefix: "",
     settings_version: "2026-12-23" },
-  topics: [{ topic_id: 0, label: hostile, summary: null, label_reason: null, label_faithfulness: null,
-    keywords: [{ term: hostile, score: 1 }], topic_sentences: [{ story_id: "a", sentence: hostile }],
+  generation: null, fit_reason: "first_run", fitted_on: "2026-12-22", refit_due: false,
+  topics: [{ topic_id: 0, topic_key: "t-1", first_seen: "2026-12-22", label: hostile, summary: null, label_reason: null,
+    label_faithfulness: null, keywords: [{ term: hostile, score: 1 }], topic_sentences: [{ story_id: "a", sentence: hostile }],
     story_count: 1, source_count: 1, central_story_ids: ["a"], centroid: Array.from({ length: 768 }, () => 0),
     assign_threshold: 0.5 }],
   story_groups: [{ group_id: "a", story_ids: ["a"], central_story_id: "a", topic_id: 0, probability: 1 }],
@@ -108,8 +109,8 @@ const map: TopicMap = TopicMapSchema.parse({
     summary: "s", url: "javascript:alert(1)", same_story_as: null, ran_earlier: [] }],
   metrics: { stories: 1, story_groups: 1, topics: 1, events: 1, multi_report_events: 0, outlier_share: 0,
     largest_topic_share: 1, keyword_diversity: 1, silhouette: null, dbcv: null, coherence_cv: null,
-    near_copy_pairs: 0, related_pairs: 0, skipped_stories: 0 },
-  quality: [], sweep: [], timings_ms: {},
+    near_copy_pairs: 0, related_pairs: 0, skipped_stories: 0, new_story_groups: 1, new_unassigned_share: null },
+  quality: [], sweep: [], stages: [],
 });
 
 test("story text never becomes markup, a script link or a run-summary link", () => {
@@ -162,7 +163,7 @@ test("a keyword that only repeats a higher-ranked one is dropped", () => {
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
     root, directory: "backend/var/track-topics/test", modelDirectory: "backend/var/track-topics/test-model", settings,
-    prompts: { label: "", digest: "" }, encoder: null, generate: null, score: null, writeEvent: () => {},
+    prompts: { label: "", digest: "" }, encoder: null, generate: null, generation: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
   expect((await health.json() as { capabilities: object }).capabilities)
@@ -200,4 +201,27 @@ test("each measure is judged against its own target, and a missing value is not 
   const status = Object.fromEntries(quality.map(measure => [measure.id, measure.status]));
   expect(status).toMatchObject({ outlier_share: "good", largest_topic_share: "watch", silhouette: "unmeasured",
     label_faithfulness: "good", label_parse_rate: "watch", digest_pass_rate: "unmeasured" });
+});
+
+test("a carried name is kept until the model or a prompt changes, and the new text is recorded", async () => {
+  const generation = {
+    model_id: "m", preset_sha256: "p", files_sha256: "f", label_prompt_sha256: "l", digest_prompt_sha256: "d",
+  };
+  const carried = structuredClone(map);
+  carried.generation = generation;
+  const asked: string[] = [];
+  const describe = (next: typeof generation) => describeTopicMap({
+    map: carried, settings, generation: next, save: async () => {},
+    label: async request => {
+      asked.push(request.keywords.join(" "));
+      return { version: TRACK_TOPICS_VERSION, title: "Renamed", summary: "s", reason: null };
+    },
+    digest: async () => { throw new Error("no event has two reports"); },
+  });
+  await describe(generation);
+  expect([asked.length, carried.topics[0]!.label]).toEqual([0, hostile]);
+  await describe({ ...generation, label_prompt_sha256: "new" });
+  expect([asked.length, carried.topics[0]!.label, carried.generation.label_prompt_sha256])
+    .toEqual([1, "Renamed", "new"]);
+  expect(carried.stages.map(stage => [stage.stage, stage.items])).toEqual([["label", 1], ["digest", 0]]);
 });

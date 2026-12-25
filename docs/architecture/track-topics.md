@@ -1,10 +1,10 @@
 # Topics, events and consolidated digests
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does a window of published stories become topics, events across days and one
 consolidated summary per event? The `track-topics` service builds that map; it
-publishes nothing on its own.
+publishes nothing on the site.
 
 ## The hierarchy
 
@@ -20,24 +20,60 @@ one digest, which also says what each report adds and where reports disagree.
 
 ## One run
 
-1. **Read** the last `window_days` published days by name.
+1. **Read** the last `window_days` published days by name, and the map the last
+   run saved.
 2. **Embed** every story once with EmbeddingGemma-2 and the clustering prefix,
    through the [job-local text encoder](text-encoder.md).
 3. **Group** reports with the published links, and pick each group's most
    central report.
-4. **Fit topics** with BERTopic on one report per group: UMAP to 5 dimensions,
-   HDBSCAN, then keywords. Groups that fit no topic stay unassigned.
+4. **Fit or update topics** ([which run does which](#running-every-day)). A fit
+   runs BERTopic on one report per group: UMAP to 5 dimensions, HDBSCAN, then
+   keywords. An update keeps the saved topics and places only new groups.
+   Groups that fit no topic stay unassigned.
 5. **Link events** across days with a second set of vectors (the similarity
    prefix) and the [story-cluster anchor checks](cluster-stories.md).
-6. **Name** each topic (below), **digest** each multi-report event with the
-   local summary model, and score digests with the
-   [faithfulness scorer](evaluation/digest-faithfulness.md). The names are then
-   written back into the saved BERTopic model.
+6. **Name** new topics (below) and **digest** new or changed multi-report events
+   with the local summary model, and score digests with the
+   [faithfulness scorer](evaluation/digest-faithfulness.md). After a fit, the
+   names are written back into the saved BERTopic model.
 7. **Score** the map: each name against its topic's centre, then every measure
    against its target.
 8. **Report** a self-contained HTML page and a run summary.
 
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
+
+## Running every day
+
+The `Track topics` workflow runs at 23:30 UTC, after the last digest run of the
+day. The map it saves is the only state the next run reads.
+
+| Run | When | What happens to topics |
+| --- | --- | --- |
+| Update | Every other day | Saved topics stay; a new story group joins the topic whose centre is closest, above that topic's own cut-off, or stays unassigned |
+| Fit | No saved map, another encoder or settings version, 7 days since the last fit, or drift | Clusters again from scratch |
+
+Drift means at least 50 new story groups of which more than 40% fit no topic;
+the next run then fits. All four values are in `config/track-topics.json`.
+
+A fitted topic keeps its `topic_key` and first day when it holds most of a saved
+topic's stories, and its name too when 80% of the shared stories agree. Keys come
+from story ids, never from the model. A saved digest is reused until its event
+gains a report or loses one it read. A new model or prompt writes every name and
+digest again.
+
+## What a run keeps
+
+| What | Where | For |
+| --- | --- | --- |
+| The map | `topic-state` artifact, 90 days | The next run |
+| Report and run summary | `topic-report` artifact, 90 days | Reading |
+| Fitted BERTopic model, after a fit | `topic-model` artifact, 90 days | Inspection and reuse |
+| Story vectors | Actions cache | Not encoding a story twice |
+| Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
+
+Each stage runs as a measured task: the first captures the runner's
+fingerprint, and each files its duration and outcome. A measurement that fails
+never stops the stage.
 
 ## How a topic is named (LimTopic)
 
@@ -77,12 +113,24 @@ The [API reference](../reference/track-topics-api.md) lists the methods.
 | Name faithfulness (median cosine of name and summary to the topic centre) | 0.65 or more | Names drifting from their stories |
 | Replies parsed | 98% or more | The prompt or the model is unstable |
 | Digests passed | 90% or more | Summaries failing the fact checks |
+| New groups unassigned, on an update | 40% or less | Events the saved topics do not cover; the next run fits |
 
 The map also counts pairs of stories inside a topic that are near copies
 (cosine 0.90 or more) or related (0.65 to 0.90). Targets are read from the
-configuration and never used to choose output.
+configuration and never used to choose output. On an update, silhouette, DBCV and
+coherence are those of the last fit.
 
 ## Design rationale
+
+**The saved map is the state.** It already holds every topic's centre, cut-off,
+keywords and name, so a second store would only repeat it. A map of another
+format version is not read: the run fits instead. That departs from the usual
+read-side migration, because one run rebuilds the state from published days.
+
+**Daily updates, weekly fits.** A daily fit would rename topics every day and
+seeded UMAP differs between runner CPUs. Updates keep names steady and cost a
+fraction of a fit; the drift rule catches news the old topics miss. BERTopic's
+own `transform` on a saved model also assigns by cosine to the topic centre.
 
 **EmbeddingGemma-2 instead of MiniLM.** It separates themes and events better,
 reads 8,192 tokens against 256, and Assembly already embeds stories with it.
@@ -100,7 +148,7 @@ story become a topic of its own.
   BERTopic 0.17 reads representative-document vectors by the wrong index.
 - The language is `multilingual`, because the English mode strips hyphens and
   accents before counting.
-- A new story joins a topic by cosine to its centroid. The cut-off is the
+- A story group joins a saved topic by cosine to its centre. The cut-off is the
   topic's own 5th percentile, never under 0.5.
 - No fixed duplicate or same-event bands: the published links already mark
   repeats, and event links need shared names below 0.88 similarity. Words that

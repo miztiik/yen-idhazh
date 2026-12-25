@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-24",
+  "version": "2026-12-25",
   "changelog": [
+    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."},
     {"version": "2026-12-23", "change": "Declare the topic, event and digest settings of the track-topics service."}
   ],
@@ -69,10 +70,18 @@
       "largest_topic_share": {"at_most": 0.15},
       "label_faithfulness": {"at_least": 0.65},
       "label_parse_rate": {"at_least": 0.98},
-      "digest_pass_rate": {"at_least": 0.9}
+      "digest_pass_rate": {"at_least": 0.9},
+      "new_unassigned_share": {"at_most": 0.4}
     },
     "near_copy_similarity": 0.9,
     "related_similarity": 0.65
+  },
+  "cadence": {
+    "fit_every_days": 7,
+    "drift_min_groups": 50,
+    "match_overlap": 0.5,
+    "match_min_shared": 3,
+    "label_reuse_overlap": 0.8
   },
   "limits": {
     "max_stories": 20000,

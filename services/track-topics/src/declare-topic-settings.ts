@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { MeasureIdSchema } from "./declare-topic-contracts";
 
-const SETTINGS_VERSION = "2026-12-24" as const;
+const SETTINGS_VERSION = "2026-12-25" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
 
 const positive = z.int().positive();
@@ -67,6 +67,13 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     })),
     near_copy_similarity: ratio,
     related_similarity: ratio,
+  }),
+  cadence: z.strictObject({
+    fit_every_days: positive,
+    drift_min_groups: positive,
+    match_overlap: ratio,
+    match_min_shared: positive,
+    label_reuse_overlap: ratio,
   }),
   limits: z.strictObject({
     max_stories: positive, max_body_bytes: positive, max_response_bytes: positive,

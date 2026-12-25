@@ -5,6 +5,7 @@ import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { StoryEncoder } from "./encode-story-texts";
 import { assessTopicQuality } from "./measure-topic-quality";
+import { recordStage } from "./record-stage-time";
 
 export async function scoreTopicMap(input: {
   map: TopicMap;
@@ -14,6 +15,7 @@ export async function scoreTopicMap(input: {
   signal: AbortSignal;
 }): Promise<TopicMap> {
   const { map, settings, encoder } = input;
+  const started = performance.now();
   // Centres mean nothing to another encoder's vectors.
   if (map.recipe.preset_sha256 !== encoder.identity.preset_sha256) throw new Error("The topics were built by another encoder");
   const named = map.topics.filter(topic => topic.label_reason === null);
@@ -24,5 +26,10 @@ export async function scoreTopicMap(input: {
     return [topic.topic_id, vector ? Math.max(-1, Math.min(1, cosine(vector, topic.centroid))) : null];
   }));
   const topics = map.topics.map(topic => ({ ...topic, label_faithfulness: faithfulness.get(topic.topic_id) ?? null }));
-  return { ...map, topics, quality: assessTopicQuality({ ...map, topics }, settings.quality.targets) };
+  return {
+    ...map,
+    topics,
+    quality: assessTopicQuality({ ...map, topics }, settings.quality.targets),
+    stages: recordStage(map.stages, { stage: "score", items: named.length, duration_ms: Math.round(performance.now() - started) }),
+  };
 }

@@ -426,8 +426,9 @@ jobs:
       - name: Install the topic service, the packages it imports and its worker
         run: |
           set -euo pipefail
-          for package in packages/common-contracts services/serve-pipeline-apis services/llama-serving \
-                         services/faithfulness-scorer services/cluster-stories services/host-probes \
+          for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
+                         services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
+                         services/cluster-stories services/host-fingerprints services/host-probes \
                          services/task-performance services/text-encoder services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done

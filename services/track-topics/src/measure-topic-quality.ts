@@ -31,6 +31,7 @@ export function measureTopicQuality(input: {
   events: readonly StoryEvent[];
   scores: Pick<TopicMetrics, "silhouette" | "dbcv" | "coherence_cv">;
   pairs: Pick<TopicMetrics, "near_copy_pairs" | "related_pairs">;
+  arrivals: Pick<TopicMetrics, "new_story_groups" | "new_unassigned_share">;
   skipped: number;
 }): TopicMetrics {
   const stories = input.groups.reduce((total, group) => total + group.story_ids.length, 0);
@@ -48,6 +49,7 @@ export function measureTopicQuality(input: {
     keyword_diversity: share(new Set(words).size, words.length),
     ...input.scores,
     ...input.pairs,
+    ...input.arrivals,
     skipped_stories: input.skipped,
   };
 }
@@ -78,6 +80,7 @@ export function assessTopicQuality(
     label_faithfulness: median(map.topics.flatMap(topic => topic.label_faithfulness === null ? [] : [topic.label_faithfulness])),
     label_parse_rate: rate(labelled.length + digests.length - unusable, labelled.length + digests.length),
     digest_pass_rate: rate(digests.filter(digest => !digest.fallback).length, digests.length),
+    new_unassigned_share: map.metrics.new_unassigned_share,
   };
   return (Object.keys(values) as MeasureId[]).map(id => {
     const value = values[id];
