@@ -132,6 +132,23 @@ onLinux("a forced native shutdown is recorded without losing completed work", as
   expect(await readNativeModel(origin, "/health", 1_000, signal)).toBeNull();
 });
 
+onLinux("a force-kill after a failed startup is still recorded", async () => {
+  const origin = await availableOrigin();
+  const events: Array<{ event: string; code: string | undefined }> = [];
+  await expect(withOwnedNativeModel({
+    ...launch(origin, "foreign-model", "ignore"),
+    shutdownMs: 20,
+    forceMs: 1_000,
+    observe: (event, code) => events.push({ event, code }),
+    work: async () => 0,
+  })).rejects.toThrow("Native /props does not identify");
+  expect(events).toEqual([
+    { event: "started", code: undefined },
+    { event: "failed", code: "STARTUP_FAILED" },
+    { event: "failed", code: "CLEANUP_FAILED" },
+  ]);
+});
+
 onLinux("cancellation and unexpected exit abort in-flight work without a success result", async () => {
   for (const mode of ["cancel", "exit"] as const) {
     const origin = await availableOrigin();

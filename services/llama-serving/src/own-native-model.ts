@@ -236,7 +236,7 @@ export async function withOwnedNativeModel(input: {
         if (!forced && ready && child.exitCode !== 0 && child.signalCode !== "SIGTERM") {
           throw new Error("Owned native model did not stop cleanly");
         }
-        if (ready && forced) observe("stopped", "CLEANUP_FAILED");
+        if (forced) observe(ready ? "stopped" : "failed", "CLEANUP_FAILED");
         else if (ready) observe("stopped");
       } catch (error) {
         observe("failed", code);
