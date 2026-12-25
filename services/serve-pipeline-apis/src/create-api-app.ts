@@ -91,7 +91,9 @@ export function createApiApp(input: ({ identity: ApiReady } | { name: ServerName
 }
 
 export async function serveApiApp(
-  settings: Pick<HonoServerSettings, "hostname" | "port" | "idle_timeout_seconds">, app: ApiApplication,
+  // Supervision belongs to whoever runs the server, not to its listener.
+  settings: Omit<HonoServerSettings, "supervision"> & Partial<Pick<HonoServerSettings, "supervision">>,
+  app: ApiApplication,
 ) {
   let server: ReturnType<typeof Bun.serve>;
   try {
