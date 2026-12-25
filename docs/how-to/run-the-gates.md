@@ -780,6 +780,17 @@ bun run --cwd tools/summary-generator-caller test
 bun test ./tools/ai-pipeline-experiment/test/workflow-handoff.test.ts
 ```
 
+The small-model server checks its replies against llama-serving's contract, and
+the test tool links the machine APIs, so install each local package they reach:
+
+```powershell
+'packages/common-contracts','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/llama-serving','services/serve-small-model','tools/small-model-tests' | ForEach-Object { bun install --frozen-lockfile --cwd $_ }
+bun run --cwd services/serve-small-model check
+bun run --cwd services/serve-small-model test
+bun run --cwd tools/small-model-tests check
+bun run --cwd tools/small-model-tests test
+```
+
 The existing saved-handoff check also requires its locked shared metadata and
 already declared root inference dependencies. Its TypeScript command stays in
 `ai-pipeline-tests.yml`; run that same named selection locally.

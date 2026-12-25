@@ -216,12 +216,14 @@ jobs:
             services/llama-serving
             services/model-guardrails
             services/pages-publication
+            services/serve-small-model
             services/summary-generator
             services/top-stories
             services/harvest-corpus
             tools/article-illustrator
             tools/council-caller
             tools/select-runtime-release
+            tools/small-model-tests
             tools/summary-eval
             tools/summary-generator-caller
             tools/text-analysis-caller
