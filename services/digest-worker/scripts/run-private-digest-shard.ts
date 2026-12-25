@@ -3,6 +3,7 @@ import { appendFile, link, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { RelPathSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { runAdmittedServing } from "@idhazh/llama-serving/admitted-task";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import {
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
 import { admitDigestServing } from "../src/admit-digest-serving";
 import { proveDigestServing } from "../src/prove-digest-serving";
+import { countDigestTrialShards, listDigestTrialShards } from "../src/derive-digest-trial-matrix";
 import { digestTrialCaseLayout, readDigestTrialPolicy } from "../src/read-digest-trial-policy";
 import { classifyDigestConnectionFailure } from "../src/classify-digest-connection-failure";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
@@ -82,12 +84,12 @@ async function runPrivateShard(
     const policy = await readDigestTrialPolicy(root);
     const testCase = policy.test_cases.find(entry => entry.enabled && entry.id === trial);
     const runner = z.string().regex(/^(0|[1-9]\d*)$/u).transform(Number).pipe(z.int().nonnegative()).parse(values.runner);
-    const slots = testCase?.n_parallel ?? 1;
-    const first = slots * runner;
-    if (testCase === undefined || dispatchCount !== Math.ceil(policy.articles_a_dispatch / policy.articles_a_shard)
-      || first >= dispatchCount) throw new Error("The trial runner is outside the configured matrix");
+    const held = testCase === undefined ? [] : listDigestTrialShards(policy, testCase, runner);
+    if (held.length === 0 || dispatchCount !== countDigestTrialShards(policy)) {
+      throw new Error("The trial runner is outside the configured matrix");
+    }
     const hasItems = trusted.selection.articles.some(({ worker_assignment }) =>
-      worker_assignment !== null && worker_assignment >= first && worker_assignment < first + slots);
+      worker_assignment !== null && held.includes(worker_assignment));
     const { observability } = await readDigestWorkSettings(configDirectory);
     const effective = shouldScoreDigestRun(observability, writer.run_id, faithfulness);
     await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\nhas_items=${hasItems}\n`);
@@ -136,14 +138,14 @@ async function runPrivateShard(
         const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory: join(root, "config") });
         recordFiles = record.completed_files;
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
+        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "record_refused" });
       }
       try {
         const { receipts } = await readWorkDeliveryEvidence({
           configDirectory: join(root, "config"), date, writer, performanceDirectory, recordFiles, stateRoot,
           assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
             .map(article => article.item_id)),
-          warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),
+          warn: stage => writeEventLine({ event: "trial_work_evidence_unavailable", stage }),
         });
         for (const receipt of receipts) {
           const parts = receipt.targetPath.split("/").slice(1);
@@ -156,7 +158,7 @@ async function runPrivateShard(
           await link(source, target);
         }
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" }));
+        writeEventLine({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" });
       }
     }
   }
@@ -176,14 +178,14 @@ if (import.meta.main) {
   process.on("SIGTERM", stop);
   try {
     const result = await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal);
-    if (result !== undefined) console.log(JSON.stringify(result));
+    if (result !== undefined) process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     const cancelled = controller.signal.aborted;
-    console.error(JSON.stringify({
+    writeEventLine({
       event: "private_digest_shard_failed",
       cancelled,
       failure_kind: cancelled ? undefined : classifyDigestConnectionFailure(error),
-    }));
+    });
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", stop);

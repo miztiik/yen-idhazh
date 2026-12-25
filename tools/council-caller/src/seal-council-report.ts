@@ -1,4 +1,5 @@
 /** Bind the exact report bytes to the current job before its existing artifact upload. */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { councilDestination, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
@@ -33,7 +34,7 @@ export async function sealCouncilReport(root: string, env: NodeJS.ProcessEnv) {
 if (import.meta.main) {
   try { await sealCouncilReport(process.cwd(), process.env); }
   catch {
-    console.error("::warning title=Council reporting::Could not seal the producing job's report evidence");
+    writeLogLine("::warning title=Council reporting::Could not seal the producing job's report evidence");
     process.exitCode = 1;
   }
 }

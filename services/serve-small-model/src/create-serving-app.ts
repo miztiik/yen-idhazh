@@ -1,5 +1,6 @@
 /** Which requests does the server admit, and how is each answered? */
 import { createChildContext, createCloudEvent, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -49,7 +50,7 @@ export function createServingApp(input: {
     }
     for (const [name, value] of Object.entries(writeTraceContext(context))) response.headers.set(name, value);
     response.headers.set("Cache-Control", "no-store");
-    console.error(JSON.stringify(createCloudEvent({
+    writeEventLine(createCloudEvent({
       source: SMALL_MODEL_EVENT_SOURCE,
       type: "serve-small-model.request",
       context,
@@ -58,7 +59,7 @@ export function createServingApp(input: {
         outcome: code === null ? "completed" : response.status < 500 ? "refused" : "failed", code,
       },
       parseData: value => RequestOutcome.parse(value),
-    })));
+    }));
     return response;
   }
 

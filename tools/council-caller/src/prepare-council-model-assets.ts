@@ -1,5 +1,6 @@
 /** Prepare only the observed model and archive named by verified Council work. */
 import { join } from "node:path";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { describeServingCache, prepareObservedModelAssets, SERVING_JOB_SCRATCH } from "@idhazh/llama-serving/prepare-native-assets";
 import { loadCouncilCell } from "./load-council-cell";
 import { readCouncilRuntimeRelease } from "./read-council-runtime-release";
@@ -30,7 +31,7 @@ if (import.meta.main) {
     await prepareCouncilModelAssets(verb, process.cwd(), process.env, cancellation.signal);
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : undefined;
-    console.error(`Council model setup refused: ${typeof code === "string" ? code : error instanceof Error ? error.message : "unknown failure"}`);
+    writeLogLine(`Council model setup refused: ${typeof code === "string" ? code : error instanceof Error ? error.message : "unknown failure"}`);
     process.exitCode = 2;
   } finally {
     process.off("SIGINT", stop);

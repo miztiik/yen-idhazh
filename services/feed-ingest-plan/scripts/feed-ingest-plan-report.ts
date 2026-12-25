@@ -68,7 +68,7 @@ export async function writePlannerReport(input: {
     ? renderPlannerProgressMarkdown(input.events) : renderWorkflowPlanMarkdown(input.evidence);
   await appendFile(input.summary_path, report.markdown, "utf8");
   for (const notice of report.notices) {
-    (input.annotate ?? console.log)(formatWorkflowAnnotation(notice));
+    (input.annotate ?? (line => process.stdout.write(`${line}\n`)))(formatWorkflowAnnotation(notice));
   }
   return { status: "written" as const, annotations: report.notices.length, markdown: report.markdown };
 }
@@ -164,7 +164,7 @@ export async function writeWorkflowReport(input: {
   const filename = workflowReportFilename({ ...input, ...(runId === undefined ? {} : { runId }) });
   await writeFile(join(input.directory, filename), markdown + diagnostics, "utf8");
   await appendFile(input.summaryPath, markdown, "utf8");
-  for (const notice of report.notices) console.log(formatWorkflowAnnotation(notice));
+  for (const notice of report.notices) process.stdout.write(`${formatWorkflowAnnotation(notice)}\n`);
   return { status: "written" as const, markdown, filename };
 }
 

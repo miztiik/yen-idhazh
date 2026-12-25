@@ -1,6 +1,7 @@
 /** Which named compact period or raw UTC day holds the Council's evidence? */
 import { CompactIndexSchema, FileIdNameSchema, compactPeriods } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, CouncilLedgerSourceMissing } from "./council-ledger-source";
 import type { CouncilLedgerSource } from "./council-ledger-source";
 import type { CouncilLedgerSpec } from "./council-ledger-registration";
@@ -21,7 +22,7 @@ export function reportCouncilLedgerGap(source: CouncilLedgerSource, ledger: stri
   }
   const name = error instanceof Error && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(error.constructor.name)
     ? error.constructor.name : "LedgerEvidenceUnavailable";
-  process.stderr.write(`${JSON.stringify({ event: "council-ledger-evidence-unavailable", ledger, input, error: name })}\n`);
+  writeEventLine({ event: "council-ledger-evidence-unavailable", ledger, input, error: name });
 }
 
 function parseCouncilCompactIndex(bytes: Uint8Array, registration: LedgerRegistration, period: CompactPeriod) {

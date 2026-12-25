@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import { DigestSelectionEvidenceSchema } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { PersistedLedgerFileSchema } from "@idhazh/ledger-file-writer";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export async function recordDigestServingLaunch(
     launch.itemsDirectory, launch.performanceDirectory,
   );
   if (capture === null) {
-    console.error(JSON.stringify({ event: "digest_serving_unavailable", reason: "capture_unavailable" }));
+    writeEventLine({ event: "digest_serving_unavailable", reason: "capture_unavailable" });
     return { status: "unavailable" as const, performance_source_root: "performance", completed_files: [] };
   }
   if (capture.subjectId !== launch.expectedModelId) {
@@ -64,7 +65,7 @@ export async function recordDigestServingLaunch(
   const result = await recordDigestServing({ machine, capture });
   if (result === undefined) throw new Error("Digest serving capture has no supported observations");
   if (result.status !== "written") {
-    console.error(JSON.stringify({ event: "digest_serving_unavailable", reason: result.reason }));
+    writeEventLine({ event: "digest_serving_unavailable", reason: result.reason });
     return { status: result.status, performance_source_root: "performance", completed_files: [] };
   }
   const receipt = result.files[0];

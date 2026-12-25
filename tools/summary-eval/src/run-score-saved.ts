@@ -1,6 +1,7 @@
 /** Which CLI entrypoint evaluates saved summaries after generation has exited? */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { WorkflowError } from "./contracts/summary-eval-artifacts.schema";
 import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import { runScoreSavedEvaluation } from "./score-saved-summaries";
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
     });
     if (!ok) {
       for (const detail of errors) {
-        process.stderr.write(`${JSON.stringify(detail)}\n`);
+        writeEventLine(detail);
       }
       process.exitCode = 1;
     }
@@ -49,7 +50,7 @@ async function main(): Promise<void> {
     const detail = error instanceof WorkflowError
       ? error.error
       : new WorkflowError("REPORT_FAILED", "report").error;
-    process.stderr.write(`${JSON.stringify(detail)}\n`);
+    writeEventLine(detail);
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", abort);

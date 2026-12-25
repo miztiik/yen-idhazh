@@ -6,7 +6,8 @@ import { z } from "zod";
 import { createChildContext, createCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
 import { readServingBinding } from "@idhazh/llama-serving/binding";
 import { serverLogFilename } from "@idhazh/serve-pipeline-apis/evidence";
-import { recordEventLine } from "@idhazh/serve-pipeline-apis/event-line";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { JUDGE_MODEL_CANARIES_PATH, RUN_MODEL_CANARIES_PATH } from "../src/api-paths";
 import { CanaryExchangeEventDataSchema, CanarySummaryExchangeSchema, STANDALONE_CANARY_PIPELINE } from "../src/declare-canary-exchange";
@@ -74,7 +75,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     if (outPath) {
       await appendFile(outPath, `needed=${needed ? "true" : "false"}\n`, "utf8");
     }
-    console.log(JSON.stringify({ event: "model_guardrails_check", date, needed, force }));
+    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force })}\n`);
     return;
   }
 
@@ -177,9 +178,9 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
         parseData: value => CanaryExchangeEventDataSchema.parse(value),
       });
       // Keep legacy Actions workflow commands inert inside the JSON line.
-      const line = `${JSON.stringify(event).replaceAll("#", "\\u0023")}\n`;
-      process.stderr.write(`${recordEventLine(event, line.slice(0, -1)).replaceAll("#", "\\u0023")}\n`);
-      await appendFile(join(directory, serverLogFilename("guardrails", run)), line, "utf8");
+      const line = JSON.stringify(event).replaceAll("#", "\\u0023");
+      writeLogLine(recordEventLine(event, line).replaceAll("#", "\\u0023"));
+      await appendFile(join(directory, serverLogFilename("guardrails", run)), `${line}\n`, "utf8");
     }
   }
 
@@ -199,7 +200,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     message: deliveryCommitMessage(mode, date, guardrailsFiles.length > 0),
   });
 
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_finished",
     mode,
     status: apiResult?.status ?? "error",
@@ -208,7 +209,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
 }
 
 if (import.meta.main) {
