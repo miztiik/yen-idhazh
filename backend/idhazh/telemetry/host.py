@@ -31,4 +31,3 @@ def process_start_ticks(pid: int | None) -> int | None:
         return None
     ticks = cells[_PROC_START_TIME_AFTER_COMM]
     return int(ticks) if ticks.isdigit() else None
-

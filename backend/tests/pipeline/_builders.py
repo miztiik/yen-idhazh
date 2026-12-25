@@ -50,4 +50,3 @@ def row(**overrides: object) -> EvalRow:
     """The recorded eval row, with the cells a test needs changed."""
     built = EvalRow.from_json(read_text(CONTRACT_FIXTURES_DIR / "eval-row" / "high.json"))
     return built.model_copy(update=overrides) if overrides else built
-
