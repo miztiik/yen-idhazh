@@ -227,7 +227,9 @@ Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
 Candidates have one parent: the fetched main used to build them. Pushes name
-the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+the candidate SHA and main explicitly, with `--no-thin`. Git over HTTPS packs
+thin regardless, so replacing a file from a blobless checkout needs that file's
+old blob: such a caller must leave lazy fetching on. Exact-base delivery
 also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.
