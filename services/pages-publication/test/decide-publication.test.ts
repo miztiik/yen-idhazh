@@ -107,7 +107,7 @@ test("blocked CI, other branches and missing evidence never publish automaticall
   expect((await decide(root, first, { branch: "other", evidence: { conclusion: "success", checked: first } })).reason_code)
     .toBe("non_default_branch");
   expect((await decide(root, first)).reason_code).toBe("ci_not_verified");
-  expect(decide(root, first, { evidence: { deployed: "invalid" } })).rejects.toThrow();
+  await expect(decide(root, first, { evidence: { deployed: "invalid" } })).rejects.toThrow();
 });
 
 test("a shallow checkout fetches the named anchor, and an unavailable one does not hide passing CI", async () => {
