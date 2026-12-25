@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext } from "@idhazh/common-contracts";
 import { HonoServerConfigSchema, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { reserveLoopbackPorts } from "../../../tools/council-caller/test/reserve-loopback-ports";
 import { MachineApiStartupSchema } from "../src/api/read-machine-api-startup";
 
-export async function recordedMachineTask() {
+/** A caller that already holds a port for a sibling application names it in `avoid`. */
+export async function recordedMachineTask(options: { avoid?: ReadonlySet<number> } = {}) {
   const root = await mkdtemp(join(tmpdir(), "machine-api-task-"));
   try {
     await mkdir(join(root, "config"));
@@ -18,9 +20,9 @@ export async function recordedMachineTask() {
       "host-probes.json", "idhazh.json", "ledgers.json",
     ]) await copyFile(new URL(`../../../config/${name}`, import.meta.url), join(root, "config", name));
     const authored = await loadHonoSettings(root, "machine");
-    const reservation = Bun.serve({ hostname: authored.hostname, port: 0, fetch: () => new Response() });
-    const server = { ...authored, port: reservation.port! };
-    await reservation.stop(true);
+    const reserved = await reserveLoopbackPorts(1, { hostname: authored.hostname, ...options });
+    await reserved.release();
+    const server = { ...authored, port: reserved.ports[0]! };
     const settingsPath = join(root, "config", "hono-server.json");
     const listeners = HonoServerConfigSchema.parse(await Bun.file(settingsPath).json());
     listeners.listeners.machine.port = server.port;

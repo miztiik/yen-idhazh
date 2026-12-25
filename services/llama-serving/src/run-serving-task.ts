@@ -56,6 +56,7 @@ export async function runServingTask<T>(input: {
   probeMs: number;
   pollMs: number;
   metricsMs: number;
+  progressMs: number;
   toolTimeoutMs: number;
   signal: AbortSignal;
   context?: OperationMetadata | undefined;
@@ -126,6 +127,7 @@ export async function runServingTask<T>(input: {
           transport: createNativeServingTransport({
             origin, assertOwned: model.assertOwned, timeoutMs: input.requestTimeoutMs, signal: model.signal, limits,
           }),
+          progressIntervalMs: input.progressMs,
         }),
       });
       const listener = await serveApiApp(host, app);

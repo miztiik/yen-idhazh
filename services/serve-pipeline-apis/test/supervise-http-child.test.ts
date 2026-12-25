@@ -191,9 +191,10 @@ test("a readiness deadline retains failed-startup evidence and reaps the child",
 }, 25_000);
 
 test("a failed request retains both causes when its exact child needs forced cleanup", async () => {
-  await withHost({ close_delay_ms: 10_000 }, async fixture => {
-    const unrelated = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("unrelated") });
-    try {
+  // Already listening when the child's port is chosen, so the child is never given this port.
+  const unrelated = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("unrelated") });
+  try {
+    await withHost({ close_delay_ms: 10_000 }, async fixture => {
       const original = new HostFailure("HOST_TASK_FAILED", "Task request failed");
       const error: unknown = await superviseApiTask({
         ...taskInput(fixture), supervision: { ...fixture.startup.server.supervision, shutdown_timeout_ms: 300 },
@@ -217,7 +218,23 @@ test("a failed request retains both causes when its exact child needs forced cle
       expect(await (await fetch(`http://127.0.0.1:${unrelated.port}`, { signal: AbortSignal.timeout(5_000) })).text())
         .toBe("unrelated");
       await assertReleased(fixture, evidence.pid);
-    } finally { await unrelated.stop(true); }
+    });
+  } finally { await unrelated.stop(true); }
+}, 25_000);
+
+test("child lines written after the parent reads a file stream still arrive", async () => {
+  await withHost({}, async fixture => {
+    const diagnostics: string[] = [];
+    await superviseHttpChild({
+      ...childInput(fixture), diagnostics: line => diagnostics.push(line),
+      async request(origin, signal) {
+        for (const step of [1, 2, 3]) {
+          await fetch(new URL(`/log/${step}`, origin), { signal });
+          await new Response(Bun.file(serverEntry).stream()).text();
+        }
+      },
+    });
+    expect(diagnostics.filter(line => line.startsWith("STEP")).map(line => line.trim())).toEqual(["STEP 1", "STEP 2", "STEP 3"]);
   });
 }, 25_000);
 

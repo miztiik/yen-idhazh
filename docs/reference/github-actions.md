@@ -29,6 +29,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `ai-pipeline-tests.yml` | `Yen-Summarizers` | none | Generate independent TypeScript summaries, stop generation, and report native HHEM and UniEval scores |
 | `article-illustrator.yml` | `Article illustrator` | none | Sample one reviewed headline prompt for separate model workers, show timing, and attach a direct [HTML comparison](../how-to/compare-digest-illustrations.md#run-on-hosted-workers); no digest write |
 | `model-guardrails-canaries.yml` | `Model guardrails canaries` | none | Run polluted-input canaries and cross-family Gemma 4 12B judging end-to-end over loopback HTTP APIs (`guardrails:8791`, `machine:8788`, `delivery:8789`) without running digest articles |
+| `small-model-tests.yml` | `Small model tests` | none | Run summaries, stances and tags on each configured small model, one task per runner; report speed and answers, and publish the [report page](../how-to/test-a-small-model.md#the-report-page) from `main`; [how to](../how-to/test-a-small-model.md) |
 
 Use filenames for dispatch and API calls. `workflow_run.workflows` matches display
 names instead: update its callers when renaming a label.

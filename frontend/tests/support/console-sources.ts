@@ -22,7 +22,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'search.ts', 'session.ts', 'weights.ts'
 	],
 	'src/lib/charts': [
-		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
+		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
 		'colour-scheme.ts', 'fleet-identity.ts', 'lock-readout-height.ts', 'machine-colour.ts', 'machine-name.ts',
 		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'ordered-matrix.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
@@ -44,10 +44,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',
 		'FilterBar.svelte', 'FoundStories.svelte', 'HeadlineMetric.svelte', 'HorizonBeam.svelte', 'ItemMeta.svelte',
 		'ItemVisual.svelte', 'KpiCard.svelte', 'LeadingStories.svelte', 'LensChips.svelte',
-		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelGroup.svelte', 'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
+		'NotHere.svelte', 'Notice.svelte', 'Panel.svelte', 'PanelActions.svelte', 'PanelGroup.svelte', 'PanelQueryPopover.svelte',
+		'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
-		'ShapeSwitch.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
+		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
 		'SourceCutRange.svelte', 'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',
@@ -58,7 +59,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'duration-cohort.ts', 'eval-instruments.ts', 'failure-rules.ts',
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
 		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts', 'project-run-day-series.ts',
-		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
+		'panel-controls.ts', 'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'refresh-panel-queries.ts', 'route-console.ts',
+		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
 	'src/lib/console/queries': ['hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
@@ -102,11 +104,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/machine': [
 		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte',
 		'LinkedModelPanels.svelte', 'MeasuredWash.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
-		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'TaskResourcePanel.svelte', 'TimePerUnitPanel.svelte',
+		'ServingPhaseColumn.svelte', 'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'TaskResourcePanel.svelte', 'TimePerUnitPanel.svelte',
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
 		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'process-roles.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
 		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
-		'shard-ram.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
+		'serving-traces.ts', 'shard-ram.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',

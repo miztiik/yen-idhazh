@@ -21,7 +21,7 @@ question, and the four answers do not mix.
 | Answer | Directory |
 | --- | --- |
 | A person writes it, by hand | `.claude/`, `.github/`, `config/`, `docs/`, `notebooks/`, `tests/`, `tools/`, `TODO/` |
-| A tool generates it, and it is committed | `state/`, `frontend/public/digest/` |
+| A tool generates it, and it is committed | `state/`, `frontend/public/digest/`, `frontend/public/lab/` (the [small-model report page](../how-to/test-a-small-model.md#the-report-page)) |
 | A tool generates it, and it is thrown away | `backend/var/`, `frontend/build/` |
 | It is downloaded, not authored | `backend/models/`, `backend/bin/` |
 
@@ -38,11 +38,13 @@ question, and the four answers do not mix.
 | `tools/` | Language-neutral homes for independent Python and TypeScript caller programs, their private contracts and their tests; not API implementation source or generated output | a person | no |
 | `tools/summary-generator-caller/` | Private full-analysis and summary-only callers, URL/fallback preparation, analysis contracts, package/lock/compiler files and `test/`; [caller contract](summary-generator-caller.md) | a person | no |
 | `tools/article-illustrator/` | Manual TypeScript digest illustration comparison, with pinned runtime and prompt settings in `config/article-illustrator/`; [operator guide](../how-to/compare-digest-illustrations.md) | a person | not on the site |
+| `tools/small-model-tests/` | Summaries, stances and tags on each configured small model, one task per runner, with settings in `config/small-model-tests.json`; [operator guide](../how-to/test-a-small-model.md) | a person | not on the site |
 | `tools/summary-eval/` | Manual and saved-summary Bun/TypeScript evaluation caller (`@idhazh/summary-eval`): strict `2026-12-17` Zod v4 contracts (`src/contracts/`), `llama-server` and Hono `machine` supervision, concurrent `faithfulness-scorer` (`127.0.0.1:8797`) and `summary_evaluator` UniEval (`127.0.0.1:3011`) HTTP clients with sibling failure isolation, saved-summary JSONL exporter, escaped Markdown reporting, and `test/`; [workflow contract](summary-evaluation-workflow.md) | a person | no |
 | `tools/text-analysis-caller/` | Manual Bun/TypeScript text-analysis caller (`@idhazh/text-analysis-caller`): strict Zod v4 contracts (`src/contracts/`), independent process supervision for spaCy (`127.0.0.1:3020`) and GLiNER (`127.0.0.1:3021`), concurrent HTTP collection, bounded JSONL stderr capture, pure Markdown projections reading historical and current saved evidence, and `test/`; [operator guide](../how-to/run-spacy-tests.md) | a person | no |
 | `tools/ai-pipeline-experiment/` | The retained generation experiment's saved-event reader and `test/workflow-handoff.test.ts`; its type-only dependency points to the retained writer; [saved-event contract](workflow-pipeline-events.md) | a person | no |
 | `tools/select-runtime-release/` | The Bun program every model workflow runs to pick the published llama.cpp Ubuntu x64 CPU archive, with its tests. No runtime dependency, so a job can run it before it installs anything; [runner runtime](ci-model-runtime.md) | a person | no |
 | `services/summary-generator/` | Independent prepared-text summary API, native request/content helpers and bounded transport; no extraction, classification, machine sampling or report writing; [API contract](summary-generator-api.md) | a person | no |
+| `services/serve-small-model/` | Job-local API serving one small model from a `config/models/` preset through the LiteRT-LM runtime; bounds in `config/serve-small-model.json`; [architecture](../architecture/serve-small-model.md) | a person | no |
 | `services/feed-ingest-plan/`, `services/host-probes/`, `services/task-performance/` | Native API implementations: feed owns planning/delivery, probes sample host resources and also serve source-text cleaning on the machine listener, and task performance records completed measurements | a person | no |
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
@@ -101,6 +103,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `backend/var/council/` | Inside `backend/var/`, and named here for the same reason. **Everything one judging night carries between its jobs, and the only thing it carries**: the workflow uploads this directory and nothing else, so a file a tenant writes outside it is thrown away with the runner. One date a directory, and inside it a slot each for what was picked, what was judged, what the units measured and how each unit ended. A file is named `<date>-<tenant>-<unit>`, so eight units cannot land on one path and a file merged out of eight artifacts still says who wrote it. Nothing here is ever committed - a drawn row carries no verdict yet and the units rewrite it, while a row reaches the `content-similarity-judge/pair-verdicts` ledger once, through the ledger door, already judged, and is never edited afterwards |
 | `frontend/build/` | The built bundle. Pages rebuilds it from source on every deploy |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
+| `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens they link. A copy is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |
 
 Deleting any of them costs a re-download or a rebuild and nothing else. That is

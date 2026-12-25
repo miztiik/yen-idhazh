@@ -1,6 +1,6 @@
 /** Which stable categorical paint and qualified name belongs to each recorded machine kind? */
 import { PALETTE, type ChartPaletteToken } from './theme';
-import { UNRECORDED_KEY, UNRECORDED_NAME, type MachineIdentity } from './machine-colour';
+import { UNRECORDED_KEY, UNRECORDED_NAME } from './machine-colour';
 import { RESERVED_GREY_INK } from './d3/ordered-colour';
 
 export const FLEET_PALETTE = PALETTE.filter((token) => token !== '--chart-8');
@@ -13,7 +13,7 @@ export interface FleetIdentity {
 }
 
 export function fleetIdentities(
-	universe: readonly Pick<MachineIdentity, 'key' | 'name'>[]
+	universe: readonly { key: string; name: string }[]
 ): ReadonlyMap<string, FleetIdentity> {
 	const known = [...universe].filter((machine) => machine.key !== UNRECORDED_KEY)
 		.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);

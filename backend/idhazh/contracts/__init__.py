@@ -28,9 +28,7 @@ from idhazh.contracts.base import (
     derive_output_digest,
     derive_url_key,
 )
-from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.console_band import ConsoleBand
-from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.council_invocation import PreparationReceipt, Selection, ShardFiles
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
@@ -68,7 +66,6 @@ from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
 from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
-from idhazh.contracts.publication_receipt import PublicationReceipt
 from idhazh.contracts.reference_dataset import (
     ReferenceCollectionMetadata,
     ReferenceDatasetLocalConfig,
@@ -136,10 +133,8 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     Article,
     CandidateVectorState,
     CandidateVectorUnit,
-    CollectionPruneRow,
     CompactIndex,
     ConsoleBand,
-    CorpusSquashCheckpoint,
     CouncilRunRecord,
     Selection,
     PreparationReceipt,
@@ -165,7 +160,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     PipelineTestsConfig,
     PinnedEncoderCandidate,
     PublicationInventory,
-    PublicationReceipt,
     RawDayIndex,
     ReferenceCollectionMetadata,
     ReferenceDatasetLocalConfig,
@@ -217,7 +211,6 @@ __all__ = [
     "ConfigDigest",
     "Contract",
     "CorpusObservation",
-    "CorpusSquashCheckpoint",
     "DigestCoverage",
     "DigestDay",
     "DigestItem",

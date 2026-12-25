@@ -22,7 +22,7 @@ const COPIES = {
   "visual-design-attempts": VisualAttemptRowContract,
   "counterfactual-scores": CounterfactualScoreRowContract,
 } as const;
-const NOT_YET_COPIED = ["gardener", "harvest-corpus-runs", "run-shards", "selected-top-stories", "selection-runs"];
+const NOT_YET_COPIED = ["harvest-corpus-runs", "run-shards", "selected-top-stories", "selection-runs"];
 
 test("every projection is pinned to a copy or named as not yet copied", () => {
   expect([...Object.keys(COPIES), ...NOT_YET_COPIED].sort()).toEqual(Object.keys(PythonOwnedLedgerProjections).sort());

@@ -275,7 +275,7 @@
     },
     "cold_console_load_bytes": 2300000,
     "payload_ceilings_bytes": {
-      "config/ledgers.json": 4600,
+      "config/ledgers.json": 524288,
       "console/band.json": 2000,
       "state/compact/content-similarity-judge/holdout-pairs/index/": 2200,
       "state/compact/content-similarity-judge/pair-verdicts/index/": 2200,
@@ -354,7 +354,8 @@
     "max_verbatim_words": 20,
     "min_sentences_per_paragraph": 2,
     "min_summary_chars": 60,
-    "summary_share_of_source": 0.15,
+    "summary_share_of_source": 0.2,
+    "summary_words_ceiling": 200,
     "words_per_paragraph": 60
   },
   "text_analysis": {
@@ -391,7 +392,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-23",
+  "version": "2026-12-25",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

@@ -1,6 +1,6 @@
 # Gardener API
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does a workflow job ask the Gardener to do one piece of its work, and which of its routes exist today?
 
@@ -1009,9 +1009,8 @@ moment it is written and verified (`onOpeningRecorded`), and the route keeps tha
 alone in the bundle, for the plan as for the append. The closed code on stderr still says
 the measurement did not finish.
 
-A receipt stamped with an older version is refused as `receipt-invalid`, although
-`PublicationReceipt.read` accepts any valid date stamp: a receipt is written and read by
-one wake at one commit, so an older stamp is a receipt from nowhere this wake ran. A
+A receipt stamped with an older version is refused as `receipt-invalid`: a receipt is written
+and read by one wake at one commit, so an older stamp is a receipt from nowhere this wake ran. A
 missing or broken retry policy or committer is a refused config naming its file, before
 any child starts, because a job that cannot land should say which file to fix without a
 fetch.
