@@ -16,7 +16,7 @@
     "@idhazh/llama-serving": "link:../llama-serving",
     "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
     "zod": "^3.23.8",
-    "zod-to-json-schema": "3.25.2"
+    "zod-to-json-schema": ">=3.25.2"
   },
   "devDependencies": {
     "@types/bun": ">=1.5.0",

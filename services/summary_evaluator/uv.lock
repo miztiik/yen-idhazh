@@ -214,35 +214,35 @@ resources = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.121,<0.122" },
+    { name = "fastapi", specifier = ">=0.121" },
     { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "huggingface-hub", marker = "extra == 'model'", specifier = "==0.36.0" },
+    { name = "huggingface-hub", marker = "extra == 'model'", specifier = ">=0.36.0" },
     { name = "local-api-host", directory = "../local_api_host" },
-    { name = "nltk", marker = "extra == 'model'", specifier = "==3.9.2" },
+    { name = "nltk", marker = "extra == 'model'", specifier = ">=3.9.2" },
     { name = "pydantic", specifier = ">=2.12,<3" },
-    { name = "sentencepiece", marker = "extra == 'model'", specifier = "==0.2.1" },
-    { name = "torch", marker = "extra == 'model'", specifier = "==2.8.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "transformers", marker = "extra == 'model'", specifier = "==4.57.6" },
+    { name = "sentencepiece", marker = "extra == 'model'", specifier = ">=0.2.1" },
+    { name = "torch", marker = "extra == 'model'", specifier = ">=2.8.0", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "transformers", marker = "extra == 'model'", specifier = ">=4.57.6" },
     { name = "uvicorn", specifier = ">=0.38,<1" },
 ]
 provides-extras = ["model"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "huggingface-hub", specifier = "==0.36.0" },
+    { name = "huggingface-hub", specifier = ">=0.36.0" },
     { name = "mypy", specifier = ">=1.14,<2" },
-    { name = "nltk", specifier = "==3.9.2" },
+    { name = "nltk", specifier = ">=3.9.2" },
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-socket", specifier = ">=0.7,<1" },
     { name = "ruff", specifier = ">=0.9,<1" },
-    { name = "sentencepiece", specifier = "==0.2.1" },
-    { name = "transformers", specifier = "==4.57.6" },
+    { name = "sentencepiece", specifier = ">=0.2.1" },
+    { name = "transformers", specifier = ">=4.57.6" },
 ]
 resources = [
-    { name = "huggingface-hub", specifier = "==0.36.0" },
-    { name = "nltk", specifier = "==3.9.2" },
-    { name = "sentencepiece", specifier = "==0.2.1" },
-    { name = "transformers", specifier = "==4.57.6" },
+    { name = "huggingface-hub", specifier = ">=0.36.0" },
+    { name = "nltk", specifier = ">=3.9.2" },
+    { name = "sentencepiece", specifier = ">=0.2.1" },
+    { name = "transformers", specifier = ">=4.57.6" },
 ]
 
 [[package]]
@@ -314,8 +314,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.121,<0.122" },
-    { name = "opentelemetry-api", specifier = "==1.45.1" },
+    { name = "fastapi", specifier = ">=0.121" },
+    { name = "opentelemetry-api", specifier = ">=1.45.1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "uvicorn", specifier = ">=0.38,<1" },
 ]
