@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { createChildContext, createRootContext, readTraceContext } from "@idhazh/common-contracts";
 import { createRequestFailureEvent } from "./create-request-failure-event";
 import type { RequestFailureEvent } from "./create-request-failure-event";
+import { createRequestCompletionEvent } from "./create-request-completion-event";
+import type { RequestCompletionEvent } from "./create-request-completion-event";
 import { API_HEALTH_PATH } from "./api-startup";
 import type { ApiReady } from "./api-startup";
 import { apiOrigin } from "./load-settings";
@@ -22,23 +24,36 @@ export type ApiApplication = {
   close: () => Promise<void>;
 };
 
+// The caller's trace where it sends one, so a request's lines join the task that made it.
+function readRequestContext(headers: Headers) {
+  const parent = readTraceContext({
+    traceparent: headers.get("traceparent") ?? undefined, tracestate: headers.get("tracestate") ?? undefined,
+  });
+  return parent === undefined ? createRootContext() : createChildContext(parent);
+}
+
 export function createApiApp(input: {
   identity: ApiReady; create: (signal: AbortSignal) => ApiApplication;
-  writeEvent?: (event: RequestFailureEvent) => void;
+  writeEvent?: (event: RequestFailureEvent | RequestCompletionEvent) => void;
 }): ApiApplication {
-  const writeEvent = input.writeEvent ?? ((event: RequestFailureEvent) => { console.error(JSON.stringify(event)); });
+  const writeEvent = input.writeEvent
+    ?? ((event: RequestFailureEvent | RequestCompletionEvent) => { console.error(JSON.stringify(event)); });
   const app = new Hono<{ Bindings: ApiBindings }>();
   const cancellation = new AbortController();
   const pending = new Set<Promise<Response>>();
   const native = input.create(cancellation.signal);
+  app.use("*", async (c, next) => {
+    const started = performance.now();
+    await next();
+    writeEvent(createRequestCompletionEvent({
+      context: readRequestContext(c.req.raw.headers), group: input.identity.group, method: c.req.method,
+      path: c.req.path, status: c.res.status, duration_ms: performance.now() - started,
+    }));
+  });
   app.get(API_HEALTH_PATH, c => c.json({ identity: input.identity }, 200, { "Cache-Control": "no-store" }));
   app.all("*", c => native.fetch(c.req.raw, c.env));
   app.onError((_error, c) => {
-    const parent = readTraceContext({
-      traceparent: c.req.header("traceparent"), tracestate: c.req.header("tracestate"),
-    });
-    const context = parent === undefined ? createRootContext() : createChildContext(parent);
-    writeEvent(createRequestFailureEvent({ context }));
+    writeEvent(createRequestFailureEvent({ context: readRequestContext(c.req.raw.headers) }));
     return c.json({ code: "API_OPERATION_FAILED" }, 500, { "Cache-Control": "no-store" });
   });
   let closed = false;

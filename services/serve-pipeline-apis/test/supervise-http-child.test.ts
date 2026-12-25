@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { readRequestFailureEvent } from "../src/create-request-failure-event";
+import { RequestCompletionEventSchema } from "../src/create-request-completion-event";
 import { z } from "zod";
 import { ApiHostStartupSchema, enabledModules } from "../src/api-startup";
 import { apiOrigin, loadHonoSettings, SupervisionSettingsSchema } from "../src/load-settings";
@@ -81,8 +82,10 @@ async function retained({ root, startup }: HostFixture) {
   const events = rawEvents.filter(event => event.type === "hono.server")
     .map(event => readCloudEvent(event, value => ServerEventDataSchema.parse(value)));
   const requestFailures = rawEvents.filter(event => event.type === "typescript_api_request_failed").map(readRequestFailureEvent);
-  expect(events.length + requestFailures.length).toBe(rawEvents.length);
-  return { evidence, log, events, requestFailures };
+  const requests = rawEvents.filter(event => event.type === "api_request_completed")
+    .map(event => RequestCompletionEventSchema.parse(event).data);
+  expect(events.length + requestFailures.length + requests.length).toBe(rawEvents.length);
+  return { evidence, log, events, requestFailures, requests };
 }
 
 async function assertReleased(fixture: HostFixture, pid: number | null) {
@@ -146,8 +149,10 @@ test("shared hosting awaits cancelled work, application close and the final diag
     });
     await pending?.catch(() => {});
     expect(result).toEqual({ body: "PRIVATE_REQUEST_BODY", origin: apiOrigin(fixture.startup.server) });
-    const { evidence, log, events, requestFailures } = await retained(fixture);
-    expect(requestFailures).toHaveLength(1);
+    const { evidence, log, events, requestFailures, requests } = await retained(fixture);
+    expect(requests.map(({ group, method, path, status }) => [group, method, path, status])).toEqual(expect.arrayContaining([
+      ["machine", "POST", "/", 200], ["machine", "GET", "/fail", 500],
+    ]));
     expect(requestFailures[0]).toMatchObject({
       source: "/services/serve-pipeline-apis", data: { code: "API_OPERATION_FAILED" },
     });

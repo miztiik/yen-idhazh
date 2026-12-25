@@ -846,9 +846,9 @@ check, history rewrite or append also writes what the machine listener reports: 
 owner relays those unchanged, admitted by their closed schemas alone because the
 listener keeps a trace of its own for its lifetime
 ([`read-hosted-machine-event.ts`](../../services/host-probes/src/api/read-hosted-machine-event.ts)).
-It refuses every other line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
-[diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence) own
-the lifecycle events.
+It refuses every other line as `CHILD_DIAGNOSTIC_INVALID`, except the shared
+hosting [diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence):
+lifecycle and request events pass through unchanged.
 
 A reason the recorder writes in free text, such as the reason a fingerprint failed,
 is among the refused lines, so it reaches the owner's log only as that warning and

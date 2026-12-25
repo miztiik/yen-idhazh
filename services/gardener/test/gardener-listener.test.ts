@@ -151,8 +151,9 @@ test("a plan-role child serves its owner one command and nothing of another job,
     error_code: null, cleanup_error_code: null, listener: { hostname: "127.0.0.1", port },
   });
   // Every refusal the child wrote is in the owner's log as one lifecycle event, and the log holds the whole lifecycle.
-  const events = (await readFile(join(root, DIRECTORY, serverLogFilename("gardener", run)), "utf8")).trim().split("\n")
+  const logged = (await readFile(join(root, DIRECTORY, serverLogFilename("gardener", run)), "utf8")).trim().split("\n")
     .map(line => JSON.parse(line) as { type: string; data: { phase: string; severity: string; code: string | null } });
+  const events = logged.filter(event => event.type !== "api_request_completed");
   expect(events.every(event => event.type === "hono.server")).toBe(true);
   expect(events.map(event => event.data.phase)).toEqual(expect.arrayContaining(["starting", "ready", "stopping", "stopped", "module_failed"]));
   expect(events.filter(event => event.data.phase === "module_failed").every(event => event.data.code === "GARDENER_REFUSED_INPUT" && event.data.severity === "warning")).toBe(true);

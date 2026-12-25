@@ -310,7 +310,8 @@ test("two actual delivery request operations survive native stderr, the completi
     ApiReadySchema.parse(JSON.parse(await outputRead));
     const nativeText = await errorsRead;
     const nativeLines = nativeText.trim().split("\n");
-    const diagnostics = nativeLines.map(line => readDeliveryEvent(JSON.parse(line)))
+    const diagnostics = nativeLines.map(line => JSON.parse(line)).filter(event => event.type !== "api_request_completed")
+      .map(event => readDeliveryEvent(event))
       .flatMap(event => event.type === "safe_persist_http_completed"
         ? [{ ...event, data: DeliveryCompletionDiagnosticSchema.parse(event.data) }] : []);
     expect(diagnostics).toHaveLength(2);
@@ -584,7 +585,9 @@ test("the real delivery server exits on invalid startup and on its supervisor's 
       child.stdin.end();
       expect(await child.exited).toBe(0);
       expect(ApiReadySchema.parse(JSON.parse(await outputRead))).toMatchObject({ nonce: ready.nonce, pid: ready.pid, group: "delivery" });
-      expect(await errorsRead).toBe("");
+      // The server says nothing but one line for each request it answered.
+      expect((await errorsRead).split("\n").filter(line => line !== "").map(line => JSON.parse(line).type)
+        .filter(type => type !== "api_request_completed")).toEqual([]);
       expect(() => process.kill(child.pid, 0)).toThrow();
       await assertReleased(settings.listener.port);
     } finally {
