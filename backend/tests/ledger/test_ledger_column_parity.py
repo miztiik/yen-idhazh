@@ -132,15 +132,15 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
              "pipeline_name", "task_name", "shard", "unit_id"),
         )),
     ),
-    ParityEntry(LedgerName("gardener"), "CollectionPruneRowContract"),
 )
 
 #: Raw-and-compact ledgers with no Python row model, because TypeScript owns the row: the five
 #: planner ledgers, the two judge ledgers whose declaration the Python door reads through a bridge,
-#: and the Pages and Live telemetry run records.
+#: and the Pages, Live telemetry and Gardener records.
 OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
     "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state",
     "plan-runs", "pair-verdicts", "threshold-history", "pages-publications", "live-telemetry-runs",
+    "gardener",
 ))
 
 #: Case tables of TypeScript-owned rows, which only the TypeScript gate runs.

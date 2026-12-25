@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -1647,9 +1647,9 @@ an injection canary in `canaries.spec.ts`
 
 **The canary day carries every ledger the console reads.** The run manifest, the
 feed-health rows and the score rows are all written by `build_canary_day.py`.
-The Pages and Live telemetry run records are filed through the services that own
-their rows (`write-fixture-records.ts` in `services/pages-publication` and
-`services/live-telemetry`).
+The Pages, Live telemetry and Gardener records are filed through the services
+that own their rows (`write-fixture-records.ts` in `services/pages-publication`,
+`services/live-telemetry` and `services/gardener`).
 The item-health and machine rows are made by `build:canary` as CSV beside the
 state tree, and `build_canary_day.py --file-fixture-rows` files them through the
 ledger door, which validates every row against its contract. The fixture then
