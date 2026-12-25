@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/data-delivery-api": "file:../../services/data-delivery",
     "@idhazh/host-probes": "file:../../services/host-probes",
     "@idhazh/serve-small-model": "file:../../services/serve-small-model",
     "zod": "^4.1.12"

@@ -128,7 +128,7 @@
 					{:else}
 						{#each visible as id (id)}
 							{#if id === 'platform-mix'}
-								<RunnerPlacements {hosts} {calendar} {chart} {knobs}
+								<RunnerPlacements {hosts} {calendar} {chart}
 									recording={data.machineConfig.recording} notes={reads.notes(id)} polarity={polarity[id]} />
 							{:else if id === 'serving-throughput'}
 								<ServingThroughput {hosts} {serving} readyWork={reads.answer(queries.servingProcessQuery)}
