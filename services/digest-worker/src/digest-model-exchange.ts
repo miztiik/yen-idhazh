@@ -34,6 +34,7 @@ import {
 } from "./prepare-digest-visual-plan";
 
 const SummarizeSettingsSchema = z.strictObject({
+  max_prompt_tokens: z.int().positive(),
   max_sentences_per_paragraph: z.int().positive(),
   max_title_words: z.int().positive(),
   max_verbatim_words: z.int().nonnegative(),
