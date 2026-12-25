@@ -1,5 +1,6 @@
 /** Overlap independent feed reads and article work within the configured request bound. */
-import { createCandidateId, FeedOutcomePayloadSchema, PositiveCountSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { createCandidateId, FeedOutcomePayloadSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { mapPool } from "../map-pool";
 import type { HarvestContext, HarvestResult, OfferedArticle } from "./harvest-types";
 import { utcTimestamp } from "./harvest-types";
 import type { HarvestInputs } from "./load-harvest-inputs";
@@ -15,24 +16,6 @@ export { loadHarvestInputs, readHarvestInputs } from "./load-harvest-inputs";
 export type { HarvestInputs } from "./load-harvest-inputs";
 export type { HarvestResult, HarvestArticleResult, HarvestObservation, HarvestContext } from "./harvest-types";
 export { HarvestObservationSchema, HarvestArticleResultSchema } from "./harvest-types";
-
-export async function mapPool<T, R>(items: readonly T[], concurrency: number, execute: (item: T) => Promise<R>): Promise<R[]> {
-  PositiveCountSchema.parse(concurrency);
-  const output: R[] = new Array(items.length);
-  let next = 0;
-  const workers = await Promise.allSettled(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    for (;;) {
-      const index = next++;
-      if (index >= items.length) return;
-      const item = items[index];
-      if (item === undefined) throw new Error("Pool received a sparse input");
-      output[index] = await execute(item);
-    }
-  }));
-  const failures = workers.flatMap(worker => worker.status === "rejected" ? [worker.reason] : []);
-  if (failures.length) throw new AggregateError(failures, "Work pool failed; completed work is retained");
-  return output;
-}
 
 export async function harvestFeeds(
   inputs: HarvestInputs, context: HarvestContext,

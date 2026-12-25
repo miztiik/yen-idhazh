@@ -133,7 +133,6 @@ FIXTURE_FILES: Final = (
     "selected-top-story-row/multi-outlet-lead.json",
     "selection-run-row/api-run.json",
     "similarity-holdout-pair/two-stories-a-person-marked-apart.json",
-    "source-health-view/four-facts.json",
     "sources/two-verticals.json",
     "story-candidate-vector-state/generated-new-candidate-only.json",
     "story-candidate-vector-unit/generated-float32-unit.json",
@@ -161,8 +160,6 @@ FIXTURE_FILES: Final = (
     "visual-decision/none.json",
     "visual-plan/bar-chart.json",
     "visual-plan/declined.json",
-    "visual-prune-row/fuse-tripped.json",
-    "visual-prune-row/policy-off.json",
     "watchlist/seeded.json",
 )
 
@@ -227,12 +224,6 @@ DOC_ONE_URL = REPO_ROOT / "docs" / "how-to" / "troubleshoot-one-url.md"
 
 def backticked(text: str) -> set[str]:
     return set(re.findall(r"`([a-z_]+)`", text))
-
-
-def paragraph_after(text: str, lead: str) -> str:
-    _, found, rest = text.partition(lead)
-    assert found, f"the page no longer says {lead!r}"
-    return rest.split("\n\n", 2)[1]
 
 
 # The one `app-config` fixture. Its name is its invariant: every knob in it holds

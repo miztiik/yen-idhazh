@@ -331,6 +331,7 @@
     "holdout_reach_days": 365
   },
   "summarize": {
+    "max_prompt_tokens": 12000,
     "max_sentences_per_paragraph": 5,
     "max_title_words": 12,
     "max_verbatim_words": 15,

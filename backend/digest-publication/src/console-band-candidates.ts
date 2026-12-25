@@ -12,7 +12,7 @@ export type HealthRow = Readonly<{
   os_swap_free_bytes?: Cell; os_swap_total_bytes?: Cell;
 }>;
 export type ConsoleBandSource = Readonly<{
-  retired: boolean; reliability_reads: number; reliability: number;
+  retired: boolean; reliability_articles: number; reliability: number;
   publications: number; source_failures: number;
 }>;
 export type BandDay = { date: string; runs: readonly RunRecord[]; published_items: number };
@@ -116,7 +116,7 @@ export function judgementCandidates(rates: Readonly<Record<string, number | null
 }
 export function voicesCandidates(sources: readonly ConsoleBandSource[], floor: number, minimum: number): Candidate[] {
   const live = sources.filter(source => !source.retired);
-  const discounted = live.filter(source => source.reliability_reads && source.reliability <= floor).length;
+  const discounted = live.filter(source => source.reliability_articles && source.reliability <= floor).length;
   const thin = live.filter(source => source.publications + source.source_failures < minimum).length;
   const found: Candidate[] = [];
   if (discounted) found.push({ text: `${plural(discounted, "feed", "feeds")} discounted to the floor`, sentence: `${plural(discounted, "feed", "feeds")} scored at the ${consoleBandFixed(floor * 100, 0)}% floor, so the ranker discounts everything ${discounted === 1 ? "it carries" : "they carry"} as far as it can.`, severity: 2 });

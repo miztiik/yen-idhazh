@@ -5,7 +5,7 @@ import {
   STORY_CLUSTERS_ROW_VERSION, STORY_GROUPING_ROW_VERSION, TASK_PERFORMANCE_VERSION,
   CanaryRunRowSchema, CanaryVerdictRowSchema, CollectionPruneRowContract, CouncilRunRecordSchema,
   LiveTelemetryRunRowContract, PagesPublicationRowContract, SimilarityHoldoutPairSchema, StoryClustersRowSchema,
-  StoryGroupingRowSchema, TaskPerformanceRawContracts,
+  StoryGroupingRowSchema, TaskPerformanceRawContracts, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
@@ -30,6 +30,7 @@ const nativeContracts: Readonly<Record<string, ContractSource>> = {
   "canary-verdicts": { schema: CanaryVerdictRowSchema, schemaVersion: CANARY_VERDICT_VERSION },
   "pages-publications": PagesPublicationRowContract,
   "live-telemetry-runs": LiveTelemetryRunRowContract,
+  "visual-prunes": VisualPruneRowContract,
 };
 
 export function typeToLogical(type: PublishedType): LogicalType {

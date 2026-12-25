@@ -29,7 +29,6 @@ FIXTURE_NAMES = {
     ),
     "published-row": ("one-item.json",),
     "seen-row": ("first-sight.json",),
-    "visual-prune-row": ("fuse-tripped.json", "policy-off.json"),
 }
 
 

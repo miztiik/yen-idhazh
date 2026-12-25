@@ -92,7 +92,6 @@ from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow, TopStor
 from idhazh.contracts.selection_run_row import SelectionRunRow, TopStoriesSelectionMode
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 from idhazh.contracts.source_form import SourceForm
-from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_encoder_candidate import (
@@ -118,7 +117,6 @@ from idhazh.contracts.visual import VisualPlan
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
 from idhazh.contracts.visual_label import VisualLabel, VisualLabelDraw, VisualLabelRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAggregateRow, VisualAttemptRow
 from idhazh.contracts.watchlist import EdgarPolicy, EntityDef, EntityFeed, Watchlist
 
@@ -178,7 +176,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     SelectedTopStoryRow,
     SelectionRunRow,
     SimilarityHoldoutPair,
-    SourceHealthView,
     Sources,
     StoryClustersRow,
     StoryGroupingRow,
@@ -192,7 +189,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     VisualLabelDraw,
     VisualLabelRow,
     VisualPlan,
-    VisualPruneRow,
     Watchlist,
 )
 

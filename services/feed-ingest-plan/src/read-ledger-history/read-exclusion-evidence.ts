@@ -11,7 +11,7 @@ import type { LedgerDayInput } from "../config/service-settings";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { requiredUtcDays, UtcInstantSchema } from "../utc-instant";
 import type { LedgerDay, ReadLedgerFile } from "@idhazh/ledger-file-writer";
-import { mapPool } from "../harvest-feeds/harvest-pool";
+import { mapPool } from "../map-pool";
 
 function defaultInput(base: string, day: string): LedgerDayInput {
   return LedgerDayInputSchema.parse({

@@ -3,7 +3,7 @@ import type { FeedHealthStateRow } from "@idhazh/common-contracts";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import type { LedgerDayInput } from "../config/service-settings";
 import type { StageLogger } from "../logging/structured-logger";
-import { mapPool } from "../harvest-feeds/harvest-pool";
+import { mapPool } from "../map-pool";
 import { projectFeedHealthFields, readFeedHealthFieldsDay } from "./read-feed-health-fields";
 import { createPlannerHistoryCache } from "./read-planner-history";
 import type { PlannerHistoryCache } from "./read-planner-history";
