@@ -25,7 +25,8 @@ export const ServingSettingsSchema = z.strictObject({
   hostname: z.literal("127.0.0.1"),
   port: Port,
   runtime: z.strictObject({
-    releases_url: z.url({ protocol: /^https$/u }).describe("Newest first; the first release with the asset is used."),
+    releases_url: z.url({ protocol: /^https$/u }).describe("Newest first; the first release with the zip is used."),
+    download_url: z.url({ protocol: /^https$/u }).describe("Releases' download base; the tag and zip name follow it."),
     asset_prefix: z.string().regex(/^[A-Za-z0-9][\w-]*$/).describe("Start of the zip that holds the library."),
     library: z.string().regex(/^(?:[\w-]+\/)*[\w-]+\.so$/).describe("The library's path inside that zip."),
   }),

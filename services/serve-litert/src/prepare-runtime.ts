@@ -5,17 +5,21 @@ import { z } from "zod";
 import type { ServingSettings } from "./declare-serving-contracts";
 
 const Releases = z.array(z.object({
-  tag_name: z.string().regex(/^v?\d[\w.-]*$/),
+  tag_name: z.string(),
   draft: z.boolean(),
   prerelease: z.boolean(),
-  assets: z.array(z.object({ name: z.string(), browser_download_url: z.url({ protocol: /^https$/u }) })),
+  assets: z.array(z.object({ name: z.string() })),
 }));
+// The listing is fetched data: only a tag and a file name of exactly this shape reach a URL or a path.
+const TAG = /^v(\d+\.\d+\.\d+)$/u;
+const ZIP_REST = /^\d+\.\d+\.\d+\.zip$/u;
 
-export function pickRuntimeRelease(listing: unknown, prefix: string): { version: string; url: string } {
+export function pickRuntimeRelease(listing: unknown, prefix: string): { version: string; asset: string } {
   for (const release of Releases.parse(listing)) {
-    if (release.draft || release.prerelease) continue;
-    const asset = release.assets.find(({ name }) => name.startsWith(prefix) && name.endsWith(".zip"));
-    if (asset) return { version: release.tag_name.replace(/^v/u, ""), url: asset.browser_download_url };
+    const version = TAG.exec(release.tag_name)?.[1];
+    if (release.draft || release.prerelease || version === undefined) continue;
+    const asset = release.assets.find(({ name }) => name.startsWith(prefix) && ZIP_REST.test(name.slice(prefix.length)));
+    if (asset) return { version, asset: asset.name };
   }
   throw new Error(`No release ships a ${prefix}*.zip`);
 }
@@ -40,7 +44,7 @@ export async function prepareRuntime(input: {
   const staging = join(directory, "staging");
   await mkdir(staging, { recursive: true });
   const archive = join(staging, "runtime.zip");
-  await Bun.write(archive, await fetchOk(release.url, {}, signal));
+  await Bun.write(archive, await fetchOk(`${runtime.download_url}/v${release.version}/${release.asset}`, {}, signal));
   const unzip = Bun.spawn(["unzip", "-o", "-j", "-q", archive, runtime.library, "-d", staging], {
     stdin: "ignore", stdout: "ignore", stderr: "inherit", signal,
   });

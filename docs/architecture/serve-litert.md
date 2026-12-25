@@ -58,10 +58,11 @@ timings would count them as prefill.
 
 [config/serve-litert.json](../../config/serve-litert.json) holds the port,
 deadlines, size limits and where the library comes from: the release listing,
-the start of the zip's name and the library's path inside it. The newest release
-that ships the zip is used, not every release does, and the library's C API
-version is checked when it loads. The library runs on Linux x86-64; the service
-runs with:
+the download base, the start of the zip's name and the library's path inside it.
+The newest release that ships the zip is used, not every release does, and the
+library's C API version is checked when it loads. The listing is fetched data, so
+only a tag and a file name of the expected shape reach a URL or a path. The
+library runs on Linux x86-64; the service runs with:
 
 ```bash
 bun install --frozen-lockfile --cwd packages/common-contracts

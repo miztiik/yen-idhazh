@@ -55,19 +55,19 @@ describe("settings", () => {
     await expect(loadModelPreset(root, "models/../idhazh.json")).rejects.toThrow("models/");
   });
 
-  test("the newest stable release that ships the library is used", () => {
+  test("the newest stable release that ships the library is used, and only well-formed names count", () => {
     const release = (tag_name: string, assets: string[], prerelease = false) => ({
-      tag_name, draft: false, prerelease,
-      assets: assets.map(name => ({ name, browser_download_url: `https://example.invalid/${tag_name}/${name}` })),
+      tag_name, draft: false, prerelease, assets: assets.map(name => ({ name })),
     });
     const listing = [
-      release("v0.22.0-rc1", ["litert_lm_c_api-1.3.0.zip"], true),
-      release("v0.20.2", ["litert_lm_macos_arm64.tar.gz"]),
+      release("v0.22.0", ["litert_lm_c_api-1.3.0.zip"], true),
+      release("v0.21.0/../x", ["litert_lm_c_api-1.2.0.zip"]),
+      release("v0.20.2", ["litert_lm_macos_arm64.tar.gz", "litert_lm_c_api-../evil.zip"]),
       release("v0.20.1", ["litert_lm_c_api-1.1.0.zip"]),
     ];
     expect(pickRuntimeRelease(listing, "litert_lm_c_api-")).toEqual({
-      version: "0.20.1", url: "https://example.invalid/v0.20.1/litert_lm_c_api-1.1.0.zip",
+      version: "0.20.1", asset: "litert_lm_c_api-1.1.0.zip",
     });
-    expect(() => pickRuntimeRelease(listing.slice(0, 2), "litert_lm_c_api-")).toThrow("No release");
+    expect(() => pickRuntimeRelease(listing.slice(0, 3), "litert_lm_c_api-")).toThrow("No release");
   });
 });
