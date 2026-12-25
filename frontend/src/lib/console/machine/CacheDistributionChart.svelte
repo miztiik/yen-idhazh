@@ -34,7 +34,10 @@
 	}]);
 	const movement = $derived(slots.map((slot, index) =>
 		({ day: slot.date, value: readings[index]?.pooled ?? null, ...headlineNames(slots, index) })));
-	const columns = $derived(readings.map((entry) => entry === null ? [] : [entry]));
+	const candles = $derived(new Map(slots.map((slot, index) => {
+		const entry = readings[index];
+		return [slot.key, entry ? [entry] : []] as const;
+	})));
 	const domain = $derived(shareDomain(readings.flatMap((entry) => entry ? [entry.values.min, entry.values.max] : [])));
 	const events = $derived(readings.map((entry) => entry === null ? [] : [
 		{ label: 'Lowest, median, highest prompt', swatch: null,
@@ -50,9 +53,9 @@
 		pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear}
 		formatValue={(n) => `${pct(n)} cached`} emptyText="Not recorded" />
 	<HardwarePlot name="cache-{kind}" label="{title} cached-share distribution" {chart} {slots} {series} {selection}
-		{domain} valueFormat={pct} {rule} {events} empty="No calls of this kind in this window.">
+		{domain} valueFormat={pct} {rule} {events} fitCandles empty="No calls of this kind in this window.">
 		{#snippet marks(geometry)}
-			<CandleMarks {geometry} {columns} {token} />
+			<CandleMarks {geometry} {candles} {token} />
 		{/snippet}
 	</HardwarePlot>
 	<ShareMeter compact share={reading ? reading.pooled / 100 : null} lead="Cached tokens / prompt tokens"

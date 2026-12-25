@@ -58,7 +58,8 @@
     "read_write_stddev_multiplier": 3,
     "panels_per_row": 1,
     "line_plot_height_px": 240,
-    "line_plot_height_phone_px": 180
+    "line_plot_height_phone_px": 180,
+    "candle_min_slot_px": 7
   },
   "polarity": {
     "platform-mix": "higher-is-better",

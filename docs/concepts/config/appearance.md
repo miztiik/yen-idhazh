@@ -378,6 +378,8 @@ processors start turned on in the serving comparison and `processor_limit_cores`
 many Hardware panels share a row on screens `1400px` and wider.
 `line_plot_height_px` (240) and `line_plot_height_phone_px` (180, below `640px`)
 set the height of Hardware line plots; bar charts keep `chart_height`.
+`candle_min_slot_px` (7) is the narrowest a run's candle may be: By run, a
+candle chart draws only as many newest runs as fit at that width.
 
 The CSS producer uses D3 colour/interpolation and build-time Culori contrast
 comparison to select readable shades of the stock colours for the existing

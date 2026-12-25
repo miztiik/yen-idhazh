@@ -91,6 +91,7 @@
 		})
 	})));
 	const candleExtent = $derived(readings.flatMap((one) => one.slots.flatMap(({ capacity, values }) => [capacity, values.min])));
+	const candles = $derived(new Map(slots.map((slot, index) => [slot.key, readings[index].slots] as const)));
 	const strip = ({ capacity, count, values }: Slot): ReadoutLine[] => [
 		{ label: slotName(capacity), value: prompts(count), swatch: null },
 		...([['Min', values.min], ['P90', values.low], ['P95', values.mid], ['P99', values.high], ['Max', values.max]] as const)
@@ -148,9 +149,9 @@
 				<CompactChartKey groups={[CANDLE_KEY]} subject="Chart key" />
 				<HardwarePlot name={id} label="Prompt length percentiles by slot size by {grain}" {chart} {slots} {selection}
 					series={candleLines} valueFormat={tick} extent={candleExtent} floor={ceiling} {rule}
-					log omitMissing>
+					log omitMissing fitCandles>
 					{#snippet marks(geometry)}
-						<CandleMarks {geometry} columns={readings.map((one) => one.slots)} token="--chart-measure" />
+						<CandleMarks {geometry} {candles} token="--chart-measure" />
 					{/snippet}
 				</HardwarePlot>
 				<!-- A hidden copy holds the row of a slot size this run or day did not use. -->
