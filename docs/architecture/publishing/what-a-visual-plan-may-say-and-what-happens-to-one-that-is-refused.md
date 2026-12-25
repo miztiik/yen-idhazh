@@ -176,7 +176,8 @@ date-stamp that lies**, which is the same argument that keeps both of them out o
  *is* rather than something an operator should be able to edit: a config edit that let a bar draw
  bins would publish a plan no compiler has a template for.
 - **Which units measure the same thing** is arithmetic. A kilotonne is a thousand tonnes whatever
- anybody configures. `MAGNITUDE` in `idhazh.elements` is the precedent - a magnitude word's
+ anybody configures. The magnitude words in
+ `backend/visuals/src/extract-digest-visual-elements.ts` are the precedent - a magnitude word's
  multiplier lives in code beside the pattern that reads it.
 
 The grammar-of-graphics forms retain role rules, including historical rules

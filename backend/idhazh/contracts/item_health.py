@@ -260,7 +260,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "summary_output_tokens",
             "visual_plan_tokens_written",
         ),
-        "backend/utilities/server_memory_mark.py": ("llama_rss_peak_bytes",),
         "services/digest-worker/src/read-digest-visual-history.ts": (
             "planned_type", "rendered_type", "downgrade_depth", "marks",
         ),
@@ -289,9 +288,10 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "watchlist_hit",
             "on_front_page",
         ),
-        "Processor-steal and paging readings retained without Hardware views": (
+        "Processor-steal, paging and peak-memory readings retained without Hardware views": (
             "cpu_steal_pct",
             "llama_major_faults",
+            "llama_rss_peak_bytes",
             "os_mem_cached_bytes",
             "weights_pinned",
         ),
@@ -461,7 +461,8 @@ class ElementClass(StrEnum):
 
     The query rests on the element table's Tier 1 fields alone - `kind`, `value`
     and `unit` - so it is byte-exact and carries no model judgement.
-    `idhazh.elements.classify` is the query; this is its vocabulary, and
+    `classifyElements` in `backend/visuals/src/measure-digest-visual-extraction-health.ts`
+    is the query; this is its vocabulary, and
     `docs/architecture/extraction/elements.md` is the page that owns it.
 
     **It is declared here rather than beside the element contract**, with the

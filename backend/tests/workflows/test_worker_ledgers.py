@@ -8,11 +8,12 @@ from pathlib import Path
 import pytest
 from support.paths import REPO_ROOT
 
-from idhazh import ledger, telemetry
+from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.path_classes import DERIVED
+from idhazh.telemetry.traces import committed_trace_relpath
 
 pytestmark = pytest.mark.workflow
 
@@ -26,7 +27,7 @@ def _under(relpath: str, named: str) -> bool:
 
 def test_a_file_one_writer_owns_takes_no_merge_driver() -> None:
     one_writer = [
-        telemetry.committed_trace_relpath(
+        committed_trace_relpath(
             run_id=f"{SUBSTITUTED_DATE}-1", attempt=1, job=ServerJob.WORK, shard=1
         )
     ]

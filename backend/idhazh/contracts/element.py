@@ -10,8 +10,8 @@ the word for an execution timing and this module never does. `span_start` and
 `span_end` are indices into one string, half-open in Python's own convention, so
 `article.text[span_start:span_end]` is `span_excerpt` and nothing else.
 
-**The string they index is `Article.text`** - post-sanitize and post-truncation
-(`idhazh.extract`). It is neither the fetched page nor the pre-cap body, so an
+**The string they index is `Article.text`** - post-sanitize and post-truncation.
+It is neither the fetched page nor the pre-cap body, so an
 offset taken against either of those points somewhere else. `ElementTable`
 carries the sha256 of that exact string, one hash per article, so a later read
 can tell whether the text a span was cut from is the text it now holds.
@@ -72,7 +72,8 @@ refuses a table that kept more of a kind than it says it found.
 
 **Two elements may hold the same characters, and the shape allows it.** The two
 regex passes settle between themselves and never both keep one span - that rule
-is `idhazh.elements.settle` and it belongs to the producer. It is not a rule
+belongs to the producer (`settleCandidates` in
+`backend/visuals/src/extract-digest-visual-elements.ts`). It is not a rule
 about the table, because a `quote` that carries a `quantity` inside it is the
 shape the model-anchored kinds need, and a validator refusing every overlap
 would refuse that too.

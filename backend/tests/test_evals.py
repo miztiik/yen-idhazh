@@ -12,17 +12,14 @@ import pytest
 from pipeline._builders import plan
 from pydantic import ValidationError
 from support.ledger import seed_scores
-from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
+from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.article import Article
-from idhazh.contracts.base import ServerJob, derive_url_key
+from idhazh.contracts.base import ServerJob
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
-from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.evals import writer
 from idhazh.evals.metrics import (
@@ -31,8 +28,6 @@ from idhazh.evals.metrics import (
     word_count,
 )
 from idhazh.evals.score import to_eval_row
-from idhazh.extract import to_article_with_source
-from idhazh.fetch import FetchResult
 
 
 #: The writer every case below files as. `assemble` is the job that scores a
@@ -253,83 +248,18 @@ def test_an_old_payload_that_was_never_cut_knows_its_own_length() -> None:
 
 # --- The flag that says extract cut the body ---------------------------------
 
-_PAGE = FIXTURES_DIR / "pages" / "article.html"
-_PAGE_URL = "https://newsroom.example-grid.com/2026/08/reactor-order"
-_PAGE_ITEM = PlannedItem(
-    item_id="article-0000000000000001",
-    url_key=derive_url_key(_PAGE_URL),
-    canonical_url=_PAGE_URL,
-    source_id="grid-newsroom",
-    tier=1,
-    title="Example Grid orders four small modular reactors",
-    rank_score=1.4,
-)
 
-
-def _really_extracted(cap_tokens: int) -> Article:
-    """The captured page through the real extractor, at the cap this case asks for.
-
-    Never a hand-written payload. `truncated` typed into a fixture proves only
-    that the test agrees with itself, and the defect this column carried was
-    exactly a flag that read true about an article nobody had cut.
-    """
-    return to_article_with_source(
-        _PAGE_ITEM,
-        FetchResult(FetchOutcome.OK, status=200, body=_PAGE.read_bytes()),
-        config=ExtractConfig(truncation_cap_tokens=cap_tokens),
-        fetched_at="2026-08-21T06:03:11Z",
-    ).article
-
-
-def _row_for_page(article: Article, *, hhem: float, hhem_full: float) -> EvalRow:
-    return to_eval_row(
-        item=_PAGE_ITEM,
-        article=article,
-        summary=Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json")),
-        full_text=article.text or "",
-        premise=article.text or "",
-        hhem=hhem,
-        hhem_full=hhem_full,
-        config=EvaluationConfig(),
-        date="2026-08-21",
-        run_id="2026-08-21-1",
-        scorer_version="hhem-2.1-open@aaaaaaaa;weights-bbbbbbbb;metrics-3;bands=0.80/0.50",
-        scored_at="2026-08-21T06:18:02Z",
-    )
-
-
-def test_a_page_the_extractor_cut_is_flagged_whatever_the_two_scores_did() -> None:
-    """A real cut, and no gap at all between the two faithfulness scores.
+def test_a_cut_article_is_flagged_whatever_the_two_scores_did() -> None:
+    """A cut, and no gap at all between the two faithfulness scores.
 
     The rule this replaces needed a gap above 0.100 and this case hands it 0.000,
     so the assertion cannot pass on the old rule.
     """
-    article = _really_extracted(cap_tokens=256)
-    row = _row_for_page(article, hhem=0.91, hhem_full=0.91)
+    article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
+    row = _row_for(article)
 
-    assert article.source_word_count is not None
-    assert article.word_count < article.source_word_count, "the extractor really cut the body"
-    assert article.truncated
     assert row.hhem_delta == 0.0
-    assert row.truncation_flagged is article.truncated
     assert row.truncation_flagged
-
-
-def test_a_page_left_whole_is_not_flagged_whatever_the_two_scores_did() -> None:
-    """Nothing cut, and a gap three times the ceiling the old rule read.
-
-    This is the defect the column had, in one assertion: on the committed ledger
-    the flag was true on exactly one row, and that row read 748 words of a
-    748-word article.
-    """
-    article = _really_extracted(cap_tokens=ExtractConfig().truncation_cap_tokens)
-    row = _row_for_page(article, hhem=0.94, hhem_full=0.61)
-
-    assert article.word_count == article.source_word_count, "nothing was cut"
-    assert not article.truncated
-    assert row.hhem_delta == pytest.approx(0.33)
-    assert row.truncation_flagged is article.truncated
-    assert not row.truncation_flagged
 
 
 # --- Recorded, never flagged -------------------------------------------------

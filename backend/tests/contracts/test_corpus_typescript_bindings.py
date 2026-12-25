@@ -323,14 +323,7 @@ DATASET_ROOTS = [
 ]
 
 
-def test_native_and_python_agree_on_the_configured_dataset_root(bindings: dict[str, Any]) -> None:
-    from idhazh.corpus_location import require_corpus_root
-
+def test_native_settings_accept_only_a_dataset_root_inside_the_corpus(
+    bindings: dict[str, Any]
+) -> None:
     assert bindings["dataset_roots"] == [True, False, False, False, False, False, False, False]
-    for candidate, accepted in zip(DATASET_ROOTS, bindings["dataset_roots"], strict=True):
-        settings = {"dataset_root": candidate}
-        if accepted:
-            assert require_corpus_root(settings) == candidate
-        else:
-            with pytest.raises(ValueError, match="dataset_root"):
-                require_corpus_root(settings)

@@ -790,7 +790,7 @@ consistent: a per-day figure is a complete measurement of that day or it is
 absent.
 
 **The draw is a digest of the run id**
-([`../../backend/idhazh/evals/sampling.py`](../../backend/idhazh/evals/sampling.py)).
+([`sample-digest-evaluation-run.ts`](../../packages/common-contracts/src/sample-digest-evaluation-run.ts)).
 The id is hashed, its first eight bytes are read as a position in `[0, 1)`, and
 the run is drawn when that position falls below the rate. Three things follow.
 It is reproducible from the committed manifest a year later with no state kept

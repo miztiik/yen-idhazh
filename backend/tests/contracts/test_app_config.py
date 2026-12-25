@@ -26,9 +26,6 @@ from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
-from idhazh.extract import TOKENS_PER_WORD
-from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
-from idhazh.measured import WORST_TOKENS_A_WORD as _WORST_TOKENS
 from idhazh.model_budget import context_tokens, reply_tokens
 
 from ._fixtures import (
@@ -473,12 +470,21 @@ def test_a_service_label_becomes_an_entity_a_place_or_not_a_quantity_and_nothing
         ElementsConfig.model_validate({"label_kinds": {"PERSON": "person"}})
 
 
-#: What the summarize prompt costs before a word of the article reaches it, and
-#: the hardest any published item has tokenized. Both records, their method and
-#: what to do when either moves are in `idhazh.measured`.
-PROMPT_OVERHEAD_TOKENS: Final = int(_PROMPT_OVERHEAD.value)
+#: Tokens a word at the article cut, the reading the Work service truncates by.
+TOKENS_PER_WORD: Final = json.loads(
+    read_text(REPO_ROOT / "backend" / "idhazh" / "tokenizer-budget-readings.json")
+)["tokens_per_word"]["value"]
 
-WORST_TOKENS_A_WORD: Final = _WORST_TOKENS.value
+#: What the summarize prompt costs before a word of the article reaches it: a
+#: least-squares fit of input tokens against source words over 4,117 published
+#: items on Qwen3.5 9B Q4_K_M, 2026-09-09. Refit when the prompt text, fences or
+#: weights change.
+PROMPT_OVERHEAD_TOKENS: Final = 997
+
+#: The most tokens a word any published item reached on the same weights:
+#: (7,093 input tokens - 997) / 3,846 source words, 2026-09-09. Remeasure when a
+#: higher ratio is seen or the weights change.
+WORST_TOKENS_A_WORD: Final = 1.585
 
 
 def _worst_sequence_tokens(committed: AppConfig) -> tuple[int, int]:

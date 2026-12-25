@@ -62,7 +62,7 @@ Python keeps two constants of its own, the link and blob placeholders, because p
 A command that reaches a cleaning call needs the listener, and the listener is started around the command rather than by it. From the repository root, once the machine runtime is installed (the `machine-apis` workflow action installs it):
 
 ```text
-bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/build_reference_dataset.py split
+bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/build_reference_dataset.py split --extractor <reader identity>
 ```
 
 Table D - How each kind of command gets the listener

@@ -170,8 +170,9 @@ export interface EvaluationConfig {
  *
  * How many separate figures of one unit an article has to state before a chart
  * could be drawn from it. The extraction panel names it, and the same value
- * decides the `chartable` class in `backend/idhazh/elements.py`, so a reader of
- * the panel and the pass being reported cannot disagree about the floor.
+ * decides the `chartable` class in
+ * `backend/visuals/src/measure-digest-visual-extraction-health.ts`, so a reader
+ * of the panel and the pass being reported cannot disagree about the floor.
  */
 export interface VisualsConfig {
 	min_chart_points: number;

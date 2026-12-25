@@ -375,7 +375,7 @@ test('documentation alone starts no code suite and cannot hide a mixed edit', ()
 test('CI selects only applicable extra suites on top of the checks for any code change', () => {
 	const cases = [
 		[['docs/a.md', 'TODO/a-plan.md'], false, false, false, false, false],
-		[['backend/idhazh/discover.py'], true, false, false, false, false],
+		[['backend/idhazh/config.py'], true, false, false, false, false],
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
 		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true, true],
@@ -417,7 +417,7 @@ test('the Gardener package and what it reads select its own job', () => {
 		}
 	}
 	for (const path of [
-		'docs/a.md', 'backend/idhazh/discover.py',
+		'docs/a.md', 'backend/idhazh/config.py',
 		'services/top-stories/src/select-top-stories.ts', '.github/workflows/idhazh-gardener.yml'
 	]) {
 		assert.equal(ciAnswer([path]).gardener, false, path);
@@ -480,13 +480,13 @@ test('the chart vocabulary page selects the logic spec that reads it', () => {
 });
 
 test('specific backend modules select existing module and integration tests', () => {
-	const selection = selectPaths(['backend/idhazh/discover.py']);
-	assert.deepEqual(selection.groups, ['backend']);
-	assert.deepEqual(selection.backendFiles, ['backend/tests/pipeline/', 'backend/tests/test_discover.py']);
-	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
-	assert.ok(selectPaths(['backend/idhazh/extract.py']).backendFiles.includes('backend/tests/test_evals.py'));
 	// The Python door to the cleaner selects the tests that run it against a real listener.
-	assert.ok(selectPaths(['backend/idhazh/sanitize.py']).backendFiles.includes('backend/tests/test_source_text_client.py'));
+	const selection = selectPaths(['backend/idhazh/sanitize.py']);
+	assert.deepEqual(selection.groups, ['backend', 'logic', 'publishing']);
+	assert.deepEqual(selection.backendFiles, [
+		'backend/tests/contracts/test_source_text_binding.py', 'backend/tests/test_source_text_client.py'
+	]);
+	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
 });
 
 test('a utility nothing else runs selects only its own test module', () => {
