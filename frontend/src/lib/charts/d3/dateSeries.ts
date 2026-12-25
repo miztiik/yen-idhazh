@@ -12,7 +12,7 @@
  * **The dates on the axis come from `dayTicks`**, the one rule this console has
  * for a date axis, and never from an axis generator.
  */
-import { area, curveLinear, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
+import { area, curveMonotoneX, curveStepAfter, line, stack, stackOrderDescending } from 'd3-shape';
 
 import { dayTicks, type DayTick, type Frame } from '../frame';
 import { measuredTrendPath, measuredTrendPoints } from '../measured-trend';
@@ -37,7 +37,7 @@ export interface SeriesPoint {
 	/** The words the readout prints for this reading in place of its number. */
 	shown?: string;
 	/** The band drawn behind the line on this day, from `low` to `high`. The
-	 * series must name both edges in `spreadLabels`. */
+	 * series must say in `spreadLabels` how the readout gives its edges. */
 	spread?: { low: number; high: number };
 }
 
@@ -76,10 +76,11 @@ export interface SeriesInput {
 	 * reads `92%` and not `92`, and after each tick of the value axis when every
 	 * series on that axis names the same unit. */
 	unit?: string;
-	/** Required wherever a point carries a spread. The readout prints one row
-	 * for each edge, keyed by the band's own paint, so a band is never drawn
-	 * without the figures that bound it. */
-	spreadLabels?: SpreadLabels;
+	/** Required wherever a point carries a spread, so a band is never drawn
+	 * without the figures that bound it. Edge names give the readout one row per
+	 * edge; `in-reading` gives none, and each banded point's `shown` states the
+	 * range, for plots where two rows per series would bury the reading. */
+	spreadLabels?: SpreadLabels | 'in-reading';
 }
 
 export interface DateSeriesOptions {
@@ -320,7 +321,7 @@ function spreadRows(
 	format: (value: number) => string
 ): ReadoutInputSeries[] {
 	const labels = entry.spreadLabels;
-	if (labels === undefined) return [];
+	if (labels === undefined || labels === 'in-reading') return [];
 	const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point.spread]));
 	return (['low', 'high'] as const).map((edge) => ({
 		label: labels[edge],
@@ -411,6 +412,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		if (point.spread === undefined) return [];
 		if (barsMode) throw new Error(`"${entry.label}" carries a spread, and a bar chart draws none.`);
 		if (entry.spreadLabels === undefined) throw new Error(`"${entry.label}" draws a spread on ${point.date} and does not name its two edges.`);
+		if (entry.spreadLabels === 'in-reading' && point.shown === undefined) throw new Error(`"${entry.label}" draws a spread on ${point.date} and its reading does not give the range.`);
 		const { low, high } = point.spread;
 		if (point.value === null || !Number.isFinite(low) || !Number.isFinite(high) || low > point.value || high < point.value) throw new Error(`"${entry.label}" has an invalid spread on ${point.date}.`);
 		return [low, high];
@@ -488,7 +490,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			if (entry.tooltipOnly) return [];
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
-			const curve = stepped ? curveStepAfter : curveLinear;
+			// The band's edges take the trace's curve, so the two bend together between dates.
+			const curve = stepped ? curveStepAfter : curveMonotoneX;
 			const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point]));
 			const slots = slotKeys.flatMap((slotKey, at) => {
 				const date = dates[at]!;
@@ -503,9 +506,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				.x((_, at) => columns[at])
 				.y0((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.low ?? 0))
 				.y1((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.high ?? 0))(slotKeys) ?? '';
-			// A trace with a band follows its edges' interpolation so it cannot leave the band between dates.
 			const connected = logZeroLane ? slots.map((point) => point?.value === 0 ? null : point) : slots;
-			const path = pointsOnly ? '' : stepped || spread
+			const path = pointsOnly ? '' : stepped
 				? line<(typeof slots)[number]>().curve(curve)
 					.defined((point) => point !== null)
 					.x((point) => point!.x).y((point) => point!.y)(connected) ?? ''

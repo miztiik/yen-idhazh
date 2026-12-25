@@ -11,7 +11,6 @@
 	import type { HardwareSelection } from './hardware-selection.svelte';
 	import type { HardwareSlot } from './hardware-slots';
 	import { cohortCoreDays, cohortDays, referenceCohort, type ServingCohort, type ServingPhase } from './serving-cohorts';
-	import { DIGEST_PIPELINE } from './serving-speed';
 	import { SERVING_PHASE_WORDS, type ServingWork, type ShownProcessor } from './serving-traces';
 
 	let { phase, view, processors, works, slots, selection, chart, rule, polarity }: {
@@ -43,36 +42,36 @@
 	}
 	const facts = (...parts: readonly string[]) => parts.filter(Boolean).join(' \u00b7 ');
 
-	/** Hovering one phase shows that day's other phase and cores too. */
-	function shown(trace: Trace, date: string, slowest: boolean) {
+	/** Hovering one phase shows that day's other phase, cores and this phase's range too. */
+	function shown(trace: Trace, date: string) {
 		const phases = (['prefill', 'decode'] as const).flatMap((each) => {
 			const day = trace.both[each].get(date);
 			return day === undefined ? [] : [`${each} ${format(day.value)}`];
 		});
 		const day = trace.days.get(date);
 		return [`${phases.join(' / ')} tok/s`, coresOn(trace, date),
-			slowest && day ? `slowest ${phase} ${format(day.slowest)}` : ''].filter(Boolean).join(', ');
+			day && day.count > 1 ? `P10-P90 ${format(day.low)}-${format(day.high)} (${day.count} shard runs)` : ''
+		].filter(Boolean).join(', ');
 	}
-	function middle(trace: Trace, label: string, token: ChartToken, slowest: boolean): SeriesInput {
+	function middle(trace: Trace, label: string, token: ChartToken): SeriesInput {
 		return { label, token, dash: trace.work.dash || undefined, unit: ' tok/s', marker: phase === 'decode' ? 'open' : 'filled',
-			points: slots.map(({ date }) => ({ date, value: trace.days.get(date)?.value ?? null, shown: shown(trace, date, slowest) })) };
-	}
-	function slowestOf(trace: Trace, label: string, token: ChartToken): SeriesInput {
-		return { label, token, dash: trace.work.dash || undefined, unit: ' tok/s', thin: true, marker: 'none',
-			points: slots.map(({ date }) => ({ date, value: trace.days.get(date)?.slowest ?? null })) };
+			spreadLabels: 'in-reading',
+			points: slots.map(({ date }) => {
+				const day = trace.days.get(date);
+				const point = { date, value: day?.value ?? null, shown: shown(trace, date) };
+				// Lanes shade each day's range; one plot holding every processor would be a smear.
+				return view === 'lanes' && day && day.count > 1 ? { ...point, spread: { low: day.low, high: day.high } } : point;
+			}) };
 	}
 
-	// Lanes draw a thin slowest line for Digest only; every other trace says it on hover.
 	const plots = $derived(view === 'raw'
 		? [{ key: 'all', row: null, series: rows.flatMap(({ processor, traces }) => traces.map((trace) =>
-			middle(trace, `${processor.short} ${trace.work.family}`, processor.token, true))) }]
-		: rows.map((row) => ({ key: row.processor.key, row, series: row.traces.flatMap((trace) =>
-			trace.cohort.pipeline === DIGEST_PIPELINE
-				? [middle(trace, trace.work.name, words.token, false), slowestOf(trace, `${trace.work.family} slowest 1%`, words.token)]
-				: [middle(trace, trace.work.name, words.token, true)]) })));
+			middle(trace, `${processor.short} ${trace.work.family}`, processor.token))) }]
+		: rows.map((row) => ({ key: row.processor.key, row,
+			series: row.traces.map((trace) => middle(trace, trace.work.name, words.token)) })));
 	// One axis for the whole phase, so lanes compare by height.
 	const extent = $derived(plots.flatMap(({ series }) => series.flatMap(({ points }) =>
-		points.flatMap(({ value }) => value === null ? [] : [value]))));
+		points.flatMap(({ value, spread }) => value === null ? [] : [value, ...(spread ? [spread.low, spread.high] : [])]))));
 
 	const focus = $derived(rows.length === 0 ? null : {
 		processor: rows[0]!.processor,
