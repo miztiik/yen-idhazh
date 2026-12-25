@@ -160,8 +160,6 @@ FIXTURE_FILES: Final = (
     "visual-decision/none.json",
     "visual-plan/bar-chart.json",
     "visual-plan/declined.json",
-    "visual-prune-row/fuse-tripped.json",
-    "visual-prune-row/policy-off.json",
     "watchlist/seeded.json",
 )
 

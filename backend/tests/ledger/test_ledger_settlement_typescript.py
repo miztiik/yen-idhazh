@@ -35,9 +35,9 @@ from idhazh.contracts.host_fingerprint import (
 )
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice
 from idhazh.contracts.story_clusters_row import StoryClustersRow
-from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import keys
 from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
 from ledger.test_ledger_column_parity import OWNED_IN_TYPESCRIPT
@@ -83,12 +83,14 @@ class Case:
     preserve_history: bool = False
 
 
-def prune(run: str, *, oldest_kept: str | None = None) -> VisualPruneRow:
-    return VisualPruneRow(
-        version=VisualPruneRow.schema_version(), date=DAY, run_id=f"{DAY}-{run}", policy_months=-1,
-        max_deletes_per_run=200, dry_run=True, candidates_found=0, deleted=0, skipped_by_fuse=0,
-        fuse_tripped=False, bytes_reclaimed=0, oldest_kept=oldest_kept, payload_bytes_before=10,
-        payload_bytes_after=10,
+def lead(run: str, *, age_hours: float | None = None) -> SelectedTopStoryRow:
+    return SelectedTopStoryRow(
+        version=SelectedTopStoryRow.schema_version(), date=DAY, run_id=f"{DAY}-{run}", digest_revision=1,
+        digest_sha256="a" * 64, assembly_git_sha="b" * 40, algorithm="centroid-cluster-and-watchlist",
+        algorithm_version="2026-12-05", selection_config_sha256="c" * 64, position=1, leads_selected=1,
+        item_id="world-01", source_id="example-wire", cluster_anchor_item_id="world-01", score=1.5,
+        shared_subject_term=0.0, multi_outlet_term=0.0, faithful_outlets_today=1, freshness=1.0,
+        reason_kind="watchlist", from_yesterday=False, from_desk_fallback=False, age_hours=age_hours,
     )
 
 
@@ -187,7 +189,7 @@ def _grouping(revision: int, note: str, *, unit: int) -> ledger.LedgerStoredRow:
     )
 
 
-PRUNE: Final = LedgerName.VISUAL_PRUNES
+LEADS: Final = LedgerName.TOP_STORIES_SELECTED_TOP_STORIES
 HEALTH: Final = LedgerName.FEED_HEALTH
 HARVEST: Final = LedgerName.HARVEST_CORPUS_RUNS
 SHARDS: Final = LedgerName.RUN_SHARDS
@@ -200,18 +202,18 @@ SECOND: Final = "00000000-0000-8000-8000-000000000002"
 def _cases() -> list[Case]:
     cases = [
         # The plain rule: the latest attempt of each unit, then the first row of each key.
-        Case("plain: highest attempt per unit, in the order given", PRUNE, [
-            [stored(PRUNE, prune("1"), unit=1), stored(PRUNE, prune("3"), unit=1)],
-            [stored(PRUNE, prune("2"), unit=2)],
-            [stored(PRUNE, prune("1", oldest_kept="2026-09-01"), unit=1, attempt=2)],
+        Case("plain: highest attempt per unit, in the order given", LEADS, [
+            [stored(LEADS, lead("1"), unit=1), stored(LEADS, lead("3"), unit=1)],
+            [stored(LEADS, lead("2"), unit=2)],
+            [stored(LEADS, lead("1", age_hours=2.0), unit=1, attempt=2)],
         ]),
-        Case("plain: one attempt that wrote a unit twice is its later file", PRUNE, [
-            [stored(PRUNE, prune("1"), unit=1), stored(PRUNE, prune("3"), unit=1)],
-            [stored(PRUNE, prune("1", oldest_kept="2026-09-01"), unit=1)],
+        Case("plain: one attempt that wrote a unit twice is its later file", LEADS, [
+            [stored(LEADS, lead("1"), unit=1), stored(LEADS, lead("3"), unit=1)],
+            [stored(LEADS, lead("1", age_hours=2.0), unit=1)],
         ]),
-        Case("plain: first row of a key two units both filed, and the cell only the dropped row filled", PRUNE, [
-            [stored(PRUNE, prune("1"), unit=1)],
-            [stored(PRUNE, prune("1", oldest_kept="2026-09-01"), unit=2)],
+        Case("plain: first row of a key two units both filed, and the cell only the dropped row filled", LEADS, [
+            [stored(LEADS, lead("1"), unit=1)],
+            [stored(LEADS, lead("1", age_hours=2.0), unit=2)],
         ]),
         # The four preferences.
         Case("feed-health: an answered read beats a newer empty one", HEALTH, [
@@ -281,7 +283,7 @@ def _cases() -> list[Case]:
             [stored(HARVEST, receipt(1), unit=1)], [stored(HARVEST, receipt(1, observed_items=1), unit=2)],
         ]),
         Case("harvest: a row of another ledger refuses", HARVEST, [
-            [stored(HARVEST, receipt(1), unit=1), stored(PRUNE, prune("1"), unit=2)],
+            [stored(HARVEST, receipt(1), unit=1), stored(LEADS, lead("1"), unit=2)],
         ]),
         # The last numeric run-shards count, by the order the rows were first filed in.
         Case("run-shards: a number beats a later unknown", SHARDS, [
@@ -314,7 +316,7 @@ def _cases() -> list[Case]:
             [stored(CLUSTERS, cluster(DAY, 1), unit=1)], [stored(CLUSTERS, cluster(DAY, 1, published=1), unit=2)],
         ]),
         Case("story-clusters: a row of another ledger refuses", CLUSTERS, [
-            [stored(CLUSTERS, cluster(DAY, 1), unit=1), stored(PRUNE, prune("1"), unit=2)],
+            [stored(CLUSTERS, cluster(DAY, 1), unit=1), stored(LEADS, lead("1"), unit=2)],
         ]),
     ]
     superseded = [[host(model(), unit=1, attempt=1)], [host(hardware(), unit=1, attempt=2)]]
@@ -354,7 +356,7 @@ def _cases() -> list[Case]:
             [host(labelled(), unit=1, attempt=1)], [host(hardware(), unit=1, attempt=2)],
         ], preserve_history=True),
         Case("host: a row of another ledger refuses", HOST, [
-            [host(hardware(), unit=1), stored(PRUNE, prune("1"), unit=2)],
+            [host(hardware(), unit=1), stored(LEADS, lead("1"), unit=2)],
         ]),
     ]
     return cases
