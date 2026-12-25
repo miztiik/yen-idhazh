@@ -10,6 +10,7 @@ on:
     workflows:
       - Content refresh
       - CI
+      - Small model tests
     branches: [main]
     types: [completed]
   workflow_dispatch:
@@ -33,20 +34,29 @@ jobs:
   # An automatic run may reuse already deployed code, or code verified by CI.
   # Generated data can advance without starting CI. Manual publication remains
   # available from the default branch. Every publish builds the triggering run's
-  # default-branch commit.
+  # default-branch commit. A test run that lost one task still commits its
+  # report, so only a cancelled one is skipped.
   decide:
     if: >-
       github.event_name != 'workflow_run' ||
       (
-        github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_branch == github.event.repository.default_branch &&
         (
-          github.event.workflow_run.name == 'Content refresh' ||
           (
-            github.event.workflow_run.name == 'CI' &&
+            github.event.workflow_run.name == 'Small model tests' &&
+            github.event.workflow_run.conclusion != 'cancelled'
+          ) ||
+          (
+            github.event.workflow_run.conclusion == 'success' &&
             (
-              github.event.workflow_run.event == 'push' ||
-              github.event.workflow_run.event == 'workflow_dispatch'
+              github.event.workflow_run.name == 'Content refresh' ||
+              (
+                github.event.workflow_run.name == 'CI' &&
+                (
+                  github.event.workflow_run.event == 'push' ||
+                  github.event.workflow_run.event == 'workflow_dispatch'
+                )
+              )
             )
           )
         )

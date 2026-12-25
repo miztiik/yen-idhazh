@@ -33,8 +33,8 @@ A run on `main` publishes its page as
 `lab/small-model-tests/YYYYMMDD-N.html`: the UTC day, then that day's next free
 number. The newest page is also at `lab/small-model-tests/`. The run summary
 names the number. A run from another branch keeps its report as an artifact
-only. A run with no shard result publishes nothing. The site picks the page up
-at its next scheduled publication and keeps each numbered page for
+only. A run with no shard result publishes nothing. When a run on `main` ends
+without being cancelled, the site publishes, and it keeps each numbered page for
 `report_days` days.
 
 A left rail lists the overview, each article, the prompts and the run details.
