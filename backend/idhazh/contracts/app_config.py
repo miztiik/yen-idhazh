@@ -158,6 +158,14 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-25",
+            change=(
+                "Add summarize.summary_words_ceiling; summarize.summary_share_of_source is "
+                "now the share a short article is asked for."
+            ),
+            why="Uncapped shares asked long articles for summaries that did not finish in time.",
+        ),
+        ChangelogEntry(
             version="2026-12-23",
             change="Replace max_paragraphs and target_max_words with summary_share_of_source.",
             why="The source article decides how long its summary is.",
