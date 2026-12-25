@@ -125,7 +125,7 @@ if (import.meta.main) {
       currentRunFiles: CURRENT_RUN_FILES, runNumber: GITHUB_RUN_ID, attempt: Number(GITHUB_RUN_ATTEMPT),
       gitSha: GITHUB_SHA, job: readWorkflowJob(process.env),
     });
-    console.log(JSON.stringify(result));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     writeJsonLine({ event: "planner_metadata_delivery_cli_failed",
       code: describePlanError(error, process.cwd()).code });

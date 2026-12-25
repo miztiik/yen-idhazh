@@ -157,5 +157,5 @@ if (import.meta.main) {
   const list = set.articles.map(article => `- ${escapeText(article.title)} (${article.text.length} characters)`).join("\n");
   const heading = `## Articles under test${set.digest_run_id ? ` (digest run ${set.digest_run_id})` : ""}\n\n${list}\n`;
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, heading);
-  console.log(heading);
+  process.stdout.write(`${heading}\n`);
 }

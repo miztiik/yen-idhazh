@@ -1,6 +1,7 @@
 /** Retain the actual model call in the existing private capture format. */
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import type { DigestModelExchange, DigestModelReply } from "./digest-model-exchange";
@@ -72,7 +73,7 @@ export function createDigestCaptureWriter(input: {
         new TextEncoder().encode(serializeDigestWorkerJson(record)));
       return { ...facts, captured: true };
     } catch {
-      console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
+      writeEventLine({ event: "digest_private_capture_unavailable", call });
       return { ...facts, captured: false };
     }
   };

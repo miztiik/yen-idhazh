@@ -6,6 +6,7 @@ import {
   ArtifactFileSchema, COUNCIL_FILE_VERSION, COUNCIL_RUN_RECORD_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import type { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
@@ -51,7 +52,7 @@ export async function appendShardEvents(input: {
     input.signal?.throwIfAborted();
     appendFileSync(target, lines.join(""), "utf8");
   }
-  process.stderr.write(lines.join(""));
+  for (const line of lines) writeEventLine(JSON.parse(line), line.slice(0, -1));
 }
 
 function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedCosts) {

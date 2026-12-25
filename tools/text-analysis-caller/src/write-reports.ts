@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { type ClassificationReport, renderClassifications } from "./render-classifications";
 import { composeReport, renderGlinerResults, renderSpacyResults } from "./render-report";
 import { readObject, readText, renderCell } from "./render-tables";
@@ -309,7 +310,7 @@ export function writeProviderReports(directory: string, reports: Reports): boole
     try {
       writeAtomic(join(directory, provider, "report.md"), utf8Encoder.encode(content));
     } catch {
-      process.stderr.write(`The ${provider} report could not be written.\n`);
+      writeLogLine(`The ${provider} report could not be written.`);
       failed = true;
     }
   }
@@ -347,7 +348,7 @@ if (import.meta.main) {
   try {
     process.exit(runCli());
   } catch {
-    process.stderr.write("Report regeneration failed; inspect the saved native files.\n");
+    writeLogLine("Report regeneration failed; inspect the saved native files.");
     process.exit(1);
   }
 }

@@ -1,5 +1,6 @@
 /** Serve the standalone machine commands on one loopback listener. */
 import { createRootContext, OperationMetadataSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { RECORD_TASK_PERFORMANCE_PATH } from "@idhazh/task-performance/api";
 import type { TaskPerformanceRecordingOptions } from "@idhazh/task-performance/api";
 import { configureJobProfiles } from "../config";
@@ -17,7 +18,7 @@ export function serveSamples(
   config: ProbeConfig, diagnostics: ProbeDiagnosticOptions = {}, recording?: TaskPerformanceRecordingOptions,
 ) {
   const lifetime = OperationMetadataSchema.parse(diagnostics.lifetimeContext ?? createRootContext());
-  const writeEvent = diagnostics.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
+  const writeEvent = diagnostics.writeEvent ?? writeEventLine;
   const profileConfig = recording === undefined ? config
     : configureJobProfiles(config, recording.settings.observability.memory_profiling_enabled);
   const probes = createSampleHandler(profileConfig, {}, undefined, { lifetimeContext: lifetime, writeEvent });

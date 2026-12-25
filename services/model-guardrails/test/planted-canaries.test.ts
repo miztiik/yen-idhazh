@@ -1,5 +1,5 @@
 /** Planted-article canaries: the manifest, the picks, the public addresses, the run rows and the judge's rules. */
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -38,13 +38,12 @@ async function readConfigJson(name: string): Promise<Record<string, any>> {
 }
 
 function captureStderr<Result>(run: () => Result): { result: Result; lines: string[] } {
-  const original = process.stderr.write;
   const lines: string[] = [];
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  const report = spyOn(console, "error").mockImplementation(line => { lines.push(String(line)); });
   try {
     return { result: run(), lines };
   } finally {
-    process.stderr.write = original;
+    report.mockRestore();
   }
 }
 

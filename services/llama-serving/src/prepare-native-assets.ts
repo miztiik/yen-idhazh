@@ -10,6 +10,7 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import {
   LlamaRuntimeReleaseSchema, ModelObservationSchema, type LlamaRuntimeRelease, type ModelObservation,
 } from "@idhazh/common-contracts/schemas/llama-serving";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import type { ServingPreset, ServingSettings } from "./load-serving-settings";
 import { recordServingAssets } from "./record-serving-assets";
 import { modelAssetUrl, requireMatchingModelObservation } from "./resolve-model-observation";
@@ -396,6 +397,6 @@ export async function withVerifiedObservedNativeRuntime<Result>(input: {
     return await use(binary);
   } finally {
     try { await rm(work, { recursive: true, force: true }); }
-    catch { console.error("::warning::Could not remove the private runtime extraction"); }
+    catch { writeLogLine("::warning::Could not remove the private runtime extraction"); }
   }
 }

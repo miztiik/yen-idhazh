@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { PagesTaskError } from "./capture-pages-failure";
@@ -51,5 +52,5 @@ export async function requestPagesOperation<Result>(input: {
 
 export function reportTaskFailure(error: unknown): void {
   const code = error instanceof PagesTaskError ? error.code : "PAGES_TASK_FAILED";
-  process.stderr.write(`::error title=Pages publication::${code}\n`);
+  writeLogLine(`::error title=Pages publication::${code}`);
 }

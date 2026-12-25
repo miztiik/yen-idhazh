@@ -4,6 +4,7 @@ import { unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { createRootContext, OperationMetadataSchema, writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
@@ -83,12 +84,12 @@ function projectFailureCode(error: unknown, fallback: string): string {
 }
 
 function reportFailure(code: string, stage: string, httpStatus: number | null): void {
-  process.stderr.write(`${JSON.stringify({
+  writeEventLine({
     event: "summary_machine_failed",
     code,
     stage,
     http_status: httpStatus,
-  })}\n`);
+  });
 }
 
 export async function* readPackets(stream: Readable, limit: number): AsyncGenerator<unknown> {

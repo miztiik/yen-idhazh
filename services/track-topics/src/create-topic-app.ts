@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { buildTopicMap } from "./build-topic-map";
@@ -58,7 +59,7 @@ function need<T>(value: T | null): T {
 
 export function createTopicApp(input: TopicAppInputs): ApiApplication {
   const { settings } = input;
-  const writeEvent = input.writeEvent ?? (event => console.error(JSON.stringify(event)));
+  const writeEvent = input.writeEvent ?? writeEventLine;
   const cancellation = new AbortController();
   const app = new Hono<{ Bindings: ApiBindings }>({ strict: true });
   const headers = { "Cache-Control": "no-store" };

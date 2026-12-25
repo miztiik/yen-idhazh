@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
@@ -71,7 +72,7 @@ export async function supervisePublisherTask(input: {
   try {
     timeout += await readPublisherPerformanceTailMs(root);
   } catch {
-    console.error(JSON.stringify({ code: "PUBLISHER_PERFORMANCE_TIMEOUT_UNAVAILABLE" }));
+    writeEventLine({ code: "PUBLISHER_PERFORMANCE_TIMEOUT_UNAVAILABLE" });
   }
   const headers = {
     ...writeTraceContext(startup.run.context),
@@ -125,7 +126,7 @@ export async function supervisePublisherTask(input: {
           // Leave the owner pipe open so the admitted command can finish Git verification.
           const recorded = await waitForPublisherReply(directory, http.max_response_bytes, callSignal);
           const reply = verifyReply(recorded, command, startup);
-          console.error(JSON.stringify({ code: "PUBLISHER_HTTP_RESULT_LOST", supervisor: failure.capture(error).code }));
+          writeEventLine({ code: "PUBLISHER_HTTP_RESULT_LOST", supervisor: failure.capture(error).code });
           received = reply;
           return reply;
         }
@@ -141,7 +142,7 @@ export async function supervisePublisherTask(input: {
       throw new PublisherTaskError("PUBLISHER_RESULT_UNAVAILABLE", new AggregateError([error, evidenceError]));
     }
     if (recorded === undefined) throw new PublisherTaskError("PUBLISHER_RESULT_UNAVAILABLE", error);
-    console.error(JSON.stringify({ code: "PUBLISHER_HTTP_RESULT_LOST", supervisor: failure.capture(error).code }));
+    writeEventLine({ code: "PUBLISHER_HTTP_RESULT_LOST", supervisor: failure.capture(error).code });
     return recorded;
   }
 }

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   DigestLabelBatchInputSchema,
   DigestLabelBatchReplySchema,
@@ -390,7 +391,7 @@ export async function labelDigestArticles(input: {
     } catch (error) {
       input.signal.throwIfAborted();
       if (!(error instanceof SearchVectorsUnavailable)) throw error;
-      console.error(JSON.stringify({ event: "digest_label_evidence_degraded", evidence: "phrases", reason: error.message }));
+      writeEventLine({ event: "digest_label_evidence_degraded", evidence: "phrases", reason: error.message });
     }
   }
   const batch = buildDigestLabelInput(settings, input.articles, vectors);

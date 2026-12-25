@@ -1,6 +1,7 @@
 /** Count the article-free Digest requests using the verified model's renderer and tokenizer. */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createBoundServingClient, SERVING_BINDING_ENV } from "@idhazh/llama-serving/binding";
 import { readServingConfigFile } from "@idhazh/llama-serving/settings";
 import { z } from "zod";
@@ -46,12 +47,12 @@ if (import.meta.main) {
   try {
     await main(process.cwd(), process.argv.slice(2), cancellation.signal);
   } catch {
-    console.error(JSON.stringify({
+    writeEventLine({
       event: "digest_prompt_budget_unavailable",
       reason: process.env[SERVING_BINDING_ENV] === undefined
         ? "Run inside the job-local llama serving task."
         : "Check the selected configuration and serving events.",
-    }));
+    });
     process.exitCode = 1;
   } finally {
     process.off("SIGTERM", stop);

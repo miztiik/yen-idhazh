@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { OperationMetadataSchema, type OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import {
   calculatePushBackoffMs, commitPreparedBatch, PreparedBatchDeliveryError, SafePersistDataCommitterSchema,
 } from "@idhazh/data-delivery";
@@ -37,7 +38,7 @@ async function reportCleanupFailure(
   try {
     await close();
   } catch {
-    console.error(JSON.stringify({ code }));
+    writeEventLine({ code });
   }
 }
 

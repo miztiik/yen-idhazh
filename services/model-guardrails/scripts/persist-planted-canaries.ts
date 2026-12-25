@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { SlugSchema, writeTraceContext } from "@idhazh/common-contracts";
 import { LlamaRuntimeReleaseSchema, ModelObservationSchema } from "@idhazh/common-contracts/schemas/llama-serving";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import { PERSIST_CANARY_RESULTS_PATH } from "../src/api-paths";
@@ -131,7 +132,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
 
   const status = written?.response.status ?? "error";
   const outcomes = written?.response.outcomes ?? null;
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_canaries_persisted",
     status,
     run_id: runId,
@@ -139,7 +140,7 @@ export async function persistPlantedCanaries(input: { root: string; env: Environ
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
   return { status, outcomes, targets, delivery };
 }
 

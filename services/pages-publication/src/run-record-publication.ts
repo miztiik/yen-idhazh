@@ -1,4 +1,5 @@
 /** How does a workflow step file the finished Pages run and fail when the record did not land? */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { RECORD_PUBLICATION_PATH } from "./declare-api-paths";
 import {
   RECORD_CONTRACT_VERSION, RecordPublicationRequestSchema, RecordPublicationResultSchema,
@@ -53,7 +54,7 @@ if (import.meta.main) {
     const result = await runRecordPublication(process.cwd(), process.env, { stateRoot: "state", deliver: true });
     process.exitCode = exitCodeFor(result);
     if (process.exitCode !== 0) {
-      process.stderr.write(`::error title=Pages publication record::${result.delivery?.status}\n`);
+      writeLogLine(`::error title=Pages publication record::${result.delivery?.status}`);
     }
   } catch (error) {
     reportTaskFailure(error);

@@ -1,5 +1,6 @@
 /** How is one prepared digest checked against the real built-site gates? */
 import { join } from "node:path";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { stopOwnedProcess } from "../../../packages/data-delivery/src/stop-owned-process";
 import { checkDigestDay } from "../../../tools/check-publication/src/check-digest-day";
 import { checkControl } from "./publisher-base-git";
@@ -24,7 +25,7 @@ async function drainGateDiagnostics(stream: ReadableStream<Uint8Array>, maxLineB
       if (index > 0) {
         if (!oversized) {
           const warning = readSiteBudgetWarning(pending.replace(/\r$/, ""));
-          if (warning !== undefined) console.error(JSON.stringify(warning));
+          if (warning !== undefined) writeEventLine(warning);
         }
         pending = "";
         oversized = false;
@@ -40,7 +41,7 @@ async function drainGateDiagnostics(stream: ReadableStream<Uint8Array>, maxLineB
   }
   if (!oversized) {
     const warning = readSiteBudgetWarning((pending + decoder.decode()).replace(/\r$/, ""));
-    if (warning !== undefined) console.error(JSON.stringify(warning));
+    if (warning !== undefined) writeEventLine(warning);
   }
 }
 
@@ -80,10 +81,10 @@ async function runOwnedCommand(input: {
     signal.throwIfAborted();
     checkControl(input.control);
     if (outcome !== 0) {
-      console.error(JSON.stringify({
+      writeEventLine({
         code: input.step === "build" ? "PUBLISHER_SITE_BUILD_FAILED" : "PUBLISHER_SITE_CHECK_FAILED",
         exit_code: outcome,
-      }));
+      });
       throw new Error(`Site gate ${input.step} failed: ${outcome}`);
     }
   } finally {

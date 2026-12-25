@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { createBoundServingClient, type ServingBinding } from "@idhazh/llama-serving/binding";
 import { z } from "zod";
@@ -25,7 +26,7 @@ export async function runDigestShardLaunch(value: unknown, signal: AbortSignal, 
 }) {
   const parsed = DigestShardLaunchSchema.parse(value);
   const performanceDirectory = await resolveDigestPerformanceDirectory(parsed.itemsDirectory, parsed.performanceDirectory);
-  const warn = (stage: string) => console.error(JSON.stringify({ event: "digest_performance_unavailable", stage }));
+  const warn = (stage: string) => writeEventLine({ event: "digest_performance_unavailable", stage });
   const retainVisual = parsed.visualAttemptStateRoot === undefined ? undefined : retainWorkVisualAttempt(performanceDirectory);
   const launch = {
     ...parsed, performanceDirectory,
@@ -60,10 +61,10 @@ export async function runDigestShardLaunch(value: unknown, signal: AbortSignal, 
   }
   const { machine, target, inventory, watch, stateRoot, outputRoot, completedFiles } = owned;
   let workObservation: z.infer<typeof DigestWorkObservationSchema> | undefined;
-  const reportCompleted = () => console.error(JSON.stringify(DigestPerformanceCompletedEventSchema.parse({
+  const reportCompleted = () => writeEventLine(DigestPerformanceCompletedEventSchema.parse({
     event: "digest_performance_completed", source_root: "performance",
     completed_files: completedFiles, work_observation: workObservation ?? null,
-  })));
+  }));
   const report: NonNullable<Parameters<typeof runDigestShard>[0]["recording"]>["report"] = async result => {
     if (result.error !== undefined) {
       warn("work_recording_failed");
@@ -153,7 +154,7 @@ if (import.meta.main) {
   process.once("SIGINT", abort);
   process.once("SIGTERM", abort);
   try {
-    console.log(JSON.stringify(await runDigestShardCommand(values.launch, controller.signal)));
+    process.stdout.write(`${JSON.stringify(await runDigestShardCommand(values.launch, controller.signal))}\n`);
   } finally {
     process.removeListener("SIGINT", abort);
     process.removeListener("SIGTERM", abort);

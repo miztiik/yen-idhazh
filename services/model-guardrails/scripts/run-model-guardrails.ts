@@ -75,7 +75,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     if (outPath) {
       await appendFile(outPath, `needed=${needed ? "true" : "false"}\n`, "utf8");
     }
-    console.log(JSON.stringify({ event: "model_guardrails_check", date, needed, force }));
+    process.stdout.write(`${recordEventLine({ event: "model_guardrails_check", date, needed, force })}\n`);
     return;
   }
 
@@ -200,7 +200,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     message: deliveryCommitMessage(mode, date, guardrailsFiles.length > 0),
   });
 
-  console.log(JSON.stringify({
+  process.stdout.write(`${recordEventLine({
     event: "model_guardrails_finished",
     mode,
     status: apiResult?.status ?? "error",
@@ -209,7 +209,7 @@ async function main(workflowSignal: AbortSignal): Promise<void> {
     fingerprint_status: telemetry.fingerprintStatus,
     files: targets,
     delivery,
-  }));
+  })}\n`);
 }
 
 if (import.meta.main) {

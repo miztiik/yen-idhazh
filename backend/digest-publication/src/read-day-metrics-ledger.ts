@@ -1,20 +1,18 @@
 /** Which settled evaluation and item-health rows belong to one UTC day? */
 import { CompactIndexSchema, DateStampSchema, compactPeriods } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { readdir, readFile } from "node:fs/promises";
 import { z } from "zod";
 import { regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { decodeDayMetricsLedgerFile } from "./decode-day-metrics-ledger-file";
 import type { DayMetricsLedger, MetricsFile, StoredMetricsRow } from "./decode-day-metrics-ledger-file";
+import type { DayMetricsWarningSchema } from "./declare-publication-warnings";
 import type { EvalRow } from "@idhazh/common-contracts/schemas/eval-row";
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 
 type Period = CompactIndex["period"];
-type Warning = {
-  ledger: DayMetricsLedger; date: string; path: string;
-  kind: "index" | "index-missing" | "raw" | "compact" | "lost" | "settled-cell";
-  cell?: string;
-};
+type Warning = Omit<z.infer<typeof DayMetricsWarningSchema>, "event">;
 export type DayMetricsLedgerRead<T> = { rows: T[]; complete: boolean; warnings: Warning[] };
 const periods = ["yearly", "monthly", "daily"] as const;
 const registrySchema = z.object({ families: z.array(z.object({
@@ -92,7 +90,7 @@ export async function readDayMetricsLedger(
   function warn(kind: Warning["kind"], path: string, cell?: string) {
     const warning: Warning = { ledger, date, kind, path, ...(cell === undefined ? {} : { cell }) };
     warnings.push(warning);
-    process.stderr.write(`${JSON.stringify({ event: "day-metrics-ledger-read", ...warning })}\n`);
+    writeEventLine({ event: "day-metrics-ledger-read", ...warning });
   }
   async function optional(path: string, kind: "file" | "directory") {
     try { return await regularLedgerPath(stateRoot, path, kind, () => new Error("ledger path is not a regular entry")); }

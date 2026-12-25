@@ -8,6 +8,7 @@ import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import type { PipelineInputs } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { buildDigestStaticRequestDefinitions } from "./digest-model-exchange";
 import type { DigestModelExchange } from "./digest-model-exchange";
 import {
@@ -322,7 +323,7 @@ export async function buildDigestPipelineInputs(input: {
       });
     } catch {
       input.signal.throwIfAborted();
-      console.error(JSON.stringify({ event: "digest_prompt_budget_unavailable" }));
+      writeEventLine({ event: "digest_prompt_budget_unavailable" });
     }
   }
   const environment = input.environment ?? process.env;

@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import { TELEMETRY_RECEIPTS_VERSION, TelemetryReceiptsSchema, type TelemetryReceipts } from "./declare-telemetry-receipts";
 
@@ -68,7 +69,7 @@ export async function measureTopicStage(input: {
     await writeFile(`${receiptsFile}.tmp`, JSON.stringify(next));
     await rename(`${receiptsFile}.tmp`, receiptsFile);
   } catch (error) {
-    console.error(`::warning title=Topic telemetry::${input.stage}: ${error instanceof Error ? error.message : "unknown error"}`);
+    writeLogLine(`::warning title=Topic telemetry::${input.stage}: ${error instanceof Error ? error.message : "unknown error"}`);
   }
   return runOnce(input.signal);
 }

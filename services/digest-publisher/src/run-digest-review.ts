@@ -3,6 +3,8 @@ import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AccountingDaySchema, CommitShaSchema, createRootContext } from "@idhazh/common-contracts";
+import { recordEventLine, writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { z } from "zod";
 import { buildDigestReview } from "./build-digest-review";
 import { parseDigestIntakeSettings } from "./read-digest-intake-settings";
@@ -58,12 +60,12 @@ if (import.meta.main) {
   process.once("SIGTERM", cancel);
   try {
     const { date, census, budget_bytes, bytes_written } = await runDigestReview(stop.signal);
-    console.log(JSON.stringify({ event: "digest_review_completed", date, census, budget_bytes, bytes_written }));
-    if (census.some(({ seen, kept }) => kept < seen)) console.warn("::warning title=Digest review::The review artifact was capped.");
+    process.stdout.write(`${recordEventLine({ event: "digest_review_completed", date, census, budget_bytes, bytes_written })}\n`);
+    if (census.some(({ seen, kept }) => kept < seen)) writeLogLine("::warning title=Digest review::The review artifact was capped.");
   } catch (error) {
     const outcome = stop.signal.aborted || (error instanceof DOMException && error.name === "TimeoutError")
       ? "cancelled" : "error";
-    console.error(JSON.stringify({ event: "digest_review_unavailable", outcome }));
+    writeEventLine({ event: "digest_review_unavailable", outcome });
     process.exitCode = 2;
   } finally {
     process.off("SIGINT", cancel);

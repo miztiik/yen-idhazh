@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { serializeRecordsJson } from "@idhazh/common-contracts/records-json";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { buildSourceHealthView } from "./build-source-health-view";
 import { createPublisherSourceHealthEvent } from "./create-publisher-event";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
@@ -24,9 +25,9 @@ export async function stageDigestSourceHealth(input: {
   signal.throwIfAborted();
   const started = performance.now();
   const report = (data: Omit<Parameters<typeof createPublisherSourceHealthEvent>[0]["data"], "duration_ms">) => {
-    console.error(JSON.stringify(createPublisherSourceHealthEvent({
+    writeEventLine(createPublisherSourceHealthEvent({
       context, data: { ...data, duration_ms: performance.now() - started },
-    })));
+    }));
   };
   const permissions = { add: [] as string[], replace: [] as string[], delete: [] as string[] };
   try {

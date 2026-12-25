@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/verify-work-receipts";
 import { stageWorkReceiptsArchive } from "../src/stage-work-receipts-archive";
 import { readWorkDeliveryEvidence } from "./read-work-receipts";
@@ -23,9 +24,9 @@ export async function recordWorkShardEvidence(input: {
   try {
     const recorded = await recordDigestShardLaunch(input.record);
     recordFiles = recorded.completed_files;
-    console.log(JSON.stringify({ event: "digest_shard_recorded", status: recorded.status,
+    process.stdout.write(`${recordEventLine({ event: "digest_shard_recorded", status: recorded.status,
       items_planned: recorded.items_planned, items_recorded: recorded.items_recorded,
-      eval_rows_recorded: recorded.eval_rows_recorded }));
+      eval_rows_recorded: recorded.eval_rows_recorded })}\n`);
   } catch (error) {
     input.warn("sealed_record_refused");
     recordError = { cause: error };

@@ -4,6 +4,7 @@ import {
   DigestLabelBatchReplySchema,
 } from "../../../packages/common-contracts/src/schemas/digest-label-batch.schema";
 import type { DigestLabelBatchInput } from "../../../packages/common-contracts/src/schemas/digest-label-batch.schema";
+import { writeLogLine } from "../../../packages/common-contracts/src/write-log-line";
 
 function decideLabels(batch: DigestLabelBatchInput) {
   function chooseSection(scores: Record<string, number>): string | null {
@@ -32,7 +33,7 @@ try {
 }
 const batch = DigestLabelBatchInputSchema.safeParse(input);
 if (!batch.success) {
-  console.error("Invalid digest label evidence or decision policy");
+  writeLogLine("Invalid digest label evidence or decision policy");
   process.exitCode = 1;
 } else {
   const reply = DigestLabelBatchReplySchema.parse(decideLabels(batch.data));

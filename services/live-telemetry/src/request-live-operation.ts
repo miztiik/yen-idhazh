@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { LiveTaskError } from "./capture-live-failure";
@@ -51,5 +52,5 @@ export async function requestLiveOperation<Result>(input: {
 
 export function reportTaskFailure(error: unknown): void {
   const code = error instanceof LiveTaskError ? error.code : "LIVE_TASK_FAILED";
-  process.stderr.write(`::error title=Live telemetry::${code}\n`);
+  writeLogLine(`::error title=Live telemetry::${code}`);
 }

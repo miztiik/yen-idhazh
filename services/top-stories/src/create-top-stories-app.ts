@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { GET_TOP_STORIES_HEALTH_PATH, SELECT_TOP_STORIES_PATH } from "./declare-api-paths";
@@ -46,9 +47,7 @@ function safeValidationIssues(error: z.ZodError) {
 
 export function createTopStoriesApp(input: TopStoriesAppInputs): ApiApplication {
   const { config } = input;
-  const sink: TopStoriesEventOutput = input.diagnostics?.writeEvent ?? (event => {
-    console.error(JSON.stringify(event));
-  });
+  const sink: TopStoriesEventOutput = input.diagnostics?.writeEvent ?? writeEventLine;
   const emitEvent = (event: TopStoriesDiagnosticEvent): void => {
     if (!shouldEmitTopStoriesEvent(config.logging.level, event)) {
       return;

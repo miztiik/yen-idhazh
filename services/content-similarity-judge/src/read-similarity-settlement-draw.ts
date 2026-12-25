@@ -1,5 +1,6 @@
 /** Reopen only the admitted receipt and its exact prepared draw bytes for settlement. */
 import { CouncilReadyReceiptSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { COUNCIL_DIRECTORY, measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { typedPairRow } from "./declare-similarity-pair-row";
 import { DrawSamplingSchema, ScorePoolSchema, sameAttempt } from "./declare-similarity-preparation";
@@ -68,8 +69,8 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
       const pool = readPoolPayload();
       if (pool !== null) return pool.histogram;
       if (preparedFiles.has(slots.pool)) {
-        console.warn(JSON.stringify({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
-          attempt: cell.attempt, reason: "no_usable_score_pool" }));
+        writeEventLine({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
+          attempt: cell.attempt, reason: "no_usable_score_pool" });
       }
       return null;
     },

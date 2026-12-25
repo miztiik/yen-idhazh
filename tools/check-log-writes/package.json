@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Fail the build on a log write that bypasses the shared log functions. ESLint reads TypeScript sources only; no published bytes.",
   "scripts": {
-    "check": "cd ../.. && eslint --config tools/check-log-writes/eslint.config.mjs services/serve-pipeline-apis packages"
+    "check": "cd ../.. && eslint --config tools/check-log-writes/eslint.config.mjs services tools packages backend .github/scripts"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "^8.0.0",

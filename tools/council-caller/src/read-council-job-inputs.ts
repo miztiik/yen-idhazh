@@ -1,6 +1,7 @@
 /** Read the Council config values consumed as Actions job outputs. */
 import { join } from "node:path";
 import { z } from "zod";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { councilText } from "./council-invocation";
 import { measureCouncilBounds } from "./run-council-machine-task";
@@ -54,7 +55,7 @@ if (import.meta.main) {
     process.stdout.write(Object.entries(outputs).map(([key, value]) => `${key}=${value}\n`).join(""));
   } catch (error) {
     const fields = error instanceof z.ZodError ? error.issues.map(issue => issue.path.join(".")).filter(Boolean) : [];
-    process.stderr.write(`${JSON.stringify({ event: "council_job_inputs_failed", error: errorName(error), fields })}\n`);
+    writeEventLine({ event: "council_job_inputs_failed", error: errorName(error), fields });
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", stop);

@@ -1,4 +1,5 @@
 /** Which job-local APIs does one work shard's command run inside, and in what order does the chain start them? */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { openCommandRun } from "./run-owned-command";
 
 export type WorkApiFamily = {
@@ -51,7 +52,7 @@ function composeWorkApiCommand(input: {
 }
 
 function refuse(what: string, error: unknown): number {
-  console.error(`::error title=Work APIs::${what}: ${error instanceof Error ? error.message : String(error)}`);
+  writeLogLine(`::error title=Work APIs::${what}: ${error instanceof Error ? error.message : String(error)}`);
   return 1;
 }
 

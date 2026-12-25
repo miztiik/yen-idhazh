@@ -1,6 +1,8 @@
 /** Stop the unchanged Council collector only on a verified current shard refusal. */
 import { appendFile, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { readDeliveredCouncilReadyReceipt, readIntegrityAdmission } from "./council-integrity-admission";
 import {
@@ -66,17 +68,17 @@ export async function runCouncilIntegrityVeto(root: string, env: NodeJS.ProcessE
   const proven = await findCouncilIntegrityRefusal(root, env);
   if (proven === undefined) return 0;
   const events = publicationRefusalEvents(proven.refusal.identity.run_id, proven.dates);
-  process.stderr.write(events);
+  for (const line of events.trimEnd().split("\n")) writeEventLine(JSON.parse(line), line);
   if (env.COUNCIL_EVENT_FILE === collectorEventFile) {
     try {
       await writeFile(await councilDestination(root, collectorEventFile), events, { flag: "wx", mode: 0o600 });
     } catch {
-      process.stderr.write("::warning title=Council reporting::Could not file the integrity refusal in the collector event file\n");
+      writeLogLine("::warning title=Council reporting::Could not file the integrity refusal in the collector event file");
     }
   }
   if (env.GITHUB_OUTPUT) {
     try { await appendFile(env.GITHUB_OUTPUT, "exit_code=1\n", "utf8"); }
-    catch { process.stderr.write("::warning title=Council reporting::Could not record the collector exit\n"); }
+    catch { writeLogLine("::warning title=Council reporting::Could not record the collector exit"); }
   }
   return 1;
 }

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
@@ -76,12 +77,12 @@ type Listener = {
 
 // A measurement that fails says so and leaves the task's own outcome as it was.
 export function reportMachineTelemetryFailure(event: string, reading: { run_id: string; task_name: string }, error: unknown): void {
-  console.error(JSON.stringify({
+  writeEventLine({
     event,
     run_id: reading.run_id,
     task_name: reading.task_name,
     reason: error instanceof Error ? error.message : "unknown_error",
-  }));
+  });
 }
 
 function toCheckoutRelativePosix(root: string, target: string): string {

@@ -1,5 +1,6 @@
 /** How does one full-analysis CLI invocation retain its validated result and private events? */
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
+import { writeLogText } from "@idhazh/common-contracts/write-log-line";
 import { SUMMARY_GENERATOR_TESTS_EVENT_SOURCE } from "./declare-event-source.js";
 import { loadEnvConfig } from "./load-analysis-config.js";
 import { generatorRepositoryRoot, GeneratorLoggingSchema } from "../../services/summary-generator/src/config/load-generator-config.js";
@@ -21,11 +22,11 @@ export async function runCli(
     domainConfigRoot?: string;
     connectModel?: Parameters<typeof orchestratePipeline>[4]["connectModel"];
     eventFilePath?: string;
-    diagnostic?: Pick<Writable, "write">;
+    diagnostic?: { write(text: string): unknown };
   } = {},
 ): Promise<boolean> {
   const context = createRootContext();
-  const diagnostic = options.diagnostic ?? process.stderr;
+  const diagnostic = options.diagnostic ?? { write: writeLogText };
 
   try {
     const environment = options.environment ?? process.env;

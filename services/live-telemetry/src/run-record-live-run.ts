@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { RECORD_LIVE_RUN_PATH } from "./declare-api-paths";
 import {
   LIVE_CONTRACT_VERSION, LiveSnapshotReportSchema, RecordLiveRunRequestSchema, RecordLiveRunResultSchema,
@@ -73,7 +74,7 @@ if (import.meta.main) {
     process.stdout.write(stepOutputs(result));
     process.exitCode = exitCodeFor(result);
     if (process.exitCode !== 0) {
-      process.stderr.write(`::error title=Live telemetry record::${result.delivery?.status}\n`);
+      writeLogLine(`::error title=Live telemetry record::${result.delivery?.status}`);
     }
   } catch (error) {
     reportTaskFailure(error);

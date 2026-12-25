@@ -1,6 +1,7 @@
 /** Who owns each bounded, transient HTTP task profile until it closes? */
 import { randomUUID } from "node:crypto";
 import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operation-metadata";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { createProbeFailureEvent } from "./create-probe-event";
 import type { ProbeEventOutput } from "./create-probe-event";
 import { ProbeConfigSchema } from "../config";
@@ -55,7 +56,7 @@ export class TaskProfileManager {
     taskCgroup?: TaskCgroupScope;
   }) {
     this.config = ProbeConfigSchema.parse(options.config);
-    this.writeEvent = options.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
+    this.writeEvent = options.writeEvent ?? writeEventLine;
   }
 
   private prune(): void {

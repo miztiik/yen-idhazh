@@ -1,5 +1,6 @@
 /** Retain the prepared shard's complete readings, costs and deadline partials. */
 import { stringify } from "csv-stringify/sync";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import {
   councilDestination, councilHostUptimeMs, measureBytes, PreparedWorkRefused,
@@ -83,12 +84,12 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
               canaryReasons.set(pair.id, [forward.reason, swapped.reason]);
             }
             if (forward.verdict !== pair.expected || swapped.verdict !== pair.expected) {
-              console.warn(JSON.stringify({ event: "similarity_canary_disagreed" }));
+              writeEventLine({ event: "similarity_canary_disagreed" });
             }
           } catch (error) {
             signal.throwIfAborted();
             if (error instanceof ChatDeadline || error instanceof IncompletePair && error.deadline) throw new ChatDeadline();
-            console.warn(JSON.stringify({ event: "similarity_canary_failed" }));
+            writeEventLine({ event: "similarity_canary_failed" });
           }
         }
         for (const row of prep.rows) {

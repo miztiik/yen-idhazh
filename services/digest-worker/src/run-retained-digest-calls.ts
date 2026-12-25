@@ -7,6 +7,7 @@ import type { WriterIdentity } from "@idhazh/common-contracts";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { analyzeDigestArticle, readDigestTextAnalysisSettings } from "./analyze-digest-article";
 import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
@@ -116,7 +117,7 @@ export async function runRetainedDigestCalls(input: {
       mentions: analysis.mentions.length, sentences: analysis.sentences.length,
       dropped_mentions: analysis.dropped_mentions, dropped_sentences: analysis.dropped_sentences,
     };
-    (analysis.outcome === "ok" ? console.error : console.warn)(JSON.stringify(diagnostic));
+    writeEventLine(diagnostic);
     await writeAtomically(join(captures, `${article.item_id}.text-analysis.log`), encode(`${JSON.stringify(diagnostic)}\n`));
     await processDigestShardWork({
       selection, writer, itemsDirectory, exchange: localExchange, deadline: input.deadline, signal,

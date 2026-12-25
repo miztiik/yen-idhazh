@@ -4,6 +4,8 @@ import { closeSync, openSync, readdirSync, readlinkSync, readSync } from "node:f
 import { endianness } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { nativeModelReady, readNativeModel, requireNativeModelIdentity } from "./read-native-model";
 import type { NativeModelOrigin, NativeProbePath } from "./read-native-model";
@@ -81,11 +83,11 @@ function ownsListener(pid: number, ticks: string, origin: NativeModelOrigin) {
 
 function emit(action: NativeModelEvent, code: NativeModelFault | null = null) {
   try {
-    process.stderr.write(`${JSON.stringify({
+    writeEventLine({
       specversion: "1.0", id: randomUUID(), source: "/llama-server", type: `llama-server.llama.${action}`,
       time: new Date().toISOString(), datacontenttype: "application/json",
       data: { component: "llama", action, level: code === null ? "INFO" : "ERROR", code },
-    })}\n`);
+    });
   } catch {
     // A closed log must not leave a child running or mask a work failure.
   }
@@ -103,7 +105,7 @@ async function raiseMemlock(task: string, signal: AbortSignal) {
     // Failure to change the limit does not change the configured launch flags.
   }
   signal.throwIfAborted();
-  console.error(`::warning title=${task} native model::Could not raise the locked-memory limit`);
+  writeLogLine(`::warning title=${task} native model::Could not raise the locked-memory limit`);
 }
 
 function parentBoundCommand(task: string, command: [string, ...string[]]) {

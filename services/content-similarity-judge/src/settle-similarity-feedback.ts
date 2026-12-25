@@ -1,4 +1,5 @@
 /** Save only advice justified by this attempt's exact returns and replayable prior batches. */
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { boundAt, compatibleBounds, confirmBound, discoverBound, type BoundDecision } from "./advise-similarity-bounds";
 import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
 import { gapInDraw } from "./cut-advice-intervals";
@@ -126,9 +127,9 @@ export async function settleSimilarityFeedback(reader: SimilaritySettlementReade
     lower: receipt(lower, checked.lower), upper: receipt(upper, checked.upper),
   });
   if (!evidenceThrough(feedback, current.key)) throw new Error("Similarity feedback names future evidence");
-  console.info(JSON.stringify({ stage: "review-thresholds-feedback", ...current.key,
+  process.stdout.write(`${recordEventLine({ stage: "review-thresholds-feedback", ...current.key,
     lower: feedback.lower.status === "hold" ? feedback.lower.reason : feedback.lower.status,
-    upper: feedback.upper.status === "hold" ? feedback.upper.reason : feedback.upper.status }));
+    upper: feedback.upper.status === "hold" ? feedback.upper.reason : feedback.upper.status })}\n`);
   return canonicalSimilarityJson({
     ...feedback, meaning_stamp: stamp === null ? null : jsonMeaning(stamp),
     judge_temperature: temperature === null ? null : jsonFloat(temperature),

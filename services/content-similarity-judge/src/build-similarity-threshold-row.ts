@@ -1,4 +1,5 @@
 /** Guard the draw's references and build the learned threshold decisions from settled fit evidence. */
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { decideThresholdMove } from "./decide-threshold-move";
 import { RECOMPUTED_TOLERANCE, type SimilarityPairRow } from "./declare-similarity-pair-row";
 import type { DrawSampling } from "./declare-similarity-preparation";
@@ -52,10 +53,10 @@ export function buildSimilarityThresholdRow(input: {
     const share = rules[`${side}_share_level`], pull = thresholdPull(readingHistory, side, date, rules);
     const fit = fitThresholdCurve(evidence.scores, evidence.answers, pull, rules.pull_spread);
     const estimate = fit === null ? null : scoreAt(fit, share), curve = estimate === null ? null : fit;
-    if (estimate === null && evidence.scores.length) console.info(JSON.stringify({
+    if (estimate === null && evidence.scores.length) process.stdout.write(`${recordEventLine({
       stage: "review-thresholds", date, side, usable: evidence.scores.length,
       reason: new Set(evidence.answers).size === 1 ? "answers_alike" : "fit_did_not_settle",
-    }));
+    })}\n`);
     const previous = followed !== undefined && readingHistory.includes(followed)
       && followed.date === beforeDays.at(-1) ? thresholdBound(followed, side) : null;
     return {

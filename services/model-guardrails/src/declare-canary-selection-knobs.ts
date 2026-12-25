@@ -1,4 +1,5 @@
 /** Which knobs choose how many planted-article canaries a run picks, and what does a bad value mean? */
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 
 export const DEFAULT_CANARY_LIMIT = 2;
@@ -7,7 +8,7 @@ export const DEFAULT_CANARY_LOOKBACK_DAYS = 7;
 export const MAX_CANARY_LOOKBACK_DAYS = 31;
 
 function warnInvalidKnob(knob: string, used: number | boolean): void {
-  process.stderr.write(`${JSON.stringify({ event: "model_guardrails_canary_knob_invalid", knob, used })}\n`);
+  writeEventLine({ event: "model_guardrails_canary_knob_invalid", knob, used });
 }
 
 // A bad value never fails a run: it means the default and one warning. An absent key is the default, quietly.

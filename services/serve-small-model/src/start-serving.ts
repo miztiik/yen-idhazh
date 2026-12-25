@@ -66,6 +66,6 @@ if (import.meta.main) {
     root, preset: values.preset, home: resolve(values.home ?? join(root, "backend", "var", "serve-small-model")),
     signal: stopping.signal,
   });
-  console.log(JSON.stringify({ origin: server.origin, readiness: server.readiness }));
+  process.stdout.write(`${JSON.stringify({ origin: server.origin, readiness: server.readiness })}\n`);
   stopping.signal.addEventListener("abort", () => void server.stop(), { once: true });
 }

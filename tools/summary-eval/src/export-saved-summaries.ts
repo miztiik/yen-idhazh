@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { recordEventLine, writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { EvaluateFaithfulnessRequestSchema } from "./contracts/faithfulness-wire.schema";
 import type { EvaluateFaithfulnessRequest } from "./contracts/faithfulness-wire.schema";
 import { writeTextAtomic } from "./write-atomic-result";
@@ -110,11 +111,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       values.output,
       process.env.GITHUB_RUN_ID,
     );
-    console.log(JSON.stringify({ code: "SAVED_SUMMARIES_EXPORTED", count }));
+    process.stdout.write(`${recordEventLine({ code: "SAVED_SUMMARIES_EXPORTED", count })}\n`);
   } catch (error) {
-    console.error(JSON.stringify({
+    writeEventLine({
       code: error instanceof SavedSummaryInputError ? error.code : "SAVED_SUMMARIES_INVALID",
-    }));
+    });
     process.exitCode = 1;
   }
 }

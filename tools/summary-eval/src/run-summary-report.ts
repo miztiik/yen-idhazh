@@ -1,6 +1,7 @@
 /** Which CLI entrypoint validates saved evaluation receipts and publishes the Markdown report? */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { recordEventLine } from "@idhazh/common-contracts/write-event-line";
 import { publishEvaluationReport } from "./collect-evaluation-results";
 
 function main(): void {
@@ -18,13 +19,13 @@ function main(): void {
     }
     const root = resolve(values.root);
     const { status } = publishEvaluationReport(root, process.env);
-    console.log(JSON.stringify({ event: "summary_report_created", status }));
+    process.stdout.write(`${recordEventLine({ event: "summary_report_created", status })}\n`);
     process.exitCode = status === "complete" ? 0 : 1;
   } catch (error) {
     const reason = error instanceof Error && error.message === "SUMMARY_SIZE_EXCEEDED"
       ? "summary_size_exceeded"
       : "invalid_report_input";
-    console.log(JSON.stringify({ event: "summary_report_failed", reason }));
+    process.stdout.write(`${recordEventLine({ event: "summary_report_failed", reason })}\n`);
     process.exitCode = 1;
   }
 }

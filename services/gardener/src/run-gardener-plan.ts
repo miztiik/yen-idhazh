@@ -1,6 +1,7 @@
 /** Run the plan job's one owned Gardener call and print the four step outputs its workflow reads. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { PlanGardenerShardsResultSchema } from "./declare-plan-gardener-shards";
@@ -30,7 +31,7 @@ async function runGardenerPlan(root: string, signal: AbortSignal): Promise<numbe
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
-  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
+  if (environment.unprepared) writeLogLine(UNPREPARED_WARNING);
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
@@ -43,7 +44,7 @@ async function runGardenerPlan(root: string, signal: AbortSignal): Promise<numbe
   });
   if (reply.status === "refused") {
     const report = reportGardenerRefusal(reply);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     return report.exitCode;
   }
   // The workflow appends stdout to its step outputs, so nothing but these four lines goes there.
@@ -61,7 +62,7 @@ if (import.meta.main) {
     process.exitCode = await runGardenerPlan(root, controller.signal);
   } catch (error) {
     const report = reportGardenerFailure(error, root, controller.signal.aborted);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     process.exitCode = report.exitCode;
   } finally {
     process.off("SIGINT", stop);

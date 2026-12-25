@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { CORPUS_SETTINGS_PATH, loadCorpusSettings } from "@idhazh/harvest-corpus/config";
 import {
   CORPUS_MANIFEST_NAME, corpusPartPath, readBoundedFile, readCorpusSnapshot, verifyCorpusSnapshot,
@@ -216,7 +217,7 @@ async function saveArtifact(path: string | undefined, text: string) {
 async function main(root: string, args: string[], signal: AbortSignal) {
   const [verb, ...options] = args;
   if (verb !== "check" && verb !== "read") {
-    console.error(`Usage: bun ${BUDGET_COMMAND} check|read [options]`);
+    writeLogLine(`Usage: bun ${BUDGET_COMMAND} check|read [options]`);
     return 2;
   }
   if (verb === "check") parseArgs({ args: options });
@@ -234,7 +235,7 @@ async function main(root: string, args: string[], signal: AbortSignal) {
   if (parsed === undefined) {
     const saved = SavedBudgets.parse(JSON.parse(await readFile(join(root, READINGS_PATH), "utf8")));
     const checked = checkBudgetReadings(saved, subject);
-    console.log(checked.text);
+    process.stdout.write(`${checked.text}\n`);
     return checked.exitCode;
   }
   const stamp = ReadingStamp.parse({
@@ -260,7 +261,7 @@ if (import.meta.main) {
   try {
     process.exitCode = await main(process.cwd(), process.argv.slice(2), cancellation.signal);
   } catch {
-    console.error(process.env[SERVING_BINDING_ENV] === undefined
+    writeLogLine(process.env[SERVING_BINDING_ENV] === undefined
       ? "No verified model identity is available. Run inside the job-local llama serving task."
       : "Budget check or reading unavailable. Verify the serving model and named inputs.");
     process.exitCode = 2;

@@ -1,4 +1,5 @@
 /** How does one operator command run: its line read, its refusal said, and its exit status given back? */
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import { createConfigRefusal } from "./declare-gardener-protocol";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { OperatorUsageRefusal } from "./declare-operator-command";
@@ -24,13 +25,13 @@ export async function runOperatorCommand(
     return await run(given);
   } catch (error) {
     if (error instanceof OperatorUsageRefusal) {
-      process.stderr.write(`${formatOperatorUsage(command)}\n${command.name}: error: ${error.message}\n`);
+      writeLogLine(`${formatOperatorUsage(command)}\n${command.name}: error: ${error.message}`);
       return 2;
     }
     const report = error instanceof GardenerDeclarationRefusal
       ? reportGardenerRefusal(createConfigRefusal({ file: error.file, rule: error.rule }))
       : reportGardenerFailure(error, CODE_ROOT);
-    process.stderr.write(`${report.line}\n`);
+    writeLogLine(report.line);
     return report.exitCode;
   }
 }

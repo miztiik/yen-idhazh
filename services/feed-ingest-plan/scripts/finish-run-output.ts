@@ -3,6 +3,7 @@ import { lstat, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { CommitShaSchema, JobNameSchema } from "@idhazh/common-contracts";
+import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { describePlanError, PlanError } from "../src/api/plan-request";
 import { collectWorkflowFiles, readWorkflowDeliveryContext } from "./feed-ingest-plan-current-files";
 import { isMetadataDeliveryConfirmed, MetadataDeliveryResultSchema } from "./feed-ingest-plan-delivery-result";
@@ -118,15 +119,15 @@ export async function finishRunOutput(input: {
         ? error.code : describePlanError(error, input.root).code;
       const reason = error instanceof PlanError ? error.message : `Temporary output cleanup failed during ${operation}`;
       failures.push(new Error(reason, { cause: error }));
-      console.error(JSON.stringify({ event: "workflow_cleanup_refused", operation, code,
-        failure: capturePlannerFailure(error, capture) }));
+      writeEventLine({ event: "workflow_cleanup_refused", operation, code,
+        failure: capturePlannerFailure(error, capture) });
     }
   }
-  console.error(JSON.stringify({
+  writeEventLine({
     event: "workflow_output_finished", collection, commit, report, finalization, upload,
     cleanup: cleaned ? "removed" : "retained", status: failures.length ? "failed" : "completed",
     failures: failures.map(error => capturePlannerFailure(error, capture)),
-  }));
+  });
   if (failures.length) throw new AggregateError(failures, "Run output is incomplete; confirmed commits and artifacts are retained");
 }
 
@@ -161,7 +162,7 @@ if (import.meta.main) {
       ...(SERVER_UPLOAD_ARTIFACT_ID === undefined ? {} : { serverArtifactId: SERVER_UPLOAD_ARTIFACT_ID }),
     });
   } catch (error) {
-    console.error(JSON.stringify({ event: "workflow_output_incomplete", ...describePlanError(error, process.cwd(), { operation: "workflow" }) }));
+    writeEventLine({ event: "workflow_output_incomplete", ...describePlanError(error, process.cwd(), { operation: "workflow" }) });
     process.exitCode = 2;
   }
 }
