@@ -177,7 +177,7 @@ async function receiptAt(snapshot: PublisherBaseSnapshot, stage: CorpusStage, co
   return { receipt, path, stored: observed.rows[0]! };
 }
 
-test("stages the sealed addition, replacement, deletion and Python-readable receipt with the digest", () =>
+test("stages the sealed addition, replacement, deletion and native-readable receipt with the digest", () =>
   withCorpus(async fixture => {
     const { handoff, prepared } = await fixture.sealAt();
     const first = await fixture.snapshot();
@@ -185,7 +185,7 @@ test("stages the sealed addition, replacement, deletion and Python-readable rece
     if (staged === null) throw new Error("Expected a verified optional group");
     const addition = `${fixture.settings.dataset_root}/${corpusPartPath(prepared.writeParts[0]!.sha256)}`;
     const deletion = `${fixture.settings.dataset_root}/${corpusPartPath(fixture.old.sha256)}`;
-    const { receipt, path, stored } = await receiptAt(first, staged);
+    const { receipt, stored } = await receiptAt(first, staged);
     expect(stored.row).toMatchObject({ status: "applied", new_rows: 1, evicted_rows: 1, rows_before: 2, rows_after: 2 });
     const required = await fixture.prepareRequired(first);
     const evidence = createPublisherReceipt({ writer: handoff.identity,
@@ -201,23 +201,6 @@ test("stages the sealed addition, replacement, deletion and Python-readable rece
     expect(await readFile(join(first.outputRoot, ...part.source_path.split("/")))).toEqual(Buffer.from(prepared.writeParts[0]!.bytes));
     expect(git(fixture.repo, "rev-parse", "HEAD")).toBe(fixture.source);
     expect(git(fixture.origin, "show", `main:${fixture.manifestPath}`)).toBe(fixture.baselineManifest);
-
-    const python = String.raw`
-import sys
-from pathlib import Path
-from idhazh import ledger
-from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
-from idhazh.contracts.ledger_name import LedgerName
-state, day = Path(sys.argv[1]), sys.argv[2]
-[row] = ledger.load_days(state, LedgerName.HARVEST_CORPUS_RUNS, [day], model=HarvestCorpusRun)
-print(row.model_dump_json())
-`;
-    const state = resolve(dirname(path), "..", "..", "..", "..", "..");
-    const readback = execFileSync(process.env.PYTHON ?? "python", ["-c", python, state, day], {
-      cwd: project, env: { ...process.env, PYTHONPATH: join(project, "backend") },
-      encoding: "utf8", timeout: gitTestTimeout / 2,
-    });
-    expect(JSON.parse(readback)).toEqual(stored.row);
   }), gitTestTimeout);
 
 test("rechecks the sealed source on a real moved parent and stages only the digest and a diagnostic", () =>

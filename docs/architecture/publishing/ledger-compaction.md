@@ -65,7 +65,7 @@ flowchart TB
   DAILY[("state/compact/ledger/daily/YYYY/MM/DD.parquet<br/>index/daily.json")]
   MONTHLY[("state/compact/ledger/monthly/YYYY/MM.parquet<br/>index/monthly.json")]
   YEARLY[("state/compact/ledger/yearly/YYYY.parquet<br/>index/yearly.json")]
-  READER["ledger_files.py: each date from one file<br/>its year, else its month, else its day,<br/>else its raw files"]
+  READER["read-period.ts: readLedgerDay selects one date<br/>from its year, else its month, else its day,<br/>else its named raw files"]
 
   W --> RAWF
   RAWF --> DROP
@@ -233,9 +233,10 @@ that may then be deleted; how it reads, settles, writes and refuses is
 nothing. Which periods exist and in what order, the marks, the indexes, the lost
 and empty days, the file set aside when one cannot be read, expiry, the budget
 and the commit are the Gardener's own work, in `services/gardener`.
-`backend/tests/ledger/test_period_maintainer_typescript.py` holds that Python
-renders the same period with the same content digest, rows, column types and
-envelope, and the same row groups for a year, and reads the packed file back.
+`packages/ledger-file-writer/test/maintain-door-period.test.ts` writes real raw
+and compact Parquet, verifies the period's staged bytes, and reads the result
+back with the declared columns, rows, digest and envelope. Planner periods use
+`planner-maintenance.test.ts` through the same maintainer boundary.
 
 **The decisions are functions over plain values.** `services/gardener` holds
 what a pass decides before it touches a file: the three marks (`workOutMarks`),

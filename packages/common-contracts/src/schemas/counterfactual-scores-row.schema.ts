@@ -2,7 +2,8 @@
 import { z } from "zod";
 import { DateStampSchema, RunIdSchema, SchemaVersionSchema, reject } from "./primitives";
 
-// backend/idhazh/contracts/counterfactual_score.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
+// backend/idhazh/contracts/counterfactual_score.py owns this row; this is its
+// hand copy, held in step by test_native_typescript_bindings.py.
 export const COUNTERFACTUAL_SCORE_ROW_VERSION = "2026-09-14T11:00" as const;
 // Two six-place roundings of a score and one of the lens term can disagree by this much and still be rounding.
 const SCORE_TOLERANCE = 2e-6;

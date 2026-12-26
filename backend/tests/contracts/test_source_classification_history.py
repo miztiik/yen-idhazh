@@ -15,7 +15,6 @@ from idhazh.contracts.digest_view import DigestView
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import EntityFeed
-from idhazh.ledger.arrow_schema import ColumnType, columns_of
 
 pytestmark = pytest.mark.contract
 
@@ -55,17 +54,6 @@ def test_open_identifiers_preserve_historical_wire_types() -> None:
             tier.validate_python(invalid)
     with pytest.raises(ValidationError):
         kind.validate_python("not a slug")
-
-
-def test_storage_columns_remain_numeric_and_text() -> None:
-    assert (
-        next(column for column in columns_of(ItemHealthRow) if column.name == "tier").type
-        is ColumnType.INT64
-    )
-    assert (
-        next(column for column in columns_of(DigestItem) if column.name == "source_kind").type
-        is ColumnType.STRING
-    )
 
 
 def test_omitted_historical_fields_keep_their_original_meaning() -> None:

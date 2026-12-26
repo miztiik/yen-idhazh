@@ -7,7 +7,7 @@ import { parseLedgerFilePath } from "../parse-ledger-file-path";
 import { validatePeriod, validateRegistration } from "../registration";
 import type { CompactPeriodName } from "./period-maintenance-result";
 
-/** The folder every ledger path hangs under in the repository: Python's `STATE_DIRNAME`, a layout constant. */
+/** The repository protocol root every ledger path hangs under. */
 export const STATE_DIRECTORY = "state";
 
 /** The enclosing order of the three periods: a file of a higher rank can hold every file of a lower one. */

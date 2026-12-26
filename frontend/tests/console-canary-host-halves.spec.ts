@@ -133,16 +133,13 @@ test('the Explorer host view hides the retired timer and preserves saved through
 	const retainedPath = test.info().outputPath('retained-host.parquet');
 	const hardwarePath = test.info().outputPath('hardware-only.parquet');
 	// Give the same staged facts both physical layouts without editing an archive.
-	python(['-c', [
-		'import sys',
-		'import pyarrow as pa',
-		'import pyarrow.parquet as pq',
-		'table = pq.read_table(sys.argv[1])',
-		'legacy = ["model_load_ms", "server_prompt_tokens", "server_prompt_seconds"]',
-		'clock = pa.array([45] * table.num_rows, type=pa.int64())',
-		'pq.write_table(table.append_column("job_seconds", clock), sys.argv[2])',
-		'pq.write_table(table.drop_columns(legacy), sys.argv[3])'
-	].join('\n'), hostPath, retainedPath, hardwarePath]);
+	execFileSync('bun', [
+		'run', path.join(REPO, 'packages', 'ledger-file-writer', 'test', 'write-host-halves-fixture.ts')
+	], {
+		cwd: REPO,
+		input: JSON.stringify({ source: hostPath, retained: retainedPath, hardware: hardwarePath }),
+		encoding: 'utf8'
+	});
 	const host = await engine.register(readFileSync(retainedPath));
 	const task = await engine.register(readFileSync(file('task-performance')));
 	const hardware = await engine.register(readFileSync(hardwarePath));
