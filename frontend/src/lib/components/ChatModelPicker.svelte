@@ -326,7 +326,7 @@
 	}
 	@media (min-width: 640px) {
 		.sheet {
-			inset: auto auto calc(6rem + env(safe-area-inset-bottom)) var(--gutter);
+			inset: auto auto calc(7rem + env(safe-area-inset-bottom)) var(--gutter);
 			inline-size: 22rem;
 			border-radius: var(--radius-xl);
 		}
