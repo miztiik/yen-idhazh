@@ -687,6 +687,16 @@ A JSON Schema is a good interchange format and a poor authoring format: it canno
 The same reason applies to the planner's Zod event model: its TypeScript
 producer and consumers use that model directly, not a generated file.
 
+## What checks each config file
+
+| Files under `config/` | Checked today by |
+| --- | --- |
+| `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, `ledgers.json`, `llm_council.json`, the two keys the council reads from each file in `judges/`, and the `models/` preset `idhazh.json` points at | the Python contracts, through `idhazh.config` and its tests |
+| `encoder-comparison.json`, `story-dataset.json`, `test-marks.json` | Python tests |
+| `console/data-explorer.json`, `console/judgement.json`, `console/machine.json`, `console/model.json`, `console/operations.json`, `console/pipelines.json`, `console/voices.json`, `canary.json` | the site's logic tests, publishing tests and build |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher.json`, `digest-publisher-console.json`, `digest-publisher-intake.json`, `curious-chat/settings.json`, `feed-ingest-plan.json`, `feed-ingest-plan-service.json`, `corpus-harvester/harvest-corpus.json`, `hono-server.json`, `host-fingerprints.json`, `host-probes.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `pipeline-tests.json`, `run-log.json`, `top-stories.json`, `gardener-service.json`, `gardener/config/idhazh_gardener.json` and each task file it names, `llm_council_job_timeouts.json`, `council-worker-routing.json`, `judges/content-similarity-judge.json`, `judges/content-similarity-canaries.json`, `judges/content-similarity-evaluation.json`, `judges/model-guardrails-judge.json`, `judges/model-guardrails-self-checks.json`, `model-guardrails-canaries.json`, `canaries/model-guardrails/`, `small-model-tests.json`, `summary-evals/`, `summary-generator/`, `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `article-illustrator/` | the TypeScript contract of the service that reads each one, in that package's tests |
+| `digest-review.json`, `judges/content-similarity-reason-measurement.json`, every `models/` preset `idhazh.json` does not point at, `prompts/` | only the process that reads it |
+
 ## Layout
 
 | Path | Holds |
