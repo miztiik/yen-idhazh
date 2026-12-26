@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -229,10 +229,10 @@ missing or unknown top-level keys, repeated ids and judged ids the route does no
 draw. These are repository-authored config files, not persisted telemetry, so
 their parser owns the validation; no second Pydantic model restates it.
 `console.panel_groups` and `console.judged_panel_ids` are removed from the shared
-appearance block. Named groups on Pipelines, Summaries, Hardware and Voices
+appearance block. Named groups on Pipelines, Summaries and Hardware
 supply the existing rail links and matching `PanelGroup` anchors.
-Grouping does not change panel ids, their order or judged membership. Judgement
-and the Data explorer each keep one untitled group.
+Grouping does not change panel ids, their order or judged membership. Judgement,
+the Data explorer, Operations and Voices keep untitled groups.
 Summaries' `input_cut_example_limit` sets how many of the largest recorded cuts
 an inspected UTC day can list (one to five).
 

@@ -16,7 +16,7 @@ import { JudgeCanariesResponseSchema } from "../src/declare-judge-api";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { readJudgeProgress } from "../src/declare-judge-progress";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { hasRecordedAllCanariesForDay } from "../src/run-canaries";
+import { readPendingCanaries } from "../src/run-canaries";
 import type { RunCanariesResponse } from "../src/run-canaries";
 import { runMachineTelemetry } from "@idhazh/host-probes/machine-telemetry";
 import type { GuardrailsMode } from "../src/verify-guardrails-outputs";
@@ -39,12 +39,12 @@ async function checkShouldRun(root: string, date: string, force: boolean): Promi
   if (force) {
     return true;
   }
-  const alreadyRecorded = await hasRecordedAllCanariesForDay({
+  const pending = await readPendingCanaries({
     stateRoot: join(root, STATE_ROOT),
     config,
     date,
   });
-  return !alreadyRecorded;
+  return pending.length > 0;
 }
 
 function deliveryCommitMessage(mode: GuardrailsMode, date: string, hasGuardrailsFiles: boolean): string {

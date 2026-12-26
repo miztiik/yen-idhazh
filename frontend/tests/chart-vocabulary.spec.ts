@@ -259,10 +259,10 @@ function declaredPanelQuery(expression: ts.Expression, tree: ts.SourceFile): {
 				if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return false;
 				const bindings = statement.importClause?.namedBindings;
 				const module = resolveSource(statement.moduleSpecifier.text, queryTree);
-				return !!module && /\/console\/queries\/window\.ts$/.test(module.fileName.replaceAll('\\', '/')) &&
+				return !!module && /\/console\/queries\/declared-query\.ts$/.test(module.fileName.replaceAll('\\', '/')) &&
 					!!bindings && ts.isNamedImports(bindings) && bindings.elements.some((entry) =>
 						entry.name.text === typeName &&
-						(entry.propertyName ?? entry.name).text === 'PanelQuery');
+						(entry.propertyName ?? entry.name).text === 'DeclaredPanelQuery');
 			});
 		}
 		ts.forEachChild(node, visit);
@@ -293,7 +293,7 @@ function panelQueryErrors(file: string, source: string): string[] {
 			if (name === 'sliceOnce' || origin?.name === 'sliceOnce') {
 				const query = node.arguments[0] && declaredPanelQuery(node.arguments[0], tree);
 				const columns = query ? declaredColumns(query.columns, query.tree) : null;
-				if (columns === null || columns.includes('*')) errors.push(`${file}: sliceOnce needs an imported declared PanelQuery with explicit columns`);
+				if (columns === null || columns.includes('*')) errors.push(`${file}: sliceOnce needs an imported DeclaredPanelQuery with explicit columns`);
 			}
 		}
 		ts.forEachChild(node, visit);

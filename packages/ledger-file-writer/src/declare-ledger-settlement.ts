@@ -4,7 +4,8 @@ import {
   CollectionPruneRowContract, corpusReceiptContract, CounterfactualScoreRowContract, FeedHealthRowContract,
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
-  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, VisualPruneRowContract,
+  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicQualityRowContract,
+  VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { admitCurrentContract } from "./admit-current-contract";
 import { councilRunRecordsAdmission } from "./admission/council-run-records";
@@ -138,5 +139,8 @@ export const LEDGER_DECLARATIONS = {
   }),
   "threshold-history": declareDoorLedger("threshold-history", {
     key: threshold.settleKey, rule: firstWins, admission: thresholdHistoryAdmission,
+  }),
+  "topic-quality": declareDoorLedger("topic-quality", {
+    key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(TopicQualityRowContract),
   }),
 } satisfies LedgerDeclarations;

@@ -19,7 +19,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'links.ts', 'offline.generated.ts', 'offline.ts', 'readstate.ts', 'reveal.ts', 'theme.ts', 'track-utc-day.ts'
 	],
 	'src/lib/assist': [
-		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'search.ts', 'session.ts', 'weights.ts'
+		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'onnx-runtime.ts', 'search.ts', 'session.ts',
+		'weights.ts'
 	],
 	'src/lib/charts': [
 		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
@@ -49,7 +50,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
 		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
-		'SourceCutRange.svelte', 'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
+		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
@@ -63,7 +64,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['declared-query.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
@@ -88,9 +89,9 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
-		'retiring.ts', 'source-cuts.ts', 'ranking-discount.ts', 'why-chosen.ts',
+		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'tabs.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
-		'FetchTimePanel.svelte', 'RetiringPanel.svelte', 'SourceCutsPanel.svelte',
+		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte'
 	],
 	'src/lib/console/explorer': [
@@ -142,6 +143,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/voices/ranking': ['+page.server.ts', '+page.svelte'],
 	'src/routes/[date]': ['+page.svelte', '+page.ts'],
 	'src/routes/[date]/[vertical]': ['+page.svelte', '+page.ts'],
 	scripts: [

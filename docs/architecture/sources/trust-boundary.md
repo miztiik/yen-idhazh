@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -158,6 +158,13 @@ whole-token matching leaves similarly named prose intact. No video is loaded or
 consent bypassed. Its [signal rules](extraction-quality.md) and provenance name
 the libraries and sanitizer that ran; missing independent length or sibling-host
 evidence remains unmeasured, not a clean verdict.
+
+**Structured data is a witness, never the article.** Publisher JSON-LD can carry
+`articleBody` or `text` that no reader sees, and the extractor takes it as the
+article when it is much longer than the page's own prose. The planner removes
+those two keys before extraction; the paywall check and the length witness read
+them first. What it costs: a page whose only text is in structured data now
+fails the length check instead of publishing.
 
 The paywall discriminator is different. Publisher JSON-LD with
 `isAccessibleForFree = false`, or a configured marker such as "subscribe to

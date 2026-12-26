@@ -9,6 +9,7 @@ import {
 import type { PlannerLedgerName } from "@idhazh/common-contracts";
 import { RETIRED_THRESHOLD_COLUMNS } from "@idhazh/common-contracts/similarity-judge/threshold-row";
 import { z } from "zod";
+import { resolveCouncilLedger } from "../src/council-ledger-registration";
 import {
   councilRunRecordsAdmission, hostFingerprintAdmission, itemHealthAdmission, JUDGE_LEDGER_BRIDGE_VERSION,
   judgeLedgerContract, LEDGER_DECLARATIONS, OTHER_GRAIN_LEDGERS, storyClustersAdmission,
@@ -136,6 +137,13 @@ describe("the registry of declarations", () => {
     expect(LEDGER_DECLARATIONS["summary-quality-evals"].admission).toBe(summaryQualityEvalsAdmission);
     expect(LEDGER_DECLARATIONS["task-performance"].admission).toBe(taskPerformanceAdmission);
     expect(LEDGER_DECLARATIONS["visual-design-attempts"].admission).toBe(visualDesignAttemptsAdmission);
+  });
+
+  test("the council reader opens the stamp each council ledger is written with", () => {
+    for (const ledger of ["canary-runs", "canary-verdicts", "pair-verdicts", "threshold-history"] as const) {
+      // Stamps are YYYY-MM-DD, so their string order is their date order.
+      expect(resolveCouncilLedger(ledger).version >= door(ledger).admission.contracts[0].schemaVersion, ledger).toBe(true);
+    }
   });
 
   test("reads a canary file under the stamp it was written with, current contract first", () => {

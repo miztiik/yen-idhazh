@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
-from idhazh.ledger_registry import REGISTRY_FILENAME, registry_entries
+from idhazh.ledger_registry import REGISTRY_FILENAME, STATE_DIRNAME, registry_entries
 from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
 pytestmark = pytest.mark.contract
@@ -26,7 +26,7 @@ REPO_ROOT: Final = Path(__file__).resolve().parents[3]
 REGISTRY: Final = REPO_ROOT / "config" / REGISTRY_FILENAME
 
 A_DAY: Final = "2026-09-18"
-STATE: Final = Path("state")
+STATE: Final = Path(STATE_DIRNAME)
 
 #: What each builder answered before the registry existed: the POSIX form, the
 #: path under a state root named `state`, and the whole-tree directory a reader
@@ -129,7 +129,7 @@ def _registry_path(root: Path, member: LedgerName, covers: str) -> Path:
 
 
 def _registry_relpath(member: LedgerName, covers: str) -> str:
-    return _registry_path(Path("state"), member, covers).as_posix()
+    return _registry_path(Path(STATE_DIRNAME), member, covers).as_posix()
 
 
 def _registry_tree_root(root: Path, member: LedgerName) -> Path:
@@ -418,7 +418,7 @@ def test_the_two_forms_of_one_address_agree() -> None:
     for member in REGISTRY_ADDRESSED:
         covers = COVERS[ENTRIES[member].grain]
         under = _registry_path(root, member, covers).relative_to(root).as_posix()
-        assert _registry_relpath(member, covers) == f"state/{under}"
+        assert _registry_relpath(member, covers) == f"{STATE_DIRNAME}/{under}"
 
 
 def test_the_owners_build_the_paths_they_built_before() -> None:

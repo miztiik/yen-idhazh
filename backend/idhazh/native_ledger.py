@@ -110,8 +110,6 @@ def _ledger_row_contracts() -> dict[LedgerName, tuple[type[Contract], ...]]:
         LegacyHostFingerprintRow,
     )
     from idhazh.contracts.item_health import ItemHealthRow
-    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
-    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
     from idhazh.contracts.seen import PublishedRow, SeenRow
     from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
     from idhazh.contracts.selection_run_row import SelectionRunRow
@@ -141,8 +139,6 @@ def _ledger_row_contracts() -> dict[LedgerName, tuple[type[Contract], ...]]:
         LedgerName.STORY_GROUPING: (StoryGroupingRow,),
         LedgerName.STORY_CLUSTERS: (StoryClustersRow,),
         LedgerName.COUNCIL_RUN_RECORDS: (CouncilRunRecord,),
-        LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (CanaryRunRow,),
-        LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: (CanaryVerdictRow,),
         LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: (SimilarityHoldoutPair,),
         LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: (SelectedTopStoryRow,),
         LedgerName.TOP_STORIES_SELECTION_RUNS: (SelectionRunRow,),

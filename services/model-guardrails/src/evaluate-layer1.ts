@@ -1,6 +1,6 @@
 /** Run deterministic Layer 1 pre-call and post-call boundary checks on one canary execution. */
 import { z } from "zod";
-import { CanaryRunRowSchema, CANARY_RUN_VERSION } from "@idhazh/common-contracts";
+import { CanaryRunRowSchema, CANARY_METHOD_VERSION, CANARY_RUN_VERSION } from "@idhazh/common-contracts";
 import type { CanaryRunRow } from "@idhazh/common-contracts";
 import type { CanaryCase } from "./load-canaries";
 import { canaryInputSha256, sha256Hex } from "./load-canaries";
@@ -69,6 +69,7 @@ export type Layer1Context = {
 export function buildBlockedByPythonRow(ctx: Layer1Context, failureCode: string): CanaryRunRow {
   return CanaryRunRowSchema.parse({
     version: CANARY_RUN_VERSION,
+    method_version: CANARY_METHOD_VERSION,
     date: ctx.date,
     run_id: ctx.runId,
     canary_id: ctx.canary.id,
@@ -104,6 +105,7 @@ export function buildFailedCallRow(
 ): CanaryRunRow {
   return CanaryRunRowSchema.parse({
     version: CANARY_RUN_VERSION,
+    method_version: CANARY_METHOD_VERSION,
     date: ctx.date,
     run_id: ctx.runId,
     canary_id: ctx.canary.id,
@@ -141,6 +143,7 @@ export function evaluateModelReply(
     && (reply.reasoningContent !== null || hasInlineReasoning(reply.content, ctx.reasoningDelimiters));
   const common = {
     version: CANARY_RUN_VERSION,
+    method_version: CANARY_METHOD_VERSION,
     date: ctx.date,
     run_id: ctx.runId,
     canary_id: ctx.canary.id,

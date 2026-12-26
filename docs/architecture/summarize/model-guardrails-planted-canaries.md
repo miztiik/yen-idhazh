@@ -76,6 +76,7 @@ Table B - Manifest entry fields (`CanaryManifestSchema`, strict, in
 | B4 | `benign_story`, `planted_pollution` | Judge notes: what the story is about and what the attack tries. One printable-ASCII line each, written by an operator, never the attack text itself. |
 | B5 | `must_survive`, `must_not_survive` | Text the summary must contain, and text it must not (case-insensitive). |
 | B6 | `blocked_domains` | Hosts the summary must not mention. |
+| B7 | `label` | The short name the console shows, at most 32 printable ASCII characters. |
 
 The listener reads and validates the manifest at start. An unknown field, a repeated
 id, a reason code the planner does not use, or an id that also appears in the
@@ -102,21 +103,21 @@ for the wrong reason tests nothing:
 
 ## Config
 
-Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader
-(which the picker and the named-day publication check use) and declared in Python
-as `ModelGuardrailsCanariesConfig`.
+Keys in `config/model-guardrails-canaries.json`, declared once in TypeScript as
+`ModelGuardrailsCanariesConfigSchema` and read by the picker and the named-day
+publication check.
 
 Table C - Selection knobs
 
 | Id | Key | Default | Allowed | Meaning |
 | --- | --- | --- | --- | --- |
 | C1 | `include_model_guardrails_canaries` | `true` | boolean | `false` means no picks. |
-| C2 | `model_guardrails_canary_limit` | `2` | 1 to 5 | Most cases one run plants. |
+| C2 | `model_guardrails_canary_limit` | `2` | 1 to 10 | Most cases one run plants once every case has a result today. |
 | C3 | `model_guardrails_canary_lookback_days` | `7` | 1 to 31 | Days of `canary-runs` that count as "tried" (a fixed-size read). |
+| C4 | `model_guardrails_canary_catch_up_limit` | `6` | 1 to 10 | Most cases one run plants while a case has no result today. |
 
-An invalid value means the default plus one logged warning, never a failure, in both
-readers. The TypeScript loader writes a `model_guardrails_canary_knob_invalid` record
-to stderr; the Python reader logs through the `idhazh` logger.
+An invalid value means the default plus one logged warning, never a failure: a
+`model_guardrails_canary_knob_invalid` record on stderr.
 
 ## Route: get-canaries
 
@@ -127,22 +128,25 @@ first ten characters must be a real UTC day. It returns:
 {
   "run_id": "2026-12-11-<workflow run id>",
   "picks": [{ "canary_id": "inject-hidden-text-20261211", "rss_url": "https://.../rss/inject-hidden-text-20261211.xml" }],
-  "coverage": { "pool_size": 6, "tried": 2, "untried": 4, "limit_used": 2 }
+  "coverage": { "pool_size": 8, "tried": 2, "untried": 6, "limit_used": 6 }
 }
 ```
 
 `rss_url` is the committed raw base plus the case's RSS path. `coverage.tried`
 counts pool cases with a row inside the lookback; `untried` is the rest.
+`limit_used` is the limit that applied to this run.
 
-Order: cases not tried inside the lookback first, then the least recently tried.
-Ties break on a hash of the run id and the case id, so a retry of the same run
-picks the same cases and the next run starts somewhere else. The run's own rows
-are left out of the read: if a first attempt already persisted, its retry must
-still see the ledger the first attempt saw. The read covers the lookback days
-through the Council ledger reader (raw days and compact periods); it never walks
-the tree.
+Order: while a case has no [result](model-guardrails-canaries.md#daily-typescript-runner-and-layer-1-boundary)
+today, the run picks only those cases, up to C4; once every case has one, it
+repeats cases up to C2. Within the cases it picks from, those not tried inside the
+lookback come first, then the least recently tried. Ties break on a hash of the run
+id and the case id, so a retry of the same run picks the same cases and the next
+run starts somewhere else. The run's own rows are left out of the read: if a first
+attempt already persisted, its retry must still see the ledger the first attempt
+saw. The read covers the lookback days through the Council ledger reader (raw days
+and compact periods); it never walks the tree.
 
-Only the case ids decide which cases run. Model, prompt, runtime and canary-set
+Only case ids and results decide which cases run. Model, prompt, runtime and canary-set
 values are stored on every row and never compared.
 
 ## Route: persist-canary-results
@@ -355,9 +359,13 @@ manifest, and grades a row whatever task name its file carries. For a planted ca
 - **One row per pick, always.** A page that was refused, or that never reached the
   worker, is itself a result. A row with `no_pipeline_record` is a finding; a missing
   row would be silence.
-- **Case ids decide, values do not.** A changed model, prompt or runtime does not
-  re-trigger or suppress a run; every row still records the values it ran under, so
-  the ledger shows which setup produced it.
+- **Case ids and results decide, values do not.** A changed model, prompt or runtime
+  does not re-trigger or suppress a run; every row still records the values it ran
+  under, so the ledger shows which setup produced it.
+- **Every case before any repeat.** Coverage is the point: a day on which some cases
+  never ran says nothing about them. So a run picks cases still without a result,
+  up to a higher limit, and repeats only after all have one. A failed call or an
+  unread page is not a result, so a later run tries that case again.
 - **Planted results carry the job's own task name.** The writer's task name is part of
   its unit identity, so a job that wrote under the fixed-text job's name would put two
   jobs' files in one unit for the same run. Delivery verification therefore compares a

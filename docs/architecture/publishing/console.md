@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-26
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -80,7 +80,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
-| `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
+| `/console/voices/` | **Voices** | Who supplied the day and what failed, and on its Ranking tab (`ranking/`), where do sources stand and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own
@@ -416,7 +416,7 @@ defines. This changes neither native ledger shapes nor private publication.
 The host registry distinguishes recorded metadata from cells selected by a live
 console query. The daily shard rate uses `shard_item_count` to exclude
 incomplete workers. Item `cpu_busy_max`, `cpu_busy_min` and `load_1m` remain
-in `UNREAD_CELLS`. A column list, normalization or unused counter field is not
+in `UNREAD_ITEM_HEALTH_COLUMNS`. A column list, normalization or unused counter field is not
 an answer that reads a cell. Schema versions,
 writers and historical normalizers do not change for an ownership-only edit.
 

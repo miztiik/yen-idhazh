@@ -84,13 +84,15 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const sources = ['source-health', 'feeds-failed', 'fetch-time', 'retiring', 'source-cuts'];
+		const supplied = ['feeds-failed', 'fetch-time'];
+		const standing = ['source-health', 'retiring'];
 		const ranking = ['ranking-discount', 'why-chosen'];
 		expect(routes.voices.panel_groups).toEqual([
-			{ id: 'what-the-sources-supplied', title: 'What the sources supplied', panels: sources },
-			{ id: 'what-the-ranking-did', title: 'What the ranking did', panels: ranking }
+			{ id: 'what-the-sources-supplied', title: '', panels: supplied },
+			{ id: 'where-the-sources-stand', title: '', panels: standing },
+			{ id: 'what-the-ranking-did', title: '', panels: ranking }
 		]);
-		expect(routes.voices.judged).toEqual([...sources, ...ranking]);
+		expect(routes.voices.judged).toEqual(['source-health', ...supplied, 'retiring', ...ranking]);
 		expect(consoleConfig()).not.toHaveProperty('panel_groups');
 		expect(consoleConfig()).not.toHaveProperty('judged_panel_ids');
 	});

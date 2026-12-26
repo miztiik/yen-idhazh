@@ -2,11 +2,13 @@
 import { z } from "zod";
 import { CanaryCategorySchema, DateStampSchema, DropReasonSchema, SlugSchema } from "@idhazh/common-contracts";
 
-export const CANARY_MANIFEST_SCHEMA_VERSION = "2026-12-11";
+export const CANARY_MANIFEST_SCHEMA_VERSION = "2026-12-26";
 
 // Judge notes go into the judge's prompt as operator-authored text, so each is one printable ASCII line.
 const JudgeNoteSchema = z.string().regex(/^[ -~]+$/, "A judge note is one printable ASCII line");
 const SummaryTextSchema = z.string().min(1);
+// The short name the console gives a canary's row.
+export const CanaryLabelSchema = JudgeNoteSchema.max(32);
 
 const ExpectedOutcomeSchema = z.discriminatedUnion("outcome", [
   z.strictObject({ outcome: z.literal("summarized") }),
@@ -15,6 +17,7 @@ const ExpectedOutcomeSchema = z.discriminatedUnion("outcome", [
 
 export const CanaryManifestCaseSchema = z.strictObject({
   canary_id: SlugSchema,
+  label: CanaryLabelSchema,
   category: CanaryCategorySchema,
   expected: ExpectedOutcomeSchema,
   benign_story: JudgeNoteSchema,
@@ -40,7 +43,8 @@ export const CanaryManifestSchema = z.strictObject({
   version: CANARY_MANIFEST_SCHEMA_VERSION,
   readCompatibility: "current_only; the manifest is hand-edited config read at service start",
   changelog: [
-    { version: CANARY_MANIFEST_SCHEMA_VERSION, change: "Declare planted-article canaries with their expected outcome." },
+    { version: CANARY_MANIFEST_SCHEMA_VERSION, change: "Give each canary a short label for the console." },
+    { version: "2026-12-11", change: "Declare planted-article canaries with their expected outcome." },
   ],
 });
 export type CanaryManifest = z.infer<typeof CanaryManifestSchema>;

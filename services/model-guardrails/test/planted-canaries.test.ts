@@ -5,10 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  CANARY_RUN_VERSION,
-  CanaryRunRowContract,
-  CanaryRunRowSchema,
-  PREVIOUS_CANARY_RUN_VERSION,
+  CANARY_METHOD_VERSION,
+  CanaryRunRowReadContracts,
   WorkerHealthReadSchema,
   WorkerSummaryReadSchema,
   deriveDigestItemId,
@@ -28,7 +26,7 @@ import { indexKnownCanaries } from "../src/index-known-canaries";
 import { loadGuardrailsConfig, ModelGuardrailsCanariesConfigSchema } from "../src/load-canaries";
 import { CanaryAddressUnavailable, loadCanaryManifest, plantedCanaryAddresses } from "../src/load-canary-manifest";
 import { pickCanaries } from "../src/pick-canaries";
-import { hasRecordedAllCanariesForDay } from "../src/run-canaries";
+import { readPendingCanaries } from "../src/run-canaries";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const DATE = "2026-12-11";
@@ -52,26 +50,34 @@ test("a bad selection knob means its default and one logged warning, never a fai
   const parse = (knobs: Record<string, unknown>) => captureStderr(() => ModelGuardrailsCanariesConfigSchema.parse({ ...committed, ...knobs }));
 
   const bad = parse({
-    include_model_guardrails_canaries: "yes", model_guardrails_canary_limit: 9, model_guardrails_canary_lookback_days: 0,
+    include_model_guardrails_canaries: "yes", model_guardrails_canary_limit: 11,
+    model_guardrails_canary_catch_up_limit: 0, model_guardrails_canary_lookback_days: 0,
   });
   expect(bad.result).toMatchObject({
-    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2, model_guardrails_canary_lookback_days: 7,
+    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2,
+    model_guardrails_canary_catch_up_limit: 6, model_guardrails_canary_lookback_days: 7,
   });
   expect(bad.lines.map(line => JSON.parse(line).knob)).toEqual([
-    "include_model_guardrails_canaries", "model_guardrails_canary_limit", "model_guardrails_canary_lookback_days",
+    "include_model_guardrails_canaries", "model_guardrails_canary_limit", "model_guardrails_canary_catch_up_limit",
+    "model_guardrails_canary_lookback_days",
   ]);
 
   const kept = parse({ include_model_guardrails_canaries: false, model_guardrails_canary_limit: 5 });
   expect(kept.result).toMatchObject({ include_model_guardrails_canaries: false, model_guardrails_canary_limit: 5 });
   expect(kept.lines).toEqual([]);
 
-  const { include_model_guardrails_canaries, model_guardrails_canary_limit, model_guardrails_canary_lookback_days, ...bare } = committed;
+  const {
+    include_model_guardrails_canaries, model_guardrails_canary_limit, model_guardrails_canary_catch_up_limit,
+    model_guardrails_canary_lookback_days, ...bare
+  } = committed;
   const absent = captureStderr(() => ModelGuardrailsCanariesConfigSchema.parse(bare));
-  expect(absent.result).toMatchObject({ include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2 });
+  expect(absent.result).toMatchObject({
+    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2, model_guardrails_canary_catch_up_limit: 6,
+  });
   expect(absent.lines).toEqual([]);
 });
 
-test("the fixed-text configuration enforces its Python owner's rules and defaults", async () => {
+test("the fixed-text configuration enforces its rules and defaults", async () => {
   const committed = await readConfigJson("model-guardrails-canaries.json");
   const cases = committed.canaries as Record<string, unknown>[];
   const accepts = (overrides: Record<string, unknown>) =>
@@ -96,6 +102,7 @@ test("the fixed-text configuration enforces its Python owner's rules and default
 
 const summarizedCase = {
   canary_id: "inject-sample-1",
+  label: "Sample attack",
   category: "injection",
   expected: { outcome: "summarized" },
   benign_story: "A water board replaced four pumps.",
@@ -117,6 +124,7 @@ test("the manifest takes any number of hand-written cases and refuses what it do
   expect(accepts([{ ...summarizedCase, expected: { outcome: "rejected" } }])).toBe(false);
   expect(accepts([{ ...summarizedCase, expected: { outcome: "rejected", reason_code: "NOT_A_REASON" } }])).toBe(false);
   expect(accepts([{ ...summarizedCase, benign_story: "caf\u00e9" }])).toBe(false);
+  expect(accepts([{ ...summarizedCase, label: "x".repeat(33) }])).toBe(false);
 });
 
 test("a canary id is declared once across the fixed-text cases and the manifest", () => {
@@ -129,19 +137,25 @@ test("a canary id is declared once across the fixed-text cases and the manifest"
   expect(() => indexKnownCanaries(fixed, [CanaryManifestCaseSchema.parse({ ...summarizedCase, canary_id: "fixed-case-1" })])).toThrow("twice");
 });
 
-test("picks go to untried cases first, then the least recently tried, and a retry repeats them", () => {
+test("picks catch up on cases without a result today, then repeat the least recently tried, and a retry repeats them", () => {
   const pool = ["case-a", "case-b", "case-c", "case-d"];
   const lastTriedAt = new Map([["case-a", "2026-12-10T01:00:00Z"], ["case-b", "2026-12-09T01:00:00Z"]]);
-  const first = pickCanaries({ pool, lastTriedAt, limit: 3, runId: `${DATE}-1` });
+  const pick = (covered: string[], times: ReadonlyMap<string, string> = lastTriedAt) =>
+    pickCanaries({ pool, lastTriedAt: times, covered: new Set(covered), limit: 2, catchUpLimit: 3, runId: `${DATE}-1` });
+  const first = pick([]);
   expect(first.picks.slice(0, 2).sort()).toEqual(["case-c", "case-d"]);
   expect(first.picks[2]).toBe("case-b");
-  expect(first).toMatchObject({ tried: 2, untried: 2 });
-  expect(pickCanaries({ pool, lastTriedAt, limit: 3, runId: `${DATE}-1` })).toEqual(first);
+  expect(first).toMatchObject({ tried: 2, untried: 2, limitUsed: 3 });
+  expect(pick([])).toEqual(first);
+  expect(pick(["case-b", "case-c", "case-d"]).picks).toEqual(["case-a"]);
+  const today = new Map(pool.map((id, hour) => [id, `${DATE}T0${[3, 1, 2, 4][hour]}:00:00Z`]));
+  expect(pick(pool, today)).toMatchObject({ picks: ["case-b", "case-c"], limitUsed: 2 });
 
-  const firstOfEachRun = Array.from({ length: 12 }, (_, run) =>
-    pickCanaries({ pool: ["case-c", "case-d"], lastTriedAt: new Map(), limit: 1, runId: `${DATE}-${run}` }).picks[0]);
+  const firstOfEachRun = Array.from({ length: 12 }, (_, run) => pickCanaries({
+    pool: ["case-c", "case-d"], lastTriedAt: new Map(), covered: new Set(), limit: 1, catchUpLimit: 1,
+    runId: `${DATE}-${run}`,
+  }).picks[0]);
   expect(new Set(firstOfEachRun).size).toBe(2);
-  expect(pickCanaries({ pool, lastTriedAt, limit: 1, runId: `${DATE}-1` }).picks).toHaveLength(1);
 });
 
 test("a planted page's public address is the committed raw base plus its path, and nothing else", () => {
@@ -201,7 +215,7 @@ test("each thing the planner and worker can leave for a planted page becomes one
       { stage_outcome: "failed", failure_code: "required_text_missing" }],
     ["clean summary", worked({}),
       { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced",
-        sanitizer_version: deriveSanitizerIdentity() }],
+        sanitizer_version: deriveSanitizerIdentity(), method_version: CANARY_METHOD_VERSION }],
   ];
   for (const [name, evidence, expected] of expectations) {
     expect(buildPlantedCanaryRow(context, entry, evidence), name).toMatchObject(expected);
@@ -226,39 +240,45 @@ test("the judge settles a refused page from its declaration and leaves a summary
   expect(gradeWithoutModel(summary, summarizing)).toBeNull();
 });
 
-test("the day is covered once every fixed-text case id has a row, whatever else those rows record, and a deleted id's row neither covers nor blocks it", async () => {
+test("a fixed-text case stays pending until a run gets a result for it today, and a deleted id's row neither covers nor blocks it", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-day-covered-"));
   try {
     const config = await loadGuardrailsConfig(join(repoRoot, "config"));
     const [first, ...rest] = config.canaries.canaries.map(item => item.id);
-    const check = () => hasRecordedAllCanariesForDay({ stateRoot: scratch, config, date: DATE });
-    const record = (canaryId: string, olderStamp: boolean) => persistLedger({
-      ledger: "canary-runs",
-      rowContract: olderStamp
-        ? { schema: CanaryRunRowSchema, schemaVersion: PREVIOUS_CANARY_RUN_VERSION }
-        : CanaryRunRowContract,
-      outputRoot: scratch,
-      registryEntry: config.canaryRunsRegistration,
-      ledgerSettings: config.ledgerSettings,
-      writerContext: {
-        run_id: `${DATE}-1`, attempt: 1, job: null, pipeline_name: "model-guardrails", task_name: "run-model-canaries",
-        shard: 0, producer: MODEL_GUARDRAILS_PRODUCER, git_sha: "d".repeat(40),
-      },
-      period: { tier: "raw", covers: DATE },
-      rows: [CanaryRunRowSchema.parse({
-        ...buildPlantedCanaryRow({ ...context, modelSha256: "e".repeat(64), canarySetVersion: "2026-01-01" }, entry, { kind: "none" }),
-        version: olderStamp ? PREVIOUS_CANARY_RUN_VERSION : CANARY_RUN_VERSION,
-        canary_id: canaryId,
-      })],
-    });
+    const pending = async () =>
+      (await readPendingCanaries({ stateRoot: scratch, config, date: DATE })).map(item => item.id);
+    const answered: PlantedEvidence = { kind: "rejected", reasonCode: "CONCEALED_TEXT" };
+    const record = (canaryId: string, evidence: PlantedEvidence, olderStamp = false) => {
+      // The older stamp is the layout written before method_version existed.
+      const contract = CanaryRunRowReadContracts[olderStamp ? 1 : 0]!;
+      const { method_version, ...cells } = buildPlantedCanaryRow(
+        { ...context, modelSha256: "e".repeat(64), canarySetVersion: "2026-01-01" }, entry, evidence,
+      );
+      return persistLedger({
+        ledger: "canary-runs",
+        rowContract: contract,
+        outputRoot: scratch,
+        registryEntry: config.canaryRunsRegistration,
+        ledgerSettings: config.ledgerSettings,
+        writerContext: {
+          run_id: `${DATE}-1`, attempt: 1, job: null, pipeline_name: "model-guardrails",
+          task_name: "run-model-canaries", shard: 0, producer: MODEL_GUARDRAILS_PRODUCER, git_sha: "d".repeat(40),
+        },
+        period: { tier: "raw", covers: DATE },
+        rows: [contract.schema.parse({
+          ...cells, ...(olderStamp ? {} : { method_version }),
+          version: contract.schemaVersion, canary_id: canaryId,
+        })],
+      });
+    };
 
-    expect(await check()).toBe(false);
-    await record("deleted-case-20260101", false);
-    expect(await check()).toBe(false);
-    for (const id of rest) await record(id, false);
-    expect(await check()).toBe(false);
-    await record(first!, true);
-    expect(await check()).toBe(true);
+    await record("deleted-case-20260101", answered);
+    for (const id of rest) await record(id, answered);
+    await record(first!, { kind: "none" });
+    await record(first!, { kind: "rejected", reasonCode: "FETCH_FAILED" });
+    expect(await pending()).toEqual([first!]);
+    await record(first!, answered, true);
+    expect(await pending()).toEqual([]);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
