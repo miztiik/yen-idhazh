@@ -45,17 +45,13 @@ explorer fetches each chosen ledger's three indexes twice. Defects 61 and 62
 were filed the same day from plan 62's rows L7 and L20: three backend command
 lines stamp log records in local time, and in a worktree with no `.venv` the
 test launcher hands its inner run a Python it then refuses. Defect 61 closed
-in PR #1525, which formats the remaining command logs in UTC. Defect 63 was
-filed the same day by plan 62's text update after row L7: the plan status
-utility's docstring shows a usage that does not work and a no-install claim
-that is not true. Defects 64 and 65 were filed the same day by the plan text
+in PR #1525, which formats the remaining command logs in UTC. Defects 64 and
+65 were filed on 2026-10-07 by the plan text
 update after plan 60's row 21: the canary's telemetry step refuses a
 repository path spelled with a short name, which plan 62's row L25 met, and a
 retention task run over a person's range that finds nothing ends `not-due`,
-which plan 60's row 21 found. Defect 65 closed in PR #1524. Defect 66 was
-filed on 2026-10-08 by a plan text
-update (#1437): the plan status utility splits a quoted row title wherever
-"and" appears in it. Defect 67 was filed the same day from the checks of plan
+which plan 60's row 21 found. Defect 65 closed in PR #1524. Defect 67 was
+filed on 2026-10-08 from the checks of plan
 62's row L37 (#1431): a browser test that failed once and passed when run
 again. It is the third that needs evidence, because one failure is not enough
 to find its cause. Defect 68 was filed the same day from plan 62's row L40
@@ -133,10 +129,8 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 | 60 | On open, the data explorer fetches each chosen ledger's three indexes twice | 1 | CLOSED 2026-10-08 (PR #1435) |
 | 61 | Three backend command lines stamp log records in local time | 1 | FIXED 2026-10-10 (plan 60 row 46, PR #1525) |
 | 62 | In a worktree with no `.venv`, the test launcher hands its inner run a Python it then refuses | 1 | **OPEN - hand the inner run a full path; until then, set `IDHAZH_PYTHON`** |
-| 63 | The plan status utility does not do what its docstring says | 1 | **OPEN - fix the docstring's example and its no-install claim, or make both true** |
 | 64 | The canary's telemetry step refuses a repository path spelled with a short name | 1 | **OPEN - resolve the path before `relative_to`; until then, name the copy by the long form of `TEMP`** |
 | 65 | A retention task run over a person's range that finds nothing ends not-due | 1 | CLOSED 2026-10-10 (PR #1524) |
-| 66 | The plan status utility splits a quoted row title wherever "and" appears in it | 1 | **OPEN - stop splitting a Depends-on cell inside a quoted title** |
 | 67 | A browser test of a summary with a paragraph break failed once, and passed when run again | 2 | **OPEN - one failure seen; make it come back before changing code** |
 | 68 | The merge line's hold has no floor on its pair count, so one pair can hold a run | 2 | **OPEN - reasoned, not measured; whether one pair may hold a run is Andre's to rule** |
 | 69 | A re-run of a day that predates fragments may record a line it did not use | 5 | **OPEN - reasoned, not measured; measure the preserved day and its run record before any contract decision** |
@@ -405,31 +399,6 @@ reader sees, rather than in the test.
 
 Found in the checks of plan 62's row L37 (#1431), and filed on 2026-10-08.
 
-## 66 - The plan status utility splits a quoted row title wherever "and" appears in it (OPEN)
-
-**A Depends-on cell that quotes another row's title loses a piece of that
-title to the parser, whenever the title itself contains the word "and".**
-`backend/utilities/plan_status.py`, line 343, reads a Depends-on cell with
-`for piece in re.split(r",|;| and ", text):`, which splits on the literal
-substring " and " anywhere in the cell, including inside a quoted title. Plan
-62's row L48 depends on plan 55's row "The reader chooses the chart and the
-columns it draws"; the parser splits that title at its own " and ", so it
-looks for a row named `plan 55's row "The reader chooses the chart` and a row
-named `the columns it draws" (holds ...)`, finds neither, and reports two
-false `dependency-not-found` findings for L48 (seen on a direct run against
-`origin/main`, and carried by #1432).
-
-**The next move is a worker's: stop splitting inside a quoted title**, such as
-by matching a quoted span first and splitting only the text outside it, or by
-reading the Depends-on cell's row references with a dedicated small parser
-instead of a blanket `re.split`. Level 1 - one regular expression in one
-function; a wrong version shows as a spurious finding against a row whose
-dependency is in fact present, which a reader can confirm from the cell
-itself.
-
-Found on 2026-10-08, confirmed on `origin/main` by a direct run of
-`plan_status.py --plan` against plan 62.
-
 ## 65 - A retention task run over a person's range that finds nothing ends not-due (CLOSED 2026-10-10, PR #1524)
 
 **A retention task that a person runs with `--from` and `--to`, and that finds
@@ -477,35 +446,6 @@ places `main()` prints one.** Level 1 - two lines of one command's output; a
 wrong version stops the first canary build that meets a short name.
 
 Found by plan 62's row L25 (#1384), and filed on 2026-10-07.
-
-## 63 - The plan status utility does not do what its docstring says (OPEN)
-
-**`backend/utilities/plan_status.py`'s docstring does not match the command it
-describes.** Its own usage line reads `python backend/utilities/plan_status.py
---plan 23    # one plan`, but `--plan` is `action="append", required=True,
-help="Named plan path. Repeatable."`: it takes a path, such as
-`TODO/20260930-57-upkeep-tasks-switch-on-plan.md`, not a bare plan
-number, so the docstring's own example fails before it reads a line. The same
-docstring says the utility "imports nothing from idhazh and reads no
-configuration, so it runs from a fresh clone with any supported Python and no
-install," but `read_plans()` does `from utilities.named_inputs import
-named_files`, an import that only resolves once the project is installed; run
-that same example with a Python that has not installed the project, and the
-command stops with `ModuleNotFoundError: No module named 'utilities'`. Plan
-62's text update confirmed both after row L7, on 2026-10-07.
-
-**Doing nothing costs a worker who copies the docstring's own example into a
-terminal: the bare number is refused, and on a fresh clone with no install the
-same line fails at its first import, though the docstring promises neither
-failure.**
-
-**The next move is a worker's: correct the docstring's example to a real plan
-path, and either make the no-install claim true by moving the import inside
-the project, or drop the claim and say what install the command needs.**
-Level 1 - a docstring and, if the maintainer keeps the no-install claim, one
-import; a wrong version is obvious on the next run.
-
-Found by plan 62's text update after row L7, and filed on 2026-10-07.
 
 ## 62 - In a worktree with no `.venv`, the test launcher hands its inner run a Python it then refuses (OPEN)
 

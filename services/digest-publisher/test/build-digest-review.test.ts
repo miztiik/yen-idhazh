@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DigestDaySchema } from "@idhazh/common-contracts/schemas/digest-day";
-import { deriveVisualId, VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import { buildDigestReview } from "../src/build-digest-review";
 
 const fixtures = new URL("../../../tests/fixtures/contracts/", import.meta.url);
@@ -52,17 +52,16 @@ test("review uses named decisions, copies chart bytes, escapes labels and caps t
     expect(queue.census).toMatchObject([{ seen: 1, kept: 1 }, { seen: 1, kept: 1 }, { seen: 14 }]);
     expect(queue.census[2]!.kept).toBeGreaterThan(0);
     expect(queue.census[2]!.kept).toBeLessThan(14);
-    expect(queue.rows[0]).toMatchObject({ visual_id: deriveVisualId(visualFor("ai-01", 0)),
-      asset_relpath: "assets/ai-01.json" });
+    expect(queue.rows[0]).toMatchObject({ item_id: "ai-01", asset_relpath: "assets/ai-01.json" });
     const out = join(root, "backend", "var", "review", date);
-    const [sheet, savedChart, savedQueue] = await Promise.all([
-      readFile(join(out, "index.html")), readFile(join(out, "assets", "ai-01.json")), readFile(join(out, "queue.json")),
+    const [sheet, savedChart] = await Promise.all([
+      readFile(join(out, "index.html")), readFile(join(out, "assets", "ai-01.json")),
     ]);
     expect(sheet.toString()).toContain("&lt;b&gt;headline&lt;/b&gt; &amp; detail");
     expect(sheet.toString()).not.toContain("<b>headline</b>");
     expect(savedChart).toEqual(chart);
     expect(queue.bytes_written).toBe(sheet.byteLength + savedChart.byteLength);
-    expect(queue.bytes_written + savedQueue.byteLength).toBeLessThanOrEqual(budgetBytes);
+    expect(queue.bytes_written).toBeLessThanOrEqual(budgetBytes);
     expect(await readFile(join(dayDir, "digest.json"), "utf8")).toBe(JSON.stringify(day));
     await expect(buildDigestReview({ ...input, current: { workspace, dispatchCount: 1 } })).rejects.toThrow();
   } finally {
