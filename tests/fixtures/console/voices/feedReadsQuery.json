@@ -1,0 +1,409 @@
+{
+  "state": "ok",
+  "rows": [
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 4,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-gone",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "permanent",
+      "status": 404,
+      "items": 0,
+      "detail": "not found"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "transient",
+      "status": 503,
+      "items": 0,
+      "detail": "read timed out after 20 s"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-polite",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "robots_denied",
+      "status": 200,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-quiet",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-retired",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "skipped",
+      "status": null,
+      "items": 0,
+      "detail": "the address is retired"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "ok",
+      "status": 200,
+      "items": 7,
+      "detail": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-unruled",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "robots_denied",
+      "status": null,
+      "items": 0,
+      "detail": null
+    }
+  ],
+  "first": "2026-08-19",
+  "through": "2026-08-20",
+  "lostDays": [],
+  "setAside": {}
+}
