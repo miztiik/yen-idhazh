@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Chart one article mix panel: each chart's headline share, stacked bars and key. */
+	/** Chart one mix panel: each chart's headline, stacked bars and key. */
 	import { grouped } from '$lib/charts/series';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
@@ -9,17 +9,17 @@
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import HardwarePlot from '$lib/console/machine/HardwarePlot.svelte';
 	import { HARDWARE_GRAINS, headlineNames } from '$lib/console/machine/hardware-slots';
-	import { mixKey, mixSeries, percent, type ArticleMix } from './article-mix';
-	import type { MixView } from './article-mix.svelte';
-	import { stateOf } from './record';
+	import type { MixView } from './mix-view.svelte';
+	import { mixKey, mixSeries, percent, type SlotMix } from './slot-mix';
 
-	let { id, title, help, charts, unplotted = [], polarity, view }: {
-		id: string; title: string; help: readonly string[]; charts: readonly ArticleMix[];
+	let { id, title, help, charts, unplotted = [], polarity, view,
+		empty = 'No published articles were recorded in this window.' }: {
+		id: string; title: string; help: readonly string[]; charts: readonly SlotMix[];
 		unplotted?: readonly { question: string; positions: number }[]; polarity: MovementPolarity;
-		/** The one read, grain and pin that every panel on the tab shares. */
-		view: MixView;
+		/** The read, grain and pin behind these charts. */
+		view: MixView; empty?: string;
 	} = $props();
-	const { slots, selection, grain, collapsed, onGrain, floor, answer, notes, chart } = $derived(view);
+	const { slots, selection, grain, collapsed, onGrain, floor, state, loading, notes, chart, recorded } = $derived(view);
 
 	const active = $derived(selection.active ?? -1);
 	const count = (value: number) => grouped(value, chart.number_format);
@@ -27,14 +27,14 @@
 	const when = $derived(grain === 'run' ? 'by run' : 'by UTC day');
 </script>
 
-<Panel {id} {title} heading="h3" question="what happened" wide {help} state={stateOf(answer)} partialNotes={notes}
+<Panel {id} {title} heading="h3" question="what happened" wide {help} {state} {loading} partialNotes={notes}
 	reserved={{ width: chart.width_px, height: chart.height_px, record: true }}>
 	{#snippet actions()}
 		{#if collapsed}<span class="grain-note">Daily grain for this window</span>{/if}
 		<SlidingGroove name="{id}-grain" ariaLabel="{title} grain" options={HARDWARE_GRAINS} value={grain}
 			disabled={collapsed} onChange={onGrain} />
 	{/snippet}
-	{#if slots.some((slot) => slot.rows.length > 0)}
+	{#if recorded}
 		<div class="blocks">
 			{#each blocks as block (block.id)}
 				{@const subject = block.title ?? title}
@@ -50,7 +50,8 @@
 					<p class="headline-label">{block.headline.label}</p>
 					<HeadlineMetric
 						series={slots.map((slot, index) => ({ day: slot.date, value: block.headline.values[index], ...headlineNames(slots, index) }))}
-						index={active} emptyText="Too few" formatValue={percent} {polarity}
+						index={active} emptyText={block.headline.unit === 'share' ? 'Too few' : 'Not recorded'}
+						formatValue={block.headline.unit === 'share' ? percent : count} {polarity}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name={block.id} label="{subject}, {when}" {chart} {slots} {selection} series={block.series}
 						stacked stackOrder={block.stackOrder} markBarZeros={false}
@@ -60,7 +61,7 @@
 			{/each}
 		</div>
 	{:else}
-		<p>No published articles were recorded in this window.</p>
+		<p>{empty}</p>
 	{/if}
 	{#if unplotted.length > 0}
 		<p class="unplotted">Not charted, because too few articles took a position in this window: {unplotted

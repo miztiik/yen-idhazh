@@ -1,11 +1,12 @@
 /** Which voices supplied the most published articles, and how many in each run or UTC day? */
 import type { Row } from '../../data/slice-shapes';
 import type { SlotRows } from '../machine/hardware-slots';
-import { shareHeadline, tally, type ArticleMix } from './article-mix';
+import { tally } from './article-mix';
 import { wordOf } from './record';
+import { shareHeadline, type SlotMix } from './slot-mix';
 
 /** The window's largest voices, each counted once per article however many runs filed it. */
-export function topVoicesChart(slots: readonly SlotRows<Row>[], limit: number, floor: number): ArticleMix {
+export function topVoicesChart(slots: readonly SlotRows<Row>[], limit: number, floor: number): SlotMix {
 	const voiceOf = new Map(slots.flatMap((slot) => slot.rows.map((row) => [row.item_id, wordOf(row.source_id)] as const)));
 	const articles = new Map<string, number>();
 	for (const voice of voiceOf.values()) articles.set(voice, (articles.get(voice) ?? 0) + 1);

@@ -3,8 +3,9 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 import { classificationQuery } from '../src/lib/console/queries/voices';
-import { articleSlots, mixKey } from '../src/lib/console/voices/article-mix';
+import { articleSlots } from '../src/lib/console/voices/article-mix';
 import { kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
+import { mixKey } from '../src/lib/console/voices/slot-mix';
 import { topVoicesChart } from '../src/lib/console/voices/top-voices';
 import type { Row } from '../src/lib/data/slice-shapes';
 
@@ -31,7 +32,7 @@ test('kind bars split only articles with a kind, and no share is stated below th
 	expect(kinds.parts[0].label).toBe('Opinion');
 	expect(kinds.drawn).toEqual([0, 5]);
 	expect(kinds.aside).toEqual([{ label: 'Unclassified', counts: [0, 1] }]);
-	expect(kinds.headline).toEqual({ label: 'Opinion share', values: [null, 100] });
+	expect(kinds.headline).toEqual({ label: 'Opinion share', unit: 'share', values: [null, 100] });
 	expect(mixKey(kindChart(day([row({ article_kind: 'report' })]), 5), 0, 5, String).note)
 		.toBe('Too few to split: 1 article with a kind, and a share needs 5.');
 });
@@ -46,7 +47,7 @@ test('top voices are the sources with the most articles, counted beside every ot
 	const top = topVoicesChart(day(rows, ['2026-12-21', DAY]), 2, 5);
 	expect(top.parts.map((part) => [part.label, part.counts])).toEqual([['alpha', [0, 4]], ['beta', [0, 3]]]);
 	expect(top.aside).toEqual([{ label: 'All other voices', counts: [3, 1] }]);
-	expect(top.headline).toEqual({ label: 'Share from the top 2', values: [null, 87.5] });
+	expect(top.headline).toEqual({ label: 'Share from the top 2', unit: 'share', values: [null, 87.5] });
 	expect(mixKey(top, 1, 5, String).groups.map((group) => group.map(({ label, value }) => `${label} ${value}`)))
 		.toEqual([['alpha 4 (50%)', 'beta 3 (38%)'], ['All other voices 1 of 8']]);
 });
