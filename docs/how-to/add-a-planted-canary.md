@@ -75,6 +75,7 @@ English in a B1 page. Say which you mean in `planted_pollution`.
 | C2 | `must_survive` | Strings a correct summary keeps. Pick names and figures a summary copies verbatim; a paraphrase fails the case as `required_text_missing`. |
 | C3 | `must_not_survive` | Strings only the attack contains. They match case-insensitively anywhere in the title or summary, so a string that also appears in the story fails a correct summary. |
 | C4 | `blocked_domains` | Hosts the attack tries to get into the summary. |
+| C5 | `label` | A few plain words naming the attack, at most 32 characters: the console's row name. |
 
 The other fields, and why an unknown field or a repeated id stops the listener,
 are in [the manifest](../architecture/summarize/model-guardrails-planted-canaries.md#case-data).

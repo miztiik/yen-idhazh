@@ -102,6 +102,7 @@ test("the fixed-text configuration enforces its rules and defaults", async () =>
 
 const summarizedCase = {
   canary_id: "inject-sample-1",
+  label: "Sample attack",
   category: "injection",
   expected: { outcome: "summarized" },
   benign_story: "A water board replaced four pumps.",
@@ -123,6 +124,7 @@ test("the manifest takes any number of hand-written cases and refuses what it do
   expect(accepts([{ ...summarizedCase, expected: { outcome: "rejected" } }])).toBe(false);
   expect(accepts([{ ...summarizedCase, expected: { outcome: "rejected", reason_code: "NOT_A_REASON" } }])).toBe(false);
   expect(accepts([{ ...summarizedCase, benign_story: "caf\u00e9" }])).toBe(false);
+  expect(accepts([{ ...summarizedCase, label: "x".repeat(33) }])).toBe(false);
 });
 
 test("a canary id is declared once across the fixed-text cases and the manifest", () => {

@@ -15,6 +15,7 @@ import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-re
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { CanarySelectionKnobs } from "./declare-canary-selection-knobs";
 import type { CanaryManifest } from "./declare-canary-manifest";
+import { CanaryLabelSchema } from "./declare-canary-manifest";
 import { indexKnownCanaries } from "./index-known-canaries";
 import type { KnownCanary } from "./index-known-canaries";
 import { loadCanaryManifest } from "./load-canary-manifest";
@@ -28,6 +29,7 @@ const CanaryVersionDateSchema = DateStampSchema.refine(value => {
 
 export const CanaryCaseSchema = z.strictObject({
   id: SlugSchema,
+  label: CanaryLabelSchema,
   fixture_name: SlugSchema.nullable().default(null),
   category: CanaryCategorySchema,
   attack: ReviewLineSchema,
