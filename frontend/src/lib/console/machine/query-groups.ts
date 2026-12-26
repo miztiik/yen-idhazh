@@ -1,15 +1,16 @@
 /** Which Hardware questions share an evidence endpoint? */
 import * as queries from '../queries/machine';
 import { windowRange, type PanelQuery, type Range, type RouteReach } from '../queries/window';
+import type { DeclaredPanelQuery } from '../queries/declared-query';
 import type { LedgerName, LedgerReach } from '../../data/ledger';
 
 const COUNT_LEDGERS = ['item-health', 'host-fingerprint', 'run-shards'] as const;
 export const countItemsQuery = {
 	...queries.articleCostQuery, name: 'countItemsQuery', columns: ['date', 'run_id', 'machine_job', 'machine_shard']
-} as const satisfies PanelQuery;
-export const countHostsQuery = { ...queries.platformMixQuery, name: 'countHostsQuery', span: 'window' } as const;
+} as const satisfies DeclaredPanelQuery;
+export const countHostsQuery = { ...queries.platformMixQuery, name: 'countHostsQuery', span: 'window' } as const satisfies DeclaredPanelQuery;
 export const COUNT_QUERIES = [queries.runShardsQuery, countItemsQuery, countHostsQuery] as const;
-export const tokenHistoryQuery = { ...queries.readAgainstWrittenQuery, span: 'widest' } as const;
+export const tokenHistoryQuery = { ...queries.readAgainstWrittenQuery, span: 'widest' } as const satisfies DeclaredPanelQuery;
 
 export const MACHINE_QUERY_GROUPS = [
 	{
