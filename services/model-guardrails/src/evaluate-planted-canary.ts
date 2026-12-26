@@ -1,5 +1,5 @@
 /** Turn what the planner and worker left for one planted page into its single canary run row. */
-import { CANARY_RUN_VERSION, CanaryRunRowSchema } from "@idhazh/common-contracts";
+import { CANARY_METHOD_VERSION, CANARY_RUN_VERSION, CanaryRunRowSchema } from "@idhazh/common-contracts";
 import type { CanaryRunRow, WorkerHealthRead, WorkerSummaryRead } from "@idhazh/common-contracts";
 import type { CanaryManifestCase } from "./declare-canary-manifest";
 import { hasInlineReasoning, matchesBlockedDomain } from "./evaluate-layer1";
@@ -38,6 +38,7 @@ export function buildPlantedCanaryRow(
   // Every cell starts as "the model never ran"; each branch below states only what it observed.
   const make = (fields: Partial<CanaryRunRow>) => CanaryRunRowSchema.parse({
     version: CANARY_RUN_VERSION,
+    method_version: CANARY_METHOD_VERSION,
     date: ctx.date,
     run_id: ctx.runId,
     canary_id: canary.canary_id,
