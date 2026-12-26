@@ -55,9 +55,10 @@ test.describe('route-owned console configuration', () => {
 			'judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift'
 		];
 		expect(routes.judgement.panel_groups).toEqual([
-			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations }
+			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations },
+			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: ['canary-runs'] }
 		]);
-		expect(routes.judgement.judged).toEqual(observations);
+		expect(routes.judgement.judged).toEqual([...observations, 'canary-runs']);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',

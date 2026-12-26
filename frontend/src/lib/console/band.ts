@@ -163,7 +163,7 @@ const ROUTE_WORDS: Record<RouteId, { label: string; href: string; description: s
 	judgement: {
 		label: 'Judgement',
 		href: '/console/judgement/',
-		description: 'Which stories the day merged, and where the merge line sits against pairs marked as separate stories.'
+		description: 'Which stories the day merged, and whether any planted attack got past the summarizer.'
 	},
 	voices: {
 		label: 'Voices',

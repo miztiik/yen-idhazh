@@ -10,6 +10,11 @@
         "judge-score-ranges",
         "pair-score-drift"
       ]
+    },
+    {
+      "id": "judge-guardrails",
+      "title": "Judge: Guardrails",
+      "panels": ["canary-runs"]
     }
   ],
   "judged": [
@@ -17,7 +22,8 @@
     "judge-cutoff-trend",
     "judge-calibration-trend",
     "judge-score-ranges",
-    "pair-score-drift"
+    "pair-score-drift",
+    "canary-runs"
   ],
   "knobs": {
     "psi_moderate_min": 0.10,
@@ -26,6 +32,9 @@
     "judge_draw_tail_share": 0.14,
     "judge_visual_trial_enabled": 1,
     "judge_visual_trial_score_bins": 10,
-    "judge_visual_trial_context_share": 0.2
+    "judge_visual_trial_context_share": 0.2,
+    "canary_box_max_px": 14,
+    "canary_max_sub_cols": 5,
+    "canary_plot_height_px": 84
   }
 }
