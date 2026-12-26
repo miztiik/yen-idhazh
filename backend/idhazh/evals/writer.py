@@ -1,23 +1,21 @@
-"""How evaluation measurements are filed, and what makes two rows one measurement.
+"""How Python operator tools read evaluation measurements.
 
-Each job files the rows it holds as one raw file per UTC day through the ledger
-door, as item health is filed, and reads nothing first. A work shard and the
-assemble job may file one measurement for the same day; a read of named days
-keeps one row per `OBSERVATION_KEY` each day, and a whole-ledger read keeps one
-across every day. `records` is that whole-ledger read, for operator passes.
+The TypeScript publisher files admitted rows through the native ledger writer.
+A work shard and the assemble job may file one measurement for the same day; a
+read of named days keeps one row per `OBSERVATION_KEY` each day, and a
+whole-ledger read keeps one across every day. `records` is that whole-ledger
+read, for operator passes.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from idhazh import native_ledger
-from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.file_envelope import WriterIdentity
+from idhazh.contracts.eval_row import OBSERVATION_KEY, EvalRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger.csv_file import read_header as _read_header
-from idhazh.ledger.keys import OBSERVATION_KEY
+from idhazh.csv_file import read_header as _read_header
 
 
 def records(state_dir: Path) -> Iterator[dict[str, str]]:
@@ -46,27 +44,3 @@ def read_header(path: Path) -> tuple[str, ...]:
 def observation(payload: Mapping[str, object]) -> tuple[str, ...]:
     """The identity of one measurement, read from a row or from a CSV record."""
     return tuple(str(payload[name]) for name in OBSERVATION_KEY)
-
-
-def file_measurements(
-    state_dir: Path,
-    rows: Iterable[EvalRow],
-    *,
-    identity: WriterIdentity,
-) -> int:
-    """File this job's rows as one raw file per UTC day and return how many it filed.
-
-    Each row is filed under the day its own `date` names. A write into a paused
-    family files nothing and returns 0.
-    """
-    from idhazh import ledger
-
-    filed = list(rows)
-    written = ledger.persist(
-        state_dir,
-        filed,
-        ledger=LedgerName.SUMMARY_QUALITY_EVALS,
-        covers=identity.run_id[:10],
-        identity=identity,
-    )
-    return len(filed) if written else 0

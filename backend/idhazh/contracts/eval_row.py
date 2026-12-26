@@ -89,6 +89,16 @@ RENAMED_CELLS: Final = MappingProxyType(
     }
 )
 
+# Planning settlement retains each run/attempt before applying this key.
+# Dispatch identity stays inside content rather than copying persisted fields.
+#: What makes two eval rows the same measurement. The address says which
+#: article, the digest says which words came out, and the scorer version says
+#: which instrument read them. Change one and the row is a new measurement.
+#: `item_id` is a page slot, not an identity, and `date` is absent so a named
+#: day's read keeps one row per measurement each day while a whole-ledger read
+#: keeps the first row across every day.
+OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
+
 
 class ConfidenceBand(StrEnum):
     """The band, not the number, is what drives behaviour and what a reader sees."""
@@ -373,9 +383,9 @@ class EvalRow(Contract):
     def csv_row(self) -> dict[str, str]:
         """Every cell a string, keyed by column name.
 
-        The cells the ledger door files when `evals.writer.file_measurements`
-        hands it the model, spelled as strings once here for a reader that wants
-        a CSV line. The door itself takes the model, never a dict somebody built.
+        A CSV representation spells the validated row once for an operator or
+        compatibility file. Ledger writers take the model, never a dict somebody
+        built.
         """
         payload = self.model_dump(mode="json")
         return {

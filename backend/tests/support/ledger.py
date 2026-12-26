@@ -1,4 +1,4 @@
-"""Seed publication and ledger fixtures through production writers."""
+"""Seed publication and ledger fixtures with retained and native test writers."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.evals import writer as eval_writer
 from idhazh.ledger import paths
 from support.paths import REPO_ROOT
 
@@ -195,11 +194,15 @@ def seed_scores(
     job: ServerJob = ServerJob.ASSEMBLE,
     shard: int = 0,
 ) -> int:
-    return eval_writer.file_measurements(
+    filed = list(rows)
+    written = ledger.persist(
         state_dir,
-        rows,
+        filed,
+        ledger=LedgerName.SUMMARY_QUALITY_EVALS,
+        covers=run_id[:10],
         identity=writer_identity(run_id, attempt=attempt, job=job, shard=shard),
     )
+    return len(filed) if written else 0
 
 
 def seed_raw_rows(

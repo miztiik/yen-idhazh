@@ -17,8 +17,8 @@ from typing import Final
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
-from idhazh.ledger.filenames import segment_name
 from idhazh.ledger_registry import STATE_DIRNAME, read_registry, registry_entries
+from idhazh.writer_filenames import segment_name
 
 #: A trace is JSON lines, one file a writer inside a day folder, named for that
 #: writer rather than minted by the ledger door.
