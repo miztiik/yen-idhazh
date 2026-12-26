@@ -5,6 +5,7 @@ import type { CanaryVerdictRow } from '../../../../../packages/common-contracts/
 import type { CouncilRunRecord } from '../../../../../packages/common-contracts/src/schemas/council-worker.schema.ts';
 import type { RowIdentity } from '../../../../../packages/common-contracts/src/schemas/envelope.schema.ts';
 import type { EvalRow } from '../../../../../packages/common-contracts/src/schemas/eval-row.schema.ts';
+import type { FeedHealthStateRow } from '../../../../../packages/common-contracts/src/schemas/feed-health-state.schema.ts';
 import type { CorpusReceiptRow } from '../../../../../packages/common-contracts/src/schemas/harvest-corpus-run-row.schema.ts';
 import type {
 	HostFingerprintRow,
@@ -31,6 +32,7 @@ interface StoredRows {
 	'canary-runs': CanaryRunRow;
 	'canary-verdicts': CanaryVerdictRow;
 	'council-run-records': CouncilRunRecord | RowIdentity;
+	'feed-health-state': FeedHealthStateRow;
 	gardener: CollectionPruneRow | RowIdentity;
 	'harvest-corpus-runs': CorpusReceiptRow;
 	'host-fingerprint': HostFingerprintRow | LegacyHostFingerprintRow | Writer<'attempt' | 'unit_id'>;

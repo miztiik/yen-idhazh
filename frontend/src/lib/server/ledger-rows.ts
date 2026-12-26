@@ -1,7 +1,7 @@
-/** Which rows of the article, score and feed records does a console route read?
+/** Which rows of the article, score and visual records does a console route read?
  *
  * The rows of exactly the window the route hands over, which ends on the site's
- * newest published day, and no day before it. All three come from their packed
+ * newest published day, and no day before it. They come from their packed
  * files under `state/compact/`, through the
  * query door's build-time entry, `sliceFromDisk()` in `ledger-disk.ts`, so a
  * build and a browser panel asking for one span get one answer from one set of
@@ -189,32 +189,6 @@ export async function itemHealthRows(window: TimeWindow, root: string = STATE_RO
 	return windowRows(root, 'item-health', window, ITEM_HEALTH_COLUMNS, (start, end) =>
 		sliceFromDisk(root, 'item-health', {
 			columns: [...datedFirst(ITEM_HEALTH_COLUMNS)],
-			from: start,
-			to: end
-		})
-	);
-}
-
-/** The columns of `FeedHealthRow` a console route reads, in the contract's own order.
- *
- * Only these: the feed record carries the address it asked and what its robots
- * file said as well, and no console panel draws either. A backend contract test
- * fails when the contract renames or drops one of these, or when this order is
- * not the contract's.
- */
-export const FEED_HEALTH_COLUMNS = [
-	'run_id', 'date', 'feed_id', 'checked_at', 'outcome', 'status', 'items', 'detail'
-] as const;
-
-/** One row per feed per run in `window`, from the feed record.
- *
- * Read from `state/compact/feed-health/`, packed, so it stops at the newest
- * packed day as the article and score records do.
- */
-export async function feedHealthRows(window: TimeWindow, root: string = STATE_ROOT): Promise<LedgerTable> {
-	return windowRows(root, 'feed-health', window, FEED_HEALTH_COLUMNS, (start, end) =>
-		sliceFromDisk(root, 'feed-health', {
-			columns: [...datedFirst(FEED_HEALTH_COLUMNS)],
 			from: start,
 			to: end
 		})

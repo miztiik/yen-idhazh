@@ -24,13 +24,16 @@ or an article ledger.
    share of all published articles, shown only where a slot holds
    `min_attempts_for_rate` of them. Slots, grain, pin and de-duplication are the
    [Classification tab](what-the-classification-tab-draws.md#one-article-per-slot)'s.
-2. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
-   record (no job files feed reads now) and native `feedsFailedQuery` meet in
-   two tile rows per source: feed
-   above article. Filled means failure, outlined means recorded without a
-   failure, and dashed means no evidence-bearing ask was recorded. A feed that
-   answered with no entries failed; robots refusal and resting are not failed
-   asks. Article failures are client errors, rate limits, server errors and
+2. **`feeds-failed` - Feeds and articles that failed.** Native `feedHealthQuery`
+   reads the planner's `feed-health-state` rows, one per feed per run, and
+   native `feedsFailedQuery` reads the article fetches. They meet in two tile
+   rows per source: feed above article. Filled means failure, outlined means
+   recorded without a failure, and dashed means no evidence-bearing ask was
+   recorded. A feed that answered with no entries failed; robots refusal and
+   resting are not failed asks. A row with no outcome recorded no read (a feed
+   carried forward, or a check cut short): it gives way to a read of the same
+   feed in the same run, and otherwise counts as not asked. Article failures are
+   client errors, rate limits, server errors and
    network errors. The readout retains outcome, code words, HTTP status, source
    form, tier and each code/status count out of recorded fetches. The selected
    comparison span ends no later than the last observed feed ask, even if the
@@ -112,7 +115,7 @@ or an article ledger.
 
 ## The route's read and its four nothings
 
-The four declared queries are imported from `queries/voices.ts`, with no second
+The declared queries are imported from `queries/voices.ts`, with no second
 column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
 telemetry publishes the provisional tail. Reach and slices use the shared
@@ -123,6 +126,12 @@ disjoint preset-bounded spans, so a later article day neither rolls the paired
 comparison off the feed record nor makes the query read an unrelated gap.
 Newest-day choice does not follow the selected window.
 
+The feed record is the consented `feed-health-state` ledger. The failure panel
+asks it for the preview window and for the paired article span, and reads an
+identical span once. The build reads the same query from the packed files only to
+draw the preview a reader without scripts sees, so no feed row is embedded in the
+page.
+
 Each tab owns one pending standing and one delayed shimmer. Native bodies are
 value- and date-free in the built document. Loading reserves an axis frame
 without fictitious bars; settled record frames use the shared words:
@@ -130,8 +139,8 @@ without fictitious bars; settled record frames use the shared words:
 record is not a publication absence or a failed request.
 
 Changing the preset asks that range. Full telemetry refresh starts a fresh read
-session at the same preset; it does not refresh the build-time feed record or
-source decisions. Retry re-asks failed slices and retains successful answers.
+session at the same preset; it does not refresh the build-time source
+decisions. Retry re-asks failed slices and retains successful answers.
 The shared disclosure names only served spans and the live snapshot time;
 at the panel, lost days, failed reads and files set aside stay distinct from
 quiet observations.
@@ -193,9 +202,14 @@ The shared ownership sweep and readout helper wait for the actual native route
 state to settle before scanning. All selectors and positive arrival assertions
 remain. Routes without a native state keep the existing chart-host wait.
 The bounded private publication builder uses the production ledger copy rule
-before compilation. Private source census and feed inputs remain build-time
-inputs, never browser ledgers. Quiet, missing and lost states still reach the
-real producer and engine; no synthetic answer supplies them.
+before compilation. The private source census stays a build-time input, never a
+browser ledger. Quiet, missing and lost states still reach the real producer and
+engine; no synthetic answer supplies them.
+
+The failure panel reads the planner's `feed-health-state` record through the
+query door rather than embedding rows in the page. Nothing writes the older
+`feed-health` ledger now, so the panel built on it could only age, and the built
+page carried 86,093 of its rows.
 
 The native state driver compiles one private page per browser test. Its four
 states change actual published indexes, with the preview holding and releasing
