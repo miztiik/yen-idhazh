@@ -127,6 +127,7 @@ test('a failed download offers a way to try again', async ({ page }) => {
     // the reader had just been told did not finish, and take the retry away with
     // it for good. Left to chance that order turned this test red in three of the
     // four CI runs observed on 2026-08-27, `main`'s own commit among them.
+    await page.route(SECOND_ORIGIN, (route) => route.abort());
     await page.route(WEIGHTS, (route) => route.fulfill({ status: 500, body: 'no' }));
     await page.route(TOKENIZER, async (route) => {
         await new Promise((wake) => setTimeout(wake, 5000));
@@ -145,6 +146,7 @@ test('a failed download offers a way to try again', async ({ page }) => {
     await page.unroute(TOKENIZER);
     await page.locator('[data-search-retry]').click();
     await expect(page.locator('[data-search-stop]'), 'the retry did not restart it').toBeVisible();
+    await answered(page);
 });
 test('a lost tokenizer request does not leave the retry without a tokenizer', async ({ page }) => {
     // The library asks for `tokenizer_config.json` to decide whether the model has
