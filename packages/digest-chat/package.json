@@ -3,9 +3,12 @@
   "version": "2026.12.26",
   "private": true,
   "type": "module",
-  "description": "Ask the digest in the reader's browser: choose the stories an answer reads, plan and load the model ladder, and declare the config, export and events. No node: imports, so a browser can load it.",
+  "description": "Ask the digest in the reader's browser: choose the stories an answer reads, plan and load the model ladder, write and check each answer, and declare the config, export and events. No node: imports, so a browser can load it.",
   "exports": {
     "./chat-config": "./src/declare-chat-config.ts",
+    "./build-answer-prompt": "./src/build-answer-prompt.ts",
+    "./check-answer": "./src/check-answer.ts",
+    "./run-chat-turn": "./src/run-chat-turn.ts",
     "./classify-question": "./src/classify-question.ts",
     "./parse-time-window": "./src/parse-time-window.ts",
     "./select-stories": "./src/select-stories.ts",
@@ -24,6 +27,7 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@idhazh/common-contracts": "link:../common-contracts",
+    "compromise": "^14.14.0",
     "stemmer": "^2.0.1",
     "zod": "^4.1.12"
   },

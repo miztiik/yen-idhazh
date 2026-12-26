@@ -7,7 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-export const SHARED_PACKAGES = ['@huggingface/transformers', 'zod', 'stemmer', '@idhazh/common-contracts'];
+export const SHARED_PACKAGES = ['@huggingface/transformers', 'zod', 'stemmer', 'compromise', '@idhazh/common-contracts'];
 
 /** Those names as TypeScript `paths`, relative to the tsconfig SvelteKit generates in `.svelte-kit/`. */
 export function sharedPackagePaths() {
@@ -25,5 +25,6 @@ export function sharedPackagePaths() {
 			`../../packages/common-contracts/${target.slice(2)}`
 		];
 	}
+	paths['compromise/one'] = ['../node_modules/compromise/types/one.d.ts'];
 	return paths;
 }

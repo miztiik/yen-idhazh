@@ -5,18 +5,21 @@ export const CHAT_CONFIG_VERSION = "2026-12-26";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
-    + "headline words, word lists, the model ladder, download hosts and page switches) and the evaluation block "
-    + "(the desktop first-word limit).",
-  why: "Code chooses the stories an answer reads, and the reader's machine chooses the model that writes it.",
+    + "headline words, word lists, the model ladder, download hosts, page switches, the answer and memory prompts, "
+    + "the token budget and the sentence-check floors) and the evaluation block (the desktop first-word limit).",
+  why: "Code chooses the stories an answer reads and checks what the model wrote from them, and the reader's "
+    + "machine chooses the model.",
 }] as const;
 
 const Positive = z.int().positive();
+const Share = z.number().min(0).max(1);
 // Questions are lower-cased and lose apostrophes and accents before matching, so another spelling never matches.
 const Words = z.array(z.string().regex(/^[a-z0-9]+$/)).min(1);
 const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
 const StepId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const Prompt = z.string().min(1);
 
 export const LadderStepSchema = z.strictObject({
   id: StepId.describe("Names the step in exports and load marks."),
@@ -54,11 +57,27 @@ export const BrowserChatSettingsSchema = z.strictObject({
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
+  context_tokens: Positive.describe("Tokens one prompt and its answer may use; the prompt is cut to fit."),
+  output_tokens: z.strictObject({ answer: Positive, memory: Positive })
+    .describe("The most tokens a cited answer, and an answer from the model's memory, may write."),
+  prompts: z.strictObject({
+    answer_system: Prompt.describe("The instructions of a cited answer; {not_covered} is replaced by not_covered_reply."),
+    answer_instruction: Prompt.describe("Follows a question about the stories."),
+    overview_instruction: Prompt.describe("Follows a question that asks for the leading stories."),
+    memory_system: Prompt.describe("The instructions of an answer from the model's memory, which sees no story."),
+  }),
+  not_covered_reply: Prompt.describe("What the model writes, and the page says, when the stories do not answer."),
+  support_floor: Share.describe("A sentence less similar than this to every story it cites is flagged. A sentence "
+    + "with no citation takes its closest story only when at least this similar to it."),
+  citation_move_margin: Share.describe(
+    "A story this much more similar to a sentence than any it cites takes the citation."),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
   .refine(settings => new Set(settings.ladder.map(step => step.id)).size === settings.ladder.length,
     "two ladder steps cannot share an id")
   .refine(settings => settings.ladder.some(step => step.id === settings.start_step_on_phones),
-    "start_step_on_phones must name a ladder step");
+    "start_step_on_phones must name a ladder step")
+  .refine(settings => settings.output_tokens.answer < settings.context_tokens
+    && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 
 export const ChatConfigSchema = z.strictObject({
