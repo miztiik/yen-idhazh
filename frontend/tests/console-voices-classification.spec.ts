@@ -1,9 +1,11 @@
-/** What the Classification tab counts, stacks and declines to state. */
+/** What the Voices article mix panels count, stack and decline to state. */
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 import { classificationQuery } from '../src/lib/console/queries/voices';
-import { classKey, classificationSlots, kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
+import { articleSlots, mixKey } from '../src/lib/console/voices/article-mix';
+import { kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
+import { topVoicesChart } from '../src/lib/console/voices/top-voices';
 import type { Row } from '../src/lib/data/slice-shapes';
 
 const DAY = '2026-12-22';
@@ -12,7 +14,7 @@ const axisOf = (id: string) => activeAxes.find((axis) => axis.id === id)!;
 const row = (cells: Row): Row => ({ date: DAY, run_id: `${DAY}-1`, item_id: 'a', outcome: 'ok', ...cells });
 const articles = (count: number, cells: Row, id: string): Row[] =>
 	Array.from({ length: count }, (_, index) => row({ ...cells, item_id: `${id}-${index}` }));
-const day = (rows: Row[], calendar: string[] = [DAY]) => classificationSlots(rows, calendar, 'day');
+const day = (rows: Row[], calendar: string[] = [DAY]) => articleSlots(rows, calendar, 'day');
 
 test('a UTC day counts a re-filed article once, as its newest run filed it', () => {
 	const rows = [
@@ -20,7 +22,7 @@ test('a UTC day counts a re-filed article once, as its newest run filed it', () 
 		row({ run_id: `${DAY}-2`, article_kind: 'report' })
 	];
 	expect(day(rows)[0].rows.map((entry) => entry.article_kind)).toEqual(['opinion']);
-	expect(classificationSlots(rows, [DAY], 'run').map((slot) => slot.rows.length)).toEqual([1, 1]);
+	expect(articleSlots(rows, [DAY], 'run').map((slot) => slot.rows.length)).toEqual([1, 1]);
 });
 
 test('kind bars split only articles with a kind, and no share is stated below the floor', () => {
@@ -30,8 +32,23 @@ test('kind bars split only articles with a kind, and no share is stated below th
 	expect(kinds.drawn).toEqual([0, 5]);
 	expect(kinds.aside).toEqual([{ label: 'Unclassified', counts: [0, 1] }]);
 	expect(kinds.headline).toEqual({ label: 'Opinion share', values: [null, 100] });
-	expect(classKey(kindChart(day([row({ article_kind: 'report' })]), 5), 0, 5, String).note)
+	expect(mixKey(kindChart(day([row({ article_kind: 'report' })]), 5), 0, 5, String).note)
 		.toBe('Too few to split: 1 article with a kind, and a share needs 5.');
+});
+
+test('top voices are the sources with the most articles, counted beside every other voice', () => {
+	const rows = [
+		...articles(4, { source_id: 'alpha' }, 'a'), ...articles(3, { source_id: 'beta' }, 'b'),
+		...articles(1, { source_id: 'gamma' }, 'g'),
+		...articles(3, { source_id: 'delta', date: '2026-12-21', run_id: '2026-12-21-1' }, 'd'),
+		row({ source_id: 'alpha', item_id: 'a-0', run_id: `${DAY}-2` })
+	];
+	const top = topVoicesChart(day(rows, ['2026-12-21', DAY]), 2, 5);
+	expect(top.parts.map((part) => [part.label, part.counts])).toEqual([['alpha', [0, 4]], ['beta', [0, 3]]]);
+	expect(top.aside).toEqual([{ label: 'All other voices', counts: [3, 1] }]);
+	expect(top.headline).toEqual({ label: 'Share from the top 2', values: [null, 87.5] });
+	expect(mixKey(top, 1, 5, String).groups.map((group) => group.map(({ label, value }) => `${label} ${value}`)))
+		.toEqual([['alpha 4 (50%)', 'beta 3 (38%)'], ['All other voices 1 of 8']]);
 });
 
 test('sentiment stacks positive under negative and counts the rest beside the bars', () => {

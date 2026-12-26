@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Chart one family of classifier labels: each chart's headline share, stacked bars and key. */
+	/** Chart one article mix panel: each chart's headline share, stacked bars and key. */
 	import { grouped } from '$lib/charts/series';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
@@ -8,28 +8,22 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import HardwarePlot from '$lib/console/machine/HardwarePlot.svelte';
-	import type { HardwareSelection } from '$lib/console/machine/hardware-selection.svelte';
-	import { HARDWARE_GRAINS, headlineNames, type HardwareGrain, type SlotRows } from '$lib/console/machine/hardware-slots';
-	import type { Row } from '$lib/data/slice-shapes';
-	import type { ChartConfig } from '$lib/server/config';
-	import { classKey, classSeries, percent, type ClassChart } from './classification';
-	import { stateOf, type Answer } from './record';
+	import { HARDWARE_GRAINS, headlineNames } from '$lib/console/machine/hardware-slots';
+	import { mixKey, mixSeries, percent, type ArticleMix } from './article-mix';
+	import type { MixView } from './article-mix.svelte';
+	import { stateOf } from './record';
 
 	let { id, title, help, charts, unplotted = [], polarity, view }: {
-		id: string; title: string; help: readonly string[]; charts: readonly ClassChart[];
+		id: string; title: string; help: readonly string[]; charts: readonly ArticleMix[];
 		unplotted?: readonly { question: string; positions: number }[]; polarity: MovementPolarity;
 		/** The one read, grain and pin that every panel on the tab shares. */
-		view: {
-			slots: readonly SlotRows<Row>[]; selection: HardwareSelection; grain: HardwareGrain;
-			collapsed: boolean; onGrain: (grain: HardwareGrain) => void; floor: number;
-			answer: Answer; notes: readonly string[]; chart: ChartConfig;
-		};
+		view: MixView;
 	} = $props();
 	const { slots, selection, grain, collapsed, onGrain, floor, answer, notes, chart } = $derived(view);
 
 	const active = $derived(selection.active ?? -1);
 	const count = (value: number) => grouped(value, chart.number_format);
-	const blocks = $derived(charts.map((block) => ({ ...block, series: classSeries(block, slots, floor, count) })));
+	const blocks = $derived(charts.map((block) => ({ ...block, series: mixSeries(block, slots, floor, count) })));
 	const when = $derived(grain === 'run' ? 'by run' : 'by UTC day');
 </script>
 
@@ -44,7 +38,7 @@
 		<div class="blocks">
 			{#each blocks as block (block.id)}
 				{@const subject = block.title ?? title}
-				{@const key = classKey(block, active, floor, count)}
+				{@const key = mixKey(block, active, floor, count)}
 				<div>
 					{#if block.title !== null}
 						<h4>
@@ -59,7 +53,8 @@
 						index={active} emptyText="Too few" formatValue={percent} {polarity}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name={block.id} label="{subject}, {when}" {chart} {slots} {selection} series={block.series}
-						stacked stackOrder={block.stackOrder} markBarZeros={false} domain={[0, 100]} />
+						stacked stackOrder={block.stackOrder} markBarZeros={false}
+						domain={block.measure === 'share' ? [0, 100] : undefined} integerTicks={block.measure === 'count'} />
 					<CompactChartKey {subject} groups={key.groups} note={key.note} />
 				</div>
 			{/each}

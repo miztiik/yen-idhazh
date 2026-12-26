@@ -3,7 +3,7 @@ import type { RouteExpect } from './index';
 export const EXPECT: RouteExpect | null = {
 	layout: { minChartWidth: 280, minNamedCharts: 2 },
 	groups: [
-		{ id: 'what-the-sources-supplied', title: '', panels: ['feeds-failed', 'fetch-time'] },
+		{ id: 'what-the-sources-supplied', title: '', panels: ['top-voices', 'feeds-failed', 'fetch-time'] },
 		{ id: 'where-the-sources-stand', title: '', panels: ['source-health', 'retiring'] },
 		{ id: 'what-the-ranking-did', title: '', panels: ['ranking-discount', 'why-chosen'] },
 		{ id: 'what-the-classifier-said', title: '', panels: ['article-kinds', 'article-sentiment', 'article-stances'] }

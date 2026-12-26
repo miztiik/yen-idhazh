@@ -16,7 +16,7 @@ A slot is one run or one UTC day. Inside a slot each article counts once, as its
 newest run filed it, so a re-run article does not count twice in a day. Windows of
 30 UTC days or more draw by day only; shorter windows offer a by-run or by-day
 switch, by run first. A pinned slot holds across all three panels until Escape or
-a grain change.
+a grain change. The Voices tab's `top-voices` panel draws its slots the same way.
 
 ## What each panel stacks
 

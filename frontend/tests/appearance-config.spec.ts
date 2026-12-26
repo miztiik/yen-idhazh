@@ -86,7 +86,7 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const supplied = ['feeds-failed', 'fetch-time'];
+		const supplied = ['top-voices', 'feeds-failed', 'fetch-time'];
 		const standing = ['source-health', 'retiring'];
 		const ranking = ['ranking-discount', 'why-chosen'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances'];
@@ -128,6 +128,13 @@ test.describe('route-owned console configuration', () => {
 
 	test('refuses an unknown route file', () => {
 		expect(() => routeConsolesFrom({ ...routeFiles(), unknown: {} })).toThrow(/config\/console.*unknown/);
+	});
+
+	test('refuses more named voices than the chart has segment fills', () => {
+		const files = routeFiles();
+		files.voices.panel_groups[0].panels.push('top-voices');
+		files.voices.knobs = { top_voices: 6 };
+		expect(() => routeConsolesFrom(files)).toThrow(/top_voices must be a whole number from 1 to 5/);
 	});
 
 	for (const key of ['panel_groups', 'judged', 'knobs'] as const) {
