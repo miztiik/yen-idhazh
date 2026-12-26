@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Commodity / Metric",
+    "y": "Share of Supply or Capacity (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-c8y0ykas3dsscwh6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Primary low-purity gallium (2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Tellurium refined","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Graphite anode capacity (2030)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Congo reserves","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Zambia reserves","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3173-3183","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "99"},
+    {"derived": null,"element_id": "quantity-4872-4882","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": null,"element_id": "quantity-7997-8007","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "82"},
+    {"derived": null,"element_id": "quantity-2279-2288","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "8"},
+    {"derived": null,"element_id": "quantity-2293-2302","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China's Dominance Across Critical Clean-Energy Minerals",
+  "type": "dot",
+  "version": "2026-11-25"
+}
