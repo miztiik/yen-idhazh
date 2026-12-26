@@ -25,6 +25,8 @@
     "./plan-model-ladder": "./src/plan-model-ladder.ts",
     "./load-chat-model": "./src/load-chat-model.ts",
     "./keep-load-marks": "./src/keep-load-marks.ts",
+    "./keep-model-choice": "./src/keep-model-choice.ts",
+    "./list-model-choices": "./src/list-model-choices.ts",
     "./read-device-report": "./src/read-device-report.ts"
   },
   "scripts": {

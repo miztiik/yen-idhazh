@@ -10,6 +10,7 @@
 	import ChatAnswer from '$lib/components/ChatAnswer.svelte';
 	import ChatComposer from '$lib/components/ChatComposer.svelte';
 	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
+	import ChatModelPicker from '$lib/components/ChatModelPicker.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
@@ -53,17 +54,18 @@
 
 	async function send(text = question) {
 		text = text.trim();
-		if (!held || !talk || !text || talk.busy || held.loading || (!held.ready && !held.next)) return;
+		if (!held || !talk || !text || talk.busy || held.loading || !held.target) return;
 		question = '';
 		const turn = talk.open(text);
 		await tick();
 		scrollToEnd();
-		if (!held.ready && !(await held.load(held.next!))) {
+		const model = await held.prepare();
+		if (!model) {
 			talk.drop(turn);
 			question = text;
 			return;
 		}
-		if (held.ready) await talk.answer(turn, held.ready.worker, held.storiesPerAnswer, held.ready.step);
+		await talk.answer(turn, model, held.storiesPerAnswer);
 	}
 
 	function pick(text: string) {
@@ -117,8 +119,8 @@
 			{#each turns as turn (turn.id)}
 				<ChatAnswer
 					{turn}
-					canRecall={!talk?.busy && held?.ready != null}
-					onrecall={() => held?.ready && talk?.recall(turn, held.ready.worker)}
+					canRecall={!talk?.busy && status.kind === 'ready' && held?.ready?.step.id === turn.writtenBy?.id}
+					onrecall={() => held?.ready && talk?.recall(turn, held.ready)}
 					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
 				/>
 			{/each}
@@ -128,14 +130,15 @@
 	<ChatComposer
 		bind:value={question}
 		bind:input
-		{status}
-		answering={talk?.busy ?? false}
+		unavailable={status.kind === 'none'}
+		blocked={status.kind === 'none' || status.kind === 'reading'}
+		working={(talk?.busy ?? false) || status.kind === 'loading'}
 		days={data.settings.window_days}
 		onsend={() => void send()}
-		onstop={() => talk?.stop()}
-		oncancel={() => held?.cancel()}
-		onretry={() => held?.retryCrashed()}
-	/>
+		onstop={() => (held?.loading ? held.cancel() : talk?.stop())}
+	>
+		{#if held}<ChatModelPicker {held} />{/if}
+	</ChatComposer>
 </section>
 
 <style>

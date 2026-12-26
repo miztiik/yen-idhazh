@@ -40,7 +40,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
-		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatSources.svelte', 'ChatTurnActions.svelte',
+		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatModelPicker.svelte', 'ChatRunLine.svelte', 'ChatSources.svelte',
+		'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
 		'DeviationIcon.svelte',

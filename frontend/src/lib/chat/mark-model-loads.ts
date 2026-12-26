@@ -17,18 +17,18 @@ export async function crashedSteps(ladder: readonly LadderStep[]): Promise<Set<s
 		.map((lock) => lock.name ?? '')
 		.filter((name) => name.startsWith(LOCK_PREFIX))
 		.map((name) => name.slice(LOCK_PREFIX.length));
-	return findCrashedSteps(markStorage(), ladder, new Set(loadingNow));
+	return findCrashedSteps(browserStorage(), ladder, new Set(loadingNow));
 }
 
 export function forgetCrashedSteps(): void {
-	forgetLoadMarks(markStorage());
+	forgetLoadMarks(browserStorage());
 }
 
 /** Runs one step's load marked and locked, and answers with the commit this device remembers for it. */
 export async function loadMarked<T extends { revision: string | null }>(
 	step: LadderStep, load: () => Promise<T>
 ): Promise<T> {
-	const mark = markLoadStarted(markStorage(), step);
+	const mark = markLoadStarted(browserStorage(), step);
 	// Closing or leaving the page is not a crash.
 	const leave = () => mark.undo();
 	addEventListener('pagehide', leave);
@@ -46,7 +46,7 @@ export async function loadMarked<T extends { revision: string | null }>(
 }
 
 /** Reading `localStorage` throws where the browser blocks it; then nothing is remembered. */
-function markStorage(): MarkStorage {
+export function browserStorage(): MarkStorage {
 	try {
 		return localStorage;
 	} catch {

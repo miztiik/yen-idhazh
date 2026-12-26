@@ -3,8 +3,8 @@
 **Last Updated**: 2026-12-26
 
 Which model writes an answer about the digest in this reader's browser, and what
-happens when it cannot load? A worker loads the first step of a ladder the
-device can run, and steps down when one fails. The
+happens when it cannot load? A worker loads the reader's choice, or else the
+first step of a ladder the device can run, and steps down when one fails. The
 [chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its caller.
 
 The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
@@ -28,12 +28,29 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
   either, so the CPU step takes the `int8` build.
 - When no step loads, the page says that no model can run on this device.
 
+## Choosing a model
+
+Automatic, the default, takes the ladder in order. A reader can instead choose
+any model the device can run, and the builds of one model are one choice.
+
+- The choice is kept in local storage, as
+  [`keep-model-choice.ts`](../../../packages/curious-chat/src/keep-model-choice.ts)
+  declares it, and read again on the next visit. A model this device cannot run
+  means Automatic, and the record stays.
+- A change applies to the next question. One model is held at a time, so the
+  previous one is closed before the next loads.
+- The picker lists each model with what a first answer downloads, or
+  "Downloaded", and its licence. A device with one model gets no list, only that
+  model's size and licence before it is downloaded.
+
 ## Loading a step
 
 Each step has a download size and a licence, and a download starts only when the
 reader sends a question while the page names that size. A step that fails does
-not start the next one by itself; sending again tries it. Stopping a download
-ends its worker and is not counted against the step.
+not start the next one by itself: a note says what sending again tries - the next
+model, the same model on the processor, or, for a chosen model with no build
+left, the same model again. Stopping a download ends its worker and is not
+counted against the step.
 
 1. The page marks the step in local storage, and holds a Web Lock named for it.
 2. A fresh module worker loads the tokenizer and the text-only model class with
@@ -49,8 +66,10 @@ ends its worker and is not counted against the step.
 A device that runs out of memory can close the tab without an error. The mark is
 then still there on the next visit, and the step counts as failed
 (`tab_died`) until another model takes its step id, or the reader asks to try it
-again. Closing or leaving the page during a load clears the mark, and a mark
-another tab holds the lock for is left alone.
+again. The picker says so, and a chosen model whose builds all closed the tab
+gives way to Automatic with a note. Trying again forgets the marks and keeps the
+conversation. Closing or leaving the page during a load clears the mark, and a
+mark another tab holds the lock for is left alone.
 
 ## Where the files come from
 
@@ -80,9 +99,9 @@ it with the words written so far:
 ## What is recorded
 
 The chat page saves a [chat export](../../../packages/curious-chat/src/declare-chat-export.ts)
-when the reader asks for one: the app build, the model, the device, every load
-attempt, and each question with its stories, prompt, answer, memory answer,
-flags, timings and the reader's verdict. The
+when the reader asks for one: the app build, the model held, the device, every
+load attempt, and each question with its stories, prompt, answer, the model that
+wrote it, memory answer, flags, timings and the reader's verdict. The
 [events](../../../packages/curious-chat/src/declare-chat-events.ts) for the same
 facts are CloudEvents written to the browser console. Neither is sent anywhere.
 

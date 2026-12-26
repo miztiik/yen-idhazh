@@ -91,6 +91,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
   .refine(settings => new Set(settings.ladder.map(step => step.id)).size === settings.ladder.length,
     "two ladder steps cannot share an id")
+  .refine(settings => settings.ladder.every(step => settings.ladder.every(other =>
+    other.repo !== step.repo || other.name === step.name)), "builds of one model share its name")
   .refine(settings => settings.ladder.some(step => step.on_phones), "a phone must be offered a ladder step")
   .refine(settings => settings.output_tokens.answer < settings.context_tokens
     && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
