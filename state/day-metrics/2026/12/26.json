@@ -2,14 +2,14 @@
   "addresses_considered": null,
   "date": "2026-12-26",
   "extraction": {
-    "chartable": 598,
+    "chartable": 600,
     "chartable_charted": 30,
-    "chartable_published": 598,
-    "elements_found": 14951,
-    "items": 800,
+    "chartable_published": 600,
+    "elements_found": 15036,
+    "items": 803,
     "narrative": 39,
-    "span_integrity_pass": 800,
-    "unclassified": 163
+    "span_integrity_pass": 803,
+    "unclassified": 164
   },
   "extraction_suspect": 0,
   "instruments": [
@@ -23,12 +23,12 @@
     {"column": "summary_words","stat": {"count": 799,"maximum": 230.0,"minimum": 14.0,"p25": 56.0,"p50": 73.0,"p75": 105.0,"total": 66892.0}}
   ],
   "items_failed": 1,
-  "items_planned": 800,
-  "items_published": 799,
+  "items_planned": 803,
+  "items_published": 802,
   "items_truncated": 1,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 8,
-  "runs": 8,
+  "revision": 9,
+  "runs": 9,
   "sources": [
     {"published": 41,"source_id": "abc-au-world","truncated": 0},
     {"published": 27,"source_id": "aljazeera","truncated": 0},
@@ -41,9 +41,9 @@
     {"published": 2,"source_id": "cgtn-opnion","truncated": 0},
     {"published": 9,"source_id": "cgtn-tech","truncated": 0},
     {"published": 22,"source_id": "china-daily","truncated": 0},
-    {"published": 4,"source_id": "cleantechnica","truncated": 0},
+    {"published": 5,"source_id": "cleantechnica","truncated": 0},
     {"published": 1,"source_id": "cna-business","truncated": 0},
-    {"published": 31,"source_id": "cna-world","truncated": 0},
+    {"published": 32,"source_id": "cna-world","truncated": 0},
     {"published": 61,"source_id": "deccan-chronicle","truncated": 0},
     {"published": 15,"source_id": "dna-india","truncated": 0},
     {"published": 8,"source_id": "dw-world","truncated": 0},
@@ -64,7 +64,7 @@
     {"published": 1,"source_id": "global-voices","truncated": 0},
     {"published": 4,"source_id": "guardian-ai","truncated": 0},
     {"published": 11,"source_id": "guardian-business","truncated": 0},
-    {"published": 24,"source_id": "guardian-world","truncated": 0},
+    {"published": 25,"source_id": "guardian-world","truncated": 0},
     {"published": 60,"source_id": "hindustan-times","truncated": 0},
     {"published": 1,"source_id": "ieee-spectrum-ai","truncated": 0},
     {"published": 23,"source_id": "independent-world","truncated": 0},
@@ -94,16 +94,16 @@
   ],
   "sources_present": 61,
   "stage_timing": [
-    {"max_ms": 984696,"p50_ms": 134789,"p90_ms": 255750,"stage": "summarize","sum_ms": 122210526,"timed": 800}
+    {"max_ms": 984696,"p50_ms": 134826,"p90_ms": 256025,"stage": "summarize","sum_ms": 122787639,"timed": 803}
   ],
   "summaries_scored": 799,
   "throughput": {
-    "cached_tokens": 1105905,
-    "decode_ms": 51459167,
-    "input_tokens": 2776615,
-    "items": 800,
-    "output_tokens": 231825,
-    "prefill_ms": 70662309
+    "cached_tokens": 1107207,
+    "decode_ms": 51703780,
+    "input_tokens": 2783567,
+    "items": 803,
+    "output_tokens": 232626,
+    "prefill_ms": 70994478
   },
   "version": "2026-12-19",
   "visuals_rendered": 30
