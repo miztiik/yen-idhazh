@@ -87,14 +87,19 @@ or an article ledger.
 ## The Ranking tab: where the sources stand
 
 5. **`source-health` - Source health and yield.** The source-health view,
-   rebuilt at every publication, keeps reading, retirement and yield separate,
-   and points to Data Explorer's `feed-health-state` for request-level detail.
-   Every reading state appears, including states containing no sources (an empty
-   `unavailable` aside). Held sources are named loudest-state first, with curated
-   title, stable id, what is withheld, offers and publications. A shared-scale
-   ranked yield list compares each source against the best source. The view's
-   complete-day floor decides whether it prints counts or rates; source-owned
-   failures are never subtracted from both denominator and numerator.
+   rebuilt at every publication, draws one bar per complete day of its axis
+   (`collect.source_quality_dwell_days`), summed over every source: published at
+   the bottom, lost to the source on top, any other unpublished offer between.
+   The headline is published out of offered. Until the record reaches
+   `collect.source_yield_min_complete_days` complete days the bars and the
+   headline are counts, and no rate is stated. Under the chart, a key counts
+   sources by saved reading state and, apart from it, the retired ones; every
+   state appears, including states holding no sources (an empty `unavailable`
+   aside). The help names the sources not answering, loudest state first, up to
+   `console.source_rows`. The panel says which run saved the view and that the
+   window control does not change it, and links Data Explorer's
+   `feed-health-state` for request-level detail. Source-owned failures are never
+   subtracted from the offers.
 6. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted

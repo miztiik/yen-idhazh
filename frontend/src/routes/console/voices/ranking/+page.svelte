@@ -45,7 +45,7 @@
 	onTabSelect={(id) => void goto(voicesTabHref(id, base), { noScroll: true, keepFocus: true })}>
 	<div role="tabpanel" aria-labelledby="route-tab-ranking">
 		<PanelGroup id={standing.id} title={standing.title} panels={standing.panels.length}>
-			<SourceHealthPanel {census} width={console.chart_width} height={console.chart_height}/>
+			<SourceHealthPanel {census} chart={data.chart}/>
 			<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>
 		</PanelGroup>
 		<PanelGroup id={ranking.id} title={ranking.title} panels={ranking.panels.length} defer onVisible={read.reveal}>

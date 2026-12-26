@@ -35,7 +35,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 5 | Add the Voices tab bar with a Ranking tab | 2 | B | DONE #2801 | friendly-spork | #2801 | - |
 | 6 | Read classification through the query door | 4, 5 | C | DONE #2803 | friendly-spork | #2803 | - |
 | 7 | Read the feed record through the query door and drop the build-time seed | - | C | DONE #2815, #2818 | friendly-spork | #2815, #2818 | - |
-| 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING | - | - | - |
+| 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING (source health and yield shipped #2824; fetch time has no per-day clocks to draw) | friendly-spork | #2824 | - |
 | 9 | Carry section and tags on the item-health row | 6 | D | PENDING | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
 | 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
