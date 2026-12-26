@@ -73,8 +73,7 @@ Table D - How each kind of command gets the listener
 | D2 | The Digest entry proof and retained replay | Native Work uses the same in-process cleaner as its item requests. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
 | D4 | A utility run by hand, such as `build_reference_dataset.py split` or `label_queue.py` | `run-listener-task.ts` as above. |
-| D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
-| D6 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
+| D5 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 
 Without a listener a Python caller fails at its first cleaning call and names the launcher. Two listener commands that run together contend for the committed port, so a job wraps one command at a time.
 
@@ -88,7 +87,7 @@ The two knobs sit in `config/host-probes.json` because every harness that starts
 
 Fencing is an operation of its own so that a block is never built from text nobody cleaned: one call cleans and frames.
 
-The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine. Its callers are hand-run utilities, the canary day's build and the tests, so that cost does not earn a reused connection, which would need reconnect and retry logic because the listener closes an idle connection after 30 seconds. There is no batch route for the same reason.
+The Python client uses the standard library's `http.client` and keeps no dependency, because it makes one small request and an HTTP library would add install time and a proxy setting to read for nothing it needs. The cost is a connection per call: 15 ms to open one against 0.8 ms for a request on a reused one, measured on a Windows development machine. Its callers are hand-run utilities and the tests, so that cost does not earn a reused connection, which would need reconnect and retry logic because the listener closes an idle connection after 30 seconds. There is no batch route for the same reason.
 
 ## See also
 

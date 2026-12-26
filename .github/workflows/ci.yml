@@ -466,7 +466,7 @@ jobs:
 
       - uses: ./.github/actions/publication-runtime
 
-      # The canary builds render charts, and charts clean text through the machine listener.
+      # The search encoder, Gardener and publisher the canary build runs link the machine runtime packages.
       - uses: ./.github/actions/machine-apis
         with:
           publication_runtime_ready: 'true'
@@ -498,33 +498,6 @@ jobs:
           bun install --frozen-lockfile --cwd ../services/live-telemetry
           # The canary's source view is folded by the publisher.
           bun install --frozen-lockfile --cwd ../services/digest-publisher
-
-      # TEMPORARY: compare the Python and TypeScript canary builders once; removed with the Python builder.
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Compare the two canary builders
-        working-directory: ${{ github.workspace }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          ONNXRUNTIME_NODE_INSTALL: skip
-        run: |
-          set -euo pipefail
-          pip install -e ".[dev]"
-          export PYTHONPATH=backend
-          git fetch --quiet --depth=1 origin "$BASE_SHA"
-          git show "$BASE_SHA:frontend/scripts/build-canary.mjs" > frontend/scripts/parity-old-build-canary.mjs
-          parity="$GITHUB_WORKSPACE/backend/var/parity"
-          owned() {
-            bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
-              bun run --no-install services/text-encoder/src/run-search-encoder-task.ts -- -- "$@"
-          }
-          owned python backend/utilities/build_canary_day.py --out "$parity/python/digest" --state "$parity/python/state"
-          owned bun run --no-install frontend/scripts/build-canary-day.ts --out "$parity/ts/digest" --state "$parity/ts/state"
-          (cd frontend && IDHAZH_PYTHON=python node scripts/parity-old-build-canary.mjs --fixtures-only --fixture-root "$parity/python")
-          (cd frontend && node scripts/build-canary.mjs --fixtures-only --fixture-root "$parity/ts")
-          bun run --no-install packages/ledger-file-writer/parity-compare-canary.ts "$parity/python" "$parity/ts"
-          rm frontend/scripts/parity-old-build-canary.mjs
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'

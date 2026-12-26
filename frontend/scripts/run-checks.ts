@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertBuild, buildEnvironment, changedInputNote, inputFingerprint, REPO, writeRecord } from './build-state.ts';
-import { underTheListener } from './backend-listener.ts';
+import { underTheSearchEncoder } from './launch-under-search-encoder.ts';
 import type { BuildMode, BuildRecord } from './build-state.ts';
 import { FRONTEND_GROUPS, groupedSpecs, groupForSpec } from './test-groups.ts';
 import { selectionForChange } from './test-scope.ts';
@@ -326,8 +326,8 @@ async function main(args: string[]): Promise<number> {
 				try { testedBuild = assertBuild(root, opts.mode, env); }
 				catch {
 					if (opts.mode === 'canary') {
-						const launch = underTheListener(
-							root, ['bun', 'run', '--no-install', 'frontend/scripts/build-canary-day.ts'], { searchEncoder: true }
+						const launch = underTheSearchEncoder(
+							root, ['bun', 'run', '--no-install', 'frontend/scripts/build-canary-day.ts']
 						);
 						await run('canary fixtures', launch.file, launch.args);
 					}

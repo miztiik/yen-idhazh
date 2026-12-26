@@ -41,13 +41,13 @@ that GitHub can read every workflow file ([Workflow-file lint](#workflow-file-li
 | Group | What it checks | Preparation |
 | --- | --- | --- |
 | `backend` | Named module and integration tests, or the full backend for shared or unknown inputs; ruff and mypy | Existing Python development environment |
-| `logic` | Verified build-independent frontend functions | No site build, preview server or Chromium. A few specs run the Python backend to file a night or read a schema |
+| `logic` | Verified build-independent frontend functions | No site build, preview server or Chromium. A few specs build the canary day or file a fixture night |
 | `reader` | A representative reading journey and shared layout | Canary build |
 | `console` | One real ledger query, answer and chart interaction, plus independent telemetry-month recovery | Canary build |
 | `offline` | Cached reading and service-worker retirement | Canary build |
 | `archive` | A representative archive-to-day navigation | Canary build |
 | `model-search` | Real search startup/query and an independent recovery boundary | Canary build |
-| `publishing` | Representative payload transport and hostile-input browser boundaries | Canary build and Python |
+| `publishing` | Representative payload transport and hostile-input browser boundaries | Canary build |
 
 For the inner loop, request a group or one existing spec explicitly. Such a
 result certifies that selection, not every check the automatic selector chose:
@@ -79,20 +79,18 @@ expected failures; unrelated console errors and missing files still fail.
 The launcher checks the dependencies the selection needs before waiting for a
 test slot. A logic-only run does not probe Python packages or run pytest. It
 uses the existing Python standard-library lock helper for coordination only.
-A few logic specs still run the backend: they file a fixture night through the
-ledger door, build the canary day or read a contract schema, so the Python the
-launcher names needs the backend installed and `services/serve-pipeline-apis`
-and `services/cluster-stories` need their locked Bun packages installed, as
-CI's site job installs them before `test:logic`. Specs that generate a canary
-day also need the frozen CPU search-encoder install below. The real site build
-does not start that service. Specs that file the canary's fixture rows also
-pack them with the Gardener and file its Pages and Live telemetry run records
-through their services, so `services/gardener`, `services/pages-publication`
-and `services/live-telemetry` need their locked Bun packages installed too.
-The tooling self-tests run when the test infrastructure changes, or with
-`--group all`; they are not added to every frontend run. Browser preparation
-still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
-`--python <path>`.
+A few logic specs build the canary day or file a fixture night through the
+ledger door, so `services/serve-pipeline-apis` and `services/cluster-stories`
+need their locked Bun packages installed, as CI's site job installs them before
+`test:logic`. Specs that generate a canary day also need the frozen CPU
+search-encoder install below. The real site build does not start that service.
+Specs that file the canary's fixture rows also pack them with the Gardener and
+file its Pages and Live telemetry run records through their services, so
+`services/gardener`, `services/pages-publication` and `services/live-telemetry`
+need their locked Bun packages installed too. The tooling self-tests run when
+the test infrastructure changes, or with `--group all`; they are not added to
+every frontend run. One of them runs real pytest. The launcher honors
+`IDHAZH_PYTHON` or `--python <path>` for the Python it runs.
 It clears inherited data-root overrides and `PYTEST_ADDOPTS`. A missing or stale
 canary build is prepared automatically: canary day, canary site, then selected
 browser tests. Each checkout runs one check at a time, because its build and
@@ -1179,27 +1177,19 @@ report the run (2026-10-08).
 
 **A canary build in the copy needs more of the tree.** Add `frontend`,
 `services`, `packages` and the root `.gitignore` to the archive, run `git init`
-and commit the copy, then run
-`bun install --frozen-lockfile --cwd services\gardener`,
-`bun install --frozen-lockfile --cwd services\pages-publication` and
-`bun install --frozen-lockfile --cwd services\live-telemetry` in it, because
-they pack the fixture ledgers and file its run records. Point
-`frontend\node_modules` at an installed one with a directory junction
-(`New-Item -ItemType Junction`); remove the junction with `cmd /c rmdir` before
-the copy, so the removal never reaches the folder it points at. The site build
-fingerprints its inputs through git: with no `.gitignore` its own output counts
-as an input, and it ends with "Build inputs changed during compilation". Run
-`build_canary_day.py` from the copy's root, under `run-listener-task.ts` and with
-`PYTHONPATH` set to the copy's
-`backend`, and `build-canary.mjs` from its `frontend` with `IDHAZH_PYTHON` set
-to an installed interpreter, so the copy's code is what packs. Name the copy by
-the long form of `TEMP`, as the block above does. Where `TEMP` is a short 8.3
-name, with a `~1` in it, the canary's telemetry step compares that spelling
-with the long one Python resolves for the repository root, and stops with
-`ValueError: ... is not in the subpath of ...` (2026-10-07, Windows, Python
-3.14.2). Compare entries and names, not bytes, and leave out the one clock: the
-name of each raw file the canary writes after packing holds the time of its
-write, so it differs between any two builds of one commit.
+and commit the copy, then install in it the Bun packages CI's site job installs
+(its runtime actions and install steps in
+[ci.yml](../../.github/workflows/ci.yml)). Point `frontend\node_modules` at an
+installed one with a directory junction (`New-Item -ItemType Junction`); remove
+the junction with `cmd /c rmdir` before the copy, so the removal never reaches
+the folder it points at. The site build fingerprints its inputs through git:
+with no `.gitignore` its own output counts as an input, and it ends with "Build
+inputs changed during compilation". Run `frontend\scripts\build-canary-day.ts`
+from the copy's root under `run-search-encoder-task.ts`, and `build-canary.mjs`
+from its `frontend`, so the copy's code is what builds and packs. Compare
+entries and names, not bytes, and leave out the clock and the commit: each raw
+file is named for the time of its write, and the Live telemetry records carry
+the checked-out commit, so both differ between two builds of one tree.
 
 ## Set up the backend environment
 
@@ -1567,9 +1557,8 @@ below, `test:logic` owns the build-independent group and `test:browser` owns
 every other group. Together they retain the full test inventory.
 
 ```powershell
-bun run --no-install services\host-probes\src\api\run-listener-task.ts -- `
-  bun run --no-install services\text-encoder\src\run-search-encoder-task.ts -- -- `
-  .\.venv\Scripts\python.exe backend\utilities\build_canary_day.py
+bun run --no-install services\text-encoder\src\run-search-encoder-task.ts -- -- `
+  bun run --no-install frontend\scripts\build-canary-day.ts
 cd frontend
 npm run test:logic
 npm run build:canary
@@ -1582,7 +1571,7 @@ the Digest JSON. `build:canary` also packs the fixture ledgers with the
 Gardener and files its Pages and Live telemetry run records through their
 services, so install the locked `services/gardener`,
 `services/pages-publication` and `services/live-telemetry` packages before it.
-`build:canary` starts the existing listeners when it has no
+`build:canary` starts the search encoder when it has no
 prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
 provides item and title vectors. Metadata commands over a prepared fixture do
@@ -1593,7 +1582,7 @@ cores with whatever else is running. The readings are in
 [../reference/pipeline-cost.md](../reference/pipeline-cost.md).
 
 `PLAYWRIGHT_WORKERS` defaults to one, and the specs that build the canary day need
-it: each builds under the machine listener, which binds one committed port, so a
+it: each build starts the search encoder, which binds one committed port, so a
 second build at the same time fails. Raise it only for a selection that leaves
 those specs out, and only on an idle box; extra workers compete with sibling
 worktrees.
@@ -1661,17 +1650,18 @@ an injection canary in `canaries.spec.ts`
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md#running-the-gates)).
 
 **The canary day carries every ledger the console reads.** The run manifest,
-feed-health rows and score rows are coordinated by `build_canary_day.py`. The
+feed-health rows and score rows are coordinated by
+`frontend/scripts/build-canary-day.ts`. The
 fixture ledger bridge in `services/gardener` validates those rows against the
 native ledger declarations and files them through
 `packages/ledger-file-writer`. The Pages, Live telemetry and Gardener records
 are filed through the services that own their rows (`write-fixture-records.ts`
 in `services/pages-publication`, `services/live-telemetry` and
 `services/gardener`).
-The item-health and machine rows are made by `build:canary` as CSV beside the
-state tree, and `build_canary_day.py --file-fixture-rows` gives them to that
-bridge, which checks every row's schema and declared key before it writes any
-file. The fixture then packs every ledger the Data explorer offers, and feed
+The item-health and machine rows are made by `build:canary` as JSON beside the
+state tree, and `build-canary-day.ts --file-fixture-rows` checks each against
+its contract and gives them to that bridge, which checks every row's schema and
+declared key before it writes any file. The fixture then packs every ledger the Data explorer offers, and feed
 health, with the Gardener's compaction
 (`services/gardener/src/pack-fixture-ledgers.ts`), each ledger under its own
 compaction task turned live, because the console reads only packed days. A pass
@@ -1745,7 +1735,7 @@ run to finish. A fast refusal can finish before the click returns. Watching
 after the click can miss it; checking only the answer can accept an older run.
 
 **Find a test that depends on what the canary holds by moving the canary day.**
-Set `DATE` in `backend/utilities/build_canary_day.py` to a later day, run the
+Set `DATE` in `frontend/scripts/canary-day/declare-canary-day.ts` to a later day, run the
 specs with `npm run test:changed -- --spec <name>`, which builds the canary
 again from the edited file, then set `DATE` back. A test that turns red reads
 what the canary holds. The move is a measurement and is never committed.

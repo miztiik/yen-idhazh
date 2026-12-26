@@ -17,8 +17,8 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { underTheListener } from './backend-listener.ts';
 import { canaryFiles } from './canary-inventory.mjs';
+import { underTheSearchEncoder } from './launch-under-search-encoder.ts';
 
 const { values: options } = parseArgs({ options: {
 	'fixtures-only': { type: 'boolean', default: false },
@@ -44,7 +44,7 @@ function canaryDay(args, { capture = false, searchEncoder = false } = {}) {
 	const repo = resolve(process.cwd(), '..');
 	const command = ['bun', 'run', '--no-install', join('frontend', 'scripts', 'build-canary-day.ts'), ...args];
 	const launch = searchEncoder
-		? underTheListener(repo, command, { searchEncoder: true })
+		? underTheSearchEncoder(repo, command)
 		: { file: command[0], args: command.slice(1) };
 	return execFileSync(launch.file, launch.args, {
 		stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',

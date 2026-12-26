@@ -5,9 +5,7 @@ import { DigestDaySchema, DigestSourceFormSchema } from "@idhazh/common-contract
 import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { serializeRunManifest } from "@idhazh/common-contracts/serialize-run-manifest";
 import { z } from "zod";
-import { DigestItemIdSchema } from "../../../packages/common-contracts/src/schemas/primitives";
 import { serializeDigestDay } from "./serialize-digest-artifacts";
-import { packDigestVectors } from "./pack-digest-vectors";
 import { projectDigestReaderNote } from "./project-digest-reader-note";
 
 const configRoot = fileURLToPath(new URL("../../../config", import.meta.url));
@@ -62,13 +60,6 @@ async function run(command: string | undefined, root: string | undefined, state:
   if (command === "encode-search") {
     const { encodeCanarySearch } = await import("./write-canary-fixture-records");
     return encodeCanarySearch(configRoot, request);
-  }
-  if (command === "pack-vectors") {
-    const { ids, vectors } = z.strictObject({
-      ids: z.array(DigestItemIdSchema), vectors: z.array(z.array(z.number())),
-    }).parse(request);
-    const { fixtureSearchModel } = await import("./write-canary-fixture-records");
-    return packDigestVectors(ids, vectors, await fixtureSearchModel(configRoot));
   }
   if (root !== undefined && command === "write-days") return writeDays(root, request);
   if (root !== undefined && state !== undefined) {

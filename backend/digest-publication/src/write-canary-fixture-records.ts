@@ -17,7 +17,7 @@ export async function writeFixtureFile(path: string, data: string | Uint8Array) 
   await writeAtomically(path, typeof data === "string" ? Buffer.from(data) : data);
 }
 
-export async function fixtureSearchModel(configRoot: string) {
+async function fixtureSearchModel(configRoot: string) {
   const { SearchModelConfigSchema } = await import("@idhazh/text-encoder/search-contracts");
   const raw: unknown = JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8"));
   return SearchModelConfigSchema.parse(raw).classification_encoding;

@@ -13,7 +13,7 @@ export const HISTORY_DAYS = 19;
 export const SCORE_RUN_ID = `${DATE}-1`;
 // Forty hex zeroes cannot be mistaken for a real commit.
 export const FIXTURE_SHA = '0'.repeat(40);
-export const PRODUCER = 'utilities.build_canary_day';
+export const PRODUCER = 'frontend.build-canary-day';
 
 export function daysAfter(date: string, count: number): string {
 	return new Date(Date.parse(`${date}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
