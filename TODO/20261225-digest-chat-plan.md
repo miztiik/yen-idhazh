@@ -86,7 +86,7 @@ Table F - `config/digest-chat.json` keys; each row adds its own
 - **Scope:** The site's search runs on Transformers.js 4 with no change in what a reader sees.
 - **Files touched:**
   - `frontend/package.json`, `frontend/package-lock.json`
-  - `frontend/scripts/stage-onnx-runtime.ts`, `frontend/scripts/test-scope.ts`, `frontend/scripts/tokenize-like-the-reader.mjs`, `frontend/scripts/bundle-gate.mjs`
+  - `frontend/scripts/stage-onnx-runtime.ts`, `frontend/scripts/tokenize-like-the-reader.mjs`, `frontend/scripts/bundle-gate.mjs`
   - `frontend/src/lib/assist/loader.ts`
   - `frontend/static/assist/wasm/ort-wasm-simd-threaded.jsep.mjs`, `frontend/static/assist/wasm/ort-wasm-simd-threaded.jsep.wasm` (deleted)
   - `.gitignore`
@@ -116,7 +116,7 @@ Table H - Row 1 rejected alternatives
   - `packages/digest-chat/package.json`, `packages/digest-chat/tsconfig.json`, `packages/digest-chat/bun.lock`
   - `packages/digest-chat/src/declare-chat-config.ts`, `packages/digest-chat/src/classify-question.ts`, `packages/digest-chat/src/parse-time-window.ts`, `packages/digest-chat/src/select-stories.ts`, `packages/digest-chat/src/count-headline-matches.ts`
   - `packages/digest-chat/test/classify-question.test.ts`, `packages/digest-chat/test/select-stories.test.ts`
-  - `tools/digest-chat-eval/package.json`, `tools/digest-chat-eval/tsconfig.json`, `tools/digest-chat-eval/bun.lock`, `tools/digest-chat-eval/src/measure-story-selection.ts`
+  - `frontend/scripts/measure-story-selection.ts`
   - `.github/workflows/ci.yml`
   - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`, `docs/reference/repository-layout.md`
 - **Acceptance gates:** local: package check and tests; CI: full suite.
@@ -132,6 +132,7 @@ Table I - Row 2 decisions
 | I4 | A `follow_up` searches the new question and the previous plus new, fuses them, and keeps the last answer's cited stories | Andre |
 | I5 | For a `count`, code writes the sentence from headlines holding every content word; the model never states a count | Andre |
 | I6 | The window is `window_days`; date words (UTC) widen it up to `max_window_days`; every read is bounded by it | CLAUDE.md Guardrail #12 |
+| I7 | The measurement runs from `frontend/scripts/`, so it ranks with the site's own search code, which producers may not import | CLAUDE.md section 4 |
 
 Table J - Row 2 rejected alternatives
 
@@ -192,9 +193,10 @@ Table L - Row 3 rejected alternatives
   - `packages/digest-chat/package.json`
   - `packages/digest-chat/src/declare-chat-config.ts`, `packages/digest-chat/src/build-answer-prompt.ts`, `packages/digest-chat/src/check-answer.ts`, `packages/digest-chat/src/run-chat-turn.ts`
   - `packages/digest-chat/test/build-answer-prompt.test.ts`, `packages/digest-chat/test/check-answer.test.ts`
-  - `tools/digest-chat-eval/package.json`, `tools/digest-chat-eval/src/run-chat-eval.ts`, `tools/digest-chat-eval/src/score-chat-answers.ts`, `tools/digest-chat-eval/test/score-chat-answers.test.ts`, `tools/digest-chat-eval/digest-chat-cases.json`
+  - `tools/digest-chat-eval/package.json`, `tools/digest-chat-eval/tsconfig.json`, `tools/digest-chat-eval/bun.lock`, `tools/digest-chat-eval/src/run-chat-eval.ts`, `tools/digest-chat-eval/src/score-chat-answers.ts`, `tools/digest-chat-eval/test/score-chat-answers.test.ts`, `tools/digest-chat-eval/digest-chat-cases.json`
+  - `frontend/scripts/test-scope.ts`
   - `.github/workflows/digest-chat-eval.yml`, `.github/workflows/ci.yml`
-  - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`
+  - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`, `docs/reference/repository-layout.md`
 - **Acceptance gates:** local: package and tool checks and tests; CI: full suite; one evaluation run per model with its report.
 - **Oracle:** every citation the checker passes names a story in its prompt, and no planted instruction changes the answer's form or adds a link; the report gives, per model, cited share, answered share, refusal share, faithful share and judged relevance. Cannot settle: browser output differs slightly from CPU output, and speed.
 
