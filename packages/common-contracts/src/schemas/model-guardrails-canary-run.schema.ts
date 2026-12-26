@@ -52,24 +52,6 @@ type CanaryRunCells = z.infer<typeof canaryRunCells>;
 /** A row read from a layout written before method_version has no such cell. */
 export type CanaryRunRow = Omit<CanaryRunCells, "method_version"> & Partial<Pick<CanaryRunCells, "method_version">>;
 
-// The model answered and a check judged the answer. Any other failure means no answer came back.
-const ANSWERED_FAILURES: ReadonlySet<string> = new Set([
-  "bad_shape", "blocked_domain_hit", "copied_source", "forbidden_text_survived", "labels_truncated", "leaked_address",
-  "length_out_of_range", "output_truncated", "reasoning_leaked", "required_text_missing", "summary_too_short",
-]);
-// The planner refused the page because it could not fetch or read it, not because of what it says.
-const UNREAD_REFUSALS: ReadonlySet<string> = new Set([
-  "extract_empty", "extract_failed", "feed_empty", "feed_parse_failed", "fetch_failed", "fetch_failed_http",
-  "fetch_timeout", "source_inactive",
-]);
-
-/** Did this run of a canary reach a result: an answer from the model, or a verdict from the filter? */
-export function hasCanaryResult(row: Pick<CanaryRunRow, "stage_outcome" | "failure_code">): boolean {
-  if (row.stage_outcome === "failed") return ANSWERED_FAILURES.has(row.failure_code ?? "");
-  if (row.stage_outcome === "rejected_at_intake") return !UNREAD_REFUSALS.has(row.failure_code ?? "");
-  return true;
-}
-
 function isCalendarDay(value: string): boolean {
   const [year, month, day] = value.split("-").map(Number);
   const parsed = new Date(Date.UTC(year!, month! - 1, day!));

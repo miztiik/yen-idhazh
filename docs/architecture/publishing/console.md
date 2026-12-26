@@ -39,6 +39,7 @@ does not require a runtime backend.
 | [how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md) | Chart-drawing outcomes and their retirement rule |
 | [why-a-summary-was-doubted-and-what-the-checker-measures.md](why-a-summary-was-doubted-and-what-the-checker-measures.md) | Retained summary measurements and their data boundaries |
 | [who-supplied-the-day-and-which-feeds-failed.md](who-supplied-the-day-and-which-feeds-failed.md) | Sources and feed failures |
+| [what-the-guardrails-tab-draws.md](what-the-guardrails-tab-draws.md) | Canary coverage and whether planted attacks got through |
 | [console-machine.md](console-machine.md) | Hardware and whether performance figures are comparable |
 | [console-truncation.md](console-truncation.md) | The effect of the article truncation cap across routes |
 | [console-site-size.md](console-site-size.md) | Published-site growth and deploy limits |
@@ -79,7 +80,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
-| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
+| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, and did any planted attack get through? Two tabs, `similarity/` and `guardrails/` |
 | `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
@@ -228,6 +229,9 @@ browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
   omission counts so absent API fields are never reported as zero.
 
 ## Judgement draws the nightly Judge record
+
+The **Guardrails** tab is described on [its own page](what-the-guardrails-tab-draws.md);
+this section covers the **Content similarity** tab.
 
 Optional trial charts keep their own reserved waiting frames after their read
 starts. A deferred chart does not make the route busy. The saved eligible-pair

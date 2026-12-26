@@ -63,7 +63,12 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['declared-query.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/guardrails': [
+		'CanaryHeadlines.svelte', 'CanaryRunsPanel.svelte', 'GuardrailsObservations.svelte', 'canary-catalogue.ts',
+		'canary-outcome-marks.ts', 'draw-canary-blocks.ts', 'read-canary-results.ts', 'summarize-canary-days.ts'
+	],
+	'src/lib/console/judgement': ['tabs.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
@@ -118,7 +123,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/icons': ['generated.ts', 'Icon.svelte'],
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
 	'src/lib/server': [
-		'chart-days.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
+		'chart-days.ts', 'canary-catalogue.ts', 'config.ts', 'ledger-disk.ts', 'ledger-rows.ts', 'model-work.ts', 'payload.ts',
 		'publication.ts', 'source-retiring.ts', 'summary-input-settings.ts', 'window-day.ts'
 	],
 	'src/lib/visual': ['bar.ts', 'width.ts'],
@@ -130,13 +135,13 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/routes/console/data-explorer': ['+page.svelte', '+page.ts'],
 	'src/routes/console/judgement': [
-		'+page.server.ts', '+page.svelte',
 		'JudgeObservations.svelte', 'JudgeCanaryChart.svelte', 'JudgeCanaryDetails.svelte', 'JudgeCoverage.svelte', 'JudgeDigestDetails.svelte',
 		'JudgeMetricTrend.svelte', 'JudgeScoreRanges.svelte', 'JudgeSliceChart.svelte',
 		'JudgeCutoffDiagnostics.svelte', 'JudgeDrawHistogram.svelte', 'JudgeDrawIntervals.svelte', 'JudgePairEvidence.svelte', 'JudgePercentStacks.svelte',
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
 		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
 	],
+	'src/routes/console/judgement/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/model': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],

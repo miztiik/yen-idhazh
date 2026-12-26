@@ -18,7 +18,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'console-data-explorer-examples', 'console-data-explorer-gaps',
 		'console-data-explorer-keep', 'console-data-explorer-shape', 'console-date-axis',
 		'console-drawn-cells', 'console-failure',
-		'console-flow', 'console-frame', 'console-host-spans',
+		'console-flow', 'console-frame', 'console-guardrails', 'console-host-spans',
 		'console-item-cost', 'console-judge-visual-trial', 'console-judgement-nothings', 'console-machine',
 		'console-machine-data', 'console-machine-split', 'console-model',
 		'console-model-instruments', 'console-model-nothings', 'console-model-panels',

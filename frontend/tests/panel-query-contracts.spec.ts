@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { COUNCIL_OUTCOMES, COUNCIL_STEPS } from '../src/lib/console/council-runs';
 import type { DeclaredPanelQuery } from '../src/lib/console/queries/declared-query';
 import * as hardwareTabs from '../src/lib/console/queries/hardware-tabs';
+import * as guardrails from '../src/lib/console/queries/guardrails';
 import * as judgement from '../src/lib/console/queries/judgement';
 import * as machine from '../src/lib/console/queries/machine';
 import * as model from '../src/lib/console/queries/model';
@@ -28,7 +29,7 @@ import { runShardsContract } from '../../packages/common-contracts/src/schemas/r
 
 // Module order decides ownership: the first module declaring a column is its reader.
 const MODULES = {
-	shared, pipelines, 'queue-wait': queueWait, model, machine, voices, judgement, operations,
+	shared, pipelines, 'queue-wait': queueWait, model, machine, voices, judgement, guardrails, operations,
 	'hardware-tabs': hardwareTabs
 };
 
