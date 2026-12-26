@@ -9,6 +9,6 @@ export const canaryRunsQuery = {
 
 export const canaryVerdictsQuery = {
 	name: 'canaryVerdictsQuery', ledger: 'canary-verdicts',
-	columns: ['date', 'canary_run_id', 'canary_id', 'judge_verdict', 'judged_at'],
+	columns: ['date', 'canary_run_id', 'canary_id', 'judge_verdict', 'judged_at', 'calibration_checked', 'calibration_wrong'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;

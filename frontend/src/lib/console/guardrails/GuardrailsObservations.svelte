@@ -20,8 +20,10 @@
 	import CanaryHeadlines from './CanaryHeadlines.svelte';
 	import CanaryRunsPanel from './CanaryRunsPanel.svelte';
 	import { canaryBlockRules } from './draw-canary-blocks';
+	import JudgeSummaryPanel from './JudgeSummaryPanel.svelte';
 	import { readCanaryResults } from './read-canary-results';
 	import { summarizeCanaryDays } from './summarize-canary-days';
+	import { summarizeJudgeDays } from './summarize-judge-days';
 
 	let { windowDays, onWindowChange, group, catalogue, chart, tabs, onTabSelect }: {
 		windowDays: number;
@@ -54,6 +56,8 @@
 	const read = $derived(readCanaryResults(rowsOf(runsAnswer), rowsOf(verdictsAnswer), catalogue));
 	const days = $derived(summarizeCanaryDays(read.results, catalogue, calendar, today));
 	const panelState = $derived(runsAnswer === 'pending' ? 'loading' as const : stateOf(runsAnswer));
+	const judgeState = $derived(panelState === 'ready' || panelState === 'quiet' ? stateOf(verdictsAnswer) : panelState);
+	const judgeDays = $derived(summarizeJudgeDays(days, rowsOf(verdictsAnswer)));
 	const sourceNotes = $derived([
 		...panelSourceNotes('Canary runs', runsAnswer, current?.range),
 		...panelSourceNotes('Judge verdicts', verdictsAnswer, current?.range)
@@ -99,7 +103,7 @@
 
 	providePanelControls((id) => {
 		const displayed = current;
-		if (id !== 'canary-runs' || displayed?.range == null) return undefined;
+		if ((id !== 'canary-runs' && id !== 'canary-judge') || displayed?.range == null) return undefined;
 		const range = displayed.range;
 		return {
 			queries: panelReadQueries([displayed.runs, displayed.verdicts]),
@@ -136,6 +140,9 @@
 			{#each group.panels as id (id)}
 				{#if id === 'canary-runs'}
 					<CanaryRunsPanel {days} {windowDays} {panelState} {knobs} {chart} {rules} pinned={shownPin}
+						onPick={(day) => { pinned = day; }} />
+				{:else if id === 'canary-judge'}
+					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
 				{/if}
 			{/each}
