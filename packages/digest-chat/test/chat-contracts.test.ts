@@ -9,10 +9,9 @@ test("the committed config is accepted, and a ladder that cannot work is refused
   const { browser } = ChatConfigSchema.parse(committed);
   const accepted = (change: Record<string, unknown>) =>
     ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, ...change } }).success;
-  expect(accepted({ start_step_on_phones: "no-such-step" })).toBe(false);
-  expect(accepted({ ladder: [browser.ladder[0], browser.ladder[0]] })).toBe(false);
-  expect(accepted({ ladder: [{ ...browser.ladder[2], needs_shader_f16: true }], start_step_on_phones: "gemma-3-1b-cpu" }))
-    .toBe(false);
+  expect(accepted({ ladder: browser.ladder.map(step => ({ ...step, on_phones: false })) })).toBe(false);
+  expect(accepted({ ladder: [browser.ladder[1], browser.ladder[1]] })).toBe(false);
+  expect(accepted({ ladder: [{ ...browser.ladder[2], needs_shader_f16: true }] })).toBe(false);
 });
 
 const exported: ChatExport = {

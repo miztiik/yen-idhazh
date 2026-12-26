@@ -14,6 +14,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the suggested questions the chat page offers before the first one.",
   why: "An empty page with only a box gives a reader nothing to start from.",
+}, {
+  version: "2026-12-26",
+  change: "Replace start_step_on_phones with on_phones on each ladder step.",
+  why: "Whether a phone can hold a model is a property of the model, not of its place in the ladder.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -34,6 +38,7 @@ export const LadderStepSchema = z.strictObject({
     .describe("The weight format, which names the files read."),
   external_data: z.boolean().describe("Whether the weights sit in .onnx_data files beside each graph."),
   needs_shader_f16: z.boolean(),
+  on_phones: z.boolean().describe("Whether a phone or tablet is offered this step."),
   gpu_block_bytes: z.int().nonnegative()
     .describe("The largest buffer the model binds at once; a GPU that binds less skips the step."),
   download_mb: Positive.describe("Model files a first load downloads, in decimal megabytes."),
@@ -54,7 +59,6 @@ export const BrowserChatSettingsSchema = z.strictObject({
     .describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
   story_chars_max: Positive.describe("Characters of one story a model reads."),
   ladder: z.array(LadderStepSchema).min(1).describe("Model steps, tried in order until one loads."),
-  start_step_on_phones: StepId.describe("The ladder step a phone starts at."),
   model_host: Origin.describe("Where model files are downloaded from."),
   model_cdn_origins: z.array(Origin).describe("Origins the model host redirects large files to, for connect-src."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),
@@ -82,8 +86,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
   .refine(settings => new Set(settings.ladder.map(step => step.id)).size === settings.ladder.length,
     "two ladder steps cannot share an id")
-  .refine(settings => settings.ladder.some(step => step.id === settings.start_step_on_phones),
-    "start_step_on_phones must name a ladder step")
+  .refine(settings => settings.ladder.some(step => step.on_phones), "a phone must be offered a ladder step")
   .refine(settings => settings.output_tokens.answer < settings.context_tokens
     && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;

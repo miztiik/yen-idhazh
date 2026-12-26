@@ -70,8 +70,9 @@ by 0.1. The graders are models themselves.
 ## Run it again
 
 Run the `digest-chat-eval` workflow from the Actions tab, with a list of case ids
-to answer only some. It keeps the answers, the grades and the report, with every
-case, as artifacts.
+to answer only some. Its runs follow `browser.ladder`: each step as the processor
+it uses, and the first GPU step phones are offered also as a phone. It keeps the
+answers, the grades and the report, with every case, as artifacts.
 
 ## See also
 
