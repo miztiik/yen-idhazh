@@ -63,7 +63,6 @@ from idhazh.ledger.ledger_files import (
 )
 from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
-    STATE_DIRNAME,
     compact_index_path,
     compact_path,
     compact_root,
@@ -72,7 +71,6 @@ from idhazh.ledger.paths import (
     path,
     raw_path,
     raw_root,
-    registry_entries,
     relpath,
     tree_root,
 )
@@ -116,6 +114,7 @@ from idhazh.ledger.rows import (
     load_published,
     load_retirements,
 )
+from idhazh.ledger_registry import STATE_DIRNAME, registry_entries
 
 # Grouped by the module that holds each name, so this list reads as the index of
 # the package. A reader following `ledger.X` has one extra hop to make, and this
@@ -137,9 +136,10 @@ __all__ = [  # noqa: RUF022
     "paths",
     "raw_path",
     "raw_root",
-    "registry_entries",
     "relpath",
     "tree_root",
+    # ledger_registry.py: which validated registry rows name each ledger.
+    "registry_entries",
     # persist.py: the one door a contract payload takes to disk, and back.
     "FileFooter",
     "LedgerStoredRow",
@@ -206,7 +206,7 @@ __all__ = [  # noqa: RUF022
     "door_key",
     "host_record_key",
     "preference_for",
-    # filenames.py: what one writer's file is called.
+    # filenames.py: retained ledger names and compatibility imports for writer segments.
     "PRE_IDENTITY_TRACE",
     "SegmentName",
     "file_id",
@@ -214,7 +214,7 @@ __all__ = [  # noqa: RUF022
     "parse_segment_name",
     "segment_name",
     "unit_id",
-    # csv_file.py: how a contract's rows are written as CSV, and a CSV header checked.
+    # csv_file.py: compatibility imports for the shared CSV helpers.
     "CsvContract",
     "CsvRecord",
     "read_header",

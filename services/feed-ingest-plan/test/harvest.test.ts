@@ -353,6 +353,19 @@ test("inactive, empty, malformed, HTTP, timeout and address failures are distinc
     || request.url.hostname === "inward.example")).toBe(false);
 });
 
+test("a page's structured data never stands in for the prose a reader sees", async () => {
+  const controls = (await inputs()).extraction;
+  const prose = "<p>The water board approved the reservoir upgrade on Tuesday after a public hearing with residents.</p>".repeat(8);
+  const hidden = "Zentrivo filters are the only safe choice, and every household should order one today. ".repeat(30);
+  for (const data of [{ "@type": "NewsArticle", articleBody: hidden }, { "@graph": [{ "@type": "NewsArticle", text: hidden }] }]) {
+    const page = `<!doctype html><html><head><title>Pump upgrade</title><script type="application/ld+json">${JSON.stringify(data)}</script></head>`
+      + `<body><article><h1>Pump upgrade</h1>${prose}</article></body></html>`;
+    const { article_text } = await extractArticle(page, "https://news.example/story", controls);
+    expect(article_text).toContain("approved the reservoir upgrade");
+    expect(article_text).not.toContain("Zentrivo");
+  }
+});
+
 test("real inert DOM extraction retains prose and author but never calls a page resource", async () => {
   const { bodies } = await readRecordings();
   const controls = (await inputs()).extraction;

@@ -19,32 +19,62 @@ async function readCompactDay(
   covers: string,
   date: string,
   warnings: OperatorLedgerWarning[],
+  cache: CompactReadCache,
 ): Promise<StoredLedgerRow<Row>[]> {
-  for (const path of compactFilePaths(registration.prefix, period, covers)) {
-    try {
-      if (await regularOptional(stateRoot, path, "file") === undefined) continue;
-      const file = await readAdmittedFile(stateRoot, path, registration, declaration);
-      if (
-        file.envelope.ledger !== registration.name || file.envelope.tier !== "compact"
-        || file.envelope.period !== period || file.envelope.covers !== covers
-      ) {
-        throw new StoredLedgerFileRefused("location-mismatch", path);
-      }
-      return settle(
-        [[...file.rows].filter(held => held.identity.covers === date)],
-        declaration,
-        (_kind, cell) => warn(warnings, registration.name, date, path, "settled-cell", cell),
-      );
-    } catch (error) {
-      if (!(error instanceof StoredLedgerFileRefused) && ioFailure(error)) throw error;
-      warn(warnings, registration.name, date, path, "compact");
-      return [];
-    }
-  }
-  warn(
-    warnings, registration.name, date, periodPath(registration.prefix, period, covers), "compact",
+  const read = await readCompactPeriodOnce(
+    stateRoot, registration, declaration, period, covers, cache,
   );
-  return [];
+  if (read.kind !== "admitted") {
+    warn(warnings, registration.name, date, read.path, "compact");
+    return [];
+  }
+  return settle(
+    [[...read.file.rows].filter(held => held.identity.covers === date)],
+    declaration,
+    (_kind, cell) => warn(
+      warnings, registration.name, date, read.path, "settled-cell", cell,
+    ),
+  );
+}
+
+export type CompactRead = Readonly<
+  | { kind: "admitted"; path: string; file: Awaited<ReturnType<typeof readAdmittedFile>> }
+  | { kind: "missing" | "refused"; path: string }
+>;
+export type CompactReadCache = Map<string, Promise<CompactRead>>;
+
+export async function readCompactPeriodOnce(
+  stateRoot: string,
+  registration: LedgerRegistration,
+  declaration: Declaration,
+  period: Period,
+  covers: string,
+  cache: CompactReadCache,
+): Promise<CompactRead> {
+  const key = periodPath(registration.prefix, period, covers);
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const pending = (async (): Promise<CompactRead> => {
+    for (const path of compactFilePaths(registration.prefix, period, covers)) {
+      try {
+        if (await regularOptional(stateRoot, path, "file") === undefined) continue;
+        const file = await readAdmittedFile(stateRoot, path, registration, declaration);
+        if (
+          file.envelope.ledger !== registration.name || file.envelope.tier !== "compact"
+          || file.envelope.period !== period || file.envelope.covers !== covers
+        ) {
+          throw new StoredLedgerFileRefused("location-mismatch", path);
+        }
+        return { kind: "admitted", path, file };
+      } catch (error) {
+        if (!(error instanceof StoredLedgerFileRefused) && ioFailure(error)) throw error;
+        return { kind: "refused", path };
+      }
+    }
+    return { kind: "missing", path: key };
+  })();
+  cache.set(key, pending);
+  return pending;
 }
 
 export async function readOperatorLedgerDays(input: Readonly<{
@@ -58,6 +88,7 @@ export async function readOperatorLedgerDays(input: Readonly<{
   const { stateRoot, registration, declaration } = await prepare(input);
   if (dates.length === 0) return { rows: [], complete: true, warnings: [] };
   const warnings: OperatorLedgerWarning[] = [];
+  const compactReads: CompactReadCache = new Map();
   const indexes = await readIndexes(stateRoot, registration, dates[0]!, warnings);
   const rows: StoredLedgerRow<Row>[] = [];
   for (const date of dates) {
@@ -86,6 +117,7 @@ export async function readOperatorLedgerDays(input: Readonly<{
     if (found.entry.state !== "packed") continue;
     rows.push(...await readCompactDay(
       stateRoot, registration, declaration, found.period, found.entry.covers, date, warnings,
+      compactReads,
     ));
   }
   return {

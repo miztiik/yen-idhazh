@@ -23,12 +23,11 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.first_kept_day import Window, first_kept_day
 from idhazh.telemetry.spans import Span
 from idhazh.telemetry.traces import (
-    PRE_IDENTITY_TRACE,
     TRACE_SUFFIX,
     committed_trace_day_path,
     committed_trace_path,
-    parse_trace_segment_name,
 )
+from idhazh.writer_filenames import PRE_IDENTITY_TRACE, parse_segment_name
 
 
 class _TraceDeclaration(BaseModel):
@@ -57,7 +56,7 @@ def _files(state: Path, date: str) -> list[tuple[str, int, str, int, Path]]:
             ordinal, shard = path.stem.split("-")
             found.append((f"{date}-{ordinal}", 0, "unknown", int(shard), path))
             continue
-        writer = parse_trace_segment_name(path)
+        writer = parse_segment_name(path, suffix=TRACE_SUFFIX)
         expected = committed_trace_path(state, **writer._asdict())
         if path != expected:
             raise ValueError(f"{path.name} names a run outside the requested UTC day")

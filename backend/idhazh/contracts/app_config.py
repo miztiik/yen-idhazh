@@ -124,6 +124,7 @@ class AppConfig(Contract):
                 "knobs use declared defaults; "
                 "absent archive controls use defaults; "
                 "absent live telemetry ledger fields use the declared defaults; "
+                "absent ledger.native_ledger_timeout_seconds uses the declared default; "
                 "the retired master host-collection setting is discarded; "
                 "absent summarize length guides and min_summary_chars use defaults; "
                 "absent visual evidence bounds use the declared defaults; "
@@ -160,6 +161,11 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-25T21:01",
+            change="Add ledger.native_ledger_timeout_seconds for native operator-ledger reads.",
+            why="A stalled retained Python reader must not wait indefinitely.",
+        ),
+        ChangelogEntry(
             version="2026-12-25T18:00",
             change="Remove run.trial_state_dirname and run.trial_case_dirname.",
             why="Trial results move under their case when they land, so nothing reads them.",
@@ -173,11 +179,6 @@ class AppConfig(Contract):
             version="2026-12-25",
             change="Add summarize.summary_words_ceiling; the share now sets a short article's ask.",
             why="Uncapped shares asked long articles for more than a request had time to write.",
-        ),
-        ChangelogEntry(
-            version="2026-12-23",
-            change="Replace max_paragraphs and target_max_words with summary_share_of_source.",
-            why="The source article decides how long its summary is.",
         ),
         ChangelogEntry(
             version="2026-12-22",

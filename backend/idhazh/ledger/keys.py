@@ -23,6 +23,7 @@ from typing import Final, NamedTuple
 from idhazh.contracts.base import Contract, LedgerContract
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
+from idhazh.contracts.eval_row import OBSERVATION_KEY as OBSERVATION_KEY
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow, supersedes
 from idhazh.contracts.feed_retirement import FeedRetirementRow
@@ -144,18 +145,6 @@ SELECTED_TOP_STORIES_KEY: Final = ("date", "run_id", "position")
 #: One Top stories selection run summary per assemble run, including zero-lead
 #: and legacy-fallback runs.
 TOP_STORIES_SELECTION_RUNS_KEY: Final = ("date", "run_id")
-
-# Planning settlement retains each run/attempt before applying these row keys.
-# Dispatch identity stays inside content rather than copying persisted fields.
-#: What makes two eval rows the same measurement. The address says which article,
-#: the digest says which words came out, and the scorer version says which
-#: instrument read them. Change any one and the row is a new measurement worth
-#: keeping. `item_id` is deliberately absent: it is a slot on a page, not an
-#: identity. It carries no date either, so a read of named days keeps one row
-#: per measurement each day, and a read of the whole ledger keeps the first row
-#: across every day.
-OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
-
 
 #: What makes two first-sight rows the same record. One address, first seen by
 #: one run. The Python plan stage filed an address once, in the run that first
