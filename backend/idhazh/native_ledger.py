@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 from collections.abc import Collection
+from functools import cache
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal, Protocol
 
@@ -23,6 +24,7 @@ from pydantic import (
 from idhazh.config import load_app
 from idhazh.contracts.base import Contract, DateStamp, RelPath
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
 from idhazh.repo_paths import DEFAULT_CONFIG_DIR, REPO_ROOT
 
 _BRIDGE_VERSION: Final = "2026-12-25"
@@ -92,6 +94,70 @@ def _ledger_name(ledger: LedgerName | str) -> str:
         return LedgerName(ledger).value
     except ValueError as error:
         raise ValueError(f"{ledger!r} is not a registered ledger name") from error
+
+
+@cache
+def _ledger_row_contracts() -> dict[LedgerName, tuple[type[Contract], ...]]:
+    from idhazh.contracts.council_run_record import CouncilRunRecord
+    from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
+    from idhazh.contracts.eval_row import EvalRow
+    from idhazh.contracts.feed_health import FeedHealthRow
+    from idhazh.contracts.feed_retirement import FeedRetirementRow
+    from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
+    from idhazh.contracts.host_fingerprint import (
+        HostFingerprintRow,
+        HostHardwareRow,
+        LegacyHostFingerprintRow,
+    )
+    from idhazh.contracts.item_health import ItemHealthRow
+    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
+    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
+    from idhazh.contracts.seen import PublishedRow, SeenRow
+    from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+    from idhazh.contracts.selection_run_row import SelectionRunRow
+    from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
+    from idhazh.contracts.story_clusters_row import StoryClustersRow
+    from idhazh.contracts.story_grouping_row import StoryGroupingRow
+    from idhazh.contracts.task_performance import TaskPerformanceRow
+    from idhazh.contracts.visual_telemetry import VisualAttemptRow
+
+    return {
+        LedgerName.RUN_SHARDS: (RunShards,),
+        LedgerName.SEEN: (SeenRow,),
+        LedgerName.FEED_HEALTH: (FeedHealthRow,),
+        LedgerName.FEED_RETIREMENTS: (FeedRetirementRow,),
+        LedgerName.VISUAL_DESIGN_ATTEMPTS: (VisualAttemptRow,),
+        LedgerName.ITEM_HEALTH: (ItemHealthRow,),
+        LedgerName.HOST_FINGERPRINT: (
+            HostFingerprintRow,
+            HostHardwareRow,
+            LegacyHostFingerprintRow,
+        ),
+        LedgerName.TASK_PERFORMANCE: (TaskPerformanceRow,),
+        LedgerName.HARVEST_CORPUS_RUNS: (HarvestCorpusRun,),
+        LedgerName.SUMMARY_QUALITY_EVALS: (EvalRow,),
+        LedgerName.PUBLISHED: (PublishedRow,),
+        LedgerName.COUNTERFACTUAL_SCORES: (CounterfactualScoreRow,),
+        LedgerName.STORY_GROUPING: (StoryGroupingRow,),
+        LedgerName.STORY_CLUSTERS: (StoryClustersRow,),
+        LedgerName.COUNCIL_RUN_RECORDS: (CouncilRunRecord,),
+        LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (CanaryRunRow,),
+        LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: (CanaryVerdictRow,),
+        LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: (SimilarityHoldoutPair,),
+        LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: (SelectedTopStoryRow,),
+        LedgerName.TOP_STORIES_SELECTION_RUNS: (SelectionRunRow,),
+    }
+
+
+def _require_row_contract(ledger: str, model: type[Contract]) -> None:
+    contracts = _ledger_row_contracts().get(LedgerName(ledger))
+    if contracts is None:
+        raise ValueError(f"{ledger} has no Python row contract in the native adapter")
+    if model not in contracts:
+        expected = ", ".join(contract.__name__ for contract in contracts)
+        raise ValueError(
+            f"{ledger} rows require {expected}, not {model.__name__}"
+        )
 
 
 def _checkout_path(path: Path) -> str:
@@ -179,7 +245,20 @@ def _report(warnings: list[_Warning]) -> None:
 def _rows[Row: Contract](response: _ReadResponse, model: type[Row]) -> list[Row]:
     _report(response.warnings)
     try:
-        return [model.model_validate(row) for row in response.rows]
+        rows = []
+        for row in response.rows:
+            if model is RunShards:
+                provenance_fields = RunShardsProvenance.model_fields
+                RunShardsProvenance.model_validate({
+                    name: row.get(name) for name in provenance_fields
+                })
+                row = {
+                    name: value
+                    for name, value in row.items()
+                    if name not in provenance_fields
+                }
+            rows.append(model.model_validate(row))
+        return rows
     except ValidationError as error:
         raise ValueError(
             f"native ledger reader returned an invalid {response.ledger} row"
@@ -197,12 +276,14 @@ def load_days[Row: Contract](
     config_dir: Path = DEFAULT_CONFIG_DIR,
 ) -> list[Row]:
     """Read named UTC days through the native declarations and settlement."""
+    held_ledger = _ledger_name(ledger)
+    _require_row_contract(held_ledger, model)
     request = _ReadDaysRequest(
         version=_BRIDGE_VERSION,
         operation="read-days",
         state_root=_checkout_path(state_dir),
         config_root=_checkout_path(config_dir),
-        ledger=_ledger_name(ledger),
+        ledger=held_ledger,
         days=list(days),
         packed_only=packed_only,
     )
@@ -221,12 +302,14 @@ def load_ledger_rows[Row: Contract](
     config_dir: Path = DEFAULT_CONFIG_DIR,
 ) -> list[Row]:
     """Read and settle the ledger's complete retained history."""
+    held_ledger = _ledger_name(ledger)
+    _require_row_contract(held_ledger, model)
     request = _ReadHistoryRequest(
         version=_BRIDGE_VERSION,
         operation="read-history",
         state_root=_checkout_path(state_dir),
         config_root=_checkout_path(config_dir),
-        ledger=_ledger_name(ledger),
+        ledger=held_ledger,
     )
     timeout = load_app(config_dir).ledger.native_ledger_timeout_seconds
     return _rows(_command(request, timeout_seconds=timeout), model)

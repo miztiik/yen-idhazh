@@ -162,14 +162,13 @@ export async function readIndexes(
       warn(warnings, registration.name, date, path, "index");
     }
   }
-  if (indexes.has("daily")) {
-    for (const period of ["yearly", "monthly"] as const) {
-      if (!present.has(period)) {
-        warn(
-          warnings, registration.name, date, indexPath(registration.prefix, period),
-          "index-missing",
-        );
-      }
+  if (present.size !== 0) {
+    for (const period of PERIODS) {
+      if (present.has(period)) continue;
+      warn(
+        warnings, registration.name, date, indexPath(registration.prefix, period),
+        "index-missing",
+      );
     }
   }
   return indexes;

@@ -13,7 +13,6 @@ from support.paths import REPO_ROOT
 from idhazh.contracts.base import Contract
 from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
 from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-from idhazh.ledger.judge_contract import describe_ledger
 
 pytestmark = pytest.mark.contract
 
@@ -53,14 +52,11 @@ def reader_ceilings() -> dict[str, str]:
     return ceilings
 
 
-@pytest.mark.parametrize("ledger", [*sorted(STAMPED_BY), "pair-verdicts", "threshold-history"])
+@pytest.mark.parametrize("ledger", sorted(STAMPED_BY))
 def test_the_reader_opens_the_version_the_compactor_stamps(
     ledger: str, reader_ceilings: dict[str, str]
 ) -> None:
-    stamped = (
-        STAMPED_BY[ledger].schema_version()
-        if ledger in STAMPED_BY else describe_ledger(ledger).schema_version
-    )
+    stamped = STAMPED_BY[ledger].schema_version()
     # Versions are YYYY-MM-DD, so their string order is their date order.
     assert reader_ceilings[ledger] >= stamped, (
         f"{ledger}: the council reader opens versions up to {reader_ceilings[ledger]}, "

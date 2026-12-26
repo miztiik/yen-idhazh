@@ -86,7 +86,7 @@ const published = {
 };
 const publishedCases = casesFor(published);
 
-/** One entry per contract object the Python parity test names; the key is the contract's export name. */
+/** One entry per shared Python-owned contract; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
     pythonFieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from idhazh import native_ledger
+from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.run_shards import RunShards
 
 pytestmark = pytest.mark.contract
 
@@ -96,3 +99,10 @@ def test_real_native_refusal_names_the_missing_file_relative_to_the_checkout() -
 def test_native_process_has_a_real_subprocess_timeout() -> None:
     with pytest.raises(RuntimeError, match="timed out after"):
         native_ledger._command(_request(), timeout_seconds=0.000001)
+
+
+def test_native_read_refuses_a_contract_owned_by_another_ledger() -> None:
+    with pytest.raises(ValueError, match="item-health rows require ItemHealthRow"):
+        native_ledger.load_days(
+            Path(), LedgerName.ITEM_HEALTH, [], model=RunShards
+        )

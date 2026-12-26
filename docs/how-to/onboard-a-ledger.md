@@ -11,8 +11,8 @@ scheduled maintenance job) packs them under `state/compact/`.
 
 Make every edit in one change. The steps assume that only TypeScript writes and
 reads the rows, so TypeScript declares them and there is no Pydantic model. If
-Python writes or reads them too, apply
-[these changes](#when-python-also-reads-or-writes-the-rows) to the steps. Either
+Python validates returned rows for a hand tool, apply
+[these changes](#when-python-also-reads-the-rows) to the steps. Either
 way, [some steps edit Python](#which-steps-still-need-python). This procedure is
 project-specific because it uses this repository's ledger registry, ledger door
 and gardener compaction. The registry itself is described in
@@ -49,17 +49,16 @@ not add to them.
 
 ## Which steps still need Python
 
-Python neither declares, writes nor reads the row, but it still checks every
-ledger:
+Python neither writes nor physically reads a TypeScript-only row, but it still
+checks the registry name:
 
 | Python edit | Why it is needed |
 | --- | --- |
 | The `LedgerName` member (step 2) | The registry refuses to load a name that has none |
-| Three test lists (step 4) | Unless a list says TypeScript owns a ledger's row, the tests look for a Python model of it |
 | A `row_columns()` entry, only when a console panel queries the ledger (step 7) | The panel test checks each query's columns against the row |
 
-There is no Pydantic model, and no entry in the Python door table in
-`backend/idhazh/ledger/keys.py`.
+There is no Pydantic persistence model or Python settlement table. Native
+`LEDGER_DECLARATIONS` owns the key, admission and settlement rule.
 
 ## Steps
 
@@ -180,24 +179,13 @@ row through the current contract. A row without `date` also sets
 `dateless: true` and joins the dateless list in
 `packages/ledger-file-writer/test/ledger-declarations.test.ts`.
 
-### 4. Tell the Python checks that TypeScript owns the row
+### 4. Bind the native ownership
 
-- In `backend/tests/ledger/test_ledger_column_parity.py`, add `"example-notes"`
-  to `OWNED_IN_TYPESCRIPT`, and `"ExampleNoteRowContract"` from the case table
-  of step 1 to `TYPESCRIPT_ONLY_CASES`. The test refuses a raw-and-compact
-  ledger that neither it nor a model covers, and a case table no list names.
-- In `backend/tests/ledger/test_ledger_files.py`, in
-  `test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader`,
-  add the ledger to `typescript_only` beside the Pages run records, or the test
-  reports that it has no key and no row contract:
-
-```python
-typescript_only = {
-    LedgerName.PAGES_PUBLICATIONS,
-    # ... the ledgers already listed
-    LedgerName.EXAMPLE_NOTES,
-}
-```
+Add the row to `LEDGER_DECLARATIONS` in step 3 and run
+`packages/ledger-file-writer/test/ledger-declarations.test.ts` plus the
+registry binding test. The exhaustive registry type refuses a native row with
+no ledger declaration; the Python registry test cannot substitute for that
+binding. A Python model list is needed only when Python also validates the row.
 
 ### 5. Name the writer
 
@@ -418,7 +406,7 @@ export async function readExampleNotes(root: string, day: string) {
 Add it to [what each ledger answers](../architecture/contracts/state-ledgers.md#what-each-ledger-answers).
 No check requires it.
 
-## When Python also reads or writes the rows
+## When Python also reads the rows
 
 Then Python declares the row, and the TypeScript row from step 1 becomes its
 hand copy, with the same field order, stamp, changelog and rules.
@@ -428,25 +416,13 @@ hand copy, with the same field order, stamp, changelog and rules.
   minimal payload to `IN_MEMORY_PAYLOADS` in
   `backend/tests/contracts/_fixtures.py`, which `test_schema_drift.py`
   requires.
-- Instead of step 4, add
-  `ParityEntry(LedgerName("example-notes"), "ExampleNoteRowContract", shared_cases=True)`
-  to `ENTRIES` in `backend/tests/ledger/test_ledger_column_parity.py`, which
-  compares every column of the two declarations.
-- Add the same key and `dateless` setting to `_DOOR_SHAPES` in
-  `backend/idhazh/ledger/keys.py`, and a preference rule's Python twin to
-  `_PREFERENCES` there. `test_ledger_settlement_typescript.py` compares the key
-  and `dateless`; no check compares the two rules.
-- List the row fields that share a name with a file-header key, such as
-  `run_id`, in `ENVELOPE_NAMED_FIELDS` in
-  `backend/tests/contracts/test_door_ledgers_keep_no_csv_path.py`:
-  `LedgerName.EXAMPLE_NOTES: frozenset({"run_id"}),`.
-
-If Python writes the rows, it calls `ledger.persist` instead of steps 8 and 9.
-`identity` is a `WriterIdentity` from `idhazh.contracts.file_envelope`:
-
-```python
-ledger.persist(state_dir, rows, ledger=LedgerName.EXAMPLE_NOTES, covers=day, identity=identity)
-```
+- Add the model and its published column projection to
+  `test_python_owned_publication_columns_match_pydantic_contracts` in
+  `backend/tests/contracts/test_native_typescript_bindings.py`.
+- Keep the key, admission and settlement only in `LEDGER_DECLARATIONS`. Python
+  never implements a parallel preference rule.
+- A Python hand tool reads through `backend/idhazh/native_ledger.py`; it does
+  not open Parquet and cannot write ledger files.
 
 ## Check your work
 
@@ -456,7 +432,7 @@ These commands run the checks named above:
 ```powershell
 ruff check .
 mypy
-pytest backend/tests/contracts backend/tests/ledger backend/tests/test_canary_packing.py
+pytest backend/tests/contracts backend/tests/test_canary_packing.py
 bun run --cwd packages/common-contracts check
 bun run --cwd packages/common-contracts test
 bun run --cwd packages/ledger-file-writer check

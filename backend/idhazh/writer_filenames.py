@@ -1,8 +1,7 @@
 """How identity-bearing writer files are named and read back.
 
-The grammar is shared by retained ledger files and committed trace files, so
-production trace readers do not need to load the retained Python ledger
-package.
+The grammar is shared by TypeScript-written ledger files and committed trace
+files, so production trace readers stay independent of a ledger engine.
 """
 
 from __future__ import annotations

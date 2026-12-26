@@ -1,4 +1,4 @@
-/** Does a host file take the layout its rows or its month files need, and the columns Python's own file holds? */
+/** Does a host file take the layout its rows or its month files need, with the recorded host columns? */
 import { describe, expect, test } from "bun:test";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

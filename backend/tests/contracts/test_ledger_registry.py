@@ -1,15 +1,8 @@
-"""The registry holds: it names every ledger, and it puts each one where it was.
-
-Four checks, and each one catches what the others cannot. The bijection is the
-only one that is new - the other three exist so that replacing twenty-odd
-hand-written path functions with one config file moved no byte on disk.
+"""The registry names every ledger and holds every address and ownership rule.
 
 The family checks sit beside them. A family is one top-level folder under
 `state/` and carries the lifecycle status, so each refusal below is a registry
 that would give one folder two answers.
-
-The paths on the right of every row were computed from `backend/idhazh/ledger/
-__init__.py` as it stood before the registry landed, not typed from memory.
 """
 
 from __future__ import annotations
@@ -21,17 +14,16 @@ from typing import Any, Final
 import pytest
 from pydantic import ValidationError
 
-from idhazh import ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
-from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME, registry_entries
 from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
 pytestmark = pytest.mark.contract
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[3]
-REGISTRY: Final = REPO_ROOT / "config" / paths.REGISTRY_FILENAME
+REGISTRY: Final = REPO_ROOT / "config" / REGISTRY_FILENAME
 
 A_DAY: Final = "2026-09-18"
 STATE: Final = Path("state")
@@ -40,7 +32,8 @@ STATE: Final = Path("state")
 #: path under a state root named `state`, and the whole-tree directory a reader
 #: walks. `None` where the old module offered no such function.
 #:
-#: Computed from `5a9c6f32f:backend/idhazh/ledger/__init__.py` by calling those
+#: Computed from the native declaration in
+#: `packages/ledger-file-writer/src/declare-ledger-settlement.ts` by reading those
 #: functions, so a row here is the old answer rather than a reading of it.
 #:
 AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
@@ -103,7 +96,6 @@ AT_THE_BASE: Final[dict[str, tuple[str | None, str | None, str | None]]] = {
 A_RUN: Final = "2026-09-18-35786586868"
 OWNER_BUILT_AT_THE_BASE: Final[dict[str, str]] = {
     "trace": "state/traces/2026/09/18/2026-09-18-1-1-work-00.jsonl",
-    "run block": f"state/digest-fragments/2026/09/18/{A_RUN}.json",
 }
 
 #: The period each grain is asked for, so one table drives every builder check.
@@ -117,12 +109,31 @@ COVERS: Final[dict[Grain, str]] = {
 #: name - so they have no row above. The gardener was never a CSV tree; the feed
 #: retirements and the cleanup record were, and the one-shot migration that moved
 #: them spells where they sat.
+ENTRIES: Final = registry_entries(LedgersConfig.from_json(REGISTRY.read_text(encoding="utf-8")))
 THROUGH_THE_DOOR: Final = frozenset(
-    member for member in LedgerName if paths.entry(member).grain is Grain.RAW_AND_COMPACT
+    member for member, entry in ENTRIES.items() if entry.grain is Grain.RAW_AND_COMPACT
 )
 #: Every ledger the registry still builds an address for: one flat file, a day
 #: file, a day folder or a stamped file, none of them CSV.
 REGISTRY_ADDRESSED: Final = [member for member in LedgerName if member not in THROUGH_THE_DOOR]
+
+
+def _registry_path(root: Path, member: LedgerName, covers: str) -> Path:
+    entry = ENTRIES[member]
+    path = root.joinpath(*entry.prefix)
+    if entry.grain in {Grain.DAY_FILE, Grain.DAY_TREE}:
+        path = path.joinpath(*covers.split("-"))
+    if entry.suffix is not None:
+        path = path.with_name(f"{path.name}{entry.suffix}")
+    return path
+
+
+def _registry_relpath(member: LedgerName, covers: str) -> str:
+    return _registry_path(Path("state"), member, covers).as_posix()
+
+
+def _registry_tree_root(root: Path, member: LedgerName) -> Path:
+    return root.joinpath(*ENTRIES[member].prefix)
 
 
 def a_registry(families: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -228,7 +239,7 @@ PAIR_AND_THRESHOLD_LEDGERS: Final = (
 
 def test_task_performance_files_under_its_own_prefix_and_opts_into_the_explorer() -> None:
     member = LedgerName.TASK_PERFORMANCE
-    held = paths.entry(member)
+    held = ENTRIES[member]
     registry = LedgersConfig.from_json(REGISTRY.read_text(encoding="utf-8"))
 
     assert held.grain is Grain.RAW_AND_COMPACT
@@ -240,7 +251,7 @@ def test_task_performance_files_under_its_own_prefix_and_opts_into_the_explorer(
 def test_a_judge_ledger_files_inside_its_family_and_offers_itself_to_the_explorer(
     member: LedgerName,
 ) -> None:
-    held = paths.entry(member)
+    held = ENTRIES[member]
 
     assert (held.grain, held.prefix, held.publish_to_data_explorer) == (
         Grain.RAW_AND_COMPACT,
@@ -384,12 +395,12 @@ def test_a_member_named_for_the_wrong_place_stops_the_build_naming_it() -> None:
 def test_a_ledger_sits_where_it_sat_before_the_registry(member: LedgerName) -> None:
     """Path parity, extension included, against the module git holds at the base."""
     old_relpath, old_path, _ = AT_THE_BASE[member.name]
-    covers = COVERS[paths.entry(member).grain]
+    covers = COVERS[ENTRIES[member].grain]
 
     if old_path is not None:
-        assert paths.path(STATE, member, covers).as_posix() == old_path
+        assert _registry_path(STATE, member, covers).as_posix() == old_path
     if old_relpath is not None:
-        assert paths.relpath(member, covers) == old_relpath
+        assert _registry_relpath(member, covers) == old_relpath
 
 
 @pytest.mark.parametrize("member", REGISTRY_ADDRESSED, ids=lambda m: m.value)
@@ -397,35 +408,17 @@ def test_a_day_tree_root_is_where_it_was(member: LedgerName) -> None:
     """Tree-root parity, the nested trees included."""
     _, _, old_root = AT_THE_BASE[member.name]
 
-    if old_root is None:
-        with pytest.raises(ValueError, match="no day tree to walk"):
-            paths.tree_root(STATE, member)
-        return
-    assert paths.tree_root(STATE, member).as_posix() == old_root
+    assert old_root is not None
+    assert _registry_tree_root(STATE, member).as_posix() == old_root
 
 
 def test_the_two_forms_of_one_address_agree() -> None:
     """`path` and `relpath` are the same answer, so neither can drift alone."""
     root = Path("anywhere")
     for member in REGISTRY_ADDRESSED:
-        covers = COVERS[paths.entry(member).grain]
-        under = paths.path(root, member, covers).relative_to(root).as_posix()
-        assert paths.relpath(member, covers) == f"{paths.STATE_DIRNAME}/{under}"
-
-
-@pytest.mark.parametrize(
-    "member",
-    [
-        member
-        for member in REGISTRY_ADDRESSED
-        if paths.entry(member).grain in {Grain.DAY_FILE, Grain.DAY_TREE}
-    ],
-    ids=lambda m: m.value,
-)
-def test_a_dated_ledger_handed_no_period_refuses(member: LedgerName) -> None:
-    """`path` never guesses a day, because a guessed day files a row out of reach."""
-    with pytest.raises(ValueError, match="needs the YYYY-MM-DD day"):
-        paths.path(STATE, member)
+        covers = COVERS[ENTRIES[member].grain]
+        under = _registry_path(root, member, covers).relative_to(root).as_posix()
+        assert _registry_relpath(member, covers) == f"state/{under}"
 
 
 def test_the_owners_build_the_paths_they_built_before() -> None:
@@ -439,8 +432,6 @@ def test_the_owners_build_the_paths_they_built_before() -> None:
         "trace": committed_trace_path(
             STATE, run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
-        "run block": ledger.path(STATE, LedgerName.DIGEST_FRAGMENTS, A_DAY)
-        / ledger.fragment_name(A_RUN),
     }
     spelled = {
         "trace": committed_trace_relpath(
@@ -480,21 +471,16 @@ def test_a_grain_accepts_its_suffix_and_refuses_the_other_shape(
         LedgerEntry.model_validate(payload | {"suffix": wrong_suffix})
 
 
-def test_a_ledger_under_the_two_roots_has_no_registry_address() -> None:
-    """All three registry builders refuse it by name and point at the ones that can build it."""
+def test_a_ledger_under_the_two_roots_has_no_suffix_address() -> None:
+    """Raw-and-compact entries carry a prefix and leave their physical file name to the writer."""
     assert {
         LedgerName.GARDENER,
         LedgerName.FEED_RETIREMENTS,
         LedgerName.VISUAL_PRUNES,
     } <= THROUGH_THE_DOOR
     for member in sorted(THROUGH_THE_DOOR):
-        refusal = f"^{member.value} files by raw-and-compact: .* Ask raw_path"
-        with pytest.raises(ValueError, match=refusal):
-            paths.path(STATE, member, A_DAY)
-        with pytest.raises(ValueError, match=refusal):
-            paths.relpath(member, A_DAY)
-        with pytest.raises(ValueError, match=refusal):
-            paths.tree_root(STATE, member)
+        assert ENTRIES[member].grain is Grain.RAW_AND_COMPACT
+        assert ENTRIES[member].suffix is None
 
 
 def test_a_door_ledger_that_is_its_own_family_keeps_its_own_prefix() -> None:
@@ -535,7 +521,7 @@ def test_only_the_trace_and_the_digest_fragment_file_as_a_day_directory() -> Non
     what settles its rows.
     """
     day_directories = {
-        member for member in LedgerName if paths.entry(member).grain is Grain.DAY_TREE
+        member for member, entry in ENTRIES.items() if entry.grain is Grain.DAY_TREE
     }
 
     assert day_directories == {LedgerName.TRACES, LedgerName.DIGEST_FRAGMENTS}

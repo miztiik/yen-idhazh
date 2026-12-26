@@ -6,13 +6,18 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import datetime
+from enum import IntEnum, StrEnum
 from pathlib import Path
-from typing import Any, cast
+from types import UnionType
+from typing import Annotated, Any, Literal, Union, cast, get_args, get_origin
+from uuid import UUID
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from support.paths import REPO_ROOT
 
+from idhazh.contracts.base import Contract
 from idhazh.contracts.task_performance import (
     COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
@@ -258,6 +263,265 @@ def normalized_shape(node: dict[str, Any], root: dict[str, Any]) -> Any:
     return (kind, node.get("default", "<required>"))
 
 
+def python_owned_ledger_bindings() -> dict[
+    str, tuple[type[Contract], str, tuple[str, ...] | None]
+]:
+    from idhazh.contracts.council_run_record import CouncilRunRecord
+    from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
+    from idhazh.contracts.eval_row import EvalRow
+    from idhazh.contracts.feed_health import FeedHealthRow
+    from idhazh.contracts.feed_retirement import FeedRetirementRow
+    from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
+    from idhazh.contracts.host_fingerprint import HostFingerprintRow
+    from idhazh.contracts.item_health import ItemHealthRow
+    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
+    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
+    from idhazh.contracts.run_shards import RunShards
+    from idhazh.contracts.seen import PublishedRow, SeenRow
+    from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+    from idhazh.contracts.selection_run_row import SelectionRunRow
+    from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
+    from idhazh.contracts.story_clusters_row import StoryClustersRow
+    from idhazh.contracts.story_grouping_row import StoryGroupingRow
+    from idhazh.contracts.visual_telemetry import VisualAttemptRow
+
+    run_shards_order = (
+        "version", "date", "run_id", "shards", "written_at_ms", "file_id",
+        "ledger", "covers", "attempt", "job", "pipeline_name", "task_name",
+        "shard", "unit_id",
+    )
+    harvest_order = (
+        "version", "run_id", "attempt", "digest_date", "trigger", "observed_at_utc",
+        "status", "input_coverage", "fault_reason", "rows_before", "rows_after",
+        "new_rows", "evicted_rows", "newest_captured_at", "stored_bytes",
+        "rotation_month", "capacity_rows", "monthly_refresh_percent",
+        "month_target_rows", "month_replaced_after", "observed_items",
+        "eligible_articles", "invalid_items", "fetch_failed_items",
+        "extract_failed_items", "quality_rejected_items", "truncated_candidates",
+        "date", "ledger", "covers", "job", "pipeline_name", "task_name", "shard",
+        "unit_id",
+    )
+    return {
+        "run-shards": (RunShards, "runShardsContract", run_shards_order),
+        "seen": (SeenRow, "SeenRowContract", None),
+        "feed-health": (FeedHealthRow, "FeedHealthRowContract", None),
+        "feed-retirements": (FeedRetirementRow, "FeedRetirementRowContract", None),
+        "visual-design-attempts": (VisualAttemptRow, "VisualAttemptRowContract", None),
+        "item-health": (ItemHealthRow, "ItemHealthRowContract", None),
+        "host-fingerprint": (HostFingerprintRow, "HostFingerprintRowContract", None),
+        "task-performance": (TaskPerformanceRow, "CurrentTaskPerformanceRowContract", None),
+        "harvest-corpus-runs": (HarvestCorpusRun, "corpusReceiptContract", harvest_order),
+        "summary-quality-evals": (EvalRow, "EvalRowContract", None),
+        "published": (PublishedRow, "StrictPublishedRowContract", None),
+        "counterfactual-scores": (CounterfactualScoreRow, "CounterfactualScoreRowContract", None),
+        "story-grouping": (StoryGroupingRow, "StoryGroupingRowContract", None),
+        "story-clusters": (StoryClustersRow, "StoryClustersRowContract", None),
+        "council-run-records": (CouncilRunRecord, "CouncilRunRecordContract", None),
+        "canary-runs": (CanaryRunRow, "CanaryRunRowContract", None),
+        "canary-verdicts": (CanaryVerdictRow, "CanaryVerdictRowContract", None),
+        "holdout-pairs": (SimilarityHoldoutPair, "SimilarityHoldoutPairContract", None),
+        "selected-top-stories": (SelectedTopStoryRow, "SelectedTopStoryRowContract", None),
+        "selection-runs": (SelectionRunRow, "SelectionRunRowContract", None),
+    }
+
+
+def test_native_adapter_contracts_follow_the_owned_ledger_bindings() -> None:
+    from idhazh import native_ledger
+    from idhazh.contracts.host_fingerprint import (
+        HostFingerprintRow,
+        HostHardwareRow,
+        LegacyHostFingerprintRow,
+    )
+    from idhazh.contracts.ledger_name import LedgerName
+
+    expected = python_owned_ledger_bindings()
+    actual = native_ledger._ledger_row_contracts()
+    assert set(actual) == {LedgerName(name) for name in expected}
+    for name, (contract, _export, _order) in expected.items():
+        assert actual[LedgerName(name)][0] is contract
+    assert set(actual[LedgerName.HOST_FINGERPRINT]) == {
+        HostFingerprintRow,
+        HostHardwareRow,
+        LegacyHostFingerprintRow,
+    }
+
+
+def unwrap_annotation(annotation: Any) -> Any:
+    while get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+    return annotation
+
+
+def logical_type(annotation: Any, *, column_type: bool) -> dict[str, Any]:
+    annotation = unwrap_annotation(annotation)
+    origin = get_origin(annotation)
+    nullable = False
+    if origin in (Union, UnionType):
+        members = [unwrap_annotation(member) for member in get_args(annotation)]
+        present = [member for member in members if member is not type(None)]
+        nullable = len(present) != len(members)
+        if len(present) != 1:
+            resolved = [
+                logical_type(member, column_type=column_type)
+                for member in present
+            ]
+            if any(value != resolved[0] for value in resolved[1:]):
+                raise TypeError(f"{annotation!r} has incompatible union branches")
+            return resolved[0] | {"nullable": nullable}
+        annotation = present[0]
+        origin = get_origin(annotation)
+    scalar: str | None = None
+    shape: dict[str, Any]
+    if origin is Literal:
+        values = get_args(annotation)
+        scalar = "string" if all(type(value) is str for value in values) else "int64"
+    elif origin is tuple:
+        values = get_args(annotation)
+        if len(values) != 2 or values[1] is not Ellipsis:
+            raise TypeError(f"{annotation!r} has no stored ledger tuple type")
+        if issubclass(unwrap_annotation(values[0]), (str, StrEnum)):
+            if column_type:
+                scalar = "list<string>"
+            else:
+                item = {
+                    "kind": "scalar",
+                    "nullable": True,
+                    "scalar": "string",
+                }
+                shape = {
+                    "kind": "list",
+                    "nullable": nullable,
+                    "itemNullable": True,
+                    "itemType": item,
+                }
+        else:
+            item = logical_type(values[0], column_type=False)
+            shape = {
+                "kind": "list", "nullable": nullable, "itemNullable": item["nullable"],
+                "itemType": item,
+            }
+    elif origin is list:
+        (item_annotation,) = get_args(annotation)
+        item = logical_type(item_annotation, column_type=False)
+        shape = {
+            "kind": "list", "nullable": nullable, "itemNullable": item["nullable"],
+            "itemType": item,
+        }
+    elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        shape = {
+            "kind": "struct",
+            "nullable": nullable,
+            "fields": [
+                {
+                    "name": name,
+                    "nullable": (
+                        item_type := logical_type(
+                            field.annotation, column_type=False
+                        )
+                    )["nullable"],
+                    "type": item_type,
+                }
+                for name, field in annotation.model_fields.items()
+            ],
+        }
+    elif annotation in (str, UUID, datetime) or (
+        isinstance(annotation, type) and issubclass(annotation, str)
+    ):
+        scalar = "string"
+    elif annotation is bool or (
+        isinstance(annotation, type) and issubclass(annotation, bool)
+    ):
+        scalar = "bool"
+    elif annotation is int or (
+        isinstance(annotation, type) and issubclass(annotation, (int, IntEnum))
+    ):
+        scalar = "int64"
+    elif annotation is float:
+        scalar = "float64"
+    else:
+        raise TypeError(f"{annotation!r} has no published ledger column type")
+    if scalar is not None:
+        shape = {"kind": "scalar", "nullable": nullable, "scalar": scalar}
+    if column_type:
+        shape["columnType"] = True
+    return shape
+
+
+def model_columns(
+    model: type[BaseModel], *, column_type: bool = False
+) -> list[dict[str, Any]]:
+    aliases = model.model_config.get("serialize_by_alias")
+    return [
+        {
+            "name": (
+                field.serialization_alias
+                if aliases and field.serialization_alias is not None
+                else name
+            ),
+            "nullable": (
+                logical := logical_type(
+                    field.annotation, column_type=column_type
+                )
+            )["nullable"],
+            "type": logical,
+        }
+        for name, field in model.model_fields.items()
+    ]
+
+
+def stored_columns(
+    model: type[BaseModel], *, column_type: bool = False
+) -> list[dict[str, Any]]:
+    from idhazh.contracts.file_envelope import RowIdentity
+    from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
+
+    columns = model_columns(model, column_type=column_type)
+    present = {column["name"] for column in columns}
+    columns.extend(
+        column
+        for column in model_columns(RowIdentity, column_type=column_type)
+        if column["name"] not in present
+    )
+    if model is RunShards:
+        columns.extend(model_columns(RunShardsProvenance, column_type=column_type))
+    return columns
+
+
+def run_bun_json(
+    package: Path, script: str, payload: object | None = None
+) -> dict[str, Any]:
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native contract binding gate"
+    completed = subprocess.run(
+        [bun, "run", script],
+        cwd=package,
+        input=None if payload is None else json.dumps(payload),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+    )
+    return cast(dict[str, Any], json.loads(completed.stdout))
+
+
+@pytest.fixture(scope="module")
+def typescript_ledger_columns() -> dict[str, Any]:
+    names = [export for _, export, _ in python_owned_ledger_bindings().values()]
+    return run_bun_json(
+        REPO_ROOT / "packages" / "ledger-file-writer",
+        "test/print-ledger-contract-columns.ts",
+        names,
+    )
+
+
+@pytest.fixture(scope="module")
+def typescript_ledger_rules() -> dict[str, Any]:
+    return run_bun_json(
+        REPO_ROOT / "packages" / "common-contracts",
+        "test/print-ledger-row-rules.ts",
+    )
+
+
 def test_native_typescript_shapes_match_the_python_owned_contracts(
     typescript_schemas: dict[str, Any],
 ) -> None:
@@ -497,71 +761,196 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     assert native["appResults"] == app_expected
 
 
-def test_python_owned_publication_columns_match_pydantic_contracts(
-    typescript_schemas: dict[str, Any],
-) -> None:
+def test_every_raw_and_compact_ledger_has_one_contract_owner() -> None:
     from idhazh.contracts.ledger_name import LedgerName
-    from idhazh.contracts.ledgers import LedgersConfig
-    from idhazh.ledger import keys
-    from idhazh.ledger.arrow_schema import ColumnType, LogicalType
-    from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
-    from idhazh.ledger.persist import file_columns
+    from idhazh.contracts.ledgers import Grain, LedgersConfig
 
-    def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
-        if isinstance(value, ColumnType):
-            return {
-                "kind": "scalar",
-                "nullable": nullable,
-                "columnType": column_type,
-                "scalar": value.value,
-            }
-        shape: dict[str, Any] = {
-            "kind": value.kind,
-            "nullable": nullable,
-            "columnType": column_type,
-        }
-        if value.kind == "scalar":
-            shape["scalar"] = value.scalar
-        elif value.kind == "list":
-            assert value.item_type is not None
-            shape["itemNullable"] = value.item_nullable
-            shape["itemType"] = type_shape(value.item_type, value.item_type.nullable, False)
-        else:
-            shape["fields"] = [
-                {
-                    "name": field.name,
-                    "nullable": field.nullable,
-                    "type": type_shape(field.type, field.type.nullable, False),
-                }
-                for field in value.fields
-            ]
-        return shape
-
-    def columns_shape(columns: tuple[Any, ...]) -> list[dict[str, Any]]:
-        return [
-            {
-                "name": column.name,
-                "nullable": column.nullable,
-                "type": type_shape(
-                    column.type,
-                    column.nullable if isinstance(column.type, ColumnType) else column.type.nullable,
-                    isinstance(column.type, ColumnType),
-                ),
-            }
-            for column in columns
-        ]
-
-    bindings = typescript_schemas["__publication_gate_bindings"]
-    projections = bindings["pythonOwnedLedgerProjections"]
     registry = LedgersConfig.model_validate_json(
         (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
     )
-    assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
+    registered = {
+        entry.name
+        for family in registry.families
+        for entry in family.ledgers
+        if entry.grain is Grain.RAW_AND_COMPACT
+    }
+    python_owned = {
+        LedgerName(name) for name in python_owned_ledger_bindings()
+    }
+    typescript_owned = {
+        LedgerName(name)
+        for name in (
+            "discovered-articles",
+            "selected-articles",
+            "rejected-articles",
+            "feed-health-state",
+            "plan-runs",
+            "pair-verdicts",
+            "threshold-history",
+            "pages-publications",
+            "live-telemetry-runs",
+            "gardener",
+            "visual-prunes",
+        )
+    }
+    assert not python_owned & typescript_owned
+    assert python_owned | typescript_owned == registered
+
+
+def test_python_owned_ledger_columns_match_pydantic_contracts(
+    typescript_ledger_columns: dict[str, Any],
+) -> None:
+    bindings = python_owned_ledger_bindings()
+    assert set(typescript_ledger_columns) == {
+        export for _, export, _ in bindings.values()
+    }
+    for name, (model, export, declared_order) in bindings.items():
+        expected = stored_columns(model)
+        actual = typescript_ledger_columns[export]
+        actual_columns = actual["columns"]
+        if declared_order is None:
+            assert actual_columns == expected, name
+        else:
+            assert [column["name"] for column in actual_columns] == list(
+                declared_order
+            ), name
+            assert {column["name"]: column for column in actual_columns} == {
+                column["name"]: column for column in expected
+            }, name
+        assert actual["schemaVersion"] == model.schema_version(), name
+        assert actual["refusesUnknownKeys"] is True, name
+        assert model.model_config.get("extra") == "forbid", name
+
+
+def test_python_owned_publication_columns_match_pydantic_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.ledgers import LedgersConfig
+
+    bindings = python_owned_ledger_bindings()
+    projection_names = {
+        "run-shards",
+        "seen",
+        "feed-health",
+        "feed-retirements",
+        "visual-design-attempts",
+        "item-health",
+        "harvest-corpus-runs",
+        "summary-quality-evals",
+        "published",
+        "counterfactual-scores",
+        "selected-top-stories",
+        "selection-runs",
+    }
+    published = typescript_schemas["__publication_gate_bindings"]
+    projections = published["pythonOwnedLedgerProjections"]
+    registry = LedgersConfig.model_validate_json(
+        (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
+    )
+    assert set(projections) <= {
+        ledger.value for ledger in registry.data_explorer_ledgers
+    }
+    assert set(projections) == projection_names
     for name, projection in projections.items():
-        model = keys.door_contract(LedgerName(name))
-        assert not isinstance(model, JudgeLedgerDeclaration)
+        model, _, _ = bindings[name]
         assert projection["schemaVersion"] == model.schema_version(), name
-        assert projection["fields"] == columns_shape(file_columns(model)), name
+        assert projection["fields"] == stored_columns(
+            model, column_type=True
+        ), name
+
+
+def test_shared_ledger_contract_cases_match_pydantic_models(
+    typescript_ledger_rules: dict[str, Any],
+) -> None:
+    bindings = python_owned_ledger_bindings()
+    shared_exports = {
+        "SeenRowContract": "seen",
+        "FeedRetirementRowContract": "feed-retirements",
+        "CounterfactualScoreRowContract": "counterfactual-scores",
+        "StrictPublishedRowContract": "published",
+    }
+    assert set(shared_exports) <= set(typescript_ledger_rules)
+    for export, ledger in shared_exports.items():
+        model = bindings[ledger][0]
+        copied = typescript_ledger_rules[export]
+        native = model.json_schema()
+        assert copied["meta"]["version"] == model.schema_version(), ledger
+        held = copied["meta"]["changelog"]
+        assert held == [
+            {
+                "version": line.version,
+                "change": line.change,
+                "why": line.why,
+            }
+            for line in model.__changelog__[: len(held)]
+        ]
+        assert len(held) >= min(len(model.__changelog__), 4)
+        assert list(copied["jsonSchema"]["properties"]) == list(
+            native["properties"]
+        )
+        assert normalized_shape(
+            copied["jsonSchema"], copied["jsonSchema"]
+        ) == normalized_shape(native, native)
+        for case in copied["cases"]:
+            try:
+                model.model_validate(case["row"])
+            except ValidationError:
+                python_accepts = False
+            else:
+                python_accepts = True
+            assert python_accepts is case["accepted"] is case["typescript"], (
+                ledger,
+                case["name"],
+            )
+
+
+def test_native_host_snapshot_matches_the_authoritative_contract() -> None:
+    from idhazh.contracts.host_fingerprint import (
+        HOST_HARDWARE_VERSION,
+        HostFingerprintRow,
+        HostHardwareRow,
+    )
+
+    snapshot = json.loads(
+        (
+            REPO_ROOT
+            / "tests"
+            / "fixtures"
+            / "host-fingerprints"
+            / "host-schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    columns = model_columns(HostFingerprintRow)
+    assert all(column["type"]["kind"] == "scalar" for column in columns)
+    assert list(snapshot["columns"].items()) == [
+        (column["name"], column["type"]["scalar"]) for column in columns
+    ]
+    assert snapshot["required"] == [
+        column["name"] for column in columns if not column["nullable"]
+    ]
+    row = HostFingerprintRow.model_validate(snapshot["row"])
+    assert row.model_dump(mode="json") == snapshot["row"]
+
+    model_fields = {
+        "model_load_ms",
+        "server_prompt_tokens",
+        "server_prompt_seconds",
+    }
+    hardware = {
+        key: value for key, value in snapshot["row"].items()
+        if key not in model_fields
+    } | {"version": HOST_HARDWARE_VERSION, "job": "record-hardware"}
+    captured = HostHardwareRow.model_validate(hardware)
+    assert captured.model_dump(mode="json") == hardware
+    hardware_columns = [
+        (column["name"], column["type"]["scalar"])
+        for column in model_columns(HostHardwareRow)
+    ]
+    assert hardware_columns == [
+        item for item in snapshot["columns"].items() if item[0] not in model_fields
+    ]
+    normalized = HostFingerprintRow.model_validate({**hardware, "job": None})
+    assert HostFingerprintRow.from_csv_row(normalized.csv_row()) == normalized
 
 
 def test_host_compatibility_vocabularies_match_python_contracts(
@@ -590,12 +979,15 @@ def test_host_compatibility_vocabularies_match_python_contracts(
     assert bindings["serverJobs"] == [job.value for job in ServerJob]
 
 
-def test_native_site_gate_checks_python_parquet_without_planner_files(tmp_path: Path) -> None:
-    from idhazh import ledger
+def test_native_site_gate_checks_historical_writer_files_without_planner_files(
+    tmp_path: Path,
+) -> None:
+    from idhazh.contracts import AppConfig
     from idhazh.contracts.base import ServerJob
     from idhazh.contracts.feed_retirement import FeedRetirementRow, RetirementCause
-    from idhazh.contracts.file_envelope import Period, WriterIdentity
+    from idhazh.contracts.file_envelope import WriterIdentity
     from idhazh.contracts.ledger_name import LedgerName
+    from idhazh.contracts.ledgers import LedgersConfig
 
     day, run_id = "2026-11-19", "2026-11-19-2"
     row = FeedRetirementRow(
@@ -609,18 +1001,93 @@ def test_native_site_gate_checks_python_parquet_without_planner_files(tmp_path: 
     )
     name = LedgerName.FEED_RETIREMENTS
     site = tmp_path / "build"
-    raw = ledger.persist(
-        tmp_path / "input" / "state", [row], ledger=name, covers=day, identity=writer,
+    registry = LedgersConfig.from_json(
+        (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
     )
-    packed = ledger.render_period(
-        site / "state", ledger.load_stored(raw, model=FeedRetirementRow),
-        model=FeedRetirementRow, ledger=name, period=Period.DAILY,
-        covers=day, identity=writer, built_from=1,
-    )
-    packed.path.parent.mkdir(parents=True)
-    packed.path.write_bytes(packed.data)
+    family = next(family for family in registry.families if any(
+        entry.name is name for entry in family.ledgers
+    ))
+    entry = next(entry for entry in family.ledgers if entry.name is name)
+    settings = AppConfig.from_json(
+        (REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8")
+    ).ledger
     bun = shutil.which("bun")
-    assert bun, "Install Bun to run the native publication gate"
+    assert bun, "Install Bun to write the historical site fixture"
+    writer_source = REPO_ROOT / "packages/ledger-file-writer"
+    common_source = REPO_ROOT / "packages/common-contracts"
+    script = f"""
+import {{ FeedRetirementRowContract }} from {json.dumps((common_source / "src/index.ts").as_uri())};
+import {{ createUnitId, persistLedger }} from {json.dumps((writer_source / "src/index.ts").as_uri())};
+import {{ serializeParquet }} from {json.dumps((writer_source / "src/parquet/wasm-serializer.ts").as_uri())};
+import initializeWasm, {{ readMetadata, readParquet }} from "parquet-wasm/esm";
+import {{ tableFromIPC }} from "apache-arrow";
+import {{ readFile, writeFile }} from "node:fs/promises";
+import {{ join }} from "node:path";
+const request = JSON.parse(await Bun.stdin.text());
+const unitId = createUnitId({{
+  ledger: request.ledger, covers: request.covers, runId: request.writer.run_id,
+  job: request.writer.job, pipelineName: request.writer.pipeline_name,
+  taskName: request.writer.task_name, shard: request.writer.shard,
+  producer: request.writer.producer,
+}});
+const result = await persistLedger({{
+  ...request.input, rowContract: FeedRetirementRowContract,
+  period: {{ tier: "compact", period: "daily", covers: request.covers, builtFrom: 1 }},
+  rows: [{{ identity: {{
+    ledger: request.ledger, covers: request.covers, run_id: request.writer.run_id,
+    attempt: request.writer.attempt, job: request.writer.job,
+    pipeline_name: request.writer.pipeline_name, task_name: request.writer.task_name,
+    shard: request.writer.shard, unit_id: unitId,
+  }}, row: request.row }}],
+}});
+if (result.status !== "written") throw new Error("historical fixture was not written");
+const file = result.files[0];
+const target = join(request.input.outputRoot, file.path);
+const bytes = await readFile(target);
+await initializeWasm();
+const metadata = readMetadata(bytes);
+const values = new Map([...metadata.fileMetadata().keyValueMetadata()]
+  .filter(([key]) => key !== "ARROW:schema"));
+values.set("writer", "idhazh.ledger.parquet");
+metadata.free();
+const table = tableFromIPC(readParquet(bytes).intoIPCStream());
+const rendered = await serializeParquet(table, values, request.input.ledgerSettings.compression_compact);
+await writeFile(target, rendered.data);
+process.stdout.write(JSON.stringify(file.path));
+"""
+    request = {
+        "ledger": name.value,
+        "covers": day,
+        "row": row.model_dump(mode="json"),
+        "writer": writer.model_dump(mode="json"),
+        "input": {
+            "ledger": name.value,
+            "outputRoot": str(site / "state"),
+            "writerContext": writer.model_dump(mode="json"),
+            "registryEntry": {
+                "name": entry.name.value,
+                "family": family.name,
+                "grain": entry.grain.value,
+                "lifecycle_status": family.lifecycle_status.value,
+                "prefix": list(entry.prefix),
+            },
+            "ledgerSettings": settings.model_dump(
+                mode="json",
+                include={"format", "compression_raw", "compression_compact"},
+            ),
+        },
+    }
+    completed = subprocess.run(
+        [bun, "-e", script],
+        cwd=writer_source,
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
     result = subprocess.run(
         [bun, "run", "src/check-built-site.ts", "--site-tree", str(site)],
         cwd=REPO_ROOT / "tools" / "check-publication",

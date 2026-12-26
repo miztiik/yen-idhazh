@@ -80,8 +80,9 @@ export * from "./schemas/publication-receipt.schema";
 export * from "./schemas/live-index.schema";
 export * from "./escape-workflow-command";
 
-// Python-owned ledger rows: the Pydantic model is the authority, and test_ledger_column_parity.py holds each
-// copy to it. Each contract object is `{ schemaVersion, schema }`.
+// Python-owned ledger rows: the Pydantic model is the authority, and
+// test_native_typescript_bindings.py holds each copy to it. Each contract
+// object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";
 export * from "./schemas/feed-retirements-row.schema";
 export * from "./schemas/counterfactual-scores-row.schema";

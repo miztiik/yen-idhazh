@@ -330,7 +330,12 @@ Historical runner fixtures and refusal cases are covered by the service's
 native contract tests. Private evaluation fixtures and refusals use the
 existing common-contracts tests.
 
-The ledger layer reads a field annotation as a recursive tree: scalar (`string`, `int64`, `float64`, `bool`), list (`list[T]` and `tuple[T, ...]`), or struct (nested Pydantic model). A closed set of unions and wrapped aliases is reduced before the conversion, and unsupported shapes fail with the full nested field path. `backend/idhazh/ledger/arrow_schema.py` is the single entry point; `backend/idhazh/ledger/parquet.py` renders that tree to Arrow; `backend/idhazh/ledger/json_lines.py` stays format-generic and never adds contract-specific branches.
+The native ledger layer reads a Zod JSON Schema as a recursive tree: scalar
+(`string`, `int64`, `float64`, `bool`), list or struct. Unsupported shapes fail
+at the field path before any Parquet write.
+`packages/ledger-file-writer/src/row-schema.ts` owns that conversion, and the
+native binding test derives the same logical tree from Python-owned Pydantic
+annotations for rows that Python still validates.
 
 The published-column gate compares current files exactly. For older file
 stamps, its recursive type check permits missing nullable struct fields,
@@ -340,9 +345,9 @@ This is normally a metadata check, not a row migration or a reason to rewrite
 old files. Current host layouts also check the original rows
 to tell a hardware-only file from a declared mixed pack.
 
-When a Python-owned ledger becomes queryable, add its column projection to
-the native publication gate. The binding test checks that projection against
-the Python writer's actual field types, nullability and schema version. A
+When a Python-owned ledger becomes queryable, add its column projection to the
+native publication gate. The binding test checks that projection against the
+Pydantic contract's field types, nullability and schema version. A
 TypeScript-owned ledger names its row contract there instead.
 
 `HostHardwareRow` requires the dated `2026-11-26` stamp and generic pipeline and
@@ -403,10 +408,11 @@ hold both vocabularies to the Python enums, including their order.
 `packages/common-contracts/src/schemas/host-fingerprint.schema.ts` is the strict
 native host-row copy used by the fingerprint service. Its Bun checks validate
 the named `tests/fixtures/host-fingerprints/host-schema.json` snapshot and real
-Parquet readback. `backend/tests/contracts/test_host_fingerprint_snapshot.py`
-compares that same snapshot with the authoritative model's field order, column
-types, nullability, version and complete row. This binding runs in the existing
-backend gate; the isolated TypeScript checks do not invoke Python.
+Parquet readback. `test_native_host_snapshot_matches_the_authoritative_contract`
+in `backend/tests/contracts/test_native_typescript_bindings.py` binds that
+snapshot to the Pydantic model's field order, column types, nullability, version
+and complete row. This binding runs in the existing backend gate; the isolated
+TypeScript checks do not invoke Python.
 The native console reader validates retained row identity and digest before
 normalizing declared legacy host fields and removing the retired job clock.
 
@@ -533,12 +539,19 @@ The copies that already existed gained the same contract object beside their sch
 
 | Test | What it holds |
 | --- | --- |
-| `backend/tests/ledger/test_ledger_column_parity.py` | For each ledger in its `ENTRIES` table, the columns the TypeScript writer derives equal `file_columns`: names, order, logical type and nullability. The stamp is the model's. For each new copy, the changelog, the JSON Schema shape and every row of one shared accept/reject case table agree between Pydantic and Zod, because a cross-field rule cannot be seen in a JSON Schema. Every registered raw-and-compact ledger must be an entry, be named TypeScript-owned, or be named not yet copied |
+| `backend/tests/contracts/test_native_typescript_bindings.py` | Every Python-owned raw-and-compact row is bound to the TypeScript contract the writer derives: names, order, logical type, nullability, stamp and unknown-key refusal. The shared case table checks the cross-field rules Pydantic and Zod both apply, and every registered raw-and-compact ledger is named as Python-owned or TypeScript-owned |
 | `packages/common-contracts/test/ledger-row-contracts.test.ts` | The same case table, stamp, changelog and field order, checked in TypeScript alone so the TypeScript gate needs no Python. The table is `packages/common-contracts/test/ledger-row-cases.ts`, which the Python test also reads |
 | `packages/common-contracts/test/ledger-row-fixtures.test.ts` | The named examples the Python tests record under `tests/fixtures/contracts/`, some under an older stamp, parse through the copies with every cell and their own stamp kept |
-| `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-written files list the same columns, in the same order, as the copies |
+| `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-owned row contracts list the same columns, in the same order, as the TypeScript copies |
 
-Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written, and the Python binding test compares it with `file_columns`.
+Adding a Python-owned ledger to the binding is one row in the named entry
+table; a copy with rules of its own also adds a block to
+`ledger-row-cases.ts`. A physical column-order difference is declared beside
+the entry with its reason, and the test fails both when a new difference
+appears and when a declared one is fixed. The projection list in
+`python-owned-ledger-projections.ts` stays hand-written, and the Python binding
+test derives the expected stored columns directly from the Pydantic model and
+`RowIdentity`.
 
 **A flat string list keeps Python's nullable items.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists, which Python files with items that may be null. The copy marks both fields with `STORED_ITEMS_NULLABLE_KEY`, so the writer files the same column type as Python and its strict reader reads Python's files; the row itself still refuses a null item.
 
@@ -1139,14 +1152,15 @@ them and retain CSV parsing and config I/O. The runner report stays
 service-owned. The [ledger bridge](persistence.md#the-door) derives columns
 from concrete native Zod objects, with historical preprocessing separate.
 Native contract tests cover pair coherence, threshold decisions, diagnostic
-evidence and historical admission. Native panel bindings retain frontend
-field-set and vocabulary checks, including nested JSON diagnostics. The existing
-five named contract fixtures now belong to native tests and remain unchanged.
-`backend/tests/ledger/test_judge_contract.py` retains original-digest and identity
-refusals, whole-row settlement and real daily/monthly/yearly lifecycle checks;
-`test_threshold_history.py` retains mixed historical layouts and contextual
-feedback/draw compaction checks. There are no Python row declarations or
-hand-kept publication column projections for these ledgers.
+evidence and historical admission. `council-ledger-reader.test.ts` and
+`judge-admission.test.ts` hold original-digest and identity refusals,
+whole-row settlement, historical layouts and real Parquet lifecycle checks.
+`services/content-similarity-judge/test/replay-threshold-advice-cli.test.ts`
+holds historical threshold shapes and contextual feedback/draw replay. Native
+panel bindings retain frontend field-set and vocabulary checks, including
+nested JSON diagnostics. The existing five named contract fixtures belong to
+these native tests and remain unchanged. There are no Python row declarations
+or hand-kept publication column projections for these ledgers.
 Their current schema stamp is `2026-12-21`; older stamps remain readable.
 
 Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells

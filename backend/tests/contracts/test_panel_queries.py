@@ -30,7 +30,6 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS, TaskPerformanceRow
-from idhazh.ledger.judge_contract import describe_ledger
 
 pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
@@ -377,8 +376,8 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
         "summary-quality-evals": EvalRow.csv_columns(),
         # The compact ledger keeps the winning writer's envelope attempt next to the row.
-        "threshold-history": (*describe_ledger("threshold-history").json_schema["properties"], "attempt"),
-        "pair-verdicts": (*describe_ledger("pair-verdicts").json_schema["properties"], "attempt"),
+        "threshold-history": (*typescript_columns("SimilarityThresholdStoredRowContract"), "attempt"),
+        "pair-verdicts": (*typescript_columns("SimilarityPairRowContract"), "attempt"),
     }
 
 
