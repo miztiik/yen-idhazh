@@ -1,0 +1,68 @@
+{
+  "version": "2026-12-26",
+  "browser": {
+    "window_days": 7,
+    "max_window_days": 92,
+    "stories_per_answer": { "desktop": 6, "phone": 3 },
+    "story_chars_max": 800,
+    "fusion_k": 60,
+    "headline_words": "fill",
+    "stop_words": [
+      "a", "about", "above", "after", "again", "against", "all", "also", "am", "amid", "among", "amongst", "an", "and",
+      "any", "anybody", "anyone", "anything", "appear", "appeared", "appears", "are", "arent", "around", "article",
+      "articles", "as", "at",
+      "be", "because", "been", "before", "being", "below", "between", "big", "biggest", "both", "brief", "briefing",
+      "but", "by",
+      "came", "can", "cant", "carried", "catch", "come", "concerning", "could", "couldnt", "count", "cover",
+      "coverage", "covered", "covers",
+      "day", "days", "describe", "did", "didnt", "different", "digest", "do", "does", "doesnt", "doing", "done", "dont",
+      "during",
+      "each", "eight", "either", "else", "even", "ever", "every", "explain", "featured", "few", "five", "for", "four",
+      "from",
+      "get", "gist", "give", "go", "going", "got",
+      "had", "happen", "happened", "happening", "happens", "has", "hasnt", "have", "havent", "having", "he",
+      "headline", "headlines", "her", "here", "hers", "highlights", "him", "his", "how",
+      "i", "if", "im", "important", "in", "individual", "interesting", "into", "is", "isnt", "it", "item", "items",
+      "its", "ive",
+      "just", "key", "know", "knowing",
+      "last", "lately", "latest", "list",
+      "main", "many", "may", "me", "mention", "mentioned", "mentioning", "mentions", "might", "miss", "missed",
+      "month", "months", "more", "most", "much", "must", "my",
+      "neither", "never", "new", "news", "nine", "no", "nor", "not", "notable", "noteworthy", "now", "number",
+      "of", "off", "often", "on", "once", "one", "ones", "only", "onto", "or", "other", "our", "out", "over",
+      "overview", "own",
+      "past", "per", "please", "publish", "published",
+      "ran", "recap", "recent", "recently", "regarding", "related", "report", "reports", "roundup", "run", "rundown",
+      "s", "said", "same", "say", "says", "separate", "seven", "several", "shall", "she", "should", "shouldnt", "show",
+      "significant", "since", "six", "so", "some", "something", "still", "stories", "story", "such", "sum",
+      "summaries", "summarise", "summarize", "summary", "summing",
+      "tell", "ten", "than", "that", "thats", "the", "their", "theirs", "them", "then", "there", "theres", "these",
+      "they", "this", "those", "three", "through", "time", "times", "tldr", "to", "today", "tonight", "too", "top",
+      "total", "toward", "towards", "two",
+      "under", "unique", "until", "up", "update", "updates", "upon", "us",
+      "very", "via",
+      "was", "wasnt", "we", "week", "weeks", "were", "werent", "what", "whats", "when", "where", "whether", "which",
+      "while", "who", "whom", "whose", "why", "will", "with", "within", "without", "wont", "worth", "would",
+      "wouldnt", "wrap",
+      "year", "years", "yesterday", "yet", "you", "your"
+    ],
+    "overview_words": [
+      "front page", "a round up", "the round up", "top 3 stories", "top 5 stories", "top 10 stories",
+      "top 3 headlines", "top 5 headlines", "top 10 headlines"
+    ],
+    "follow_up_words": [
+      "it", "its", "they", "them", "their", "theirs", "these", "those", "he", "him", "his", "she", "her", "hers",
+      "else", "also", "about this", "about that", "on this", "on that", "of this", "of that", "is this", "is that",
+      "was this", "was that", "did this", "did that", "does this", "does that", "this one", "that one",
+      "this story", "that story", "more about", "more on", "tell me more", "more detail", "more details",
+      "what about", "how about", "how come", "why so", "the same", "the first one", "the second one",
+      "the third one", "another one", "go on"
+    ],
+    "bare_follow_up_words": ["why", "how"],
+    "count_phrases": [
+      "how many stories", "how many articles", "how many headlines", "how many reports", "how many items",
+      "how many of the stories", "how many of the headlines", "how many times", "how often",
+      "number of stories", "number of articles", "number of headlines", "count the stories", "count the headlines"
+    ]
+  }
+}

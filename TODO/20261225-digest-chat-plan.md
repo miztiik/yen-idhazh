@@ -47,7 +47,7 @@ Table D - Status
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Move search to Transformers.js 4 | - | A | PENDING | - | - | - |
-| 2 | Choose the stories an answer reads | - | A | PENDING | - | - | - |
+| 2 | Choose the stories an answer reads | - | A | DONE | chat-row2 | - | chat-row2 |
 | 3 | Load the model ladder and measure it | 1, 2 | B | PENDING | - | - | - |
 | 4 | Write, check and score answers in CI | 3 | C | PENDING | - | - | - |
 | 5 | The ask page | 4 | D | PENDING | - | - | - |
@@ -127,11 +127,11 @@ Table I - Row 2 decisions
 | ID | Decision | Authority |
 | --- | --- | --- |
 | I1 | Rules classify the question, first match wins: `count` on a count phrase; `follow_up` on a follow-up word with an earlier turn; `overview` on an overview word or when no content word remains; else `question` | Andre |
-| I2 | A `question` fuses meaning rank (MiniLM over the month index, above `assist.similarity_floor`) with headline keyword rank by rank (`fusion_k`); date words leave both | Andre |
+| I2 | A `question` ranks by meaning (MiniLM over the month index, above `assist.similarity_floor`); headline keywords fill only the places meaning leaves empty; date words leave both. Fusing the two by rank (`fusion_k`) measured 0.574 against 0.589 recall at 6, so it stays a setting (`headline_words`) | Andre; this row's measurement |
 | I3 | An `overview` takes the window's `leads`, newest day first, then the highest `rank_score` | Editor |
-| I4 | A `follow_up` searches the new question and the previous plus new, fuses them, and keeps the last answer's cited stories | Andre |
+| I4 | A `follow_up` searches the new question and the previous plus new, fuses them, and keeps the last answer's cited stories in at most half the places, rounded up, while new matches exist; `why` or `how` with an earlier turn, no topic word and no date is also a `follow_up` | Andre |
 | I5 | For a `count`, code writes the sentence from headlines holding every content word; the model never states a count | Andre |
-| I6 | The window is `window_days`; date words (UTC) widen it up to `max_window_days`; every read is bounded by it | CLAUDE.md Guardrail #12 |
+| I6 | The window is `window_days`; date words (UTC) set it instead, no further back than `max_window_days`; every read is bounded by it | CLAUDE.md Guardrail #12 |
 | I7 | The measurement runs from `frontend/scripts/`, so it ranks with the site's own search code, which producers may not import | CLAUDE.md section 4 |
 
 Table J - Row 2 rejected alternatives
