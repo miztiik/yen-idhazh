@@ -4,8 +4,8 @@
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
-the panel on `/console/voices/` that draws a source's saved countdown toward the
-former retirement rule.
+the panel on `/console/voices/ranking/` that draws a source's saved countdown
+toward the former retirement rule.
 
 The chart rules these obey are
 [the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md).
@@ -229,7 +229,7 @@ extraction can succeed while the full request still exceeds model context.
 ## A saved countdown is drawn as an area, never as a fraction in a chip
 
 `Source retirement evidence` is one row per source on
-`/console/voices/`: the name, a target bar of the trailing share against the
+`/console/voices/ranking/`: the name, a target bar of the trailing share against the
 former threshold, and a square a day beneath it. It reads the source-health
 view at build time, so it draws the publication that wrote that view and
 nothing since, and the window control does not change it. Nothing retires a

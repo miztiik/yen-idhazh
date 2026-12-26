@@ -2,23 +2,19 @@
 
 **Last Updated**: 2026-12-26
 
-`/console/voices/` answers two questions in six panels. The order, stable ids,
-judged inventory and route thresholds live in `config/console/voices.json`.
-The owning page reads the immutable console configuration; its server load
-does not serialize another console configuration or an article ledger.
+The Voices route answers two questions in six panels, on two tabs.
+`/console/voices/` says what the sources supplied and what failed.
+`/console/voices/ranking/` says where each source stands and what the ranking did
+with its articles. Each tab is its own prerendered page, so a link or a reload
+opens the same view, and only the open tab's panels mount and query. The order,
+stable ids, judged inventory and route thresholds live in
+`config/console/voices.json`. Each page reads the immutable console
+configuration; its server load does not serialize another console configuration
+or an article ledger.
 
-## What the sources supplied
+## The Voices tab: what the sources supplied
 
-1. **`source-health` - Source health and yield.** The source-health view,
-   rebuilt at every publication, keeps reading, retirement and yield separate,
-   and points to Data Explorer's `feed-health-state` for request-level detail.
-   Every reading state appears, including states containing no sources (an empty
-   `unavailable` aside). Held sources are named loudest-state first, with curated
-   title, stable id, what is withheld, offers and publications. A shared-scale
-   ranked yield list compares each source against the best source. The view's
-   complete-day floor decides whether it prints counts or rates; source-owned
-   failures are never subtracted from both denominator and numerator.
-2. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
+1. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
    record (no job files feed reads now) and native `feedsFailedQuery` meet in
    two tile rows per source: feed
    above article. Filled means failure, outlined means recorded without a
@@ -48,7 +44,7 @@ does not serialize another console configuration or an article ledger.
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
    partial evidence.
-3. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
+2. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
    ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
    cannot support this comparison. Robots, previous attempts/retries, connecting,
    waiting for headers and the remaining fetch time split the whole only when
@@ -61,6 +57,17 @@ does not serialize another console configuration or an article ledger.
    the whole, the breakdown is refused, not clamped. The whole can remain useful
    with an explicitly unknown split. The retry-count statement requires recorded
    retry evidence, not an empty list.
+## The Ranking tab: where the sources stand
+
+3. **`source-health` - Source health and yield.** The source-health view,
+   rebuilt at every publication, keeps reading, retirement and yield separate,
+   and points to Data Explorer's `feed-health-state` for request-level detail.
+   Every reading state appears, including states containing no sources (an empty
+   `unavailable` aside). Held sources are named loudest-state first, with curated
+   title, stable id, what is withheld, offers and publications. A shared-scale
+   ranked yield list compares each source against the best source. The view's
+   complete-day floor decides whether it prints counts or rates; source-owned
+   failures are never subtracted from both denominator and numerator.
 4. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
@@ -71,7 +78,7 @@ does not serialize another console configuration or an article ledger.
    Rows below either evidence floor retain their squares and counts but acquire
    no countdown. Empty and missing view readings have different sentences.
 
-## What the ranking did
+## The Ranking tab: what the ranking did
 
 5. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
@@ -106,7 +113,7 @@ disjoint preset-bounded spans, so a later article day neither rolls the paired
 comparison off the feed record nor makes the query read an unrelated gap.
 Newest-day choice does not follow the selected window.
 
-The route owns one pending standing and one delayed shimmer. Native bodies are
+Each tab owns one pending standing and one delayed shimmer. Native bodies are
 value- and date-free in the built document. Loading reserves an axis frame
 without fictitious bars; settled record frames use the shared words:
 "Nothing recorded," "Not published yet" and "Did not arrive." A successful empty
@@ -138,6 +145,10 @@ and feed records on the real route. Compiled component tests are additional
 checks, not substitutes for those built-route states.
 
 ## Design rationale
+
+The route is two tabs rather than one page. One page put failing feeds below the
+source census and mounted every panel at once. The tabs replace the group
+headings and their rail links, as on Operations.
 
 The per-source cut plot, `Sources cut short most often`, is permanently removed
 with its query and geometry. `Article inputs cut before summarizing` on
