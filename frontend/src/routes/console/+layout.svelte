@@ -305,7 +305,7 @@
 					<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 				</button>
 			{/if}
-			<ThemeToggle compact />
+			<ThemeToggle />
 		</div>
 		<HorizonBeam active={windowSource.busy} placement="bottom" thicknessPx={2} reducedOpacity={0.55} />
 	</header>

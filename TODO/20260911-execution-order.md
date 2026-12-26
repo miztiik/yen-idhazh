@@ -30,9 +30,9 @@ Derived 2026-09-11 in a worktree at `origin/main`, by parsing each row's own `Fi
 
 ## 1. Why the opening wave was seven
 
-**The dispatch list is not here, and no list of ready rows is.** Run `python backend/utilities/plan_status.py --ready` for that answer plus drift; it reads the Reckoners, writes nothing, and cannot go stale because it is derived at the moment you ask. What is worth reading on this page is the REASONING a generator cannot produce: **which rows write the same file**, why a wave is the size it is, and what it costs. [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) owns how to resume work and check a row before dispatch.
+**The dispatch list is not here, and no list of ready rows is.** What is worth reading on this page is the reasoning: **which rows write the same file**, why a wave is the size it is, and what it costs. [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md) owns how to resume work and check a row before dispatch.
 
-The opening wave landed. A row's change updates its own Reckoner line, as required by [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md). Read the queue again for current readiness; the counts below describe the original scheduling calculation, not today's work.
+The opening wave landed. A row's change updates its own Reckoner line, as required by [`../docs/how-to/execute-a-plan.md`](../docs/how-to/execute-a-plan.md). Read the Reckoners again for current readiness; the counts below describe the original scheduling calculation, not today's work.
 
 **Nineteen were unblocked; seven could run at once.** The other twelve were blocked by a *file*, not by a dependency, and section 3 is where that is proved. **Exactly one of the nineteen collided with nothing else in the set: plan 26 row #2.**
 
@@ -215,7 +215,7 @@ These are the ones a person composing a wave by reading two plan titles would ge
 
 ## 7. What this page does not do
 
-It schedules nothing outside these five plans. Measured 2026-09-11 with `python backend/utilities/plan_status.py`: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md), [`20260827-summarizer-fine-tuning-plan.md`](20260827-summarizer-fine-tuning-plan.md) and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) are open and are not on it; the one edge that reaches one of them is in section 4. Plans 12 to 22 are a chain behind plan 11 and are not on it either. Unscheduled is not closed.
+It schedules nothing outside these five plans. Measured 2026-09-11: **eighteen plan-docs under `TODO/` carry a live row, and this page covers five of them.** [`20260823-known-defects-plan.md`](20260823-known-defects-plan.md), [`20260827-summarizer-fine-tuning-plan.md`](20260827-summarizer-fine-tuning-plan.md) and [`20260907-growing-reads-window-plan.md`](20260907-growing-reads-window-plan.md) are open and are not on it; the one edge that reaches one of them is in section 4. Plans 12 to 22 are a chain behind plan 11 and are not on it either. Unscheduled is not closed.
 
 It changes no decision, no oracle, no measurement and no vocabulary in any plan. It moves no row between groups. Where it disagrees with a plan, the plan wins.
 

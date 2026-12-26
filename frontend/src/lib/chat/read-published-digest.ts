@@ -5,7 +5,7 @@ import { loadIndex, loadVectors } from '$lib/assist/index';
 import { embedQuery } from '$lib/assist/loader';
 import { monthsInRange } from '$lib/assist/month';
 import { decodeVectorAt, rank, searchable, type SearchableMonth } from '$lib/assist/search';
-import type { DigestReader } from '../../../../packages/digest-chat/src/gather-stories';
+import type { DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
 
 export function readPublishedDigest(months: readonly string[], similarityFloor: number): DigestReader {
 	return {

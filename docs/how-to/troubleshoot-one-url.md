@@ -14,8 +14,9 @@ project does not support local model inference or arbitrary-URL runs.
    ```
 
 2. Use the run's `captures-<shard>` artifacts to inspect model prompts, replies
-   and timings. Follow
-   [How to analyze a pipeline artifact](analyze-a-pipeline-artifact.md).
+   and timings. Download them with
+   `gh run download <run-id> --pattern 'captures-*'`; each file is one model
+   call's prompt and raw reply as JSON.
 
 3. If the run has no captures, inspect its workflow logs and the capture
    settings for that run. Captures are not guaranteed when both prompt and reply
@@ -24,8 +25,7 @@ project does not support local model inference or arbitrary-URL runs.
 The item-health ledger records the stage, outcome, failure code and timings for
 each planned item. See
 [item health](../architecture/sources/item-health.md) for its fields and
-[pipeline artifacts](analyze-a-pipeline-artifact.md) for the detailed model
-request record.
+[CI artifacts](../reference/ci-environment.md) for how long captures are kept.
 
 ## Test the production path
 

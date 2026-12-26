@@ -70,7 +70,7 @@ test.describe('the asset base URL ships shut', () => {
 	});
 
 	test('the chat model origins are the model host and the CDN names the chat config lists', () => {
-		const { browser } = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'digest-chat.json'), 'utf8'));
+		const { browser } = JSON.parse(readFileSync(join(FRONTEND, '..', 'config', 'curious-chat', 'settings.json'), 'utf8'));
 		expect(chatModelOrigins()).toEqual([browser.model_host, ...browser.model_cdn_origins]);
 		for (const origin of chatModelOrigins()) expect(new URL(origin).origin).toBe(origin);
 	});
