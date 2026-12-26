@@ -9,15 +9,19 @@
 	let markerPassed = $state(false);
 	let scrollY = $state(0);
 	let innerHeight = $state(0);
-	// A page may ask for its own distance, in window heights, before the button shows.
+	let scrollingUp = $state(false);
+	let lastY = 0;
+	// A page may ask for its own distance, in window heights, before the button can show.
 	const viewports = $derived(typeof page.data.topViewports === 'number' ? page.data.topViewports : null);
-	const shown = $derived(viewports === null ? markerPassed : scrollY > innerHeight * viewports);
+	const past = $derived(viewports === null ? markerPassed : scrollY > innerHeight * viewports);
 	let observer: IntersectionObserver | undefined;
 
 	// The console's top bar is sticky, so it never leaves the window; its sentinel does.
 	afterNavigate(() => {
 		observer?.disconnect();
 		markerPassed = false;
+		scrollingUp = false;
+		lastY = window.scrollY;
 		const marker = document.querySelector('[data-console-scroll-sentinel]')
 			?? document.querySelector('[data-site-header]');
 		if (marker === null) return;
@@ -28,6 +32,12 @@
 	});
 	onDestroy(() => observer?.disconnect());
 
+	function trackDirection() {
+		if (window.scrollY === lastY) return;
+		scrollingUp = window.scrollY < lastY;
+		lastY = window.scrollY;
+	}
+
 	function goTop() {
 		const heading = document.querySelector<HTMLElement>('main h1');
 		heading?.setAttribute('tabindex', '-1');
@@ -37,10 +47,10 @@
 	}
 </script>
 
-<svelte:window bind:scrollY bind:innerHeight />
+<svelte:window bind:scrollY bind:innerHeight onscroll={trackDirection} />
 
-{#if shown}
-	<button type="button" class="back-to-top" aria-label="Back to top" title="Back to top" data-back-to-top onclick={goTop}>
+{#if past}
+	<button type="button" class="back-to-top" class:resting={!scrollingUp} aria-label="Back to top" title="Back to top" data-back-to-top onclick={goTop}>
 		<Icon id="go-top" size={16} />
 	</button>
 {/if}
@@ -64,7 +74,13 @@
 		color: var(--color-text-secondary);
 		cursor: pointer;
 		transition: border-color var(--dur-fast) var(--ease-standard),
-			color var(--dur-fast) var(--ease-standard);
+			color var(--dur-fast) var(--ease-standard),
+			opacity var(--dur-fast) var(--ease-standard);
+	}
+	/* Out of the way while the reader moves down the page; Tab still reaches it. */
+	.back-to-top.resting:not(:focus-visible) {
+		opacity: 0;
+		pointer-events: none;
 	}
 	.back-to-top::after {
 		content: '';
