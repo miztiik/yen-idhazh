@@ -50,7 +50,6 @@ test('Voices advances article panels without moving the paired feed comparison o
 		date, source_id: sourceId, run_id: `${date}-1`, item_id: itemId, url_key: itemId, stage: 'fetch',
 		outcome: 'failed', code: 'http_server_error', http_status: 503, source_form: 'article', tier: 1,
 		fetch_ms: fetchMs, fetch_connect_ms: 20, fetch_ttfb_ms: 30, robots_ms: 10, retry_total_ms: 0, retry_count: 0,
-		source_words_before_cap: 300, source_words: 200,
 		selection_score: 1, authority_score: 1, tier_score: 1, feed_weight: 1, feed_reliability: 1,
 		recency_bonus: 0, lens_bonus: 0, watchlist_bonus: 0, carriage_step: 0
 	});
@@ -94,7 +93,6 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(failures.locator('[data-feed-reliability]')).toHaveAttribute('data-feed-checked', '4');
 	await expect(failures.getByText('Article fetches on 22 Aug 2026 UTC are awaiting feed reads. The last observed feed read was on 20 Aug 2026 UTC.')).toBeVisible();
 	await expect(panel('fetch-time').locator('[data-lede]')).toContainText('live-source is slowest');
-	await expect(panel('source-cuts').locator('[data-lede]')).toContainText('live-source lost text');
 	await panel('why-chosen').scrollIntoViewIfNeeded();
 	await expect(panel('why-chosen').getByText('live-candidate', { exact: true }).first()).toBeVisible();
 

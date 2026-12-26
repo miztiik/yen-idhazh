@@ -9,7 +9,7 @@
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
 	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
-	import { feedsFailedQuery, fetchTimeQuery, sourceCutsQuery, whyChosenQuery } from '$lib/console/queries/voices';
+	import { feedsFailedQuery, fetchTimeQuery, whyChosenQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import { sourceHealth } from '$lib/console/voices/source-health';
@@ -18,7 +18,6 @@
 	import { articleFetchesWaiting, feedFailureRanges, feedsFailed, feedReadNotes, observedFeedDates } from '$lib/console/voices/feeds-failed';
 	import { feedFailurePreview } from '$lib/console/voices/feed-failure-preview';
 	import { fetchTime } from '$lib/console/voices/fetch-time';
-	import { sourceCuts } from '$lib/console/voices/source-cuts';
 	import { whyChosen } from '$lib/console/voices/why-chosen';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
 	import PanelGroup from '$lib/components/PanelGroup.svelte';
@@ -26,7 +25,6 @@
 	import FeedsFailedPanel from '$lib/console/voices/FeedsFailedPanel.svelte';
 	import FetchTimePanel from '$lib/console/voices/FetchTimePanel.svelte';
 	import RetiringPanel from '$lib/console/voices/RetiringPanel.svelte';
-	import SourceCutsPanel from '$lib/console/voices/SourceCutsPanel.svelte';
 	import RankingDiscountPanel from '$lib/console/voices/RankingDiscountPanel.svelte';
 	import WhyChosenPanel from '$lib/console/voices/WhyChosenPanel.svelte';
 
@@ -43,12 +41,10 @@
 	let feedsAnswer = $state<Answer>('pending');
 	let laterAnswer = $state<Answer>({ state: 'quiet' });
 	let fetchAnswer = $state<Answer>('pending');
-	let cutsAnswer = $state<Answer>('pending');
 	let chosenAnswer = $state<Answer>('pending');
 	let span = $state<Range | null>(null);
 	let laterSpan = $state<Range | null>(null);
 	let fetchSpan = $state<Range | null>(null);
-	let cutsSpan = $state<Range | null>(null);
 	let chosenSpan = $state<Range | null>(null);
 	let epoch = 0;
 	let ticketSeq = 0;
@@ -58,8 +54,8 @@
 	const group1Id = config.panel_groups[1].id;
 	const group1Visible = $derived(visibleGroups.has(group1Id));
 	const answers = $derived(group1Visible
-		? [feedsAnswer, laterAnswer, fetchAnswer, cutsAnswer, chosenAnswer]
-		: [feedsAnswer, laterAnswer, fetchAnswer, cutsAnswer]);
+		? [feedsAnswer, laterAnswer, fetchAnswer, chosenAnswer]
+		: [feedsAnswer, laterAnswer, fetchAnswer]);
 	const busy = $derived(answers.includes('pending'));
 	const census = $derived(sourceHealth(data.sourceView, console.source_rows));
 	const discount = $derived(rankingDiscount(data.sourceView, console.source_rows));
@@ -72,7 +68,6 @@
 		? null : feedsFailed(data.feedInput, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
 			knobs.article_fails_marked, knobs.article_fails_named));
 	const times = $derived(fetchTime(rowsOf(fetchAnswer), console.source_rows, data.number_format));
-	const cuts = $derived(cutsSpan === null ? null : sourceCuts(rowsOf(cutsAnswer), cutsSpan, console.source_rows));
 	const chosen = $derived(whyChosen(rowsOf(chosenAnswer), knobs.why_chosen_rows));
 	const articleState = $derived(span === null && laterSpan !== null && feedsAnswer !== 'pending'
 		? laterAnswer !== 'pending' && laterAnswer.state === 'ok' ? 'quiet' : stateOf(laterAnswer)
@@ -88,7 +83,6 @@
 		...panelSourceNotes(feedsFailedQuery.ledger, feedsAnswer, span),
 		...panelSourceNotes(feedsFailedQuery.ledger, laterAnswer, laterSpan),
 		...panelSourceNotes(fetchTimeQuery.ledger, fetchAnswer, fetchSpan),
-		...panelSourceNotes(sourceCutsQuery.ledger, cutsAnswer, cutsSpan),
 		...(group1Visible ? panelSourceNotes(whyChosenQuery.ledger, chosenAnswer, chosenSpan) : [])
 	]);
 
@@ -152,11 +146,10 @@
 		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
 		const needLater = !retry || stateOf(laterAnswer) === 'unreachable';
 		const needFetch = !retry || stateOf(fetchAnswer) === 'unreachable';
-		const needCuts = !retry || stateOf(cutsAnswer) === 'unreachable';
 		const needChosen = group1Visible && (!retry || stateOf(chosenAnswer) === 'unreachable');
 		if (retry) retryAsks([
 			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : []),
-			...(needCuts ? [sourceCutsQuery] : []), ...(needChosen ? [whyChosenQuery] : [])
+			...(needChosen ? [whyChosenQuery] : [])
 		]);
 		const tickets = new Map<Slot, number>();
 		const claim = (slot: Slot) => {
@@ -167,7 +160,6 @@
 		if (needFeeds) { claim('feeds'); feedsAnswer = 'pending'; }
 		if (needLater) { claim('later'); laterAnswer = 'pending'; }
 		if (needFetch) { claim('fetch'); fetchAnswer = 'pending'; }
-		if (needCuts) { claim('cuts'); cutsAnswer = 'pending'; }
 		if (needChosen) { claim('chosen'); chosenStarted = true; chosenAnswer = 'pending'; }
 		const active = (slot?: Slot) => runEpoch === epoch && current === readSession() &&
 			(slot === undefined || askTicket.get(slot) === tickets.get(slot));
@@ -180,12 +172,10 @@
 		const paired = failureRanges?.paired ?? null;
 		const later = failureRanges?.later ?? null;
 		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
-		const c = rangeFor(sourceCutsQuery, days, found, console.window_presets);
 		const y = rangeFor(whyChosenQuery, days, found, console.window_presets);
 		if (needFeeds) span = paired;
 		if (needLater) laterSpan = later;
 		if (needFetch) fetchSpan = 'from' in t ? t : null;
-		if (needCuts) cutsSpan = 'from' in c ? c : null;
 		if (needChosen) chosenSpan = 'from' in y ? y : null;
 		const publish = (slot: Slot, answer: Answer) => {
 			if (active(slot)) slots[slot].publish(answer);
@@ -203,10 +193,6 @@
 			if ('from' in t) batch.push({ id: 'fetch', query: fetchTimeQuery, range: t });
 			else publish('fetch', t);
 		}
-		if (needCuts) {
-			if ('from' in c) batch.push({ id: 'cuts', query: sourceCutsQuery, range: c });
-			else publish('cuts', c);
-		}
 		if (needChosen) {
 			if ('from' in y) batch.push({ id: 'chosen', query: whyChosenQuery, range: y });
 			else publish('chosen', y);
@@ -219,18 +205,16 @@
 		}
 		await Promise.all(pending);
 	}
-	type Slot = 'feeds' | 'later' | 'fetch' | 'cuts' | 'chosen';
+	type Slot = 'feeds' | 'later' | 'fetch' | 'chosen';
 	const slots: Record<Slot, { query: PanelQuery; answer: () => Answer; range: () => Range | null; publish: (answer: Answer) => void }> = {
 		feeds: { query: feedsFailedQuery, answer: () => feedsAnswer, range: () => span, publish: (answer) => { feedsAnswer = answer; } },
 		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } },
 		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } },
-		cuts: { query: sourceCutsQuery, answer: () => cutsAnswer, range: () => cutsSpan, publish: (answer) => { cutsAnswer = answer; } },
 		chosen: { query: whyChosenQuery, answer: () => chosenAnswer, range: () => chosenSpan, publish: (answer) => { chosenAnswer = answer; } }
 	};
 	providePanelControls((id) => {
 		const used: readonly Slot[] = id === 'feeds-failed' ? ['feeds', 'later']
-			: id === 'fetch-time' ? ['fetch'] : id === 'source-cuts' ? ['cuts']
-				: id === 'why-chosen' ? ['chosen'] : [];
+			: id === 'fetch-time' ? ['fetch'] : id === 'why-chosen' ? ['chosen'] : [];
 		if (!ready || used.length === 0) return undefined;
 		const currentAnswers = used.map((slot) => slots[slot].answer());
 		const bounded = used.flatMap((slot) => {
@@ -260,7 +244,6 @@
 			width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={feedReadNotes(data.feedInput, feedWindow)}/>
 		<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>
-		<SourceCutsPanel days={windowDays} view={cuts} panelState={stateOf(cutsAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(cutsAnswer, cutsSpan)}/>
 	</PanelGroup>
 	<PanelGroup id={config.panel_groups[1].id} title={config.panel_groups[1].title} panels={config.panel_groups[1].panels.length} defer onVisible={() => revealGroup(group1Id)}>
 		<RankingDiscountPanel {discount} width={console.chart_width} height={console.chart_height}/>
