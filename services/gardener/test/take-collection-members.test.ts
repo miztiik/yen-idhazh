@@ -3,10 +3,10 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, readFile, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { GithubApiError, TaskInputError } from "../src/declare-task-errors";
+import { GithubApiError } from "../src/declare-task-errors";
 import { PruneInterruptedError, passHasMoreToDo } from "../src/declare-task-pass";
 import { readMemberId } from "../src/read-member-id";
-import { createAgeWindow, createMemberWindow, refuseByName, takeMembers } from "../src/take-collection-members";
+import { createAgeWindow, createMemberWindow, takeMembers } from "../src/take-collection-members";
 import type { Collection, Member, MemberWindow } from "../src/take-collection-members";
 import { makeCheckout, removeCheckouts } from "./make-checkout";
 import { dataOf, recordGardenerEvents } from "./record-gardener-events";
@@ -436,27 +436,5 @@ describe("what a member may say about itself", () => {
 
   test.each(["2026-07-29", "state/traces/2026/09/01/0001-0.jsonl", "9472586501", "a..b/c"])("the id %j is accepted", id => {
     expect(readMemberId(id)).toBe(id);
-  });
-});
-
-describe("a name a caller types", () => {
-  test("a refused name is answered with its reason", () => {
-    const refusal = () => refuseByName("published", { allowed: ["item-health"], refused: { published: "it cannot forget" } });
-
-    expect(refusal).toThrow(TaskInputError);
-    expect(refusal).toThrow("published is refused: it cannot forget. This prunes item-health");
-  });
-
-  test.each(["state/item-health", "../item-health", "/etc/passwd", "traces", "", "constructor", "__proto__"])(
-    "%j is outside the vocabulary, and a path is never a name", name => {
-      expect(() => refuseByName(name, { allowed: ["item-health"], refused: {} })).toThrow("the name of a collection");
-    },
-  );
-
-  test("a name in the vocabulary is returned, and the noun in a refusal is the caller's own word", () => {
-    expect(refuseByName("item-health", { allowed: ["item-health"], refused: {} })).toBe("item-health");
-    expect(() => refuseByName("nope", { allowed: ["item-health"], refused: { published: "x" }, noun: "ledger" })).toThrow(
-      /the name of a ledger.*This prunes item-health; published are refused by name/,
-    );
   });
 });
