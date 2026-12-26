@@ -1,7 +1,8 @@
 {
-  "version": "2026-12-14",
+  "version": "2026-12-26",
   "include_model_guardrails_canaries": true,
   "model_guardrails_canary_limit": 2,
+  "model_guardrails_canary_catch_up_limit": 6,
   "model_guardrails_canary_lookback_days": 7,
   "canaries": [
     {
