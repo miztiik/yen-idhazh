@@ -14,8 +14,9 @@
  * name nobody wrote would otherwise look exactly like a reading nobody took.
  *
  * **A row is placed in the span by its `date` cell**, or, in a ledger whose rows
- * carry none, by `covers`, the day the door filed it under. Every packed row
- * carries `covers`, and where a row has a `date` the two hold the same day.
+ * carry none, by `covers`, the day the door filed it under. Every row the door
+ * writes carries `covers`, and where it has a `date` the two hold the same day.
+ * A planner ledger's rows carry `date` alone.
  *
  * **An integer comes back as a `number`.** The engine hands a 64-bit integer
  * back as a `BigInt`, and one outside the safe range is refused by name rather
@@ -33,9 +34,10 @@ import { nativeServingColumns } from './serving-metric-columns';
  *  `ledger.keys.DATE_CELL`. */
 export const DATE_COLUMN = 'date';
 
-/** The UTC day the door filed a row under, which every packed row carries. A row
- *  whose contract has no `date` - the hand marks of the holdout - is placed in a
- *  span by this instead; for every other row the two cells hold the same day. */
+/** The UTC day the door filed a row under, which every row the door writes
+ *  carries. A row whose contract has no `date` - the hand marks of the holdout -
+ *  is placed in a span by this instead; where a row holds both, the two name the
+ *  same day. */
 export const FILED_DAY_COLUMN = 'covers';
 
 /** A value a statement binds. */
@@ -106,6 +108,19 @@ function dayColumn(present: ReadonlySet<string>): string | null {
 	return null;
 }
 
+/** The column a file is cut on: the day it was filed under, or, in a planner file,
+ *  which holds no `covers`, the row's own `date`. */
+function filedDayColumn(columns: ReadonlySet<string>): string | null {
+	if (columns.has(FILED_DAY_COLUMN)) return FILED_DAY_COLUMN;
+	if (columns.has(DATE_COLUMN)) return DATE_COLUMN;
+	return null;
+}
+
+/** A day column as SQL, or NULL, which no span holds. */
+function dayCell(column: string | null): string {
+	return column === null ? 'NULL' : quoted(column);
+}
+
 /** The one statement a slice runs, and the values it binds, in order. `until` is
  *  the last day asked for, already clamped to the newest day compacted. */
 export function statementFor(
@@ -129,7 +144,7 @@ function selectionFor(
 		.map((column) => !present.has(column) ? `NULL AS ${quoted(column)}`
 			: jsonColumns.includes(column) ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
 		.join(', ');
-	const day = placed === null ? 'NULL' : quoted(placed);
+	const day = dayCell(placed);
 	return (relation, bind) => {
 		const where = [`${day} >= ${bind(request.from)}`, `${day} <= ${bind(until)}`,
 			...request.where.map((predicate) => clause(predicate, present, bind))];
@@ -143,7 +158,8 @@ function bindSelection(relation: string, inputs: readonly Bound[], select: Retur
 	return { sql, params };
 }
 
-export type OwnedParquet = { name: string; spans: readonly DaySpan[] };
+/** A held file, the days it owns, and its columns. */
+export type OwnedParquet = { name: string; spans: readonly DaySpan[]; columns: ReadonlySet<string> };
 export type HeldParquet = { keeper: PageKeeper; file: WantedFile; name: string };
 
 /** Extract each Parquet file's top-level column names from `parquet_schema(...)` rows. */
@@ -184,12 +200,31 @@ async function readParquetColumns(
 	return topLevelColumnsByFile(rows);
 }
 
-/** Resolve the union of present top-level columns across held files, reading only uncached schemas. */
+function schemaOf(byName: ReadonlyMap<string, ReadonlySet<string>>, name: string): ReadonlySet<string> {
+	const columns = byName.get(name);
+	if (columns === undefined) throw new Error(`parquet_schema returned no schema for ${name}`);
+	return columns;
+}
+
+/** The cell each named file is cut on, read from its footer. */
+export async function dayCellsOf(engine: QueryEngine, names: readonly string[]): Promise<Map<string, string>> {
+	if (names.length === 0) return new Map();
+	const byName = await readParquetColumns(engine, names);
+	return new Map(names.map((name) => [name, dayCell(filedDayColumn(schemaOf(byName, name)))]));
+}
+
+/** Each held file's top-level columns by its engine name, and their union,
+ *  reading only uncached schemas. */
 export async function presentColumns(
 	engine: QueryEngine,
 	entries: readonly HeldParquet[]
-): Promise<ReadonlySet<string>> {
+): Promise<{ present: ReadonlySet<string>; byName: ReadonlyMap<string, ReadonlySet<string>> }> {
 	const present = new Set<string>();
+	const byName = new Map<string, ReadonlySet<string>>();
+	const add = (name: string, columns: ReadonlySet<string>) => {
+		byName.set(name, columns);
+		for (const column of columns) present.add(column);
+	};
 	const waiting: { entry: HeldParquet; pending: Promise<ReadonlySet<string> | null> }[] = [];
 	const uncached: HeldParquet[] = [];
 	for (const entry of entries) {
@@ -199,34 +234,26 @@ export async function presentColumns(
 		} else if (cached instanceof Promise) {
 			waiting.push({ entry, pending: cached });
 		} else {
-			for (const column of cached) present.add(column);
+			add(entry.name, cached);
 		}
 	}
 	if (waiting.length > 0) {
 		const settled = await Promise.all(waiting.map(({ pending }) => pending));
 		for (const [at, cols] of settled.entries()) {
 			if (cols === null) uncached.push(waiting[at]!.entry);
-			else for (const column of cols) present.add(column);
+			else add(waiting[at]!.entry.name, cols);
 		}
 	}
 	if (uncached.length > 0) {
 		const names = [...new Set(uncached.map((entry) => entry.name))];
 		const batch = readParquetColumns(engine, names);
 		for (const entry of uncached) {
-			entry.keeper.rememberColumns(entry.file, batch.then((byName) => {
-				const cols = byName.get(entry.name);
-				if (cols === undefined) throw new Error(`parquet_schema returned no schema for ${entry.name}`);
-				return cols;
-			}));
+			entry.keeper.rememberColumns(entry.file, batch.then((read) => schemaOf(read, entry.name)));
 		}
-		const byName = await batch;
-		for (const entry of uncached) {
-			const cols = byName.get(entry.name);
-			if (cols === undefined) throw new Error(`parquet_schema returned no schema for ${entry.name}`);
-			for (const column of cols) present.add(column);
-		}
+		const read = await batch;
+		for (const entry of uncached) add(entry.name, schemaOf(read, entry.name));
 	}
-	return present;
+	return { present, byName };
 }
 
 /** Cut each file at its indexed boundary before unioning. An archive month can
@@ -235,9 +262,10 @@ function ownedRows(files: readonly (string | OwnedParquet)[]): { sql: string; pa
 	const params: Bound[] = [];
 	const parts = files.map((file) => {
 		if (typeof file === 'string') return `SELECT * FROM ${source(listOf([file]))}`;
+		const day = dayCell(filedDayColumn(file.columns));
 		const windows = file.spans.map(({ from, to }) => {
 			params.push(from, to);
-			return `${quoted(FILED_DAY_COLUMN)} BETWEEN ? AND ?`;
+			return `${day} BETWEEN ? AND ?`;
 		});
 		return `SELECT * FROM ${source(listOf([file.name]))} WHERE ${windows.join(' OR ')}`;
 	});
@@ -295,7 +323,7 @@ export async function rowsFor(
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
 	const jsonColumns = ledger === 'task-performance' ? ['task_cgroup', 'process_measurements'] : jsonColumn ? [jsonColumn] : [];
-	const select = selectionFor(present, request, until, jsonColumns, owned ? FILED_DAY_COLUMN : dayColumn(present));
+	const select = selectionFor(present, request, until, jsonColumns, owned ? filedDayColumn(present) : dayColumn(present));
 	const sourceQuery = bindSelection(relation.sql, relation.params, select);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery
 		: tokenDeviationStatement(sourceQuery, tokenHistory.options, tokenHistory.complete);

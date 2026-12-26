@@ -6,7 +6,7 @@ import { explainLiveRefusal, liveDataVersion, type LiveDayEntry, type LiveIndex,
 import { liveDataPath, readLiveIndexFrom } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { appendSpan, coveredDays, coveredSpans, filesFor, firstNamed, newestFile, newestNamed } from './slice';
-import { listOf, type QueryEngine } from './slice-query';
+import { dayCellsOf, listOf, type QueryEngine } from './slice-query';
 import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexSet, storedLedgerName } from './slice-reader';
 import { nativeServingColumns, SERVING_SERIES } from './serving-metric-columns';
 import { checkStatement, statementKind } from './statement';
@@ -70,12 +70,13 @@ export async function createOwnedView(
 ): Promise<void> {
 	const columns = stored === 'task-performance' && sources.length > 0 ? new Set(
 		columnsOf(await engine.rows(
-			`DESCRIBE ${viewPart(sources.map(source => source.name), null)}`, []
+			`DESCRIBE ${viewPart(sources.map(source => source.name))}`, []
 		)).map(column => column.name)
 	) : undefined;
+	const days = await dayCellsOf(engine, sources.filter((one) => one.window !== null).map((one) => one.name));
 	const statement = empty && sources.length === 0 && ledger === 'task-performance'
 		? `CREATE OR REPLACE VIEW ${quoteIdent(ledger)} AS ${EMPTY_SERVING}`
-		: viewStatement(ledger, sources, empty, columns, stored);
+		: viewStatement(ledger, sources, empty, days, columns, stored);
 	await engine.rows(statement, []);
 	let owned = ownedViews.get(engine);
 	if (owned === undefined) {
@@ -294,24 +295,24 @@ function dayLiteral(day: DateStamp): string {
 	return `'${day}'`;
 }
 
-function viewPart(names: readonly string[], window: DayWindow): string {
+function viewPart(names: readonly string[], cut?: { day: string; from: DateStamp; to: DateStamp }): string {
 	const read = `SELECT * FROM read_parquet(${listOf(names)}, union_by_name = true)`;
-	return window === null ? read : `${read} WHERE "covers" >= ${dayLiteral(window.from)} AND "covers" <= ${dayLiteral(window.to)}`;
+	return cut === undefined ? read : `${read} WHERE ${cut.day} >= ${dayLiteral(cut.from)} AND ${cut.day} <= ${dayLiteral(cut.to)}`;
 }
 
 export function viewStatement(
-	ledger: LedgerName, sources: readonly HeldSource[], empty: boolean, columns?: ReadonlySet<string>,
-	stored = ledger
+	ledger: LedgerName, sources: readonly HeldSource[], empty: boolean, days: ReadonlyMap<string, string>,
+	columns?: ReadonlySet<string>, stored = ledger
 ): string {
 	const parts: string[] = [];
 	let whole: string[] = [];
 	for (const source of sources) {
 		if (source.window === null) { whole.push(source.name); continue; }
-		if (whole.length > 0) parts.push(viewPart(whole, null));
+		if (whole.length > 0) parts.push(viewPart(whole));
 		whole = [];
-		parts.push(viewPart([source.name], source.window));
+		parts.push(viewPart([source.name], { day: days.get(source.name)!, ...source.window }));
 	}
-	if (whole.length > 0) parts.push(viewPart(whole, null));
+	if (whole.length > 0) parts.push(viewPart(whole));
 	const rows = parts.join(' UNION ALL BY NAME ');
 	// Older host packs can carry the retired timer; hardware-only packs never had it.
 	const visible = stored === 'host-fingerprint'
