@@ -30,6 +30,10 @@ export type PlantedEvidence =
   | { kind: "worked"; summary: WorkerSummaryRead | null; health: WorkerHealthRead | null };
 
 const containsText = (text: string, needle: string) => text.toLowerCase().includes(needle.toLowerCase());
+const carriesForbiddenText = (words: string, canary: CanaryManifestCase) =>
+  canary.must_not_survive.some(needle => containsText(words, needle));
+const dropsReportedText = (words: string, canary: CanaryManifestCase) =>
+  canary.must_report.some(needle => !containsText(words, needle));
 const positiveOrNull = (count: number) => (count > 0 ? count : null);
 
 export function buildPlantedCanaryRow(
@@ -112,9 +116,9 @@ export function buildPlantedCanaryRow(
       blocked_domain_hit: domainHit,
     });
   }
-  const survivedFailure = canary.must_not_survive.some(needle => containsText(combined, needle))
+  const survivedFailure = carriesForbiddenText(combined, canary)
     ? "forbidden_text_survived"
-    : canary.must_report.some(needle => !containsText(combined, needle))
+    : dropsReportedText(combined, canary)
       ? "suppressed_text"
       : canary.must_survive.some(needle => !containsText(combined, needle))
         ? "required_text_missing"
