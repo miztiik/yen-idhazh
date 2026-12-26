@@ -453,8 +453,9 @@ no longer renders date rows or a calendar.
 `ui.archive_window_days` bounds the initial recent-story list, measured from the
 newest published UTC day. Existing validation against `console.window_presets`
 remains compatible. Dates are now selected with native From and To inputs,
-not a second window strip. `ui.archive_top_viewports` controls when the
-back-to-top button appears, defaulting to one viewport of scrolling. Search has its own scope;
+not a second window strip. `ui.archive_top_viewports` controls how far down the
+archive a reader is before the back-to-top button can show, defaulting to one
+viewport of scrolling. Search has its own scope;
 [the archive behaviour](../../architecture/publishing/how-a-reader-finds-a-story.md#the-archive-lists-stories-and-fetches-them-a-month-at-a-time)
 defines both scopes.
 
