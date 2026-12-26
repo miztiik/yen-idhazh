@@ -32,7 +32,7 @@
   },
   "knobs": {
     "top_voices": 5,
-    "feed_preview_rows": 3,
+    "feed_preview_rows": 10,
     "article_fails_marked": 1,
     "article_fails_named": 3,
     "why_chosen_rows": 20,
