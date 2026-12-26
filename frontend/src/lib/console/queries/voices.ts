@@ -20,6 +20,13 @@ export const whyChosenQuery = {
 	span: 'newest-day'
 } as const satisfies DeclaredPanelQuery;
 
+export const topVoicesQuery = {
+	name: 'topVoicesQuery', ledger: 'item-health',
+	columns: ['date', 'run_id', 'item_id', 'source_id', 'outcome'],
+	where: [{ column: 'outcome', op: '=', value: 'ok' }],
+	span: 'window'
+} as const satisfies DeclaredPanelQuery;
+
 export const classificationQuery = {
 	name: 'classificationQuery', ledger: 'item-health',
 	columns: ['date', 'run_id', 'item_id', 'outcome', 'article_kind', 'sentiment', 'stance_on_change', 'stance_on_economic_power', 'stance_on_state_power', 'stance_on_borders', 'stance_on_personal_sphere'],
