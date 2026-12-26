@@ -1,6 +1,6 @@
 # Which console surfaces follow the window, and which say why not
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-26
 
 One control at the top of the console sets the span for the whole page. This page
 is the control, and the list of every surface that does not simply follow it -
@@ -220,7 +220,7 @@ Each one says so on the page.
 | `Minutes per visual` | Pipelines | Prints `The rule reads 14 days. Widen the window to see it.` under 14 days | The retirement rule is stated over 14 days. A median of the wrong span is the same figure with a different meaning and nothing on the page to say which one is being read. |
 | Shard bars in `Article timings by recorded shard`, and `Longest article work in the latest recorded run` | Pipelines | Read the newest recorded run in item-health | The bars compare shards of one run, and the ranking uses that run's median work. Only the added daily rate comparison follows the preset. |
 
-Source truncation and item-cost panels now derive their answers from declared
+The truncation and item-cost panels now derive their answers from declared
 native queries over the selected window. Their old per-preset telemetry copies
 are not a reason to retain an unused file reader or pan control.
 

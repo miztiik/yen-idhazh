@@ -277,10 +277,10 @@ export function labelWidth(text: string, size: number | ChartLabels = AXIS_LABEL
 /** The most of a frame a column of row labels may take before the plot stops
  * being the chart.
  *
- * Measured 2026-09-01 at 390 on the built console: `What the cap cost, by
- * source` gave its source names a fixed 168px of a 324px frame, so the plot
- * itself got 144px - 44 percent - and the six tracks drew inside 91px of it. A
- * gutter wider than the plot is a list with a chart in the margin.
+ * Measured 2026-09-01 at 390 on the built console: a label column fixed at 168px
+ * of a 324px frame left the plot 144px - 44 percent - and its six tracks drew
+ * inside 91px of it. A gutter wider than the plot is a list with a chart in the
+ * margin.
  */
 export const MAX_GUTTER_SHARE = 0.3;
 
@@ -347,27 +347,6 @@ export function thinLabels<T extends AxisLabel>(
 	kept.push(last);
 	return kept;
 }
-
-/** The least a chart row may be and still carry two lines of type with air
- * between one row and the next. `rowPitch` clamps to it and never below. */
-export const ROW_PITCH_MIN = 40;
-/** How tall one row of a horizontal chart is, in the frame it was given.
- *
- * `cellFor` in `run-history.ts` grows a run-strip cell the same way, and for
- * the same reason: a pitch that is right for a phone leaves a page-wide chart
- * as a stack of rules with air nowhere. Solve for the frame, then clamp - the
- * floor is the type the row carries and the ceiling is where rows stop reading
- * as one set.
- */
-export function rowPitch(innerWidth: number, min: number, max: number): number {
-	if (!Number.isFinite(innerWidth) || innerWidth <= 0) return min;
-	return Math.max(min, Math.min(max, Math.round(innerWidth * ROW_PITCH_OF_WIDTH)));
-}
-
-/** How tall a row is against the plot it sits in. A track a fortieth of the
- * plot's width reads as a rule rather than as a length. */
-const ROW_PITCH_OF_WIDTH = 1 / 24;
-
 
 /** Where a label anchored this way starts and ends, around its own x. */
 function labelExtent(

@@ -3,7 +3,7 @@
     {
       "id": "what-the-sources-supplied",
       "title": "What the sources supplied",
-      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts"]
+      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring"]
     },
     {
       "id": "what-the-ranking-did",
@@ -11,7 +11,7 @@
       "panels": ["ranking-discount", "why-chosen"]
     }
   ],
-  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts", "ranking-discount", "why-chosen"],
+  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen"],
   "knobs": {
     "feed_preview_rows": 3,
     "article_fails_marked": 1,

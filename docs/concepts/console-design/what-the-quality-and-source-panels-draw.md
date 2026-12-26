@@ -1,11 +1,11 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-26
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
-the panels on `/console/voices/` that draw a source's saved countdown toward the
-former retirement rule and the articles a source loses to the truncation cap.
+the panel on `/console/voices/` that draws a source's saved countdown toward the
+former retirement rule.
 
 The chart rules these obey are
 [the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md).
@@ -278,55 +278,6 @@ A missing view keeps the heading and replaces the rows with one sentence,
 `No source retirement evidence is available.` A panel that shrinks to
 nothing when its data is missing teaches an operator to stop looking at it.
 
-## What the truncation cap cost, by source
-
-`Sources cut short most often` is one row per source, ten of them, and it is the
-only place on the site that names a source next to a number about that source.
-It exists for one decision: **whether raising the truncation cap would actually
-reach a source's articles.** It is a horizontal range plot on a log word-length
-axis - a track from the source's shortest article to its longest, a dot at the
-middle one, and a dashed rule at each cut point across every row. Everything
-right of the widest rule is where the cap bites. The geometry, the margins and
-the four other places the console reports the cap are in
-[../../architecture/publishing/console-truncation.md](../../architecture/publishing/console-truncation.md).
-
-- **The cap is on the chart.** This is the whole defect the plot fixes. Five
- columns of numbers were unreadable because the one number every column had to
- be compared against appeared nowhere in the section.
-- **The rule comes off the rows, never off `extract.truncation_cap_tokens`.** A
- window can hold rows a run wrote under an older cap, and the setting is one
- number: a thirty-day window holds cuts at 1,923 words and at 3,846, and the
- file says only 3,846. A rule from the file also draws in a window where
- nothing was cut.
-- **It sorts by count, never by rate.** Measured over the committed ledger the
- shares run 3 to 67 percent on denominators of 6 to 38 articles, so a rate sort
- puts a source with 4 cuts of 6 above one with 17 of 38 - and it is the
- seventeen that cost the digest its articles. `Share cut` is not a column for
- the same reason it is not the sort key; what a reader loses is the share as a
- number, and both counts are still on the row.
-- **No row is tinted.** The order is the ranking. The confidence ramp means
- good, watch and bad about a summary, and a source at 55 percent is not broken,
- it publishes long articles. The rule itself is drawn in tertiary text rather
- than the low band: a red vertical would say the cap is a fault, and the cap is
- a setting somebody chose.
-- **Ten rows and no `Show more`.** The worst seven hold 69 of 153 cuts, 45
- percent; past ten the tail is sources with a single cut in a week, and a
- control that reveals rows nobody acts on does nothing.
-- **The track is the whole article, cut or not.** A track over the cut articles
- alone would answer a question about the cap with a set the cap produced, and
- it would hide how short the rest of the source's articles are - which is the
- part that says whether the cap is the problem.
-- **No ledger or config name reaches it.** Not `truncation_flagged`, not
- `source_words_before_cap`, not `truncation_cap_tokens`, not `Truncated`.
-- **The two empty states say different things.** `Nothing has recorded an
- article length yet.` means the ledger cannot answer; `No article was cut short
- in these 7 days.` means it answered no. Reading the first as the second is the
- same mistake as reading a null as a zero.
-
-**Nothing is abbreviated at any width.** A source id is the ledger's own
-spelling of a name, so where the name cannot sit beside the plot it moves above
-the track and the row takes one more line of type.
-
 ## Design rationale
 
 **Retiring a diagnostic removes its work, not just its marks.** The
@@ -361,10 +312,8 @@ length against the article is gone for the reason in
 [the summary-console rationale](../../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md#design-rationale).
 
 **A panel belongs to the question it answers, not to the route it was written
-on.** Four panels left `/console/` for `/console/voices/` - the census, the
-ranking weight, the failure list and what the truncation cap cost each source -
-and Pipelines kept none of them. Two of the four draw a chart, so the route they
-left behind lost two charts and the route they arrived on gained its first. The
+on.** The census, the ranking weight and the failure list moved from `/console/`
+to `/console/voices/`, and Pipelines kept none of them. The
 rule the move was decided on is the one this page already applies to a figure: it
 goes where a reader would look for it. An operator asking which feed is broken
 should not have to know that half the answer is filed under "did the runs work".
@@ -375,24 +324,19 @@ of them is edited, and nothing on either page says which to believe.
 **A window control governs the surfaces that declare they follow it, and every
 surface that does not says so in type.** The ranking discount was measured
 over `collect.reliability_window_days` at its publication, so a control that
-redrew it would print a number no run applied. The failure and truncation panels
+redrew it would print a number no run applied. The failure and fetch-time panels
 declare a day count, so the control governs them. Three paragraphs on Voices
 carry `data-window-exempt` and each says in the reader's words which span it is
-over. Unwinding the two panels' windowing was the alternative; it was refused
-because the window is what makes "which source is the cap costing us most,
-lately" answerable, and removing a question to protect a sentence is the wrong
-trade.
+over. Unwinding those two panels' windowing was the alternative; it was refused
+because the window is what makes "what failed lately" answerable, and removing a
+question to protect a sentence is the wrong trade.
 
 ## Rejected alternatives
 
 | Option | Why rejected |
 | --- | --- |
 | The cut share on the run-health strip | A 16px square has no room for a number, and it answers "did it work" rather than "what did it read". |
-| A histogram of article lengths | It answers what the corpus looks like. The panel exists to answer whether raising the cap would reach a source. |
-| A linear length axis on the cut-short plot | The lengths span more than two decades, and linear crushes every short source onto the left edge. |
-| Keeping the table and printing the cap in the intro sentence | It answers "how far past the cap" by subtraction rather than by looking. |
 | A gauge, dial, donut or progress bar | Six percent on a dial is one pixel of arc. |
-| A before-and-after of a cap change | Two caps over two article sets is two measurements, not a trend. |
 
 ## See also
 

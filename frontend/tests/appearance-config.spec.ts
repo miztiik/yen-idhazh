@@ -84,7 +84,7 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const sources = ['source-health', 'feeds-failed', 'fetch-time', 'retiring', 'source-cuts'];
+		const sources = ['source-health', 'feeds-failed', 'fetch-time', 'retiring'];
 		const ranking = ['ranking-discount', 'why-chosen'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: 'What the sources supplied', panels: sources },

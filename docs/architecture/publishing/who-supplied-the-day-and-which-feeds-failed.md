@@ -1,8 +1,8 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-26
 
-`/console/voices/` answers two questions in seven panels. The order, stable ids,
+`/console/voices/` answers two questions in six panels. The order, stable ids,
 judged inventory and route thresholds live in `config/console/voices.json`.
 The owning page reads the immutable console configuration; its server load
 does not serialize another console configuration or an article ledger.
@@ -70,16 +70,10 @@ does not serialize another console configuration or an article ledger.
    `auto_retire` of false adds `This run did not retire sources based on yield.`
    Rows below either evidence floor retain their squares and counts but acquire
    no countdown. Empty and missing view readings have different sentences.
-5. **`source-cuts` - Sources cut short most often.** Native `sourceCutsQuery`
-   now supplies the existing `SourceCutRange` geometry at view time. Its log
-   axis and original-length range remain. Stable source/address keys collapse
-   reruns; the strongest recorded pre-cap reading wins. Unknown before/after
-   lengths are neither zeroes nor evidence for a cut-share denominator. The
-   typical removed words compare against the source's original-length range.
 
 ## What the ranking did
 
-6. **`ranking-discount` - Feed ranking discounts.** This is the source-health
+5. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
    supplied no item row. The ranked value is `1 - reliability`, heaviest
    discount first, with most article checks breaking ties. The rule is
@@ -87,7 +81,7 @@ does not serialize another console configuration or an article ledger.
    with article checks get bars. Measured full-weight feeds and unmeasured
    default-full-weight feeds are separately counted in the tail. The panel names
    the publication's run and the reliability span.
-7. **`why-chosen` - Why the newest day's articles were chosen.** Native
+6. **`why-chosen` - Why the newest day's articles were chosen.** Native
    `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
    the newest recorded day. Authority, recency, lens, watchlist and carriage,
    in that order, must sum to `selection_score` within `0.000001`. Authority
@@ -101,12 +95,12 @@ does not serialize another console configuration or an article ledger.
 
 ## The route's read and its four nothings
 
-The four declared queries are imported from `queries/voices.ts`, with no second
+The three declared queries are imported from `queries/voices.ts`, with no second
 column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
 telemetry publishes the provisional tail. Reach and slices use the shared
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
-The fetch timing, cuts and newest-day choice use article ledger reach. The
+The fetch timing and newest-day choice use article ledger reach. The
 failure panel asks the same live-consented article query for at most two
 disjoint preset-bounded spans, so a later article day neither rolls the paired
 comparison off the feed record nor makes the query read an unrelated gap.
@@ -144,6 +138,14 @@ and feed records on the real route. Compiled component tests are additional
 checks, not substitutes for those built-route states.
 
 ## Design rationale
+
+The per-source cut plot, `Sources cut short most often`, is permanently removed
+with its query and geometry. `Article inputs cut before summarizing` on
+`/console/model/` already ranks the top five feeds by cut articles, day by day,
+so the plot answered one question twice. Each source's shortest, middle and
+longest article length go with it. What the cap costs stays on that panel, the
+model table and the run squares ([console-truncation.md](console-truncation.md)).
+The `item-health` columns it read are unchanged.
 
 The watchlist catch-day panel and its dedicated query are permanently absent,
 without a hidden or relocated replacement. Distinct caught addresses, hit dates
@@ -188,6 +190,6 @@ then use the existing test timeout for their own browser work.
 ## See also
 
 - [console.md](console.md): console route questions.
-- [console-truncation.md](console-truncation.md): original-length/cap geometry.
+- [console-truncation.md](console-truncation.md): what the truncation cap costs.
 - [../sources/health.md](../sources/health.md): what the saved feed rows and the source-health view say.
 - [../../concepts/console-design/what-the-quality-and-source-panels-draw.md](../../concepts/console-design/what-the-quality-and-source-panels-draw.md): source/readout doctrine.
