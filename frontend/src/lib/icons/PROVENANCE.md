@@ -49,7 +49,8 @@ The reading page's return control uses `go-top` from Lucide
 `chevron-up`, unmodified from the same upstream version.
 The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
-and `source-code` from `code-xml` in the same version.
+`ask` from `message-circle-question-mark` and `source-code` from `code-xml` in the same version.
+An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
 The `pipelines` and `hardware` destination glyphs are original project artwork

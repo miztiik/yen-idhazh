@@ -62,7 +62,7 @@ export function chatModelOrigins() {
 	if (!existsSync(CHAT_CONFIG_FILE)) return [];
 	try {
 		const browser = JSON.parse(readFileSync(CHAT_CONFIG_FILE, 'utf8'))?.browser;
-		if (!browser?.enabled && !browser?.test_page_enabled) return [];
+		if (!browser?.enabled) return [];
 		return [browser.model_host, ...(browser.model_cdn_origins ?? [])].map((value) => new URL(value).origin);
 	} catch {
 		return [];

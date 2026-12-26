@@ -147,6 +147,9 @@ function countingFetch(report?: (progress: EncoderProgress) => void): typeof fet
 	let landed = false;
 	return async (input, init) => {
 		const response = await fetch(input, init);
+		// The library reads a server error's page as the model and chains every later load to
+		// that failure. Thrown, it is a dropped request, which a retry recovers from.
+		if (!response.ok && response.status !== 404) throw new Error(`${input} answered ${response.status}`);
 		if (!report || !response.ok || !response.body) return response;
 		const counted = response.body.pipeThrough(
 			new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({

@@ -4,7 +4,10 @@
 
 Once [story choice](how-a-reader-asks-the-digest.md) has picked the stories,
 how does a model write an answer from them, and how is that answer checked
-before a reader sees it? No page calls this yet.
+before a reader sees it? The
+[chat page](how-a-reader-asks-the-digest.md#the-chat-page) calls it, and the
+[evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
+scores it.
 
 The code is in [`packages/digest-chat`](../../../packages/digest-chat):
 `build-answer-prompt.ts`, `check-answer.ts` and `run-chat-turn.ts`.

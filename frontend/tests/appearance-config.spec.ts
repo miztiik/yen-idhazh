@@ -88,7 +88,7 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const supplied = ['top-voices', 'feeds-failed', 'fetch-time'];
+		const supplied = ['top-voices', 'feed-health', 'feeds-failed', 'fetch-time'];
 		const standing = ['source-health', 'retiring'];
 		const ranking = ['ranking-discount', 'why-chosen'];
 		const classified = ['article-kinds', 'article-sentiment', 'article-stances'];

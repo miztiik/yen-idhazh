@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -119,7 +119,7 @@ pending raw corrections with their original filing provenance. A correction
 back to the packed value is still filed if a different count is pending.
 Repeating a pending count files nothing; an unknown never erases a number.
 
-The console reads the feed record at build time from its packed files under `state/compact/feed-health/`, so the Voices page stops at the newest packed day. There is no published mirror; the one that existed until 2026-09-16 was never fetched.
+The saved `feed-health` record under `state/compact/feed-health/` has no published mirror; the one that existed until 2026-09-16 was never fetched. The Voices page reads the planner's `feed-health-state` instead.
 
 `state/raw/item-health/` is the fastest-growing ledger in the table above. The
 console reads compact rows through the registry-bound query door and compact

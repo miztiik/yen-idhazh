@@ -5,6 +5,7 @@
   "icons": [
     "activity",
     "archive",
+    "ask",
     "band-high",
     "band-low",
     "band-medium",
@@ -54,6 +55,8 @@
     "summaries",
     "theme-dark",
     "theme-light",
+    "thumbs-down",
+    "thumbs-up",
     "topic-ai",
     "topic-business-economy",
     "topic-climate",

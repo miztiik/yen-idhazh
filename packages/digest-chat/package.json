@@ -11,6 +11,8 @@
     "./check-answer": "./src/check-answer.ts",
     "./run-chat-turn": "./src/run-chat-turn.ts",
     "./load-sentence-encoder": "./src/load-sentence-encoder.ts",
+    "./gather-stories": "./src/gather-stories.ts",
+    "./record-chat-turn": "./src/record-chat-turn.ts",
     "./classify-question": "./src/classify-question.ts",
     "./parse-time-window": "./src/parse-time-window.ts",
     "./select-stories": "./src/select-stories.ts",

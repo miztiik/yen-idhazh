@@ -1,6 +1,6 @@
 # Source Health
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 What the source-health view says about each active source, what the saved feed rows still record, and what the console draws from both. Nothing on this page decides a run.
 
@@ -16,7 +16,7 @@ Three ledgers describe how a source behaved. The ledger door files each one ([..
 
 | Ledger | One row is | Filed by | Read by |
 | --- | --- | --- | --- |
-| `feed-health`, under `state/raw/feed-health/` and `state/compact/feed-health/` | one feed read in one run | no job files one now | the console band and the Voices failure panel |
+| `feed-health`, under `state/raw/feed-health/` and `state/compact/feed-health/` | one feed read in one run | no job files one now | the console band |
 | `feed-retirements`, under `state/raw/feed-retirements/` and `state/compact/feed-retirements/` | one feed address a run stopped asking | no job files one now | nothing |
 | `item-health`, under `state/raw/item-health/` and `state/compact/item-health/` | one planned item in one run | the work shards and assemble ([item-health.md](item-health.md)) | the view's publishing record |
 
@@ -189,7 +189,7 @@ Retirement of a **source** is a person moving a feed into the `retired` key of `
 
 - **The source view** reads the planner's history over the longer of its lifecycle and reliability windows plus `feedback.request_report_closed_days`, and the item-health and `rejected-articles` days of its publishing record. It reads named days only, so no read grows with the ledgers (Guardrail #12). It reads neither `feed-health` nor `feed-retirements`.
 - **The console band** reads the feed-health days the widest console window preset reaches and counts feeds resting, failing and unread as above.
-- **The Voices failure panel** reads the packed `state/compact/feed-health/` rows at build time. It asks for eight cells - `run_id`, `date`, `feed_id`, `checked_at`, `outcome`, `status`, `items` and `detail` - and no panel draws the address a read asked or what its `robots.txt` said.
+- **The Voices failure panel** reads the planner's `feed-health-state` rows, not these ([what the route draws](../publishing/who-supplied-the-day-and-which-feeds-failed.md)).
 
 ## The broken list needs its denominator
 

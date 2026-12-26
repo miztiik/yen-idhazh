@@ -72,7 +72,7 @@ const clientEntryAdapter = {
 	}
 };
 
-// `/`, `/archive/`, the unlinked `/lab/chat-check/` and every `/console/` page
+// `/`, `/archive/`, `/curious-chat/` and every `/console/` page
 // except Operations and Data explorer ship a prerendered document. The two
 // dated routes ship none - they declare `ssr = false`, so the `404.html`
 // fallback set below answers every dated address and the browser renders it.

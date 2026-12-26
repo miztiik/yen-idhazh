@@ -120,6 +120,7 @@ SOURCE_HEALTH_WRITER = (
 )
 #: The source view the canary's Voices page reads, beside its digest tree.
 SOURCE_HEALTH_FILE: Final = "source-health.json"
+FEED_HEALTH_WRITER = config.REPO_ROOT / "services/digest-publisher/src/write-fixture-feed-health.ts"
 GARDENER_RECORD_WRITER = config.REPO_ROOT / "services/gardener/src/write-fixture-records.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
@@ -150,11 +151,8 @@ FIXTURE_ROW_LEDGERS: Final[dict[LedgerName, type[FixtureRow]]] = {
 }
 
 #: The ledgers the site reads from packed files, so the fixture packs them: every ledger
-#: the Data explorer offers, and feed health, which the site build reads from its packed
-#: days whether or not the explorer offers it.
-PACKED_LEDGERS: Final = tuple(
-    dict.fromkeys((*config.load().ledgers.data_explorer_ledgers, LedgerName.FEED_HEALTH))
-)
+#: the Data explorer offers.
+PACKED_LEDGERS: Final = tuple(config.load().ledgers.data_explorer_ledgers)
 
 #: The UTC day the fixture's packing pass runs on: two days after the attack
 #: day, the first day the declared rule admits it. A fixed day rather than the
@@ -2123,6 +2121,7 @@ def main() -> int:
     )
     runs = manifest(args.out, len(day.items))
     checks = health(args.state)
+    feed_reads = file_run_records(FEED_HEALTH_WRITER, args.state)
     census = write_source_health(args.out.parent)
     scored = file_scores(args.state, day.items, app.evaluation)
     # The day record the console now reads its per-day counts back from, written
@@ -2157,6 +2156,10 @@ def main() -> int:
     print(
         f"filed {checks} feed results into {LedgerName.FEED_HEALTH.value} "
         "through the ledger door"
+    )
+    print(
+        f"filed {feed_reads} feed reads into "
+        f"{LedgerName.FEED_INGEST_PLAN_FEED_HEALTH_STATE.value} through the ledger door"
     )
     print(
         f"wrote {(args.out.parent / SOURCE_HEALTH_FILE).as_posix()}: "

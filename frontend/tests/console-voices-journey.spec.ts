@@ -15,6 +15,11 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 	await expect(preview.locator('[data-lede]')).toHaveText('3 of 4 checked feeds failed at least once.');
 	await expect(preview.locator('[data-feed-preview-coverage]')).toContainText('recorded on 2 of 14 days');
 	await expect(preview).toContainText('7 Aug 2026 to 20 Aug 2026 UTC');
+	const health = page.locator('[data-console-panel-id="feed-health"]');
+	await expect(health.locator('[data-headline-value]')).toHaveText('2');
+	await expect(health.locator('[data-readout-row="Refused or rested"] dd')).toHaveText('4 of 7');
+	await health.locator('[data-sliding-option]', { hasText: 'By day' }).click();
+	await expect(health.locator('[data-headline-value]')).toHaveText('3');
 
 	await page.locator('[data-window-preset="90"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '90');
@@ -33,6 +38,9 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 		await expect(scriptlessPreview.locator('[data-feed-row="canary-empty"]')).toContainText('2 of 3 recorded reads failed.');
 		await expect(scriptlessPreview.getByText('canary-steady', { exact: true })).toHaveCount(0);
 		await expect(scriptlessPreview.getByText('canary-polite', { exact: true })).toHaveCount(0);
+		const scriptlessHealth = fallback.locator('[data-console-panel-id="feed-health"]');
+		await expect(scriptlessHealth.locator('[data-headline-value]')).toHaveText('2');
+		await expect(scriptlessHealth.locator('[data-readout-row="Failed"] dd')).toHaveText('1 (14%)');
 	} finally {
 		await scriptless.close();
 	}
@@ -74,7 +82,8 @@ test('Voices advances article panels without moving the paired feed comparison o
 	const privateReads: string[] = [];
 	page.on('request', (request) => {
 		const path = new URL(request.url()).pathname;
-		if (/\/state\/(?:raw|compact|live)\/feed-health(?:\/|-state\/)/.test(path)) privateReads.push(path);
+		// Feed reads come from the packed record only: never a raw file, never the retired ledger.
+		if (/\/state\/(?:raw\/|(?:compact|live)\/feed-health\/)/.test(path)) privateReads.push(path);
 	});
 	await serveToPage(context, siteRoot, 'item-health');
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: `${location.origin}/voices-fixture` }));
