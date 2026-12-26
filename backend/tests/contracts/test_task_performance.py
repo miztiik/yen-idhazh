@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from datetime import date
@@ -13,7 +14,7 @@ from typing import Any, Final
 import pytest
 from pydantic import ValidationError
 from support.native_compaction import compact
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
 from idhazh import ledger
 from idhazh.contracts import AppConfig
@@ -22,6 +23,7 @@ from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.task_performance import (
+    LEGACY_SERVING_COLUMNS,
     MACHINE_RAM_TASK_PERFORMANCE_VERSION,
     NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
     TASK_PERFORMANCE_VERSION,
@@ -35,6 +37,13 @@ pytestmark = pytest.mark.contract
 
 LEDGER: Final = LedgerName.TASK_PERFORMANCE
 DAY: Final = "2026-12-31"
+
+
+def test_typescript_reads_old_serving_columns_under_the_native_names() -> None:
+    source = read_text(REPO_ROOT / "packages/common-contracts/src/serving-series.ts")
+    native = dict(re.findall(r'(\w+): "(llamacpp:\w+)"', source))
+    older = dict(re.findall(r"(\w+): SERVING_SERIES\.(\w+)", source))
+    assert {key: native[value] for key, value in older.items()} == LEGACY_SERVING_COLUMNS
 
 
 def test_a_task_cannot_record_nonfinite_elapsed_time() -> None:

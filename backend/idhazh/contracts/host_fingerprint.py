@@ -8,7 +8,6 @@ import math
 from collections.abc import Mapping
 from datetime import date as calendar_date
 from datetime import datetime
-from types import MappingProxyType
 from typing import Any, ClassVar, Final, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
@@ -105,83 +104,6 @@ _CORRECTED_FLOAT_FIELDS: Final = frozenset(
         "memcpy_gib_s",
         "model_load_ms",
         "server_prompt_seconds",
-    }
-)
-
-
-#: The surface that reads each column, by the path that reads it. Every column of
-#: this row appears exactly once, so minting a column without saying who will
-#: read it fails `backend/tests/contracts/test_column_readers.py` rather than
-#: landing quietly and costing a cell on every job for the rest of the archive.
-#:
-#: **A reader is where the value is turned into an answer**, not where it is
-#: written and not where it is carried past. The probe that fills the cell, the
-#: ledger that appends it and the generated TypeScript that types it are all on
-#: the other side of the question.
-#:
-#: **One column names one reader, even where several read it.** The one named is
-#: the surface that would notice first if the column stopped arriving, which is
-#: the fact a person deleting a column needs. A second reader is found by search;
-#: the first one to break is not.
-#: A declared panel query counts as a reader. Shared, pipelines, model, machine,
-#: then voices owns a column when more than one query declares it.
-#: Registry ownership does not change the persisted row or its version.
-#:
-#: What this cannot settle is whether the named surface still DRAWS the value -
-#: only that it still names the column. A panel that reads a cell and then throws
-#: it away passes here and fails the browser check instead.
-COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-    {
-        "frontend/src/lib/console/queries/machine.ts": (
-            "version",
-            "date",
-            "run_id",
-            "job",
-            "pipeline_name",
-            "task_name",
-            "shard",
-            "fingerprint",
-            "fingerprint_version",
-            "cpu_model",
-            "l3_cache_bytes",
-            "cpu_logical_processors",
-        ),
-        "backend/digest-publication/src/read-console-band-host-evidence.ts": (
-            "server_prompt_tokens",
-            "server_prompt_seconds",
-        ),
-    }
-)
-
-UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-    {
-        "Machine detail retained in records after its Hardware presentation was removed": (
-            "cpu_vendor",
-            "cpu_family",
-            "cpu_model_number",
-            "cpu_stepping",
-            "microcode",
-            "cpu_physical_cores",
-            "cpu_allowed_processors",
-            "cpu_quota_cores",
-            "cpu_quota_state",
-            "cpu_target_measured_at",
-            "cpu_observed_mhz",
-            "cpu_reported_max_mhz",
-            "flags",
-            "boot_seconds",
-            "memcpy_gib_s",
-            "memcpy_probe_mib",
-            "vm_size",
-            "vm_location",
-            "vm_zone",
-            "vm_fault_domain",
-        ),
-        "Historical machine label and sampling instant": ("measured_at", "runner_name"),
-        "Historical model load retained for compatibility": ("model_load_ms",),
-        "Total machine RAM returned by the fingerprint API, not drawn by the console": (
-            "machine_memory_total_mib",
-        ),
     }
 )
 

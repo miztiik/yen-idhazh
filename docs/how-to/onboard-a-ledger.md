@@ -1,6 +1,6 @@
 # Onboard a Ledger That TypeScript Writes and Reads
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Which edits does a new ledger need before a TypeScript job can write it and
 TypeScript code can read it, and which check refuses each one left out? A
@@ -56,7 +56,6 @@ ledger:
 | --- | --- |
 | The `LedgerName` member (step 2) | The registry refuses to load a name that has none |
 | Three test lists (step 4) | Unless a list says TypeScript owns a ledger's row, the tests look for a Python model of it |
-| A `row_columns()` entry, only when a console panel queries the ledger (step 7) | The panel test checks each query's columns against the row |
 
 There is no Pydantic model, and no entry in the Python door table in
 `backend/idhazh/ledger/keys.py`.
@@ -272,10 +271,11 @@ sets `publish_to_data_explorer` to `false`.
 Add no Data explorer example query
 (`appearance.console.explorer_examples`, committed or default) that names this
 ledger: `test_explorer_examples_bind.py` binds each example against Python row
-contracts. A console panel query over the ledger also needs its columns in
-`row_columns()` in `backend/tests/contracts/test_panel_queries.py`;
-`writer_columns("ExampleNoteRowContract")` there reads them from the TypeScript
-writer.
+contracts. A console panel query over the ledger also needs its row type in
+`StoredRows` in `frontend/src/lib/console/queries/declared-query.ts`, with
+`Writer<...>` for any identity column the writer adds, such as `attempt`. Each
+query is written with `satisfies DeclaredPanelQuery`, so the frontend type check
+refuses a column the row does not have.
 
 ### 8. Write rows
 

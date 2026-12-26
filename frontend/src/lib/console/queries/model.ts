@@ -1,54 +1,54 @@
 /** What does each Summaries panel ask the published ledgers? */
-import type { PanelQuery } from './window';
+import type { DeclaredPanelQuery } from './declared-query';
 
 export const modelThroughputQuery = {
 	name: 'modelThroughputQuery', ledger: 'item-health',
 	columns: ['date', 'run_id', 'model_id', 'prefill_ms', 'decode_ms', 'input_tokens', 'cached_tokens', 'output_tokens'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const itemCostQuery = {
 	name: 'itemCostQuery', ledger: 'item-health',
 	columns: ['date', 'prefill_ms', 'decode_ms', 'input_tokens', 'output_tokens', 'cached_tokens', 'label_input_tokens', 'label_cached_tokens'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const callEndingQuery = {
 	name: 'callEndingQuery', ledger: 'item-health',
 	columns: ['date', 'summary_finish_reason', 'label_finish_reason', 'run_id', 'item_id', 'source_id',
 		'item_ended_at', 'item_total_ms', 'source_words'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const faithfulnessQuery = {
 	name: 'faithfulnessQuery', ledger: 'summary-quality-evals',
 	columns: ['date', 'hhem', 'hhem_delta'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const scoreCostQuery = {
 	name: 'scoreCostQuery', ledger: 'summary-quality-evals',
 	columns: ['date', 'scored_at', 'summary_words', 'score_ms'],
 	span: 'window', previousFiledDay: true
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const summaryLengthQuery = {
 	name: 'summaryLengthQuery', ledger: 'summary-quality-evals',
 	columns: ['date', 'run_id', 'model_id', 'summary_words', 'compression'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const summaryInputQuery = {
 	name: 'summaryInputQuery', ledger: 'summary-quality-evals',
 	columns: ['date', 'source_words', 'summary_words'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const articleInputCutsQuery = {
 	name: 'articleInputCutsQuery', ledger: 'item-health',
 	columns: ['date', 'source_id', 'url_key', 'source_words_before_cap', 'source_words', 'summary_words', 'stage', 'outcome', 'code'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const storyClustersQuery = {
 	name: 'storyClustersQuery', ledger: 'story-clusters',
@@ -70,7 +70,7 @@ export const storyClustersQuery = {
 		'vector_cache_hits', 'vector_cache_misses'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const selectionRunsQuery = {
 	name: 'selectionRunsQuery', ledger: 'selection-runs',
@@ -86,7 +86,7 @@ export const selectionRunsQuery = {
 		'capped_above_cutoff_count', 'best_capped_score'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const selectedTopStoriesQuery = {
 	name: 'selectedTopStoriesQuery', ledger: 'selected-top-stories',
@@ -97,4 +97,4 @@ export const selectedTopStoriesQuery = {
 		'from_desk_fallback', 'source_id', 'primary_subject_id'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;

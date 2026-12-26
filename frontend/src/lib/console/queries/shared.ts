@@ -2,14 +2,14 @@
 import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
 import { shardKey } from '../machine/shard-key';
-import type { PanelQuery } from './window';
+import type { DeclaredPanelQuery } from './declared-query';
 
 export const failedRuleQuery = {
 	name: 'failedRuleQuery',
 	ledger: 'item-health',
 	columns: ['date', 'stage', 'outcome', 'code', 'failed_rule'],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 /** RunId is a UTC date followed by a decimal run number, not a lexical suffix. */
 function runParts(run: Row[string] | undefined): { date: string; number: bigint } {
