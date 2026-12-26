@@ -269,7 +269,7 @@ with `publish_to_data_explorer: true` and `grain: "raw-and-compact"`, compacted
 by `config/gardener/compact-model-guardrails-canary-runs.json` and
 `config/gardener/compact-model-guardrails-canary-verdicts.json`:
 - `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
-  (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
+  (`CanaryRunRowSchema` in `packages/common-contracts`, the one owner of the row).
   `stage_outcome` is `summarized`, `blocked_by_python`, `failed`, or
   `rejected_at_intake` (the planner refused a planted page; the planner's reason
   is the lower-case `failure_code`). Rows stamped before `rejected_at_intake`
