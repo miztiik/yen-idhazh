@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Total inflation increase (percentage)",
+    "y": "Standard deduction amount (rupees lakh)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-3pyx5nrrc19gsz5m",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1794-1798","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "1.1"},
+    {"derived": null,"element_id": "quantity-1865-1869","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "1.2"},
+    {"derived": null,"element_id": "quantity-1763-1766","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "10"},
+    {"derived": null,"element_id": "quantity-1834-1837","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "20"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "10% inflation \u2192 1.10 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "20% inflation \u2192 1.20 lakh","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Inflation-linked standard deduction example",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
