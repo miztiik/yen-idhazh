@@ -7,8 +7,8 @@ const { browser: settings } = ChatConfigSchema.parse(
 );
 const TODAY = "2026-12-26"; // a Saturday
 const plan = (question: string, earlier: ChatTurn | null = null) => planStories(question, { earlier, today: TODAY, settings });
-const select = (question: string, sources: Partial<StorySources>, earlier: ChatTurn | null = null) =>
-  selectStories(plan(question, earlier), { meaning: [], entries: [], days: [], ...sources }, { limit: 3, fusionK: 60 });
+const select = (question: string, sources: Partial<StorySources>, earlier: ChatTurn | null = null, chosen = settings) =>
+  selectStories(plan(question, earlier), { meaning: [], entries: [], days: [], ...sources }, { limit: 3, settings: chosen });
 const ids = (selection: ReturnType<typeof select>) => selection.stories.map(story => story.item_id);
 const hit = (item_id: string, date = TODAY) => ({ entry: { date, item_id }, score: 0.5 });
 const entry = (item_id: string, title: string, date = TODAY) => ({ date, item_id, title });
@@ -35,18 +35,21 @@ test("an overview takes the window's leads, newest day first, then the highest r
   expect(ids(select("What happened yesterday?", { days }))).toEqual(["lead-25", "other"]);
 });
 
-test("a question fuses the meaning ranking with headline words", () => {
+test("headline words fill slots meaning leaves empty, or fuse with it when configured", () => {
   const entries = [
     entry("chip-rules", "Chip export rules tighten"),
     entry("nvidia", "Nvidia unveils a new chip"),
     entry("rupee", "Rupee slips against the dollar"),
     entry("old-nvidia", "Nvidia chip sales rise", "2026-12-01"),
   ];
-  const meaning = [[hit("old-nvidia", "2026-12-01"), hit("chip-rules")]];
-  // In both rankings beats in one; a headline the meaning ranking missed still gets in.
-  expect(ids(select("Nvidia chips", { entries, meaning }))).toEqual(["chip-rules", "nvidia"]);
+  const meaning = [[hit("rupee"), hit("chip-rules"), hit("old-nvidia", "2026-12-01")]];
+  expect(ids(select("Nvidia chips", { entries, meaning }))).toEqual(["rupee", "chip-rules", "nvidia"]);
+  // Fused, a story both rankings hold beats a story only one holds.
+  expect(ids(select("Nvidia chips", { entries, meaning }, null, { ...settings, headline_words: "fuse" })))
+    .toEqual(["chip-rules", "nvidia", "rupee"]);
+  // Date words leave the search and set which days are read.
   expect(plan("Nvidia chips since 1 December").queries).toEqual(["Nvidia chips"]);
-  expect(ids(select("Nvidia chips since 1 December", { entries, meaning }))).toEqual(["old-nvidia", "chip-rules", "nvidia"]);
+  expect(ids(select("Nvidia chips since 1 December", { entries, meaning }))).toEqual(["rupee", "chip-rules", "old-nvidia"]);
 });
 
 test("a follow-up searches with the previous question too and keeps the cited stories", () => {
@@ -56,7 +59,7 @@ test("a follow-up searches with the previous question too and keeps the cited st
   expect(followUp.queries).toEqual(["What about its exports?", "What did Nvidia announce? What about its exports?"]);
   const entries = [entry("cited", "Chip giant reports results"), entry("exports", "Nvidia exports to resume")];
   const meaning = [[], [hit("unrelated")]];
-  expect(ids(select("What about its exports?", { entries, meaning }, earlier))).toEqual(["cited", "exports", "unrelated"]);
+  expect(ids(select("What about its exports?", { entries, meaning }, earlier))).toEqual(["cited", "unrelated", "exports"]);
   // A follow-up that names no date keeps the previous question's dates.
   expect(plan("What about India?", { question: "What happened last week?", cited: [] }).window)
     .toEqual({ from: "2026-12-14", to: "2026-12-20" });

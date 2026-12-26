@@ -6,6 +6,7 @@
     "stories_per_answer": { "desktop": 6, "phone": 3 },
     "story_chars_max": 800,
     "fusion_k": 60,
+    "headline_words": "fill",
     "stop_words": [
       "a", "about", "above", "after", "again", "against", "all", "also", "am", "amid", "among", "amongst", "an", "and",
       "any", "anybody", "anyone", "anything", "appear", "appeared", "appears", "are", "arent", "around", "article",

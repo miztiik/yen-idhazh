@@ -4,7 +4,7 @@ import { z } from "zod";
 export const CHAT_CONFIG_VERSION = "2026-12-26";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
-  change: "Add the browser block: the date window, stories per answer, fusion weight and word lists.",
+  change: "Add the browser block: the date window, stories per answer, rank fusion, headline words and word lists.",
   why: "Code chooses the stories an answer about the digest reads.",
 }] as const;
 
@@ -19,6 +19,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
   stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive }),
   story_chars_max: Positive.describe("Characters of one story a model reads."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),
+  headline_words: z.enum(["fill", "fuse"]).describe(
+    "fill: headline word matches only fill slots the meaning ranking leaves empty. fuse: both rankings are fused."),
   stop_words: Words.describe("Words that carry no topic."),
   overview_words: Phrases.describe("Phrases that ask for the day's leading stories, whatever else is said."),
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),

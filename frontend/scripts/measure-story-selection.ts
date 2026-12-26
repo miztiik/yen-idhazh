@@ -1,5 +1,5 @@
 /**
- * How many labelled answers do meaning alone, headline words alone and both together put in a model's slots?
+ * How many labelled answers do meaning alone, headline words alone and both fused put in a model's slots?
  *
  * From `frontend/`, after `npm ci` here and `bun install --cwd ../packages/digest-chat`:
  *
@@ -29,7 +29,7 @@ interface LabelledQuery {
 }
 
 const SLOTS = [3, 6];
-const ARMS = ['meaning', 'headline words', 'meaning + headline words'] as const;
+const ARMS = ['meaning', 'headline words', 'fused', 'as configured'] as const;
 const root = new URL('../../', import.meta.url);
 const readJson = async (path: string) => JSON.parse(await readFile(new URL(path, root), 'utf8'));
 const keyOf = (story: Story) => `${story.date}/${story.item_id}`;
@@ -85,9 +85,10 @@ for (const query of queries) {
 	}
 	const relevant = new Set(query.relevant.map(keyOf));
 	for (const slots of SLOTS) {
-		const pick = (ranked: typeof meaning) =>
-			selectStories(plan, { meaning: ranked, entries, days: [] }, { limit: slots, fusionK: settings.fusion_k }).stories;
-		const picks = [(meaning[0] ?? []).slice(0, slots).map((hit) => hit.entry), pick([]), pick(meaning)];
+		const pick = (ranked: typeof meaning, headline_words = settings.headline_words) =>
+			selectStories(plan, { meaning: ranked, entries, days: [] }, { limit: slots, settings: { ...settings, headline_words } })
+				.stories;
+		const picks = [(meaning[0] ?? []).slice(0, slots).map((hit) => hit.entry), pick([]), pick(meaning, 'fuse'), pick(meaning)];
 		const scores = picks.map(
 			(stories) => stories.filter((story) => relevant.has(keyOf(story))).length / Math.min(relevant.size, slots)
 		);
@@ -100,11 +101,11 @@ for (const query of queries) {
 
 const vectors = entries.filter((entry) => entry.vector !== null).length;
 console.log(`Story selection over ${months.join(', ')}: ${queries.length} labelled queries, ${entries.length} headlines, ${vectors} with a vector.`);
-console.log(`Similarity floor ${assist.similarity_floor}, fusion_k ${settings.fusion_k}, ${assist.max_tokens} tokens a query.`);
+console.log(`Similarity floor ${assist.similarity_floor}, fusion_k ${settings.fusion_k}, configured headline_words ${settings.headline_words}.`);
 console.log(`Machine: ${cpus()[0]?.model.trim()} x ${cpus().length}, ${Math.round(totalmem() / 2 ** 30)} GiB, ${platform()} ${arch()}; bun ${process.versions.bun}; transformers.js ${env.version}.`);
 if (otherKinds.length > 0) console.log(`Not read as a question: ${otherKinds.join(', ')}.`);
-console.log(`\n| slots | ${ARMS.join(' | ')} | together minus meaning | better / same / worse |`);
-console.log('| --- | --- | --- | --- | --- | --- |');
+console.log(`\n| slots | ${ARMS.join(' | ')} | fused minus meaning | fused better / same / worse |`);
+console.log(`| --- |${' --- |'.repeat(ARMS.length + 2)}`);
 for (const slots of SLOTS) {
 	const arms = recall.get(slots)!;
 	const differences = arms[2]!.map((value, index) => value - arms[0]![index]!);
@@ -114,4 +115,4 @@ for (const slots of SLOTS) {
 		`| ${slots} | ${cells.join(' | ')} | ${mean(differences).toFixed(3)} +/- ${standardError(differences).toFixed(3)} | ${counts.join(' / ')} |`
 	);
 }
-console.log(`\nQueries whose recall at 6 moved, meaning -> together:\n${moved.join('\n')}`);
+console.log(`\nQueries whose recall at 6 moved, meaning -> fused:\n${moved.join('\n')}`);

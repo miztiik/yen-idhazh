@@ -47,7 +47,7 @@ export interface StorySources {
 }
 
 export interface PickedStory extends StoryRef {
-  /** Fused rank score, or the day's rank_score for an overview. A count ranks nothing and scores 0. */
+  /** Rank score inside the ranking that placed it, or the day's rank_score for an overview; a count scores 0. */
   score: number;
 }
 
@@ -83,7 +83,7 @@ export function planStories(
 }
 
 export function selectStories(
-  plan: StoryPlan, sources: StorySources, { limit, fusionK }: { limit: number; fusionK: number },
+  plan: StoryPlan, sources: StorySources, { limit, settings }: { limit: number; settings: BrowserChatSettings },
 ): StorySelection {
   const { window } = plan;
   const entries = sources.entries.filter(entry => inWindow(entry.date, window));
@@ -93,16 +93,20 @@ export function selectStories(
   }
   if (plan.kind === "overview") return { stories: leadingStories(sources.days, window).slice(0, limit), count: null };
 
-  const rankings = plan.topics.flatMap((topic, index) => [
-    (sources.meaning[index] ?? []).map(hit => hit.entry).filter(story => inWindow(story.date, window)),
-    rankByHeadlineWords(topic, entries),
-  ]);
-  const fused = new Map(fuseRankings(rankings, fusionK).map(story => [keyOf(story), story]));
+  const byMeaning = plan.topics.map((_, index) =>
+    (sources.meaning[index] ?? []).map(hit => hit.entry).filter(story => inWindow(story.date, window)));
+  const byWords = plan.topics.map(topic => rankByHeadlineWords(topic, entries));
+  const ranked = settings.headline_words === "fuse"
+    ? fuseRankings([...byMeaning, ...byWords], settings.fusion_k)
+    : [...fuseRankings(byMeaning, settings.fusion_k), ...fuseRankings(byWords, settings.fusion_k)];
+  // A story keeps the first place it takes.
+  const found = new Map<string, PickedStory>();
+  for (const story of ranked) if (!found.has(keyOf(story))) found.set(keyOf(story), story);
   const kept = new Map(plan.cited.map(({ date, item_id }) => {
     const key = keyOf({ date, item_id });
-    return [key, fused.get(key) ?? { date, item_id, score: 0 }];
+    return [key, found.get(key) ?? { date, item_id, score: 0 }];
   }));
-  const fresh = [...fused].filter(([key]) => !kept.has(key)).map(([, story]) => story);
+  const fresh = [...found].filter(([key]) => !kept.has(key)).map(([, story]) => story);
   return { stories: [...kept.values(), ...fresh].slice(0, limit), count: null };
 }
 
