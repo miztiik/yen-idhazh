@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import type { DeviceReport, LoadAttempt } from "../src/declare-chat-export";
 import { findCrashedSteps, markLoadStarted, readLoadMarks, type MarkStorage } from "../src/keep-load-marks";
-import { listLoadAttempts, nextLadderStep, planModelLadder } from "../src/plan-model-ladder";
+import { MODEL_CHOICE_KEY, readModelChoice, writeModelChoice } from "../src/keep-model-choice";
+import { listModelChoices } from "../src/list-model-choices";
+import { listLoadAttempts, planModelLadder, targetStep } from "../src/plan-model-ladder";
 import { readDeviceReport } from "../src/read-device-report";
 
 // The committed ladder is the one a reader meets, so the rules are checked against it.
@@ -38,22 +40,47 @@ test("a phone is offered only the steps marked for phones", () => {
   expect(reasons({ ...desktop, mobile: true })[0]).toBe("not offered on phones");
 });
 
-test("a failed load steps down, and the list shows each step up to the one that loaded", () => {
+test("a failed load steps down, and the list holds what was passed over and then each load", () => {
   const plan = planModelLadder(settings, { ...desktop, shader_f16: false }, new Set());
   const tried: LoadAttempt[] = [];
-  expect(nextLadderStep(plan, tried)?.id).toBe("gemma-3-1b-gpu");
+  const failed = new Set<string>();
+  expect(targetStep(plan, failed)?.id).toBe("gemma-3-1b-gpu");
   tried.push({ step_id: "gemma-3-1b-gpu", outcome: "failed", reason: "out of memory", ms: 900 });
-  expect(nextLadderStep(plan, tried)?.id).toBe("gemma-3-1b-cpu");
+  failed.add("gemma-3-1b-gpu");
+  expect(targetStep(plan, failed)?.id).toBe("gemma-3-1b-cpu");
   tried.push({ step_id: "gemma-3-1b-cpu", outcome: "ready", reason: null, ms: 12000 });
-  expect(nextLadderStep(plan, tried)).toBeNull();
+  expect(targetStep(plan, new Set([...failed, "gemma-3-1b-cpu"]))).toBeNull();
   expect(listLoadAttempts(plan, tried).map(attempt => [attempt.step_id, attempt.outcome]))
     .toEqual([["gemma-4-e2b", "skipped"], ["gemma-3-1b-gpu", "failed"], ["gemma-3-1b-cpu", "ready"]]);
+});
+
+test("a reader chooses among models, each listed once, and a build that closed the tab is marked", () => {
+  const choices = (device: DeviceReport, crashed = new Set<string>()) =>
+    listModelChoices(planModelLadder(settings, device, crashed))
+      .map(choice => [choice.name, choice.step.id, choice.usable, choice.crashed, choice.slower]);
+  expect(choices(desktop)).toEqual([["Gemma 4 E2B", "gemma-4-e2b", true, false, false],
+    ["Gemma 3 1B", "gemma-3-1b-gpu", true, false, false]]);
+  expect(choices(desktop, new Set(["gemma-4-e2b", "gemma-3-1b-gpu"]))).toEqual([
+    ["Gemma 4 E2B", "gemma-4-e2b", false, true, false], ["Gemma 3 1B", "gemma-3-1b-cpu", true, true, false]]);
+  expect(choices({ ...desktop, webgpu: false, shader_f16: false, max_binding_bytes: 0 }))
+    .toEqual([["Gemma 3 1B", "gemma-3-1b-cpu", true, false, false]]);
 });
 
 function memoryStorage(): MarkStorage {
   const kept = new Map<string, string>();
   return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) };
 }
+
+test("the chosen model is remembered, and anything unreadable means Automatic", () => {
+  const storage = memoryStorage();
+  expect(readModelChoice(storage)).toBeNull();
+  writeModelChoice(storage, gemma4!.repo);
+  expect(readModelChoice(storage)).toBe(gemma4!.repo);
+  writeModelChoice(storage, null);
+  expect(readModelChoice(storage)).toBeNull();
+  storage.setItem(MODEL_CHOICE_KEY, "gemma");
+  expect(readModelChoice(storage)).toBeNull();
+});
 
 test("a load that ended the tab counts as that step failing on the next visit", () => {
   const storage = memoryStorage();

@@ -1,34 +1,31 @@
 <script lang="ts">
-	/** How does a reader send a question, and see what the model still needs before it can answer? */
-	import { base } from '$app/paths';
-	import type { ModelStatus } from '$lib/chat/hold-chat-model.svelte';
+	/** How does a reader send a question, or stop the answer to it? */
+	import type { Snippet } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
 		value = $bindable(),
 		input = $bindable(),
-		status,
-		answering,
+		unavailable,
+		blocked,
+		working,
 		days,
 		onsend,
 		onstop,
-		oncancel,
-		onretry
+		children
 	}: {
 		value: string;
 		input?: HTMLInputElement;
-		status: ModelStatus;
-		answering: boolean;
+		/** No model can run here, so there is nothing to ask. */
+		unavailable: boolean;
+		blocked: boolean;
+		working: boolean;
 		days: number;
 		onsend: () => void;
 		onstop: () => void;
-		oncancel: () => void;
-		onretry: () => void;
+		/** What sits above the box: the model that will answer. */
+		children?: Snippet;
 	} = $props();
-
-	const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
-	const working = $derived(answering || status.kind === 'loading');
-	const blocked = $derived(status.kind === 'none' || status.kind === 'reading');
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -37,28 +34,7 @@
 </script>
 
 <div class="dock">
-	{#if status.kind === 'offer' && status.failed}
-		<p class="note" role="status">{status.failed} couldn't start here. Send again to try {status.id}.</p>
-	{/if}
-	{#if status.kind === 'offer' && !status.kept}
-		<button type="button" class="pill" popovertarget="chat-model-info">
-			<Icon id="download" size={14} />
-			{size(status.mb)} &middot; {status.id}
-		</button>
-		<div id="chat-model-info" class="info" popover>
-			<p>The model runs on this device. It downloads once and stays in this browser.</p>
-			<p><a href={status.licence} rel="noreferrer">Model licence</a></p>
-		</div>
-	{:else if status.kind === 'loading'}
-		<p class="pill progress" role="status" style:--progress="{status.percent ?? 100}%">
-			{status.percent === null ? 'Starting the model' : `Downloading ${status.percent}%`}
-		</p>
-	{:else if status.kind === 'none'}
-		<p class="note" role="status">This device can't run a model. <a href="{base}/archive/">Search the archive</a></p>
-	{/if}
-	{#if (status.kind === 'offer' || status.kind === 'none') && status.crashed}
-		<button type="button" class="pill" onclick={onretry}>Try the model that crashed again</button>
-	{/if}
+	{@render children?.()}
 
 	<form onsubmit={submit}>
 		<label class="sr-only" for="chat-question">Your question</label>
@@ -69,10 +45,10 @@
 			placeholder="Ask about the last {days} days"
 			autocomplete="off"
 			enterkeyhint="send"
-			disabled={status.kind === 'none'}
+			disabled={unavailable}
 		/>
 		{#if working}
-			<button type="button" class="send" aria-label="Stop" onclick={status.kind === 'loading' ? oncancel : onstop}>
+			<button type="button" class="send" aria-label="Stop" onclick={onstop}>
 				<Icon id="stop" size={14} />
 			</button>
 		{:else}
@@ -91,7 +67,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: var(--space-2);
-		padding-block: var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom));
+		padding-block: var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
 		background: linear-gradient(transparent, var(--color-bg) var(--space-4));
 	}
 	form {
@@ -136,48 +112,5 @@
 		background: var(--color-surface-sunken);
 		color: var(--color-text-tertiary);
 		cursor: default;
-	}
-	.pill,
-	.note {
-		font-size: var(--text-xs);
-		line-height: var(--leading-xs);
-		color: var(--color-text-secondary);
-	}
-	.pill {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		border: 1px solid var(--color-rule);
-		border-radius: var(--radius-full);
-		background: var(--color-surface);
-		padding: var(--space-1) var(--space-3);
-		font-variant-numeric: tabular-nums;
-	}
-	button.pill {
-		cursor: pointer;
-	}
-	.progress {
-		min-inline-size: 12rem;
-		background: linear-gradient(90deg, var(--color-tint-accent) var(--progress), var(--color-surface) var(--progress));
-	}
-	.note a,
-	.info a {
-		color: var(--color-accent);
-		text-decoration: underline;
-	}
-	.info {
-		inset: auto 0 6rem;
-		margin-inline: auto;
-		max-inline-size: min(20rem, calc(100% - var(--space-6)));
-		border: 1px solid var(--color-rule-strong);
-		border-radius: var(--radius-xl);
-		background: var(--color-surface-raised);
-		padding: var(--space-4);
-		box-shadow: var(--shadow-lg);
-		color: var(--color-text);
-		font-size: var(--text-sm);
-	}
-	.info p + p {
-		margin-block-start: var(--space-2);
 	}
 </style>

@@ -53,6 +53,7 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 An answer's verdict buttons use `thumbs-up` and `thumbs-down`, unmodified from the same version.
 The chat page uses `send` from `arrow-up`, `stop` from `square`, `sparkle` from `sparkles` (the model's
 own words) and `download` from `download`, unmodified from the same version.
+Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
 The `pipelines` and `hardware` destination glyphs are original project artwork

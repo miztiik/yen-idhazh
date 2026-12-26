@@ -33,20 +33,14 @@ function findShortfall(step: LadderStep, device: DeviceReport): string | null {
     + `this model needs ${megabytes(step.gpu_block_bytes)} MB`;
 }
 
-/** The next step to load after those already tried; null when none is left. */
-export function nextLadderStep(plan: readonly PlannedStep[], tried: readonly LoadAttempt[]): LadderStep | null {
-  const done = new Set(tried.map(attempt => attempt.step_id));
-  return plan.find(planned => planned.passedOver === null && !done.has(planned.step.id))?.step ?? null;
+/** The step the next answer loads: the first the device may try that has not failed. */
+export function targetStep(plan: readonly PlannedStep[], failed: ReadonlySet<string>): LadderStep | null {
+  return plan.find(planned => planned.passedOver === null && !failed.has(planned.step.id))?.step ?? null;
 }
 
-/** What each step did, in ladder order, up to the one that loaded. */
+/** What this device passed over, then every load in the order it was tried. */
 export function listLoadAttempts(plan: readonly PlannedStep[], tried: readonly LoadAttempt[]): LoadAttempt[] {
-  const results = new Map(tried.map(attempt => [attempt.step_id, attempt]));
-  const listed: LoadAttempt[] = [];
-  for (const { step, passedOver } of plan) {
-    const attempt = passedOver ? { step_id: step.id, ...passedOver, ms: null } : results.get(step.id);
-    if (attempt) listed.push(attempt);
-    if (attempt?.outcome === "ready") break;
-  }
-  return listed;
+  const passed = plan.flatMap(({ step, passedOver }) =>
+    (passedOver ? [{ step_id: step.id, ...passedOver, ms: null }] : []));
+  return [...passed, ...tried];
 }

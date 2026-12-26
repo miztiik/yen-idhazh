@@ -28,11 +28,13 @@ bottom. On a wide screen each answer's stories sit beside its text, whose lines
 keep a readable width. Before the first question it offers
 `browser.suggestions`.
 
-- Sending the first question loads the model. Until this browser holds it, a
-  small tag above the box names it and the size of everything a first answer
-  downloads, and links its licence. A suggestion then fills the box instead of
-  sending, so a tap never starts a download. The tag turns into the download's
-  progress, and Stop cancels it.
+- Sending the first question loads the model. A chip above the box names the
+  model that will answer - Automatic, or the reader's
+  [choice](how-a-readers-browser-loads-a-chat-model.md#choosing-a-model) - with
+  everything a first answer downloads until this browser holds it, and opens the
+  list of models with their sizes and licences. While a download is still to
+  come, a suggestion fills the box instead of sending, so a tap never starts one.
+  The chip turns into the download's progress, and Stop cancels it.
 - The answer streams, then each sentence carries the numbers of the stories it
   cites, numbered in the order the answer first cites them, with the stories
   listed below. A sentence the checks could not confirm is underlined, and the
