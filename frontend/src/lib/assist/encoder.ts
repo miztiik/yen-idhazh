@@ -71,3 +71,10 @@ export const ENCODER_PATH = `${ENCODER_ID}/${ENCODER_DIRECTORY}`;
  * download at all.
  */
 export const ENCODER_DIMENSIONS = 384;
+
+/** The ONNX graph level a query is embedded at, in a tab and in any script that stands in for one.
+ *
+ * Not the default `all`: its graph rewrites differ between runtime releases, and a query's vector
+ * with them. At `basic`, ONNX Runtime 1.22 and 1.31 give the same bits.
+ */
+export const ENCODER_GRAPH_LEVEL = 'basic';

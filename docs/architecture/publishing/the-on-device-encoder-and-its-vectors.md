@@ -175,7 +175,8 @@ product, which moves a query's vector (lowest cosine 0.9934 between 1.22 and 1.3
 and the browser's results then agree with a ranking by the runner's own vectors on
 47 of those queries against 52 at `basic`. `basic` costs 0.4 ms a query, 6.5 against
 6.1 ms median on a 4-vCPU AMD EPYC 9V74 runner, and nothing on a query at the token
-cap.
+cap. `ENCODER_GRAPH_LEVEL` in `encoder.ts` names it, for the loader and for a script
+that embeds a query the way a tab does.
 
 ## Rejected alternatives
 

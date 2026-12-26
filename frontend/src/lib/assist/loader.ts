@@ -20,7 +20,7 @@
  */
 
 import { base } from '$app/paths';
-import { ENCODER_ID, ENCODER_PATH } from './encoder';
+import { ENCODER_GRAPH_LEVEL, ENCODER_ID, ENCODER_PATH } from './encoder';
 import { fetchVerifiedWeights, injectedSource, type WeightsRefusal } from './weights';
 
 /** What a reader is told before a single byte moves.
@@ -303,9 +303,7 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 				// WASM, not WebGPU: WebGPU is not the baseline. This does not pick the
 				// binary; `wasmPaths` above does.
 				device: 'wasm',
-				// Not the default `all`: its graph rewrites differ between runtime releases,
-				// and a query's vector with them. At `basic` 1.22 and 1.31 give the same bits.
-				session_options: { graphOptimizationLevel: 'basic' }
+				session_options: { graphOptimizationLevel: ENCODER_GRAPH_LEVEL }
 			});
 
 		// Our own origin, then - only if it failed this reader - the second one.
