@@ -45,6 +45,8 @@ A day's square for a canary shows its worst run that day.
 - **Answers judged**: model answers the judge has checked. The judge runs at
   night, so this card and Attacks neutralized rest on the newest finished day.
 
+The line under each number covers every day shown and says so.
+
 ## Canary runs
 
 One column per UTC day on the shared status-block chart: the day's count of
