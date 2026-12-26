@@ -11,8 +11,8 @@
   "dependencies": {
     "@idhazh/common-contracts": "link:../../packages/common-contracts",
     "@idhazh/digest-chat": "link:../../packages/digest-chat",
-    "@idhazh/faithfulness-scorer": "link:../../services/faithfulness-scorer",
     "@idhazh/llama-serving": "link:../../services/llama-serving",
+    "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
     "zod": "^4.1.12"
   },
   "devDependencies": {

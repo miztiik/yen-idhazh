@@ -1,0 +1,193 @@
+name: digest-chat-eval
+
+# Scores the digest chat's models on the committed case set, by hand. Each ladder step answers
+# on the kind of processor a reader's browser gives it: the WebGPU steps on a Mac GPU, the CPU
+# step on a CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and
+# the report job fails when a model misses a limit in config/digest-chat.json.
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: 'Comma-separated case ids to answer; blank answers every case'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+
+jobs:
+  answer:
+    name: answer ${{ matrix.step }} ${{ matrix.device }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {step: gemma-4-e2b, device: desktop, runner: macos-15}
+          - {step: gemma-3-1b-gpu, device: desktop, runner: macos-15}
+          - {step: gemma-3-1b-gpu, device: phone, runner: macos-15}
+          - {step: gemma-3-1b-cpu, device: cpu, runner: ubuntu-latest}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - name: Install the chat package and the evaluation tool
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/digest-chat
+          bun install --frozen-lockfile --cwd tools/digest-chat-eval
+      - name: Answer the cases
+        env:
+          STEP: ${{ matrix.step }}
+          DEVICE: ${{ matrix.device }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          args=(--step "$STEP" --device "$DEVICE" --out "backend/var/digest-chat-eval/$STEP-$DEVICE")
+          if [ -n "$CASES" ]; then args+=(--only "$CASES"); fi
+          bun run --no-install tools/digest-chat-eval/src/run-chat-eval.ts "${args[@]}"
+      - name: Keep the answers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          path: backend/var/digest-chat-eval/${{ matrix.step }}-${{ matrix.device }}/answers.json
+          if-no-files-found: ignore
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  grade:
+    name: grade ${{ matrix.step }} ${{ matrix.device }}
+    needs: answer
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {step: gemma-4-e2b, device: desktop}
+          - {step: gemma-3-1b-gpu, device: desktop}
+          - {step: gemma-3-1b-gpu, device: phone}
+          - {step: gemma-3-1b-cpu, device: cpu}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OUT: backend/var/digest-chat-eval/${{ matrix.step }}-${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - uses: actions/download-artifact@v8
+        with:
+          name: digest-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          path: ${{ env.OUT }}
+      - name: Install the graders
+        run: |
+          set -euo pipefail
+          for package in packages/common-contracts packages/ledger-file-writer services/serve-pipeline-apis \
+                         services/host-fingerprints services/task-performance services/host-probes \
+                         services/llama-serving tools/select-runtime-release services/faithfulness-scorer \
+                         packages/digest-chat tools/digest-chat-eval; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - name: Read the judge model
+        id: judge
+        run: |
+          echo "preset=$(jq -r .evaluation.judge_preset config/digest-chat.json)" >> "$GITHUB_OUTPUT"
+      - name: Select the model runtime
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - id: serving
+        uses: ./.github/actions/llama-serving
+        with:
+          llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+          models_file: ${{ steps.judge.outputs.preset }}
+      - name: Grade faithfulness
+        run: |
+          set -euo pipefail
+          bun run --cwd services/faithfulness-scorer prepare-assets
+          bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- -- \
+            bun run --no-install tools/digest-chat-eval/src/grade-faithfulness.ts --out "$OUT"
+      - name: Judge relevance
+        env:
+          JUDGE_PRESET: ${{ steps.judge.outputs.preset }}
+          LLAMA_CPP_BUILD: ${{ steps.runtime.outputs.llama_cpp_build }}
+          LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+          LLAMA_MODEL_OBSERVATION: ${{ steps.serving.outputs.model_observation }}
+        run: |
+          exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
+            --config-root config --models-file="$JUDGE_PRESET" -- \
+            bun run --no-install tools/digest-chat-eval/src/judge-relevance.ts --out "$OUT"
+      - name: Keep the graded answers
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-chat-graded-${{ matrix.step }}-${{ matrix.device }}
+          path: |
+            ${{ env.OUT }}/answers.json
+            ${{ env.OUT }}/faithfulness.json
+            ${{ env.OUT }}/relevance.json
+          if-no-files-found: warn
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  report:
+    needs: grade
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '>=1.5.0'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-chat-graded-*
+          path: backend/var/digest-chat-eval/graded
+      - name: Install the evaluation tool
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/digest-chat
+          bun install --frozen-lockfile --cwd tools/digest-chat-eval
+      - name: Report each share against its limit
+        run: |
+          set -euo pipefail
+          root=backend/var/digest-chat-eval/graded
+          status=0
+          bun run --no-install tools/digest-chat-eval/src/score-chat-answers.ts --gate \
+            --out "$root/digest-chat-graded-gemma-4-e2b-desktop" \
+            --out "$root/digest-chat-graded-gemma-3-1b-gpu-desktop" \
+            --out "$root/digest-chat-graded-gemma-3-1b-gpu-phone" \
+            --out "$root/digest-chat-graded-gemma-3-1b-cpu-cpu" \
+            --report backend/var/digest-chat-eval/report.md || status=$?
+          if [ -f backend/var/digest-chat-eval/report.md ]; then
+            head -c 1000000 backend/var/digest-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-chat-eval-report
+          path: backend/var/digest-chat-eval/report.md
+          if-no-files-found: warn
