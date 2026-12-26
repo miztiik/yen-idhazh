@@ -1,6 +1,6 @@
 # What the suite paid to re-read the archive
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 What the test suite spent walking the committed archive, and which job is the
 critical path once that walk is gone. The record behind Guardrail #12.
 
@@ -51,11 +51,10 @@ and the coverage does not.
 
 ### What the migration removed
 
-A tracking list, `ARCHIVE_READERS`, counted the tests that still walked the
-committed tree. **It went from 22 entries to 12** over this work. The guard that
-held it, `backend/tests/test_archive_readers.py`, was deleted on 2026-09-06 -
-it enumerated two collections out of nineteen, and its own upkeep grew with the
-rest - so 12 is the last count anything took, not a live figure.
+A tracking list of the tests that still walked the committed tree **went from 22
+entries to 12** over this work. Nothing keeps that list now, because checking it
+meant enumerating collections and its own upkeep grew with the rest, so 12 is
+the last count anything took, not a live figure.
 
 | Change | Before | After |
 | --- | --- | --- |
@@ -102,14 +101,6 @@ Enabling it first needed two races fixed, both invisible at one worker:
 `service-worker.spec.ts` rewrote a kill switch while `reading-page.spec.ts`
 installed the worker that obeys it, and two console specs shared one scratch
 file path.
-
-### Checking the days a change can break
-
-`idhazh check-publication` costs **0.27 s per published day**, so the 16 committed
-days are 6.6 to 7.1 s and a year of them would be about 100 s on every run. The
-`scope` step decides: a push to `main` and any change to the contracts, the
-tooling or a committed payload opens every day; every other pull request opens
-none.
 
 ### What this did not do
 

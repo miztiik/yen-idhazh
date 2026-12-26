@@ -98,6 +98,15 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
         ),
         (
             "pull_request",
+            ["tools/digest-chat-eval/src/score-chat-answers.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "false", "track_topics": "false", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
             [".github/workflows/drift.yml"],
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",

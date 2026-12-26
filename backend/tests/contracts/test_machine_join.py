@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Final
+import json
+import shutil
+import subprocess
+from functools import cache
+from typing import Any
 
 import pytest
+from support.paths import REPO_ROOT
 
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
@@ -14,17 +19,31 @@ from idhazh.contracts.item_health import (
     ItemOutcome,
     ItemStage,
 )
-from idhazh.ledger import HOST_FINGERPRINT_KEY
 
 pytestmark = pytest.mark.contract
 
 A_DATE = "2026-09-17"
 A_RUN = "2026-09-17-1"
 
-#: The item-health column that holds each cell of the host key. The machine's
-#: job and shard sit under `machine_` names, because the ledger door stamps its
-#: own `job` and `shard` on every row for the writer that filed it.
-ITEM_SIDE: Final = tuple(MACHINE_CELLS_RENAMED.get(name, name) for name in HOST_FINGERPRINT_KEY)
+
+@cache
+def _host_fingerprint_key() -> tuple[str, ...]:
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the native ledger declaration"
+    completed = subprocess.run(
+        [
+            bun,
+            "-e",
+            'import { LEDGER_DECLARATIONS } from "./src/index.ts"; '
+            'console.log(JSON.stringify(LEDGER_DECLARATIONS["host-fingerprint"].key));',
+        ],
+        cwd=REPO_ROOT / "packages/ledger-file-writer",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return tuple(json.loads(completed.stdout))
 
 
 def an_item(**cells: Any) -> ItemHealthRow:
@@ -72,10 +91,12 @@ def test_a_worker_row_and_its_host_record_spell_one_key() -> None:
     item = an_item(machine_shard=3, machine_job=ServerJob.WORK)
     host = a_host(ServerJob.WORK, 3)
 
-    assert HOST_FINGERPRINT_KEY == ("date", "run_id", "job", "shard")
-    assert ITEM_SIDE == ("date", "run_id", "machine_job", "machine_shard")
-    assert tuple(item.csv_row()[name] for name in ITEM_SIDE) == tuple(
-        host.csv_row()[name] for name in HOST_FINGERPRINT_KEY
+    host_key = _host_fingerprint_key()
+    item_side = tuple(MACHINE_CELLS_RENAMED.get(name, name) for name in host_key)
+    assert host_key == ("date", "run_id", "job", "shard")
+    assert item_side == ("date", "run_id", "machine_job", "machine_shard")
+    assert tuple(item.csv_row()[name] for name in item_side) == tuple(
+        host.csv_row()[name] for name in host_key
     )
 
 
@@ -106,7 +127,7 @@ def test_three_of_the_four_columns_resolve_to_more_than_one_machine() -> None:
         ]
 
     assert len(found(short)) == 2, "date, run and shard name every job of the run"
-    assert [record.job for record in found(HOST_FINGERPRINT_KEY)] == [ServerJob.WORK]
+    assert [record.job for record in found(_host_fingerprint_key())] == [ServerJob.WORK]
 
 
 def test_a_job_on_an_item_row_names_a_worker_as_well() -> None:

@@ -2,12 +2,15 @@
 	/** Read categorical evidence by day without giving gaps a value axis. */
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
+	import OutcomeSwatch from '$lib/console/operations/OutcomeSwatch.svelte';
 	import { daySlots } from '$lib/charts/day-slots';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
 	import { columnPick, pointerReadout, readoutMarks, readoutOf, type ReadoutInputSeries, type ReadoutLine } from '$lib/charts/readout';
 	import { axisLabels, slotCellFor } from '$lib/charts/run-history';
 	import { longDate } from '$lib/format';
+	import { ruleEvents, type ModelRule } from './model-rule';
+	import type { StatusBlockStyle } from './status-block-style';
 
 	type TileState =
 		| 'complete' | 'written' | 'partial' | 'reported' | 'checked'
@@ -16,15 +19,25 @@
 
 	let {
 		days, lanes, extraSeries = [], activityNotes,
-		name, label, chosen, pinned = null, onPick, onHoverDay = undefined, width, density, maxShare
+		name, label, chosen, pinned = null, onPick, onHoverDay = undefined, width, density, maxShare,
+		columnLabel = (date: string) => `${longDate(date)} UTC`,
+		rule = undefined
 	}: {
 		days: readonly string[];
 		lanes: readonly {
 			name: string;
 			help?: string;
+			/** True where the name itself opens the help, rather than a mark beside it. */
+			helpOnName?: boolean;
 			dividerBelow?: boolean;
+			/** False keeps the row's text out of the readout. */
+			inReadout?: boolean;
 			cells: readonly {
-				state: TileState;
+				state?: TileState;
+				/** Several readings on one day, most telling first; only as many as fit one line are drawn. */
+				marks?: readonly StatusBlockStyle[];
+				/** A count printed in place of a tile. */
+				figure?: { text: string; alarm: boolean };
 				text: string;
 				draw?: boolean;
 				completionSwatch?: string;
@@ -41,26 +54,37 @@
 		width: number;
 		density: number;
 		maxShare: number;
+		/** How the readout names a day. */
+		columnLabel?: (date: string) => string;
+		/** Dated setting changes, drawn as dotted edges and named in the readout. */
+		rule?: ModelRule;
 	} = $props();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
 	let pointed = $state<string | null>(null);
 	const slots = $derived(daySlots(chartWidth(measured, width), days.length, { left: 0, right: 0 }));
 	const square = $derived(slotCellFor(slots.slot));
+	// Squares that fit one line of a day, each the swatch and its gap; a lane never grows taller.
+	const marksShown = $derived(square === null ? 1 : Math.max(1, Math.floor((slots.slot - 2) / 9)));
 	const axis = $derived(axisLabels([...days], { density, pitch: slots.slot, labels: labels() }));
 	const marks = $derived(readoutMarks(slots.centres));
 	const pointedIndex = $derived(pointed === null ? -1 : days.indexOf(pointed));
 	const at = $derived(pointedIndex < 0 ? chosen : pointedIndex);
+	const ruled = $derived(rule === undefined ? null : ruleEvents(rule, days).lines);
+	// The change line sits on the left edge of the first day the new setting ran.
+	const changedOn = $derived(new Map(rule === undefined || 'declined' in rule ? []
+		: rule.changes.map((change) => [change.date, change.kind] as const)));
 	const reading = $derived(readoutOf({
-		type: 'tileStrip', columns: days.map((date) => `${longDate(date)} UTC`),
+		type: 'tileStrip', columns: days.map(columnLabel),
 		series: [
 			...extraSeries,
-			...lanes.map(({ name: laneName, cells }) => ({
+			...lanes.filter((lane) => lane.inReadout !== false).map(({ name: laneName, cells }) => ({
 				label: laneName, swatch: null, swatches: cells.map(({ completionSwatch }) => completionSwatch ?? null),
 				values: cells.map(({ text }) => text), format: String
 			}))
 		],
-		events: activityNotes === undefined ? undefined : { lines: activityNotes },
+		events: activityNotes === undefined && ruled === null ? undefined
+			: { lines: days.map((_, at) => [...ruled?.[at] ?? [], ...activityNotes?.[at] ?? []]) },
 		notMeasured: 'Evidence unavailable', resting: 'last'
 	}));
 
@@ -75,11 +99,17 @@
 	<div class="lanes">
 		{#each lanes as lane (lane.name)}
 			<div class="lane" class:divider-below={lane.dividerBelow}>
-				<span aria-hidden="true">{lane.name}</span>
-				{#if lane.help}
-					<ChartMethod label={`About ${lane.name}`}>
+				{#if lane.help && lane.helpOnName}
+					<ChartMethod label={`About ${lane.name}`} text={lane.name}>
 						{#snippet children()}<p>{lane.help}</p>{/snippet}
 					</ChartMethod>
+				{:else}
+					<span aria-hidden="true">{lane.name}</span>
+					{#if lane.help}
+						<ChartMethod label={`About ${lane.name}`}>
+							{#snippet children()}<p>{lane.help}</p>{/snippet}
+						</ChartMethod>
+					{/if}
 				{/if}
 			</div>
 		{/each}
@@ -99,19 +129,31 @@
 					{#each lane.cells as cell, index (days[index])}
 						<span
 							class="slot"
+							class:change-settings={changedOn.get(days[index]!) === 'settings'}
+							class:change-checker={changedOn.get(days[index]!) === 'checker'}
 							class:pinned={pinned === index}
 							class:hovered={pointedIndex === index && pinned !== index}
 							class:chosen={pinned === null && index === at}
 						>
 							{#if cell.draw !== false}
-								<span data-tile-state={cell.state} style:--completion-swatch={cell.completionSwatch}>
-									{#if cell.state === 'limit'}
-										<svg viewBox="0 0 12 12" aria-hidden="true">
-											<rect x="0.8" y="0.8" width="10.4" height="10.4" rx="1.4" fill="none" stroke="var(--chart-axis)" stroke-width="1.3" />
-											<circle cx="6" cy="6" r="2.35" fill="var(--operation-failed)" />
-										</svg>
-									{/if}
-								</span>
+								{#if cell.figure}
+									<small class="figure" class:alarm={cell.figure.alarm}>{cell.figure.text}</small>
+								{:else if cell.marks}
+									<span class="marks">
+										{#each cell.marks.slice(0, marksShown) as mark, at (at)}
+											<OutcomeSwatch paint={mark} />
+										{/each}
+									</span>
+								{:else}
+									<span data-tile-state={cell.state} style:--completion-swatch={cell.completionSwatch}>
+										{#if cell.state === 'limit'}
+											<svg viewBox="0 0 12 12" aria-hidden="true">
+												<rect x="0.8" y="0.8" width="10.4" height="10.4" rx="1.4" fill="none" stroke="var(--chart-axis)" stroke-width="1.3" />
+												<circle cx="6" cy="6" r="2.35" fill="var(--operation-failed)" />
+											</svg>
+										{/if}
+									</span>
+								{/if}
 							{/if}
 						</span>
 					{/each}
@@ -148,6 +190,11 @@
 	.track, .axis { display: grid; grid-template-columns: repeat(var(--date-columns), minmax(0, 1fr)); }
 
 	.slot { position: relative; justify-items: center; }
+	.slot.change-settings { border-inline-start: 1px dashed var(--color-text-tertiary); }
+	.slot.change-checker { border-inline-start: 1px dotted var(--color-text-tertiary); }
+	.marks { display: flex; justify-content: center; gap: 1px; }
+	.figure { font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+	.figure.alarm { color: var(--operation-failed); font-weight: 700; }
 	.slot.chosen, .slot.hovered { background: var(--pin-band-hover-fill, var(--color-surface-sunken)); }
 	.slot.pinned {
 		background: var(--pin-band-fill, var(--console-selected-bg));

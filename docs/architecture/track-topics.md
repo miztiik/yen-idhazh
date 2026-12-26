@@ -38,7 +38,7 @@ one digest, which also says what each report adds and where reports disagree.
    names are written back into the saved BERTopic model. The model then writes a
    **briefing** of 3 to 5 sentences from the biggest events.
 7. **Score** the map: each name against its topic's centre, then every measure
-   against its target.
+   against its target, then the [event-linking measures](#event-linking-measures).
 8. **Report** ([what it shows](#the-report)).
 
 Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
@@ -46,7 +46,7 @@ Steps 1-5 and 7 need the encoder; step 6 needs llama serving.
 ## Running every day
 
 The `Track topics` workflow runs at 23:30 UTC, after the last digest run of the
-day. The map it saves is the only state the next run reads.
+day. The map it saves is the only state the next map is built from.
 
 | Run | When | What happens to topics |
 | --- | --- | --- |
@@ -71,10 +71,12 @@ digest again.
 | Fitted BERTopic model, after a fit | `topic-model` artifact, 90 days | Inspection and reuse |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
+| One quality row | The [`topic-quality` ledger](contracts/state-ledgers.md#what-each-ledger-answers) on `main` | Comparing quality across runs, after the artifacts expire |
 
 Each stage runs as a measured task: the first captures the runner's
 fingerprint, and each files its duration and outcome. A measurement that fails
-never stops the stage.
+never stops the stage. The `record` job files the quality row with the other
+rows, so one commit holds a run's measurements.
 
 ## How a topic is named (LimTopic)
 
@@ -97,11 +99,12 @@ digests from the local model; keywords and topic sentences from BERTopic.
 | Overview | The briefing, counts, health, the biggest events with reports per day, stories per day, largest topics |
 | Events | Each digest with who, where, when and why, what each report adds, disagreements and a timeline |
 | Topics | Every topic's name, keywords, topic sentences, events and newest stories |
-| Health | Every measure against its target, digest faithfulness, refusals, clustering variants |
+| Health | Every measure against its target, event-linking measures with their past runs, digest faithfulness, refusals, clustering variants |
 | Run | Time per stage, the machine, the models and settings |
 
 The workflow's run page shows a Markdown summary: health, briefing, biggest
-events, a chart of minutes per stage and the checks.
+events, a chart of minutes per stage, the checks and event linking against the
+last run.
 
 ## Where Python is, and why
 
@@ -115,7 +118,9 @@ installed without its declared dependencies, so PyTorch is never installed.
 
 ## Settings
 
-`config/track-topics.json` holds every tunable value; a fresh clone runs on it.
+`config/track-topics.json` holds every tunable value of the map, and
+`config/topic-quality.json` the labelled pairs and the report's `trend_days`; a
+fresh clone runs on them.
 The [API reference](../reference/track-topics-api.md) lists the methods.
 
 ## The quality measures
@@ -138,7 +143,33 @@ The map also counts pairs of stories inside a topic that are near copies
 configuration and never used to choose output. On an update, silhouette, DBCV and
 coherence are those of the last fit.
 
-## Design rationale
+## Event linking measures
+
+Two kinds, both in the quality row, neither with a target yet.
+
+**From the map, needing no labels:**
+
+| Measure | What it shows |
+| --- | --- |
+| Events spanning two or more days | How much the run follows stories across days |
+| Events longer than the join window | Chains: each join was close enough, the whole is not |
+| Longest event, in days | The worst chain |
+| Events repeating a headline on another day | Two reports from different days whose headlines match without numbers and date words, as a templated daily price report does |
+
+**From a replay on labelled pairs:** the linker runs on the pairs of
+`corpus/encoder-comparison-1/judgments/`, each connected set of pairs on its own,
+so a pair nobody labelled is never counted as an error. A model wrote the labels
+and no person has confirmed them, so read the values as a trend, not a truth.
+
+| Measure | What it shows |
+| --- | --- |
+| Wrong joins and missed joins, all pairs and pairs on different days | The single decision the linker makes |
+| B-Cubed precision, recall and F1 | How pure and complete each story's event is |
+| CEAF-e F1 | The same over whole events, so small events weigh as much as large ones |
+| Near-copy precision | How often a pair at or above the near-copy similarity is labelled one event |
+
+The pairs are all same-day or next-day, so the replay measures the joins that
+form a long chain, not the chain itself; the map measures above show the chain.## Design rationale
 
 **The saved map is the state.** It already holds every topic's centre, cut-off,
 keywords and name, so a second store would only repeat it. A map of another
@@ -176,6 +207,19 @@ story become a topic of its own.
 
 **No two-dimensional projection.** The report lists topics, events and stories;
 a scatter plot adds little to reading them.
+
+**Quality rows go to a ledger.** The map and report artifacts expire after 90
+days, so a change in linking could not be compared with last quarter's. One row a
+run is small, and the report reads it back for its trend. The measures stay out of
+the saved map, so adding one never forces a refit. For the same reason their
+settings are in their own file: a new `config/track-topics.json` version makes the
+next run cluster again.
+
+**The replay links each set of pairs on its own.** B-Cubed and CEAF-e need a
+complete grouping, and no full event labelling of a window exists. Linking all
+labelled reports together would score every join between two unlabelled pairs as
+wrong. Each connected set of pairs is linked alone instead, at the cost of not
+seeing chains, which the map measures report.
 
 **Event linking is tuned on one window.** Replayed on a 14-day window of 6,039
 story groups against 37 hand-labelled report pairs, linking at 0.88 and, with

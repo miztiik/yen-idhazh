@@ -228,6 +228,8 @@ jobs:
             tools/summary-generator-caller
             tools/text-analysis-caller
             packages/feed-probe
+            packages/digest-chat
+            tools/digest-chat-eval
           )
           for package in "${other_services[@]}"; do
             bun install --frozen-lockfile --cwd "$package"

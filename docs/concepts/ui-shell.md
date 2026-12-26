@@ -1,6 +1,6 @@
 # UI Shell
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 **Known noncompliance:** Existing prerendering does not meet [Telemetry Intent](telemetry-intent.md) and will be removed as existing pages migrate. All new designs, charts and visuals must render in the browser; none may be prerendered.
 
@@ -55,8 +55,11 @@ for panel titles and "the visual planner" for that actor.
   edition when known. The console footer offers Back to digest and Source code,
   not reader search, a link to itself, or a duplicate theme toggle. The archive
   omits the band so its single search surface ends with its stories. Every
-  page shares one small floating Back to top button at the lower right, shown
-  once the header has left the window.
+  page shares one small floating Back to top button at the lower right. Once
+  the header has left the window it shows only while the reader scrolls back
+  up, and no page or section adds its own. The chat page is a full-screen app
+  instead: the header becomes a slim bar that stays put, the question box stays
+  at the bottom, and it has no footer and no Back to top button.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
   end marker; narrowed views name their own endpoint and unfinished loads keep
@@ -72,7 +75,8 @@ A new mount opens on the configured default. The
 [console shell](../architecture/publishing/what-sits-above-every-console-route.md)
 owns its unified opaque single-row sticky top bar (homepage wordmark, text-only
 route title on desktop or `[<Route> v]` bottom-sheet trigger below `1024px`,
-optional desktop tab breadcrumb, `StoneGroove` inline window selector on
+desktop tab breadcrumb (omitted when the tab has the route's own name),
+`StoneGroove` inline window selector on
 desktop/tablet or `[<N>D v]` popover trigger below `640px`, compact Sun/Moon
 theme switch, and bottom-edge `HorizonBeam`), collapsible desktop glyph rail
 with click-safe scroll-spy, `<noscript>` mobile `<details>` fallback, and
@@ -166,6 +170,7 @@ See [deployment](../how-to/ship-to-github-pages.md).
 - Cookies transmit reader state with requests. Local preferences need not leave the device. Offline caches retain requested content without fetching the archive.
 - A service worker can outlive a broken page, so retirement must work from both the worker and the page before registration.
 - Background cache refresh does not update a day already rendered. Network-first day reads prevent an older offline copy from replacing newly published content; a failed cache write must not discard a successful network response.
+- A floating corner button always sits on something: page content runs closer to the window edge than the button is wide. So Back to top shows only when the reader turns back up the page, never while they read down it, and stays in the tab order for keyboard readers.
 
 ## See also
 

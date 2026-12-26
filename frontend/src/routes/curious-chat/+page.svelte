@@ -1,0 +1,158 @@
+<script lang="ts">
+	/** How does a reader ask the digest, and read the answers? */
+	import { onMount, tick } from 'svelte';
+	import { version } from '$app/environment';
+	import { DOWNLOAD_MB } from '$lib/assist/loader';
+	import { HeldChatModel } from '$lib/chat/hold-chat-model.svelte';
+	import { Conversation } from '$lib/chat/hold-conversation.svelte';
+	import { readPublishedDigest } from '$lib/chat/read-published-digest';
+	import { saveChatExport } from '$lib/chat/save-chat-export';
+	import ChatAnswer from '$lib/components/ChatAnswer.svelte';
+	import ChatComposer from '$lib/components/ChatComposer.svelte';
+	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
+	import SiteHeader from '$lib/components/SiteHeader.svelte';
+	import Icon from '$lib/icons/Icon.svelte';
+	import { createChatRecorder } from '../../../../packages/digest-chat/src/declare-chat-events';
+
+	let { data } = $props();
+
+	let held = $state.raw<HeldChatModel | null>(null);
+	let talk = $state.raw<Conversation | null>(null);
+	let question = $state('');
+	let input: HTMLInputElement | undefined = $state();
+
+	const turns = $derived(talk?.turns ?? []);
+	const latest = $derived(turns.at(-1));
+	const status = $derived(held?.status ?? { kind: 'reading' as const });
+	const canSave = $derived(turns.some((turn) => turn.phase === 'done'));
+
+	onMount(() => {
+		// Events stay in this tab; the console is the only place they are written.
+		const record = createChatRecorder((event) => console.info(JSON.stringify(event)));
+		held = new HeldChatModel(data.settings, record, {
+			webgpu: data.runtimeMb.webgpu + DOWNLOAD_MB,
+			wasm: data.runtimeMb.wasm + DOWNLOAD_MB
+		});
+		talk = new Conversation(data.settings, readPublishedDigest(data.months, data.similarityFloor), record);
+		void held.read();
+		return () => held?.close();
+	});
+
+	// Follows an answer as it grows, but not once the reader has scrolled up to read.
+	let following = true;
+	const growth = () => [turns.length, latest?.phase, latest?.streamed, latest?.sentences, latest?.memory];
+	$effect.pre(() => {
+		growth();
+		following = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 96;
+	});
+	$effect(() => {
+		growth();
+		if (following) scrollToEnd();
+	});
+	const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+
+	async function send(text = question) {
+		text = text.trim();
+		if (!held || !talk || !text || talk.busy || held.loading || (!held.ready && !held.next)) return;
+		question = '';
+		const turn = talk.open(text);
+		await tick();
+		scrollToEnd();
+		if (!held.ready && !(await held.load(held.next!))) {
+			talk.drop(turn);
+			question = text;
+			return;
+		}
+		if (held.ready) await talk.answer(turn, held.ready.worker, held.storiesPerAnswer, held.ready.model.id);
+	}
+
+	function pick(text: string) {
+		// A tap on a suggestion never starts a first download; it fills the box beside the size.
+		if (status.kind === 'ready' || (status.kind === 'offer' && status.kept)) {
+			void send(text);
+			return;
+		}
+		question = text;
+		input?.focus();
+	}
+
+	function save() {
+		if (!held?.device || !talk) return;
+		saveChatExport({
+			app_build: version,
+			model: held.ready?.model ?? null,
+			device: held.device,
+			load_attempts: held.attempts,
+			turns: talk.turns.map((turn) => $state.snapshot(turn.record))
+		});
+	}
+</script>
+
+<svelte:head>
+	<title>Curious chat - {data.ui.site_title}</title>
+	<meta
+		name="description"
+		content="Ask about the stories in {data.ui.site_title}. A model on your device answers from them and cites each one." />
+</svelte:head>
+
+<section data-surface="chat" class="chat">
+	<SiteHeader title={data.ui.site_title} pageName="Curious chat">
+		{#snippet actions()}
+			{#if canSave}
+				<button
+					type="button"
+					class="round-button"
+					aria-label="Save this conversation"
+					title="Save this conversation"
+					onclick={save}><Icon id="download" size={14} /></button
+				>
+			{/if}
+		{/snippet}
+	</SiteHeader>
+
+	<div class="thread">
+		{#if turns.length === 0}
+			<ChatEmptyState suggestions={data.settings.suggestions} onpick={pick} />
+		{:else}
+			{#each turns as turn (turn.id)}
+				<ChatAnswer
+					{turn}
+					canRecall={!talk?.busy && held?.ready != null}
+					onrecall={() => held?.ready && talk?.recall(turn, held.ready.worker)}
+					onrate={(thumb, reason) => talk?.rate(turn, thumb, reason)}
+				/>
+			{/each}
+		{/if}
+	</div>
+
+	<ChatComposer
+		bind:value={question}
+		bind:input
+		{status}
+		answering={talk?.busy ?? false}
+		days={data.settings.window_days}
+		onsend={() => void send()}
+		onstop={() => talk?.stop()}
+		oncancel={() => held?.cancel()}
+		onretry={() => held?.retryCrashed()}
+	/>
+</section>
+
+<style>
+	.chat {
+		display: flex;
+		flex-direction: column;
+		min-block-size: 100dvh;
+	}
+	.thread {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: var(--space-5);
+		padding-block: var(--space-4);
+	}
+	.chat :global(.site-header .round-button) {
+		inline-size: 2rem;
+		block-size: 2rem;
+	}
+</style>

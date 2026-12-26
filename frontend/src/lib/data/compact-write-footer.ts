@@ -1,4 +1,5 @@
 /** What can a published Parquet footer establish about a compact write? */
+import type { FOOTER_METADATA_KEYS } from '../../../../packages/common-contracts/src/schemas/envelope.schema.ts';
 import type { Period } from './compact-index';
 import type { QueryEngine } from './slice-query';
 import { isDay, type LedgerName } from './slice-shapes';
@@ -20,7 +21,7 @@ export interface CompactWrite {
 export const COMPACT_WRITE_FOOTER_KEYS = [
 	'envelope_version', 'tier', 'ledger', 'period', 'covers', 'written_at_ms', 'run_id', 'attempt', 'job', 'shard', 'producer',
 	'built_from', 'writer'
-] as const;
+] as const satisfies readonly (typeof FOOTER_METADATA_KEYS)[number][];
 
 const PLACEHOLDERS = COMPACT_WRITE_FOOTER_KEYS.map(() => '?').join(', ');
 const PLANNER_ENVELOPE_VERSION = '2026-10-31';

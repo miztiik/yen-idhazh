@@ -20,14 +20,20 @@ export function datesOf(range: Range): string[] {
 	}
 	return found;
 }
-export function evidenceOf(answer: Answer, range: Range | null, { listLost = true } = {}): string[] {
-	if (answer === 'pending' || !('rows' in answer) || range === null) return [];
+/** The dates a read could not confirm, in words. */
+export function coverageNotes(answer: Answer): string[] {
+	if (answer === 'pending' || !('rows' in answer)) return [];
 	const notes: string[] = [];
 	for (const issue of answer.coverage?.issues ?? []) {
 		notes.push(`${PANEL_SOURCE[issue.source]} unavailable for ${utcSpan({ start: issue.from, end: issue.to })}: ${ISSUE_REASON[issue.reason]}.`);
 	}
 	const tail = answer.coverage?.unknownTail;
 	if (tail) notes.push(`${PANEL_SOURCE[tail.source]} could not confirm newer dates: ${ISSUE_REASON[tail.reason]}.`);
+	return notes;
+}
+export function evidenceOf(answer: Answer, range: Range | null, { listLost = true } = {}): string[] {
+	if (answer === 'pending' || !('rows' in answer) || range === null) return [];
+	const notes = coverageNotes(answer);
 	if (answer.state !== 'ok' && answer.state !== 'quiet') return notes;
 	if (answer.through !== null && answer.through < range.to) notes.push(`The record stops on ${answer.through}; later days are not quiet days.`);
 	if (listLost && answer.lostDays.length > 0) notes.push(`${answer.lostDays.length} days lost their record: ${answer.lostDays.join(', ')}.`);

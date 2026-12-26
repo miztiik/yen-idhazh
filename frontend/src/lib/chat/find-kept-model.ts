@@ -1,0 +1,14 @@
+/** Does this browser already hold a step's weights, so loading it downloads no large file? */
+import type { LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
+
+export async function holdsModel(step: LadderStep, modelHost: string): Promise<boolean> {
+	if (typeof caches === 'undefined') return false;
+	const weights = `_${step.dtype}.onnx${step.external_data ? '_data' : ''}`;
+	try {
+		// The library keeps each file it downloads in this cache, under its address.
+		const kept = await (await caches.open('transformers-cache')).keys();
+		return kept.some(({ url }) => url.startsWith(`${modelHost}/${step.repo}/`) && url.includes(weights));
+	} catch {
+		return false;
+	}
+}

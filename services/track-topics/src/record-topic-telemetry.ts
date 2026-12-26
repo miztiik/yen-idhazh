@@ -1,4 +1,4 @@
-/** How do one topic run's host fingerprint and performance rows reach their ledgers on main? */
+/** How do one topic run's host fingerprint, performance and topic-quality rows reach their ledgers on main? */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,19 +6,28 @@ import { parseArgs } from "node:util";
 import { landCompletedMainBatch, PushRetrySchema, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import { loadHostFingerprintRegistration } from "@idhazh/host-probes/machine-telemetry";
 import { loadTaskPerformanceRegistration } from "@idhazh/task-performance/api";
+import { loadQualityRegistration, persistQualityRow } from "./file-quality-row";
+import { readQualityRow } from "./hold-quality-row";
 import { PIPELINE_NAME, readReceipts } from "./measure-topic-stage";
 
-export async function recordTopicTelemetry(input: { root: string; directory: string; runId: string }) {
+export async function recordTopicTelemetry(input: { root: string; directory: string; runId: string; attempt: number }) {
   const telemetryRoot = join(input.root, input.directory);
-  const receipts = await readReceipts(join(telemetryRoot, "receipts.json"));
-  if (receipts === null || receipts.files.length === 0) return null;
+  const [receipts, quality] = await Promise.all([
+    readReceipts(join(telemetryRoot, "receipts.json")), readQualityRow(telemetryRoot),
+  ]);
+  if ((receipts?.files.length ?? 0) === 0 && quality === null) return null;
   const config = join(input.root, "config");
-  const [host, performance] = await Promise.all([
+  const ledgers = await Promise.all([
     loadHostFingerprintRegistration(config), loadTaskPerformanceRegistration(join(config, "ledgers.json")),
+    loadQualityRegistration(input.root),
   ]);
   const readConfig = async (name: string): Promise<unknown> => JSON.parse(await readFile(join(config, name), "utf8"));
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: input.root }).stdout.toString().trim();
-  const writes = await Promise.all(receipts.files.map(async file => ({
+  const qualityFiles = quality === null ? [] : await persistQualityRow({
+    root: input.root, outputRoot: join(telemetryRoot, "state"), row: quality, attempt: input.attempt, revision: head,
+  });
+  const files = [...(receipts?.files ?? []), ...qualityFiles];
+  const writes = await Promise.all(files.map(async file => ({
     path: `state/${file.path}`,
     sha256: createHash("sha256").update(await readFile(join(telemetryRoot, "state", file.path))).digest("hex"),
     immutable: true,
@@ -28,7 +37,7 @@ export async function recordTopicTelemetry(input: { root: string; directory: str
   process.env.GIT_NO_LAZY_FETCH = "1";
   return landCompletedMainBatch({
     authority: {
-      write_permissions: [host, performance].map(ledger => `state/raw/${ledger.prefix.join("/")}`),
+      write_permissions: ledgers.map(ledger => `state/raw/${ledger.prefix.join("/")}`),
       delete_permissions: [],
       committer: SafePersistDataCommitterSchema.parse(await readConfig("data-delivery.json")),
       retry: PushRetrySchema.parse(await readConfig("push-retry.json")),
@@ -36,7 +45,7 @@ export async function recordTopicTelemetry(input: { root: string; directory: str
     },
     request: {
       source_tip: head, writes, deletions: [],
-      message: `${PIPELINE_NAME}: record run ${input.runId} on ${receipts.date} (${writes.length} telemetry files)`,
+      message: `${PIPELINE_NAME}: record run ${input.runId} on ${receipts?.date ?? quality!.date} (${writes.length} ledger files)`,
     },
   }, { repository: input.root, sourceRoot: telemetryRoot });
 }
@@ -47,6 +56,7 @@ if (import.meta.main) {
     root: process.cwd(),
     directory: `${values.out ?? "backend/var/track-topics/run"}/telemetry`,
     runId: process.env.GITHUB_RUN_ID ?? "local",
+    attempt: Number(process.env.GITHUB_RUN_ATTEMPT ?? "1"),
   });
   process.stdout.write(`${JSON.stringify(result ?? { status: "no-receipts" })}\n`);
   if (result !== null && !["landed", "already-on-main", "no-changes"].includes(result.status)) process.exitCode = 1;

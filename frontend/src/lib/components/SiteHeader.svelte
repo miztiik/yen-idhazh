@@ -1,21 +1,80 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
-	let { title, showTheme = true }: { title: string; showTheme?: boolean } = $props();
+	/** With `pageName`, the header is an app bar: it sticks, and holds the page's own actions. */
+	let {
+		title,
+		showTheme = true,
+		pageName = '',
+		actions
+	}: { title: string; showTheme?: boolean; pageName?: string; actions?: Snippet } = $props();
 </script>
 
-<header class="site-header flex items-center justify-between gap-4 py-5" data-site-header>
-	<div>
+<header
+	class={['site-header flex items-center justify-between gap-4', pageName ? 'app' : 'py-5']}
+	data-site-header
+>
+	<div class="identity">
 		<a href={base || '/'} class="wordmark">
 			{title}
 		</a>
+		{#if pageName}<h1>{pageName}</h1>{/if}
 	</div>
-	{#if showTheme}<ThemeToggle />{/if}
+	{#if pageName}
+		<div class="controls">
+			{@render actions?.()}
+			<ThemeToggle compact />
+		</div>
+	{:else if showTheme}
+		<ThemeToggle />
+	{/if}
 </header>
 
 <style>
-	/* Identity, and the one place on the site a gradient appears above the
+	.identity {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+	}
+	.app {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 10;
+		border-block-end: 1px solid var(--color-rule);
+		background: var(--color-bg);
+		padding-block: var(--space-2);
+	}
+	.app .wordmark {
+		font-size: var(--text-lg);
+		line-height: var(--leading-lg);
+	}
+	.app h1 {
+		border-inline-start: 1px solid var(--color-rule-strong);
+		padding-inline-start: var(--space-3);
+		color: var(--color-text-secondary);
+		font-family: var(--font-reading);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+	.controls {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	/* The bar's round buttons draw their circle only under the pointer. */
+	.app .controls :global(button) {
+		border-color: transparent;
+		background: transparent;
+	}
+	.app .controls :global(button:hover) {
+		border-color: var(--color-rule-strong);
+		background: var(--color-surface-raised);
+	}
+
+	/* Identity, and the one place on a reading page a gradient appears above the
 	   fold. It encodes nothing, so it is decoration and unconstrained - the
 	   colour rule binds a tint that tells a reader something. It never goes
 	   near an item: a page that looks confident and expensive while carrying a

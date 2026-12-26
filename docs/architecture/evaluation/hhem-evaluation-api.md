@@ -1,6 +1,6 @@
 # How the local TypeScript HHEM API owns scoring
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-25
 
 How `services/faithfulness-scorer` scores supplied source and summary text over
 loopback HTTP without loading the Python PyTorch/Transformers stack or blocking
@@ -74,8 +74,8 @@ response headers.
 ## Design rationale
 
 Unifying standalone document-level HHEM evaluation and digest window scoring in
-`services/faithfulness-scorer` eliminates duplicate Python PyTorch HHEM model
-downloads, worker pipes and service code while keeping identical window
+`services/faithfulness-scorer` keeps one model download and one service for both,
+with identical window
 planning, partial-primary retention and recorded score parity (`< 1e-6` against
 `tests/fixtures/hhem-evaluator/model-predictions.json`).
 

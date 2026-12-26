@@ -2,10 +2,10 @@
  *
  * The browser embeds a query with the library's `feature-extraction` pipeline, which tokenizes with
  * `{ padding: true, truncation: true }` and no length, so the cap is the tokenizer's `model_max_length`
- * that `src/lib/assist/loader.ts` assigns after the pipeline loads. This script loads the same library
- * from this package's own install over the same committed tokenizer files, assigns the same property and
- * tokenizes one text at a time, as a tab does. It prints ids only: it never loads the model and never
- * writes a text anywhere.
+ * that `src/lib/assist/loader.ts` sets in its config after the pipeline loads. This script loads the same
+ * library from this package's own install over the same committed tokenizer files, sets the same config
+ * value and tokenizes one text at a time, as a tab does. It prints ids only: it never loads the model and
+ * never writes a text anywhere.
  *
  * `backend/utilities/measure_encoder_parity.py` runs it under Node and under Bun and compares both with
  * the TypeScript encoder's own ids. Texts arrive as one JSON array on stdin and never as arguments,
@@ -59,7 +59,7 @@ async function main() {
 	env.useFSCache = false;
 	env.useBrowserCache = false;
 	const tokenizer = await AutoTokenizer.from_pretrained(ENCODER_PATH, { local_files_only: true });
-	tokenizer.model_max_length = maxTokens;
+	tokenizer.config.model_max_length = maxTokens;
 
 	const ids = texts.map((text) =>
 		tokenizer([text], { padding: true, truncation: true }).input_ids.tolist()[0].map(Number)

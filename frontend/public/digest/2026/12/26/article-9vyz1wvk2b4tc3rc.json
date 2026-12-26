@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Box-office metric",
+    "y": "Amount (\u20b9 crore)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-9vyz1wvk2b4tc3rc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Day 1 collection \u20b949.25 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Day 2 collection \u20b945.25 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "India total \u20b994.50 crore (\u20b9113.30 gross)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Hindi version \u20b992.75 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Tamil version \u20b90.60 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Overseas day 1 \u20b935 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Total overseas gross \u20b975 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Worldwide total \u20b9188.30 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1396-1408","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "492500000"},
+    {"derived": null,"element_id": "quantity-1430-1442","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "452500000"},
+    {"derived": null,"element_id": "quantity-1557-1569","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "945000000"},
+    {"derived": null,"element_id": "quantity-1656-1668","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "927500000"},
+    {"derived": null,"element_id": "quantity-1728-1736","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "6000000"},
+    {"derived": null,"element_id": "quantity-1908-1917","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "350000000"},
+    {"derived": null,"element_id": "quantity-1997-2006","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "750000000"},
+    {"derived": null,"element_id": "quantity-2059-2072","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1883000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "King box office collections by day and segment",
+  "type": "dot",
+  "version": "2026-11-25"
+}

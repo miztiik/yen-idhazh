@@ -4,7 +4,8 @@ import {
   CollectionPruneRowContract, corpusReceiptContract, CounterfactualScoreRowContract, FeedHealthRowContract,
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
-  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, VisualPruneRowContract,
+  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicQualityRowContract,
+  VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { admitCurrentContract } from "./admit-current-contract";
 import { councilRunRecordsAdmission } from "./admission/council-run-records";
@@ -32,16 +33,16 @@ import { firstWins, preferring } from "./settle/settle-units-then-key";
 
 export type { LedgerDeclaration, RawAndCompactLedgerName } from "./ledger-declaration";
 
-/** The native judge ledgers take their settle key from the bridge Python reads, so the two cannot disagree. */
+/** The native judge ledgers take their settle key from their shared contract declaration. */
 const pair = similarityJudgeLedgerContract("pair-verdicts");
 const threshold = similarityJudgeLedgerContract("threshold-history");
 if (pair?.ledger !== "pair-verdicts" || threshold?.ledger !== "threshold-history") {
-  throw new Error("the judge bridge no longer declares both native judge ledgers");
+  throw new Error("the shared judge contracts no longer declare both native ledgers");
 }
 
 /**
- * Keys are the door table in `backend/idhazh/ledger/keys.py`, copied as declared data. The host key is the one the
- * table states for job-only readers; its rule settles by `host_record_key` instead.
+ * Keys are declared beside each native settlement rule. The host key is the one job-only readers use;
+ * its declaration settles by `host_record_key` instead.
  */
 export const LEDGER_DECLARATIONS = {
   // The planner family settles by its own rule and lays a year out as one row group, so its bytes do not change.
@@ -138,5 +139,8 @@ export const LEDGER_DECLARATIONS = {
   }),
   "threshold-history": declareDoorLedger("threshold-history", {
     key: threshold.settleKey, rule: firstWins, admission: thresholdHistoryAdmission,
+  }),
+  "topic-quality": declareDoorLedger("topic-quality", {
+    key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(TopicQualityRowContract),
   }),
 } satisfies LedgerDeclarations;

@@ -1,6 +1,6 @@
 # What sits above every console route
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 How the console keeps navigation, the selected window, theme control, and dated
 evidence in reach without putting a screen of repeated status ahead of the first
@@ -90,13 +90,13 @@ URLs.
   under reduced motion); `Escape` or outside tap dismisses immediately and
   restores focus to the trigger.
 
-Group headings, where a route shows them, carry a neutral monochrome circular
-Back-to-Top link (`go-top`) pointing to `#console-top`. Every page, console or
-not, also has one `32px` floating Back-to-Top button at the lower right
-(`BackToTop.svelte`). It appears once the top marker leaves the window (the
-console's scroll sentinel, or the site header elsewhere), focuses the page
-heading and scrolls to `y = 0`, without smooth motion when motion is disabled
-or reduced motion is requested.
+Every page, console or not, has one `32px` floating Back-to-Top button at the
+lower right (`BackToTop.svelte`), and no page or section adds its own. Once the
+top marker has left the window (the console's scroll sentinel, or the site
+header elsewhere), it shows only while the reader scrolls back up, so it does
+not sit over what they are reading; Tab reaches it at any time. It focuses the
+page heading and scrolls to `y = 0`, without smooth motion when motion is
+disabled or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 
@@ -108,7 +108,9 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
   `role="tablist"` horizontal underline strip of full-path links with `14px`
   icons (`/console/operations/<tab>/`, backed by static client-entry
   HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
-  with a graceful redirect for legacy `?tab=<id>` bookmarks). Only the active
+  with a graceful redirect for legacy `?tab=<id>` bookmarks). Voices uses the
+  same strip for its three prerendered pages, `/console/voices/`,
+  `/console/voices/classification/` and `/console/voices/ranking/`. Only the active
   tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
   zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
   `40px` tap height) so all four Operations tabs remain 100% visible inside
@@ -244,6 +246,10 @@ clean URLs so unselected panels never mount or fetch, and fit all four tabs on
 a `390px` phone without clipping. Unifying `Panel.svelte` (with built-in
 `HorizonBeam`) and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
 while giving both light and dark themes clear surface elevation.
+
+Group headings carry no return arrow of their own. The first heading sits at
+the top of the page, so its arrow did nothing, and further down an arrow landed
+on top of the floating button.
 
 Neutral surfaces separate grouping from status; typography, shared hover
 tooltips and non-hover readings carry the comparison. The operator-only generated style

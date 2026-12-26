@@ -43,7 +43,7 @@ month files a tab reads, newest first. `assist.search_min_days` is a floor: if
 the newest month holds fewer days than that, the tab reads one more month file,
 and one more only, so a search on the first of a month does not collapse to a
 single day. The rule is `readScope` in `search.ts`; `load_index_corpus` in
-`retrieval.py` is the copy that measures it.
+`retrieval.py` reads the month shards its caller names.
 
 Measured 2026-09-22 with `search_months` 1 and `search_min_days` 7: the
 September file held 21 days, so a reader searched September and nothing else -
@@ -110,36 +110,15 @@ payloads.
 Keep both. A6 and A7 are why the hand-written key is not deleted, and A1 is why
 it cannot be the daily instrument.
 
-## What was wrong, and what is being removed now
+## No whole-archive reading
 
-The backend suite carried a second reading beside its gated one. `live_corpus`
-in `backend/tests/test_retrieval_eval.py` called `load_corpus` with no bound, so
-it opened every published day - 32 on 2026-09-22, one more every day the
-pipeline runs. It fed `live_report`, which was printed and never asserted.
+No reading runs the ranker over the whole archive. It would measure a collection
+nobody queries, because a reader searches the month file, and its cost would grow
+with every published day (`CLAUDE.md` Guardrail #12). How far the frozen key has
+drifted from the archive is answerable at fixed cost from the month file names
+and the key's own dates.
 
-Three things were wrong with it.
-
-It scored the day payloads, but a reader searches the month file, so it
-measured a collection nobody queries. Nothing asserted its result, so it was not
-a test. And it was a parameter of the gate, so a malformed day payload would
-turn `test_the_ranking_clears_its_bar` red for something no merge candidate
-caused - exactly the failure `CLAUDE.md` section 12 describes.
-
-It was also an expensive proxy. Its stated question was how far the frozen key
-had drifted from the archive. That is answerable from the month file names plus
-the key's own dates, at fixed cost, without running the ranker over the whole
-archive.
-
-**It is deleted, along with the growing read that violates the fixed-size input
-rule in Guardrail #12.** What the project gives up
-is the whole-archive number as a watchable level - 0.602 on 2026-09-04, falling
-at 0.0000479 per story published, which is about 0.031 a day. Nobody acted on
-it, because the gate is pinned and the decline is a fitted line rather than a
-regression. What genuinely goes is noticing a change in that rate if the
-publishing mix shifts, and re-fitting recovers it.
-
-That deletion is the only part of this page that ships today. Everything below
-it is design.
+Everything below this section is design.
 
 ## The constraint: no results is fine, bad results are not
 
@@ -189,8 +168,7 @@ says the vocabulary moved; it does not say the number moved *because* it moved.
 | B3 | `queries_added`, `queries_dropped` | How the set moved between runs |
 | B4 | `score_on_common` | **The answer.** The metric over the questions present in both runs, which holds the denominator still while the vocabulary grows |
 
-B4 is the move the deleted `assist.eval_corpus_through` pin made for the stories:
-hold the comparison still, report the live figure beside it.
+B4 holds the comparison still and reports the live figure beside it.
 
 **A moving vocabulary also leaves the index itself behind, and that is a second
 problem wearing the same coat.** The metric above survives a vocabulary change
@@ -215,12 +193,12 @@ than for one of its two surfaces. It serves the front page box and the archive
 alike, so `archive-search-quality` would have claimed half of what it measures.
 
 **The filename follows the one-writer-per-path rule**, not a bare `<DD>.json`.
-That mechanism is `_SEGMENT_NAME` in `backend/idhazh/ledger/filenames.py`:
-`<run_id>-<attempt>-<job>-<shard>`, where the run id matches the contract's own
-pattern, the attempt is what keeps a GitHub re-run from writing the path its
-first try took, and the shard is two digits. The mechanism may itself change
-later; whatever it becomes, this ledger follows it rather than inventing a second
-scheme.
+The ledger writer already provides it: `createFileId` in
+`packages/ledger-file-writer/src/uuid/file-id.ts` names each file from a unit id
+(ledger, covered day, run id, job or task, shard and producer), the attempt and
+the write time, so a GitHub re-run never writes the path its first try took. The
+mechanism may itself change later; whatever it becomes, this ledger follows it
+rather than inventing a second scheme.
 
 **Who writes it.** The daily pipeline, after the index is built. Not a person's
 verb under `backend/utilities/`, because the window is gone after the prune and
@@ -249,8 +227,8 @@ correct answers cannot be lost - and it has no baseline. Let it write rows for
 two weeks, then argue a bar from what it measured. The same discipline the
 grouping line went through.
 
-**`min_items` is hard-coded 3 in two tests.** It becomes a config knob before it
-is production behaviour (Guardrail #6).
+**The three-story minimum for a tag question becomes a config knob before it is
+production behaviour** (Guardrail #6).
 
 ## The judge, and why it belongs in the council
 
@@ -289,13 +267,13 @@ shape already exist.
 | D1 | `packages/common-contracts/src/similarity-judge/threshold-row.ts` | A working autotuned-threshold row: the evidence read, the estimate, the gap, the capped move and the reason a night held |
 | D2 | [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) | An ignore range, capped steps, limits, and a judge that is already a council tenant |
 | D3 | [llm-council.md](llm-council.md) | The venue, three verbs, tenancy protocol, the 6 h arithmetic |
-| D4 | `backend/idhazh/ledger/filenames.py` | `_SEGMENT_NAME`, the one-writer-per-path filename |
+| D4 | `packages/ledger-file-writer/src/uuid/file-id.ts` | `createFileId`, the one-writer-per-path file name |
 | D5 | `backend/utilities/measure_retrieval.py --quality` | Noise 95th percentile **0.2716** over **126,843** pairs, 2026-08-26; off-domain probes at 0.235, 0.295, 0.258, 0.194 |
 | D6 | `backend/idhazh/contracts/knobs/assist.py` | Floor 0.35, limit 10, months 1, min days 7 |
 | D7 | `tests/fixtures/search/retrieval-queries.json` | The 60 questions and 297 judgements, and their six-day span |
 | D8 | `backend/utilities/measure_retrieval.py` | Over named days and months: does the index name every published story, and with `--quality` recall and null scores |
-| D9 | `frontend/src/lib/assist/search.ts` | `readScope` and `searchable`, the two rules the Python twin must match |
-| D10 | [search-quality.md](../../concepts/search-quality.md) | The baseline, the retired bar, the pooling bias, and why recall@10 is a lower bound |
+| D9 | `frontend/src/lib/assist/search.ts` | `searchable`, the rule the Python twin must match, and `readScope`, the reader's read window |
+| D10 | [search-quality.md](../../concepts/search-quality.md) | The baseline, why no test gates recall, the pooling bias, and why recall@10 is a lower bound |
 
 Measured figures worth not re-taking: the one-month window holds **7,044
 stories and zero judged answers**; the self-hydrating key covers **2,874 of
@@ -335,7 +313,7 @@ story published**.
 - [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) - the working precedent: a judge whose two thresholds follow its own answers nightly.
 - [autotune-content-similarity.md](autotune-content-similarity.md) - the grouping line this page does not own.
 - [autotune-desk-assignment.md](autotune-desk-assignment.md) - how semantic targets use current vocabulary and why older month shards need a bounded update rule.
-- [../../concepts/search-quality.md](../../concepts/search-quality.md) - the measured baseline, the bar, and why the number is a lower bound.
+- [../../concepts/search-quality.md](../../concepts/search-quality.md) - the measured baseline, why no test gates recall, and why the number is a lower bound.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
 - [retention.md](retention.md) - why a reading not taken on the day cannot be recomputed.
 - [../../../CLAUDE.md](../../../CLAUDE.md) - Guardrail #10 (measure to decide), #12 (growth is not recurring work), section 1a (what a model verdict may decide).

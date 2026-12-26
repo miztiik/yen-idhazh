@@ -17,7 +17,7 @@ function shardFiles(root: string) {
   const control = join(root, "backend", "var", "shard-memory");
   return {
     control, receipt: join(control, "receipt.json"),
-    samples: join(root, "rss-samples.jsonl"), processes: join(root, "python-procs.jsonl"),
+    samples: join(root, "rss-samples.jsonl"),
   };
 }
 
@@ -44,43 +44,38 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
   let written = 0;
   const samples = openSync(files.samples, "w", 0o600);
   try {
-    const processes = openSync(files.processes, "w", 0o600);
-    try {
-      while (performance.now() < end) {
-        if (destination.signal.aborted) { receipt.status = "closed"; break; }
-        if (readPinnedProcess(server, limit, context, scratch).reason !== null) {
-          receipt.status = "server_exited";
-          break;
-        }
-        const ts = new Date().toISOString();
-        const memory = readProcessMemory(server, limit, context, scratch).memory_kb;
-        const python = inspectPythonMemory(ts, context, limit, policy.max_proc_entries, scratch);
-        const sample = ShardSampleSchema.parse({
-          version: SHARD_MEMORY_VERSION, ts,
-          llama_vmrss_kb: memory.rss, llama_vmhwm_kb: memory.hwm_lifetime,
-          python_procs: python?.length ?? null,
-          python_vmrss_kb: python?.reduce((sum, row) => sum + row.vmrss_kb, 0) ?? null,
-          python_vmhwm_kb: python?.reduce((sum, row) => sum + (row.vmhwm_kb || row.vmrss_kb), 0) ?? null,
-          ...parseShardMemory(readProcFile("meminfo", limit, context, scratch).value ?? ""),
-        });
-        const sampleLine = line(sample);
-        const processLines = python?.map(line).join("") ?? "";
-        written += Buffer.byteLength(sampleLine) + Buffer.byteLength(processLines);
-        if (written > policy.max_artifact_bytes) { receipt.status = "artifact_limit"; break; }
-        writeFileSync(samples, sampleLine);
-        writeFileSync(processes, processLines);
-        receipt.samples++;
-        receipt.llama_peak_hwm_kb = maxReading(receipt.llama_peak_hwm_kb, sample.llama_vmhwm_kb);
-        receipt.python_peak_hwm_kb = maxReading(receipt.python_peak_hwm_kb, sample.python_vmhwm_kb);
-        const combined = sample.llama_vmrss_kb === null || sample.python_vmrss_kb === null
-          ? null : sample.llama_vmrss_kb + sample.python_vmrss_kb;
-        receipt.combined_peak_rss_kb = maxReading(receipt.combined_peak_rss_kb, combined);
-        const next = Math.min(end, performance.now() + policy.poll_interval_ms);
-        while (!destination.signal.aborted && performance.now() < next) {
-          await Bun.sleep(Math.min(lifecycle.poll_interval_ms, Math.max(0, next - performance.now())));
-        }
+    while (performance.now() < end) {
+      if (destination.signal.aborted) { receipt.status = "closed"; break; }
+      if (readPinnedProcess(server, limit, context, scratch).reason !== null) {
+        receipt.status = "server_exited";
+        break;
       }
-    } finally { closeSync(processes); }
+      const ts = new Date().toISOString();
+      const memory = readProcessMemory(server, limit, context, scratch).memory_kb;
+      const python = inspectPythonMemory(context, limit, policy.max_proc_entries, scratch);
+      const sample = ShardSampleSchema.parse({
+        version: SHARD_MEMORY_VERSION, ts,
+        llama_vmrss_kb: memory.rss, llama_vmhwm_kb: memory.hwm_lifetime,
+        python_procs: python?.processes ?? null,
+        python_vmrss_kb: python?.vmrss_kb ?? null,
+        python_vmhwm_kb: python?.vmhwm_kb ?? null,
+        ...parseShardMemory(readProcFile("meminfo", limit, context, scratch).value ?? ""),
+      });
+      const sampleLine = line(sample);
+      written += Buffer.byteLength(sampleLine);
+      if (written > policy.max_artifact_bytes) { receipt.status = "artifact_limit"; break; }
+      writeFileSync(samples, sampleLine);
+      receipt.samples++;
+      receipt.llama_peak_hwm_kb = maxReading(receipt.llama_peak_hwm_kb, sample.llama_vmhwm_kb);
+      receipt.python_peak_hwm_kb = maxReading(receipt.python_peak_hwm_kb, sample.python_vmhwm_kb);
+      const combined = sample.llama_vmrss_kb === null || sample.python_vmrss_kb === null
+        ? null : sample.llama_vmrss_kb + sample.python_vmrss_kb;
+      receipt.combined_peak_rss_kb = maxReading(receipt.combined_peak_rss_kb, combined);
+      const next = Math.min(end, performance.now() + policy.poll_interval_ms);
+      while (!destination.signal.aborted && performance.now() < next) {
+        await Bun.sleep(Math.min(lifecycle.poll_interval_ms, Math.max(0, next - performance.now())));
+      }
+    }
   } finally { closeSync(samples); }
   await writeAtomically(files.receipt, encode(line(ShardMemoryReceiptSchema.parse(receipt))));
   return receipt;

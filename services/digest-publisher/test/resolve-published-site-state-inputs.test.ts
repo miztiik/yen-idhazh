@@ -41,7 +41,7 @@ test("reads only confirmed indexes and keeps the served and centered prerender w
     git(repository, "remote", "add", "origin", remote);
     await write("config/ledgers.json", {
       families: [
-        "day-metrics", "feed-health", "item-health", "summary-quality-evals", "visual-design-attempts", "task-performance",
+        "day-metrics", "feed-health-state", "item-health", "summary-quality-evals", "visual-design-attempts", "task-performance",
       ].map(name => ({
         name, lifecycle_status: "active", description: `The ${name} fixture`, onboarded: "2026-01-01",
         ledgers: [{

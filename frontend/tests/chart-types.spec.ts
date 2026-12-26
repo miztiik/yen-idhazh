@@ -216,6 +216,22 @@ test('a first-column boundary stays inside the frame; no changes print their not
 	expect(stack?.bars[1].height).toBeCloseTo(box.innerHeight * 0.6);
 });
 
+test('percentage stacks rank each slot independently without extending past 100%', () => {
+	const share = (label: string, token: SeriesInput['token'], first: number, second: number): SeriesInput => ({
+		label, token, points: [
+			{ date: '2026-09-01', value: (first / 11) * 100 },
+			{ date: '2026-09-02', value: (second / 11) * 100 }
+		]
+	});
+	const changing = dateSeries([share('A', '--chart-1', 1, 9), share('B', '--chart-2', 9, 1), share('C', '--chart-3', 1, 1)],
+		{ ...options, stacked: true, stackOrder: 'descending', stackTies: 'series', rule: declined, domain: [0, 100] });
+	const at = (label: string, date: string) => changing!.bars.find((bar) => bar.label === label && bar.date === date)!;
+	expect(at('B', '2026-09-01').y).toBeGreaterThan(at('A', '2026-09-01').y);
+	expect(at('A', '2026-09-02').y).toBeGreaterThan(at('B', '2026-09-02').y);
+	expect(changing?.axis.domain).toEqual([0, 100]);
+	expect(at('C', '2026-09-01').y).toBeCloseTo(box.top);
+});
+
 test('a compact single-series readout retains dates, exact values and dated event labels without repeating its series name', async () => {
 	const readout = readoutOf({
 		type: 'dateSeries', columns: ['2030-06-11', '2030-06-14'],

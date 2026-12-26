@@ -2,7 +2,8 @@
 import { z } from "zod";
 import { RunIdSchema, SchemaVersionSchema, Sha256Schema, TimestampSchema } from "./primitives";
 
-// backend/idhazh/contracts/seen.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
+// backend/idhazh/contracts/seen.py owns this row; this is its hand copy, held in step by
+// test_native_typescript_bindings.py.
 export const SEEN_ROW_VERSION = "2026-08-31" as const;
 
 export const SeenRowSchema = z.strictObject({

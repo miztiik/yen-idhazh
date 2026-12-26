@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -65,7 +65,7 @@ flowchart TB
   DAILY[("state/compact/ledger/daily/YYYY/MM/DD.parquet<br/>index/daily.json")]
   MONTHLY[("state/compact/ledger/monthly/YYYY/MM.parquet<br/>index/monthly.json")]
   YEARLY[("state/compact/ledger/yearly/YYYY.parquet<br/>index/yearly.json")]
-  READER["ledger_files.py: each date from one file<br/>its year, else its month, else its day,<br/>else its raw files"]
+  READER["read-period.ts: readLedgerDay selects one date<br/>from its year, else its month, else its day,<br/>else its named raw files"]
 
   W --> RAWF
   RAWF --> DROP
@@ -233,9 +233,10 @@ that may then be deleted; how it reads, settles, writes and refuses is
 nothing. Which periods exist and in what order, the marks, the indexes, the lost
 and empty days, the file set aside when one cannot be read, expiry, the budget
 and the commit are the Gardener's own work, in `services/gardener`.
-`backend/tests/ledger/test_period_maintainer_typescript.py` holds that Python
-renders the same period with the same content digest, rows, column types and
-envelope, and the same row groups for a year, and reads the packed file back.
+`packages/ledger-file-writer/test/maintain-door-period.test.ts` writes real raw
+and compact Parquet, verifies the period's staged bytes, and reads the result
+back with the declared columns, rows, digest and envelope. Planner periods use
+`planner-maintenance.test.ts` through the same maintainer boundary.
 
 **The decisions are functions over plain values.** `services/gardener` holds
 what a pass decides before it touches a file: the three marks (`workOutMarks`),
@@ -361,8 +362,6 @@ landed has moved its marks, and no later pass comes back for the source files
 it left: restore the ledger's `state/compact/` and `state/raw/` folders from
 git, then run it again. A raw file left that way is the one exception, because
 its day is at or below the daily mark and is taken again (below).
-The bounded fixture measurement is
-[what-a-compaction-pass-costs.md](../../reference/benchmarks/what-a-compaction-pass-costs.md).
 
 **A day with no row is an entry with no file.** A day with no raw files gets an
 `empty` entry in `index/daily.json` and no day file. So the newest day the index
@@ -1089,7 +1088,7 @@ which keeps it from deleting a file it wrote. A year waits for its next January,
 and a smaller wait is refused rather than silently lengthened. The year is built
 one month at a time: for the eval ledger at September 2026's rate, that holds
 about a quarter of the memory a whole-year build holds, 0.33 GB against 1.41 GB,
-measured once on a laptop with the Python packer. The first live pass times it
+in one laptop measurement. The first live pass times it
 on a runner. A year file sits in a folder of its own,
 `yearly/<YYYY>/<YYYY>.parquet`. That folder was chosen while a year watermark
 sat in `yearly/`, because a shard fetches a file together with every file beside
@@ -1305,4 +1304,3 @@ defect because it means a task bypassed the per-period choice (Fowler review,
 - [../contracts/persistence.md](../contracts/persistence.md) - the two roots a compaction writes under, and how a ledger is read back from every kind of file.
 - [how-the-query-door-answers-a-panel.md](how-the-query-door-answers-a-panel.md) - how a browser reads the files a compaction writes.
 - [live-telemetry.md](live-telemetry.md) - how uncompacted intraday tail days reach the Data explorer before compaction runs.
-- [../../reference/benchmarks/what-a-compaction-pass-costs.md](../../reference/benchmarks/what-a-compaction-pass-costs.md) - what one pass costs on a bounded fixture.

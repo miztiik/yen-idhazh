@@ -61,6 +61,9 @@ test("the writer refuses a raw row its readers would refuse, and keeps the sourc
     await expect(write("published", {
       ledger: "item-health", covers: "2026-10-20", run_id: "2026-10-21-9", job: "work", shard: 1,
     })).rejects.toThrow("contradicts its writer identity at ledger, covers, run_id, job, shard");
+    await expect(write("published", { shard: -1 })).rejects.toThrow(
+      "contradicts its writer identity at shard",
+    );
     await expect(stat(join(root, "published"))).rejects.toMatchObject({ code: "ENOENT" });
     expect((await write("item-health", { run_id: "2026-10-21-9" })).status).toBe("written");
   } finally {

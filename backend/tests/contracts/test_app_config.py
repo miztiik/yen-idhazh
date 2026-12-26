@@ -111,6 +111,13 @@ def test_a_fresh_clone_runs_on_the_defaults() -> None:
     assert (CONFIG_DIR / minimal.models_file).is_file()
 
 
+def test_native_ledger_timeout_is_positive_and_tunable() -> None:
+    configured = LedgerConfig(native_ledger_timeout_seconds=12.5)
+    assert configured.native_ledger_timeout_seconds == 12.5
+    with pytest.raises(ValidationError, match="native_ledger_timeout_seconds"):
+        LedgerConfig(native_ledger_timeout_seconds=0)
+
+
 def test_legacy_config_without_evidence_bounds_uses_defaults() -> None:
     legacy = AppConfig.model_validate({
         "version": "2026-11-18",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from datetime import date, timedelta
+from functools import cache
 from hashlib import sha256
 from typing import Any, Final
 
@@ -17,10 +18,8 @@ from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import LedgersConfig
+from idhazh.contracts.ledgers import LedgerEntry, LedgersConfig
 from idhazh.first_kept_day import DaysWindow, MonthsWindow, Window
-from idhazh.ledger import door_folders
-from idhazh.ledger.paths import is_planner_ledger
 
 pytestmark = pytest.mark.contract
 
@@ -39,9 +38,27 @@ LONGEST_MONTH_DAYS: Final = 31
 REAL_DAY_INDEX_AT_62_ENTRIES: Final = 662
 
 
+@cache
+def _registrations() -> dict[LedgerName, tuple[str, LedgerEntry]]:
+    registry = LedgersConfig.from_json(read_text(CONFIG_DIR / "ledgers.json"))
+    return {
+        entry.name: (family.name, entry)
+        for family in registry.families
+        for entry in family.ledgers
+    }
+
+
+def _door_folders(ledger: LedgerName) -> tuple[str, ...]:
+    return _registrations()[ledger][1].prefix
+
+
+def _is_planner_ledger(ledger: LedgerName) -> bool:
+    return _registrations()[ledger][0] == "feed-ingest-plan"
+
+
 def index_key(ledger: LedgerName) -> str:
     """The payload key that bounds the indexes under one registered prefix."""
-    return f"{LEDGERS}compact/{'/'.join(door_folders(ledger))}/index/"
+    return f"{LEDGERS}compact/{'/'.join(_door_folders(ledger))}/index/"
 
 
 def an_index(
@@ -61,7 +78,7 @@ def an_index(
         else f"{first.year + step // 12}-{step % 12 + 1:02d}"
         for step in range(entries)
     ]
-    planner = is_planner_ledger(ledger)
+    planner = _is_planner_ledger(ledger)
     return (
         CompactIndex.from_period_entries(
             ledger=ledger,
@@ -237,7 +254,7 @@ def test_every_published_ledger_bounds_its_indexes_at_twice_their_longest() -> N
         "a key for a ledger without consent names nothing in the build"
     )
     for ledger in ledgers:
-        task = f"compact-{'-'.join(door_folders(ledger))}"
+        task = f"compact-{'-'.join(_door_folders(ledger))}"
         declaration = CONFIG_DIR / "gardener" / f"{task}.json"
         assert declaration.is_file(), (
             f"{ledger.value} is enabled for the explorer and no compaction task writes its indexes"

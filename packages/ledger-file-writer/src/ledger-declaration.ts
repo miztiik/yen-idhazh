@@ -21,14 +21,14 @@ export type YearlyLayout = "single-group" | "month-groups";
 
 type Declared = {
   ledger: RawAndCompactLedgerName;
-  /** The business-key columns in Python's order: two rows holding one key are one record. */
+  /** The declared business-key columns: two rows holding one key are one record. */
   key: readonly string[];
   yearlyLayout: YearlyLayout;
   /**
    * True for a row with no `date` cell (`seen`, `published`, `feed-retirements`, `holdout-pairs`), which is filed under
    * the day of the file that carried it. Maintenance decides whether a row is inside a period by `identity.covers`,
-   * the day the row was filed under, as Python's `_inside` does, and never by a `date` cell: a dated row's `date` is its
-   * `identity.covers`, and a dateless row has nothing else.
+   * the day the row was filed under, and never by a `date` cell: a dated row's `date` is its `identity.covers`, and a
+   * dateless row has nothing else.
    */
   dateless: boolean;
 };

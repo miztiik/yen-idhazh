@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -165,12 +165,7 @@ template at server start and written nowhere, and the one that cannot be -
 `thinking_close` - sits on the preset. The owner proves the template used
 by the selected weights before work begins.
 
-The envelope reached the entry on 2026-09-13. Before that it was one global
-file, `backend/idhazh/prompts/turn_markers.json`, with no model key - so a
-model whose turns differ was a source edit. The lookup is keyed by the entry
-now. Config load checked that path for a returning file
-until 2026-09-21; the check went because nothing can recreate the file, and a
-guard against an event with no mechanism is nine lines nobody can trigger.
+The envelope reached the entry on 2026-09-13. The lookup is keyed by the entry.
 
 ## The inward shim
 

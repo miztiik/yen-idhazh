@@ -1,0 +1,369 @@
+{
+  "state": "ok",
+  "rows": [
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T06:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T12:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-2",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-19T18:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-3",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "ok",
+      "items": 4,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-gone",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "permanent",
+      "items": 0,
+      "status": 404
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T06:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "ok",
+      "items": 0,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T12:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-empty",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "ok",
+      "items": 0,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-flaky",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "transient",
+      "items": 0,
+      "status": 503
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-polite",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-quiet",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-retired",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-steady",
+      "checked_at": "2026-08-20T18:01:00Z",
+      "outcome": "ok",
+      "items": 7,
+      "status": 200
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-3",
+      "feed_id": "canary-unruled",
+      "checked_at": null,
+      "outcome": null,
+      "items": null,
+      "status": null
+    }
+  ],
+  "first": "2026-08-19",
+  "through": "2026-08-20",
+  "lostDays": [],
+  "setAside": {}
+}

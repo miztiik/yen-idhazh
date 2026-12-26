@@ -20,6 +20,7 @@ export * from "./schemas/screened-article.schema";
 export * from "./schemas/config.schema";
 export * from "./schemas/ledger-index.schema";
 export * from "./schemas/host-fingerprint.schema";
+export * from "./declare-canary-results";
 export * from "./schemas/model-guardrails-canary-run.schema";
 export * from "./schemas/model-guardrails-canary-verdict.schema";
 export * from "./schemas/similarity-holdout-pair.schema";
@@ -80,8 +81,9 @@ export * from "./schemas/publication-receipt.schema";
 export * from "./schemas/live-index.schema";
 export * from "./escape-workflow-command";
 
-// Python-owned ledger rows: the Pydantic model is the authority, and test_ledger_column_parity.py holds each
-// copy to it. Each contract object is `{ schemaVersion, schema }`.
+// Python-owned ledger rows: the Pydantic model is the authority, and
+// test_native_typescript_bindings.py holds each copy to it. Each contract
+// object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";
 export * from "./schemas/feed-retirements-row.schema";
 export * from "./schemas/counterfactual-scores-row.schema";
@@ -99,6 +101,7 @@ export * from "./schemas/harvest-corpus-run-row.schema";
 export * from "./schemas/visual-prunes-row.schema";
 export * from "./schemas/pages-publications-row.schema";
 export * from "./schemas/live-telemetry-runs-row.schema";
+export * from "./schemas/topic-quality-row.schema";
 
 // What an omitted `lookback` means for each Gardener task declaration.
 export * from "./declare-gardener-lookback";

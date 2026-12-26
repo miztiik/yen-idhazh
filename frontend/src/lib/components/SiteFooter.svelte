@@ -5,10 +5,17 @@
 
 	let {
 		repoUrl,
+		chatPage = false,
 		operator = false,
 		home = false,
 		previousEdition = null
-	}: { repoUrl: string; operator?: boolean; home?: boolean; previousEdition?: string | null } = $props();
+	}: {
+		repoUrl: string;
+		chatPage?: boolean;
+		operator?: boolean;
+		home?: boolean;
+		previousEdition?: string | null;
+	} = $props();
 </script>
 
 {#snippet sourceCode()}
@@ -37,6 +44,11 @@
 						<a href="{base}/archive/">
 							<Icon id="archive" size={14} /> <span>{home ? 'Archive & search' : 'Archive'}</span>
 						</a>
+						{#if chatPage}
+							<a href="{base}/curious-chat/">
+								<Icon id="ask" size={14} /> <span>Curious chat</span>
+							</a>
+						{/if}
 					</div>
 				</div>
 				<div class="footer-group">

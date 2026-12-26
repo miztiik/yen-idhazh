@@ -1,4 +1,5 @@
 /** Which payloads cross the track-topics API, and what does a saved topic map hold? */
+import { FitReasonSchema, type FitReason } from "@idhazh/common-contracts";
 import { z } from "zod";
 
 export const TRACK_TOPICS_VERSION = "2026-12-25" as const;
@@ -173,8 +174,7 @@ export const GenerationRecipeSchema = z.strictObject({
 });
 export type GenerationRecipe = z.infer<typeof GenerationRecipeSchema>;
 
-export const FitReasonSchema = z.enum(["first_run", "recipe_changed", "requested", "drift", "scheduled"]);
-export type FitReason = z.infer<typeof FitReasonSchema>;
+export { FitReasonSchema, type FitReason };
 
 export const StageTimeSchema = z.strictObject({
   stage: z.string().min(1).max(32),
@@ -278,6 +278,22 @@ export type WriteBriefingRequest = z.infer<typeof WriteBriefingRequestSchema>;
 export const WriteBriefingResponseSchema = z.strictObject({ version, briefing: BriefingSchema }).meta(meta);
 export type WriteBriefingResponse = z.infer<typeof WriteBriefingResponseSchema>;
 
+/** Story sets replayed through the event linker, and story pairs whose topic-stage similarity is wanted. */
+export const LinkStorySetsRequestSchema = z.strictObject({
+  version,
+  sets: z.array(z.array(StorySchema).min(1)).min(1),
+  compare: z.array(z.tuple([Id, Id])),
+}).meta(meta);
+export type LinkStorySetsRequest = z.infer<typeof LinkStorySetsRequestSchema>;
+
+export const LinkStorySetsResponseSchema = z.strictObject({
+  version,
+  /** The story ids of each event; a set is linked on its own, so no event crosses sets. */
+  events: z.array(z.array(Id).min(1)),
+  similarity: z.array(z.number().min(-1).max(1)),
+}).meta(meta);
+export type LinkStorySetsResponse = z.infer<typeof LinkStorySetsResponseSchema>;
+
 export const TrackTopicsHealthSchema = z.strictObject({
   version,
   status: z.literal("ok"),
@@ -300,6 +316,7 @@ export const LABEL_TOPIC_PATH = `${route}/label-topic` as const;
 export const DIGEST_EVENT_PATH = `${route}/digest-event` as const;
 export const SCORE_TOPIC_MAP_PATH = `${route}/score-topic-map` as const;
 export const WRITE_BRIEFING_PATH = `${route}/write-briefing` as const;
+export const LINK_STORY_SETS_PATH = `${route}/link-story-sets` as const;
 
 export function describeTrackTopicsRoutes() {
   const ref = (name: string) => ({ "application/json": { schema: { $ref: `#/components/schemas/${name}` } } });
@@ -322,6 +339,7 @@ export function describeTrackTopicsRoutes() {
       [DIGEST_EVENT_PATH]: post("DigestEventRequest", "DigestEventResponse"),
       [SCORE_TOPIC_MAP_PATH]: post("ScoreTopicMapRequest", "TopicMap"),
       [WRITE_BRIEFING_PATH]: post("WriteBriefingRequest", "WriteBriefingResponse"),
+      [LINK_STORY_SETS_PATH]: post("LinkStorySetsRequest", "LinkStorySetsResponse"),
     },
     components: { schemas: {
       Health: json(TrackTopicsHealthSchema), Refusal: json(TrackTopicsRefusalSchema),
@@ -330,6 +348,7 @@ export function describeTrackTopicsRoutes() {
       DigestEventRequest: json(DigestEventRequestSchema), DigestEventResponse: json(DigestEventResponseSchema),
       ScoreTopicMapRequest: json(ScoreTopicMapRequestSchema),
       WriteBriefingRequest: json(WriteBriefingRequestSchema), WriteBriefingResponse: json(WriteBriefingResponseSchema),
+      LinkStorySetsRequest: json(LinkStorySetsRequestSchema), LinkStorySetsResponse: json(LinkStorySetsResponseSchema),
     } },
   };
 }

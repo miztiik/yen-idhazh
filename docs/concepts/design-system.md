@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-26
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -35,9 +35,9 @@ Console heading settings never alter the brand face. Console headings use
 self-hosted `InterVariable` at weight `400` in a strict monotonic scale with no
 Georgia serif fallback: `page_title` H1 (`1.75rem` / `2.15rem`), `group_title`
 H2 (`1.25rem` / `1.6rem`), `panel_title` and `chart_title` H3 (`1.0625rem` /
-`1.4rem`), and `subpanel_title` H4 (`0.9375rem` / `1.3rem`). Utility return
-controls (`BackToTop` and group anchors) use neutral monochrome circular
-`go-top` chevron controls rather than accent green, and the theme switch swaps
+`1.4rem`), and `subpanel_title` H4 (`0.9375rem` / `1.3rem`). The one return control,
+`BackToTop`, is a neutral monochrome circular `go-top` chevron rather than
+accent green, and the theme switch swaps
 between `theme-light` (sun) in dark mode and `theme-dark` (moon) in light mode
 to name the destination theme. Ordinary single-measure charts use clear blue
 for their marks and readings, not the first category colour. Named quantities
@@ -398,6 +398,12 @@ The [shared footer band](ui-shell.md#what-the-shell-provides-once) uses a quiet
 surface, one neutral edge and visible link groups in both themes. The digest
 aligns the band and its story controls with the story text, not the source mark.
 Keep secondary links quieter than the action that continues the current task.
+
+The chat page reads as a conversation: the question in an accent bubble on the
+right, the answer in a surface bubble on the left, one reading font, and each
+citation number in its publication's swatch so it matches its card. The wordmark
+gradient also marks the model's own words ("Ask the model" and its answer), which
+never appear on a story, so decoration stays apart from anything a reader judges.
 
 ## See also
 

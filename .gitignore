@@ -90,6 +90,9 @@ frontend/static/scores/
 frontend/static/state/
 frontend/static/lab/
 
+# Copied by frontend/scripts/stage-onnx-runtime.ts from the installed onnxruntime-web.
+frontend/static/assist/wasm/
+
 # Scaffolding for the reference-set authoring pass: a second copy of queue.jsonl,
 # split so parallel authors never write one file. Regenerable, never committed.
 tests/fixtures/reference/parts/

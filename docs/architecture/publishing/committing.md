@@ -2,10 +2,9 @@
 
 **Last Updated**: 2026-12-25
 
-Start here when a workflow delivers generated files. Python producers
-validate the completed work and send it to the native `main` transaction.
-TypeScript callers use
-[`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
+Start here when a workflow delivers generated files. Producers validate the
+completed work and send it to the native `main` transaction. TypeScript callers
+use [`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
 they need Git or local artifact-directory output. The workflows are described
 in [GitHub Actions](../../reference/github-actions.md).
 
@@ -35,9 +34,11 @@ their build-time compact copies and still wait for compaction.
 
 ## Evidence is not permission
 
-An internal `PublicationRequest` carries the existing `WriterIdentity`, the
-actual source data revision, independent write/delete declarations, confirmed
-write hashes and modes, and source entries for completed deletions.
+A delivery to `main` carries the actual source data revision, independent write
+and delete declarations, confirmed write hashes and modes, and the original
+baseline of each completed deletion
+(`MainDeliveryInputSchema` in
+[`main-delivery-contract.ts`](../../../packages/data-delivery/src/main-delivery-contract.ts)).
 Declarations come from tasks, the ledger registry or registered tenants.
 `state`, `state/raw` and `state/compact` are refused as permissions.
 Gardener task ownership and its explicitly declared `appends_to` ledgers are
@@ -153,7 +154,7 @@ dropped by the existing merge; the gate checks published URL keys only for the
 remaining items. With no remaining items it does not
 read the published ledger. A run present without its retained fragment, or a
 retained fragment whose run is absent, refuses delivery. A day can
-hold both Python-planned and TypeScript-planned runs: each keeps its rank
+hold runs planned under different rank versions: each keeps its rank
 version, and the published items keep their IDs. If a fragment finished
 before a run that published first, the manifest follows the rebuilt day's
 run IDs, not the old block positions. A safe retry only regenerates derived
@@ -218,6 +219,10 @@ performance commit, sends
 it back for another rebuild. A longer budget allows more rebuilds; it does not
 make one cheaper.
 Other writers keep their existing deadlines.
+After a push, checking whether it reached `main` may wait until the same
+deadline, and always at least `minimum_confirm_seconds`, so one slow fetch on a
+busy `main` does not end a job that still has time to retry. A push whose
+outcome still cannot be checked is never repeated.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
@@ -233,9 +238,9 @@ set returns `no-changes`; operations already present return `already-on-main`.
 Neither creates an empty commit or spends a push attempt.
 
 The invoking checkout's [data delivery config](../../../config/data-delivery.json)
-is the single source of the Git `name` and `email` for Python publishers and
-TypeScript planner delivery. Both set the author and committer explicitly and
-keep that identity across retries, even when the candidate's base changes.
+is the single source of the Git `name` and `email` every delivery commits with.
+Each sets the author and committer explicitly and
+keeps that identity across retries, even when the candidate's base changes.
 A missing or invalid file stops candidate creation without falling back to
 local Git settings or inherited identity variables. A completed batch already
 on `main` does not need a new commit identity. Live telemetry snapshots, new

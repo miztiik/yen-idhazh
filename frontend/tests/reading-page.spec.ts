@@ -254,6 +254,9 @@ test(journey, async ({ page }) => {
 	await expect(backToTop).toHaveCSS('position', 'fixed');
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 	await expect(backToTop).toHaveCSS('position', 'fixed');
+	await expect(backToTop).toHaveCSS('opacity', '0');
+	await page.evaluate(() => window.scrollBy(0, -100));
+	await expect(backToTop).toHaveCSS('opacity', '1');
 	await expect(backToTop).toHaveText('');
 	await backToTop.focus();
 	await page.keyboard.press('Enter');

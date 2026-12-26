@@ -1,0 +1,55 @@
+/** How is a model load marked, so a tab that dies leaves a trace and a live load is not read as one? */
+import type { LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
+import {
+	findCrashedSteps,
+	forgetLoadMarks,
+	markLoadStarted,
+	type MarkStorage
+} from '../../../../packages/digest-chat/src/keep-load-marks';
+
+// Held while a tab loads a step, so another tab does not take its mark for a crash.
+const LOCK_PREFIX = 'idhazh:chat-load:';
+
+/** Steps whose load ended a tab on an earlier visit. */
+export async function crashedSteps(ladder: readonly LadderStep[]): Promise<Set<string>> {
+	const held = (await navigator.locks?.query())?.held ?? [];
+	const loadingNow = held
+		.map((lock) => lock.name ?? '')
+		.filter((name) => name.startsWith(LOCK_PREFIX))
+		.map((name) => name.slice(LOCK_PREFIX.length));
+	return findCrashedSteps(markStorage(), ladder, new Set(loadingNow));
+}
+
+export function forgetCrashedSteps(): void {
+	forgetLoadMarks(markStorage());
+}
+
+/** Runs one step's load marked and locked, and answers with the commit this device remembers for it. */
+export async function loadMarked<T extends { revision: string | null }>(
+	step: LadderStep, load: () => Promise<T>
+): Promise<T> {
+	const mark = markLoadStarted(markStorage(), step);
+	// Closing or leaving the page is not a crash.
+	const leave = () => mark.undo();
+	addEventListener('pagehide', leave);
+	try {
+		const loaded = navigator.locks
+			? await navigator.locks.request(`${LOCK_PREFIX}${step.id}`, { mode: 'shared' }, load)
+			: await load();
+		return { ...loaded, revision: mark.loaded(loaded.revision) };
+	} catch (error) {
+		mark.undo();
+		throw error;
+	} finally {
+		removeEventListener('pagehide', leave);
+	}
+}
+
+/** Reading `localStorage` throws where the browser blocks it; then nothing is remembered. */
+function markStorage(): MarkStorage {
+	try {
+		return localStorage;
+	} catch {
+		return { getItem: () => null, setItem: () => {} };
+	}
+}

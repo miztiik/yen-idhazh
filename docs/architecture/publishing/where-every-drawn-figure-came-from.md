@@ -1,6 +1,6 @@
 # Where every drawn figure came from
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Every number a reader reads off an axis has exactly one of two origins, and this
 page is the whole of that promise: it is characters the article itself wrote, or
@@ -25,10 +25,11 @@ who decides a picture at all is [visuals.md](visuals.md).
 Every figure a reader reads off an axis resolves one of two ways. It is a **Tier 1 element** - the
 characters the article itself wrote, cut at a span anybody can re-slice - or it is a **derived
 value**, arithmetic code performed over Tier 1 elements, carrying a chain back to every one of them.
-There is no third way, and `DisplayedValue` in `backend/idhazh/contracts/derived.py` is that sentence
-written as a shape: exactly one of the two, never both, never neither. A figure that resolves to
-nothing does not load, so the walk over a plan proves the resolver never reaches for the exception
-rather than proving nobody happened to write one.
+There is no third way for a figure, and `DisplayedValueSchema` in
+`backend/visuals/src/declare-derived-value.ts` is that sentence written as a shape: a figure is
+exactly one of the two, and only a label role may carry the model's own wording instead. A figure
+that resolves to nothing does not load, so the walk over a plan proves the resolver never reaches
+for the exception rather than proving nobody happened to write one.
 
 **The model cites readings and roles; code resolves them.** Code looks up
 quantity and date references and re-slices labels from the article's own
@@ -37,11 +38,11 @@ characters; it does not prove a comparison is meaningful.
 
 **Five functions, and the list is closed.** Its shortness is the guarantee rather than a starting
 point: the model picks a form and cites its evidence, but it cannot name a
-function or write a numeric operand, and has no numeric field in its reply -
-`contracts/visual.py` refuses to import if the plan grows one. So the worst a prompt injection can
-do stays "pick the wrong source readings, interpretation or form". A sixth
-function is a deliberate change: `contracts/derived.py` raises at import if one appears, which is
-why the argument for the list being short is written beside the constant rather than only here.
+function or write a numeric operand, and has no numeric field in its reply
+(`digestVisualReplySchema` in `services/digest-worker/src/prepare-digest-visual-plan.ts`). So the
+worst a prompt injection can do stays "pick the wrong source readings, interpretation or form". A
+sixth function is a deliberate change to the closed enum in `DerivedValueSchema`
+(`packages/common-contracts/src/schemas/visual-data.schema.ts`).
 
 | Function | Reads | Produces | What its chain records beyond function, version and inputs |
 | --- | --- | --- | --- |
@@ -113,7 +114,8 @@ unchanged arithmetic stamps intact.
 
 ### A histogram's marks are its bins, and the check counted its inputs
 
-Every other type draws one mark per element in the channel `TypeRules` names, so counting that
+Every other type draws one mark per element in the channel `TYPE_RULES` names
+(`backend/visuals/src/declare-visual-vocabulary.ts`), so counting that
 channel counts the marks. A histogram does not: its `bins` channel holds the values being
 distributed, and the bars a reader counts are `visuals.histogram_bins` of them. Until 2026-09-09
 `enough_data` counted the channel for every type, so a histogram was admitted or refused on a
@@ -228,7 +230,7 @@ unused encodings, and repeated label or annotation references add no figures.
 The same resolution supplies the marks, the alternative text and the evidence.
 Reporting never resolves the plan again and never calls a model.
 
-`ChartEvidence` in `backend/idhazh/contracts/chart_evidence.py` holds
+`ChartEvidenceSchema` in `packages/common-contracts/src/schemas/visual-decision.schema.ts` holds
 `displayed_values`, `derived_values`, `trusted_values`, `derived_value_rate`
 and `trusted_data_ratio`. The decision carries it as `chart_evidence`.
 The compiler retains each numeric mark's source element or derived chain in
@@ -261,13 +263,14 @@ Both were declared build-failing where they were first written, and neither had 
 `CLAUDE.md` section 1a's "degrade, do not fail". They are settled here, and neither rule changes what
 a corpus build does today.
 
-- **`derived_provenance_complete` degrades the item.** A plan whose drawn figure resolves neither to
+- **Incomplete provenance degrades the item.** A plan whose drawn figure resolves neither to
  a Tier 1 element nor to a derived value with a complete chain is refused by the validator, the item
  publishes with no picture, and the check that refused it is recorded - because taking a whole day's
  digest off the air to punish one story is the trade section 1a already refuses.
-- **`span_integrity_pass` breaks the build on its write side and degrades the item on its read
- side.** That is what `ElementTable.span_drift` already does, and it is the three-part regime the
- element table shipped with rather than one build-failing gate.
+- **Span integrity breaks the build on its write side and degrades the item on its read
+ side.** Extraction raises `SpanDriftError` when an excerpt does not match the article text, and the
+ item-health measure records `span_integrity: false` for the item instead, rather than one
+ build-failing gate.
 
 **The span invariant is the exception because it is the only one asked on both sides of a boundary,
 not because span drift is graver.** A producer cut every excerpt out of the string it hashed moments
@@ -281,7 +284,7 @@ boundary, not the invariant.
 
 | Option | Why rejected |
 | --- | --- |
-| A sixth derived function | The list's shortness is the guarantee. `contracts/derived.py` raises at import if one appears, so adding one is a deliberate change made in the open rather than a widening that arrives unnoticed. |
+| A sixth derived function | The list's shortness is the guarantee. The list is one closed enum in `DerivedValueSchema`, so adding one is a deliberate change made in the open rather than a widening that arrives unnoticed. |
 | `visuals.unit_table_version` as a config key | A stamp an operator can edit without editing the table it stamps is a stamp that lies, and every derived value that recorded it lies with it. |
 | A tenth validator check for a histogram's bin count | It would fire on every histogram of every run for one config edit. The same fault is caught once, where the config loads, and named there. |
 | Letting a derived value take another derived value as an input | A chain that nests can be complete at each hop and still name no element at the bottom, which is the one thing this contract exists to refuse. |

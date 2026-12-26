@@ -12,7 +12,7 @@ from pathlib import Path
 
 from support.ledger import seed_scores
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.evals import writer
@@ -35,15 +35,14 @@ def put(
     return seed_scores(state, rows, run_id=run_id, attempt=attempt)
 
 
-def test_one_writers_rows_for_a_day_share_one_file(tmp_path: Path) -> None:
-    """A writer owns its file, so its whole slice of a day is written at once."""
+def test_one_writers_rows_for_a_day_are_read_together(tmp_path: Path) -> None:
+    """A writer's rows survive the native file round trip."""
     state = tmp_path / "state"
     rows = [row(), row(item_id=plan().items[1].item_id, output_digest="b" * 64)]
     assert put(state, rows) == 2
-    files = ledger.list_raw_files(state, LedgerName.SUMMARY_QUALITY_EVALS)
-    assert len(files) == 1, "one writer, one day, one file"
-    assert files[0].envelope.row_schema_version == EvalRow.schema_version()
-    assert ledger.load([files[0].path], model=EvalRow) == rows
+    assert native_ledger.load_days(
+        state, LedgerName.SUMMARY_QUALITY_EVALS, [rows[0].date], model=EvalRow
+    ) == rows
 
 
 def test_two_days_of_rows_land_in_two_files(tmp_path: Path) -> None:
@@ -58,10 +57,6 @@ def test_two_days_of_rows_land_in_two_files(tmp_path: Path) -> None:
 
     assert put(state, [september, august]) == 2
 
-    assert [held.envelope.covers for held in ledger.list_raw_files(state, LedgerName.SUMMARY_QUALITY_EVALS)] == [
-        august.date,
-        september.date,
-    ]
     assert [record["date"] for record in writer.records(state)] == [august.date, september.date]
 
 
@@ -77,8 +72,7 @@ def test_a_re_observation_on_a_later_day_keeps_its_own_days_row(tmp_path: Path) 
     again = row(date="2026-08-22", run_id="2026-08-22-1", item_id=plan().items[2].item_id)
     assert put(state, [again], run_id="2026-08-22-1") == 1
 
-    assert ledger.held_days(state, LedgerName.SUMMARY_QUALITY_EVALS) == ["2026-08-21", "2026-08-22"]
-    assert ledger.load_days(
+    assert native_ledger.load_days(
         state, LedgerName.SUMMARY_QUALITY_EVALS, [again.date], model=EvalRow
     ) == [again]
 

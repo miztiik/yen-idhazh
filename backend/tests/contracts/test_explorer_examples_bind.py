@@ -11,6 +11,10 @@ not carry fails the bind before any reader sees it.
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
+from functools import cache
 from typing import Any
 
 import duckdb
@@ -18,41 +22,78 @@ import pytest
 from support.paths import REPO_ROOT
 
 from idhazh import config
-from idhazh.contracts.file_envelope import RowIdentity
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
-from idhazh.ledger.keys import door_contract
 
 pytestmark = pytest.mark.contract
 
-_SCALARS = {"integer": "BIGINT", "number": "DOUBLE", "boolean": "BOOLEAN", "string": "VARCHAR"}
+_SCALARS = {
+    "int64": "BIGINT",
+    "float64": "DOUBLE",
+    "bool": "BOOLEAN",
+    "string": "VARCHAR",
+    "list<string>": "VARCHAR[]",
+}
 
 
-def _column_type(prop: dict[str, Any], defs: dict[str, Any]) -> str:
-    """The DuckDB type a contract field is written as, from its JSON schema."""
-    if "$ref" in prop:
-        return _column_type(defs[prop["$ref"].rsplit("/", 1)[-1]], defs)
-    if "anyOf" in prop:
-        kinds = [one for one in prop["anyOf"] if one.get("type") != "null"]
-        return _column_type(kinds[0], defs) if kinds else "VARCHAR"
-    if prop.get("type") == "array":
-        return f"{_column_type(prop.get('items', {}), defs)}[]"
-    return _SCALARS.get(prop.get("type", "string"), "VARCHAR")
+def _column_type(node: dict[str, Any]) -> str:
+    """The DuckDB type one native published-column shape describes."""
+    kind = node["kind"]
+    if kind == "scalar":
+        return _SCALARS[node["scalar"]]
+    if kind == "list":
+        return f"{_column_type(node['itemType'])}[]"
+    fields = ", ".join(
+        f'"{field["name"]}" {_column_type(field["type"])}'
+        for field in node["fields"]
+    )
+    return f"STRUCT({fields})"
+
+
+@cache
+def _published_columns() -> dict[str, tuple[tuple[str, str], ...]]:
+    names = sorted({
+        name
+        for _, example in _examples()
+        for name in example["ledgers"]
+    })
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to read the published ledger contracts"
+    source = REPO_ROOT / "tools/check-publication/src/published-ledger-contracts.ts"
+    script = (
+        f"import {{ publishedContractForLedger }} from {json.dumps(source.as_uri())};\n"
+        "const names = JSON.parse(await Bun.stdin.text());\n"
+        "const report = Object.fromEntries(names.map(name => {\n"
+        "  const contract = publishedContractForLedger(name);\n"
+        '  if (!contract) throw new Error(`no published contract for ${name}`);\n'
+        "  return [name, contract.fields];\n"
+        "}));\n"
+        "process.stdout.write(JSON.stringify(report));"
+    )
+    completed = subprocess.run(
+        [bun, "-e", script],
+        cwd=REPO_ROOT / "tools/check-publication",
+        input=json.dumps(names),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    contracts: dict[str, list[dict[str, Any]]] = json.loads(completed.stdout)
+    return {
+        ledger: tuple(
+            (field["name"], _column_type(field["type"]))
+            for field in fields
+        )
+        for ledger, fields in contracts.items()
+    }
 
 
 def _empty_ledger(con: duckdb.DuckDBPyConnection, ledger: LedgerName) -> None:
-    columns: dict[str, str] = {}
-    for model in (RowIdentity, door_contract(ledger)):
-        schema = (
-            dict(model.json_schema) if isinstance(model, JudgeLedgerDeclaration)
-            else model.model_json_schema()
-        )
-        defs = schema.get("$defs", {})
-        columns.update(
-            (name, _column_type(prop, defs)) for name, prop in schema["properties"].items()
-        )
-    fields = ", ".join(f'"{name}" {type_}' for name, type_ in columns.items())
+    fields = ", ".join(
+        f'"{name}" {type_}'
+        for name, type_ in _published_columns()[ledger.value]
+    )
     con.execute(f'CREATE TABLE "{ledger.value}" ({fields})')
 
 

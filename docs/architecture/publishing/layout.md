@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-26
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -140,8 +140,9 @@ output is complete, the day and its fragments stay unchanged. A corrected day
 may take that no-op, but a fresh item cannot rebuild it from pre-correction
 fragments.
 
-**Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
-fragment's saved band and reason remain unchanged even when today's confidence
+**Recovery reuses a sealed confidence decision.** When recovery passes a retained
+fragment (`retainedFragment` in `prepare-digest-run-fragment.ts`), its saved band
+and reason remain unchanged even when today's confidence
 policy would grade the saved evaluation differently. The comparison still
 requires every other item field, run identity, planned count and failed-item
 list to match, and the fragment to hold no vertical plan. An old item's band
@@ -204,7 +205,9 @@ Svelte 5, Vite, TypeScript, Tailwind, vitest, Playwright, `json-schema-to-typesc
 
 The spine matches both sibling projects, so tooling knowledge transfers across a one-maintainer estate. The profile is deliberately the leaner of the two siblings: this site renders a small committed JSON payload and needs no query engine, no charting library and no map projection. `ajv` rather than `zod` because it validates against a JSON Schema a contract computes for itself, where `zod` would need a second declaration of every shape.
 
-Runtime inference in the browser is not a stack choice to be weighed; Guardrail #1 forbids it.
+Inference in the reader's browser is allowed, and a server is not (`CLAUDE.md`
+Guardrail #1); [the chat model page](how-a-readers-browser-loads-a-chat-model.md)
+is where the reader's device runs one.
 
 ## Design rationale
 
@@ -250,8 +253,7 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 | A title-derived slug in a URL | Titles originate in fetched text, and fetched text never becomes a URL (Guardrail #11). |
 | Filing the run blocks under `frontend/public/` | Everything in that tree is copied verbatim into the deploy, so they would be served, crawlable, and a second whole copy of every story on a site Pages refuses over 1 GB. |
 | A wall-clock `generated_at` on the folded day | Two folds of one set of blocks would emit different bytes, which puts an add/add conflict back on the one file every reader opens. |
-| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count `discover.resting` reads to show a feed as resting on the console band and in the source-health fold. |
-| A duplicate-run guard in `build_manifest` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
+| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count the console band and the source-health fold read to show a feed as resting. |
 | Reusing the render-failure state to mark a prune | One field carrying two different facts, which is the band-aid Guardrail #5 forbids. |
 
 ## See also

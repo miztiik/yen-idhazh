@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-26
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -39,6 +39,7 @@ does not require a runtime backend.
 | [how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md](how-chart-drawing-is-reported-and-the-rule-it-is-judged-against.md) | Chart-drawing outcomes and their retirement rule |
 | [why-a-summary-was-doubted-and-what-the-checker-measures.md](why-a-summary-was-doubted-and-what-the-checker-measures.md) | Retained summary measurements and their data boundaries |
 | [who-supplied-the-day-and-which-feeds-failed.md](who-supplied-the-day-and-which-feeds-failed.md) | Sources and feed failures |
+| [what-the-guardrails-tab-draws.md](what-the-guardrails-tab-draws.md) | Canary coverage and whether planted attacks got through |
 | [console-machine.md](console-machine.md) | Hardware and whether performance figures are comparable |
 | [console-truncation.md](console-truncation.md) | The effect of the article truncation cap across routes |
 | [console-site-size.md](console-site-size.md) | Published-site growth and deploy limits |
@@ -79,8 +80,8 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/operations/` | **Operations** | When did Pages publish, how many ledgers did Live telemetry pack, what did Council report, and what did Gardener write, defer or repair? |
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
-| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide? |
-| `/console/voices/` | **Voices** | Who supplied the day, and how are feeds discounted? |
+| `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, and did any planted attack get through? Two tabs, `similarity/` and `guardrails/` |
+| `/console/voices/` | **Voices** | Who supplied the day and what failed; on its Classification tab (`classification/`), what did the model say the articles are; and on its Ranking tab (`ranking/`), where do sources stand and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own
@@ -228,6 +229,9 @@ browser-drawn panels backed by `selection-runs` and `selected-top-stories`:
   omission counts so absent API fields are never reported as zero.
 
 ## Judgement draws the nightly Judge record
+
+The **Guardrails** tab is described on [its own page](what-the-guardrails-tab-draws.md);
+this section covers the **Content similarity** tab.
 
 Optional trial charts keep their own reserved waiting frames after their read
 starts. A deferred chart does not make the route busy. The saved eligible-pair
@@ -416,7 +420,7 @@ defines. This changes neither native ledger shapes nor private publication.
 The host registry distinguishes recorded metadata from cells selected by a live
 console query. The daily shard rate uses `shard_item_count` to exclude
 incomplete workers. Item `cpu_busy_max`, `cpu_busy_min` and `load_1m` remain
-in `UNREAD_CELLS`. A column list, normalization or unused counter field is not
+in `UNREAD_ITEM_HEALTH_COLUMNS`. A column list, normalization or unused counter field is not
 an answer that reads a cell. Schema versions,
 writers and historical normalizers do not change for an ownership-only edit.
 

@@ -247,10 +247,10 @@ real API-handler/CLI writes, and real Parquet WASM/Arrow readback. They run no
 Python, read no backend source, install no Python package, and do not claim
 that a Python reader ran. Backend code is not a TS test/runtime prerequisite.
 The schema fixture records the shared row's columns, types, nullability and a
-complete value. The named backend contract check
-`backend/tests/contracts/test_host_fingerprint_snapshot.py` binds that
-snapshot to the actual Pydantic model in CI. The Bun checks use the recorded
-snapshot without a Python prerequisite; they do not claim that Python ran.
+complete value. `test_native_host_snapshot_matches_the_authoritative_contract`
+in `backend/tests/contracts/test_native_typescript_bindings.py` binds that
+snapshot to the Pydantic model in CI. The Bun checks use the recorded snapshot
+without a Python prerequisite; they do not claim that Python ran.
 No test contacts an external service: loopback checks use the real HTTP listener,
 placement replays bounded native response bodies
 and transport failures; the CLI placement read is explicitly off. The live-Linux
@@ -455,10 +455,10 @@ Copying measures median read-plus-write throughput with two cache-sized
 buffers; it does not measure L3 hit or miss counts and runs outside fetch/parse
 CPU windows.
 
-The HHEM workflow helper keeps Python's startup UUIDs and `startup_id` handshake
-unchanged. It passes only pipeline, task and run into the native host identity,
+The HHEM workflow helper identifies each start by a `startup_id` UUID in its
+handshake. It passes only pipeline, task and run into the native host identity,
 then starts a local profile operation. Its existing machine projection contains
-measurements, not a tracing link to uninstrumented Python work. The evaluator's
+measurements, not a tracing link to uninstrumented work. The evaluator's
 separate UUID correlation field and server telemetry response remain unchanged.
 
 The separate default-off [cache probes](host-cache-probes.md) measure exact
@@ -518,16 +518,17 @@ of individual items. Work passes the model's verified process identity and
 stops its sampler in process before closing the serving task. An early model
 exit also closes the sampler. It reads available, total and committed RAM and records
 the visible Python process count and resident memory from the same census.
-`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
-per-process census without executable paths or arguments. Job logs report
-aggregates only. The same shard artifact and two-day retention apply; raw
-model counters remain a separate measurement in the artifact. None of these
-sample or census rows enters a ledger or an HTTP response. The sampler does
-not read runner-group charge or its lifetime peak.
+`rss-samples.jsonl` keeps only the aggregate census. Named process measurements
+for Task Performance stay with the verified work receipt; the sampler does not
+retain a private PID journal. Job logs report aggregate summaries. The same
+shard artifact and two-day retention apply; raw model counters remain a
+separate measurement in the artifact. None of the aggregate samples enters a
+ledger or an HTTP response. The sampler does not read runner-group charge or
+its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
-census unknown rather than partial; the 16 MiB combined JSONL limit stops
+census unknown rather than partial; the 16 MiB aggregate JSONL limit stops
 the sampler before the next row group would cross it. The existing proc
 byte bound and safety expiry also apply. Missing inputs
 stay unavailable. An owned closing receipt seals the output without

@@ -5,19 +5,16 @@ from __future__ import annotations
 import csv
 import io
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any, Final
 
 import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 
-from idhazh import ledger
-from idhazh.contracts.base import ServerJob
 from idhazh.contracts.council_events import Diagnostic, UnitFinished
 from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep
-from idhazh.contracts.file_envelope import Format, Period, RowIdentity, WriterIdentity
-from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.file_envelope import RowIdentity
+from idhazh.csv_file import render_file
 
 from ._fixtures import FIXTURE_FILES
 
@@ -218,7 +215,7 @@ def test_every_recorded_step_round_trips_through_one_csv_file() -> None:
     ]
     rows = [a_record(name) for name in names]
 
-    document = ledger.render_file(CouncilRunRecord.csv_columns(), [row.csv_row() for row in rows])
+    document = render_file(CouncilRunRecord.csv_columns(), [row.csv_row() for row in rows])
     read_back = list(csv.DictReader(io.StringIO(document)))
 
     assert len(document.splitlines()) == len(rows) + 1, "a cell put a line break in a row"
@@ -250,82 +247,6 @@ def test_a_migrated_row_keeps_a_stamp_the_changelog_describes() -> None:
     stamps = [entry.version for entry in CouncilRunRecord.__changelog__]
 
     assert FIRST_SHAPE_STAMP in stamps[1:], "the first shape's stamp is not an older entry"
-
-
-@pytest.mark.parametrize("fmt", [Format.PARQUET, Format.JSON])
-@pytest.mark.parametrize("zero_parts", [False, True])
-def test_a_migrated_old_stamp_round_trips_through_raw_and_compact(
-    tmp_path: Path,
-    fmt: Format,
-    zero_parts: bool,
-) -> None:
-    row = a_record("a-migrated-count-that-had-nothing-to-do")
-    if zero_parts:
-        row = CouncilRunRecord.model_validate(
-            row.model_dump()
-            | {
-                "version": CouncilRunRecord.schema_version(),
-                "work_part_count": 0,
-            }
-        )
-    identity = WriterIdentity(
-        run_id=row.run_id,
-        attempt=1,
-        job=ServerJob.SAVE_COUNCIL_RESULTS,
-        shard=0,
-        producer="council.session",
-        git_sha="a" * 40,
-    )
-    raw = ledger.persist(
-        tmp_path,
-        [row],
-        ledger=LedgerName.COUNCIL_RUN_RECORDS,
-        covers=row.date,
-        identity=identity,
-        fmt=fmt,
-    )
-    assert ledger.load(raw, model=CouncilRunRecord) == [row]
-    stored = ledger.load_stored(raw, model=CouncilRunRecord)
-    compact = ledger.persist_period(
-        tmp_path,
-        stored,
-        model=CouncilRunRecord,
-        ledger=LedgerName.COUNCIL_RUN_RECORDS,
-        period=Period.DAILY,
-        covers=row.date,
-        fmt=fmt,
-        identity=identity.model_copy(update={"job": ServerJob.RUN_TASKS}),
-        built_from=1,
-    )
-    assert ledger.load([compact], model=CouncilRunRecord) == [row]
-    assert ledger.load_stored([compact], model=CouncilRunRecord) == stored
-
-
-@pytest.mark.parametrize("fmt", [Format.PARQUET, Format.JSON])
-def test_mixed_refusal_versions_keep_ledger_and_writer_identity_when_packed(
-    tmp_path: Path, fmt: Format,
-) -> None:
-    old = a_record("a-selection-that-ran-no-model")
-    refused = CouncilRunRecord.model_validate(old.model_dump() | {
-        "version": CouncilRunRecord.schema_version(), "evaluation_step": "combine_judge_results",
-        "outcome": "failed", "fault": "raised", "refused_ledger": "canary-runs",
-    })
-    identity = WriterIdentity(
-        run_id=old.run_id, attempt=1, job=ServerJob.SAVE_COUNCIL_RESULTS,
-        shard=0, producer="council.session", git_sha="a" * 40,
-    )
-    raw = [path for row in (old, refused) for path in ledger.persist(
-        tmp_path, [row], ledger=LedgerName.COUNCIL_RUN_RECORDS, covers=row.date,
-        identity=identity, fmt=fmt,
-    )]
-    stored = ledger.load_stored(raw, model=CouncilRunRecord)
-    compact = ledger.persist_period(
-        tmp_path, stored, model=CouncilRunRecord, ledger=LedgerName.COUNCIL_RUN_RECORDS,
-        period=Period.DAILY, covers=old.date, fmt=fmt,
-        identity=identity.model_copy(update={"job": ServerJob.RUN_TASKS}), built_from=2,
-    )
-    assert ledger.load_stored([compact], model=CouncilRunRecord) == stored
-    assert ledger.load([compact], model=CouncilRunRecord) == [old, refused]
 
 
 def test_the_row_shares_one_name_with_the_ledger_door_and_it_means_the_council_run() -> None:

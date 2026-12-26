@@ -117,14 +117,15 @@ const map: TopicMap = TopicMapSchema.parse({
   quality: [], sweep: [], stages: [],
 });
 
-const page = (shown: TopicMap) => renderReportPage(shown, { machine: null, digestFloor: 0.5 });
+const unmeasured = { current: null, history: [] };
+const page = (shown: TopicMap) => renderReportPage(shown, { machine: null, digestFloor: 0.5, quality: unmeasured });
 
 test("story text never becomes markup, a script link or a run-summary link", () => {
   const html = page(map);
   expect(html).not.toContain("<script>");
   expect(html).not.toContain("javascript:");
-  expect(renderRunSummary(map, null)).not.toContain("](https://evil.test)");
-  expect(renderRunSummary(map, null)).not.toContain("www.evil");
+  expect(renderRunSummary(map, null, unmeasured)).not.toContain("](https://evil.test)");
+  expect(renderRunSummary(map, null, unmeasured)).not.toContain("www.evil");
 });
 
 test("a multi-report event with no topic still shows, as story clusters", () => {
@@ -142,7 +143,7 @@ test("a multi-report event with no topic still shows, as story clusters", () => 
   expect(html).toContain("Loose headline");
   expect(html).toContain("Second report");
   expect(html).toContain("1 = W, 2 = W");
-  expect(renderRunSummary(loose, null)).toContain("2 reports, 2 sources");
+  expect(renderRunSummary(loose, null, unmeasured)).toContain("2 reports, 2 sources");
 });
 
 test("a briefing keeps only text its events support", async () => {

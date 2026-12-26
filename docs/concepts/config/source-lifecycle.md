@@ -1,6 +1,6 @@
 # When a feed is rested, retired, or kept out
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Which settings decide when a feed is rested, retired or kept out of the candidate pool, and what the `collect` settings that remain tune now. What a knob is, and what is not one, is [../config.md](../config.md).
 
@@ -23,7 +23,7 @@ These settings stay in `config/idhazh.json`. They tune what the source-health vi
 
 `reliability_window_days` (30) and `reliability_floor` (0.5) bound the reliability the planner ranks with and the view publishes ([feed-ingest-policies.md](../../architecture/sources/feed-ingest-policies.md#global-controls-and-evidence)).
 
-A `collect` block that still spells a setting only the former Python plan stage read is refused by name. The message names the knob, or the key in `config/feed-ingest-plan.json`, that answers the same question, or says the setting is gone when what it tuned is gone. A configuration dated before 2026-12-13 has those settings discarded on read. A config that still spells `quarantine_after_failures` is refused with a message naming `availability_strikes_before_rest`.
+A `collect` block that still spells a retired setting is refused by name. The message names the knob, or the key in `config/feed-ingest-plan.json`, that answers the same question, or says the setting is gone when what it tuned is gone. A configuration dated before 2026-12-13 has those settings discarded on read. A config that still spells `quarantine_after_failures` is refused with a message naming `availability_strikes_before_rest`.
 
 **One number starts a rest and the same number ends it.** `availabilityEvidence` takes `availability_strikes_before_rest` once and spends it twice: how many strikes start a rest, and how many skipped rows end it. There is one question here - how much evidence is enough - and a second number would be a second answer to it.
 

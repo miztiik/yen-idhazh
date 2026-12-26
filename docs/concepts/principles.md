@@ -1,12 +1,12 @@
 # Principles
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-26
 
 The small set of beliefs that shape every yen-idhazh decision, stated once as vocabulary. These operationalize the engineering contract for a build-time digest pipeline; the authoritative guardrails live in [../../CLAUDE.md](../../CLAUDE.md) section 1. This page explains the *why* a reader needs before those guardrails make sense - it does not restate them.
 
 ## 1. Static-first, or there is no project
 
-What reaches a reader is a file that was committed hours earlier. No backend, no runtime inference, no accounts, no telemetry, no calls home. This is not asceticism: it is the only shape in which a one-person project keeps running for years without a bill, an on-call rota, or a breach. Every design question starts by asking what can be decided at build time, because build time is the only time there is.
+What reaches a reader is a file that was committed hours earlier. No backend, no inference on a server, no accounts, no telemetry, no calls home; a model may run in the reader's own browser, over those files. This is not asceticism: it is the only shape in which a one-person project keeps running for years without a bill, an on-call rota, or a breach. Every design question starts by asking what can be decided at build time, because the only other place to compute is the reader's own device.
 
 ## 2. The runner is the architecture
 

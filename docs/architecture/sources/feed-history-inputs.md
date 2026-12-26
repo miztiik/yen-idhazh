@@ -1,6 +1,6 @@
 # Discovering native feed-health inputs
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 How does the TypeScript planner find existing health observations without
 walking the ledger tree or copying rows into another state file?
@@ -32,9 +32,9 @@ one, else the daily one, and adds the raw files still in that day's folder.
 Same-listener current health receipts remain the existing caller's
 responsibility, not another discovery store.
 
-Day selection is more specific than "days with a row", matching
-`ledger_files.held_days` on the Python side. Raw dates come from the inventory,
-the recent folder listing and hand-named days. A compact entry with rows
+Day selection is more specific than "days with a row". `resolveHealthDays`
+spells the represented UTC days from the publication inventory, compact
+coverage and the small, named recent-day inputs. A compact entry with rows
 contributes every calendar day it covers up to today, including dates with no
 health rows. The planner takes the newest dates of that union, one more than the
 wider of the lifecycle and reliability windows; it does not replace them with a
@@ -55,7 +55,7 @@ The TypeScript planner's permanent retirement authority is the existing source
 registry, `config/sources.json`, through `status: retired` and `retired_on`,
 not the native retirement ledger. It adds no retirement-file discovery or
 scanning, no other index or row store and no new publication-inventory purpose,
-and it deletes or rewrites no historical Python ledger file.
+and it deletes or rewrites no historical ledger file.
 
 Keep discovery and recorded facts separate. Compact indexes say which periods
 hold days, and health discovery stays bounded by its named inputs. Input

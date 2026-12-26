@@ -35,7 +35,7 @@
 	onclick={toggle}
 	class={compact
 		? 'theme-toggle-compact'
-		: 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-rule text-text-tertiary transition-colors hover:text-accent'}
+		: 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-transparent text-text-tertiary transition-colors hover:border-rule hover:text-accent'}
 	aria-label={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
 	title={choice === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'}
 	data-theme-toggle

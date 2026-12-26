@@ -2,18 +2,38 @@
   "panel_groups": [
     {
       "id": "what-the-sources-supplied",
-      "title": "What the sources supplied",
-      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts"]
+      "title": "",
+      "panels": ["top-voices", "feed-health", "feeds-failed", "fetch-time"]
+    },
+    {
+      "id": "where-the-sources-stand",
+      "title": "",
+      "panels": ["source-health", "retiring"]
     },
     {
       "id": "what-the-ranking-did",
-      "title": "What the ranking did",
+      "title": "",
       "panels": ["ranking-discount", "why-chosen"]
+    },
+    {
+      "id": "what-the-classifier-said",
+      "title": "",
+      "panels": ["article-kinds", "article-sentiment", "article-stances"]
     }
   ],
-  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "source-cuts", "ranking-discount", "why-chosen"],
+  "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen",
+    "article-kinds", "article-sentiment", "article-stances"],
+  "polarity": {
+    "source-health": "higher-is-better",
+    "top-voices": "no-agreed-direction",
+    "feed-health": "lower-is-better",
+    "article-kinds": "no-agreed-direction",
+    "article-sentiment": "higher-is-better",
+    "article-stances": "no-agreed-direction"
+  },
   "knobs": {
-    "feed_preview_rows": 3,
+    "top_voices": 5,
+    "feed_preview_rows": 10,
     "article_fails_marked": 1,
     "article_fails_named": 3,
     "why_chosen_rows": 20,

@@ -1,6 +1,6 @@
 # Test Selection
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 Why a pull request runs only some of the tests, what that choice gives up, and
 what was rejected on the way to it. The commands, the groups and the current
@@ -166,6 +166,5 @@ configured gzip limits for routes and fetched payloads; no test requires
 
 - [../how-to/run-the-gates.md](../how-to/run-the-gates.md) - the commands, the groups, and what each CI answer decides.
 - [../../CLAUDE.md](../../CLAUDE.md) - section 12 on the test tiers and what a test may read, and Guardrail #12: every read has a fixed-size input.
-- [benchmarks/what-the-suite-costs.md](benchmarks/what-the-suite-costs.md) - where the suite spends its time.
 - [benchmarks/what-the-suite-paid-to-re-read-the-archive.md](benchmarks/what-the-suite-paid-to-re-read-the-archive.md) - what the growing reads cost, and what removing them returned.
 - [agent-notes.md](agent-notes.md) - the traps that make a test command lie about its result.

@@ -15,7 +15,7 @@ from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgersConfig
-from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME, registry_entries
 
 pytestmark = pytest.mark.contract
 
@@ -32,8 +32,8 @@ FILED_BY_DAY: Final[dict[LedgerName, tuple[Grain, str | None]]] = {
 
 def test_no_ledger_in_the_registry_files_csv() -> None:
     """Fails when an entry names `.csv`, or files by day without a line above."""
-    registry = LedgersConfig.from_json(read_text(CONFIG_DIR / paths.REGISTRY_FILENAME))
-    held = paths.registry_entries(registry)
+    registry = LedgersConfig.from_json(read_text(CONFIG_DIR / REGISTRY_FILENAME))
+    held = registry_entries(registry)
 
     as_csv = sorted(name.value for name, entry in held.items() if entry.suffix == ".csv")
     by_day = {

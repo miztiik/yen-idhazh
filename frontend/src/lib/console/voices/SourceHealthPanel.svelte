@@ -1,52 +1,62 @@
 <script lang="ts">
+	/** Chart what the sources offered and what got published, with the state each source was saved in. */
 	import { base } from '$app/paths';
+	import { grouped } from '$lib/charts/series';
+	import CompactChartKey from '$lib/components/CompactChartKey.svelte';
+	import { consoleKnobs, routePolarity } from '$lib/console/route-console';
+	import type { ChartConfig } from '$lib/server/config';
+	import MixPanel from './MixPanel.svelte';
+	import { useMixView } from './mix-view.svelte';
 	import type { sourceHealth } from './source-health';
-	import Panel from '../../components/Panel.svelte';
-	import RankedList from '../../components/RankedList.svelte';
-	let { census, width, height }: { census: ReturnType<typeof sourceHealth>; width: number; height: number } = $props();
-	const panelState = $derived(census === null ? 'missing' : census.view.sources.length === 0 ? 'quiet' : 'ready');
+	import { yieldChart, yieldSlots } from './source-yield';
+
+	let { census, chart }: { census: ReturnType<typeof sourceHealth>; chart: ChartConfig } = $props();
+
+	const count = (value: number) => grouped(value, chart.number_format);
+	const floor = consoleKnobs().min_attempts_for_rate;
+	const { 'source-health': polarity } = routePolarity('voices', ['source-health']);
+	const stateFills = {
+		answering: 'var(--chart-run-planned)', failing: 'var(--chart-run-failed)', resting: 'var(--chart-run-warning)',
+		never_asked: 'var(--color-text-tertiary)', unavailable: 'var(--color-rule-strong)'
+	};
+
+	const days = $derived(census === null ? [] : yieldSlots(census.view));
+	const mix = useMixView(() => ({
+		days: days.length,
+		dayOnly: true,
+		slots: () => days,
+		state: census === null ? 'missing' : census.view.sources.length === 0 ? 'quiet' : 'ready',
+		loading: false,
+		notes: []
+	}), (slot) => slot.offered > 0, floor, () => chart);
+	const charts = $derived(census === null ? [] : [yieldChart(days, census.view.yield_readable, floor)]);
+	const help = $derived([
+		'An offer is one planned address on a complete UTC day, counted once however many runs tried it, plus each article refused that day for a reason the source owns. Today is not counted.',
+		'Lost to the source: offers the source\'s own fault kept out. Other unpublished: offers left out for any other reason.',
+		...(census === null || census.named.length === 0 ? [] : [`Not answering: ${census.named
+			.map(({ title, state }) => `${title} (${state})`).join(', ')}${census.hidden > 0 ? ` and ${census.hidden} more` : ''}.`]),
+		...(census === null || census.view.yield_readable ? [] : [
+			`The record is under the ${census.view.min_complete_days} complete days a yield judgement needs, so these are counts, not a rate.`
+		])
+	]);
 </script>
-{#snippet sourceNote()}
-	<p class="notes">Each publication rebuilds this from the planner's saved feed history. For request-level detail, open <a href="{base}/console/data-explorer/">Data Explorer</a> and choose <code>feed-health-state</code>.</p>
-{/snippet}
-<Panel id="source-health" title="Source health and yield" heading="h3" question="what happened"
-	comparison="each source's yield against the best source's"
-	note="Comparison: each source's yield against the best source's - as of the last publication."
-	modelRule={{ name: 'source-health', reason: "one publication's census is not a model trend" }}
-	state={panelState}
-	intro={sourceNote}
-	reserved={{ width, height, name: 'source-health', label: 'Source census', kind: 'rankedList', emptyStyle: 'empty', missingNote: 'No source health view is available.' }}>
-	{#if census !== null && census.view.sources.length > 0}
-		<p data-lede data-source-health-lead data-source-health-sources={census.view.sources.length} data-source-health-withheld={census.withheld}>{census.headline}</p>
-		<p class="notes" data-window-exempt="source-health">Availability, retirement and yield are as of run {census.view.run_id}. Yield spans {census.view.complete_dates} complete days, {census.view.first_date ?? 'no first day recorded'} to {census.view.last_date ?? 'no last day recorded'}. The window control does not change this view.</p>
-		<div class="evidence" data-source-health="states">
-			<table>
-				<thead><tr><th>Fact</th><th>State</th><th>Sources</th><th>What it withholds</th></tr></thead>
-				<tbody>
-					{#each census.availability as fact (fact.id)}<tr data-source-state="availability-{fact.id}"><td>Reading</td><td>{fact.label}</td><td data-source-state-count>{fact.count}</td><td>{fact.withheld}</td></tr>{/each}
-					<tr data-source-state="retirement-retired"><td>Retirement</td><td>the address was retired</td><td data-source-state-count>{census.retired}</td><td>the planner no longer asks this address</td></tr>
-				</tbody>
-			</table>
-		</div>
-		{#if census.notes.length === 0}
-			<p class="notes" data-source-health="clear">This view records no source limitation.</p>
-		{:else}
-			<div data-source-health="notes" data-source-health-drawn={census.notes.length}>
-				<table>
-					<thead><tr><th>Source</th><th>Recorded limitation</th><th>Offered</th><th>Published</th></tr></thead>
-					<tbody>{#each census.notes as note (note.source_id)}
-						<tr data-source-note={note.source_id}><td>{note.title}<br/><small data-source-note-id>{note.source_id}</small></td><td data-source-note-withheld>{note.withheld}</td><td>{note.opportunities}</td><td>{note.publications}</td></tr>
-					{/each}</tbody>
-				</table>
-			</div>
-			{#if census.hidden > 0}<p class="notes" data-source-health-more>{census.hidden} more sources have a limitation, none ranked above the last row here.</p>{/if}
-		{/if}
-		<div class="evidence" data-source-health-record={census.view.yield_readable ? 'measured' : 'short'} data-source-health-days={census.view.complete_dates}>
-			{#if census.view.complete_dates > 0}<p class="notes">Over {census.view.complete_dates} complete {census.view.complete_dates === 1 ? 'day' : 'days'}, sources were offered {census.totals.offered} addresses and published {census.totals.published}. {census.totals.failures} source-owned failures stay in those offered counts. {#if !census.view.yield_readable}These are counts and not a rate.{/if}</p>{/if}
-			<RankedList caption="Source yield" geometry={census.geometry} maxText={census.maxText}
-				measured={census.view.complete_dates > 0} unmeasuredNote="No day has finished with a planned article on it, so there is no publishing record yet."
-				emptyNote="No source has a publication to compare against the best source." />
-		</div>
-		<p class="notes" data-source-health-basis>An offer is one planned address on a complete day, counted once however many runs tried it, plus each article the planner refused that day for a reason the source owns. Today is not counted. Source-owned failures are shown beside offered and published, never subtracted from either. {#if !census.view.yield_readable}The record is under the {census.view.min_complete_days} complete days a yield judgement needs; these are counts, not a rate.{/if}</p>
+
+{#snippet states()}
+	{#if census !== null}
+		<p class="census-count">{count(census.view.sources.length)} sources</p>
+		<CompactChartKey subject="Source states" groups={[
+			census.availability.map((entry) => ({ label: entry.label, value: count(entry.count), swatch: stateFills[entry.id] })),
+			[{ label: 'Retired', value: count(census.retired), swatch: 'var(--color-text-tertiary)', mark: 'outline' }]
+		]} />
+		<p class="notes" data-window-exempt="source-health">Saved by run {census.view.run_id}, so the window control does not change it. Detail: <a href="{base}/console/data-explorer/">Data Explorer</a>, <code>feed-health-state</code>.</p>
 	{/if}
-</Panel>
+{/snippet}
+
+<MixPanel id="source-health" title="Source health and yield" {help} {charts} {polarity} view={mix.view}
+	empty="No complete day has an offer from any source yet." footer={states} />
+
+<style>
+	.census-count { margin-block: var(--space-3) var(--space-1); color: var(--color-text-secondary); font-size: var(--text-sm); }
+	.notes { margin-block: var(--space-2) 0; color: var(--color-text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
+	.notes a { text-decoration: underline; text-underline-offset: 0.15em; }
+</style>

@@ -7,9 +7,11 @@ import {
 	dayColumns,
 	dayTicks,
 	frame,
+	labelGutter,
 	linearAxis,
 	logAxis,
 	MARGIN,
+	MAX_GUTTER_SHARE,
 	shareDomain,
 	SPARSE_COVERAGE
 } from '../src/lib/charts/frame';
@@ -37,6 +39,21 @@ test('the plot box is the frame less its margins', () => {
 	expect(box.bottom).toBe(200 - MARGIN.bottom);
 	expect(box.innerWidth).toBe(600 - MARGIN.left - MARGIN.right);
 	expect(box.innerHeight).toBe(200 - MARGIN.top - MARGIN.bottom);
+});
+
+test('a label gutter is measured, and refused where the frame cannot spare it', () => {
+	// `inside-climate-news` is the widest source id in the committed ledger.
+	const names = ['heatmap', 'inside-climate-news', 'aws-ml-blog'];
+	const wide = labelGutter(names, 11, 10, 1342);
+	expect(wide, 'a page-wide frame can hold the names beside the plot').not.toBeNull();
+	expect(wide ?? 0).toBeLessThanOrEqual(1342 * MAX_GUTTER_SHARE);
+	// The widest name decides, not the first or the last.
+	expect(wide).toBe(labelGutter(['inside-climate-news'], 11, 10, 1342));
+	// Null tells the caller to put the names above their marks, never to shrink
+	// the plot behind them or to shorten a name.
+	expect(labelGutter(names, 11, 10, 324), 'a phone frame cannot').toBeNull();
+	// An empty set needs only the gap, whatever the frame.
+	expect(labelGutter([], 11, 10, 324)).toBe(10);
 });
 
 test('a frame narrower than its own margins does not turn inside out', () => {

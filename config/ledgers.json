@@ -403,6 +403,21 @@
       ]
     },
     {
+      "name": "topic-quality",
+      "lifecycle_status": "active",
+      "description": "One row per Track topics run: topic measures, event-chain measures and labelled event-linking scores.",
+      "onboarded": "2026-12-26",
+      "ledgers": [
+        {
+          "name": "topic-quality",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-quality"],
+          "suffix": null
+        }
+      ]
+    },
+    {
       "name": "model-guardrails",
       "lifecycle_status": "active",
       "description": "Daily polluted-input canary runs against the live summarizer model and nightly cross-family judge verdicts.",

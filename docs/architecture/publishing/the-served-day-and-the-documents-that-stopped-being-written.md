@@ -1,6 +1,6 @@
 # The served day, and the documents that stopped being written
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-25
 
 A dated address used to be answered by a document a build wrote for that date.
 It is answered by one shell and one fetched file now. This page holds that
@@ -15,7 +15,7 @@ Two copies of every day used to carry the vector block, and no browser has ever 
 
 - **`payload.ts` `loadDay` projects the complete named day.** The home page
   splits the projected day into facts and a seed after that read.
-- **`stage-publication.mjs` stages a projection rather than a copy.** A named allow-list of thirteen item fields, a one-line projector, and a guard that fails the build if a forbidden name ever reaches the list. The [served-day contract](../../../backend/idhazh/contracts/digest_view.py) keeps the projection's trust boundary explicit: a projection that has quietly widened looks exactly like one that has not.
+- **`stage-publication.mjs` stages a projection rather than a copy.** A named allow-list of thirteen item fields, a one-line projector, and a guard that fails the build if a forbidden name ever reaches the list. The [served-day contract](../../../packages/common-contracts/src/schemas/digest-view.schema.ts) keeps the projection's trust boundary explicit: a projection that has quietly widened looks exactly like one that has not.
 
 **Both use [one projector](../../../frontend/src/lib/payload/project.ts).**
 The staging entry runs before Vite, so it imports the shared content-label
@@ -44,7 +44,7 @@ The per-day figures are the three mature days only - 2026-08-24, -25 and -26, at
 
 ## The served day is a contract, and its address stops being movable
 
-The staged file is now `DigestView`, in [../../../backend/idhazh/contracts/digest_view.py](../../../backend/idhazh/contracts/digest_view.py), and every staged day carries its `version`. Until this commit the shape was a thirteen-name array in a build script. That was honest while the only reader was our own archive page rendering a search result: both halves shipped in one build, so a widening could not surprise anybody.
+The staged file is now `DigestView`, declared as `DigestViewSchema` in [digest-view.schema.ts](../../../packages/common-contracts/src/schemas/digest-view.schema.ts), and every staged day carries its `version`. Until this commit the shape was a thirteen-name array in a build script. That was honest while the only reader was our own archive page rendering a search result: both halves shipped in one build, so a widening could not surprise anybody.
 
 **What changed is the consumer, not the file.** A reading route is about to fetch this day rather than inline it, so a browser we do not control parses it and a reader's cached shell can be older than the payload it reads. Two things follow, and neither is undone by rebuilding. `<base>/digest/<YYYY>/<MM>/<DD>/digest.json` becomes a public address. And the shape needs a stamp a shell can branch on, which is why `version` is here from the first byte rather than added when it is first needed - a version added later cannot help the shells that are already out.
 
@@ -193,7 +193,7 @@ Two copies of every day carried a block no browser opens, and there were two way
 
 **(a) Project at each boundary, which is what shipped.** `frontend/public/` keeps the whole day; each copy that leaves it drops what its own reader does not use. Two edits, no persisted shape moves, and it reverses by putting two lines back.
 
-**(b) Move the vectors out of the day payload into a committed sibling file**, so there is nothing left to project. That is the tidier drawing, and it costs far more than it looks. `DigestDay` is `extra="forbid"` like every persisted model here, so a model without `embeddings` rejects every payload that carries one - all six committed days, 2,237 items. The bill is a read-side migration that strips the key forever, or a rewrite of every committed payload, plus a breaking schema stamp and its migration in the same commit ([../../../CLAUDE.md](../../../CLAUDE.md) section 10). Retention deletes nothing today, so waiting for the old shape to age out is not on offer either. And the reader ends up exactly where (a) already puts them: the block reaches no browser under either.
+**(b) Move the vectors out of the day payload into a committed sibling file**, so there is nothing left to project. That is the tidier drawing, and it costs far more than it looks. `DigestDay` is strict like every persisted schema here, so a schema without `embeddings` rejects every payload that carries one - all six committed days, 2,237 items. The bill is a read-side migration that strips the key forever, or a rewrite of every committed payload, plus a breaking schema stamp and its migration in the same commit ([../../../CLAUDE.md](../../../CLAUDE.md) section 10). Retention deletes nothing today, so waiting for the old shape to age out is not on offer either. And the reader ends up exactly where (a) already puts them: the block reaches no browser under either.
 
 So (b) is a persisted-contract change that buys a cleaner diagram and zero bytes. (a) was taken on that arithmetic rather than on taste. If a real reason to split the file turns up - a second encoder, or a day payload too large to fetch whole - (b) is still there, and this paragraph is its price list.
 
@@ -208,7 +208,7 @@ So (b) is a persisted-contract change that buys a cleaner diagram and zero bytes
 | Staging the day payload whole and narrowing only the prerendered pages | Measured 2026-08-27: the staged tree is 6,976,807 bytes of the 146,696,452-byte site, and leaving it whole gives back 3,356,432 of the 18,631,599 this change saved. Same two files open, one of the two edits skipped. |
 | Serving `DigestDay` whole and deleting the projection | It is the same objection one level on, with a bigger number behind it. Measured 2026-08-31 over 11 committed days and 3,733 items, `gzip -9`: the committed day is 792.65 bytes an item against the projection's 468.58, so serving it whole is 69.2 percent more on the wire - and 40.0 percent of that is a vector block no browser opens. Bytes are what this migration is for. |
 | Leaving the served field list a JavaScript array | It was the right answer while the only reader shipped in the same build. It stops being one when a browser we cannot upgrade parses the file: a persisted shape a reader's browser reads is a contract before logic reads it (Guardrail #3), and without a `version` an older shell has nothing to branch on when the shape next moves. |
-| Moving the vectors out of the day payload into a sibling committed file | A persisted-contract change that buys no bytes. `extra="forbid"` means a `DigestDay` without `embeddings` rejects all 2,237 committed items, so the price is a read-side migration forever or a rewrite of every day - and the block already reaches no browser. See [The vectors are projected out, not moved out](#the-vectors-are-projected-out-not-moved-out). |
+| Moving the vectors out of the day payload into a sibling committed file | A persisted-contract change that buys no bytes. A strict `DigestDay` without `embeddings` rejects all 2,237 committed items, so the price is a read-side migration forever or a rewrite of every day - and the block already reaches no browser. See [The vectors are projected out, not moved out](#the-vectors-are-projected-out-not-moved-out). |
 | Seeding a topic route from the head of the whole day | The day publishes one order per run over the stories that run added, so the head of the whole day is the morning run's best stories rather than one desk's - and the route would open on a screen holding almost none of its own. |
 | A plain prefix as the seed, with no `keep` set | The leads are chosen across the whole day, and on the 601-story case they sat at positions 249, 285, 337, 344 and 493 - so four links in five land on nothing until the fetch arrives, and on nothing at all when it fails. |
 | Awaiting the day payload in a dated route's `load` | The simpler code and a blank page. Starting the fetch in the page component puts the chrome and the date on screen while the payload comes down. |

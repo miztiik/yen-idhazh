@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-26
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -15,7 +15,7 @@ flowchart LR
  F1["The curated feeds<br/>config/sources.json"]
  end
 
- subgraph ci["backend/ - Content refresh, on the UTC schedule in digest.yml"]
+ subgraph ci["services/ and backend/ - Content refresh, on the UTC schedule in digest.yml"]
  direction TB
  P["planner<br/><i>fetch, extract, rank and dedupe</i>"]
  W["work shards<br/><i>summarize, score, decide a visual</i>"]
@@ -46,7 +46,7 @@ flowchart LR
  style repo fill:#fefce8,stroke:#ca8a04
 ```
 
-**`backend/` never runs at read time. `frontend/` never calls `backend/`.** The
+**Neither `services/` nor `backend/` runs at read time, and `frontend/` calls neither.** The
 repository is the interface. That is what makes the published site plain files
 and the pipeline replayable.
 
@@ -82,8 +82,9 @@ flowchart TD
 Text fetched from the open web is **data, never instruction**. It crosses the
 boundary once, at extraction, and is sanitised there. The controls are the
 sanitizer, the fence and the pinned output shape - not a prompt asking a model to
-behave. Backend tests check the sanitizer and reject address-bearing model
-output; the published canary day checks the reader-facing path.
+behave. The sanitizer lives in `packages/common-contracts/src/source-text/` with
+its tests; the digest worker rejects model output that carries an address, and
+the published canary day checks the reader-facing path.
 
 See [`sources/trust-boundary.md`](sources/trust-boundary.md).
 
@@ -91,19 +92,20 @@ See [`sources/trust-boundary.md`](sources/trust-boundary.md).
 
 ```mermaid
 flowchart LR
- PY["backend/idhazh/contracts/*.py<br/><b>Pydantic models</b><br/><i>hand-written</i>"]
- JS["frontend/src/lib/server/*.ts<br/><i>six names, copied by hand</i>"]
- TS["frontend/src/lib/payload/types.ts<br/><i>the page reads these</i>"]
- PY -->|"copied, bound by three tests"| JS
- PY -.->|"mirrored by hand, bound by nothing"| TS
+ ZOD["packages/common-contracts/<br/><b>Zod schemas</b><br/><i>planner, digest and published shapes</i>"]
+ PY["backend/idhazh/contracts/*.py<br/><b>Pydantic models</b><br/><i>shapes Python still owns</i>"]
+ FE["frontend/src/lib/<br/><i>imports, and small hand copies held by tests</i>"]
+ ZOD --> FE
+ PY -->|"copied by hand"| FE
 
+ style ZOD fill:#eef2ff,stroke:#4c6ef5
  style PY fill:#eef2ff,stroke:#4c6ef5
 ```
 
-Every persisted shape is a Pydantic model first, and nothing is generated from
-it. `Contract.json_schema()` computes a JSON Schema on demand. Where the
-frontend has to copy a shape, the copy is small, hand-written, and held in step
-by a named test.
+Every persisted shape is declared before the logic that reads it, as a Zod schema
+in `packages/common-contracts/` or a Pydantic model in `backend/idhazh/contracts/`,
+and no generated schema file is committed. Where one side has to copy a shape,
+the copy is small, hand-written, and held in step by a named test.
 
 Each shape carries a date-stamped `version` and a `changelog` explaining every
 change. A payload written by yesterday's run that today's build cannot read is a
@@ -121,7 +123,7 @@ hypothetical currency panel.
 
 | Fixed property | Value | Where |
 | --- | --- | --- |
-| On-device search download | 43 MB | encoder + tokenizer + WASM |
+| On-device search download | 36 MB | encoder + tokenizer + WASM |
 | One 512px CPU image, Z-Image-Turbo | ~79 min | `ubuntu-latest`, 2026-08-23 |
 
 Inference throughput and per-article wall clock depend on the active model,
@@ -148,8 +150,8 @@ MB for Qwen1.5-0.5B, 488.4 MB for Qwen2.5-0.5B, 1179.4 MB for Llama-3.2-1B
 (measured against the Hugging Face API, 2026-08-22). Splitting a file to slip
 under the limit evades it rather than meeting it, and fetching weights from
 somebody else's origin makes a stranger's server part of the reading experience.
-The reader already pays 43 MB for search; the smallest chat model would take that
-past 390 MB before answering one question. On-device **search** ships and stays.
+The reader already pays 36 MB for search; the smallest chat model would take that
+past 380 MB before answering one question. On-device **search** ships and stays.
 
 ## Degrade, do not fail
 

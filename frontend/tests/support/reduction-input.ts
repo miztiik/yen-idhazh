@@ -92,7 +92,7 @@ export function healthRows(sizes: Sizes): Record<string, string>[] {
 	for (let index = 0; index < sizes.items; index += 1) {
 		const run = index % sizes.runs;
 		const seen = 400 + Math.round(next() * 1_500);
-		// Every fourth article is cut, so `sourceCuts` has both kinds to rank.
+		// Every fourth article is cut, so the cut shares have both kinds to count.
 		const cut = index % 4 === 0;
 		rows.push({
 			date: dayOf(Math.floor(run / 2)),

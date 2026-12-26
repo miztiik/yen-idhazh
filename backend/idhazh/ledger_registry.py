@@ -16,16 +16,22 @@ STATE_DIRNAME: Final = "state"
 REGISTRY_FILENAME: Final = "ledgers.json"
 RAW_DIRNAME: Final = Tier.RAW.value
 COMPACT_DIRNAME: Final = Tier.COMPACT.value
+#: The only two folders the ledger writer files under; a third is refused.
 THE_TWO_ROOTS: Final = (RAW_DIRNAME, COMPACT_DIRNAME)
 
 
-def read_registry(config_dir: Path = DEFAULT_CONFIG_DIR) -> LedgersConfig:
-    """Read one named registry and name a contract refusal."""
-    path = config_dir / REGISTRY_FILENAME
+def parse_registry(text: str) -> LedgersConfig:
+    """Validate one registry payload and name a contract refusal."""
     try:
-        return LedgersConfig.from_json(path.read_text(encoding="utf-8"))
+        return LedgersConfig.from_json(text)
     except ValidationError as error:
         raise ValueError(f"config/{REGISTRY_FILENAME} is refused: {error}") from error
+
+
+def read_registry(config_dir: Path = DEFAULT_CONFIG_DIR) -> LedgersConfig:
+    """Read and validate one named registry."""
+    path = config_dir / REGISTRY_FILENAME
+    return parse_registry(path.read_text(encoding="utf-8"))
 
 
 def registry_entries(registry: LedgersConfig) -> dict[LedgerName, LedgerEntry]:

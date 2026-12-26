@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadConfig } from "../src/config";
 import { inspectPythonMemory } from "../src/diagnostics/inspect-python-memory";
 import { recordShardMemory } from "../src/diagnostics/shard-memory";
-import { PythonProcessSampleSchema, ShardSampleSchema } from "../src/diagnostics/shard-memory-schema";
+import { ShardSampleSchema } from "../src/diagnostics/shard-memory-schema";
 import { readProcessIdentity } from "../src/task-profile/process-stat";
 
 test("the private shard receipt seals the named process and OS diagnostics", async () => {
@@ -46,14 +46,13 @@ test("the private shard receipt seals the named process and OS diagnostics", asy
         llama_vmrss_kb: 4096, llama_vmhwm_kb: 8192, python_procs: 2, python_vmrss_kb: 96, python_vmhwm_kb: 128,
         mem_total_kb: 16000, mem_available_kb: 6000, committed_as_kb: 9500,
       });
-      expect(inspectPythonMemory(aggregate.ts, context, config.max_proc_bytes, 1,
+      expect(inspectPythonMemory(context, config.max_proc_bytes, config.shard_memory.max_proc_entries,
+        Buffer.alloc(config.max_proc_bytes + 1))).toEqual({
+        processes: 2, vmrss_kb: 96, vmhwm_kb: 128,
+      });
+      expect(inspectPythonMemory(context, config.max_proc_bytes, 1,
         Buffer.alloc(config.max_proc_bytes + 1))).toBeNull();
-      const processes = (await Bun.file(join(root, "python-procs.jsonl")).text()).trim().split("\n")
-        .map(row => PythonProcessSampleSchema.parse(JSON.parse(row))).sort((a, b) => a.pid - b.pid);
-      expect(processes).toEqual([
-        { version: aggregate.version, ts: aggregate.ts, pid: 8, comm: "python3", vmrss_kb: 64, vmhwm_kb: 96 },
-        { version: aggregate.version, ts: aggregate.ts, pid: 9, comm: "python", vmrss_kb: 32, vmhwm_kb: null },
-      ]);
+      expect(await Bun.file(join(root, "python-procs.jsonl")).exists()).toBe(false);
     } finally { await recording; }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

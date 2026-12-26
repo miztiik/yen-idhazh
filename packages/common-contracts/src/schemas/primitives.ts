@@ -5,7 +5,7 @@ import { CONTRACT_VERSION } from "../version";
 
 export const VersionSchema = z.literal(CONTRACT_VERSION).default(CONTRACT_VERSION);
 export const SchemaVersionSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?$/);
-export const DateStampSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export { DateStampSchema } from "./date-stamp.schema";
 export const MonthStampSchema = z.string().regex(/^\d{4}-\d{2}$/);
 export const YearStampSchema = z.string().regex(/^\d{4}$/);
 export const TimestampSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
@@ -28,6 +28,10 @@ export const STORED_ITEMS_NULLABLE_KEY = "storedItemsNullable";
 export const CountSchema = z.int().nonnegative();
 export const PositiveCountSchema = z.int().positive();
 export const NonEmptySchema = z.string().min(1);
+export const PrivatePathSchema = z.string().min(1).refine(
+  value => !value.startsWith("/") && !value.includes("\\") && !value.includes(":"),
+  "Private output must be relative to the checkout with POSIX separators",
+);
 const relativePathSegment = "[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*";
 export const RelPathSchema = z.string().max(512).regex(new RegExp(`^${relativePathSegment}(?:/${relativePathSegment})*$`));
 export const PlanningStageSchema = z.enum(["harvest-feeds", "screen-article-candidates", "curate-article-portfolio", "partition-article-shards", "seal-article-ledger"]);

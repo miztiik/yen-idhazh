@@ -1,8 +1,9 @@
 /** What does the workflow's run page show: health, briefing, biggest events, time and checks, in Markdown? */
 import type { TopicMap } from "../declare-topic-contracts";
 import { count, dayRange, duration, escapeMarkdown, percent, shortDay } from "./format-report-text";
-import { FIT_REASONS, MEASURE_NAMES, measureValue, STAGE_NAMES, targetText } from "./name-quality-measures";
+import { FIT_REASONS, LINKING_MEASURES, linkingValue, MEASURE_NAMES, measureValue, STAGE_NAMES, targetText } from "./name-quality-measures";
 import type { MachineFacts } from "./read-machine-facts";
+import type { QualityFacts } from "./read-quality-facts";
 import { eventCounts, headlineOf, readReportFacts } from "./read-report-facts";
 
 const BIGGEST = 5;
@@ -13,7 +14,7 @@ const table = (head: readonly string[], rows: readonly (readonly string[])[]) =>
 
 const fold = (summary: string, body: string) => `<details>\n<summary>${summary}</summary>\n\n${body}\n\n</details>`;
 
-export function renderRunSummary(map: TopicMap, machine: MachineFacts | null): string {
+export function renderRunSummary(map: TopicMap, machine: MachineFacts | null, quality: QualityFacts): string {
   const md = escapeMarkdown;
   const view = readReportFacts(map);
   const { metrics } = map;
@@ -48,6 +49,12 @@ export function renderRunSummary(map: TopicMap, machine: MachineFacts | null): s
     `- Encoder ${md(map.recipe.encoder_model)}; text model ${md(map.generation?.model_id ?? "none")}.`,
     ...(machine === null ? [] : [`- ${md(machine.cpu)}, ${machine.cores} cores, ${machine.memory_gb.toFixed(1)} GB.`]),
   ].join("\n");
+  const { current, history } = quality;
+  const previous = history.at(-1);
+  const linking = current === null ? null : table(["Event linking", "This run", previous ? shortDay(previous.date) : "Last run"],
+    LINKING_MEASURES.map(measure => [
+      measure.name, linkingValue(measure, current), previous ? linkingValue(measure, previous) : "-",
+    ]));
   return [
     `## Topic map, ${dayRange(map.window.from, map.window.to)}`,
     health,
@@ -62,6 +69,7 @@ export function renderRunSummary(map: TopicMap, machine: MachineFacts | null): s
     ...(map.stages.length ? [chart, stages] : ["Not timed."]),
     "### Health",
     checks,
+    ...(linking === null ? [] : ["### Event linking", linking]),
     fold(`Largest ${TOPICS} topics`, topics),
     fold("Clustering variants", sweep),
     fold("Run and machine", run),

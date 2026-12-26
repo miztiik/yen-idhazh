@@ -14,7 +14,6 @@ import pytest
 
 from idhazh import config
 from idhazh.contracts.council_run_record import CouncilRunRecord
-from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
@@ -82,28 +81,25 @@ def test_the_fixture_ledgers_pack_and_keep_a_later_raw_write(
     ).exists()
 
 
-def test_the_canary_feed_results_reach_the_packed_days_the_voices_page_reads(
+def test_the_canary_feed_reads_reach_the_packed_days_the_voices_page_reads(
     tmp_path: Path,
 ) -> None:
     """The page reads feed results from packed days alone, so each canary day is packed.
 
-    Filed by the canary's own builder and packed by the call the build makes, then
-    read back day by day: every row it filed is in a packed file, and none twice.
+    Filed by the writer the canary runs and packed by the call the build makes; the
+    daily index then accounts for every read it filed, none twice.
     """
     state = tmp_path / "canary" / "state"
-    filed = build_canary_day.health(state)
+    filed = build_canary_day.file_run_records(build_canary_day.FEED_HEALTH_WRITER, state)
 
     build_canary_day.pack_fixture_ledgers(state)
 
-    days = (build_canary_day.YESTERDAY, build_canary_day.DATE)
-    for day in days:
-        packed = compact_path(state, LedgerName.FEED_HEALTH, Period.DAILY, day)
-        assert packed.is_file(), f"{day} was not packed"
-    rows = build_canary_day.read_ledger_rows(
-        state, LedgerName.FEED_HEALTH, list(days), model=FeedHealthRow
-    )
-    assert len(rows) == filed
-    assert len({(row.run_id, row.feed_id) for row in rows}) == filed
+    which = LedgerName.FEED_INGEST_PLAN_FEED_HEALTH_STATE
+    index = CompactIndex.read(compact_index_path(state, which, Period.DAILY))
+    packed = {entry.covers: entry.rows for entry in index.period_entries}
+    assert set(packed) == {build_canary_day.YESTERDAY, build_canary_day.DATE}
+    assert sum(packed.values()) == filed
+    assert all(compact_path(state, which, Period.DAILY, day).is_file() for day in packed)
 
 
 def test_published_council_records_keep_completed_and_failed_steps(tmp_path: Path) -> None:

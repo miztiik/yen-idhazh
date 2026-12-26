@@ -1,4 +1,4 @@
-/** Which stored judge rows does each native judge ledger admit, by the rule Python reads them with? */
+/** Which stored judge rows does each native judge ledger admit? */
 import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
 import type { SimilarityPairRow } from "@idhazh/common-contracts/similarity-judge/pair-row";
 import { admitSimilarityJudgeRow } from "@idhazh/common-contracts/similarity-judge/admit-row";
@@ -9,7 +9,7 @@ import type { SimilarityThresholdRow } from "@idhazh/common-contracts/similarity
 import type { RowIdentity } from "@idhazh/common-contracts";
 import type { LedgerAdmission } from "../declare-ledger-admission";
 
-/** Python's `load_judge_stored`: a stored row is judged against the date, run and attempt its own file stored for it. */
+/** A stored row is judged against the date, run and attempt its own file stored for it. */
 const storedContext = ({ covers, run_id, attempt }: RowIdentity) =>
   ({ mode: "stored", date: covers, run_id, attempt }) as const;
 

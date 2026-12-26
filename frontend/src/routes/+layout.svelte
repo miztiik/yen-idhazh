@@ -15,6 +15,8 @@
 	let { data, children } = $props();
 	const operator = $derived(page.route.id?.startsWith('/console') === true);
 	const home = $derived(page.route.id === '/');
+	// The chat is a full-screen app: it draws its own bar and ends at its own composer.
+	const chat = $derived(page.route.id?.startsWith('/curious-chat') === true);
 	const previousEdition = $derived(home && typeof page.data.previousEdition === 'string' ? page.data.previousEdition : null);
 
 	// The one place this site names `serviceWorker`. It starts the offline
@@ -56,15 +58,15 @@
 	     page on every wrong address the site has (measured 2026-08-31 over
 	     three of them). The guard is on `data.ui` rather than on `data`, because
 	     the object arrives and only its contents are missing. -->
-	{#if data?.ui && !operator}
+	{#if data?.ui && !operator && !chat}
 		<SiteHeader title={data.ui.site_title} showTheme />
 	{/if}
 	<main class="frame-content">
 		{@render children()}
 	</main>
 	<!-- A console page carries its own footer beside its menu; its error page does not. -->
-	{#if data?.ui && page.route.id !== '/archive' && (!operator || page.error)}
-		<SiteFooter repoUrl={data.ui.repo_url} {operator} {home} {previousEdition} />
+	{#if data?.ui && !chat && page.route.id !== '/archive' && (!operator || page.error)}
+		<SiteFooter repoUrl={data.ui.repo_url} chatPage={data.ui.chat_page} {operator} {home} {previousEdition} />
 	{/if}
-	<BackToTop />
+	{#if !chat}<BackToTop />{/if}
 </div>

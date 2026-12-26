@@ -1,11 +1,16 @@
 /** Strict process command for retained Python operator ledger readers. */
-import { DateStampSchema, LedgerNameSchema } from "@idhazh/common-contracts";
-import { PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
-import { resolve } from "node:path";
+import { DateStampSchema, LedgerNameSchema, PrivatePathSchema } from "@idhazh/common-contracts";
+import { relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { readOperatorLedgerDays, readOperatorLedgerHistory } from "./read-operator-ledger";
 
 const Version = "2026-12-25";
+const NativeRefusalMaxChars = 512;
+const CheckoutRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const CommandPath = PrivatePathSchema.parse(
+  relative(CheckoutRoot, fileURLToPath(import.meta.url)).replaceAll("\\", "/"),
+);
 const RootSchema = PrivatePathSchema;
 const ReadDaysSchema = z.strictObject({
   version: z.literal(Version),
@@ -62,13 +67,39 @@ export async function runOperatorLedgerCommand(raw: unknown) {
   });
 }
 
-if (import.meta.main) {
-  const raw = await Bun.stdin.text();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("operator ledger command input is not JSON");
+function formatNativeRefusal(error: unknown): string {
+  let detail: string;
+  if (error instanceof z.ZodError) {
+    const paths = [...new Set(error.issues.map(issue =>
+      issue.path.map(String).join(".") || "<root>"))];
+    detail = paths.length === 0
+      ? "invalid request or response contract"
+      : `invalid request or response contract at ${paths.join(", ")}`;
+  } else if (error instanceof Error) {
+    detail = `${error.name}: ${error.message}`;
+  } else {
+    detail = "unknown native refusal";
   }
-  process.stdout.write(`${JSON.stringify(await runOperatorLedgerCommand(parsed))}\n`);
+  const line = `${CommandPath}: operator ledger command refused: ${detail}`
+    .replace(/[^\x20-\x7e]+/g, " ")
+    .replace(/ +/g, " ");
+  return line.length <= NativeRefusalMaxChars
+    ? line
+    : `${line.slice(0, NativeRefusalMaxChars - 3)}...`;
+}
+
+if (import.meta.main) {
+  try {
+    const raw = await Bun.stdin.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error("operator ledger command input is not JSON");
+    }
+    process.stdout.write(`${JSON.stringify(await runOperatorLedgerCommand(parsed))}\n`);
+  } catch (error) {
+    process.stderr.write(`${formatNativeRefusal(error)}\n`);
+    process.exitCode = 1;
+  }
 }

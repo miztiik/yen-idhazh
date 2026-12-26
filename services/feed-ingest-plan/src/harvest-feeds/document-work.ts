@@ -13,7 +13,7 @@ import { attributeIngestOutcome } from "../attribute-ingest-outcomes";
 
 type Result = Pick<DocumentWorkFact, "outcome" | "failure_code">;
 type QualityRejection = Pick<ExtractionQuality, "failure_code" | "source_word_count" | "word_count">;
-type ParseResult = Result & { quality_rejection?: QualityRejection };
+type ParseResult = Result & { quality_rejection?: QualityRejection; warnings?: readonly string[] };
 type Scope = {
   document_kind: "feed" | "article"; publisher_id: string | null; candidate_id: string | null;
   observed_run_id: string; observed_attempt: number; feed_id: string;
@@ -174,7 +174,7 @@ export function documentWork(context: Context, identity: DocumentIdentity, opera
         return { parsed, failure, observation };
       }
       const observation = event("parse", metadata);
-      const { quality_rejection, ...workResult } = result;
+      const { quality_rejection, warnings, ...workResult } = result;
       publish("parse", workResult.outcome === "failed" ? "failed" : "completed",
         metadata, Math.round(performance.now() - started), url, workResult.failure_code, undefined, {
           ...(capturedFetch ?? { body: null, http_status: null, failure: null }),
@@ -182,6 +182,9 @@ export function documentWork(context: Context, identity: DocumentIdentity, opera
         });
       await save(observation, workResult, Math.round(performance.now() - started), null);
       if (quality_rejection !== undefined) publish("quality", "failed", metadata, null, url, null, quality_rejection);
+      // A kept page can still carry warnings, such as text hidden by styles.
+      if (warnings !== undefined) context.document_activity?.("quality", "completed",
+        { scope: "document", ...document, warnings }, undefined, undefined, undefined, metadata);
       return { parsed, failure, observation };
     },
     async skip() {
@@ -195,14 +198,18 @@ export function documentWork(context: Context, identity: DocumentIdentity, opera
   };
 }
 
-export function describeArticleParse(parsed: { article_text: string; quality?: ExtractionQuality | null }): ParseResult {
+export function describeArticleParse(parsed: { article_text: string; quality?: ExtractionQuality | null; warnings?: readonly string[] }): ParseResult {
   const quality = parsed.quality;
   const quality_rejection = quality?.rejected && quality.failure_code !== null ? {
     failure_code: quality.failure_code, source_word_count: quality.source_word_count, word_count: quality.word_count,
   } : undefined;
+  const findings = {
+    ...(quality_rejection === undefined ? {} : { quality_rejection }),
+    ...(parsed.warnings?.length ? { warnings: parsed.warnings } : {}),
+  };
   return parsed.article_text
-    ? { outcome: "success", failure_code: null, ...(quality_rejection === undefined ? {} : { quality_rejection }) }
-    : { outcome: "failed", failure_code: "empty-content", ...(quality_rejection === undefined ? {} : { quality_rejection }) };
+    ? { outcome: "success", failure_code: null, ...findings }
+    : { outcome: "failed", failure_code: "empty-content", ...findings };
 }
 export function describeFeedParse(parsed: readonly unknown[]): Result {
   return { outcome: parsed.length ? "success" : "empty", failure_code: null };

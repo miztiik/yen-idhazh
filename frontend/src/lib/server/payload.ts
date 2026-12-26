@@ -21,14 +21,12 @@ import { publicFiles } from './publication';
 // where no Vite alias exists to resolve one.
 import { dayKey, monthsInWindow, toDay, type TimeWindow } from '../charts/viewport';
 import { deskOf, orderByTime, publishedStoryCount } from '../day-shape';
-import { settled } from '../feed-health';
 import { isVisualData, publishedVisualData } from '../payload/drawing';
 import { projectDayValue, isChartKind } from '../payload/project';
 import type { DayForPage, DigestDay, DigestItem, DigestViewItem } from '$lib/payload/types';
 import type {
 	SourceDayYield, SourceHealthRow, SourceHealthView
 } from '@idhazh/common-contracts/schemas/source-health-view';
-import { feedHealthRows } from './ledger-rows';
 import { isDay } from '../data/slice-shapes';
 
 /** The build runs from `frontend/`, so the repo root is one level up. */
@@ -662,44 +660,6 @@ export function telemetryRows(root: string = TELEMETRY_ROOT, window?: TimeWindow
 		rows.push(...table.rows.filter((row) => inside(row.date ?? '')));
 	}
 	return { rows, columns };
-}
-
-export interface FeedResult {
-	runId: string;
-	date: string;
-	feedId: string;
-	checkedAt: string;
-	outcome: string;
-	status: number | null;
-	items: number;
-	detail: string;
-}
-
-/** Feed results in `window`, one per feed per run, oldest first.
- *
- * Read from the feed record's packed files through `feedHealthRows`, so it
- * stops at the newest packed day as the console's other packed records do. A
- * record not packed yet is the ordinary state of a fresh clone, and no record
- * is exactly what an empty list says.
- *
- * Settled here, at the one read every console panel shares, rather than in each
- * panel. A packed day already holds one row per feed per run, settled under the
- * ledger's own preference, so on a packed read this keeps every row; it is the
- * same rule, and doing it here once is what stops two panels disagreeing about
- * the same feed.
- */
-export async function feedResults(window: TimeWindow, root: string = STATE_ROOT): Promise<FeedResult[]> {
-	const found: FeedResult[] = (await feedHealthRows(window, root)).rows.map((row) => ({
-		runId: row.run_id ?? '',
-		date: row.date ?? '',
-		feedId: row.feed_id ?? '',
-		checkedAt: row.checked_at ?? '',
-		outcome: row.outcome ?? '',
-		status: row.status ? Number(row.status) : null,
-		items: Number(row.items ?? 0) || 0,
-		detail: row.detail ?? ''
-	}));
-	return settled(found);
 }
 
 /** One source on one complete day, as the strip draws it. */

@@ -5,14 +5,18 @@ import { iconSprite } from "./draw-report-icons";
 import { dayRange, duration, escapeHtml, shortDay } from "./format-report-text";
 import type { MachineFacts } from "./read-machine-facts";
 import { readReportFacts } from "./read-report-facts";
+import type { QualityFacts } from "./read-quality-facts";
 import { renderEvents } from "./render-events-tab";
 import { renderHealth } from "./render-health-tab";
+import { renderLinking } from "./render-linking-section";
 import { renderOverview } from "./render-overview-tab";
 import { renderRun } from "./render-run-tab";
 import { renderTopics } from "./render-topics-tab";
 import { STYLE, TABS, type Tab } from "./style-report-page";
 
-export function renderReportPage(map: TopicMap, options: { machine: MachineFacts | null; digestFloor: number }): string {
+export function renderReportPage(
+  map: TopicMap, options: { machine: MachineFacts | null; digestFloor: number; quality: QualityFacts },
+): string {
   const view = readReportFacts(map);
   const tabs: Record<Tab, [string, string]> = {
     overview: ["Overview", ""],
@@ -25,7 +29,7 @@ export function renderReportPage(map: TopicMap, options: { machine: MachineFacts
     overview: renderOverview(view),
     events: renderEvents(view),
     topics: renderTopics(view),
-    health: renderHealth(view, options.digestFloor),
+    health: renderHealth(view, options.digestFloor, renderLinking(options.quality)),
     run: renderRun(view, options.machine),
   };
   const built = `built ${shortDay(map.generated_at)} ${map.generated_at.slice(11, 16)} UTC`;

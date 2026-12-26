@@ -96,6 +96,7 @@ export async function verifyStoredLedgerFile<Row extends object>(
   let columns: readonly string[] = [];
   let undeclared = 0;
   let columnRefusal: StoredColumnsRefused["reason"] | undefined;
+  let columnsIncomplete = false;
   let digest: IncrementalRowDigest | undefined;
   let undigestable = false;
   let rowRefusal: StoredLedgerFileRefused | undefined;
@@ -115,6 +116,11 @@ export async function verifyStoredLedgerFile<Row extends object>(
         for (const batch of batchesOf(table)) {
           const { fields, rows } = decodeStoredColumns(batch);
           columns = fields.map(({ name }) => name);
+          columnsIncomplete ||= admission.fileColumnsComplete?.(fields, {
+            schemaVersion: envelope.row_schema_version,
+            envelopeVersion: envelope.version,
+            tier: envelope.tier,
+          }) === false;
           digest ??= createIncrementalRowDigest(fields);
           if (undigestable) continue;
           try {
@@ -146,6 +152,7 @@ export async function verifyStoredLedgerFile<Row extends object>(
   }
   if (undeclared > 0) throw refuse("unknown-column", `${undeclared} undeclared column(s)`);
   if (columnRefusal !== undefined) throw refuse(columnRefusal);
+  if (columnsIncomplete) throw refuse("row-refused", "columns: incomplete");
   if (undigestable) throw refuse("container-malformed");
   if (digest?.digest() !== envelope.content_sha256) throw refuse("digest-mismatch");
   if (admission.fileBelongs?.(envelope, rowCount) === false) throw refuse("envelope-mismatch");

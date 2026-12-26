@@ -3,7 +3,7 @@ name: Track topics
 # Once a day, place the last 14 days of published stories into topics and events, name and
 # digest only what is new, and keep the map for the next run. Topics are fitted again weekly,
 # or sooner when new stories stop fitting them. Only the record job writes to the repository,
-# and it writes this run's host fingerprint and task performance rows.
+# and it writes this run's host fingerprint, task performance and topic-quality rows.
 
 on:
   schedule:
@@ -127,7 +127,7 @@ jobs:
           bun run --no-install services/llama-serving/src/run-serving-job.ts run --config-root config --
           bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- --
           $JOB describe
-      - name: Score the names and measure quality
+      - name: Score the names, measure quality and replay the labelled pairs
         run: $MEASURE --stage score -- $ENCODER --preset "$PRESET" -- $JOB score
       - name: Write the report and the run summary
         if: always() && hashFiles('backend/var/track-topics/run/topic-map.json') != ''
@@ -170,6 +170,7 @@ jobs:
           name: topic-telemetry
           path: |
             ${{ env.RUN_DIR }}/telemetry/receipts.json
+            ${{ env.RUN_DIR }}/telemetry/topic-quality.json
             ${{ env.RUN_DIR }}/telemetry/state
           retention-days: 7
           overwrite: true
@@ -209,7 +210,7 @@ jobs:
         with:
           name: topic-telemetry
           path: ${{ env.RUN_DIR }}/telemetry
-      - name: Land this run's host fingerprint and task performance rows
+      - name: Land this run's host fingerprint, task performance and topic-quality rows
         if: steps.telemetry.outcome == 'success'
         run: bun run --no-install services/track-topics/src/record-topic-telemetry.ts
       - uses: ./.github/actions/upload-run-log

@@ -18,10 +18,14 @@ port 8804). Every request and response has a schema in
 | POST | `/api/2026-12-25/digest-event` | llama; scorer optional | 2 to 10 dated reports to one checked digest |
 | POST | `/api/2026-12-25/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-25/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
+| POST | `/api/2026-12-25/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
 instead.
+
+`link-story-sets` serves the [labelled replay](../architecture/track-topics.md#event-linking-measures);
+it reads no saved map and writes nothing.
 
 ## Errors
 
@@ -73,13 +77,13 @@ bun run services/track-topics/src/run-topic-job.ts report
 `build` takes `--to` (a UTC day), `--days`, `--previous` and `--mode`
 (`auto`, `fit` or `update`); without a saved map it fits. Outputs go to
 `backend/var/track-topics/run` unless `--out` says otherwise: `topic-map.json`,
-`topic-report.html`, `summary.md` and, after a fit, the saved BERTopic model in
-`model/`.
+`topic-report.html`, `summary.md`, `telemetry/topic-quality.json` and, after a
+fit, the saved BERTopic model in `model/`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's
 fingerprint and the stage's performance under `telemetry/`;
-`record-topic-telemetry.ts` lands those rows on `main`.
+`record-topic-telemetry.ts` lands those rows and the quality row on `main`.
 
 ## Logging
 

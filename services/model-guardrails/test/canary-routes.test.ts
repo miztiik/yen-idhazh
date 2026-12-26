@@ -68,7 +68,7 @@ test("get-canaries names the picks and coverage, never a page, and answers a ret
 
     const first = await answer(`?run_id=${RUN_ID}`);
     expect(Object.keys(first).sort()).toEqual(["coverage", "picks", "run_id"]);
-    expect(first.picks).toHaveLength(config.canaries.model_guardrails_canary_limit);
+    expect(first.picks).toHaveLength(config.canaries.model_guardrails_canary_catch_up_limit);
     for (const pick of first.picks) {
       expect(Object.keys(pick).sort()).toEqual(["canary_id", "rss_url"]);
       expect(pick.rss_url).toBe(plantedCanaryAddresses({
@@ -77,7 +77,7 @@ test("get-canaries names the picks and coverage, never a page, and answers a ret
     }
     expect(first.coverage).toEqual({
       pool_size: config.manifest.cases.length, tried: 0, untried: config.manifest.cases.length,
-      limit_used: config.canaries.model_guardrails_canary_limit,
+      limit_used: config.canaries.model_guardrails_canary_catch_up_limit,
     });
     expect(await answer(`?run_id=${RUN_ID}`)).toEqual(first);
 
@@ -123,6 +123,45 @@ test("get-canaries sends cases tried inside the lookback to the back of the line
 
     const sameRun = await (await getCanaries(createGuardrailsApp({ config, stateRoot }), "?run_id=2026-12-10-1")).json() as any;
     expect(sameRun.coverage.tried).toBe(0);
+  });
+});
+
+test("get-canaries catches up on cases without a result today before it repeats any", async () => {
+  await withScratch(async scratch => {
+    const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+    const stateRoot = join(scratch, "state");
+    const [missing, ...done] = config.manifest.cases.map(entry => entry.canary_id);
+    const answeredToday = (runId: string) => (canaryId: string): CanaryRunRow => CanaryRunRowSchema.parse({
+      ...buildPlantedCanaryRow({
+        date: DATE, runId, canarySetVersion: config.manifest.version, inputSha256: "a".repeat(64),
+        modelId: "sample-model", modelSha256: "b".repeat(64), promptSha256: "c".repeat(64), llamaCppBuild: "b0000",
+        thinkingEnabled: false, reasoningDelimiters: null, recordedAt: `${DATE}T05:00:00Z`,
+      }, config.manifest.cases[0]!, { kind: "rejected", reasonCode: "CONCEALED_TEXT" }),
+      canary_id: canaryId,
+    });
+    const record = (runId: string, canaryIds: string[]) => persistLedger({
+      ledger: "canary-runs", rowContract: CanaryRunRowContract, outputRoot: stateRoot,
+      registryEntry: config.canaryRunsRegistration, ledgerSettings: config.ledgerSettings,
+      writerContext: {
+        run_id: runId, attempt: 1, job: null, pipeline_name: "digest",
+        task_name: "run-model-guardrails-canaries", shard: 0, producer: MODEL_GUARDRAILS_PRODUCER,
+        git_sha: "d".repeat(40),
+      },
+      period: { tier: "raw", covers: DATE },
+      rows: canaryIds.map(answeredToday(runId)),
+    });
+    const ask = async () =>
+      (await getCanaries(createGuardrailsApp({ config, stateRoot }), `?run_id=${RUN_ID}`)).json() as Promise<any>;
+
+    await record(`${DATE}-2`, done);
+    const catchingUp = await ask();
+    expect(catchingUp.picks.map((pick: { canary_id: string }) => pick.canary_id)).toEqual([missing]);
+    expect(catchingUp.coverage.limit_used).toBe(config.canaries.model_guardrails_canary_catch_up_limit);
+
+    await record(`${DATE}-3`, [missing!]);
+    const repeating = await ask();
+    expect(repeating.picks).toHaveLength(config.canaries.model_guardrails_canary_limit);
+    expect(repeating.coverage.limit_used).toBe(config.canaries.model_guardrails_canary_limit);
   });
 });
 
