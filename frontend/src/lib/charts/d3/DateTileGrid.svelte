@@ -9,6 +9,7 @@
 	import { columnPick, pointerReadout, readoutMarks, readoutOf, type ReadoutInputSeries, type ReadoutLine } from '$lib/charts/readout';
 	import { axisLabels, slotCellFor } from '$lib/charts/run-history';
 	import { longDate } from '$lib/format';
+	import { ruleEvents, type ModelRule } from './model-rule';
 	import type { StatusBlockStyle } from './status-block-style';
 
 	type TileState =
@@ -19,7 +20,8 @@
 	let {
 		days, lanes, extraSeries = [], activityNotes,
 		name, label, chosen, pinned = null, onPick, onHoverDay = undefined, width, density, maxShare,
-		columnLabel = (date: string) => `${longDate(date)} UTC`
+		columnLabel = (date: string) => `${longDate(date)} UTC`,
+		rule = undefined
 	}: {
 		days: readonly string[];
 		lanes: readonly {
@@ -54,6 +56,8 @@
 		maxShare: number;
 		/** How the readout names a day. */
 		columnLabel?: (date: string) => string;
+		/** Dated setting changes, drawn as dotted edges and named in the readout. */
+		rule?: ModelRule;
 	} = $props();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
@@ -66,6 +70,10 @@
 	const marks = $derived(readoutMarks(slots.centres));
 	const pointedIndex = $derived(pointed === null ? -1 : days.indexOf(pointed));
 	const at = $derived(pointedIndex < 0 ? chosen : pointedIndex);
+	const ruled = $derived(rule === undefined ? null : ruleEvents(rule, days).lines);
+	// The change line sits on the left edge of the first day the new setting ran.
+	const changedOn = $derived(new Map(rule === undefined || 'declined' in rule ? []
+		: rule.changes.map((change) => [change.date, change.kind] as const)));
 	const reading = $derived(readoutOf({
 		type: 'tileStrip', columns: days.map(columnLabel),
 		series: [
@@ -75,7 +83,8 @@
 				values: cells.map(({ text }) => text), format: String
 			}))
 		],
-		events: activityNotes === undefined ? undefined : { lines: activityNotes },
+		events: activityNotes === undefined && ruled === null ? undefined
+			: { lines: days.map((_, at) => [...ruled?.[at] ?? [], ...activityNotes?.[at] ?? []]) },
 		notMeasured: 'Evidence unavailable', resting: 'last'
 	}));
 
@@ -120,6 +129,8 @@
 					{#each lane.cells as cell, index (days[index])}
 						<span
 							class="slot"
+							class:change-settings={changedOn.get(days[index]!) === 'settings'}
+							class:change-checker={changedOn.get(days[index]!) === 'checker'}
 							class:pinned={pinned === index}
 							class:hovered={pointedIndex === index && pinned !== index}
 							class:chosen={pinned === null && index === at}
@@ -179,6 +190,8 @@
 	.track, .axis { display: grid; grid-template-columns: repeat(var(--date-columns), minmax(0, 1fr)); }
 
 	.slot { position: relative; justify-items: center; }
+	.slot.change-settings { border-inline-start: 1px dashed var(--color-text-tertiary); }
+	.slot.change-checker { border-inline-start: 1px dotted var(--color-text-tertiary); }
 	.marks { display: flex; justify-content: center; gap: 1px; }
 	.figure { font-size: var(--text-xs); font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
 	.figure.alarm { color: var(--operation-failed); font-weight: 700; }

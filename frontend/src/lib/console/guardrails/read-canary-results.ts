@@ -17,6 +17,8 @@ export interface CanaryResult {
 	readonly judged: boolean | null;
 	/** The judge's word for the run, null until it has one. */
 	readonly verdict: string | null;
+	/** Why the run failed, null where it did not. */
+	readonly code: string | null;
 }
 
 const text = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null;
@@ -64,11 +66,13 @@ export function readCanaryResults(
 		const canary = pool.get(canaryId);
 		if (canary === undefined) continue;
 		const verdict = text(judged.get(`${runId}|${canaryId}`)?.judge_verdict);
+		const code = text(row.failure_code);
 		results.push({
 			canaryId, date, runId, at,
-			outcome: outcomeOf(stage, text(row.failure_code), verdict, canary.group),
+			outcome: outcomeOf(stage, code, verdict, canary.group),
 			judged: stage === 'summarized' ? verdict !== null : null,
-			verdict
+			verdict,
+			code
 		});
 	}
 	return { results: results.sort((a, b) => a.at.localeCompare(b.at) || a.canaryId.localeCompare(b.canaryId)), ignored };

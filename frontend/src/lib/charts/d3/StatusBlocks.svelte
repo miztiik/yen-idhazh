@@ -6,6 +6,7 @@
 	import { longDate } from '$lib/format';
 	import EmptyState from './EmptyState.svelte';
 	import type { EmptyDrawing } from './empty';
+	import { ruleBoundaries, type ModelRule } from './model-rule';
 	import { absentHatch } from './ordered-colour';
 	import { statusBlockStyle } from './status-block-style';
 	import {
@@ -26,6 +27,7 @@
 		readoutMaxShare = 1,
 		chosen = 0,
 		pinned = null,
+		rule = undefined,
 		onPick,
 		onHoverItem,
 		onShow
@@ -41,6 +43,8 @@
 		chosen?: number;
 		/** The day the operator holds open, marked with the shared pin. */
 		pinned?: number | null;
+		/** Dated setting changes, drawn as the dotted lines other charts use. */
+		rule?: ModelRule;
 		onPick?: (column: number) => void;
 		onHoverItem?: (item: StatusBlockItem | null) => void;
 		/** The day the readout shows, so a key beside the chart can count the same day. */
@@ -57,6 +61,8 @@
 	const at = $derived(pointed === null ? chosen : pointed);
 	const marks = $derived(geometry === null ? [] : readoutMarks(geometry.slots.centres));
 	const held = $derived(geometry === null || pinned === null ? null : geometry.columns[pinned] ?? null);
+	const boundaries = $derived(geometry === null || rule === undefined ? [] : ruleBoundaries(
+		rule, geometry.columns.map((column) => column.date), geometry.columns.map((column) => column.centre), 0));
 
 	$effect(() => { onShow?.(at); });
 
@@ -267,6 +273,12 @@
 				{/if}
 			{/each}
 			{@render heldMark('pin')}
+
+			{#each boundaries as boundary (`${boundary.date} ${boundary.kind}`)}
+				<line x1={boundary.x} x2={boundary.x} y1={geometry.plotTop} y2={geometry.baseline}
+					stroke="var(--color-text-tertiary)" stroke-width="1" stroke-dasharray={boundary.kind === 'settings' ? '3 3' : '1 3'}
+					data-model-rule-line={boundary.date} data-model-rule-kind={boundary.kind} />
+			{/each}
 
 			<line
 				x1="0"
