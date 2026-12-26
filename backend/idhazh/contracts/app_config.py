@@ -184,11 +184,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-25",
-            change="Add summarize.summary_words_ceiling; the share now sets a short article's ask.",
-            why="Uncapped shares asked long articles for more than a request had time to write.",
-        ),
-        ChangelogEntry(
-            version="2026-12-22",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
