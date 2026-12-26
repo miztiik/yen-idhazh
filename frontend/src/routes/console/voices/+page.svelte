@@ -19,6 +19,8 @@
 	import { feedFailurePreview } from '$lib/console/voices/feed-failure-preview';
 	import { fetchTime } from '$lib/console/voices/fetch-time';
 	import { useArticleMix } from '$lib/console/voices/article-mix.svelte';
+	import { feedHealthChart } from '$lib/console/voices/failing-feed-counts';
+	import { useFeedHealthMix } from '$lib/console/voices/feed-health-mix.svelte';
 	import { topVoicesChart } from '$lib/console/voices/top-voices';
 	import { voicesTabHref, voicesTabs } from '$lib/console/voices/tabs';
 	import ConsoleRouteFrame from '$lib/components/ConsoleRouteFrame.svelte';
@@ -31,7 +33,7 @@
 	const console = consoleKnobs();
 	const [group] = routeConsole('voices').panel_groups;
 	const knobs = routeKnobs('voices', ['article_fails_marked', 'article_fails_named', 'feed_preview_rows', 'top_voices']);
-	const polarity = routePolarity('voices', ['top-voices']);
+	const polarity = routePolarity('voices', ['top-voices', 'feed-health']);
 	const floor = console.min_attempts_for_rate;
 	const tabs = voicesTabs(base);
 	const choice = useWindowChoice();
@@ -60,6 +62,11 @@
 	const busy = $derived(answers.includes('pending'));
 	const mix = useArticleMix(() => ({ answer: topAnswer, range: topSpan }), floor, () => data.chart);
 	const topVoices = $derived(topVoicesChart(mix.view.slots, knobs.top_voices, floor));
+	const feedHealth = useFeedHealthMix(() => ({
+		answer: recordAnswer, range: recordSpan, mounted: ready,
+		built: windowDays === console.default_window_days ? data.feedSlots : null
+	}), floor, () => data.chart);
+	const feedChart = $derived(feedHealthChart(feedHealth.view.slots));
 	const record = $derived(recordLedger === null ? null : recordReadOf(recordLedger, recordAnswer));
 	const input = $derived(record === null ? null : feedInput([...rowsOf(recordAnswer), ...rowsOf(comparedAnswer)], record));
 	const fallback = $derived(input === null ? data.preview
@@ -201,7 +208,7 @@
 		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } }
 	};
 	const panelSlots: Readonly<Record<string, readonly Slot[]>> = {
-		'top-voices': ['top'], 'feeds-failed': ['record', 'compared', 'feeds', 'later'], 'fetch-time': ['fetch']
+		'top-voices': ['top'], 'feed-health': ['record'], 'feeds-failed': ['record', 'compared', 'feeds', 'later'], 'fetch-time': ['fetch']
 	};
 	providePanelControls((id) => {
 		const used = panelSlots[id] ?? [];
@@ -236,6 +243,10 @@
 				polarity={polarity['top-voices']} help={[
 					'Published articles by the source that supplied them. Bars count the largest voices in this window, the largest at the bottom.',
 					'The headline is their share of everything published; the key counts every other voice together.']}/>
+			<MixPanel id="feed-health" title="Feed health" view={feedHealth.view} charts={[feedChart]}
+				polarity={polarity['feed-health']} empty="No feed reads were recorded in this window." help={[
+					'Feeds that failed in each run or UTC day: a failed read, or an answer with no entries. A feed counts once, by its worst read.',
+					'A refused or rested feed was not asked, so it is not counted as failing.']}/>
 			<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
 				pairedLost={comparedState === 'missing' || comparedState === 'unreachable'}
 				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={input === null ? [] : feedReadNotes(input, feedWindow)}/>
