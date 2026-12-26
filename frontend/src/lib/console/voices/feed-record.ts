@@ -23,14 +23,18 @@ const runFeed = (row: FeedResult): string => `${row.runId}\u0000${row.feedId}`;
 
 /** A row with no outcome recorded no read: a feed carried forward, or a check cut short.
  *  It gives way to a read of the same feed in the same run, and otherwise counts as not asked. */
-export function feedInput(rows: readonly Row[], read: RecordRead): FeedInput {
+export function feedResults(rows: readonly Row[]): FeedResult[] {
 	const found = rows.map((row): FeedResult => ({
 		runId: cell(row.run_id), date: cell(row.date), feedId: cell(row.feed_id), checkedAt: cell(row.checked_at),
 		outcome: cell(row.outcome), status: cell(row.status) === '' ? null : Number(row.status), items: Number(cell(row.items)) || 0
 	}));
 	const asked = new Set(found.filter((row) => row.outcome !== '').map(runFeed));
-	return { read, results: settled(found.filter((row) => row.outcome !== '' || !asked.has(runFeed(row)))
-		.map((row) => row.outcome === '' ? { ...row, outcome: 'skipped' } : row)) };
+	return settled(found.filter((row) => row.outcome !== '' || !asked.has(runFeed(row)))
+		.map((row) => row.outcome === '' ? { ...row, outcome: 'skipped' } : row));
+}
+
+export function feedInput(rows: readonly Row[], read: RecordRead): FeedInput {
+	return { read, results: feedResults(rows) };
 }
 
 /** The days the record's rows reach, from its first day to the newest period that holds one. */
