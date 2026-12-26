@@ -109,8 +109,8 @@ tabs, and `RouteStatus` through `ConsoleRouteFrame.svelte`.
   icons (`/console/operations/<tab>/`, backed by static client-entry
   HTML files on GitHub Pages so direct navigation and reloads return HTTP `200`,
   with a graceful redirect for legacy `?tab=<id>` bookmarks). Voices uses the
-  same strip for its two prerendered pages, `/console/voices/` and
-  `/console/voices/ranking/`. Only the active
+  same strip for its three prerendered pages, `/console/voices/`,
+  `/console/voices/classification/` and `/console/voices/ranking/`. Only the active
   tab's panel(s) mount and query. Below `640px`, a 4-tab bar switches to a
   zero-clip fit grid (`auto repeat(3, minmax(0, 1fr))`, `12.5px` labels,
   `40px` tap height) so all four Operations tabs remain 100% visible inside

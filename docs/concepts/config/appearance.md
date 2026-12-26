@@ -148,6 +148,8 @@ group headings. Older appearance files omitting `group_title` or `subpanel_title
 inherit these declared defaults.
 The Summaries input-cut stack uses `chart_input_cut_feeds` in rank order;
 its compression meter reverses the thermal stops so more compression is blue.
+The Voices article-kind stack uses `chart_article_kinds`, one fill per kind in
+`config/taxonomy.json` order, so a kind keeps its colour whichever is largest.
 Type size, leading, weight and tracking are validated together. Layout, radii,
 shadow and stroke bounds are declared by the native fields. Primary controls
 retain their touch-target floor.

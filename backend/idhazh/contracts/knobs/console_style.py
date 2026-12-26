@@ -58,6 +58,9 @@ class ConsoleColors(Model):
     chart_input_cut_feeds: tuple[Color, Color, Color, Color, Color] = (
         "#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59",
     )
+    chart_article_kinds: tuple[Color, Color, Color, Color, Color] = (
+        "#036bb9", "#794db6", "#018683", "#c78707", "#a0388f",
+    )
     chart_parked_wait: Color = "#a64f2a"
     chart_hardware_read: Color = "#23804a"
     chart_hardware_written: Color = "#9f1853"
@@ -111,6 +114,8 @@ class ConsoleColors(Model):
             raise ValueError("categorical must contain eight distinct colors")
         if len(set(self.chart_input_cut_feeds)) != len(self.chart_input_cut_feeds):
             raise ValueError("chart_input_cut_feeds must contain five distinct colors")
+        if len(set(self.chart_article_kinds)) != len(self.chart_article_kinds):
+            raise ValueError("chart_article_kinds must contain five distinct colors")
         return self
 
 
@@ -144,6 +149,9 @@ class DarkConsoleColors(ConsoleColors):
     chart_run_failed: Color = "#e9697c"
     chart_run_share: Color = "#daebff"
     chart_run_warning: Color = "#e5b77f"
+    chart_article_kinds: tuple[Color, Color, Color, Color, Color] = (
+        "#3093ec", "#a278e4", "#1abcb8", "#efa30f", "#d66ac1",
+    )
     chart_parked_wait: Color = "#f3a579"
     chart_hardware_read: Color = "#54cf83"
     chart_hardware_written: Color = "#ff7eb6"

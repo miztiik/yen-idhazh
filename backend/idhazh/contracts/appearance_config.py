@@ -635,6 +635,11 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-26",
+            change="Add console_style.colors chart_article_kinds, one fill per article kind.",
+            why="Older appearance files inherit five distinct kind fills without repainting other charts.",
+        ),
+        ChangelogEntry(
             version="2026-12-22",
             change="Add console.show_panel_query and console_style.layout panel action sizes.",
             why="Older appearance files show the query button and inherit the button sizes.",
@@ -648,11 +653,6 @@ class AppearanceConfig(Contract):
             version="2026-12-14",
             change="Add Operations partial, limit, and no-run colors and refine deferred/failed.",
             why="Older appearance files inherit distinct Gardener and Operations status defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-09",
-            change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
-            why="Older appearance files inherit headline delta defaults without repainting charts.",
         ),
         ChangelogEntry(
             version="2026-09-30",

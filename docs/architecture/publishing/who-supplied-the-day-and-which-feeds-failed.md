@@ -2,10 +2,12 @@
 
 **Last Updated**: 2026-12-26
 
-The Voices route answers two questions in six panels, on two tabs.
+The Voices and Ranking tabs answer two questions in six panels.
 `/console/voices/` says what the sources supplied and what failed.
 `/console/voices/ranking/` says where each source stands and what the ranking did
-with its articles. Each tab is its own prerendered page, so a link or a reload
+with its articles. What the model said the articles are is its own tab
+([what-the-classification-tab-draws.md](what-the-classification-tab-draws.md)).
+Each tab is its own prerendered page, so a link or a reload
 opens the same view, and only the open tab's panels mount and query. The order,
 stable ids, judged inventory and route thresholds live in
 `config/console/voices.json`. Each page reads the immutable console
@@ -146,7 +148,7 @@ checks, not substitutes for those built-route states.
 
 ## Design rationale
 
-The route is two tabs rather than one page. One page put failing feeds below the
+The route is tabs rather than one page. One page put failing feeds below the
 source census and mounted every panel at once. The tabs replace the group
 headings and their rail links, as on Operations.
 

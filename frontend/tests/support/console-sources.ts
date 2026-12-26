@@ -60,7 +60,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'duration-cohort.ts', 'eval-instruments.ts', 'failure-rules.ts',
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
 		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts', 'project-run-day-series.ts',
-		'panel-controls.ts', 'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'refresh-panel-queries.ts', 'route-console.ts',
+		'panel-controls.ts', 'panel-read.svelte.ts', 'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'refresh-panel-queries.ts', 'route-console.ts',
 		'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
@@ -89,10 +89,10 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
-		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'tabs.ts',
+		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'classification.ts', 'tabs.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
 		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
-		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte'
+		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte', 'ClassificationPanel.svelte'
 	],
 	'src/lib/console/explorer': [
 		'address.ts', 'answer.ts', 'AnswerTable.svelte', 'chart-roles.ts', 'column-groups.ts',
@@ -143,6 +143,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/voices/classification': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/voices/ranking': ['+page.server.ts', '+page.svelte'],
 	'src/routes/[date]': ['+page.svelte', '+page.ts'],
 	'src/routes/[date]/[vertical]': ['+page.svelte', '+page.ts'],
