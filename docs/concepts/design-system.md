@@ -399,6 +399,12 @@ surface, one neutral edge and visible link groups in both themes. The digest
 aligns the band and its story controls with the story text, not the source mark.
 Keep secondary links quieter than the action that continues the current task.
 
+The chat page reads as a conversation: the question in an accent bubble on the
+right, the answer in a surface bubble on the left, one reading font, and each
+citation number in its publication's swatch so it matches its card. The wordmark
+gradient also marks the model's own words ("Ask the model" and its answer), which
+never appear on a story, so decoration stays apart from anything a reader judges.
+
 ## See also
 
 - [console-design.md](console-design.md) - operator presentation rules.

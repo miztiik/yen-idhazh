@@ -17,13 +17,15 @@ export interface SourceStory {
 	item_id: string;
 	title: string;
 	source_name: string;
+	source_id: string;
 }
 type Feedback = NonNullable<ExportedTurn['feedback']>;
 
 export class ShownTurn {
 	record = $state() as ExportedTurn;
-	phase = $state<'finding' | 'writing' | 'done' | 'failed'>('finding');
-	/** The stories in citation order: the first is [1]. */
+	/** `waiting` is a question whose model is still loading. */
+	phase = $state<'waiting' | 'finding' | 'writing' | 'done' | 'failed'>('waiting');
+	/** The stories in citation order: the first is the prompt's [1]. */
 	sources = $state.raw<SourceStory[]>([]);
 	sentences = $state.raw<CheckedSentence[] | null>(null);
 	/** True when code wrote the answer, without the model. */
@@ -32,12 +34,11 @@ export class ShownTurn {
 	stopped = $state(false);
 	streamed = $state('');
 	memory = $state.raw<{ text: string; done: boolean } | null>(null);
+	writtenBy = $state('');
 	readonly id: number;
-	readonly writtenBy: string;
 
-	constructor(id: number, question: string, writtenBy: string) {
+	constructor(id: number, question: string) {
 		this.id = id;
-		this.writtenBy = writtenBy;
 		this.record = recordTurn(question, null, null);
 	}
 }
@@ -51,6 +52,7 @@ export class Conversation {
 	private readonly record: ChatRecorder;
 	private readonly history: RememberedTurn[] = [];
 	private writing = new AbortController();
+	private asked = 0;
 
 	constructor(settings: BrowserChatSettings, reader: DigestReader, record: ChatRecorder) {
 		this.settings = settings;
@@ -63,19 +65,33 @@ export class Conversation {
 		this.writing.abort();
 	}
 
-	async ask(question: string, model: AnswerModel, limit: number, writtenBy: string): Promise<void> {
-		const turn = new ShownTurn(this.turns.length, question, writtenBy);
+	/** Shows the question at once, before any model is ready to answer it. */
+	open(question: string): ShownTurn {
+		const turn = new ShownTurn(this.asked++, question);
 		this.turns = [...this.turns, turn];
+		return turn;
+	}
+
+	/** Takes back a question no model could start to answer. */
+	drop(turn: ShownTurn): void {
+		this.turns = this.turns.filter((shown) => shown !== turn);
+	}
+
+	async answer(turn: ShownTurn, model: AnswerModel, limit: number, writtenBy: string): Promise<void> {
+		const question = turn.record.question;
+		turn.writtenBy = writtenBy;
+		turn.phase = 'finding';
 		this.busy = true;
 		this.writing = new AbortController();
 		const { signal } = this.writing;
+		const started = performance.now();
 		try {
 			const today = new Date().toISOString().slice(0, 10);
 			const asked = { earlier: this.history.at(-1) ?? null, today, limit, settings: this.settings };
 			const gathered = await gatherStories(question, asked, this.reader);
 			turn.record = recordTurn(question, gathered, null);
-			turn.sources = gathered.stories.map(({ date, item_id, title, source_name }) =>
-				({ date, item_id, title, source_name }));
+			turn.sources = gathered.stories.map(({ date, item_id, title, source_name, source_id }) =>
+				({ date, item_id, title, source_name, source_id }));
 			const selected = $state.snapshot(turn.record);
 			this.record('digest-chat.stories.selected',
 				{ question, kind: selected.kind, window: selected.window, stories: selected.stories });
@@ -88,6 +104,7 @@ export class Conversation {
 				}
 			);
 			turn.record = recordTurn(question, gathered, result);
+			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.byCode = result.prompt === null;
 			turn.stopped = signal.aborted;
 			turn.sentences = result.checked.sentences;

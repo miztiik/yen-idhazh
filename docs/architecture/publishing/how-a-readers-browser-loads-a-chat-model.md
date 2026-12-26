@@ -29,9 +29,10 @@ The code is in [`packages/digest-chat`](../../../packages/digest-chat) and
 
 ## Loading a step
 
-Each step has a download size and a licence, and a download starts only after a
-tap that states the size. A step that fails does not start the next one by
-itself; its button asks again.
+Each step has a download size and a licence, and a download starts only when the
+reader sends a question while the page names that size. A step that fails does
+not start the next one by itself; sending again tries it. Stopping a download
+ends its worker and is not counted against the step.
 
 1. The page marks the step in local storage, and holds a Web Lock named for it.
 2. A fresh module worker loads the tokenizer and the text-only model class with

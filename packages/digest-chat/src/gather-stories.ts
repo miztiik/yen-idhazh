@@ -10,7 +10,7 @@ import {
 /** A published day, as far as an answer reads it. */
 export interface PublishedDay extends DayStories {
   items: readonly (DayStories["items"][number]
-    & Pick<TurnStory, "title" | "summary" | "source_name" | "published_at">)[];
+    & Pick<TurnStory, "title" | "summary" | "source_name" | "published_at"> & { source_id: string })[];
 }
 
 /** The indexed stories of the months a window touches. */
@@ -28,7 +28,8 @@ export interface DigestReader {
   readDay(date: string): Promise<PublishedDay | null>;
 }
 
-export type GatheredStory = TurnStory & { score: number };
+/** `source_id` names the publisher, which the page colours as the digest does. */
+export type GatheredStory = TurnStory & { score: number; source_id: string };
 
 export interface GatheredStories {
   plan: StoryPlan;
@@ -56,9 +57,9 @@ export async function gatherStories(
     const item = (await reader.readDay(date))?.items.find(one => one.item_id === item_id);
     // A story its day no longer holds is left out.
     if (!item) continue;
-    const { title, summary, source_name, published_at } = item;
+    const { title, summary, source_name, source_id, published_at } = item;
     const vector = digest.vectorOf({ date, item_id });
-    stories.push({ date, item_id, score, title, summary, source_name, published_at, vector });
+    stories.push({ date, item_id, score, title, summary, source_name, source_id, published_at, vector });
   }
   return { plan, count: selection.count, stories };
 }
