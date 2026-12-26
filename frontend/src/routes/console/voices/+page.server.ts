@@ -8,7 +8,6 @@ import { retiring } from '$lib/server/source-retiring';
 import { feedInput } from '$lib/console/voices/feeds-failed';
 
 export const prerender = true;
-export type { CapPoint, LengthRange, SourceCut, SourceCuts } from '$lib/server/model-work';
 export type { FeedDay, FeedDayOutcome, Reliability } from '$lib/feed-health';
 export type { YieldDay } from '$lib/server/source-retiring';
 export type { FeedStanding, Standing } from '$lib/console/voices/ranking-discount';

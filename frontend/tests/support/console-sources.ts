@@ -50,7 +50,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
 		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
-		'SourceCutRange.svelte', 'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
+		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',
 		'ConsoleSources.svelte', 'WindowControl.svelte', 'WindowControlSource.svelte', 'WindowCoverage.svelte'
@@ -89,9 +89,9 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
-		'retiring.ts', 'source-cuts.ts', 'ranking-discount.ts', 'why-chosen.ts',
+		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
-		'FetchTimePanel.svelte', 'RetiringPanel.svelte', 'SourceCutsPanel.svelte',
+		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte'
 	],
 	'src/lib/console/explorer': [

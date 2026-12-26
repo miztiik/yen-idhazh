@@ -33,10 +33,9 @@ import { fileURLToPath } from 'node:url';
 
 import { distribution, quantile, type Distribution } from '../src/lib/charts/series';
 import { frameConfig } from '../src/lib/server/config';
-import { modelByDate, modelWork, runLengths, sourceCuts } from '../src/lib/server/model-work';
+import { modelByDate, modelWork, runLengths } from '../src/lib/server/model-work';
 import { machineCounters } from '../src/lib/console/machine/counters';
 import {
-	dayOf,
 	healthRows,
 	machineRows,
 	plannedOf,
@@ -52,9 +51,6 @@ const GOLDEN = join(HERE, 'fixtures', 'one-pass-golden.json');
  * about the work, and small enough to read in a diff. */
 const PARITY: Sizes = { runs: 8, shards: 4, items: 96 };
 
-const TELEMETRY_DAYS = 6;
-const WINDOW = { start: dayOf(0), end: dayOf(TELEMETRY_DAYS - 1) };
-
 /** Everything the reductions return over one input. */
 function reductions(): Record<string, unknown> {
 	const hosts = machineRows(PARITY);
@@ -65,7 +61,6 @@ function reductions(): Record<string, unknown> {
 		modelWork: modelWork(scores, health),
 		modelByDate: [...modelByDate(scores)],
 		runLengths: runLengths(scores),
-		sourceCuts: sourceCuts(health, { ...WINDOW, days: TELEMETRY_DAYS }, { limit: 4 }),
 		distribution: distribution(timings(400))
 	};
 }
@@ -122,7 +117,6 @@ test.describe('the reductions return what they returned before', () => {
 		expect(counters.refused).toEqual([]);
 		expect((found.modelWork as unknown[]).length).toBeGreaterThan(0);
 		expect((found.runLengths as unknown[]).length).toBe(PARITY.runs);
-		expect((found.sourceCuts as { rows: unknown[] }).rows.length).toBeGreaterThan(0);
 		expect((found.distribution as Distribution).bins.length).toBeGreaterThan(4);
 	});
 });
