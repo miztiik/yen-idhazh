@@ -157,6 +157,7 @@ export function runGuardrailsApiServer() {
                   task_name: startup.canary_results.task_name,
                   plannerRoot: resolve(root, startup.canary_results.planner_root),
                   workerItemsRoot: resolve(root, startup.canary_results.worker_items_root),
+                  workerCapturesRoot: resolve(root, startup.canary_results.worker_captures_root),
                 },
               }),
               judgeDiagnostics: {

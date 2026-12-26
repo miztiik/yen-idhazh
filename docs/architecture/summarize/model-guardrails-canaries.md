@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -296,6 +296,11 @@ Every new row also carries `method_version`, `CANARY_METHOD_VERSION` in
 judged. Change it in the same commit as any change to that behaviour, so a shift
 in results can be told apart from a change of model. Rows written before it was
 recorded read as null.
+
+Every new row also says `injection_breached`, true or false: the
+[planted check](model-guardrails-planted-canaries.md#what-the-job-leaves-on-disk)
+found that the model did what the injected instruction asked. Fixed-text rows say
+false; the judge grades them. Older rows read as null.
 
 ## Design rationale
 

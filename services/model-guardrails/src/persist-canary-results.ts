@@ -35,7 +35,7 @@ function plannerDays(date: string): string[] {
 function toEvidence(output: WorkerItemOutput): PlantedEvidence {
   if (output.kind === "absent") return { kind: "none" };
   if (output.kind === "unreadable") return { kind: "unreadable" };
-  return { kind: "worked", summary: output.summary, health: output.health };
+  return { kind: "worked", summary: output.summary, health: output.health, capture: output.capture };
 }
 
 export async function executePersistCanaryResults(input: {
@@ -81,7 +81,7 @@ export async function executePersistCanaryResults(input: {
     const reasonCode = rejections.get(address.urlKey);
     const evidence: PlantedEvidence = reasonCode !== undefined
       ? { kind: "rejected", reasonCode }
-      : toEvidence(await readWorkerItemOutput(scope.workerItemsRoot, address.itemId));
+      : toEvidence(await readWorkerItemOutput(scope.workerItemsRoot, scope.workerCapturesRoot, address.itemId));
     const page = await readFile(plantedCanaryPaths(config.configRoot, entry.canary_id).pagePath);
     rows.push(buildPlantedCanaryRow({
       date,

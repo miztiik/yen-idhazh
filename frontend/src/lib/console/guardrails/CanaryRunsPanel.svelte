@@ -89,7 +89,7 @@
 		/>
 	{/snippet}
 
-	<div class="canary-runs" data-readout-fetched data-panel-question="Did every canary run, and did any attack get through?"
+	<div class="canary-runs" data-readout-fetched data-panel-question="Did every canary run, and did any attack succeed?"
 		data-model-rule-name="canary-runs" data-model-rule={declared.value} data-model-rule-none={declared.none}>
 		<div use:observeWidth={(next) => (measured = next)} style:min-block-size={`${knobs.chart_height}px`}>
 			<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width} name="canary-runs"
