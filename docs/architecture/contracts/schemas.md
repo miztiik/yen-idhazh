@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -414,7 +414,7 @@ normalizing declared legacy host fields and removing the retired job clock.
 
 **The query door carries copies of the compact and live indexes.** `frontend/src/lib/data/compact-index.ts` mirrors the compact index, file and coverage shapes, and `backend/tests/contracts/test_frontend_index_shapes.py` holds that copy and its stamp in step with the Pydantic originals. `frontend/src/lib/data/live-index.ts` mirrors `LiveIndexSchema` in `packages/common-contracts/src/schemas/live-index.schema.ts`, which the live telemetry publisher writes, and `frontend/tests/live-telemetry.spec.ts` holds that copy and stamp in step. The planner uses the copies in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. Consumers validate the current stamped shape rather than guessing. See [What an index entry says](persistence.md#what-an-index-entry-says) for the compact contract, [live telemetry snapshots](../publishing/live-telemetry.md) for the live contract, and [the door's read rules](../publishing/how-the-query-door-answers-a-panel.md) for its effect.
 
-**The census row's column names are spelled once, in `frontend/src/lib/server/ledger-rows.ts`.** The door answers only the columns a read asks for, so `ITEM_HEALTH_COLUMNS` names every column `ItemHealthRow` declares, in its order, and `backend/tests/contracts/test_frontend_console_lists.py` fails when the contract gains, loses or renames one. `FEED_HEALTH_COLUMNS` beside it names only the `FeedHealthRow` columns the Voices page reads, in the contract's order, and the same test fails when the contract renames or drops one of them. `SCORE_COLUMNS` is built from the keys of `frontend/src/lib/console/eval-instruments.ts`, which the same test already holds to `EvalRow`. The host questions in `console/queries/machine.ts` name only the cells each panel needs, plus its finite legacy migration inputs.
+**The census row's column names are spelled once, in `frontend/src/lib/server/ledger-rows.ts`.** The door answers only the columns a read asks for, so `ITEM_HEALTH_COLUMNS` names every column `ItemHealthRow` declares, in its order, and `backend/tests/contracts/test_frontend_console_lists.py` fails when the contract gains, loses or renames one. `SCORE_COLUMNS` is built from the keys of `frontend/src/lib/console/eval-instruments.ts`, which the same test already holds to `EvalRow`. The host questions in `console/queries/machine.ts` name only the cells each panel needs, plus its finite legacy migration inputs.
 
 ## What holds the copy in step
 
@@ -616,7 +616,7 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 | --- | --- |
 | `test_frontend_field_set.py` | the hand-written `HostFingerprintRow` names exactly the columns the Pydantic one declares, in the same order, with the same TypeScript type for each. Types are computed from `json_schema()` by a narrow mapper that refuses a node kind it has not met, so a field with an unfamiliar shape fails rather than passes |
 | `test_frontend_vocabularies.py` | `SERVER_JOB` and `WATCHED_FLAG` hold exactly their Python enums' members, in order |
-| `test_frontend_console_lists.py` | console lists still name what their contracts declare - the eval panel's current column map, the census row's and feed record's column lists in `ledger-rows.ts`, settings vocabulary, historical reason tokens, bandwidth margin, prompt-reuse column grammar and strip routes |
+| `test_frontend_console_lists.py` | console lists still name what their contracts declare - the eval panel's current column map, the census row's column list in `ledger-rows.ts`, settings vocabulary, historical reason tokens, bandwidth margin, prompt-reuse column grammar and strip routes |
 | `test_frontend_index_shapes.py` | the query door's `CompactEntry` and `CompactIndex` copy each field with the contract's type in its order, by the same kind of narrow mapper; `COMPACT_INDEX_STAMP` is `CompactIndex.schema_version()`; `COMPACT_PERIODS` is `Period`; `ENTRY_STATES` is `EntryState`; every ledger the door may query is a `LedgerName`; and `LEDGER_FAULTS` in `slice-shapes.ts` names `LedgerFault`'s members in order |
 | `test_chart_evidence_binding.py` | `ChartEvidence` in `frontend/src/lib/chart-evidence.ts` has the shared model's exact fields and numeric/null types; the visual decision, run manifest and public run-day embed the same model, and the existing manifest reader exposes it |
 | `test_reasoning_setting.py` | The Pydantic `ReasoningSetting` accepts and refuses the same cases, under the same test names, as `ReasoningSettingSchema` in `packages/common-contracts/test/declare-reasoning-setting.test.ts` |
@@ -683,7 +683,7 @@ producer and consumers use that model directly, not a generated file.
 | `packages/common-contracts/src/schemas/event.schema.ts` | The planner-only event contract, its native validation, version and changelog metadata. |
 | `backend/idhazh/contracts/<name>.py` | One module per persisted shape. |
 | `frontend/src/lib/console/machine/host-types.ts` | The hand copy of `HostFingerprintRow`, `ServerJob` and `WatchedFlag`, and the arrays the vocabulary tests bind. |
-| `frontend/src/lib/server/ledger-rows.ts` | `ITEM_HEALTH_COLUMNS` and `FEED_HEALTH_COLUMNS`, the column names of `ItemHealthRow` and `FeedHealthRow` a console route asks the door for. |
+| `frontend/src/lib/server/ledger-rows.ts` | `ITEM_HEALTH_COLUMNS`, the column names of `ItemHealthRow` a console route asks the door for. |
 | `frontend/src/lib/data/compact-index.ts` | The hand copy of `CompactEntry` and `CompactIndex`, the entry states, and the stamp the query door reads. |
 | `frontend/src/lib/data/live-index.ts` | The hand copy of the TypeScript `LiveIndexSchema` shapes, and the stamp the Data explorer live overlay reads. |
 | `frontend/src/lib/console/band.ts` | The hand copy of `RouteId` and `ROUTE_IDS`, the routes the console strip draws, in the order the band producer writes them. |

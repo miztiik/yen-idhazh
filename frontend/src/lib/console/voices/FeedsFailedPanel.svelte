@@ -5,12 +5,14 @@
 	import Panel from '../../components/Panel.svelte';
 	import FeedTiles from './FeedTiles.svelte';
 	import FeedFailurePreview from './FeedFailurePreview.svelte';
-	let { view, fallback, articleState, waiting, width, height, tileMinPx, readoutMaxShare, minAttempts, notes, feedNotes, days }: {
-		view: ReturnType<typeof feedsFailed> | null; fallback: ReturnType<typeof feedFailurePreview>; articleState: ReturnType<typeof stateOf>; waiting: string | null;
+	let { view, fallback, articleState, pairedLost, waiting, width, height, tileMinPx, readoutMaxShare, minAttempts, notes, feedNotes, days }: {
+		view: ReturnType<typeof feedsFailed> | null; fallback: ReturnType<typeof feedFailurePreview>; articleState: ReturnType<typeof stateOf>; pairedLost: boolean; waiting: string | null;
 		width: number; height: number; tileMinPx: number; readoutMaxShare: number; minAttempts: number; notes: string[]; feedNotes: string[]; days: number;
 	} = $props();
 
 	const articleNote = $derived(
+		articleState === 'loading' ? null :
+		pairedLost ? 'Feed reads for the article days did not arrive.' :
 		articleState === 'missing' ? 'Article fetches are not published yet; showing feed reads only.' :
 		articleState === 'unreachable' ? 'Article fetches did not arrive; showing feed reads only.' :
 		articleState === 'quiet' ? waiting === null ? 'No article fetches were recorded in this span; showing feed reads only.' :

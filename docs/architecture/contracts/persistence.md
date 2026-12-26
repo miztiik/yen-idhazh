@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The Python door is `backend/idhazh/ledger/persist.py`, with two calls, `ledger.persist` and `ledger.load`; production producers write through the TypeScript writer in `packages/ledger-file-writer`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -450,7 +450,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
 | seen addresses | none now; the rows already filed stay readable | Data explorer, for its selected period | the run's digest date, because the row has no `date` field |
 | published items | Digest Publisher, through `@idhazh/ledger-file-writer` | the planner, for the `collect.published_window_days` days it screens against, and story clustering over its own window | the digest day it is given, because the row has no `date` field |
-| feed health | none now; the rows already filed stay readable | the Digest Publisher's console band through `console-band-read-feed-history.ts`; and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
+| feed health | none now; the rows already filed stay readable | the Digest Publisher's console band through `console-band-read-feed-history.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest`, a person's command, through `@idhazh/ledger-file-writer` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story-clusters | Digest Assembly commits the [cluster observation](ledger-registry.md#cluster-observations) with the digest | Assembly for accepted UUIDs; Summaries and Data explorer through the browser query door | the UTC digest date |

@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chronological, failing, feedDays, resting, settled, streak, type FeedEvent, type FeedRead } from '../src/lib/feed-health';
 import { sourceHealth } from '../src/lib/console/voices/source-health';
-import { articleFetchesWaiting, feedFailureRanges, feedInput, feedsFailed, observedFeedDates } from '../src/lib/console/voices/feeds-failed';
+import { articleFetchesWaiting, feedFailureRanges, feedsFailed, observedFeedDates } from '../src/lib/console/voices/feeds-failed';
+import { feedInput, recordReadOf } from '../src/lib/console/voices/feed-record';
 import { windowRange } from '../src/lib/console/queries/window';
 import { feedFailurePreview } from '../src/lib/console/voices/feed-failure-preview';
+import type { LedgerReach } from '../src/lib/data/ledger-reach';
 import type { RecordRead } from '../src/lib/console/recording';
 import type { SourceHealthView } from '../src/lib/server/payload';
 const repo = resolve(process.cwd(), '..');
@@ -210,7 +212,7 @@ test.describe('the feed-only preview', () => {
             feed('clean', through, 1, 'transient'),
             feed('clean', through, 1, 'ok', '1') // The successful read settles this run.
         ];
-        const view = feedFailurePreview(feedInput({ rows, columns: [], read }), through, 2, 3);
+        const view = feedFailurePreview(feedInput(rows, read), through, 2, 3);
         expect(view.state).toBe('read');
         if (view.state !== 'read') throw new Error('Expected the packed feed record to be usable');
         expect(view).toMatchObject({ checked: 5, failed: 4, runs: 4, tied: 1, cutoff: 1, moreFailedReads: 3, partial: false });
@@ -224,7 +226,7 @@ test.describe('the feed-only preview', () => {
 
     test('keeps absent and unreadable records separate from a read with no asks or no failures', () => {
         const preview = (state: RecordRead, rows: ReturnType<typeof feed>[] = []) =>
-            feedFailurePreview(feedInput({ rows, columns: [], read: state }), through, 2, 3);
+            feedFailurePreview(feedInput(rows, state), through, 2, 3);
         expect(preview({ state: 'not-packed' }).state).toBe('not-packed');
         expect(preview({ state: 'unreadable', at: through, fault: null }).state).toBe('unreadable');
         expect(preview(read)).toMatchObject({ state: 'read', checked: 0, recordedDays: 0, failed: 0 });
@@ -234,10 +236,25 @@ test.describe('the feed-only preview', () => {
             .toMatchObject({ state: 'read', checked: 1, recordedDays: 1, failed: 0, preview: [], more: [] });
     });
 
-    test('does not backfill a lost day with older rows or count newer published days', () => {
-        const earlier = '2026-08-29';
+    test('a row with no outcome gives way to a read in the same run, and alone asked nothing', () => {
+        const rows = [
+            feed('carried', through, 1, ''), feed('carried', through, 1, 'transient'),
+            feed('cut-short', through, 1, '')
+        ];
+        expect(feedFailurePreview(feedInput(rows, read), through, 2, 3))
+            .toMatchObject({ checked: 1, failed: 1, recordedDays: 1 });
+    });
+
+    test('a record that starts after the publication day reads as empty, not as missing', () => {
+        const reach: LedgerReach = {
+            state: 'ok', first: '2026-09-02', through: '2026-09-02', lastRows: null, fault: null
+        };
+        expect(recordReadOf(reach, { state: 'quiet' })).toMatchObject({ state: 'read', lostDays: [] });
+    });
+
+    test('does not backfill a lost day with older rows or count newer published days', () => {        const earlier = '2026-08-29';
         const rows = [feed('older', first, 1, 'permanent'), feed('today', earlier, 1, 'transient')];
-        const input = feedInput({ rows, columns: [], read: { ...read, lostDays: [through], setAside: { [through]: 1 } } });
+        const input = feedInput(rows, { ...read, lostDays: [through], setAside: { [through]: 1 } });
         expect(feedFailurePreview(input, '2026-08-31', 2, 3)).toMatchObject({
             start: earlier, end: through, recordedDays: 1, checked: 1, failed: 1,
             partial: true, lost: [through], setAside: 1, preview: [expect.objectContaining({ id: 'today' })]
@@ -251,10 +268,10 @@ test.describe('the feed-only preview', () => {
 test('one live day does not roll away the paired feed date or read the unrelated gap', () => {
     const observed = '2026-08-29';
     const live = '2026-09-04';
-    const input = feedInput({ columns: [], read, rows: [
+    const input = feedInput([
         feed('steady', observed, 1, 'ok', '1'),
         feed('resting', through, 1, 'skipped')
-    ] });
+    ], read);
     const dates = observedFeedDates(input);
     const newest = windowRange(1, live, first);
     expect(feedFailureRanges(newest, first, dates)).toEqual({
@@ -272,7 +289,7 @@ test('only dates observed in both records enter the paired count, and feed total
         feed('clean-feed', through, 1, 'ok', '1'),
         feed('missing-articles', gap, 1, 'permanent')
     ];
-    const input = feedInput({ rows, columns: [], read });
+    const input = feedInput(rows, read);
     const article = (date: string, source_id: string) => ({
         date, source_id, stage: 'fetch', outcome: 'failed', code: 'http_server_error'
     });
@@ -288,7 +305,7 @@ test('only dates observed in both records enter the paired count, and feed total
 
     const feedAhead = together([article(first, 'clean-feed')]);
     expect(feedAhead.feedWaiting).toContain(`Feed results after ${first} wait for their article fetches`);
-    const disjoint = feedInput({ rows: [feed('feed-only', first, 1, 'permanent')], columns: [], read });
+    const disjoint = feedInput([feed('feed-only', first, 1, 'permanent')], read);
     expect(feedsFailed(disjoint, [article(through, 'article-only')], windowRange(3, through, first),
         { start: first, end: through }, 10, 1, 3))
         .toMatchObject({ noCommon: true, completeClean: false, sources: [], feedRecord: { checked: 1, failed: 1 } });

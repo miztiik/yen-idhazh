@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -232,8 +232,8 @@ the last day there was.
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `ledger-rows.itemHealthRows`, `ledger-rows.evalRows`, `ledger-rows.feedHealthRows` | the ledger's compact indexes, then the packed days of the item-health, summary-quality-evals or feed-health ledger inside the window the caller hands over, through the query door's `sliceFromDisk`. Never a raw file. A span that reaches a packed year reads that year's whole file | the window: a console route hands over its widest preset, 90 days that end on the site's newest published day, and no day before it is read, even when the packed days in it hold no row. `yearly.json` grows by one entry a year, and a year file is kept for ever: a published ledger that packs years ships one more file a year to the site |
-| `payload.feedResults` | through `ledger-rows.feedHealthRows` above | the same window |
+| `ledger-rows.itemHealthRows`, `ledger-rows.evalRows` | the ledger's compact indexes, then the packed days of the item-health or summary-quality-evals ledger inside the window the caller hands over, through the query door's `sliceFromDisk`. Never a raw file. A span that reaches a packed year reads that year's whole file | the window: a console route hands over its widest preset, 90 days that end on the site's newest published day, and no day before it is read, even when the packed days in it hold no row. `yearly.json` grows by one entry a year, and a year file is kept for ever: a published ledger that packs years ships one more file a year to the site |
+| Voices' build-time feed preview in `frontend/src/routes/console/voices/+page.server.ts` | the `feed-health-state` compact indexes, then its packed days inside the console's default window, through `sliceFromDisk` | the default window, ending on the newest published day or the newest packed feed day, whichever is earlier |
 | Summaries' `storyClustersQuery` | named count and provenance fields from accepted `story-clusters` observations | the shared UTC preset ending on the newest digest day available to the panel |
 | Hardware's declared questions in `frontend/src/lib/console/queries/machine.ts` | published compact indexes and selected native cells from host-fingerprint, item-health and run-shards through the browser query door. `console/machine/records.ts` and `console/machine/counters.ts` consume those answers, not private manifests | each question declares `newest-day`, `window` or `widest`; the route's selected window or widest configured preset bounds the read. `runShardsQuery` uses `widest` for the exact recorded shard counts |
 | `payload.dayMetrics` | one record a date | the dates handed in |
