@@ -1,19 +1,11 @@
 /** Normalize old Task Performance files before either query door exposes their columns. */
-export const SERVING_SERIES = {
-	promptTokens: 'llamacpp:prompt_tokens_total',
-	promptSeconds: 'llamacpp:prompt_seconds_total',
-	generationTokens: 'llamacpp:tokens_predicted_total',
-	generationSeconds: 'llamacpp:tokens_predicted_seconds_total',
-	contextPeak: 'llamacpp:n_tokens_max'
-} as const;
+import {
+	LEGACY_SERVING_COLUMNS,
+	SERVING_SERIES
+} from '../../../../packages/common-contracts/src/serving-series.ts';
+
+export { SERVING_SERIES };
 export const SERVING_COLUMN_NAMES: ReadonlySet<string> = new Set(Object.values(SERVING_SERIES));
-const LEGACY_SERVING_COLUMNS = {
-	server_prompt_tokens: SERVING_SERIES.promptTokens,
-	server_prompt_seconds: SERVING_SERIES.promptSeconds,
-	server_generation_tokens: SERVING_SERIES.generationTokens,
-	server_generation_seconds: SERVING_SERIES.generationSeconds,
-	server_context_peak_tokens: SERVING_SERIES.contextPeak
-} as const;
 
 export function nativeServingColumns(
 	source: string,
