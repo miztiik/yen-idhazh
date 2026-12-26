@@ -13,9 +13,9 @@ export interface FeedSlot extends HardwareSlot {
 }
 
 /** Ranked from least to most worrying. */
-const READS = ['idle', 'delivered', 'empty', 'failed'] as const;
+export const FEED_READS = ['idle', 'delivered', 'empty', 'failed'] as const;
 
-function readOf(result: FeedResult): (typeof READS)[number] {
+export function readKind(result: FeedResult): (typeof FEED_READS)[number] {
 	if (preserves(result)) return 'idle';
 	if (!failing(result)) return 'delivered';
 	return result.outcome === 'ok' ? 'empty' : 'failed';
@@ -25,9 +25,9 @@ export function feedSlots(results: readonly FeedResult[], calendar: readonly str
 	return hardwareSlots(results, calendar, grain, (result) => result).map(({ rows, ...slot }) => {
 		const worst = new Map<string, number>();
 		for (const result of rows) {
-			worst.set(result.feedId, Math.max(READS.indexOf(readOf(result)), worst.get(result.feedId) ?? 0));
+			worst.set(result.feedId, Math.max(FEED_READS.indexOf(readKind(result)), worst.get(result.feedId) ?? 0));
 		}
-		const counts = READS.map(() => 0);
+		const counts = FEED_READS.map(() => 0);
 		for (const rank of worst.values()) counts[rank] += 1;
 		const [idle, delivered, empty, failed] = counts;
 		return { ...slot, failed, empty, delivered, idle };

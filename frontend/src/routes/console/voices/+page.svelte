@@ -249,7 +249,7 @@
 					'A refused or rested feed was not asked, so it is not counted as failing.']}/>
 			<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
 				pairedLost={comparedState === 'missing' || comparedState === 'unreachable'}
-				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={input === null ? [] : feedReadNotes(input, feedWindow)}/>
+				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} tickDensity={data.chart.tick_density} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={input === null ? [] : feedReadNotes(input, feedWindow)}/>
 			<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		</PanelGroup>
 	</div>

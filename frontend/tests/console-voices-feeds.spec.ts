@@ -222,6 +222,10 @@ test.describe('the feed-only preview', () => {
             failedDays: 2, observedDays: 2, failedReads: 2, reads: 3, last: through, reasons: ['answered with no entries']
         });
         expect(view.preview[1]).toMatchObject({ failedDays: 1, observedDays: 2, failedReads: 1, reads: 2 });
+        // Each day is named by its worst read, and a day with no read stays unrecorded.
+        expect(view.calendar).toEqual([earlier, through]);
+        expect(view.preview.map(({ byDay }) => byDay.map((day) => day?.kind ?? null)))
+            .toEqual([['failed', 'empty'], ['delivered', 'failed'], [null, 'failed']]);
         expect(view.more).toEqual([expect.objectContaining({ id: 'gamma', failedDays: 1, observedDays: 1, failedReads: 3 })]);
     });
 

@@ -41,7 +41,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
 | 13 | Close the design options strip | 6 | E | COLLAPSED (the Classification tab ships no strip; the key alone names the unclassified share) | - | - | - |
-| 14 | Draw the worst feeds as a feed by day matrix | 7 | C | PENDING | - | - | - |
+| 14 | Draw the worst feeds as a feed by day matrix | 7 | C | DONE #2820 | friendly-spork | #2820 | - |
 | 15 | Draw the top voices per day on the Voices tab | 6 | C | DONE #2810 | friendly-spork | #2810 | - |
 
 ## 2. Row 1 - Name the shared run and day grain constant
@@ -264,14 +264,15 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 ## 15. Row 14 - Draw the worst feeds as a feed by day matrix
 
-- **Scope:** The most persistently failing feeds draw as a feed by day matrix with the existing tile states, below feed health over time; the article-fetch comparison keeps its declared query.
-- **Files touched:** `frontend/src/lib/console/voices/WorstFeedsPanel.svelte` (new), `frontend/src/lib/console/voices/FeedTiles.svelte`, `frontend/src/routes/console/voices/+page.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-feeds.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`.
+- **Scope:** The most persistently failing feeds draw as a feed by day grid with the existing tile states, inside the feed failures panel in place of its ranked list; the article-fetch comparison keeps its declared query and view.
+- **Files touched:** `frontend/src/lib/console/voices/FeedDayGrid.svelte` (new), `frontend/src/lib/console/voices/FeedsFailedPanel.svelte`, `frontend/src/lib/console/voices/FeedFailurePreview.svelte`, `frontend/src/lib/console/voices/feed-failure-preview.ts`, `frontend/src/lib/console/voices/failing-feed-counts.ts`, `frontend/src/routes/console/voices/+page.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-feeds.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`.
 - **Acceptance gates:** Local: the feeds spec and the Console type check through the project test selector; browser smoke including the feed ledger absent. CI: the selected application checks.
-- **Oracle:** A feed that failed on a day in the window has a filled tile on that day, a day it was not asked draws dashed, and the row order matches the feed-only preview. It cannot settle whether the matrix reads better than the list.
+- **Oracle:** A feed that failed on a day in the window has a filled tile on that day, a day it was not asked draws dashed, and the row order matches the feed-only preview. It cannot settle whether the grid reads better than the list.
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | The matrix uses the existing tile states, so a filled, outlined or dashed tile means the same as in the failures panel. | Susan |
+| 1 | The grid uses the existing tile states, so a filled, outlined or dashed tile means the same as in the failures panel. | Susan |
+| 2 | The grid lives in the failures panel rather than a panel of its own; the ranked list stays in the disclosure for the remaining feeds and for a page without scripts. | Susan |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
