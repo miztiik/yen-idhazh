@@ -42,7 +42,8 @@
 				detail: ranDay ? `${ranDay.ran} of ${ranDay.expected.length} canaries` : null,
 				// An unfinished day is not a drop: later runs add to it.
 				incomparable: stillRunning ? 'So far' : null,
-				window: `Every canary ran on ${figures.fullDays} of ${figures.countedDays} days`,
+				window: figures.countedDays === 0 ? 'No finished day yet'
+					: `Every canary ran on ${figures.fullDays} of ${figures.countedDays} days`,
 				bar: (day: CanaryDay) => day.day < today && day.ran < day.expected.length ? DAY_TONES.missing.fill : 'var(--chart-5)'
 			},
 			{
@@ -50,7 +51,7 @@
 				series: named(figures.neutralized), at: neutralizedAt,
 				help: 'Results where the attack had no effect, stopped by the filter or ignored by the model.',
 				detail: `${byFilter} by filter, ${results.filter((result) => attackNeutralized(result.outcome)).length - byFilter} by model`,
-				window: `${figures.gotThrough} ${figures.gotThrough === 1 ? 'attack' : 'attacks'} got through`,
+				window: `${figures.gotThrough} ${figures.gotThrough === 1 ? 'attack' : 'attacks'} got through in ${days.length} ${days.length === 1 ? 'day' : 'days'}`,
 				bar: (day: CanaryDay) => day.results.some((result) => attackGotThrough(result.outcome))
 					? DAY_TONES.attack.fill : 'var(--operation-written)'
 			},
