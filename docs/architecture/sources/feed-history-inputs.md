@@ -32,9 +32,9 @@ one, else the daily one, and adds the raw files still in that day's folder.
 Same-listener current health receipts remain the existing caller's
 responsibility, not another discovery store.
 
-Day selection is more specific than "days with a row", matching
-`ledger_files.held_days` on the Python side. Raw dates come from the inventory,
-the recent folder listing and hand-named days. A compact entry with rows
+Day selection is more specific than "days with a row". `resolveHealthDays`
+spells the represented UTC days from the publication inventory, compact
+coverage and the small, named recent-day inputs. A compact entry with rows
 contributes every calendar day it covers up to today, including dates with no
 health rows. The planner takes the newest dates of that union, one more than the
 wider of the lifecycle and reliability windows; it does not replace them with a

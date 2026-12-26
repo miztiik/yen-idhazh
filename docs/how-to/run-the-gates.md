@@ -719,12 +719,12 @@ certify live Linux hardware collection.
 
 Real planner compaction is covered by
 `services/feed-ingest-plan/test/logical-completion.test.ts` and
-`packages/ledger-file-writer/test/planner-maintenance.test.ts`. The
-Python-to-TypeScript binding for Python-owned native shapes is
-`backend/tests/contracts/test_native_typescript_bindings.py`. Python-owned ledger rows
-are bound by `backend/tests/ledger/test_ledger_column_parity.py`, which starts two
-Bun scripts and needs the frozen installs of `packages/common-contracts` and
-`packages/ledger-file-writer`.
+`packages/ledger-file-writer/test/planner-maintenance.test.ts`.
+Python-to-TypeScript native shapes, Python-owned ledger columns and shared row
+cases are bound by
+`backend/tests/contracts/test_native_typescript_bindings.py`, which starts the
+common-contracts and shared-writer binding scripts and needs their frozen
+installs.
 Hosted duration is measured by the CI step, not estimated as a passing gate.
 
 For planner acquisition and maintenance changes, run the common contracts,

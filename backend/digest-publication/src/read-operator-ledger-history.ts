@@ -11,6 +11,39 @@ import type {
 import { readAdmittedFile, settle } from "./read-operator-ledger-file";
 import { readRawDays, readRawFilesForDay } from "./read-operator-ledger-raw";
 
+const DAY_MS = 86_400_000;
+
+function monthEdge(month: string): string {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year!, number!, 0)).toISOString().slice(0, 10);
+}
+
+function compactHoles(
+  sources: readonly { covers: string; period: Period }[],
+  years: readonly string[], months: readonly string[], days: readonly string[],
+): string[] {
+  if (years.length === 0 && months.length === 0 && days.length === 0) return [];
+  const firsts = [
+    ...(years.length === 0 ? [] : [`${years[0]}-01-01`]),
+    ...(months.length === 0 ? [] : [`${months[0]}-01`]),
+    ...(days.length === 0 ? [] : [days[0]!]),
+  ];
+  const edges = [
+    ...(days.length === 0 ? [] : [days.at(-1)!]),
+    ...(months.length === 0 ? [] : [monthEdge(months.at(-1)!)]),
+    ...(years.length === 0 ? [] : [`${years.at(-1)}-12-31`]),
+  ];
+  const first = Date.parse(`${[...firsts].sort()[0]}T00:00:00Z`);
+  const edge = Date.parse(`${[...edges].sort().at(-1)}T00:00:00Z`);
+  const compact = sources.map(source => source.covers);
+  const holes: string[] = [];
+  for (let at = first; at <= edge; at += DAY_MS) {
+    const day = new Date(at).toISOString().slice(0, 10);
+    if (!compact.some(covers => day === covers || day.startsWith(`${covers}-`))) holes.push(day);
+  }
+  return holes;
+}
+
 export async function readOperatorLedgerHistory(input: Readonly<{
   stateRoot: string; configRoot: string; ledger: string;
 }>): Promise<OperatorLedgerRead> {
@@ -41,6 +74,17 @@ export async function readOperatorLedgerHistory(input: Readonly<{
             || monthCovers.has(entry.covers.slice(0, 7));
       if (!covered) sources.push({ covers: entry.covers, period, entry });
     }
+  }
+  for (const hole of compactHoles(
+    sources,
+    years.map(entry => entry.covers),
+    months.map(entry => entry.covers),
+    days.map(entry => entry.covers),
+  )) {
+    warn(
+      warnings, registration.name, hole,
+      indexPath(registration.prefix, "daily"), "index",
+    );
   }
   const raw = (await readRawDays(stateRoot, registration, warnings)).filter(date =>
     !yearCovers.has(date.slice(0, 4))

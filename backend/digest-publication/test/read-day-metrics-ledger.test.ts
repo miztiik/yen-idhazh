@@ -293,7 +293,31 @@ test("warns and continues when an index or one raw file cannot be read", async (
     });
     expect(result.rows.map(held => held.model_id)).toEqual([String(row.model_id)]);
     expect(result.complete).toBe(false);
-    expect(result.warnings.map(warning => warning.kind)).toEqual(["index", "raw"]);
+    expect(result.warnings.map(warning => warning.kind)).toEqual([
+      "index", "index-missing", "index-missing", "raw",
+    ]);
+  });
+});
+
+test("a missing daily index makes a partially indexed ledger incomplete", async () => {
+  await withState(async state => {
+    const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };
+    await file(state, "summary-quality-evals", [row], writer(1), 1);
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+
+    const result = await readDayMetricsLedger({
+      stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
+    });
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([{
+      ledger: "summary-quality-evals",
+      date: day,
+      path: "compact/summary-quality-evals/index/daily.json",
+      kind: "index-missing",
+    }]);
   });
 });
 
@@ -367,5 +391,44 @@ test("history orders an earlier raw day before a later compact period", async ()
     expect(result.complete).toBe(true);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({ date: earlyDate, model_id: "earlier-raw" });
+  });
+});
+
+test("history reports a compact gap even when its raw day is still readable", async () => {
+  await withState(async state => {
+    const template = await fixture("eval-row/high.json");
+    const dates = ["2026-08-21", "2026-08-22", "2026-08-23"];
+    const rows = dates.map((date, index) => ({
+      ...template, date, run_id: `${date}-1`, model_id: `day-${index}`,
+      output_digest: `${index + 1}`.repeat(64),
+    }));
+    const first = await file(
+      state, "summary-quality-evals", [rows[0]!], writer(1), 1, "daily",
+      false, dates[0]!,
+    );
+    const last = await file(
+      state, "summary-quality-evals", [rows[2]!], writer(3), 3, "daily",
+      false, dates[2]!,
+    );
+    await file(
+      state, "summary-quality-evals", [rows[1]!], writer(2), 2,
+      undefined, false, dates[1]!,
+    );
+    await index(state, "summary-quality-evals", "yearly", []);
+    await index(state, "summary-quality-evals", "monthly", []);
+    await index(state, "summary-quality-evals", "daily", [first, last]);
+
+    const result = await readOperatorLedgerHistory({
+      stateRoot: state, configRoot: join(root, "config"), ledger: "summary-quality-evals",
+    });
+
+    expect(result.rows.map(row => (row as Row).date)).toEqual(dates);
+    expect(result.complete).toBe(false);
+    expect(result.warnings).toEqual([{
+      ledger: "summary-quality-evals",
+      date: dates[1]!,
+      path: "compact/summary-quality-evals/index/daily.json",
+      kind: "index",
+    }]);
   });
 });

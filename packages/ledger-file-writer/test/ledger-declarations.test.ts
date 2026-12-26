@@ -1,4 +1,4 @@
-/** Does every raw-and-compact ledger declare what the committed registry and Python's door table say it must? */
+/** Does every raw-and-compact ledger declare what the committed registry requires? */
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -117,7 +117,7 @@ describe("the registry of declarations", () => {
     }
   });
 
-  test("takes the native judge ledgers' key and current stamp from the bridge Python reads", () => {
+  test("takes the native judge ledgers' key and current stamp from their shared declarations", () => {
     for (const ledger of ["pair-verdicts", "threshold-history"] as const) {
       const described = judgeLedgerContract({ version: JUDGE_LEDGER_BRIDGE_VERSION, operation: "describe", ledger });
       if (described.operation !== "describe") throw new Error("expected the bridge to describe the ledger");

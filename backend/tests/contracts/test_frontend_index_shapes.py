@@ -29,12 +29,12 @@ from support.paths import REPO_ROOT, read_text
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactIndex, CoverageState, EntryState
-from idhazh.ledger.keys import DATE_CELL
 
 pytestmark = pytest.mark.contract
 
 DOOR: Final[Path] = REPO_ROOT / "frontend" / "src" / "lib" / "data"
 COPY: Final[Path] = DOOR / "compact-index.ts"
+DATE_CELL: Final = "date"
 
 SCALARS: Final[dict[str, str]] = {
     "string": "string",

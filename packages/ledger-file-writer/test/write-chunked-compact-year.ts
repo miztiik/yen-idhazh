@@ -1,4 +1,4 @@
-/** Writes one yearly task-performance compact file through the chunked writer, for the Python readback gate and the pinned-clock check. */
+/** Writes one yearly task-performance compact file for the pinned-clock check. */
 import { CurrentTaskPerformanceRowContract } from "@idhazh/common-contracts";
 import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { z } from "zod";

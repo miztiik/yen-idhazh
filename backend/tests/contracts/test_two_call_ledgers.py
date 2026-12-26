@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.call_cost import CallCost, CallKind
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.item_health import CALL_SLOTS, RETIRED_CELLS, ItemHealthRow
@@ -248,12 +248,11 @@ def test_the_canary_writes_every_column_the_feed_health_ledger_defines(tmp_path:
     than over anything a run appends to (`CLAUDE.md` section 12).
     """
     build_canary_day.health(tmp_path)
-    days = ledger.held_days(tmp_path, LedgerName.FEED_HEALTH)
-    assert days, "the canary filed no feed-health day"
-    cells = [
-        row.csv_row()
-        for row in ledger.load_days(tmp_path, LedgerName.FEED_HEALTH, days, model=FeedHealthRow)
-    ]
+    rows = native_ledger.load_ledger_rows(
+        tmp_path, LedgerName.FEED_HEALTH, model=FeedHealthRow
+    )
+    assert rows, "the canary filed no feed-health day"
+    cells = [row.csv_row() for row in rows]
 
     unfilled = [name for name in FeedHealthRow.csv_columns() if not any(c[name] for c in cells)]
     assert unfilled in ([], ["publisher_id"]), "only an unknown publisher identity may stay empty"

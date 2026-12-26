@@ -80,8 +80,9 @@ Authority: Guardrail #5 - a structural fix rather than a third copy of the rule.
 
 **Three folders of ASCII digits that spell a real date: `<YYYY>/<MM>/<DD>/`.**
 `idhazh.day_partition.is_segment` decides what one of those folder names may be
-for the Python readers - the ledger door's raw day folders (`ledger/raw_files.py`)
-and the trial-ledger check. The Gardener applies the same clause in
+for the Python paths that still use the day partition. The native ledger reader
+validates named UTC days before building raw-day addresses, and the Gardener
+applies the same clause in
 [`read-named-trees.ts`](../../services/gardener/src/read-named-trees.ts).
 `day_partition.days_in_window` names the days a cover of `n` days asks for - both
 ends, so a cover of `n` returns `n + 1` dates.
@@ -144,10 +145,10 @@ compute bytes for. The gardener's compaction packs a finished day into one file
 under `state/compact/` and writes that file whole, with one writer.
 
 **The settlement is a read, not a write.** A reader keeps the highest attempt at
-each work unit and settles two rows of one key by the ledger's own rule. Python
-readers do this in `raw_files.settle_rows` with the keys in `ledger/keys.py`.
-TypeScript readers and the Gardener's compaction use the same keys through
-`LEDGER_DECLARATIONS` in `packages/ledger-file-writer`.
+each work unit and settles two rows of one key by the ledger's own rule.
+TypeScript readers and the Gardener's compaction use `LEDGER_DECLARATIONS` in
+`packages/ledger-file-writer`; `settle/settle-units-then-key.ts` owns the
+standard ranking and each declaration owns its business key and preference.
 
 Authority: Fowler, 2026-09-22.
 
@@ -179,7 +180,7 @@ still opened when `day_partition.days_in_window` names it. What bounds reads is
 
 | Collection | Path pattern | Writer | What makes a partition closed |
 | --- | --- | --- | --- |
-| Eval ledger | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/`, packed under `state/compact/summary-quality-evals/` | `evals.writer.file_measurements`, through `ledger.persist` | Partitioned by **day** since 2026-09-13, and filed through the ledger door since it moved. It files each row by the row's own `date`, so a day is closed once no row being written names it. A run either side of midnight writes two day files and neither is wrong. Every write is a file of its own, so two runs never collide on one, and a packing task makes each finished day one file. It had a monthly mirror under `frontend/public/scores/` until 2026-09-16; nothing fetched it, so there is no published grain to keep in step. |
+| Eval ledger | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/`, packed under `state/compact/summary-quality-evals/` | `writeDigestEvaluations`, through `@idhazh/ledger-file-writer` | Partitioned by **day** since 2026-09-13, and filed through the ledger door since it moved. It files each row by the row's own `date`, so a day is closed once no row being written names it. A run either side of midnight writes two day files and neither is wrong. Every write is a file of its own, so two runs never collide on one, and a packing task makes each finished day one file. It had a monthly mirror under `frontend/public/scores/` until 2026-09-16; nothing fetched it, so there is no published grain to keep in step. |
 | Item health | `state/raw/item-health/<YYYY>/<MM>/<DD>/`, packed under `state/compact/item-health/` | Native Digest Record and Publisher | Partitioned by **day** since 2026-09-13, and filed through the ledger door since it moved. Each write files its own rows under the day those rows name, as a file of its own, so two runs never collide on one. Closed once the run's date leaves the day. |
 | Feed health | `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, packed under `state/compact/feed-health/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13) and filed through the ledger door, one file per writer, so no two runs share a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer month files than the widest console read opens. It had a monthly mirror under `frontend/public/feed-health/` until 2026-09-16; nothing fetched it, so there is no published grain to keep in step. |
 | Seen addresses | `state/raw/seen/<YYYY>/<MM>/<DD>/`, packed under `state/compact/seen/` | none now; the saved rows stay readable | No job writes it now, so every saved day is closed. It is partitioned by **day** (since 2026-09-13), one file per writer, so no two runs shared a file; where a job was re-run, the higher attempt's file supersedes the first's. Its compaction makes each finished day one file, and the loader refuses one that keeps fewer days than `collect.seen_window_days`. |
@@ -188,7 +189,7 @@ still opened when `day_partition.days_in_window` names it. What bounds reads is
 | Published addresses | `state/raw/published/<YYYY>/<MM>/<DD>/`, packed under `state/compact/published/` | Digest Publisher, through the native ledger writer | It files new addresses under their publication day. The Publisher reads only the days named by `collect.published_window_days` to detect repeats. |
 | Day metrics | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | Digest Publisher | Partitioned by **day**. One record per published day, mirroring the published tree it is derived from, and closed the moment that day is. The site opens only the dates a page names, so nothing walks the tree. |
 | Visual prunes | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/` | the Gardener's `visual-prune` task, through the TypeScript ledger writer | Partitioned by **day**, and one of the two collections here whose read will never carry a window - the question is the whole series. It files by day anyway, for the two things the grain buys with no read time at all: every pass files a file of its own, so two passes never write one path and the tree needs no merge driver, and taking back a day the compaction has not yet packed is one `rm` of that day's folder. It moved under `state/raw/` on 2026-09-28, from `<YYYY>/<MM>/<DD>.csv` day files that carried a `merge=union` line. Closed once the pass's date leaves the day. |
-| Feed retirements | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | none now; the saved rows stay readable | No job writes it now and the committed ledger holds no row. It is partitioned by **day**: a retirement files under the day the address was retired. It is the other collection here whose read never carries a window: a retirement is permanent for one address, so `ledger.load_retirements` opens every file. The grain buys it what it buys the cleanup record above. |
+| Feed retirements | `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/` | none now; the saved rows stay readable | No job writes it now and the committed ledger holds no row. It is partitioned by **day**: a retirement files under the day the address was retired. It is the other collection here whose read never carries a window: a retirement is permanent for one address, so a whole-history read through the native ledger declaration opens every retained file. The grain buys it what it buys the cleanup record above. |
 | Council run records | `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, packed under `state/compact/council-run-records/` | Council collector; the Records explorer reads the compact files | Partitioned by **judged day**, not the day the workflow ran. The save job files one raw file per run and judged date; a retry has a new attempt and the ledger reader keeps the later attempt's rows. Compaction packs the rows by the date they describe. |
 | Holdout marks | `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/holdout-pairs/` | [`build-holdout-sheet-cli.ts`](../../services/content-similarity-judge/src/build-holdout-sheet-cli.ts) (`--harvest`), run by a person through `@idhazh/ledger-file-writer` | Each harvest is filed under `--labelled-on`, not either article's digest date. Data explorer reads a selected period; `similarity.holdout_reach_days` governs preservation. |
 | Pair verdicts | `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, packed under `state/compact/content-similarity-judge/pair-verdicts/` | Similarity settlement in the Council collector | Partitioned by **judged day**: it files by the digest date the pair came from rather than the day the run started, nested under the judge's folder inside each door root. Each row names its part as `work_part_index`, and the key keeps two runs of one night apart. Its read carries a window: a reader names the nights it wants, and `openCouncilLedgerReader` opens only those. Closed once the run's date leaves the day. |
@@ -217,10 +218,10 @@ month to year; readers still select the native dates they need through compact
 indexes. No derived summary changes what a later reader can recover.
 
 **A day tree's filenames are an index of which days the ledger holds, and a
-bridge reads that index instead of doing calendar arithmetic.**
-`ledger.held_days` reads that index from the two compact indexes and the raw day
-folders' names, so a reader that wants the newest recorded dates takes them from
-the end of the list and no data file behind them is opened. A calendar window of
+native reader selects from that index instead of doing calendar arithmetic.**
+`selectConsoleBandFeedDays` derives represented days from the named compact
+indexes and raw day folders, so a reader that wants the newest recorded dates
+does not open the data file behind every candidate. A calendar window of
 the same width is not that set - a gap in the record leaves it short, and
 widening it until it is long enough reads back to the first run the project
 made. A month name could not do this either: it says only that the ledger holds
@@ -271,10 +272,10 @@ has no implemented command.
 
 ### A late arrival
 
-A row whose date falls in a month that is not the run's own. `ledger.persist`
-handles it by construction, because it files each row under the day its own
-`date` names rather than the run's. `ledger.append_published` is handed one
-date and appends to that day, so its
+A row whose date falls in a month that is not the run's own. Native writers
+group rows by the accounting day and hand that day to `persistLedger`, which
+files the period at the named `covers`. `recordPublishedRows` is handed the
+assembled day's one date and files to that day, so its
 caller decides: hand it a date in a closed day and it has performed a correction.
 
 A derived partition needs no special case. The search index is rebuilt from the days

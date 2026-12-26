@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from support.ledger import seed_scores
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
@@ -195,7 +195,12 @@ def test_every_filed_day_and_scorer_is_read_back(tmp_path: Path) -> None:
 
     produced = {writer.observation(record) for record in writer.records(state)}
     assert produced == expected
-    assert ledger.held_days(state, LedgerName.SUMMARY_QUALITY_EVALS) == [
+    assert sorted({
+        row.date
+        for row in native_ledger.load_ledger_rows(
+            state, LedgerName.SUMMARY_QUALITY_EVALS, model=EvalRow
+        )
+    }) == [
         "2026-01-09",
         "2026-02-03",
     ]
@@ -277,7 +282,6 @@ def test_one_measurement_filed_twice_on_one_day_is_read_once(
     assert seed_scores(state, rows, run_id=run_id, job=ServerJob.WORK) == len(rows)
     assert seed_scores(state, again, run_id=run_id, job=job, attempt=attempt) == len(again)
 
-    assert len(ledger.list_raw_files(state, LedgerName.SUMMARY_QUALITY_EVALS)) == 2
     assert _read_measurements(state) == _measurements_of(again), "one measurement was read twice"
 
 
@@ -297,7 +301,7 @@ def test_a_repeat_on_another_day_is_kept_under_each_day_and_once_in_the_whole_le
     assert put(state, [original]) == 1
     assert put(state, [later]) == 1
     days = [original.date, later.date]
-    assert ledger.load_days(
+    assert native_ledger.load_days(
         state, LedgerName.SUMMARY_QUALITY_EVALS, days, model=EvalRow
     ) == [original, later]
     assert list(writer.records(state)) == [original.csv_row()]

@@ -1,14 +1,14 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
-This page says what each edit holds, what that check refuses, how a family is paused or retired, and which module of `backend/idhazh/ledger/` answers which question. Adding a ledger, from its row contract to its first read, is [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md). What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
+This page says what each edit holds, what that check refuses, how a family is paused or retired, and which module in `packages/ledger-file-writer` owns each persistence question. Adding a ledger, from its row contract to its first read, is [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md). What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
 
 ## One typed name for one ledger
 
-Every ledger here has exactly one name in code: a member of `LedgerName` in `backend/idhazh/contracts/ledger_name.py`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a reader walks and the word an operator types are one string rather than three. Two members may not share a value: an enum takes a repeat as an alias and says nothing, so the repeat is refused when the module loads.
+Every ledger here has exactly one name in code: a member of `LedgerName` in `backend/idhazh/contracts/ledger_name.py`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a named reader addresses and the word an operator types are one string rather than three. Two members may not share a value: an enum takes a repeat as an alias and says nothing, so the repeat is refused when the module loads.
 
 **The Python name is spelled from the value and the family, and from nothing else.** A ledger that is its own family is its value in upper snake case: `feed-health` is `FEED_HEALTH`. A ledger inside a family puts the family first: `pair-verdicts` under `content-similarity-judge` is `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`. The registry refuses a member that breaks the rule when it loads, so a reader who knows the folder knows the name.
 
@@ -17,7 +17,9 @@ such as `seen` identifies one source of records. A generic name for every ledger
 of one kind would claim several different answer sets and leave a reader unable
 to tell them apart from their folders.
 
-It sits at the bottom of the contract graph rather than inside `backend/idhazh/ledger/`, because a contract may not import another part of `idhazh` (CLAUDE.md section 4) and a persisted shape is typed by it.
+It sits at the bottom of the contract graph under `backend/idhazh/contracts/`.
+Application persistence imports that name; the contract imports no persistence
+code.
 
 ## Visual-design attempts
 
@@ -54,7 +56,7 @@ summary.
 
 ## Families and ledgers
 
-`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `backend/idhazh/contracts/ledgers.py` is its shape and `backend/idhazh/ledger/paths.py` loads it once, when the module loads. `python backend/utilities/ledger_families.py --file <path>` prints it, family by family, and counts only the named files. Repeat `--file` for more paths relative to `state/`. It never counts every file in a ledger.
+`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `backend/idhazh/contracts/ledgers.py` validates the Python view and `packages/common-contracts/src/ledger-catalog.ts` validates the native view. `python backend/utilities/ledger_families.py --file <path>` prints it, family by family, and counts only the named files. Repeat `--file` for more paths relative to `state/`. It never counts every file in a ledger.
 
 A **family** is one top-level folder under `state/`. `content-similarity-judge` is one family holding many ledgers; most families hold one ledger of the same name. A family carries what is decided for the folder as a whole: its `name`, its `lifecycle_status`, a one-line `description` of what it holds, the UTC day it was `onboarded`, and its `ledgers`.
 
@@ -107,15 +109,19 @@ fetches for its source. Pure path helpers take that catalog explicitly. This
 removes duplicate frontend name and folder lists without changing stored paths
 or which source answers a request.
 
-Three builders locate the files of a ledger the door does not file - one JSON file a day, or one folder a day:
+`packages/ledger-file-writer/src/ledger-paths.ts` owns the door's path
+questions. `buildRawDayPath` and `buildRawPath` locate raw day folders and
+minted files; `compactPathSegments` and `buildCompactPath` locate compact
+period files. `toRelativePath` turns a process-local address into a
+checkout-relative POSIX receipt, and `checkTrustedParent` refuses a resolved
+parent outside the selected root. `maintenance/name-period-sources.ts` names
+the exact compact file and staging folder a period pass may use.
 
-| Builder | Answers |
-| --- | --- |
-| `path(state_dir, ledger, covers)` | where the rows covering this period go, as a `Path` |
-| `relpath(ledger, covers)` | the same address, POSIX and relative, for a log line or a manifest |
-| `tree_root(state_dir, ledger)` | the folder that holds every file of this ledger and nothing else - what a reader walks, whether the ledger files by day file or by day folder |
-
-`covers` is the period the rows describe and never the day the job woke (CLAUDE.md section 2). A dated ledger handed nothing raises - `path` does not guess, because a guessed period files a row where nobody will look for it. `tree_root` is a builder of its own rather than `path` with no period, so `path` keeps that refusal.
+The three non-door ledgers - `traces`, `day-metrics` and `digest-fragments` -
+keep their own narrowly scoped address code in their owning producers. They
+compose the validated registry prefix rather than joining a hard-coded ledger
+name. `covers` is the period the rows describe and never the day the job woke
+(CLAUDE.md section 2).
 
 Every ledger has a prefix, so nothing sits loose at the top of `state/`.
 
@@ -127,7 +133,11 @@ A ledger that goes through the ledger door files under two roots rather than one
 
 **For this grain the `prefix` is the path inside each of the two roots.** Everywhere else it is the path from `state/`, but `["gardener"]` means `state/raw/gardener/` and `state/compact/gardener/`. The prefix starts with the family name and ends with the ledger's own value. A ledger that is its own family keeps `[<value>]`; a ledger inside a family may have any number of folders between the family and the value. The registry refuses a door ledger whose folder sits inside another door ledger's folder, because a walk of the outer ledger's raw days would read the inner ledger's files.
 
-**The three builders above refuse the grain by name.** `path`, `relpath` and `tree_root` each answer with an error that names the ledger and points at the ones that build its addresses: `raw_path`, `compact_path` and `compact_index_path`, with `raw_root` and `compact_root` for the folders a reader walks. So nothing builds a single-file address for a door ledger by accident. `ledger_families.py` counts the named files under each root on a line of its own.
+**The door builders accept one raw or compact address, not a generic grain.**
+The registry entry supplies its validated prefix, and the package adds only the
+selected tier, UTC period and minted file name. Index addresses are named
+beside the compact root by their registered prefix. `ledger_families.py`
+counts only the operator-named files under each root on a line of its own.
 
 **No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `services/gardener/test/bind-committed-declarations.test.ts` holds each door ledger to a compaction of its own, and every declaration to folders the registry files a ledger in.
 
@@ -241,11 +251,12 @@ The collector uses one writer identity for the night. Similarity settlement name
 
 `pair-verdicts` and `threshold-history` use `SimilarityPairRowSchema` and
 `SimilarityThresholdStoredRowSchema` under
-`packages/common-contracts/src/similarity-judge/`. The registered Python door
-reads their native metadata and admits rows through the fixed
-[ledger bridge](persistence.md#the-door); the native schemas are their only row
-declarations and publication column source. This is a per-ledger route:
-`holdout-pairs` keeps its existing Python declaration and lifecycle.
+`packages/common-contracts/src/similarity-judge/`. The registered TypeScript
+declarations read their native metadata and admit rows through the
+[ledger reader](persistence.md#the-door); the native schemas are their only row
+declarations and publication column source. Python callers use the bounded
+`native_ledger.py` command adapter only. This is a per-ledger route:
+`holdout-pairs` keeps its existing row contract and lifecycle.
 A pair verdict names its draw slice, sampling chance and work part; its key is
 `(date, run_id, work_part_index, pair_key)`. A threshold history row describes
 the whole run; its key is `(date, run_id)`. Both use the Council run and file
@@ -329,12 +340,15 @@ The first row is what the registry is for: a ledger somebody forgot to list is a
 
 **All three are claimed, so all three are protected.** The status says what a writer may do, never whether the rows survive. Deleting a family's data for good is something a person does on purpose, never a side effect of a status change.
 
-**The write path reads the status on every write.** The Python ledger door ([persistence.md](persistence.md)) asks `accepts_new_rows` in `backend/idhazh/ledger/lifecycle.py` before every raw write, and it reads the family's status from the registry each time it is called. The TypeScript ledger writer applies the same rule in `packages/ledger-file-writer/src/persist-raw.ts`. Two rules hold:
+**The write path reads the status on every write.** The native writer applies
+the registry decision in `packages/ledger-file-writer/src/persist-raw.ts`. Two
+rules hold:
 
 - A production write into a paused or retired family is skipped with one warning naming the ledger, its family, the status and the rows not written, and the run carries on. A status is a decision about one folder, and a run that stopped on it would cost every other family its rows.
-- The passes that compact closed days and age out old rows keep running over a paused or retired family. To freeze its old rows as well, pause the pass that deletes them: a status says whether new rows are written, never how long old ones are kept. Compaction never asks, and the ledger door exempts a compact-tier write, because it files rows again that were already recorded - skipping one after its source was deleted would lose rows while the run reported success. The TypeScript writer also lets a raw write from `migrate`, `run-tasks` or `history` through ([persistence.md](persistence.md#the-door)), so the Gardener checks the status itself before it files its own record or a visual-prune report, and a live telemetry pass stops before it summarises a month into a family that takes no new rows. Pausing the `gardener` family is the one case that stops a whole wake: the Gardener cannot record it, so it stages nothing.
+- The passes that compact closed days and age out old rows keep running over a paused or retired family. To freeze its old rows as well, pause the pass that deletes them: a status says whether new rows are written, never how long old ones are kept. Compaction never asks because it files rows again that were already recorded. The native writer also lets a raw write from `migrate`, `run-tasks` or `history` through ([persistence.md](persistence.md#the-door)), so the Gardener checks the status itself before it files its own record or a visual-prune report, and a live telemetry pass stops before it summarises a month into a family that takes no new rows. Pausing the `gardener` family is the one case that stops a whole wake: the Gardener cannot record it, so it stages nothing.
 
-**The check sits at the write, never in the path builders.** `path`, `tree_root` and `relpath` also serve readers, and a paused family is still read.
+**The check sits at the write, never in the path builders.** Path builders also
+serve readers, and a paused family remains readable.
 
 **Isolated council trials are the narrow raw-write exception.** An explicitly
 selected paused manual judge may write raw rows into a paused family only under
@@ -365,7 +379,9 @@ yet, and the cleanup deletes nothing today.
 
 ## Onboarding and offboarding
 
-**Add a ledger.** A new ledger files through the ledger door from its first row. The reader-side contract, binding and registration must be present before its writer emits rows; a writer added later files through the same registered door. The steps, the file each one edits and the check that refuses a step left out are [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md).
+**Add a ledger.** A new ledger files through the native writer from its first
+row. The reader contract, binding and registration must be present before its
+writer emits rows. The steps and checks are [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md).
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.
 
@@ -380,18 +396,18 @@ flowchart TB
     ENTRY["config/ledgers.json<br/>a family: lifecycle_status, description, onboarded<br/>its entry: grain raw-and-compact, prefix"]
     MEMBER["its name<br/>LedgerName and LedgerNameSchema"]
     CONTRACT["its row contract<br/>TypeScript schema, plus a Pydantic model<br/>if Python reads it"]
-    SHAPE["its key and settle rule<br/>LEDGER_DECLARATIONS, plus keys.py<br/>if Python reads it"]
+    SHAPE["its key, admission and settle rule<br/>LEDGER_DECLARATIONS"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
   end
 
-  subgraph LOAD["Load time - idhazh/ledger/paths.py"]
+  subgraph LOAD["Load time - typed registry contracts"]
     READ["read and validate the config"]
     BIJ{"families, ledgers and LedgerName<br/>agree?"}
     REFUSE["build stops, naming the offender"]
     REG[("the registry, in memory")]
   end
 
-  subgraph WRITE["A run writes - ledger.persist or persistLedger"]
+  subgraph WRITE["A run writes - persistLedger"]
     PERSIST["the ledger door<br/>rows and a writer identity"]
     STATUS{"family active?"}
     SKIP["nothing written, one warning"]
@@ -429,40 +445,35 @@ flowchart TB
   class ONBOARD,LOAD,WRITE sysOps;
 ```
 
-In one line: a ledger exists because a family lists it; the families, the ledgers and the typed names must agree or the build stops; a writer reaches `state/raw/` only through the door, and only while its family is active; the gardener's compaction moves what the writers left into `state/compact/`; and the gardener's `trials` task ages out only the trace folders its declaration names.
+In one line: a ledger exists because a family lists it; the registry, declarations and typed names must agree or the build stops; a writer reaches `state/raw/` only through the native package, and only while its family is active; the Gardener compacts what remains into `state/compact/`; and the `trials` task ages out only the trace folders its declaration names.
 
 The diagram draws the edits and the one write. The table below names the module behind each step.
 
-## The modules behind the door
+## The modules behind the native writer
 
-`backend/idhazh/ledger/__init__.py` is the door itself, and every caller reaches the ledger through it - `from idhazh import ledger`, then `ledger.X`. It holds imports and one `__all__` and nothing else, so a name can move between the modules below without a caller changing. The split is for whoever maintains the ledger; a caller never sees it.
+The package entry point exposes the stable persistence and read operations. Its
+source remains split by question:
 
-| Module | The one question it answers |
-| --- | --- |
-| `__init__.py` | which module holds the name a caller asked for |
-| `paths.py` | where a ledger's file lives: read from `config/ledgers.json`, or built under `state/raw/` and `state/compact/` |
-| `keys.py` | what makes two rows of one ledger the same record |
-| `filenames.py` | what one writer's file is called, and how that name reads back |
-| `csv_file.py` | how a contract writes its rows as one CSV document - a scratch file one job hands the next, or the label file a person appends to - and how such a file's header is checked |
-| `rows.py` | how a caller puts rows into a ledger and gets them back out |
-| `lifecycle.py` | whether a ledger takes new rows now |
-| `persist.py` | the one door a contract payload takes to disk as parquet or JSON lines, and back |
-| `raw_files.py` | which raw files hold a ledger's current rows - the highest attempt at each work unit, oldest first - and what those rows are |
-| `ledger_files.py` | which files - yearly, monthly, daily or raw - hold one ledger's current rows, and what they are |
-| `holding_files.py` | which door files hold a range of days |
-| `arrow_schema.py` | which column type each field of a contract becomes |
-| `parquet.py` | how rows become a parquet file and back - the only module that imports pyarrow |
-| `json_lines.py` | how rows become a JSON-lines file and back |
+Table A - Native persistence owners
 
-**`ledger.persist` is the function, never the module.** The door re-exports the function under its module's own name, so `from idhazh.ledger import persist` hands back the function and the module's other names are out of reach through it. A module inside the package that needs `read_envelope` or `load` imports them from `idhazh.ledger.persist` directly, as `raw_files.py` does.
+| Id | Module | The one question it answers |
+| --- | --- | --- |
+| A1 | `persist-raw.ts` and `persist-compact.ts` | How one validated raw or compact result is filed |
+| A2 | `ledger-paths.ts` and `maintenance/name-period-sources.ts` | Where a registered file belongs |
+| A3 | `declare-ledger-settlement.ts` and `settle/` | Which rows survive a work-unit and business-key settlement |
+| A4 | `declare-ledger-admission.ts` and `admission/` | Which historical row layouts one ledger accepts |
+| A5 | `read-stored-ledger-file.ts`, `read-period.ts` and `read-private-raw-day.ts` | Which bounded files and rows a caller may read |
+| A6 | `row-schema.ts` and `parquet/` | How a declared schema becomes typed Arrow and verified Parquet |
+| A7 | `maintenance/maintain-ledger-period.ts` | What a named set of files may become, without moving its sources |
 
-One edge in that graph carries a reason rather than a preference. **`paths.py` imports nothing from `keys.py`**: where a ledger lives and how its rows settle are two questions that change for different reasons, and one module holding both is how a path edit starts moving a settlement rule.
+Python hand tools retain no persistence implementation. `native_ledger.py`
+validates one bounded native command response and returns ordinary Pydantic rows.
 
-## Row files are named by the ledger package
+## Row files are named by the writer
 
-A producer hands the ledger its rows and the identity of the writer, and the ledger decides what the file is called. A caller that builds its own name is a caller that will disagree with the parser the next time either of them changes, and the two are a day apart in the same package.
-
-The writer-name pattern is private to the package, so no module outside it can carry a second reading.
+A producer supplies rows and writer identity; the native package decides the
+file name. The UUID and receipt parsers are package-owned protocol code, so a
+caller cannot build a competing identity grammar.
 
 ## Design rationale
 
@@ -478,7 +489,7 @@ A set held in code is a second list beside the registry. A cleanup that subtract
 
 A glob over `state/` was the other candidate and it fails twice. Its cost rises with the data (CLAUDE.md Guardrail #12), and it cannot tell a retired ledger from one that has never run - a ledger whose first write failed is simply invisible to a walk, which is the opposite of what a protected set needs.
 
-The config carries where each ledger lives and each family's lifecycle status. It does not carry how the ledger's rows settle: a dedup key is a tuple and a preference is a callable, and a callable is not JSON. Merging the two into one table was considered and rejected - it re-couples two questions that change for different reasons, which is why `paths.py` imports nothing that answers the second one.
+The config carries where each ledger lives and each family's lifecycle status. It does not carry how the ledger's rows settle: a dedup key is a tuple and a preference is a callable, and a callable is not JSON. Merging the two into one table was considered and rejected - it re-couples two questions that change for different reasons, which is why `ledger-paths.ts` owns address segments and `declare-ledger-settlement.ts` owns settlement declarations.
 
 **A lifecycle status belongs to a family, and an address to a ledger.** A status is a decision about a whole folder: pausing the similarity judge means none of its ledgers is written, and a status stored on each ledger made as many edits as the judge has ledgers, which could disagree with each other. An address is a fact about one row shape - which folder, which grain, which file name - and two ledgers in one family still file differently. So the status is written once per folder, and the prefix keeps the whole nest so no builder has to ask the family anything.
 
@@ -490,7 +501,13 @@ family status nor the presence of files can safely stand in for that choice.
 
 **The last three folders joined the registry rather than keep their own names.** `traces`, `day-metrics` and `digest-fragments` were built by their owning modules from directory constants, and the state cleanup of the day protected them from a list typed into the sweep beside the registry. That list was a second place to forget a folder, and each constant was a second spelling of where a ledger lives - the two defects the registry exists to remove. Each is now a one-ledger family, its maintainer composes its paths from the registry, and the one file name a maintainer minted, a digest fragment's, is minted inside the package like every other name under `state/`. None of them moved: each builder lands on the bytes it built before, and a test holds it.
 
-**No module outside the package joins a ledger's name onto a root.** A hand-joined folder is right only until the registry moves the ledger, and then it reads a folder that no longer holds anything - which reads as a ledger with no history rather than as a fault. So every folder comes from a builder such as `tree_root`, `raw_root` or `compact_root`. No automated check enforces this, so a reviewer does.
+**No raw-and-compact operation invents a folder from a ledger name alone.**
+A hand-joined folder is right only until the registry moves the ledger, and
+then it reads a folder that no longer holds anything - which reads as a ledger
+with no history rather than as a fault. The native package therefore takes a
+validated registration and composes its prefix through the door path
+builders. A non-door producer composes only the prefix its own registry entry
+declares.
 
 **Retention stays with the pass that deletes.** A family's status says whether new rows are written. How long old rows are kept is answered by the retention passes, each from its own knob, and a window written here would be a second place to set it. So pausing a family does not freeze its old rows; pausing the pass that deletes them does.
 

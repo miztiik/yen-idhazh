@@ -247,10 +247,10 @@ real API-handler/CLI writes, and real Parquet WASM/Arrow readback. They run no
 Python, read no backend source, install no Python package, and do not claim
 that a Python reader ran. Backend code is not a TS test/runtime prerequisite.
 The schema fixture records the shared row's columns, types, nullability and a
-complete value. The named backend contract check
-`backend/tests/contracts/test_host_fingerprint_snapshot.py` binds that
-snapshot to the actual Pydantic model in CI. The Bun checks use the recorded
-snapshot without a Python prerequisite; they do not claim that Python ran.
+complete value. `test_native_host_snapshot_matches_the_authoritative_contract`
+in `backend/tests/contracts/test_native_typescript_bindings.py` binds that
+snapshot to the Pydantic model in CI. The Bun checks use the recorded snapshot
+without a Python prerequisite; they do not claim that Python ran.
 No test contacts an external service: loopback checks use the real HTTP listener,
 placement replays bounded native response bodies
 and transport failures; the CLI placement read is explicitly off. The live-Linux

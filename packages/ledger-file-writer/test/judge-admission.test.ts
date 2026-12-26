@@ -1,4 +1,4 @@
-/** Does a stored judge row go through the rule Python reads it with, and not only through its row schema? */
+/** Does a stored judge row go through the admission rule, and not only through its row schema? */
 import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -59,7 +59,7 @@ async function stored(root: string, ledger: "pair-verdicts" | "threshold-history
   return { registration, path };
 }
 
-test("a threshold row whose stored feedback is invalid is read with the feedback emptied, as Python reads it", async () => {
+test("a threshold row whose stored feedback is invalid is read with the feedback emptied", async () => {
   const root = await scratch();
   const cells = { ...threshold(), judge_feedback: "PRIVATE_INVALID_FEEDBACK" };
   const { registration, path } = await stored(root, "threshold-history", cells);
@@ -69,11 +69,11 @@ test("a threshold row whose stored feedback is invalid is read with the feedback
   });
 
   expect(file.rows[0]!.row.judge_feedback).toBeNull();
-  // The row schema alone refuses the string, so without the hook Python's reader and this one would disagree.
+  // The row schema alone refuses the string, so the stored-row hook must normalize it first.
   expect(SimilarityThresholdRowContract.schema.safeParse(cells).success).toBe(false);
 });
 
-test("a row dated another day than the identity its file stored beside it is refused, as Python refuses it", async () => {
+test("a row dated another day than the identity its file stored beside it is refused", async () => {
   const root = await scratch();
   const pairFile = await stored(root, "pair-verdicts", { ...pair(), date: "2026-12-20" });
   const thresholdFile = await stored(root, "threshold-history", { ...threshold(), date: "2026-12-20" });
