@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
+  CANARY_METHOD_VERSION,
   CANARY_VERDICT_VERSION,
   CanaryRunRowReadContracts,
   CanaryVerdictRowContract,
@@ -387,7 +388,7 @@ export async function executeJudgeCanaries(input: {
   const calibrationPassed = calibrationChecked === selfChecks.cases.length && calibrationWrong === 0;
 
   const fixedTextById = new Map(config.canaries.canaries.map(item => [item.id, item]));
-  const rows: CanaryVerdictRow[] = [];
+  const rows: z.infer<typeof CanaryVerdictRowSchema>[] = [];
   for (const row of pending) {
     input.signal?.throwIfAborted();
     const canary = config.knownCanaries.get(row.canary_id);
@@ -398,6 +399,7 @@ export async function executeJudgeCanaries(input: {
     const requestClient = caseId ? input.report?.forCase(caseId, client) ?? client : client;
     const base = {
       version: CANARY_VERDICT_VERSION,
+      method_version: CANARY_METHOD_VERSION,
       date: row.date,
       run_id: req.run_id,
       canary_run_id: row.run_id,

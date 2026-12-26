@@ -1,5 +1,5 @@
 /** Score only the admitted canary slice and write its single Council verdict slot. */
-import { CANARY_VERDICT_VERSION, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
+import { CANARY_METHOD_VERSION, CANARY_VERDICT_VERSION, CanaryVerdictRowSchema } from "@idhazh/common-contracts";
 import type { CanaryRunRow, CanaryVerdictRow } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { buildJudgeUserTurn } from "./judge-canaries";
@@ -70,6 +70,7 @@ async function scoreRows(input: {
       const verdict = reading === null ? "SKIPPED" : reading.verdict ?? "REFUSED";
       verdicts.push(CanaryVerdictRowSchema.parse({
         version: CANARY_VERDICT_VERSION,
+        method_version: CANARY_METHOD_VERSION,
         date: row.date,
         run_id: identity.run_id,
         canary_run_id: row.run_id,

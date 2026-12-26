@@ -289,6 +289,12 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   Council settlement from the prepared worker's verdict lines, or the
   standalone judge and its delivery task (`CanaryVerdictRow`).
 
+Every new row also carries `method_version`, `CANARY_METHOD_VERSION` in
+`packages/common-contracts`: the version of how canaries are run, checked and
+judged. Change it in the same commit as any change to that behaviour, so a shift
+in results can be told apart from a change of model. Rows written before it was
+recorded read as null.
+
 ## Design rationale
 
 - **Separate prepared scoring from the day writer:** Council owns selection,
