@@ -38,8 +38,7 @@ export const LadderStepSchema = z.strictObject({
 export type LadderStep = z.infer<typeof LadderStepSchema>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
-  enabled: z.boolean().describe("Whether readers are offered the ask page."),
-  test_page_enabled: z.boolean().describe("Whether the build publishes the unlinked model check page."),
+  enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive, cpu: Positive })

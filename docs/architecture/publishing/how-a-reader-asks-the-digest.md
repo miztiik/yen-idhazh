@@ -5,14 +5,45 @@
 Which stories does an answer to a question about the digest read? A model in the
 reader's browser writes the answer from those stories and no others, so the
 choice bounds what the answer can say. [Which model that is, and how it
-loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. No page
-calls the story choice yet; the
+loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. The
+[chat page](#the-chat-page) is where a reader asks; the
 [measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
-is its one caller.
+measures the choice.
 
 The code is [`packages/digest-chat`](../../../packages/digest-chat). The story
-choice reads no file and no network: the caller passes it the month index
-entries, the meaning ranking and the day payloads.
+choice reads no file and no network:
+[`gather-stories.ts`](../../../packages/digest-chat/src/gather-stories.ts) takes
+a reader of month indexes, day payloads and the meaning ranking, which the site
+implements with its own loaders and search encoder.
+
+## The chat page
+
+`/curious-chat/` is published and linked in the footer while `browser.enabled`
+is true. Nothing a reader types leaves the device: the question is embedded by
+the site's search encoder, and the answer is written by a model in a worker.
+
+- The first question downloads the model, after a button that states its size
+  and links its licence.
+- The answer streams, then each sentence carries the numbers of the stories it
+  cites, linked to them, with the sources listed below. A sentence the checks
+  could not confirm is underlined.
+- A follow-up keeps the last answer's cited stories, and its prompt carries the
+  last two questions and the last answer's confirmed sentences. Each question gets
+  a fresh prompt, so the model's context never fills.
+- "Also ask the model's memory" is offered on a standalone question, whose words
+  the memory call can read without the conversation. It runs a second, separate
+  call that sees no story, shown apart as "From the model's memory - no source,
+  may be out of date".
+- Each answer takes a thumb and, on a thumb down, a reason. "Save this
+  conversation" downloads the
+  [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).
+- Stop ends a reply early; the words written until then are still checked and
+  cited. On the CPU it ends the model's worker, which loads again from the
+  browser's cache before the next answer.
+- A conversation lasts while the page is open.
+
+An overview reads days newest first and stops once their leads fill the places,
+so a long window does not download every day in it.
 
 ## Each kind of question reads differently
 

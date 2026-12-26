@@ -9,6 +9,8 @@
     "./build-answer-prompt": "./src/build-answer-prompt.ts",
     "./check-answer": "./src/check-answer.ts",
     "./run-chat-turn": "./src/run-chat-turn.ts",
+    "./gather-stories": "./src/gather-stories.ts",
+    "./record-chat-turn": "./src/record-chat-turn.ts",
     "./classify-question": "./src/classify-question.ts",
     "./parse-time-window": "./src/parse-time-window.ts",
     "./select-stories": "./src/select-stories.ts",

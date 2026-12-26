@@ -1,8 +1,7 @@
 {
   "version": "2026-12-26",
   "browser": {
-    "enabled": false,
-    "test_page_enabled": true,
+    "enabled": true,
     "window_days": 7,
     "max_window_days": 92,
     "stories_per_answer": { "desktop": 6, "phone": 3, "cpu": 3 },
