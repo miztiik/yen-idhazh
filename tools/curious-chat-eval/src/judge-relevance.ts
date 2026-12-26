@@ -59,7 +59,7 @@ async function main(root: string, args: string[]) {
     }
     verdicts.push({ case_id: record.case_id, verdict: judged?.verdict ?? null, reason: judged?.reason ?? "" });
     writeLogLine(JSON.stringify({
-      event: "digest-chat-eval.case.judged", case_id: record.case_id, verdict: judged?.verdict ?? null,
+      event: "curious-chat-eval.case.judged", case_id: record.case_id, verdict: judged?.verdict ?? null,
     }));
     await keep();
   }

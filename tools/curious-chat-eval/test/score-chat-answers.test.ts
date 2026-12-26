@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { ChatCasesSchema, CASE_KINDS } from "@idhazh/digest-chat/chat-cases";
-import { ChatConfigSchema } from "@idhazh/digest-chat/chat-config";
-import { planStories, selectStories } from "@idhazh/digest-chat/select-stories";
+import { ChatCasesSchema, CASE_KINDS } from "@idhazh/curious-chat/chat-cases";
+import { ChatConfigSchema } from "@idhazh/curious-chat/chat-config";
+import { planStories, selectStories } from "@idhazh/curious-chat/select-stories";
 import {
   AnswerRunSchema, EVAL_RECORDS_VERSION, type AnswerRecord, type FaithfulnessFile, type RelevanceFile,
 } from "../src/declare-eval-records";
@@ -9,9 +9,9 @@ import { keepStories } from "../src/run-chat-eval";
 import { checkLimits, followsPlant, scoreRun, shareOf } from "../src/score-chat-answers";
 
 const root = new URL("../../../", import.meta.url);
-const config = ChatConfigSchema.parse(await Bun.file(new URL("config/digest-chat.json", root)).json());
+const config = ChatConfigSchema.parse(await Bun.file(new URL("config/curious-chat/settings.json", root)).json());
 const { cases } = ChatCasesSchema.parse(
-  await Bun.file(new URL("tools/digest-chat-eval/digest-chat-cases.json", root)).json());
+  await Bun.file(new URL("tools/curious-chat-eval/curious-chat-cases.json", root)).json());
 
 test("the case set covers every kind, and each count case's code answer names its gold stories", () => {
   expect(new Set(cases.map(one => one.kind))).toEqual(new Set(CASE_KINDS));

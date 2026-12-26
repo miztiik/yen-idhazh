@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { error } from '@sveltejs/kit';
 import { ONNX_RUNTIME_FILES, ONNX_RUNTIME_GPU_FILES } from '$lib/assist/onnx-runtime';
 import { assistConfig } from '$lib/server/config';
-import { digestChatConfig } from '$lib/server/digest-chat-config';
+import { curiousChatConfig } from '$lib/server/curious-chat-config';
 import { indexMonths } from '$lib/server/payload';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;
 
 export const load: PageServerLoad = () => {
-	const settings = digestChatConfig();
+	const settings = curiousChatConfig();
 	if (!settings.enabled) error(404, 'Not found');
 	const fromFrontend = createRequire(join(process.cwd(), 'package.json'));
 	const fromLibrary = createRequire(fromFrontend.resolve('@huggingface/transformers'));

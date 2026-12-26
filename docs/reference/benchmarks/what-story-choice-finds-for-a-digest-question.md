@@ -25,7 +25,7 @@ error of the mean.
 
 | | |
 | --- | --- |
-| Instrument | [`frontend/scripts/measure-story-selection.ts`](../../../frontend/scripts/measure-story-selection.ts): meaning ranked by the site's search code, stories chosen by `packages/digest-chat` |
+| Instrument | [`frontend/scripts/measure-story-selection.ts`](../../../frontend/scripts/measure-story-selection.ts): meaning ranked by the site's search code, stories chosen by `packages/curious-chat` |
 | Questions | The 60 queries and 297 judgements in [`retrieval-queries.json`](../../../tests/fixtures/search/retrieval-queries.json), each read as a question |
 | Stories | The 2026-08 month index: 4086 headlines, 4084 with a vector |
 | Encoder | The committed int8 MiniLM the reader's tab loads, at the tab's graph level, on the CPU |
@@ -46,7 +46,7 @@ It loads the encoder, so run it where a model may run, from `frontend/`:
 
 ```bash
 npm ci
-bun install --frozen-lockfile --cwd ../packages/digest-chat
+bun install --frozen-lockfile --cwd ../packages/curious-chat
 bun scripts/measure-story-selection.ts
 ```
 

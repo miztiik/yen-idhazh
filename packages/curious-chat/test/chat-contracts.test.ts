@@ -3,7 +3,7 @@ import { ChatConfigSchema } from "../src/declare-chat-config";
 import { createChatRecorder, CHAT_EVENT_SOURCE } from "../src/declare-chat-events";
 import { ChatExportSchema, CHAT_EXPORT_VERSION, type ChatExport } from "../src/declare-chat-export";
 
-const committed = await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json();
+const committed = await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json();
 
 test("the committed config is accepted, and a ladder that cannot work is refused", () => {
   const { browser } = ChatConfigSchema.parse(committed);
@@ -45,11 +45,11 @@ test("an export survives being saved and read back, and one saved before total_m
 test("each event is a CloudEvent that carries the matching export object", () => {
   const kept: unknown[] = [];
   const record = createChatRecorder(event => kept.push(event));
-  const event = record("digest-chat.model.loaded", exported.model!);
+  const event = record("curious-chat.model.loaded", exported.model!);
   expect(kept).toEqual([event]);
   expect(event).toMatchObject({
-    specversion: "1.0", source: CHAT_EVENT_SOURCE, type: "digest-chat.model.loaded", data: exported.model,
+    specversion: "1.0", source: CHAT_EVENT_SOURCE, type: "curious-chat.model.loaded", data: exported.model,
   });
   expect(event.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-00$/);
-  expect(() => record("digest-chat.model.rejected", { step_id: "gemma-4-e2b" } as never)).toThrow();
+  expect(() => record("curious-chat.model.rejected", { step_id: "gemma-4-e2b" } as never)).toThrow();
 });

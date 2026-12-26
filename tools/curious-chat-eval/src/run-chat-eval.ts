@@ -3,21 +3,21 @@ import { cpus, totalmem } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { writeStoryText } from "@idhazh/digest-chat/build-answer-prompt";
-import { ChatCasesSchema, type ChatCase } from "@idhazh/digest-chat/chat-cases";
-import { ChatConfigSchema, type BrowserChatSettings } from "@idhazh/digest-chat/chat-config";
-import { splitAnswer, type Embed } from "@idhazh/digest-chat/check-answer";
-import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/digest-chat/load-chat-model";
-import { loadSentenceEncoder } from "@idhazh/digest-chat/load-sentence-encoder";
-import { recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/digest-chat/run-chat-turn";
-import { planStories, selectStories } from "@idhazh/digest-chat/select-stories";
+import { writeStoryText } from "@idhazh/curious-chat/build-answer-prompt";
+import { ChatCasesSchema, type ChatCase } from "@idhazh/curious-chat/chat-cases";
+import { ChatConfigSchema, type BrowserChatSettings } from "@idhazh/curious-chat/chat-config";
+import { splitAnswer, type Embed } from "@idhazh/curious-chat/check-answer";
+import { loadChatModel, type LoadedChatModel, type ModelRuntimeEnv } from "@idhazh/curious-chat/load-chat-model";
+import { loadSentenceEncoder } from "@idhazh/curious-chat/load-sentence-encoder";
+import { recallFromMemory, runChatTurn, type TurnStory } from "@idhazh/curious-chat/run-chat-turn";
+import { planStories, selectStories } from "@idhazh/curious-chat/select-stories";
 import { z } from "zod";
 import {
   AnswerRunSchema, DeviceClassSchema, EVAL_RECORDS_VERSION, RuntimeSchema, type AnswerRecord,
 } from "./declare-eval-records";
 import { ANSWERS_FILE, insideWorkspace, writeRecords } from "./keep-run-files";
 
-export const CASES_PATH = "tools/digest-chat-eval/digest-chat-cases.json";
+export const CASES_PATH = "tools/curious-chat-eval/curious-chat-cases.json";
 const EncoderSettings = z.looseObject({
   classification_encoding: z.looseObject({ asset_directory: z.string(), max_tokens: z.int().positive() }),
 });
@@ -89,11 +89,11 @@ async function main(root: string, args: string[]) {
       cases: { type: "string", default: CASES_PATH }, only: { type: "string" },
     },
   });
-  const { browser: settings } = ChatConfigSchema.parse(await Bun.file(join(root, "config", "digest-chat.json")).json());
+  const { browser: settings } = ChatConfigSchema.parse(await Bun.file(join(root, "config", "curious-chat", "settings.json")).json());
   const step = settings.ladder.find(one => one.id === values.step);
   if (!step) throw new Error(`--step must name a ladder step: ${settings.ladder.map(one => one.id).join(", ")}`);
   const device = DeviceClassSchema.parse(values.device);
-  const out = insideWorkspace(root, values.out ?? `backend/var/digest-chat-eval/${step.id}-${device}`);
+  const out = insideWorkspace(root, values.out ?? `backend/var/curious-chat-eval/${step.id}-${device}`);
   const only = values.only ? new Set(values.only.split(",")) : null;
   const { cases } = ChatCasesSchema.parse(await Bun.file(join(root, values.cases)).json());
 
@@ -113,7 +113,7 @@ async function main(root: string, args: string[]) {
     env.remoteHost = `${settings.model_host}/`;
   });
   writeLogLine(JSON.stringify({
-    event: "digest-chat-eval.model.loaded", step_id: step.id, runtime: runtime_device, revision: model.revision,
+    event: "curious-chat-eval.model.loaded", step_id: step.id, runtime: runtime_device, revision: model.revision,
     seconds: Math.round((performance.now() - started) / 1000),
   }));
   const records: AnswerRecord[] = [];
@@ -140,7 +140,7 @@ async function main(root: string, args: string[]) {
     records.push(record);
     await writeRecords(root, out, ANSWERS_FILE, run());
     writeLogLine(JSON.stringify({
-      event: "digest-chat-eval.case.answered", case_id: one.id, question_kind: record.question_kind,
+      event: "curious-chat-eval.case.answered", case_id: one.id, question_kind: record.question_kind,
       seconds: Math.round((performance.now() - before) / 1000), refused: record.refused,
       cites: record.sentences.map(sentence => sentence.cites),
       flags: [...new Set(record.sentences.flatMap(sentence => sentence.flags))],

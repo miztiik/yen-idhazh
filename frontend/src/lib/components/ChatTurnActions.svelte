@@ -2,8 +2,8 @@
 	/** What can a reader do with an answer, and how was it made? */
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import type { ExportedTurn } from '../../../../packages/digest-chat/src/declare-chat-export';
-	import { describeAnswerRun } from '../../../../packages/digest-chat/src/describe-answer-run';
+	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
+	import { describeAnswerRun } from '../../../../packages/curious-chat/src/describe-answer-run';
 
 	type Feedback = NonNullable<ExportedTurn['feedback']>;
 

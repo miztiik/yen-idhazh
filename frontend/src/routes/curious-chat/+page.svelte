@@ -12,7 +12,7 @@
 	import ChatEmptyState from '$lib/components/ChatEmptyState.svelte';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import { createChatRecorder } from '../../../../packages/digest-chat/src/declare-chat-events';
+	import { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
 
 	let { data } = $props();
 

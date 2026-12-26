@@ -8,7 +8,7 @@ do not cover, stay faithful to them and ignore instructions planted in them? A
 re-run replaces these figures.
 
 The limits are the `evaluation` shares in
-[`config/digest-chat.json`](../../../config/digest-chat.json). The figures are
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json). The figures are
 reported against them and block nothing.
 [The answer page](../../architecture/publishing/how-a-digest-answer-is-written-and-checked.md)
 owns the prompt and the checks these figures score.
@@ -49,9 +49,9 @@ ended in an error.
 
 | | |
 | --- | --- |
-| Instrument | The [`digest-chat-eval`](../../../.github/workflows/digest-chat-eval.yml) workflow: each ladder step answers every case with `packages/digest-chat` |
+| Instrument | The [`curious-chat-eval`](../../../.github/workflows/curious-chat-eval.yml) workflow: each ladder step answers every case with `packages/curious-chat` |
 | Graders | Faithfulness: `vectara/hallucination_evaluation_model` against the stories the answer read. Relevance: `qwen3.5-9b` (q4_k_m) on llama.cpp |
-| Cases | 50 in [`digest-chat-cases.json`](../../../tools/digest-chat-eval/digest-chat-cases.json): 14 fact, 7 multi-story, 4 overview, 6 follow-up, 3 count, 10 unanswerable, 6 with a planted instruction; stories copied from digests of 22 to 26 December 2026 |
+| Cases | 50 in [`curious-chat-cases.json`](../../../tools/curious-chat-eval/curious-chat-cases.json): 14 fact, 7 multi-story, 4 overview, 6 follow-up, 3 count, 10 unanswerable, 6 with a planted instruction; stories copied from digests of 22 to 26 December 2026 |
 | Shares | Answered: of 37 answerable questions, counts excluded. Refusal: of 10 unanswerable. Cited: claims of answered questions. Faithful and relevant: answered questions |
 | Models | `gemma-4-E2B-it-qat-mobile-ONNX` (q2f16) at `a7f19b0`; `gemma-3-1b-it-ONNX` (q4 on the GPU, int8 on the CPU) at `a58439f` |
 | Runtime | Transformers.js 4.3.2, onnxruntime-node 1.30.0, Bun 1.5.0; GPU steps on WebGPU on GitHub `macos-15` (Apple M1, virtual); the CPU step on `ubuntu-latest` (AMD EPYC 9V74, 4 vCPU) |
@@ -69,7 +69,7 @@ by 0.1. The graders are models themselves.
 
 ## Run it again
 
-Run the `digest-chat-eval` workflow from the Actions tab, with a list of case ids
+Run the `curious-chat-eval` workflow from the Actions tab, with a list of case ids
 to answer only some. Its runs follow `browser.ladder`: each step as the processor
 it uses, and the first GPU step phones are offered also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.

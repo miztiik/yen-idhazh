@@ -46,8 +46,8 @@ import { fileURLToPath } from 'node:url';
 /** The tunable knobs. Same file `backend/idhazh/contracts/app_config.py` validates. */
 const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'config', 'idhazh.json');
 
-/** Asking the digest's own settings, declared in `packages/digest-chat`. */
-const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'digest-chat.json');
+/** Asking the digest's own settings, declared in `packages/curious-chat`. */
+const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'curious-chat', 'settings.json');
 
 /**
  * The origins the chat models download from, for `connect-src`; none while the

@@ -7,7 +7,7 @@ import { readDeviceReport } from "../src/read-device-report";
 
 // The committed ladder is the one a reader meets, so the rules are checked against it.
 const { browser: settings } = ChatConfigSchema.parse(
-  await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json(),
+  await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
 const [gemma4, gemma3Gpu, gemma3Cpu] = settings.ladder;
 

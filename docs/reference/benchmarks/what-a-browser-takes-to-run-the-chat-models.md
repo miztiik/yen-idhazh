@@ -9,7 +9,7 @@ re-run replaces these figures.
 [The loading page](../../architecture/publishing/how-a-readers-browser-loads-a-chat-model.md)
 owns the ladder. A desktop's first word after the warm-up must arrive within
 `evaluation.desktop_first_word_ms_max` in
-[`config/digest-chat.json`](../../../config/digest-chat.json), 10 s.
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), 10 s.
 
 ## Current figures
 
