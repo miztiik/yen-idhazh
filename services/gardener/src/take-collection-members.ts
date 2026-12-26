@@ -234,24 +234,3 @@ export async function takeMembers<Raw>(collection: Collection<Raw>, options: Tak
   if (over !== null) return stopped("ceiling", over.id);
   return stopped("exhausted", null);
 }
-
-/**
- * The collection this name points at, or a refusal that says why. One place a vocabulary is checked, so a parser,
- * a body and any later caller cannot disagree about which words are collections. A word outside the vocabulary
- * and a word refused by name are different answers: collapsing both into "invalid choice" loses the reason,
- * which is the only useful half of a refusal. `noun` is what the caller's vocabulary is made of.
- */
-export function refuseByName(
-  name: string, vocabulary: { allowed: readonly string[]; refused: Readonly<Record<string, string>>; noun?: string },
-): string {
-  if (vocabulary.allowed.includes(name)) return name;
-  if (Object.hasOwn(vocabulary.refused, name)) {
-    throw new TaskInputError(`${name} is refused: ${vocabulary.refused[name]}. This prunes ${vocabulary.allowed.join(", ")}`);
-  }
-  const refusedNames = Object.keys(vocabulary.refused);
-  throw new TaskInputError(
-    `a prune takes the name of a ${vocabulary.noun ?? "collection"}, not ${JSON.stringify(name)}. A path is never a name here, because a deletion primitive that `
-    + `resolved its argument against the file system is the one accident nobody can undo. This prunes ${vocabulary.allowed.join(", ")}`
-    + (refusedNames.length > 0 ? `; ${refusedNames.join(", ")} are refused by name` : ""),
-  );
-}

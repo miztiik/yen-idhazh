@@ -135,6 +135,13 @@ here, plus its bytes on the reader's page. A retrieval library or vector
 database is not used: a few thousand headlines in a bounded window rank
 directly.
 
+### Answers are plain text
+
+Model output is never rendered as markdown or HTML: a link or an image in it
+would be an injection path for a small gain in layout. The reader's verdicts stay
+on the device too, since sending them would need a recipient outside this site
+that holds the reader's words.
+
 ## See also
 
 - [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the prompt the model reads and the checks on its answer.
