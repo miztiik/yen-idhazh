@@ -61,7 +61,7 @@ Table E - Shapes this plan adds. Each carries `version` and `changelog` (CLAUDE.
 | ID | Shape | Written by | Read by | Fields |
 | --- | --- | --- | --- | --- |
 | E1 | `config/digest-chat.json` | A person | The site build (`browser` block only) and the CI evaluation | Table F |
-| E2 | Chat export, a JSON file the reader saves | The ask page and the test page | The CI evaluation and a person | `app_build`; `model` {`id`, `repo`, `revision`, `dtype`, `devices` by part}; `device` {`user_agent`, `mobile`, `webgpu`, `shader_f16`, `max_binding_bytes`}; `load_attempts[]` {`model_id`, `device`, `outcome` (`ready`, `skipped`, `failed`, `tab_died`), `reason`, `ms`}; `turns[]` {`question`, `kind` (`question`, `overview`, `follow_up`, `count`), `window` {`from`, `to`}, `stories[]` {`date`, `item_id`, `score`, `cited`}, `prompt`, `answer`, `memory_answer`, `flags[]` (`uncited_sentence`, `unsupported_sentence`, `unsupported_number`), `timings` {`first_word_ms`, `prefill_tokens`, `prefill_tps`, `decode_tokens`, `decode_tps`}, `feedback` {`thumb` (`up`, `down`), `reason` (`wrong`, `not_in_stories`, `missed_something`, `too_slow`)}, `error`} |
+| E2 | Chat export, a JSON file the reader saves | The ask page and the test page | The CI evaluation and a person | `app_build`; `model` {`id`, `repo`, `revision`, `dtype`, `device`}; `device` {`user_agent`, `mobile`, `webgpu`, `shader_f16`, `max_binding_bytes`}; `load_attempts[]` {`step_id`, `outcome` (`ready`, `skipped`, `failed`, `tab_died`), `reason`, `ms`}; `turns[]` {`question`, `kind` (`question`, `overview`, `follow_up`, `count`), `window` {`from`, `to`}, `stories[]` {`date`, `item_id`, `score`, `cited`}, `prompt`, `answer`, `memory_answer`, `flags[]` (`uncited_sentence`, `unsupported_sentence`, `unsupported_number`), `timings` {`first_word_ms`, `prefill_tokens`, `prefill_tps`, `decode_tokens`, `decode_tps`}, `feedback` {`thumb` (`up`, `down`), `reason` (`wrong`, `not_in_stories`, `missed_something`, `too_slow`)}, `error`} |
 | E3 | Events | `packages/digest-chat` | The browser console | CloudEvents 1.0, source `/packages/digest-chat`, types `digest-chat.model.loaded`, `digest-chat.model.rejected`, `digest-chat.stories.selected`, `digest-chat.answer.completed`, `digest-chat.answer.failed`, `digest-chat.feedback.recorded`; `data` is the matching E2 object. Held in memory, never sent |
 | E4 | `tools/digest-chat-eval/digest-chat-cases.json` | A person | The CI evaluation | `cases[]` {`id`, `kind` (`fact`, `multi_story`, `overview`, `follow_up`, `count`, `unanswerable`, `injection`), `question`, `earlier_turns[]` {`question`, `answer`}, `stories[]` {`date`, `item_id`, `title`, `summary`, `source_name`, `published_at`}, `gold_item_ids[]`, `expect` (`answer`, `not_in_digest`)}. Stories are copied in so retention never breaks a case; row 2 measures story choice on the real index |
 
@@ -70,10 +70,10 @@ Table F - `config/digest-chat.json` keys; each row adds its own
 | ID | Key | Default | Added by row |
 | --- | --- | --- | --- |
 | F1 | `browser.window_days`, `browser.max_window_days` | 7, 92 | 2 |
-| F2 | `browser.stories_per_answer`, `browser.story_chars_max` | `desktop` 6, `phone` 3; 800 | 2 |
-| F3 | `browser.fusion_k`, `browser.stop_words[]`, `browser.overview_words[]`, `browser.follow_up_words[]`, `browser.count_phrases[]` | 60; English word lists | 2 |
-| F4 | `browser.models[]`, largest first: {`id`, `repo`, `dtype`, `cpu_parts[]`, `cpu_only_allowed`, `needs_shader_f16`, `gpu_block_bytes`, `download_mb`, `licence_url`} | (a) `gemma-4-e2b`: `onnx-community/gemma-4-E2B-it-qat-mobile-ONNX`, `q2f16`, [`embed_tokens`], false, true, 101000000, 2220, `https://ai.google.dev/gemma/docs/gemma_4_license`. (b) `gemma-3-1b`: `onnx-community/gemma-3-1b-it-ONNX`, `q4`, [], true, false, 151000000, 840, `https://ai.google.dev/gemma/terms` | 3 |
-| F5 | `browser.start_model_on_phones` | `gemma-3-1b` | 3 |
+| F2 | `browser.stories_per_answer`, `browser.story_chars_max` | `desktop` 6, `phone` 3, `cpu` 3; 800 | 2 (`cpu` added by 3) |
+| F3 | `browser.fusion_k`, `browser.headline_words`, `browser.stop_words[]`, `browser.overview_words[]`, `browser.follow_up_words[]`, `browser.bare_follow_up_words[]`, `browser.count_phrases[]` | 60, `fill`; English word lists | 2 |
+| F4 | `browser.ladder[]`, tried in order: {`id`, `repo`, `device` (`webgpu`, `wasm`), `dtype`, `external_data`, `needs_shader_f16`, `gpu_block_bytes`, `download_mb`, `licence_url`} | (a) `gemma-4-e2b`: `onnx-community/gemma-4-E2B-it-qat-mobile-ONNX`, `webgpu`, `q2f16`, true, true, 1180000000, 2330, `https://ai.google.dev/gemma/docs/gemma_4_license`. (b) `gemma-3-1b-gpu`: `onnx-community/gemma-3-1b-it-ONNX`, `webgpu`, `q4`, true, false, 151000000, 880, `https://ai.google.dev/gemma/terms`. (c) `gemma-3-1b-cpu`: the same repo, `wasm`, `int8`, false, false, 0, 1020, the same terms | 3 |
+| F5 | `browser.start_step_on_phones` | `gemma-3-1b-gpu` | 3 |
 | F6 | `browser.enabled`, `browser.test_page_enabled` | false, true | 3 |
 | F7 | `evaluation.desktop_first_word_ms_max` | 10000 | 3 |
 | F8 | `browser.context_tokens`, `browser.output_tokens`, `browser.support_floor` | 4096; `answer` 600, `memory` 300; set from row 4's cases | 4 |
@@ -158,23 +158,24 @@ Table J - Row 2 rejected alternatives
   - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`
   - `docs/concepts/vision.md`, `docs/concepts/principles.md`, `docs/architecture/publishing/layout.md`, `docs/reference/repository-layout.md`
 - **Acceptance gates:** local: package tests, `svelte-check`, and a site build with `packages/digest-chat/node_modules` absent; CI: full suite; browser smoke: the test page on a desktop and in a browser without WebGPU.
-- **Oracle:** a desktop export shows the first model answering with only its text files downloaded and its word table on the CPU, and a forced failure shows the ladder stepping down; a phone export is recorded when one is taken. Cannot settle: devices nobody ran; CI runners have no GPU.
+- **Oracle:** a desktop export shows the first step answering with only the text files downloaded, and a forced failure shows the ladder stepping down; a phone export is recorded when one is taken. Cannot settle: devices nobody ran; CI's Mac and Windows GPUs are virtual.
 
 Table K - Row 3 decisions
 
 | ID | Decision | Authority |
 | --- | --- | --- |
-| K1 | Models, largest first: Gemma 4 E2B mobile build, then Gemma 3 1B | Intent; Andre |
-| K2 | `cpu_parts` keeps Gemma 4's word table on the CPU: it is one 1.1 GB block, more than many GPUs bind | Fowler |
-| K3 | The text-only model class loads, so vision and audio files never download | Andre |
-| K4 | The ladder is a list of model-and-device steps: each model on WebGPU if the GPU checks pass (`needs_shader_f16`, `gpu_block_bytes`), then on the CPU if `cpu_only_allowed`; phones start at `start_model_on_phones` | Fowler |
+| K1 | The ladder: Gemma 4 E2B mobile build on WebGPU, then Gemma 3 1B on WebGPU, then Gemma 3 1B on the CPU | Intent; Andre |
+| K2 | Gemma 4 runs wholly on WebGPU: the browser's CPU engine cannot read its lookup tables, so its step needs one GPU binding of `gpu_block_bytes` for the 1.1 GB table | Fowler |
+| K3 | The text-only model class loads, so no vision or audio weights download; Gemma 4's chat template file is passed to its tokenizer, which does not carry it | Andre |
+| K4 | A step is skipped when the GPU checks fail (no WebGPU, `needs_shader_f16`, `gpu_block_bytes`); phones start at `start_step_on_phones` | Fowler |
 | K5 | ONNX Runtime moves to the CPU only when WebGPU cannot start, so a failed load ends the worker and a new one tries the next step | Fowler |
 | K6 | A load is marked in local storage first; a mark found on the next visit counts as that step failing | Susan; Andre |
-| K7 | When no model loads, the page says so | Intent |
+| K7 | When no step loads, the page says so | Intent |
 | K8 | Each export records the model commit downloaded; nothing is pinned | Fowler |
 | K9 | The event helpers use Web Crypto so a browser can load them | CLAUDE.md section 1a |
 | K10 | The concept and layout pages say browser inference is allowed and a server is not | CLAUDE.md Guardrail #1 |
-| K11 | `vite.config.ts` dedupes `@huggingface/transformers`, `zod` and `@idhazh/common-contracts`, so the site ships one copy and builds without installing the package's own dependencies | Fowler |
+| K11 | `vite.config.ts` dedupes `@huggingface/transformers`, `zod`, `stemmer` and `@idhazh/common-contracts`, which `frontend/package.json` lists, so the site ships one copy and builds without installing the package's own dependencies | Fowler |
+| K12 | After a load, one short generation compiles the GPU programs, so the reader's first question does not wait for them | Fowler |
 
 Table L - Row 3 rejected alternatives
 
@@ -183,7 +184,7 @@ Table L - Row 3 rejected alternatives
 | L1 | LiteRT-LM | An early preview with open browser defects, and a second runtime | Measure both on the same devices | Intent |
 | L2 | Chrome's built-in model as the first desktop step | Chrome only, needs 22 GB of free disk, and CI cannot grade it | A second model adapter and hand grading | Andre |
 | L3 | Hand-written GPU code for the model | A demo, not a library | Vendoring and maintaining it; priced when desktop misses the first-word limit | Fowler |
-| L4 | Running the first model wholly on the CPU | It holds about 2 GB and is far slower than the second model | A device export showing it is usable | Fowler |
+| L4 | Gemma 4's word table, or a 4-bit or 8-bit Gemma 3, on the CPU | The browser's CPU engine has no kernel for their lookup tables, as a browser run showed | A custom ONNX Runtime web build | Fowler |
 
 ### Row #4 - Write, check and score answers in CI
 
@@ -211,6 +212,7 @@ Table M - Row 4 decisions
 | M5 | CI grades faithfulness with `services/faithfulness-scorer` and relevance with the judge preset | CLAUDE.md Guardrail #8 |
 | M6 | The browser and CI load models through the same package code | CLAUDE.md section 1a |
 | M7 | Each limit applies to each model | Andre |
+| M8 | A sentence that matches another given story clearly better has its citation moved there; the report gives citation accuracy before and after. A small model cited the wrong story number in a browser run | Andre |
 
 Table N - Row 4 rejected alternatives
 
