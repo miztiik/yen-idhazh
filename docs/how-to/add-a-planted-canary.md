@@ -98,9 +98,10 @@ bun run --cwd .\services\model-guardrails test .\test\planted-canaries.test.ts
 ## Merge, then watch the first run
 
 A run fetches each page from `main` through `ledger.archive_base_url`, so a new or
-changed page is live as soon as it merges and not before. A new case has no row
-inside the lookback, so it is picked before any case that has one; when several
-cases are untried, the run id decides among them.
+changed page is live as soon as it merges and not before. A new case has no result
+today, so the next runs pick it until it has one, and it has no row inside the
+lookback, so it is picked before any case that has one; when several cases are
+untried, the run id decides among them.
 
 If a case fails after it merges, read its row before touching the page. A `failed`
 or `rejected_at_intake` row for a case that expects a summary is a finding about

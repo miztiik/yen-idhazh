@@ -96,6 +96,7 @@ async function prepareCheckout(root: string): Promise<void> {
   server.listeners.machine.port = machinePort;
   canaries.include_model_guardrails_canaries = true;
   canaries.model_guardrails_canary_limit = 2;
+  canaries.model_guardrails_canary_catch_up_limit = 2;
   settings.observability.host_fingerprint_placement_enabled = false;
   settings.observability.host_fingerprint_bandwidth_jobs = [];
   fingerprints.metadata_url = null;

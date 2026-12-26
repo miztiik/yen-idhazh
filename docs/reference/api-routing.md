@@ -240,7 +240,7 @@ Table H - Model-guardrails operations
 | H2 | POST | `/api/2026-12-07/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
-| H5 | GET | `/api/2026-12-11/get-canaries` | Pick up to `model_guardrails_canary_limit` planted canaries for one `run_id`: `{canary_id, rss_url}` plus pool coverage counts. Never returns article text. |
+| H5 | GET | `/api/2026-12-11/get-canaries` | Pick the planted canaries for one `run_id`, those without a result today first ([pick order](../architecture/summarize/model-guardrails-planted-canaries.md#route-get-canaries)): `{canary_id, rss_url}` plus pool coverage counts. Never returns article text. |
 | H6 | POST | `/api/2026-12-11/persist-canary-results` | Write one `canary-runs` row per picked canary from what the planner and worker left on disk, and return outcome counts and file receipts. Standalone only, and mounted only when the listener starts with a `canary_results` scope. |
 
 H5 and H6 take a run id and case ids, never a path or text; H6 reads roots fixed

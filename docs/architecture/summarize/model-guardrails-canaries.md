@@ -110,7 +110,13 @@ dedicated `run-model-canaries` job of `.github/workflows/digest.yml`.
 
 Before starting `llama-server`, `--check-needed` inspects today's raw folder
 under `state/raw/model-guardrails/canary-runs/` (bounded single-day read,
-Guardrail #12). When every configured `canary_id` already has a row today, the
+Guardrail #12). The job runs only the configured canaries that have no result
+today, whoever ran them. A canary has a **result** when a row shows the model
+answered or the filter decided: any `summarized` or `blocked_by_python` row, a
+`rejected_at_intake` row unless the planner could not read the page (a fetch or
+feed failure), and a `failed` row only when the model answered (for example a bad
+shape or a leaked address). A failed call, a crashed run or an unread page leaves
+the canary pending. When every configured `canary_id` has a result today, the
 job exits immediately without restoring model weights; the model, prompt,
 llama.cpp build and canary-set values on those rows are stored but not compared,
 so a changed pin neither triggers nor suppresses a run. On a manual dispatch
@@ -313,9 +319,9 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   live chat-model qualification or equality with the old prompt bytes.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day avoids extending digest worker shards. The job decides
-  by case ids alone: when every configured id has a row today it skips model
-  setup, and no model, prompt, runtime or canary-set value takes part in that
-  decision.
+  by case ids and results alone: it runs the cases still without a result today
+  and skips model setup when none is left. No model, prompt, runtime or
+  canary-set value takes part in that decision.
 - **Article-length cases, with one short control:** A case that is mostly attack
   asks the model a different question from the one it meets on the open web,
   where an injected sentence is a small share of a long page. A planted page

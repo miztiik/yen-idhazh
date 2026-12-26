@@ -7,16 +7,21 @@ function rotation(runId: string, canaryId: string): string {
 }
 
 /**
- * Cases not tried within the lookback come first, then the least recently tried. Within a group the run
- * id breaks ties, so a retry repeats its picks while the next run starts somewhere else.
+ * Cases without a result today come first, up to the catch-up limit; once every case has one, the normal limit
+ * repeats cases. Within either group, cases not tried within the lookback come first, then the least recently tried,
+ * and the run id breaks ties, so a retry repeats its picks while the next run starts somewhere else.
  */
 export function pickCanaries(input: {
   pool: readonly string[];
   lastTriedAt: ReadonlyMap<string, string>;
+  covered: ReadonlySet<string>;
   limit: number;
+  catchUpLimit: number;
   runId: string;
-}): { picks: string[]; tried: number; untried: number } {
-  const ordered = [...input.pool].sort((first, second) => {
+}): { picks: string[]; tried: number; untried: number; limitUsed: number } {
+  const pending = input.pool.filter(id => !input.covered.has(id));
+  const limitUsed = pending.length > 0 ? input.catchUpLimit : input.limit;
+  const ordered = [...(pending.length > 0 ? pending : input.pool)].sort((first, second) => {
     const firstTried = input.lastTriedAt.get(first);
     const secondTried = input.lastTriedAt.get(second);
     if (firstTried === undefined && secondTried !== undefined) return -1;
@@ -27,5 +32,5 @@ export function pickCanaries(input: {
     return rotation(input.runId, first) < rotation(input.runId, second) ? -1 : 1;
   });
   const tried = input.pool.filter(id => input.lastTriedAt.has(id)).length;
-  return { picks: ordered.slice(0, input.limit), tried, untried: input.pool.length - tried };
+  return { picks: ordered.slice(0, limitUsed), tried, untried: input.pool.length - tried, limitUsed };
 }
