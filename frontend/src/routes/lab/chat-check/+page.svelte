@@ -113,7 +113,10 @@ A farm outside town grew a new wheat variety on a trial plot. It used about a th
 			});
 			const turn = turns[turns.length - 1];
 			try {
-				const reply = await worker.reply([{ role: 'user', content }], ANSWER_TOKENS, (text) => (turn.answer += text));
+				const reply = await worker.reply([{ role: 'user', content }], {
+					maxNewTokens: ANSWER_TOKENS,
+					onText: (text) => (turn.answer += text)
+				});
 				Object.assign(turn, { prompt: reply.prompt, answer: reply.answer, timings: reply.timings });
 				record('digest-chat.answer.completed', $state.snapshot(turn));
 			} catch (error) {

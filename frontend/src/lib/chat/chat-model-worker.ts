@@ -13,12 +13,16 @@ import { ONNX_RUNTIME_DIRECTORY, ONNX_RUNTIME_FILES } from '../assist/onnx-runti
 
 export type ChatWorkerRequest =
 	| { type: 'load'; step: LadderStep; modelHost: string; siteUrl: string }
-	| { type: 'reply'; messages: ChatMessage[]; maxNewTokens: number };
+	| { type: 'count'; messages: ChatMessage[] }
+	| { type: 'reply'; messages: ChatMessage[]; maxNewTokens: number }
+	/** Ends the reply being written; its `replied` carries the words written until then. */
+	| { type: 'stop' };
 
-/** One request is in flight at a time; `progress` and `text` come before its answer. */
+/** One request but `stop` is in flight at a time; `progress` and `text` come before its answer. */
 export type ChatWorkerAnswer =
 	| { type: 'progress'; bytes: number }
 	| { type: 'loaded'; revision: string | null }
+	| { type: 'counted'; tokens: number }
 	| { type: 'text'; text: string }
 	| { type: 'replied'; reply: ChatReply }
 	| { type: 'failed'; reason: string };
@@ -30,8 +34,13 @@ interface WorkerScope {
 
 const scope = self as unknown as WorkerScope;
 let model: LoadedChatModel | null = null;
+let stopping = new AbortController();
 
 scope.onmessage = async ({ data }) => {
+	if (data.type === 'stop') {
+		stopping.abort();
+		return;
+	}
 	try {
 		if (data.type === 'load') {
 			model = await loadChatModel(data.step, (env) => prepare(env, data));
@@ -39,9 +48,16 @@ scope.onmessage = async ({ data }) => {
 			return;
 		}
 		if (!model) throw new Error('no model is loaded');
+		if (data.type === 'count') {
+			scope.postMessage({ type: 'counted', tokens: model.countTokens(data.messages) });
+			return;
+		}
+		// Made before the first await, so a `stop` sent after this request reaches it.
+		stopping = new AbortController();
 		const reply = await model.reply(data.messages, {
 			maxNewTokens: data.maxNewTokens,
-			onText: (text) => scope.postMessage({ type: 'text', text })
+			onText: (text) => scope.postMessage({ type: 'text', text }),
+			signal: stopping.signal
 		});
 		scope.postMessage({ type: 'replied', reply });
 	} catch (error) {

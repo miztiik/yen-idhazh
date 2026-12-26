@@ -36,6 +36,7 @@
     "@types/d3-scale-chromatic": ">=3.1.0",
     "@types/d3-shape": ">=3.2.0",
     "@types/node": "^22.20.1",
+    "compromise": "^14.14.0",
     "culori": ">=4.0.2",
     "d3-array": ">=3.2.4",
     "d3-color": ">=3.1.0",
