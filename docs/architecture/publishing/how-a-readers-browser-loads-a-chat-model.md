@@ -126,6 +126,13 @@ until the answer ends. Ending the worker stops it at once; the cost is one more
 load from the cache. The alternative, a shared-memory flag, needs cross-origin
 isolation headers that GitHub Pages cannot send.
 
+### One library runs both models
+
+Transformers.js runs search and chat, on the GPU or the CPU. LiteRT-LM was an
+early preview with open browser defects and would be a second runtime. Chrome's
+built-in model runs in Chrome alone, needs 22 GB of free disk, and CI cannot
+grade it.
+
 ## See also
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories an answer reads.
