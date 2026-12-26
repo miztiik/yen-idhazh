@@ -180,13 +180,9 @@ body {
    A descendant `:has()` re-searches the whole page after a DOM change, and a
    chart hover changes the DOM on every pointer move. */
 .frame:has(> .frame-content > [data-surface='reading']),
-.frame:has(> .frame-content > [data-surface='archive']) {
-	--frame-content-width: none;
-}
-
-/* A conversation reads as one narrow column. */
+.frame:has(> .frame-content > [data-surface='archive']),
 .frame:has(> .frame-content > [data-surface='chat']) {
-	--frame-content-width: var(--frame-chat);
+	--frame-content-width: none;
 }
 
 /* An instrument has tables and charts where a digest has sentences, so it is

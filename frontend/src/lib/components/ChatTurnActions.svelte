@@ -109,7 +109,6 @@
 		background: var(--band-medium);
 	}
 	.run {
-		margin-inline-start: auto;
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		font-variant-numeric: tabular-nums;
