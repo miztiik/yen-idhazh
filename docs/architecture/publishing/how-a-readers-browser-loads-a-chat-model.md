@@ -37,8 +37,8 @@ itself; its button asks again.
 2. A fresh module worker loads the tokenizer and the text-only model class with
    Transformers.js, so no vision or audio weights download. A chat template kept
    in its own file, as Gemma 4's is, is fetched from the model repository.
-3. A GPU step then answers one short prompt, which compiles its GPU programs, so
-   the reader's first question does not wait for them.
+3. A GPU step then answers one short prompt, which compiles most of its GPU
+   programs before the reader's first question.
 4. A step that fails ends its worker. ONNX Runtime cannot move to another device
    after one fails, so the next step gets a new worker.
 
@@ -59,8 +59,8 @@ another tab holds the lock for is left alone.
 | ONNX Runtime for the CPU step (the plain build) | This site, the files archive search uses | The browser's HTTP cache |
 
 A browser reads a model it kept without asking the host again. The export names
-the model commit the files came from, read from the host's `x-repo-commit`
-header on `config.json`; nothing is pinned.
+the model commit the files came from, read from the `x-repo-commit` header the
+host sends on the small files it serves itself; nothing is pinned.
 
 ## What is recorded
 

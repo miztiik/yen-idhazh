@@ -23,8 +23,8 @@ export interface LoadedChatModel {
 
 /**
  * `prepare` sets the library's settings before anything is read, and `device` of the step
- * decides where it runs. A GPU step ends with one short reply, so the reader's first question
- * does not also wait for the GPU programs to compile.
+ * decides where it runs. A GPU step ends with one short reply, so most of its GPU programs
+ * are compiled before the reader's first question.
  */
 export async function loadChatModel(
   step: LadderStep, prepare: (env: ModelRuntimeEnv) => void,
