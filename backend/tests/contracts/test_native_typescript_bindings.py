@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
-from support.paths import REPO_ROOT
+from support.paths import REPO_ROOT, read_text
 
 from idhazh.contracts.task_performance import (
     COUNCIL_TASK_PERFORMANCE_VERSION,
@@ -330,10 +331,10 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         )
 
 
-def test_council_record_fields_and_refusal_vocabulary_match(
+def test_council_record_fields_and_vocabularies_match(
     typescript_schemas: dict[str, Any],
 ) -> None:
-    from idhazh.contracts.council_run_record import CouncilRunRecord
+    from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep, ShardOutcome
 
     native = CouncilRunRecord.json_schema()
     copied = typescript_schemas["CouncilRunRecord"]
@@ -341,7 +342,24 @@ def test_council_record_fields_and_refusal_vocabulary_match(
     assert normalized_shape(copied["properties"]["refused_ledger"], copied) == normalized_shape(
         native["properties"]["refused_ledger"], native,
     )
+    assert copied["properties"]["evaluation_step"]["enum"] == [step.value for step in EvaluationStep]
+    outcomes = [
+        value
+        for branch in copied["properties"]["outcome"]["anyOf"]
+        for value in branch.get("enum", [branch.get("const")])
+    ]
+    assert sorted(outcomes) == sorted(outcome.value for outcome in ShardOutcome)
     assert CouncilRunRecord.schema_version() == copied["properties"]["version"]["const"]
+
+
+def test_planner_reads_the_item_health_shape_the_model_declares() -> None:
+    from idhazh.contracts.item_health import ItemHealthRow
+
+    source = read_text(
+        REPO_ROOT / "services/feed-ingest-plan/src/read-ledger-history/item-health-version.ts"
+    )
+    stamp = re.search(r'ITEM_HEALTH_ROW_SCHEMA_VERSION = "([^"]+)"', source)
+    assert stamp is not None and stamp.group(1) == ItemHealthRow.schema_version()
 
 
 def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict[str, Any]) -> None:
