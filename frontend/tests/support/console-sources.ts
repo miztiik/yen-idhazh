@@ -19,7 +19,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'links.ts', 'offline.generated.ts', 'offline.ts', 'readstate.ts', 'reveal.ts', 'theme.ts', 'track-utc-day.ts'
 	],
 	'src/lib/assist': [
-		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'search.ts', 'session.ts', 'weights.ts'
+		'day.ts', 'encoder.ts', 'index.ts', 'loader.ts', 'month.ts', 'onnx-runtime.ts', 'search.ts', 'session.ts',
+		'weights.ts'
 	],
 	'src/lib/charts': [
 		'ChartCrosshair.svelte', 'day-slots.ts', 'deviation-mark.ts', 'fleet-cache.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',

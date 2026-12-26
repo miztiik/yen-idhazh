@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { env, pipeline } from '@huggingface/transformers';
 import { ChatConfigSchema } from '../../packages/digest-chat/src/declare-chat-config.ts';
 import { planStories, selectStories } from '../../packages/digest-chat/src/select-stories.ts';
-import { ENCODER_PATH } from '../src/lib/assist/encoder.ts';
+import { ENCODER_GRAPH_LEVEL, ENCODER_PATH } from '../src/lib/assist/encoder.ts';
 import { rank, type SearchableMonth } from '../src/lib/assist/search.ts';
 
 interface Story {
@@ -65,7 +65,10 @@ env.allowLocalModels = true;
 env.useFSCache = false;
 env.useBrowserCache = false;
 env.localModelPath = fileURLToPath(new URL('../static/assist/models/', import.meta.url));
-const extract = await pipeline('feature-extraction', ENCODER_PATH, { dtype: 'q8' });
+const extract = await pipeline('feature-extraction', ENCODER_PATH, {
+	dtype: 'q8',
+	session_options: { graphOptimizationLevel: ENCODER_GRAPH_LEVEL }
+});
 const embed = async (text: string): Promise<number[]> => {
 	// A tab cuts a query at assist.max_tokens. Transformers.js 4 will not let a caller set that cap, so a
 	// longer query fails here rather than being read further than a tab would read it.
