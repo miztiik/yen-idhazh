@@ -59,16 +59,16 @@ export class HeldChatModel {
 	choice = $derived(
 		this.plan.some((planned) => planned.step.repo === this.chosen && planned.passedOver === null) ? this.chosen : null
 	);
-	choices = $derived(listModelChoices(this.plan));
+	choices = $derived(listModelChoices(this.plan, this.failed));
 	/** What Automatic would load next. */
 	automatic = $derived(targetStep(this.plan, this.failed));
-	private retryNeeded = $derived(this.choice !== null && targetStep(this.chosenPlan(), this.failed) === null);
 	/** The step the next answer uses; a chosen model with no build left starts its builds again. */
 	target = $derived(
 		this.choice === null
 			? this.automatic
-			: (targetStep(this.chosenPlan(), this.failed) ?? targetStep(this.chosenPlan(), new Set()))
+			: (this.choices.find((choice) => choice.repo === this.choice)?.step ?? null)
 	);
+	private retryNeeded = $derived(this.choice !== null && this.target !== null && this.failed.has(this.target.id));
 	attempts = $derived(listLoadAttempts(this.plan, this.tried));
 	status = $derived.by((): ModelStatus => {
 		if (this.loading) {
@@ -158,10 +158,6 @@ export class HeldChatModel {
 	close(): void {
 		this.leaving.abort();
 		this.ready?.worker.close();
-	}
-
-	private chosenPlan(): PlannedStep[] {
-		return this.plan.filter((planned) => planned.step.repo === this.choice);
 	}
 
 	private async replan(device: DeviceReport): Promise<void> {

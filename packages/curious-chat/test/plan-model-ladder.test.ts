@@ -64,6 +64,9 @@ test("a reader chooses among models, each listed once, and a build that closed t
     ["Gemma 4 E2B", "gemma-4-e2b", false, true, false], ["Gemma 3 1B", "gemma-3-1b-cpu", true, true, false]]);
   expect(choices({ ...desktop, webgpu: false, shader_f16: false, max_binding_bytes: 0 }))
     .toEqual([["Gemma 3 1B", "gemma-3-1b-cpu", true, false, false]]);
+  // Once the GPU build failed, the model's row shows the processor build that would load.
+  const failed = listModelChoices(planModelLadder(settings, desktop, new Set()), new Set(["gemma-3-1b-gpu"]));
+  expect([failed[1]?.step.id, failed[1]?.slower]).toEqual(["gemma-3-1b-cpu", true]);
 });
 
 function memoryStorage(): MarkStorage {
