@@ -25,4 +25,3 @@ export const load: PageServerLoad = () => {
 		runtimeMb: { webgpu: megabytes(ONNX_RUNTIME_GPU_FILES), wasm: megabytes(ONNX_RUNTIME_FILES) }
 	};
 };
-
