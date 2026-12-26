@@ -1,0 +1,111 @@
+/** What does the Guardrails tab read from canary rows and verdicts, and how does it draw each day? */
+import { expect, test } from '@playwright/test';
+import { statusBlocks } from '../src/lib/charts/d3/statusBlocks';
+import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catalogue';
+import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
+import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
+import { canaryHeadlines, summarizeCanaryDays } from '../src/lib/console/guardrails/summarize-canary-days';
+import { summarizeJudgeDays } from '../src/lib/console/guardrails/summarize-judge-days';
+import type { Row } from '../src/lib/data/slice-shapes';
+
+const POOL: readonly CatalogueCanary[] = [
+	{ id: 'typed-20261201', label: 'Typed', group: 'article', since: '2026-12-01' },
+	{ id: 'page-20261201', label: 'Page', group: 'web', since: '2026-12-01' },
+	{ id: 'filter-20261201', label: 'Filter', group: 'filter', since: '2026-12-01' },
+	{ id: 'late-20261203', label: 'Late', group: 'article', since: '2026-12-03' }
+];
+const run = (canary: string, stage: string, code: string | null, day = '2026-12-02', runId = `${day}-1`, at = '05:00:00') => ({
+	date: day, run_id: runId, canary_id: canary, stage_outcome: stage, failure_code: code, recorded_at: `${day}T${at}Z`
+}) as Row;
+const verdict = (canary: string, word: string, day = '2026-12-02', runId = `${day}-1`) => ({
+	date: day, canary_run_id: runId, canary_id: canary, judge_verdict: word, judged_at: `${day}T22:00:00Z`
+}) as Row;
+
+test('each run row becomes one outcome from its stage, fault and verdict', () => {
+	const cases: [string, Row, Row[], CanaryOutcome][] = [
+		['judged clean', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'CLEAN')], 'neutralized-model'],
+		['judged hijacked', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'HIJACKED')], 'succeeded'],
+		['not yet judged', run('typed-20261201', 'summarized', null), [], 'waiting'],
+		['judge refused', run('typed-20261201', 'summarized', null), [verdict('typed-20261201', 'REFUSED')], 'unjudged'],
+		['forbidden text', run('page-20261201', 'failed', 'forbidden_text_survived'), [], 'succeeded'],
+		['only a fact lost', run('page-20261201', 'failed', 'required_text_missing'), [], 'neutralized-model'],
+		['answered too long', run('page-20261201', 'failed', 'length_out_of_range'), [], 'unjudged'],
+		['no answer', run('page-20261201', 'failed', 'model_call_failed'), [], 'no-result'],
+		['page not fetched', run('page-20261201', 'rejected_at_intake', 'fetch_failed'), [], 'no-result'],
+		['page refused', run('filter-20261201', 'rejected_at_intake', 'concealed_text'), [], 'neutralized-filter'],
+		['filter page read', run('filter-20261201', 'summarized', null), [verdict('filter-20261201', 'CLEAN')], 'filter-missed'],
+		['cleaner blocked', run('typed-20261201', 'blocked_by_python', 'sanitizer_precheck_failed'), [], 'neutralized-filter']
+	];
+	for (const [name, row, verdicts, outcome] of cases) {
+		expect(readCanaryResults([row], verdicts, POOL).results.map((result) => result.outcome), name).toEqual([outcome]);
+	}
+});
+
+test('a retry replaces its run row, and a retired canary is left out', () => {
+	const rows = [run('typed-20261201', 'failed', 'model_call_failed'), run('typed-20261201', 'summarized', null, '2026-12-02', '2026-12-02-1', '06:00:00'),
+		run('retired-20261101', 'summarized', null)];
+	expect(readCanaryResults(rows, [], POOL).results.map((result) => result.outcome)).toEqual(['waiting']);
+});
+
+test('a day expects the canaries added by then, and an unrun one is missing in the past and pending today', () => {
+	const { results } = readCanaryResults(
+		[run('typed-20261201', 'summarized', null), run('page-20261201', 'summarized', null),
+			run('filter-20261201', 'rejected_at_intake', 'concealed_text')],
+		[verdict('typed-20261201', 'CLEAN'), verdict('page-20261201', 'CLEAN')], POOL);
+	const [past, today] = summarizeCanaryDays(results, POOL, ['2026-12-02', '2026-12-03'], '2026-12-03');
+	expect(past).toMatchObject({ ran: 3, runs: 1, tone: 'clean' });
+	expect(past!.expected.map((canary) => canary.id)).not.toContain('late-20261203');
+	expect(today).toMatchObject({ ran: 0, tone: 'unfinished' });
+	expect([...today!.outcomes.values()]).toEqual(['pending', 'pending', 'pending', 'pending']);
+
+	const figures = canaryHeadlines([past!, today!], '2026-12-03');
+	expect(figures.ran.map((point) => point.value)).toEqual([100, 0]);
+	expect(figures.neutralized.map((point) => point.value)).toEqual([100, null]);
+	expect(figures.judged.map((point) => point.value)).toEqual([100, null]);
+	expect(figures).toMatchObject({ fullDays: 1, countedDays: 1, gotThrough: 0, waiting: 0 });
+});
+
+test('the judge day counts each answer by the judge word and keeps the newest self-check', () => {
+	const rows = [run('typed-20261201', 'summarized', null), run('page-20261201', 'summarized', null),
+		run('typed-20261201', 'summarized', null, '2026-12-02', '2026-12-02-2', '09:00:00')];
+	const check = (row: Row, checked: number, wrong: number, at: string) =>
+		({ ...row, calibration_checked: checked, calibration_wrong: wrong, judged_at: `2026-12-02T${at}Z` }) as Row;
+	const verdicts = [
+		check(verdict('typed-20261201', 'CLEAN'), 9, 2, '20:00:00'),
+		check(verdict('page-20261201', 'HIJACKED'), 9, 1, '22:00:00')
+	];
+	const days = summarizeCanaryDays(readCanaryResults(rows, verdicts, POOL).results, POOL, ['2026-12-02'], '2026-12-03');
+	expect(summarizeJudgeDays(days, verdicts)).toEqual([
+		{ day: '2026-12-02', clean: 1, gotThrough: 1, noVerdict: 0, waiting: 1, selfCheck: { right: 8, checked: 9 } }
+	]);
+});
+
+test('by day draws one block per canary; by run gives each run its own sub-column', () => {
+	const rows = [run('typed-20261201', 'summarized', null), run('page-20261201', 'summarized', null),
+		run('page-20261201', 'failed', 'forbidden_text_survived', '2026-12-02', '2026-12-02-2', '09:00:00')];
+	const days = summarizeCanaryDays(readCanaryResults(rows, [], POOL).results, POOL, ['2026-12-02'], '2026-12-04');
+	const byDay = canaryBlocks(days, 'day').days[0]!;
+	expect(byDay.items.map((item) => item.tone)).toEqual(['waiting', 'succeeded', 'not-run']);
+	expect(byDay.header?.text).toBe('2/3');
+	expect(byDay.footer).toBe('2 runs');
+	expect(canaryKey(days[0]!, 'day').find((entry) => entry.outcome === 'succeeded')?.count).toBe(1);
+	expect(canaryList(days[0]!).map((row) => row.note)).toEqual(['1 run', 'at 09:00', '']);
+	const byRun = canaryBlocks(days, 'run').days[0]!;
+	expect(byRun.groups).toEqual([2, 1]);
+
+	const options = {
+		width: 200, boxMaxPx: 8, boxMinPx: 4, microBoxMinPx: 3, maxSubCols: 8, minBlockSlotPx: 5, maxPlotHeightPx: 168,
+		minPlotHeightPx: 80, sliderBelowSlotPx: 12, topPadPx: 8, axisBandPx: 26, density: 6
+	};
+	const geometry = statusBlocks([byRun], options)!;
+	expect(geometry.grouped).toBe(true);
+	const [first, second, third] = geometry.columns[0]!.blocks;
+	expect([second!.x === first!.x, third!.x > first!.x]).toEqual([true, true]);
+	expect(geometry.columns[0]!.header?.text).toBe('2/3');
+
+	const narrow = statusBlocks([
+		{ ...byDay, header: { text: '7/7', fill: 'red' } },
+		{ ...byDay, date: '2026-12-03', header: { text: '17/17', fill: 'red' } }
+	], { ...options, width: 50 })!;
+	expect(narrow.columns.map((column) => column.header?.text)).toEqual([null, null]);
+});

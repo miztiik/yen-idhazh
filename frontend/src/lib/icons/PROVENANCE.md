@@ -51,6 +51,7 @@ The shared footer uses `previous-edition` from `chevron-left`, `archive` from
 `calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
 and `source-code` from `code-xml` in the same version.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
+The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
 The `pipelines` and `hardware` destination glyphs are original project artwork
 with no upstream source. `pipelines` draws two linked stages and `hardware` a
 processor package with its pins, in the same 24-unit box and `currentColor`

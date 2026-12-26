@@ -248,7 +248,7 @@ function declaredPanelQuery(expression: ts.Expression, tree: ts.SourceFile): {
 	readonly tree: ts.SourceFile; readonly columns: ts.Expression;
 } | null {
 	const origin = symbolOrigin(expression, tree);
-	if (!origin?.imported || !/\/console\/queries\/(?:judgement|machine|model|operations|pipelines|queue-wait|shared|voices)\.ts$/.test(origin.tree.fileName.replaceAll('\\', '/')) ||
+	if (!origin?.imported || !/\/console\/queries\/(?:guardrails|judgement|machine|model|operations|pipelines|queue-wait|shared|voices)\.ts$/.test(origin.tree.fileName.replaceAll('\\', '/')) ||
 		!origin.value) return null;
 	const queryTree = origin.tree;
 	let satisfied = false;
