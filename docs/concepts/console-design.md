@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -436,8 +436,9 @@ The complete per-chart utility table and drawing rules live in
 `PanelGroup` headings and anchors. Pipelines groups publishing, time and digest
 output; Summaries groups model spend and summary quality. Judgement and the Data
 explorer each keep one untitled group, because a heading over a single panel
-repeats its title and adds a rail link to nowhere new. Hardware and Voices retain
-their existing groups.
+repeats its title and adds a rail link to nowhere new. Hardware retains its
+groups. Operations and Voices keep untitled groups, because their tabs already
+name each view.
 Keep panel order, ids, readings and judged membership unchanged. The Data
 explorer is one workbench, not a stack of independent panels to split up.
 The same group links remain available inside the `<1024px` bottom sheet and its
