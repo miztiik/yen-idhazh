@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -98,6 +98,7 @@ These exist on a developer machine and in CI. None is ever committed.
 | `backend/var/evidence/` | Inside `backend/var/`, and named here because a person has to find it. One file per scored item, holding the article text and the summary a human labeller must read. Article bodies are not ours to republish, so this one is uncommittable on principle rather than on size |
 | `backend/var/council/` | Inside `backend/var/`, and named here for the same reason. **Everything one judging night carries between its jobs, and the only thing it carries**: the workflow uploads this directory and nothing else, so a file a tenant writes outside it is thrown away with the runner. One date a directory, and inside it a slot each for what was picked, what was judged, what the units measured and how each unit ended. A file is named `<date>-<tenant>-<unit>`, so eight units cannot land on one path and a file merged out of eight artifacts still says who wrote it. Nothing here is ever committed - a drawn row carries no verdict yet and the units rewrite it, while a row reaches the `content-similarity-judge/pair-verdicts` ledger once, through the ledger door, already judged, and is never edited afterwards |
 | `frontend/build/` | The built bundle. Pages rebuilds it from source on every deploy |
+| `frontend/static/assist/wasm/` | The ONNX Runtime files on-device search loads, copied from the installed library's package by `frontend/scripts/stage-onnx-runtime.ts`. A copy is not a source |
 | `frontend/static/digest/` | Staged from `frontend/public/digest/` at build time. A copy is not a source |
 | `frontend/static/lab/` | Staged at build time from the committed report pages under `frontend/public/lab/` and the design tokens and frame styles they link. A copy is not a source |
 | `frontend/static/state/` | Copied at build time from compact indexes and their named files for ledgers enabled in `config/ledgers.json`. A copy is not a source |

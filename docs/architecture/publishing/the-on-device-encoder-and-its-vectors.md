@@ -1,6 +1,6 @@
 # The on-device encoder, and what its vectors promise
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 On-device search can rank stories only when the runner and the reader's tab
 write comparable vectors. The day names its model and the browser refuses any
@@ -42,11 +42,11 @@ Three rules hold it together now.
 
 - **One identifier, and it is the runner's.** `embeddings.model_id` is a `Slug` in the payload contract - `^[a-z0-9]+(?:-[a-z0-9]+)*$` - so `all-minilm-l6-v2-quantized` is the only one of the two strings that can be written into a day at all. The browser used to hold the upstream repository's mixed-case `all-MiniLM-L6-v2` instead. That name could never have reached a payload, so reconciling to it would have meant widening a persisted contract to accommodate a spelling.
 - **The identifier and the path are different constants.** One constant used to be both, which is why the path could not be versioned without changing what the guard compares. `frontend/src/lib/assist/encoder.ts` now holds the identifier, the version and the width; `backend/tests/test_pack_vectors.py` reads that file and fails when it disagrees with `backend/idhazh/pack_vectors.py` (the identifier and the width) or with `classification_encoding.asset_directory` in `config/idhazh.json` (the directory the search encoder loads the weights from). The publisher stamps `classification_encoding.model_id` from the same file, and no test compares it with the browser's copy.
-- **The path carries the version, so different weights are a different URL.** `assist/models/<identifier>/<the date the weights were fetched>/`. A browser caches 43 MB on first search; without the date, a returning reader would answer new vectors with an old encoder and the only symptom would be worse ranking.
+- **The path carries the version, so different weights are a different URL.** `assist/models/<identifier>/<the date the weights were fetched>/`. A browser caches 36 MB on first search; without the date, a returning reader would answer new vectors with an old encoder and the only symptom would be worse ranking.
 
 The cost is paid on the day the date moves: every returning searcher downloads the encoder again, in full. That is why it moves when the weights move and at no other time.
 
-A reader whose days were written by another encoder gets one line where the offer was, and gets it **before** the download rather than after - there is nothing they can do about it, so there is nothing to prompt them about, and no reason to spend 43 MB of their connection first.
+A reader whose days were written by another encoder gets one line where the offer was, and gets it **before** the download rather than after - there is nothing they can do about it, so there is nothing to prompt them about, and no reason to spend 36 MB of their connection first.
 
 **From 2026-09-10 that guard compares two things that can really differ**, and until then it could not. The browser's encoder was the one this site published, so `model_id` could only ever match; it was a check written against a failure that had no way to happen. The second origin below is what gives it a job.
 
@@ -54,7 +54,7 @@ A reader whose days were written by another encoder gets one line where the offe
 
 Our own origin is primary and the committed weights stay. A reader whose fetch of them fails - a dead cache, a partial deploy, a network that answers this site but not that file - used to get an archive with no search in it and one sentence saying the download did not finish. Since 2026-09-10 the browser tries again at Hugging Face.
 
-**The ordering is the library's own resolution, not code of ours.** `transformers.env.allowRemoteModels` stays `false` and `allowLocalModels` stays `true`, so the first `pipeline` call can only read our copy. Nobody pays the second origin's extra 6.75 MB unless this site has already failed them, and there is no ordering code to get wrong. Only when that call throws does [frontend/src/lib/assist/weights.ts](../../../frontend/src/lib/assist/weights.ts) run.
+**The ordering is the library's own resolution, not code of ours.** `transformers.env.allowRemoteModels` stays `false` and `allowLocalModels` stays `true`, so the first `pipeline` call can only read our copy. Nobody pays the second origin's extra 6.75 MB unless this site has already failed them, and there is no ordering code to get wrong. Only when that call, or the loader's own fetch of `tokenizer_config.json` before it, fails does [frontend/src/lib/assist/weights.ts](../../../frontend/src/lib/assist/weights.ts) run.
 
 **The URL is the convenience; the manifest is the point.** `assist.model_digests` in `config/idhazh.json` holds the SHA-256 of all five encoder files. The browser hashes every arriving file and compares before a single byte reaches transformers.js. On any miss - a non-200, a truncation, a timeout or a wrong digest - the **whole set is discarded**, and the reader is told the download did not finish. Provenance is never mixed across files: five verified files or none, never four of ours and one of theirs. Without that, naming a second origin would be a permission for another party to put bytes into a reader's tab.
 
@@ -75,9 +75,24 @@ pruning. The five release assets have no published copy; reconsidering that host
 requires a fresh browser test. The probe reads the weights at `main`, not at a
 tag, and the release target families are not part of the current design.
 
-**What it costs a reader, said before they press the button.** The search panel's sentence names this site as the source, and adds one conditional clause: if this site cannot serve the files, the browser asks Hugging Face instead - about 50 MB rather than 43, because the hub does not compress the weights - and they would see the request. The unconditional half stays first and stays true either way: nothing a reader types leaves their browser. Almost nobody pays the conditional half, so it does not open the sentence; a reader deciding whether to start is still told before they start.
+**What it costs a reader, said before they press the button.** The search panel's sentence names this site as the source, and adds one conditional clause: if this site cannot serve the files, the browser asks Hugging Face instead - about 43 MB rather than 36, because the hub does not compress the weights - and they would see the request. The unconditional half stays first and stays true either way: nothing a reader types leaves their browser. Almost nobody pays the conditional half, so it does not open the sentence; a reader deciding whether to start is still told before they start.
 
 The service worker never touches any of it. It refuses an off-origin request before it looks at anything else, so the only copy of a fetched-elsewhere encoder is the one the loader put in the library's own `Cache` **after** hashing it. A worker that cached it would be a second copy nobody verified, keyed by a URL nobody checked.
+
+## The runtime comes with the library, at build time
+
+Search runs on Transformers.js 4 over ONNX Runtime's WebAssembly, on the reader's CPU, on one thread: GitHub Pages cannot send the headers that threads need. `frontend/scripts/stage-onnx-runtime.ts` copies the runtime's two files out of the `onnxruntime-web` the installed library depends on into `static/assist/wasm/`, before every build and `npm run dev`. Nothing is committed, so the runtime a reader gets is the one the library was built against.
+
+**Search loads the plain WebAssembly build.** Left alone, Transformers.js 4 asks for the build that also carries WebGPU, 26.9 MB against 14.3 MB (6.7 against 3.7 MB gzipped), and search never asks for a GPU; both builds rank the 60 labelled queries identically. `loader.ts` names the two plain files in `wasmPaths`. A feature that runs a model on a GPU has to stage the other build beside it, and keeping Transformers.js 3 for search beside 4 would ship two runtimes.
+
+**The panel's 36 MB counts the files' own bytes**, like its progress line: 22,972,370 of weights, 711,661 of tokenizer and 14,264,838 of runtime, in mebibytes. About 20 MB crosses the wire, because Pages compresses all three.
+
+**The loader works around four behaviours of Transformers.js 4**, and `frontend/tests/search.spec.ts` fails if one comes back:
+
+- It copies the runtime into Cache Storage and imports it from a `blob:` URL, which `script-src` refuses, so `useWasmCache` is off.
+- It keeps the answer to its probe of `tokenizer_config.json` for the life of the page, failed or not, so one dropped request would leave every retry without a tokenizer. The loader puts that file in the library's cache first.
+- Asked to report progress, it requests every file once more to learn its size, and downloads the weights twice. The loader counts the bytes in `env.fetch` instead.
+- `model_max_length` is read-only. The loader sets the cap in the tokenizer's config.
 
 ## A vector is a function of its own text, and of nothing it travelled with
 
@@ -152,6 +167,15 @@ no check can say which arithmetic a published day should have had.
 No pin, ceiling or hash lock guards the vector bytes, and no second encoder is
 kept as an offline fallback. A step that cannot reach the search encoder drops
 its output and a backfill repairs it later.
+
+**The browser runs the model at graph level `basic`, not the runner's `all`.** At
+`basic`, ONNX Runtime 1.22 and 1.31 give the same bits for all 60 labelled queries.
+At the default level newer releases also fold each bias into the quantised matrix
+product, which moves a query's vector (lowest cosine 0.9934 between 1.22 and 1.31),
+and the browser's results then agree with a ranking by the runner's own vectors on
+47 of those queries against 52 at `basic`. `basic` costs 0.4 ms a query, 6.5 against
+6.1 ms median on a 4-vCPU AMD EPYC 9V74 runner, and nothing on a query at the token
+cap.
 
 ## Rejected alternatives
 

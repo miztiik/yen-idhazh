@@ -11,7 +11,7 @@
  *
  * Two files a month, and different people pay for them. Every visitor browsing
  * the list downloads the JSON. Only a reader who searches downloads the sibling
- * `.bin`, and that reader has already accepted a 43 MB encoder.
+ * `.bin`, and that reader has already accepted a 36 MB encoder.
  *
  * The day view shares cached fetches through the two maps below. Archive
  * submissions use the raw readers to revalidate published files without

@@ -1,6 +1,6 @@
 # Search Quality
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 Whether the archive's on-device search finds the right story: the metric, the
 label set, how an operator measures it, and why no test gates it.
 
@@ -261,7 +261,7 @@ questions.
 ## Design rationale
 
 **The eval lives in the backend (2026-08-26).** A browser test measures whether
-search runs, not whether it works, and pays a 43 MB encoder download to do it.
+search runs, not whether it works, and pays a 36 MB encoder download to do it.
 Retrieval quality is arithmetic over committed vectors and needs no page.
 Authority: Andre.
 

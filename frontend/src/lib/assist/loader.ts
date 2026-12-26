@@ -15,7 +15,7 @@
  *    secondary control - never a page that is broken.
  * 4. **The download is described from measurement, never from a guess.** What
  *    has already arrived is read out of the browser's own cache storage, and
- *    what is arriving now is the library's own byte count. Reading this
+ *    what is arriving now is counted as the library reads it. Reading this
  *    device's disk is not telemetry: nothing is sent anywhere (Guardrail #1).
  */
 
@@ -32,35 +32,27 @@ import { fetchVerifiedWeights, injectedSource, type WeightsRefusal } from './wei
  * only after this site has already failed that reader, so this constant opens
  * the sentence and the other one qualifies it.
  *
- * Measured 2026-08-22, not rounded up from a guess: 22,972,370 bytes of
- * quantised encoder, 711,661 of tokenizer, and 21,596,019 of ONNX WASM runtime.
- * The browser caches all three, so a second visit is free. If any of those
- * files changes size, this number changes with it - a download figure that
- * drifts from the download is worse than no figure.
- *
- * The runtime is the WebGPU-capable build at 21.6 MB rather than the plain WASM
- * one at 11.1 MB. That was not the intent. transformers.js v3 bundles a
- * onnxruntime-web that requests `ort-wasm-simd-threaded.jsep.mjs` by name, and
- * neither a directory prefix, an explicit `{ mjs, wasm }` mapping, nor
- * `device: 'wasm'` redirects it - all three were tried and all three 404ed on
- * the jsep filename. The choice was 10 MB or no search, so the 10 MB was paid
- * and written down here. Worth revisiting whenever the library offers a
- * WASM-only path again.
+ * Measured 2026-12-26 in the files' own bytes: 22,972,370 of quantised encoder,
+ * 711,661 of tokenizer and 14,264,838 of ONNX WASM runtime, given in mebibytes
+ * to match the progress counter. Fewer bytes cross the wire, because Pages
+ * compresses all three. The browser keeps them, so a second visit is free. If
+ * any of those files changes size, this number changes with it - a download
+ * figure that drifts from the download is worse than no figure.
  */
-export const DOWNLOAD_MB = 43;
+export const DOWNLOAD_MB = 36;
 
 /** The same three files from the second origin, which does not compress them.
  *
- * 50 MB rather than 43. Our origin serves `model_quantized.onnx` gzipped at
+ * 43 MB rather than 36. Our origin serves `model_quantized.onnx` gzipped at
  * 16.22 MB (measured 2026-09-08 on a laptop against CloudFront AMS58-P3, n=3,
  * spread 0) where the hub serves its 22,972,370 bytes as they are, so the same
  * encoder costs about 6.75 MB more when this site could not hand it over.
  *
  * It is a second constant and not a correction to the first because almost
  * nobody pays it: the failover runs only after our own origin has already
- * failed that reader. Printing 50 to everyone would overstate the cost for the
+ * failed that reader. Printing 43 to everyone would overstate the cost for the
  * whole audience to be accurate for the few. */
-export const DOWNLOAD_MB_ELSEWHERE = 50;
+export const DOWNLOAD_MB_ELSEWHERE = 43;
 
 /** The token cap the runner truncates at, repeated here because it is not shared yet.
  *
@@ -77,7 +69,7 @@ export const DOWNLOAD_MB_ELSEWHERE = 50;
  */
 export const MAX_TOKENS = 256;
 
-/** How much of the download has arrived, from the library's own numbers.
+/** How much of the download has arrived, counted as the library reads it.
  *
  * `loaded` counts the encoder's own files and nothing else: the ONNX runtime is
  * fetched by onnxruntime-web, which reports no progress to anybody. That is why
@@ -144,20 +136,35 @@ export async function cachedEncoder(): Promise<CachedEncoder> {
 	}
 }
 
-/** Turn the library's per-file events into one running byte count. */
-function watch(report: (progress: EncoderProgress) => void) {
-	const byFile = new Map<string, number>();
+/** Fetch for the library, turning the bytes it reads into one running count.
+ *
+ * The library can report progress itself, but asking it to makes Transformers.js
+ * 4 request every file once more just to learn its size, and that request
+ * downloads the whole file.
+ */
+function countingFetch(report?: (progress: EncoderProgress) => void): typeof fetch {
+	let loaded = 0;
 	let landed = false;
-	return (event: { status: string; file?: string; loaded?: number }) => {
-		// The weights are the last and by far the largest file, so the moment they
-		// finish is the moment a byte count stops being able to say anything.
-		if (event.status === 'done' && event.file?.endsWith('.onnx')) landed = true;
-		if (event.status === 'progress' && event.file && typeof event.loaded === 'number') {
-			byFile.set(event.file, event.loaded);
-		}
-		let loaded = 0;
-		for (const bytes of byFile.values()) loaded += bytes;
-		report({ loaded, landed });
+	return async (input, init) => {
+		const response = await fetch(input, init);
+		if (!report || !response.ok || !response.body) return response;
+		const counted = response.body.pipeThrough(
+			new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+				transform(chunk, controller) {
+					loaded += chunk.byteLength;
+					report({ loaded, landed });
+					controller.enqueue(chunk);
+				},
+				// The weights are the last and by far the largest file, so the moment they
+				// finish is the moment a byte count stops being able to say anything.
+				flush() {
+					if (!String(input).endsWith('.onnx')) return;
+					landed = true;
+					report({ loaded, landed });
+				}
+			})
+		);
+		return new Response(counted, { status: response.status, headers: response.headers });
 	};
 }
 
@@ -221,6 +228,29 @@ async function seedSecondOrigin(
 	return true;
 }
 
+/** Put `tokenizer_config.json` in the library's cache before the library asks for it.
+ *
+ * Transformers.js 4 asks for this one file to decide whether the model has a
+ * tokenizer, and keeps a failed answer for as long as the page lives, so one
+ * dropped request would leave every retry without one. Fetched here first, the
+ * library finds it, and a dropped request fails before the library has asked.
+ * Without a usable cache the library asks the network itself.
+ */
+async function keepTokenizerConfig(): Promise<void> {
+	if (typeof caches === 'undefined') return;
+	const url = `${base}/assist/models/${ENCODER_PATH}/tokenizer_config.json`;
+	let cache: Cache;
+	try {
+		cache = await caches.open(MODEL_CACHE);
+		if (await cache.match(url)) return;
+	} catch {
+		return;
+	}
+	const response = await fetch(url);
+	if (!response.ok) throw new Error(`tokenizer_config.json answered ${response.status}`);
+	await cache.put(url, response).catch(() => {});
+}
+
 /** Load the encoder. Idempotent, and safe to call twice from an impatient click. */
 export async function load(onProgress?: (progress: EncoderProgress) => void): Promise<Extractor> {
 	if (extractor) return extractor;
@@ -229,7 +259,10 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 	inFlight = (async () => {
 		// Dynamic, so the library never reaches the first-load bundle. A static
 		// import here would ship transformers.js to every reader of every page.
-		const transformers = await import('@huggingface/transformers');
+		const [transformers, { ONNX_RUNTIME_DIRECTORY, ONNX_RUNTIME_FILES }] = await Promise.all([
+			import('@huggingface/transformers'),
+			import('./onnx-runtime')
+		]);
 
 		// Contract, not configuration. There is no knob for these, because a knob
 		// is a way for the same-origin promise to be turned off by accident.
@@ -246,26 +279,33 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 		transformers.env.allowRemoteModels = false;
 		transformers.env.allowLocalModels = true;
 		transformers.env.localModelPath = `${base}/assist/models/`;
+		// Left on, Transformers.js 4 copies the runtime into Cache Storage and
+		// imports it from a `blob:` URL, which `script-src` refuses.
+		transformers.env.useWasmCache = false;
 		if (transformers.env.backends?.onnx?.wasm) {
-			transformers.env.backends.onnx.wasm.wasmPaths = `${base}/assist/wasm/`;
+			const runtime = `${base}/${ONNX_RUNTIME_DIRECTORY}/`;
+			transformers.env.backends.onnx.wasm.wasmPaths = {
+				mjs: `${runtime}${ONNX_RUNTIME_FILES.mjs}`,
+				wasm: `${runtime}${ONNX_RUNTIME_FILES.wasm}`
+			};
 			// Single-threaded. Threads need cross-origin isolation, which needs
 			// headers GitHub Pages does not let us set, and the row that rejected
 			// service workers closed the other way of getting them.
 			transformers.env.backends.onnx.wasm.numThreads = 1;
 		}
 
+		// The bytes are counted here rather than by `progress_callback`, which makes
+		// Transformers.js 4 download every file twice.
+		transformers.env.fetch = countingFetch(onProgress);
 		const start = () =>
 			transformers.pipeline('feature-extraction', ENCODER_PATH, {
 				dtype: 'q8',
-				progress_callback: onProgress ? watch(onProgress) : undefined,
-				// WASM, not WebGPU. WebGPU is not the baseline.
-				//
-				// This does not pick the binary. The only runtime committed under
-				// `static/assist/wasm/` is `ort-wasm-simd-threaded.jsep.wasm` - the
-				// WebGPU-capable build, 21,596,019 bytes measured 2026-08-26 - and the
-				// header comment above says why the lighter one is not there. This line
-				// used to claim it stopped that 10 MB reaching a reader. It never did.
-				device: 'wasm'
+				// WASM, not WebGPU: WebGPU is not the baseline. This does not pick the
+				// binary; `wasmPaths` above does.
+				device: 'wasm',
+				// Not the default `all`: its graph rewrites differ between runtime releases,
+				// and a query's vector with them. At `basic` 1.22 and 1.31 give the same bits.
+				session_options: { graphOptimizationLevel: 'basic' }
 			});
 
 		// Our own origin, then - only if it failed this reader - the second one.
@@ -280,6 +320,7 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 		// the reader is told our download did not work, which is what happened.
 		let pipe;
 		try {
+			await keepTokenizerConfig();
 			pipe = await start();
 		} catch (ourOrigin) {
 			if (!(await seedSecondOrigin(onProgress))) throw ourOrigin;
@@ -287,8 +328,9 @@ export async function load(onProgress?: (progress: EncoderProgress) => void): Pr
 		}
 		// The feature-extraction pipeline hardcodes `truncation: true` and passes
 		// no length, so the cap comes from the tokenizer config. Setting it here
-		// is the only place the browser's cap can be named.
-		pipe.tokenizer.model_max_length = MAX_TOKENS;
+		// is the only place the browser's cap can be named. The library reads it
+		// from `config`; `model_max_length` itself is read-only.
+		pipe.tokenizer.config.model_max_length = MAX_TOKENS;
 		extractor = pipe as unknown as Extractor;
 		return extractor;
 	})();
