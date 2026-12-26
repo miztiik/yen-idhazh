@@ -1,7 +1,6 @@
 <script lang="ts">
 	/** Keep a configured panel order, with an optional heading, group anchor, and lazy visibility activation. */
 	import { onMount, type Snippet } from 'svelte';
-	import Icon from '$lib/icons/Icon.svelte';
 
 	let {
 		id,
@@ -101,9 +100,6 @@
 >
 	{#if heading && title !== ''}
 		<h2 class="group-title">{title}</h2>
-		<a class="group-top" href="#console-top" aria-label="Back to top" title="Back to top" data-console-group-top>
-			<Icon id="go-top" size={14} />
-		</a>
 	{/if}
 	<div class="panel-grid">{@render children()}</div>
 </section>
@@ -129,44 +125,16 @@
 		.panel-grid > :global(:has(.panel-block.wide)) { grid-column: 1 / -1; }
 	}
 
-	/* A clear step above the panel titles under it, keeping H1 > H2 > H3 > H4.
-	   The room at its end is where the back-to-top anchor sits on the same line. */
+	/* A clear step above the panel titles under it, keeping H1 > H2 > H3 > H4. */
 	.group-title {
 		margin: 0 0 var(--space-2);
 		padding-bottom: var(--space-2);
-		padding-inline-end: var(--space-8);
 		border-bottom: 1px solid var(--color-rule);
 		font-family: var(--font-display);
 		font-size: var(--console-group-title-size);
 		line-height: var(--console-group-title-leading);
 		font-weight: var(--console-group-title-weight);
 		letter-spacing: var(--console-group-title-tracking);
-		color: var(--color-text);
-	}
-
-	/* Quiet monochrome circular return control on the heading's trailing end. */
-	.group-top {
-		position: absolute;
-		inset-block-start: 0;
-		inset-inline-end: 0;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		inline-size: calc(var(--console-group-title-leading) + var(--space-1));
-		block-size: calc(var(--console-group-title-leading) + var(--space-1));
-		border: 1px solid var(--color-rule);
-		border-radius: var(--radius-full);
-		background: var(--color-surface);
-		color: var(--color-text-secondary);
-		text-decoration: none;
-		transition: border-color var(--dur-fast) var(--ease-standard),
-			background var(--dur-fast) var(--ease-standard),
-			color var(--dur-fast) var(--ease-standard);
-	}
-
-	.group-top:hover {
-		border-color: var(--color-rule-strong);
-		background: var(--color-surface-raised);
 		color: var(--color-text);
 	}
 	@media (max-width: 1023px) {

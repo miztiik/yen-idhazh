@@ -345,7 +345,7 @@
 			}
 		</style>
 	</noscript>
-	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
+	<span class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
 	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
 		{#if !isBelowDesktop}
 			<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
