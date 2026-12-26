@@ -64,6 +64,7 @@ Table E - Shapes this plan adds. Each carries `version` and `changelog` (CLAUDE.
 | E2 | Chat export, a JSON file the reader saves | The ask page and the test page | The CI evaluation and a person | `app_build`; `model` {`id`, `repo`, `revision`, `dtype`, `device`}; `device` {`user_agent`, `mobile`, `webgpu`, `shader_f16`, `max_binding_bytes`}; `load_attempts[]` {`step_id`, `outcome` (`ready`, `skipped`, `failed`, `tab_died`), `reason`, `ms`}; `turns[]` {`question`, `kind` (`question`, `overview`, `follow_up`, `count`), `window` {`from`, `to`}, `stories[]` {`date`, `item_id`, `score`, `cited`}, `prompt`, `answer`, `memory_answer`, `flags[]` (`uncited_sentence`, `unsupported_sentence`, `unsupported_number`), `timings` {`first_word_ms`, `prefill_tokens`, `prefill_tps`, `decode_tokens`, `decode_tps`}, `feedback` {`thumb` (`up`, `down`), `reason` (`wrong`, `not_in_stories`, `missed_something`, `too_slow`)}, `error`} |
 | E3 | Events | `packages/digest-chat` | The browser console | CloudEvents 1.0, source `/packages/digest-chat`, types `digest-chat.model.loaded`, `digest-chat.model.rejected`, `digest-chat.stories.selected`, `digest-chat.answer.completed`, `digest-chat.answer.failed`, `digest-chat.feedback.recorded`; `data` is the matching E2 object. Held in memory, never sent |
 | E4 | `tools/digest-chat-eval/digest-chat-cases.json` | A person | The CI evaluation | `cases[]` {`id`, `kind` (`fact`, `multi_story`, `overview`, `follow_up`, `count`, `unanswerable`, `injection`), `question`, `earlier_turns[]` {`question`, `answer`}, `stories[]` {`date`, `item_id`, `title`, `summary`, `source_name`, `published_at`}, `gold_item_ids[]`, `expect` (`answer`, `not_in_digest`)}. Stories are copied in so retention never breaks a case; row 2 measures story choice on the real index |
+| E5 | Load marks in the browser's local storage | The model loader on the page | The same page on a later visit | {`version`, `steps` by step id: {`model`, `state` (`loading`, `loaded`, `tab_died`), `revision`}} |
 
 Table F - `config/digest-chat.json` keys; each row adds its own
 
@@ -78,6 +79,7 @@ Table F - `config/digest-chat.json` keys; each row adds its own
 | F7 | `evaluation.desktop_first_word_ms_max` | 10000 | 3 |
 | F8 | `browser.context_tokens`, `browser.output_tokens`, `browser.support_floor` | 4096; `answer` 600, `memory` 300; set from row 4's cases | 4 |
 | F9 | `evaluation.judge_preset`, `cited_share_min`, `answered_share_min`, `refusal_share_min`, `faithful_score_min`, `faithful_share_min` | a `config/models/` preset from another model family; 0.95, 0.9, 0.9, 0.5, 0.9 | 4 |
+| F10 | `browser.model_host`, `browser.model_cdn_origins[]` | the model host and the CDN hosts it redirects to; they feed `connect-src` | 3 |
 
 ## 3. Rows
 
