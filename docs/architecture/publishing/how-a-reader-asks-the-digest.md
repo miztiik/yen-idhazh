@@ -18,15 +18,16 @@ implements with its own loaders and search encoder.
 
 ## The chat page
 
-`/curious-chat/` is published and linked in the footer while `browser.enabled`
-is true. Nothing a reader types leaves the device: the question is embedded by
-the site's search encoder, and the answer is written by a model in a worker.
+`/curious-chat/` is published, and linked from the reading pages' header, while
+`browser.enabled` is true. Nothing a reader types leaves the device: the question
+is embedded by the site's search encoder, and the answer is written by a model in
+a worker.
 
-It is laid out as a chat app that fills the window: its own slim bar (the way
-home, saving and the theme), no site footer, and a question box that stays at the
-bottom. On a wide screen each answer's stories sit beside its text, whose lines
-keep a readable width. Before the first question it offers
-`browser.suggestions`.
+It is laid out as a chat app that fills the window with a thin margin: its own
+slim bar (the menu, the way home and saving), where alone on the site the
+wordmark's gradient drifts slowly, no site footer, and a question box that stays
+at the bottom. On a wide screen each answer's stories sit beside its text and
+take the room left. Before the first question it offers `browser.suggestions`.
 
 - Sending the first question loads the model. A chip above the box names the
   model that will answer - Automatic, or the reader's

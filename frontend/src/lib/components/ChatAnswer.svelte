@@ -128,14 +128,14 @@
 	.answer,
 	.memory {
 		border-radius: var(--radius-xl);
-		padding: var(--space-3) var(--space-4);
+		padding: var(--space-3);
 		font-size: var(--text-base);
 		line-height: var(--leading-base);
 		overflow-wrap: anywhere;
 	}
 	.question {
 		align-self: flex-end;
-		max-inline-size: min(85%, var(--measure));
+		max-inline-size: min(85%, 90ch);
 		border-end-end-radius: var(--radius-sm);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
@@ -183,16 +183,16 @@
 		display: grid;
 		gap: var(--space-3);
 	}
-	/* Where the bubble is wide, its stories sit beside the answer instead of stretching its lines. */
+	/* Where the bubble is wide, its stories sit beside the answer and take the room left. */
 	@container (min-width: 60rem) {
 		.said.beside {
-			grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 90ch) minmax(18rem, 1fr);
 			align-items: start;
 			gap: var(--space-5);
 		}
 	}
 	.words {
-		max-inline-size: var(--measure);
+		max-inline-size: 90ch;
 	}
 	.keep {
 		white-space: nowrap;

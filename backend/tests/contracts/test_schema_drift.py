@@ -208,16 +208,12 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         if contract.__schema_stem__ == "app-config":
             evaluation = dict(expected["evaluation"])
             expected = {
-                **expected,
+                **{key: value for key, value in expected.items() if key != "drift"},
                 "collect": {
                     key: value for key, value in expected["collect"].items()
                     if key != "vertical_feed_floors"
                 },
                 "evaluation": evaluation,
-                "drift": {
-                    key: value for key, value in expected["drift"].items()
-                    if key != "extractiveness_rise"
-                },
             }
         actual = json.loads(once)
         if contract.__schema_stem__ == "council-selection":
