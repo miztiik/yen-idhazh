@@ -64,6 +64,15 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
+	/* The bar's round buttons draw their circle only under the pointer. */
+	.app .controls :global(button) {
+		border-color: transparent;
+		background: transparent;
+	}
+	.app .controls :global(button:hover) {
+		border-color: var(--color-rule-strong);
+		background: var(--color-surface-raised);
+	}
 
 	/* Identity, and the one place on a reading page a gradient appears above the
 	   fold. It encodes nothing, so it is decoration and unconstrained - the

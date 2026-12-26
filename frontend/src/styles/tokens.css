@@ -439,7 +439,6 @@
 	   at 624px and left 912px of a 1536px screen empty. */
 	--frame-reading: 1280px;
 	--frame-console: none;
-	--frame-chat: 48rem;
 	--measure: 68ch;
 	--gutter-min: 16px;
 	--gutter-max: 32px;
