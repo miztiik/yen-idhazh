@@ -64,7 +64,7 @@
 	</main>
 	<!-- A console page carries its own footer beside its menu; its error page does not. -->
 	{#if data?.ui && page.route.id !== '/archive' && (!operator || page.error)}
-		<SiteFooter repoUrl={data.ui.repo_url} {operator} {home} {previousEdition} />
+		<SiteFooter repoUrl={data.ui.repo_url} chatPage={data.ui.chat_page} {operator} {home} {previousEdition} />
 	{/if}
 	<BackToTop />
 </div>

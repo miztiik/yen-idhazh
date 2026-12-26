@@ -88,7 +88,11 @@ export interface UiConfig {
 	story_chart_geometry: StoryChartGeometryConfig;
 }
 
-export type ReaderUiConfig = UiConfig & { chart_tick_density: number };
+export type ReaderUiConfig = UiConfig & {
+	chart_tick_density: number;
+	/** `config/digest-chat.json` `browser.enabled`: whether the site offers the chat page. */
+	chat_page: boolean;
+};
 
 /** What the console needs to say whether a run went well. */
 export interface RunConfig {
@@ -862,7 +866,8 @@ export function uiConfig(): ReaderUiConfig {
 		...ui as UiConfig,
 		number_format: numberFormatConfig(),
 		story_chart_geometry: storyChartGeometryConfig(),
-		chart_tick_density: chartConfig().tick_density
+		chart_tick_density: chartConfig().tick_density,
+		chat_page: readJson<{ browser?: { enabled?: boolean } }>('config', 'digest-chat.json')?.browser?.enabled === true
 	};
 }
 

@@ -39,7 +39,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'TimingBubbles.svelte', 'timingBubbles.ts'
 	],
 	'src/lib/components': [
-		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChoiceTiles.svelte', 'CompactChartKey.svelte',
+		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatModelNotice.svelte',
+		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
 		'DeviationIcon.svelte',
 		'DigestItem.svelte', 'DigestList.svelte', 'EmptyDay.svelte', 'FailureList.svelte', 'FailureRuleRanking.svelte',

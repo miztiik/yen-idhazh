@@ -4,8 +4,8 @@
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the first step of a ladder the
-device can run, and steps down when one fails. No page asks questions about the
-digest yet; the unlinked test page is the one caller.
+device can run, and steps down when one fails. The
+[chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its caller.
 
 The code is in [`packages/digest-chat`](../../../packages/digest-chat) and
 [`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are
@@ -77,19 +77,12 @@ it with the words written so far:
 
 ## What is recorded
 
-The test page saves a [chat export](../../../packages/digest-chat/src/declare-chat-export.ts):
-the app build, the model, the device, every load attempt, and each question with
-its prompt, answer and timings. The
+The chat page saves a [chat export](../../../packages/digest-chat/src/declare-chat-export.ts)
+when the reader asks for one: the app build, the model, the device, every load
+attempt, and each question with its stories, prompt, answer, memory answer,
+flags, timings and the reader's verdict. The
 [events](../../../packages/digest-chat/src/declare-chat-events.ts) for the same
 facts are CloudEvents written to the browser console. Neither is sent anywhere.
-
-## The test page
-
-`/lab/chat-check/` is published while `browser.test_page_enabled` is true, is
-linked from nowhere and asks search engines not to index it. It shows what this
-device can run, loads a step on a tap, asks three fixed questions about three
-invented stories (one of them is not in the stories), and offers the export. The
-fixed prompts let one device's export be compared with another's.
 
 ## Limits
 

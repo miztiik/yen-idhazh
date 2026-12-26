@@ -26,6 +26,13 @@ const GRANDFATHERED: readonly ReviewedSink[] = [
 ];
 
 const ADDRESS_ALLOWED: readonly ReviewedSink[] = [
+	{ file: 'src/lib/components/ChatAnswer.svelte', attribute: 'href',
+		value: 'href={storyHref(base, turn.sources[number - 1].date, turn.sources[number - 1].item_id)}',
+		origin: 'Chat citation: links.ts storyHref over the published date and recomputed item_id of a story the answer read.' },
+	{ file: 'src/lib/components/ChatAnswer.svelte', attribute: 'href', value: 'href={storyHref(base, story.date, story.item_id)}',
+		origin: 'Chat source list: the same published date and recomputed item_id as the citation.' },
+	{ file: 'src/lib/components/ChatModelNotice.svelte', attribute: 'href', value: 'href={held.next.licence_url}',
+		origin: 'Authored ladder licence_url from config/digest-chat.json, which the schema holds to https.' },
 	{ file: 'src/lib/components/ConsoleNav.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
 		origin: 'The fixed browser destination inventory and published band routes.' },
 	{ file: 'src/lib/components/ConsoleRouteSheet.svelte', attribute: 'href', value: 'href="{base}{route.href}"',
