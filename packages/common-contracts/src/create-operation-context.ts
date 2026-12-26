@@ -1,5 +1,4 @@
 /** How is a fresh operation placed in an explicit execution and parent context? */
-import { randomBytes } from "node:crypto";
 import { OperationMetadataSchema } from "./schemas/operation-metadata.schema";
 import type { OperationLink, OperationMetadata } from "./schemas/operation-metadata.schema";
 
@@ -11,7 +10,8 @@ type ContextOptions = {
 function createIdentifier(byteLength: number, excluded?: string): string {
   let identifier: string;
   do {
-    identifier = randomBytes(byteLength).toString("hex");
+    identifier = Array.from(crypto.getRandomValues(new Uint8Array(byteLength)),
+      byte => byte.toString(16).padStart(2, "0")).join("");
   } while (identifier === "0".repeat(byteLength * 2) || identifier === excluded);
   return identifier;
 }

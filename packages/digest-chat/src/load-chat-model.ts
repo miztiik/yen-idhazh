@@ -1,0 +1,122 @@
+/** How is one ladder step loaded in this JavaScript realm, and how does it answer a prompt? */
+import type { LadderStep } from "./declare-chat-config";
+import type { ExportedTurn } from "./declare-chat-export";
+
+type Transformers = typeof import("@huggingface/transformers");
+export type ModelRuntimeEnv = Transformers["env"];
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export interface ChatReply {
+  prompt: string;
+  answer: string;
+  timings: ExportedTurn["timings"];
+}
+export interface ReplyOptions {
+  maxNewTokens: number;
+  onText?: (text: string) => void;
+}
+export interface LoadedChatModel {
+  /** The commit whose files were downloaded; null when the model host did not name it. */
+  revision: string | null;
+  reply(messages: ChatMessage[], options: ReplyOptions): Promise<ChatReply>;
+}
+
+/**
+ * `prepare` sets the library's settings before anything is read, and `device` of the step
+ * decides where it runs. A GPU step ends with one short reply, so the reader's first question
+ * does not also wait for the GPU programs to compile.
+ */
+export async function loadChatModel(
+  step: LadderStep, prepare: (env: ModelRuntimeEnv) => void,
+): Promise<LoadedChatModel> {
+  const { AutoModelForCausalLM, AutoTokenizer, TextStreamer, env } = await import("@huggingface/transformers");
+  prepare(env);
+  const repoUrl = env.remoteHost
+    + env.remotePathTemplate.replaceAll("{model}", step.repo).replaceAll("{revision}", "main");
+  // The model host names the commit on the files it serves itself, not on the large ones its CDN serves.
+  let commit: string | null = null;
+  const fetchFile = env.fetch;
+  env.fetch = async (input, init) => {
+    const response = await fetchFile(input, init);
+    if (String(input).startsWith(repoUrl)) commit ??= response.headers.get("x-repo-commit");
+    return response;
+  };
+
+  // The text-only class reads no vision or audio weights.
+  const tokenizer = await AutoTokenizer.from_pretrained(step.repo);
+  const model = await AutoModelForCausalLM.from_pretrained(step.repo, {
+    device: step.device,
+    dtype: step.dtype,
+    use_external_data_format: step.external_data,
+  });
+  // Some tokenizers, Gemma 4's among them, keep the chat template in a file of its own.
+  const chat_template: string | null = tokenizer.chat_template
+    ? null
+    : await readKeptText(env, `${repoUrl}chat_template.jinja`);
+  commit ??= await readKeptHeader(env, `${repoUrl}config.json`, "x-repo-commit");
+
+  async function reply(messages: ChatMessage[], { maxNewTokens, onText }: ReplyOptions): Promise<ChatReply> {
+    const template = { chat_template, add_generation_prompt: true } as const;
+    const prompt = tokenizer.apply_chat_template(messages, { ...template, tokenize: false }) as string;
+    const inputs = tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as
+      { input_ids: { dims: number[] } };
+    let answer = "";
+    let decoded = 0;
+    let firstWordAt: number | null = null;
+    const streamer = new TextStreamer(tokenizer, {
+      skip_prompt: true,
+      skip_special_tokens: true,
+      callback_function: text => {
+        answer += text;
+        onText?.(text);
+      },
+      token_callback_function: tokens => {
+        firstWordAt ??= performance.now();
+        decoded += tokens.length;
+      },
+    });
+    const started = performance.now();
+    await model.generate({ ...inputs, max_new_tokens: maxNewTokens, do_sample: false, streamer });
+    const ended = performance.now();
+    const firstWordMs = firstWordAt === null ? null : firstWordAt - started;
+    const prefill = inputs.input_ids.dims.at(-1) ?? 0;
+    const decodeSeconds = firstWordAt === null ? 0 : (ended - firstWordAt) / 1000;
+    return {
+      prompt,
+      answer,
+      timings: {
+        first_word_ms: firstWordMs === null ? null : Math.round(firstWordMs),
+        prefill_tokens: prefill,
+        prefill_tps: firstWordMs ? round(prefill / (firstWordMs / 1000)) : null,
+        decode_tokens: decoded,
+        decode_tps: decoded > 1 && decodeSeconds > 0 ? round((decoded - 1) / decodeSeconds) : null,
+      },
+    };
+  }
+
+  if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
+  return { revision: commit, reply };
+}
+
+const round = (value: number) => Math.round(value * 10) / 10;
+
+/** The library keeps files in this cache under their URL, so a second visit reads them without a request. */
+async function openKept(env: ModelRuntimeEnv): Promise<Cache | null> {
+  if (!env.useBrowserCache || typeof caches === "undefined") return null;
+  return caches.open(env.cacheKey).catch(() => null);
+}
+
+async function readKeptHeader(env: ModelRuntimeEnv, url: string, header: string): Promise<string | null> {
+  const held = await (await openKept(env))?.match(url);
+  return held?.headers.get(header) ?? null;
+}
+
+async function readKeptText(env: ModelRuntimeEnv, url: string): Promise<string> {
+  const cache = await openKept(env);
+  const held = await cache?.match(url);
+  if (held) return held.text();
+  const response: Response = await env.fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  await cache?.put(url, response.clone()).catch(() => {});
+  return response.text();
+}

@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url';
 import {
 	archiveOrigins,
 	assetBaseUrl,
+	chatModelOrigins,
 	connectSources,
 	encoderOrigins,
 	engineOrigins,
 	liveOrigins
 } from './asset-base.js';
+import { sharedPackagePaths } from './shared-packages.js';
 
 /** The CSP hash of every inline script `src/app.html` carries.
  *
@@ -81,6 +83,12 @@ export default {
 		adapter: clientEntryAdapter,
 		paths: { base: process.env.BASE_PATH ?? '' },
 		...(version ? { version } : {}),
+		typescript: {
+			/** @param {Record<string, any>} config */
+			config: (config) => {
+				Object.assign(config.compilerOptions.paths, sharedPackagePaths());
+			}
+		},
 		// `src/service-worker.ts` is built and shipped; registering it is ours.
 		// The framework's own snippet registers on load with no `catch`, so a
 		// browser that refuses - a private window, a policy, a test that blocks
@@ -133,7 +141,8 @@ export default {
 					...encoderOrigins(),
 					...engineOrigins(),
 					...archiveOrigins(),
-					...liveOrigins()
+					...liveOrigins(),
+					...chatModelOrigins()
 				]),
 				// The encoder is WebAssembly, which needs its own compile permission.
 				// It does NOT need 'unsafe-eval'.
