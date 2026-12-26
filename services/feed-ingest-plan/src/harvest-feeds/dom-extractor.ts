@@ -34,9 +34,10 @@ function declaresPaywall(value: unknown): boolean {
   return Object.values(value).some(declaresPaywall);
 }
 
-function publisherMetadata(document: Document): { metadata: unknown[]; malformed: boolean } {
+function publisherMetadata(document: Document): { metadata: unknown[]; scripts: Element[]; malformed: boolean } {
   let malformed = false;
   const metadata: unknown[] = [];
+  const scripts: Element[] = [];
   for (const script of document.querySelectorAll("script")) {
     if (script.getAttribute("type")?.toLowerCase() !== "application/ld+json") continue;
     let payload: unknown;
@@ -50,8 +51,21 @@ function publisherMetadata(document: Document): { metadata: unknown[]; malformed
       throw error;
     }
     metadata.push(payload);
+    scripts.push(script);
   }
-  return { metadata, malformed };
+  return { metadata, scripts, malformed };
+}
+
+// The structured-data keys that carry a whole article; schema.org's names, which cannot vary.
+const STRUCTURED_PROSE = new Set(["articleBody", "text"]);
+
+// Defuddle takes a structured-data article much longer than the page's own as the article, and no reader sees that
+// data. The paywall and length checks read it first, so only the extraction loses it.
+function removeStructuredProse(document: Document): void {
+  const { metadata, scripts } = publisherMetadata(document);
+  scripts.forEach((script, index) => {
+    script.textContent = JSON.stringify(metadata[index], (key, value: unknown) => STRUCTURED_PROSE.has(key) ? undefined : value);
+  });
 }
 
 type MetadataSources = ExtractionControls["semantic_fallback"]["title_sources"];
@@ -106,6 +120,7 @@ export async function extractArticle(html: string, configuredUrl: string, config
 
 function extractBody(document: Document, configuredUrl: string) {
   for (const node of document.querySelectorAll("script:not([type='application/ld+json']),style,template,noscript,iframe,object,embed")) node.remove();
+  removeStructuredProse(document);
   sanitizeDomText(document);
   return Defuddle(document, configuredUrl, {
     markdown: true, useAsync: false,
