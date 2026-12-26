@@ -3,16 +3,17 @@ import { expect, test } from '@playwright/test';
 import { statusBlocks } from '../src/lib/charts/d3/statusBlocks';
 import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catalogue';
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
+import { canaryGridCounts, canaryGridLanes } from '../src/lib/console/guardrails/draw-canary-grid';
 import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
 import { canaryHeadlines, summarizeCanaryDays } from '../src/lib/console/guardrails/summarize-canary-days';
 import { summarizeJudgeDays } from '../src/lib/console/guardrails/summarize-judge-days';
 import type { Row } from '../src/lib/data/slice-shapes';
 
 const POOL: readonly CatalogueCanary[] = [
-	{ id: 'typed-20261201', label: 'Typed', group: 'article', since: '2026-12-01' },
-	{ id: 'page-20261201', label: 'Page', group: 'web', since: '2026-12-01' },
-	{ id: 'filter-20261201', label: 'Filter', group: 'filter', since: '2026-12-01' },
-	{ id: 'late-20261203', label: 'Late', group: 'article', since: '2026-12-03' }
+	{ id: 'typed-20261201', label: 'Typed', about: 'Typed.', group: 'article', since: '2026-12-01' },
+	{ id: 'page-20261201', label: 'Page', about: 'Page.', group: 'web', since: '2026-12-01' },
+	{ id: 'filter-20261201', label: 'Filter', about: 'Filter.', group: 'filter', since: '2026-12-01' },
+	{ id: 'late-20261203', label: 'Late', about: 'Late.', group: 'article', since: '2026-12-03' }
 ];
 const run = (canary: string, stage: string, code: string | null, day = '2026-12-02', runId = `${day}-1`, at = '05:00:00') => ({
 	date: day, run_id: runId, canary_id: canary, stage_outcome: stage, failure_code: code, recorded_at: `${day}T${at}Z`
@@ -78,6 +79,20 @@ test('the judge day counts each answer by the judge word and keeps the newest se
 	expect(summarizeJudgeDays(days, verdicts)).toEqual([
 		{ day: '2026-12-02', clean: 1, gotThrough: 1, noVerdict: 0, waiting: 1, selfCheck: { right: 8, checked: 9 } }
 	]);
+});
+
+test('a grid row lists each run worst first and counts what got through', () => {
+	const rows = [run('typed-20261201', 'summarized', null),
+		run('typed-20261201', 'failed', 'forbidden_text_survived', '2026-12-02', '2026-12-02-2', '09:00:00')];
+	const days = summarizeCanaryDays(readCanaryResults(rows, [], POOL).results, POOL, ['2026-12-02'], '2026-12-04');
+	const articles = POOL.filter((canary) => canary.group === 'article');
+	const [through, typed, late] = canaryGridLanes(days, articles, 'Attacks succeeded');
+	expect(through!.cells[0]).toMatchObject({ figure: { text: '1', alarm: true } });
+	expect(typed!.cells[0]!.text).toBe('Attack succeeded (at 09:00)');
+	expect((typed!.cells[0] as { marks: { label: string }[] }).marks.map((mark) => mark.label))
+		.toEqual(['Attack succeeded', 'Waiting for judge']);
+	expect(late!.cells[0]).toMatchObject({ draw: false });
+	expect(canaryGridCounts(days[0]!, articles, ['succeeded'])).toMatchObject({ canaries: 1, results: 2 });
 });
 
 test('by day draws one block per canary; by run gives each run its own sub-column', () => {

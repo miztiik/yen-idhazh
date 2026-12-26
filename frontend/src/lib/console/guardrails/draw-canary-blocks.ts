@@ -31,7 +31,7 @@ const shownAs = (outcome: DayOutcome): DayOutcome => outcome === 'no-result' ? '
 const times = (results: readonly CanaryResult[]) => results.map((result) => clockTime(result.at)).join(', ');
 
 /** When the attack got through, at what time; else how many runs planted it. */
-function runNote(results: readonly CanaryResult[]): string {
+export function runNote(results: readonly CanaryResult[]): string {
 	const through = results.filter((result) => attackGotThrough(result.outcome));
 	if (through.length > 0) return `at ${times(through)}`;
 	return results.length === 0 ? '' : results.length === 1 ? '1 run' : `${results.length} runs`;
