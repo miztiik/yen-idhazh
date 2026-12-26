@@ -14,6 +14,7 @@ import { sanitizeDomText } from "./sanitize-dom";
 import { measureArticleContent } from "./content-evidence";
 import { assembleArticleConcealedText, measureNoConcealedText, measurePageConcealedText } from "./concealed-text-evidence";
 import { decodeHtmlText } from "./decode-html-text";
+import { countStyledHiddenWords } from "./measure-styled-hidden-words";
 import type { ArticleContentEvidence } from "@idhazh/common-contracts";
 
 export class ArticleExtractionError extends Error {
@@ -134,11 +135,14 @@ function extractBody(document: Document, configuredUrl: string) {
 async function extractDocument(html: string, configuredUrl: string, config: ExtractionControls) {
   const { document } = parseHTML(html);
   if (!document.documentElement) throw new ArticleExtractionError("missing-document-root");
+  // Read before the extractor removes the style sheets.
+  const styledHiddenWords = countStyledHiddenWords(document);
   const rawTitles = metadataValues(document, config.semantic_fallback.title_sources);
   const removable = new Set(config.semantic_fallback.remove_elements.length > 0
     ? document.querySelectorAll(config.semantic_fallback.remove_elements.join(",")) : []);
   const pageConcealedText = measurePageConcealedText(document, removable);
   const { metadata, ...paywall } = paywallEvidence(document, html, config.paywall_markers);
+  if (styledHiddenWords >= config.report_styled_hidden_words) paywall.warnings.push("styled-hidden-text");
   const recovered = {
     page_title: readMetadata(document, config.semantic_fallback.title_sources),
     author: readMetadata(document, config.semantic_fallback.author_sources),
