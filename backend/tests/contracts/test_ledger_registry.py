@@ -26,12 +26,13 @@ from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
 from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME, STATE_DIRNAME
 from idhazh.telemetry.traces import committed_trace_path, committed_trace_relpath
 
 pytestmark = pytest.mark.contract
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[3]
-REGISTRY: Final = REPO_ROOT / "config" / paths.REGISTRY_FILENAME
+REGISTRY: Final = REPO_ROOT / "config" / REGISTRY_FILENAME
 
 A_DAY: Final = "2026-09-18"
 STATE: Final = Path("state")
@@ -410,7 +411,7 @@ def test_the_two_forms_of_one_address_agree() -> None:
     for member in REGISTRY_ADDRESSED:
         covers = COVERS[paths.entry(member).grain]
         under = paths.path(root, member, covers).relative_to(root).as_posix()
-        assert paths.relpath(member, covers) == f"{paths.STATE_DIRNAME}/{under}"
+        assert paths.relpath(member, covers) == f"{STATE_DIRNAME}/{under}"
 
 
 @pytest.mark.parametrize(

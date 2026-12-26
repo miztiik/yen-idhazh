@@ -21,7 +21,7 @@ import pytest
 from support.paths import REPO_ROOT
 
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME
 from utilities import ledger_families
 
 pytestmark = pytest.mark.contract
@@ -33,7 +33,7 @@ AN_ONBOARDING: Final = "2026-09-01"
 def a_registry(config_dir: Path) -> Path:
     """The committed registry with the day-metrics family paused, described and dated anew."""
     held: dict[str, Any] = json.loads(
-        (REPO_ROOT / "config" / paths.REGISTRY_FILENAME).read_text(encoding="utf-8")
+        (REPO_ROOT / "config" / REGISTRY_FILENAME).read_text(encoding="utf-8")
     )
     for family in held["families"]:
         if family["name"] == LedgerName.DAY_METRICS.value:
@@ -41,7 +41,7 @@ def a_registry(config_dir: Path) -> Path:
             family["description"] = A_DESCRIPTION
             family["onboarded"] = AN_ONBOARDING
     config_dir.mkdir(parents=True)
-    (config_dir / paths.REGISTRY_FILENAME).write_text(json.dumps(held), encoding="utf-8")
+    (config_dir / REGISTRY_FILENAME).write_text(json.dumps(held), encoding="utf-8")
     return config_dir
 
 
@@ -64,7 +64,7 @@ def test_each_family_prints_its_status_its_day_and_what_it_holds(tmp_path: Path)
     assert lines[first + 1] == f"  {A_DESCRIPTION}"
     assert lines[first + 2] == "  - day-metrics: 0 files"
     registry = json.loads(
-        (tmp_path / "config" / paths.REGISTRY_FILENAME).read_text(encoding="utf-8")
+        (tmp_path / "config" / REGISTRY_FILENAME).read_text(encoding="utf-8")
     )
     for family in registry["families"]:
         assert (

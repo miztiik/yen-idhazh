@@ -25,6 +25,7 @@ from typing import Final
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerFamily, LedgerLifecycleStatus
 from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -39,7 +40,7 @@ def _family_of(which: LedgerName) -> LedgerFamily:
     for family in paths._CONFIG.families:
         if any(held.name is which for held in family.ledgers):
             return family
-    raise KeyError(f"{which.value} is in no family of config/{paths.REGISTRY_FILENAME}")
+    raise KeyError(f"{which.value} is in no family of config/{REGISTRY_FILENAME}")
 
 
 def accepts_new_rows(which: LedgerName, rows: int) -> bool:
