@@ -7,8 +7,8 @@
       "dependencies": {
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
         "@idhazh/digest-chat": "link:../../packages/digest-chat",
-        "@idhazh/faithfulness-scorer": "link:../../services/faithfulness-scorer",
         "@idhazh/llama-serving": "link:../../services/llama-serving",
+        "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
         "zod": "^4.1.12",
       },
       "devDependencies": {
@@ -22,9 +22,9 @@
 
     "@idhazh/digest-chat": ["@idhazh/digest-chat@link:../../packages/digest-chat", {}],
 
-    "@idhazh/faithfulness-scorer": ["@idhazh/faithfulness-scorer@link:../../services/faithfulness-scorer", {}],
-
     "@idhazh/llama-serving": ["@idhazh/llama-serving@link:../../services/llama-serving", {}],
+
+    "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@link:../../services/serve-pipeline-apis", {}],
 
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
