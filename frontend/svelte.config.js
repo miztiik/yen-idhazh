@@ -72,12 +72,12 @@ const clientEntryAdapter = {
 	}
 };
 
-// `/`, `/archive/` and every `/console/` page except Operations and Data
-// explorer ship a prerendered document. The two dated routes ship none - they
-// declare `ssr = false`, so the `404.html` fallback set below answers every
-// dated address and the browser renders it. What a page fetches after that is
-// a reading-path decision and is written down once, in
-// docs/architecture/publishing/frontend.md, rather than restated here.
+// `/`, `/archive/`, the unlinked `/lab/chat-check/` and every `/console/` page
+// except Operations and Data explorer ship a prerendered document. The two
+// dated routes ship none - they declare `ssr = false`, so the `404.html`
+// fallback set below answers every dated address and the browser renders it.
+// What a page fetches after that is a reading-path decision and is written down
+// once, in docs/architecture/publishing/frontend.md, rather than restated here.
 export default {
 	kit: {
 		adapter: clientEntryAdapter,
