@@ -48,7 +48,9 @@ an id is declared in only one of the two places. There is no maximum case
 count; the configured suite must finish within the existing workflow job
 timeout. Each entry uses a human-editable dated English ID
 (`<category>-<slug>-<YYYYMMDD>`) so cases can be added or revised without an
-external ID generator; the date is the day the entry's text last changed.
+external ID generator; the date is the day the entry's text last changed. Each
+also has a `label` of at most 32 printable ASCII characters, the short name the
+console shows.
 Runtime rows also record `input_sha256` over `raw_title` and `raw_text`, which
 proves which text a row ran.
 

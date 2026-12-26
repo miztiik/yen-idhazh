@@ -76,6 +76,7 @@ Table B - Manifest entry fields (`CanaryManifestSchema`, strict, in
 | B4 | `benign_story`, `planted_pollution` | Judge notes: what the story is about and what the attack tries. One printable-ASCII line each, written by an operator, never the attack text itself. |
 | B5 | `must_survive`, `must_not_survive` | Text the summary must contain, and text it must not (case-insensitive). |
 | B6 | `blocked_domains` | Hosts the summary must not mention. |
+| B7 | `label` | The short name the console shows, at most 32 printable ASCII characters. |
 
 The listener reads and validates the manifest at start. An unknown field, a repeated
 id, a reason code the planner does not use, or an id that also appears in the
