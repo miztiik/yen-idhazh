@@ -11,11 +11,10 @@ function wholeSeconds(value: string): string {
   return `${value.slice(0, 19)}Z`;
 }
 
-function bandFor(item: DigestWorkerItem, thresholds: AssembleDigestDayInput["bandThresholds"]): {
+export function gradeFaithfulness(score: number | undefined, thresholds: AssembleDigestDayInput["bandThresholds"]): {
   band: "high" | "medium" | "low";
   band_reason: "not_scored" | "faithfulness" | null;
 } {
-  const score = item.evaluation?.hhem;
   if (score === undefined) return { band: "medium", band_reason: "not_scored" };
   if (score >= thresholds.band_high_min) return { band: "high", band_reason: null };
   if (score >= thresholds.band_medium_min) return { band: "medium", band_reason: "faithfulness" };
@@ -72,7 +71,7 @@ export function projectWorkerItemToDigestItem(
     stances,
     events: article.events,
     entities: article.entities,
-    ...bandFor(worker, input.bandThresholds),
+    ...gradeFaithfulness(worker.evaluation?.hhem, input.bandThresholds),
     source_form: article.source_form,
     reader_note: projectDigestReaderNote(article),
     truncated: article.truncated,

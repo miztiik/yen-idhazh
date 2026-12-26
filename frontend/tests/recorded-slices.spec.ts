@@ -15,7 +15,6 @@ import { joinItemHosts } from '../src/lib/console/queries/shared';
 import type { SliceResult } from '../src/lib/data/slice-shapes';
 import { consoleConfig } from '../src/lib/server/config';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
 import { countersFrom, processors } from '../src/lib/console/machine/records';
 
@@ -34,13 +33,6 @@ function queriesIn(exports: Readonly<Record<string, PanelQuery>>): PanelQuery[] 
 	return [...new Map(Object.values(exports).map((query) => [query.name, query])).values()];
 }
 
-function python(args: string[]): string {
-	return execFileSync(backendPython(REPO), args, {
-		cwd: REPO, encoding: 'utf8',
-		env: { ...process.env, PYTHONPATH: path.join(REPO, 'backend') }
-	});
-}
-
 test.beforeAll(() => {
 	// An owned native fixture root keeps this logic spec independent of site builds.
 	test.setTimeout(300_000);
@@ -49,10 +41,7 @@ test.beforeAll(() => {
 	buildCanaryDay(REPO, path.join(root, 'digest'), state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', root
-	], {
-		cwd: path.join(REPO, 'frontend'), encoding: 'utf8',
-		env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }
-	});
+	], { cwd: path.join(REPO, 'frontend'), encoding: 'utf8' });
 });
 
 /** Ordering is not declared by PanelQuery; keep every row and every cell. */
@@ -204,26 +193,30 @@ test('real packed Hardware keeps CPU identity, counts and serving evidence on th
 	expect(processors(hosts.rows).some((row) => row.cpu_logical_processors === null)).toBe(true);
 });
 
-const FETCH_STATES = [
-	'import json, sys',
-	'from pathlib import Path',
-	'from idhazh.contracts.base import derive_url_key',
-	'from idhazh.contracts.item_health import ItemHealthRow, ItemStage, ItemOutcome, FailureCode',
-	'from idhazh.contracts.ledger_name import LedgerName',
-	'from utilities import build_canary_day as canary',
-	'root = Path(sys.argv[1])',
-	'rows = []',
-	'for suffix, code, status in [("rate", FailureCode.HTTP_RATE_LIMITED, 429), ("network", FailureCode.NETWORK_ERROR, None)]:',
-	'    url = "https://canary.example/fetch-" + suffix',
-	'    rows.append(ItemHealthRow(version=ItemHealthRow.schema_version(), date=canary.DATE, run_id=canary.SCORE_RUN_ID, item_id="fetch-" + suffix + "-0001", url_key=derive_url_key(url), canonical_url=url, vertical="ai", source_id="canary-" + suffix, stage=ItemStage.FETCH, outcome=ItemOutcome.FAILED, code=code, http_status=status))',
-	'canary.file_ledger_rows(root / "state", rows, ledger=LedgerName.ITEM_HEALTH, covers=canary.DATE, identity=canary._fixture_writer(canary.SCORE_RUN_ID))',
-	'canary.pack_fixture_ledgers(root / "state")',
-	'print(json.dumps({"day": canary.DATE, "rows": len(rows)}))'
-].join('\n');
+const FETCH_STATES = `
+import { join } from 'node:path';
+import { ItemHealthRowSchema } from '../packages/common-contracts/src/schemas/item-health-row.schema';
+import { deriveUrlKey } from '../packages/common-contracts/src/schemas/primitives';
+import { DATE, fixtureWriter, SCORE_RUN_ID } from './scripts/canary-day/declare-canary-day';
+import { fileLedgerWrites, packCanaryLedgers } from './scripts/canary-day/run-canary-programs';
+const state = join(process.argv[1], 'state');
+const rows = [['rate', 'http_rate_limited', 429], ['network', 'network_error', null]].map(([suffix, code, status]) => {
+	const url = 'https://canary.example/fetch-' + suffix;
+	return ItemHealthRowSchema.parse({
+		date: DATE, run_id: SCORE_RUN_ID, item_id: 'fetch-' + suffix + '-0001', url_key: deriveUrlKey(url),
+		canonical_url: url, vertical: 'ai', source_id: 'canary-' + suffix, stage: 'fetch', outcome: 'failed',
+		code, http_status: status
+	});
+});
+fileLedgerWrites(state, [{ ledger: 'item-health', covers: DATE, writer: fixtureWriter(SCORE_RUN_ID), rows }]);
+packCanaryLedgers(state);
+console.log(JSON.stringify({ day: DATE, rows: rows.length }));
+`;
 
 test('feedsFailedQuery records real 429 and network failures without moving shared canary counts', async () => {
 	const root = test.info().outputPath('fetch-states');
-	const filed: { day: string; rows: number } = JSON.parse(python(['-c', FETCH_STATES, root]).trim().split('\n').at(-1)!);
+	const printed = execFileSync('bun', ['-e', FETCH_STATES, root], { cwd: path.join(REPO, 'frontend'), encoding: 'utf8' });
+	const filed: { day: string; rows: number } = JSON.parse(printed.trim().split('\n').at(-1)!);
 	expect(filed.rows).toBe(2);
 	const query = voices.feedsFailedQuery;
 	const answer = await sliceFromDisk(path.join(root, 'state'), query.ledger, {

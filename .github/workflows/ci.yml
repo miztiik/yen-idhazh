@@ -171,17 +171,14 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
-      # Some backend tests, the canary packing tests among them, compact with the real Gardener, so this installs it and
-      # the packages it imports. The package's own check and tests run in the `gardener` job, so this adds no package
-      # to the list below. The canary files its Pages and Live telemetry records through their services.
-      - name: Install the Gardener and record services for Python tests that use them
+      # The harvest-corpus tests below read a Gardener module, so this installs it and the packages it imports. The
+      # Gardener's own check and tests run in the `gardener` job, so this adds no package to the list below.
+      - name: Install the Gardener for the harvest-corpus tests
         run: |
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
-          bun install --frozen-lockfile --cwd services/pages-publication
-          bun install --frozen-lockfile --cwd services/live-telemetry
 
       - name: Install native digest packages for Python tests
         env:
@@ -227,6 +224,11 @@ jobs:
           ruff check .
           mypy
           pytest
+
+      # This one tooling test runs real pytest, which only this job installs.
+      - name: Check that a pytest report counts only executed tests
+        if: needs.scope.outputs.tooling == 'true'
+        run: npm run test:tooling:pytest --prefix frontend
 
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
@@ -490,22 +492,15 @@ jobs:
 
       - uses: ./.github/actions/publication-runtime
 
-      # The canary builds render charts, and charts clean text through the machine listener.
+      # The search encoder, Gardener and publisher the canary build runs link the machine runtime packages.
       - uses: ./.github/actions/machine-apis
         with:
           publication_runtime_ready: 'true'
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
 
       - name: Install
         run: |
           npm ci
           npm ci --prefix ../tools/check-publication
-          pip install -e "..[dev]"
           bun install --frozen-lockfile --cwd ../services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd ../services/cluster-stories
 
