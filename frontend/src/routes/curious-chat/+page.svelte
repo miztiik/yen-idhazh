@@ -63,7 +63,7 @@
 			question = text;
 			return;
 		}
-		if (held.ready) await talk.answer(turn, held.ready.worker, held.storiesPerAnswer, held.ready.model.id);
+		if (held.ready) await talk.answer(turn, held.ready.worker, held.storiesPerAnswer, held.ready.step);
 	}
 
 	function pick(text: string) {

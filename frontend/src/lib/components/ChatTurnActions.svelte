@@ -1,9 +1,8 @@
 <script lang="ts">
-	/** What can a reader do with an answer, and how was it made? */
+	/** What can a reader do with an answer? */
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
-	import { describeAnswerRun } from '../../../../packages/curious-chat/src/describe-answer-run';
 
 	type Feedback = NonNullable<ExportedTurn['feedback']>;
 
@@ -27,10 +26,6 @@
 		['missed_something', 'Missed something'],
 		['too_slow', 'Too slow']
 	];
-
-	const run = $derived(
-		describeAnswerRun(turn.byCode ? null : turn.writtenBy, turn.record.timings, turn.record.total_ms)
-	);
 </script>
 
 <div class="actions">
@@ -56,7 +51,6 @@
 			>{unconfirmed} unconfirmed</span
 		>
 	{/if}
-	<span class="run">{run}</span>
 </div>
 
 {#if turn.record.feedback?.thumb === 'down'}
@@ -107,11 +101,6 @@
 		block-size: 0.5rem;
 		border-radius: var(--radius-full);
 		background: var(--band-medium);
-	}
-	.run {
-		color: var(--color-text-tertiary);
-		font-size: var(--text-xs);
-		font-variant-numeric: tabular-nums;
 	}
 	.reasons button {
 		block-size: 1.75rem;
