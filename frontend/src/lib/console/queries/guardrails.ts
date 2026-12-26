@@ -3,8 +3,8 @@ import type { DeclaredPanelQuery } from './declared-query';
 
 export const canaryRunsQuery = {
 	name: 'canaryRunsQuery', ledger: 'canary-runs',
-	columns: ['date', 'run_id', 'canary_id', 'stage_outcome', 'failure_code', 'recorded_at', 'model_id', 'prompt_sha256',
-		'sanitizer_version', 'llama_cpp_build', 'canary_set_version', 'method_version'],
+	columns: ['date', 'run_id', 'canary_id', 'stage_outcome', 'failure_code', 'injection_breached', 'recorded_at',
+		'model_id', 'prompt_sha256', 'sanitizer_version', 'llama_cpp_build', 'canary_set_version', 'method_version'],
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 

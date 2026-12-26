@@ -3,10 +3,18 @@ import { z } from "zod";
 import { CountSchema } from "./primitives";
 import { ItemHealthFailureCodeSchema } from "./item-health-failure.schema";
 
-// These are read projections of Python-owned contracts, not a new persisted format. Each reader ignores
+// These are read projections of the worker's saved files, not a new persisted format. Each reader ignores
 // every field it does not name, so the worker may add fields without breaking it.
 export const WORKER_SUMMARY_SUFFIX = ".summary.json";
 export const WORKER_HEALTH_SUFFIX = ".health.json";
+// The private capture of the summary call, in the worker's captures directory.
+export const WORKER_SUMMARY_CAPTURE_SUFFIX = ".summary.json";
+
+export const WorkerSummaryCaptureReadSchema = z.looseObject({
+  finish_reason: z.string(),
+  reply: z.string().nullable(),
+});
+export type WorkerSummaryCaptureRead = z.infer<typeof WorkerSummaryCaptureReadSchema>;
 
 export const WorkerSummaryReadSchema = z.looseObject({
   status: z.enum(["ok", "failed", "skipped"]),

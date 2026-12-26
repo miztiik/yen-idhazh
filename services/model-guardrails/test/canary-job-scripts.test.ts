@@ -49,14 +49,19 @@ test("the persist scope finds the planner's output from RUNNER_TEMP and refuses 
   const execution = readGuardrailsExecution(
     { GITHUB_SHA: GIT_SHA }, { runId: `${DATE}-77`, attempt: 2 }, { taskName: PLANTED_CANARIES_TASK, defaultPipeline: "digest" },
   );
-  const env = { RUNNER_TEMP: join(tmpdir(), "runner-temp"), WORKER_ITEMS_ROOT: "backend/var/run/2026-12-11/items" };
+  const env = {
+    RUNNER_TEMP: join(tmpdir(), "runner-temp"), WORKER_ITEMS_ROOT: "backend/var/run/2026-12-11/items",
+    WORKER_CAPTURES_ROOT: "backend/var/run/2026-12-11/captures",
+  };
   expect(readPlantedResultsScope(root, env, execution)).toEqual({
     attempt: 2, git_sha: GIT_SHA, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
     planner_root: "../runner-temp/feed-ingest-plan", worker_items_root: "backend/var/run/2026-12-11/items",
+    worker_captures_root: "backend/var/run/2026-12-11/captures",
   });
   for (const broken of [
-    { RUNNER_TEMP: env.RUNNER_TEMP },
-    { WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT },
+    { RUNNER_TEMP: env.RUNNER_TEMP, WORKER_CAPTURES_ROOT: env.WORKER_CAPTURES_ROOT },
+    { WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT, WORKER_CAPTURES_ROOT: env.WORKER_CAPTURES_ROOT },
+    { RUNNER_TEMP: env.RUNNER_TEMP, WORKER_ITEMS_ROOT: env.WORKER_ITEMS_ROOT },
     { ...env, WORKER_ITEMS_ROOT: "/absolute/items" },
   ]) expect(() => readPlantedResultsScope(root, broken, execution)).toThrow();
 });
@@ -164,7 +169,8 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
 
     const persisted = await persistPlantedCanaries({
       root, signal, env: {
-        ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot, CANARY_IDS: picked.canary_ids,
+        ...env, RUNNER_TEMP: runnerTemp, WORKER_ITEMS_ROOT: itemsRoot,
+        WORKER_CAPTURES_ROOT: `backend/var/run/${DATE}/captures`, CANARY_IDS: picked.canary_ids,
         LLAMA_MODEL_OBSERVATION: JSON.stringify(observation),
         LLAMA_CPP_RELEASE: JSON.stringify({ build: "b1", asset: "llama-b1-bin-ubuntu-x64.tar.gz", sha256: "c".repeat(64) }),
       },

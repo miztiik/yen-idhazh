@@ -161,6 +161,7 @@ describe("the planted-canary summarizer", () => {
       const scope = {
         attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
         plannerRoot: join(scratch, "no-planner"), workerItemsRoot,
+        workerCapturesRoot: join(scratch, "no-captures"),
       };
       const persistedRows = async (summarizerReasoning: SummarizerReasoning | undefined) => {
         const config = { ...loaded, modelsFile: THINKING_PRESET, summarizerReasoning };

@@ -351,7 +351,7 @@ jobs:
 
       # Native Work reads the same planner contract. The canary starts neither
       # the text analyzer nor the scorer; Work continues without their evidence.
-      # Its private item files go only to the canary result recorder.
+      # Its private item files and replies go only to the canary result recorder.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:
@@ -376,6 +376,7 @@ jobs:
         env:
           CANARY_IDS: ${{ steps.pick.outputs.canary_ids }}
           WORKER_ITEMS_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/items
+          WORKER_CAPTURES_ROOT: backend/var/run/${{ steps.plan.outputs.date || env.CANARY_DATE }}/captures
           LLAMA_CPP_RELEASE: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           LLAMA_MODEL_OBSERVATION: ${{ needs.plan-feed-ingestion.outputs.model_observation }}
           COMMIT_CANARIES: 'true'

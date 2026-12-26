@@ -31,13 +31,14 @@ type Environment = Readonly<Record<string, string | undefined>>;
 const ScopeEnvironmentSchema = z.object({
   RUNNER_TEMP: z.string().min(1),
   WORKER_ITEMS_ROOT: PrivatePathSchema,
+  WORKER_CAPTURES_ROOT: PrivatePathSchema,
 });
 
-/** Where the route reads what the planner and worker left. Neither root has to exist: a crashed stage leaves none. */
+/** Where the route reads what the planner and worker left. No root has to exist: a crashed stage leaves none. */
 export function readPlantedResultsScope(
   root: string, env: Environment, execution: GuardrailsExecutionIdentity,
 ): CanaryResultsScope {
-  const { RUNNER_TEMP, WORKER_ITEMS_ROOT } = ScopeEnvironmentSchema.parse(env);
+  const { RUNNER_TEMP, WORKER_ITEMS_ROOT, WORKER_CAPTURES_ROOT } = ScopeEnvironmentSchema.parse(env);
   return CanaryResultsScopeSchema.parse({
     attempt: execution.attempt,
     git_sha: execution.git_sha,
@@ -45,6 +46,7 @@ export function readPlantedResultsScope(
     task_name: execution.task_name,
     planner_root: toCheckoutRelativePosix(root, join(RUNNER_TEMP, PLANNER_DIRECTORY)),
     worker_items_root: WORKER_ITEMS_ROOT,
+    worker_captures_root: WORKER_CAPTURES_ROOT,
   });
 }
 
@@ -54,8 +56,9 @@ export function readPickedCanaryIds(text: string | undefined): string[] {
 }
 
 /**
- * Reads `CANARY_IDS` (the pick step's `canary_ids`), `RUNNER_TEMP` and `WORKER_ITEMS_ROOT` (a checkout-relative
- * directory), plus Plan's model observation and runtime release. Commits only when `COMMIT_CANARIES` is `true`.
+ * Reads `CANARY_IDS` (the pick step's `canary_ids`), `RUNNER_TEMP`, `WORKER_ITEMS_ROOT` and `WORKER_CAPTURES_ROOT`
+ * (checkout-relative directories), plus Plan's model observation and runtime release. Commits only when
+ * `COMMIT_CANARIES` is `true`.
  */
 export async function persistPlantedCanaries(input: { root: string; env: Environment; signal: AbortSignal }) {
   const { root, env } = input;

@@ -118,7 +118,10 @@ async function runPrivateShard(
   try {
     const launch = {
       ...common, root, configDirectory, performanceDirectory, visualHistoryPath, faithfulness,
-      ...(trial === undefined ? {} : { visualAttemptStateRoot: stateRoot }),
+      // A canary's refused replies are graded from the private capture, which is never uploaded or committed.
+      ...(trial === undefined
+        ? { captureDirectory: join(root, "backend", "var", "run", date, "captures") }
+        : { visualAttemptStateRoot: stateRoot }),
     };
     if (trial === undefined) {
       result = (await runAdmittedServing({
