@@ -28,7 +28,7 @@ error of the mean.
 | Instrument | [`frontend/scripts/measure-story-selection.ts`](../../../frontend/scripts/measure-story-selection.ts): meaning ranked by the site's search code, stories chosen by `packages/digest-chat` |
 | Questions | The 60 queries and 297 judgements in [`retrieval-queries.json`](../../../tests/fixtures/search/retrieval-queries.json), each read as a question |
 | Stories | The 2026-08 month index: 4086 headlines, 4084 with a vector |
-| Encoder | The committed int8 MiniLM the reader's tab loads, on the CPU |
+| Encoder | The committed int8 MiniLM the reader's tab loads, at the tab's graph level, on the CPU |
 | Settings | Similarity floor 0.35 (`assist.similarity_floor`), `fusion_k` 60, window over the whole month |
 | Machine | GitHub `ubuntu-latest`: AMD EPYC 9V45, 4 vCPU, 16 GiB; Bun 1.5.0 |
 
