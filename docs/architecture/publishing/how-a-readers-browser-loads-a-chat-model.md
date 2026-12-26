@@ -1,0 +1,120 @@
+# Which model answers on a reader's device
+
+**Last Updated**: 2026-12-26
+
+Which model writes an answer about the digest in this reader's browser, and what
+happens when it cannot load? A worker loads the first step of a ladder the
+device can run, and steps down when one fails. No page asks questions about the
+digest yet; the unlinked test page is the one caller.
+
+The code is in [`packages/digest-chat`](../../../packages/digest-chat) and
+[`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are
+`browser.ladder` and the keys beside it in
+[`config/digest-chat.json`](../../../config/digest-chat.json).
+
+## The ladder
+
+| Step | Model | Runs on | A device skips it when |
+| --- | --- | --- | --- |
+| `gemma-4-e2b` | Gemma 4 E2B, the mobile build with 2-bit weights | GPU (WebGPU) | It has no WebGPU, no 16-bit floats (`shader-f16`), or binds less than `gpu_block_bytes` in one buffer |
+| `gemma-3-1b-gpu` | Gemma 3 1B, 4-bit weights | GPU | It has no WebGPU, or binds less than `gpu_block_bytes` |
+| `gemma-3-1b-cpu` | Gemma 3 1B, 8-bit weights | CPU (WebAssembly) | Never |
+
+- A phone or tablet starts at `start_step_on_phones`.
+- Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU
+  engine cannot read its lookup tables, so that step needs a GPU that binds it
+  whole. The CPU engine cannot read the 4-bit or 8-bit block tables of Gemma 3
+  either, so the CPU step takes the `int8` build.
+- When no step loads, the page says that no model can run on this device.
+
+## Loading a step
+
+Each step has a download size and a licence, and a download starts only after a
+tap that states the size. A step that fails does not start the next one by
+itself; its button asks again.
+
+1. The page marks the step in local storage, and holds a Web Lock named for it.
+2. A fresh module worker loads the tokenizer and the text-only model class with
+   Transformers.js, so no vision or audio weights download. A chat template kept
+   in its own file, as Gemma 4's is, is fetched from the model repository.
+3. A GPU step then answers one short prompt, which compiles its GPU programs, so
+   the reader's first question does not wait for them.
+4. A step that fails ends its worker. ONNX Runtime cannot move to another device
+   after one fails, so the next step gets a new worker.
+
+### A load that kills the tab
+
+A device that runs out of memory can close the tab without an error. The mark is
+then still there on the next visit, and the step counts as failed
+(`tab_died`) until another model takes its step id, or the reader asks to try it
+again. Closing or leaving the page during a load clears the mark, and a mark
+another tab holds the lock for is left alone.
+
+## Where the files come from
+
+| Files | From | Kept in |
+| --- | --- | --- |
+| Model config, tokenizer, chat template and weights | `browser.model_host`, which redirects large files to `browser.model_cdn_origins` | The browser's Cache Storage, under the library's `transformers-cache` |
+| ONNX Runtime for a GPU step (the WebGPU build) | This site, bundled with the worker | The browser's HTTP cache |
+| ONNX Runtime for the CPU step (the plain build) | This site, the files archive search uses | The browser's HTTP cache |
+
+A browser reads a model it kept without asking the host again. The export names
+the model commit the files came from, read from the host's `x-repo-commit`
+header on `config.json`; nothing is pinned.
+
+## What is recorded
+
+The test page saves a [chat export](../../../packages/digest-chat/src/declare-chat-export.ts):
+the app build, the model, the device, every load attempt, and each question with
+its prompt, answer and timings. The
+[events](../../../packages/digest-chat/src/declare-chat-events.ts) for the same
+facts are CloudEvents written to the browser console. Neither is sent anywhere.
+
+## The test page
+
+`/lab/chat-check/` is published while `browser.test_page_enabled` is true, is
+linked from nowhere and asks search engines not to index it. It shows what this
+device can run, loads a step on a tap, asks three fixed questions about three
+invented stories (one of them is not in the stories), and offers the export. The
+fixed prompts let one device's export be compared with another's.
+
+## Limits
+
+- A load that hangs stays on screen; nothing times it out.
+- The CPU step answers slowly. [The readings](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md)
+  give load and first-word times for the devices measured; other devices are
+  not measured.
+
+## Design rationale
+
+### The worker keeps the page's Content-Security-Policy
+
+A dedicated worker started from its script's own address takes its policy from
+that script's response headers, and GitHub Pages sends none, so the page's
+`connect-src` would not bound the worker that downloads the models. The worker is
+therefore started from a `blob:` URL that imports the script, and a `blob:`
+worker keeps the page's policy.
+
+### Download hosts are listed by name
+
+The model host publishes the names of its CDN edges. The ones on the storage
+that serves these repositories are listed, without a wildcard; a reader sent to
+a name that is not listed sees the step fail, and the fix is a config edit.
+
+### The encoder stays on the page's thread
+
+Archive search embeds a question on the page's thread with the plain runtime,
+and the chat worker holds only the chat model. Moving the encoder into the
+worker would load it with the WebGPU build and throw it away with every failed
+step. The cost is two runtimes in memory once a reader uses both.
+
+### The CPU step takes the smaller runtime
+
+The WebGPU build is nearly twice the size of the plain one, and a reader who has
+searched the archive already holds the plain one.
+
+## See also
+
+- [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories an answer reads.
+- [The on-device encoder and its vectors](the-on-device-encoder-and-its-vectors.md) - search's model and runtime.
+- [What a browser takes to run the chat models](../../reference/benchmarks/what-a-browser-takes-to-run-the-chat-models.md) - load and speed readings.
