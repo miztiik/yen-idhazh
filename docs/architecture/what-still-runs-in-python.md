@@ -21,28 +21,19 @@ run, report and commit in TypeScript; Python reaches them only through the spaCy
 text-analysis service in Table A.
 
 The judge's `pair-verdicts` and `threshold-history` row validation, column
-metadata and historical admission belong to TypeScript. Python's ledger readers
-and writers reach them through a [bridge](contracts/persistence.md#the-door) that
-supplies validated dictionaries and native column descriptions. Those
-operations and the physical PyArrow renderer remain Python; `holdout-pairs`
-stays on its own route. Native tests own row behavior and frontend bindings;
-Python tests exercise the real lifecycle and original physical integrity.
+metadata and historical admission belong to TypeScript. The retained Python
+test readers and writers reach them through a
+[bridge](contracts/persistence.md#the-door) that supplies validated
+dictionaries and native column descriptions. Those tests and the physical
+PyArrow renderer remain for H5; `holdout-pairs` stays on its own route. Native
+tests own row behavior and frontend bindings; Python tests exercise the real
+lifecycle and original physical integrity.
 
-Python hand tools now read door ledgers through
-`backend/idhazh/native_ledger.py`, not through the Python renderer's reader.
-The adapter sends one strict, versioned request to
-`backend/digest-publication/src/read-operator-ledger-command.ts`; TypeScript
-uses checkout-relative POSIX roots, the registry, native historical admissions
-and `LEDGER_DECLARATIONS` to settle the answer. Python validates the complete
-response and each row against the existing Pydantic contract before an operator
-command uses it. The legacy Python ledger package remains only for retained
-producer writers in this migration phase; the hand tools do not depend on its
-read logic.
-
-Python hand tools now read door ledgers through
-`backend/idhazh/native_ledger.py`, not through the Python renderer's reader.
-The adapter sends one strict, versioned request to
-`backend/digest-publication/src/read-operator-ledger-command.ts`; TypeScript
+Production Python no longer imports the legacy `backend/idhazh/ledger/`
+package. Operator hand tools read door ledgers through
+`backend/idhazh/native_ledger.py`; that adapter sends one strict, versioned
+request to
+`backend/digest-publication/src/read-operator-ledger-command.ts`. TypeScript
 uses checkout-relative POSIX roots, the registry, native historical admissions
 and `LEDGER_DECLARATIONS` to settle the answer. It admits a selected compact
 file once for that request, then filters its rows for each requested UTC day.
@@ -52,9 +43,15 @@ keeps one bounded refusal line, at most 512 ASCII characters, naming the
 checkout-relative command file without a TypeScript source dump. A valid
 successful response may carry stderr diagnostics. The process wait comes from
 `ledger.native_ledger_timeout_seconds` in `config/idhazh.json`; a timeout raises
-instead of returning partial rows. The legacy Python ledger package remains only
-for retained producer writers in this migration phase; the hand tools do not
-depend on its read logic.
+instead of returning partial rows.
+
+Production evaluation writes use
+`backend/digest-publication/src/write-digest-evaluations.ts`, and console
+machine evidence uses
+`backend/digest-publication/src/read-console-band-host-evidence.ts`. Shared CSV
+and writer-filename helpers now live outside the legacy package, which
+production code does not load. The package and its Python test suite remain
+intact for the separate H5 removal.
 
 ## How a piece comes in
 
@@ -72,7 +69,7 @@ Table A - What is left in Python
 | A4 | Story-dataset tools: `backend/idhazh/story_dataset/`, the offline article-neighbour evaluation | A person runs them; no workflow runs them. Their encoding commands import `torch` and `sentence-transformers`, which the Python package does not install. `numpy` is not in the base install: these modules run where the `dev` extra (through `scikit-learn` and `scipy`) installs it. | A person retires them or ports them. Porting the encoding needs one text-encoder preset for each candidate that survives and a check against recorded vectors at a measured tolerance; the one candidate that runs remote model code (`trust_remote_code` in `config/encoder-comparison.json`) has no preset path (Level 5). |
 | A8 | Topic grouping and its scores: `services/track-topics/worker/` (BERTopic; `gensim` for coherence, a 27 MB wheel) | No mature TypeScript library covers BERTopic's pipeline: `umap-js` and `hdbscan-ts` give parts of it, without class-based TF-IDF, representative documents or model saving. The workers embed nothing and install no PyTorch; only the [topic service](track-topics.md) runs them. | A TypeScript pipeline whose topics a person judges as good as these on the same stories (Level 5). |
 | A10 | The test copy of the site: `backend/utilities/build_canary_day.py` | It builds the fixture site the browser tests run against with Python contracts. Ledger rows and run-shard counts cross the native canary fixture bridge to `packages/ledger-file-writer`; published pages never run it. | A TypeScript builder that writes the same fixture. |
-| A11 | Hand tools in `backend/utilities` and `idhazh telemetry`, with Python contracts and the native ledger-read bridge | A person runs them for labelling, the reference set and lookups; no digest or publication job runs them. Their ledger reads cross the strict TypeScript command boundary, while retained producer writers still use the legacy Python door. | Move each tool, then retire the remaining writer boundary. |
+| A11 | Hand tools in `backend/utilities` and `idhazh telemetry`, with Python contracts and the native ledger-read bridge | A person runs them for labelling, the reference set and lookups; no digest or publication job runs them. Production Python no longer imports the legacy ledger package; that package remains for its Python tests until H5 removes it. | Move each hand tool to TypeScript, then remove the retained test implementation in H5. |
 | A12 | The weekly drift review: `backend/utilities/drift_report.py`, run by `drift.yml` | It compares recent evaluation rows with a trailing window, read through the native ledger-read bridge, and opens an issue when something moved. It loads no model. The job installs the Python package. | A TypeScript report over the same rows. |
 
 ## See also
