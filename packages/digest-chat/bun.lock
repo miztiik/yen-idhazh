@@ -108,7 +108,7 @@
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
-    "compromise": ["compromise@14.22.0", "", { "dependencies": { "efrt": "2.9.1", "suffix-thumb": "6.1.0" }, "bin": { "compromise": "./bin/compromise.js" } }, "sha512-L9G26DAMPczOIpjObWAjRzJCd3BHC1Hmqo7gvrIgZ7HvcO5kbdP+zi0gbzJdDA29D8SKaPlHyr/ufHAAs9q+Qw=="],
+    "compromise": ["compromise@14.21.0", "", { "dependencies": { "efrt": "2.9.0", "suffix-thumb": "6.1.0" }, "bin": { "compromise": "./bin/compromise.js" } }, "sha512-b33R1jm4wbJ2I/PmhrMmQkmYs9T5pcQ/KwbwPHt63Q4FN4n7F+otgarsHV9NSV0ijuaw0RHHg/MyK+E4sFpSzg=="],
 
     "define-data-property": ["define-data-property@1.1.4", "", { "dependencies": { "es-define-property": "^1.0.0", "es-errors": "^1.3.0", "gopd": "^1.0.1" } }, "sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A=="],
 
@@ -116,7 +116,7 @@
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
-    "efrt": ["efrt@2.9.1", "", {}, "sha512-ncDcRJbkW+v9v1aDunbnZbMzSNpZQrjTK56d9Kp+OJKKMT/b0vKcQqVweiXPOKkc2V9yzk04fZbRzhWoJJwa/g=="],
+    "efrt": ["efrt@2.9.0", "", {}, "sha512-ZMAvlcu4AfmtJ4K/0hs0uofVUZPSeLG/w4yOyZawQLl9YEy8iDKIxIIPsUAlS907clC7bgD17e73vi5unwNE/g=="],
 
     "es-define-property": ["es-define-property@1.0.1", "", {}, "sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g=="],
 
