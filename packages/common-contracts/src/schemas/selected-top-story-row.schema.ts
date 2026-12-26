@@ -38,6 +38,7 @@ const leadShape = {
 };
 
 export const SelectedTopStoryRowSchema = z.strictObject(leadShape);
+export type SelectedTopStoryRow = z.infer<typeof SelectedTopStoryRowSchema>;
 export const HistoricalSelectedTopStoryRowSchema = z.strictObject({
   ...leadShape, desk: SlugSchema,
 });

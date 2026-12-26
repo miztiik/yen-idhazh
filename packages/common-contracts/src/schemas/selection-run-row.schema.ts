@@ -35,6 +35,7 @@ export const SelectionRunRowSchema = z.strictObject({
   capped_above_cutoff_count: CountSchema.nullable(),
   best_capped_score: FiniteSchema.nullable(),
 });
+export type SelectionRunRow = z.infer<typeof SelectionRunRowSchema>;
 
 export const SELECTION_RUN_ROW_VERSION = "2026-12-05";
 export const SelectionRunRowContract = {
