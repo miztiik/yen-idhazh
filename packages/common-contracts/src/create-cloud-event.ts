@@ -1,5 +1,4 @@
 /** How is a new event occurrence created for an already allocated operation? */
-import { randomUUID } from "node:crypto";
 import { readCloudEvent } from "./read-cloud-event";
 import { writeTraceContext } from "./propagate-trace-context";
 import type { CloudEvent } from "./schemas/cloud-event.schema";
@@ -16,7 +15,7 @@ export type CreateCloudEventInput<T> = {
 export function createCloudEvent<T>(input: CreateCloudEventInput<T>): CloudEvent<T> {
   return readCloudEvent({
     specversion: "1.0",
-    id: randomUUID(),
+    id: crypto.randomUUID(),
     source: input.source,
     type: input.type,
     time: new Date().toISOString(),

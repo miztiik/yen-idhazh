@@ -1,10 +1,57 @@
 {
   "version": "2026-12-26",
   "browser": {
+    "enabled": false,
+    "test_page_enabled": true,
     "window_days": 7,
     "max_window_days": 92,
-    "stories_per_answer": { "desktop": 6, "phone": 3 },
+    "stories_per_answer": { "desktop": 6, "phone": 3, "cpu": 3 },
     "story_chars_max": 800,
+    "ladder": [
+      {
+        "id": "gemma-4-e2b",
+        "repo": "onnx-community/gemma-4-E2B-it-qat-mobile-ONNX",
+        "device": "webgpu",
+        "dtype": "q2f16",
+        "external_data": true,
+        "needs_shader_f16": true,
+        "gpu_block_bytes": 1180000000,
+        "download_mb": 2330,
+        "licence_url": "https://ai.google.dev/gemma/docs/gemma_4_license"
+      },
+      {
+        "id": "gemma-3-1b-gpu",
+        "repo": "onnx-community/gemma-3-1b-it-ONNX",
+        "device": "webgpu",
+        "dtype": "q4",
+        "external_data": true,
+        "needs_shader_f16": false,
+        "gpu_block_bytes": 151000000,
+        "download_mb": 880,
+        "licence_url": "https://ai.google.dev/gemma/terms"
+      },
+      {
+        "id": "gemma-3-1b-cpu",
+        "repo": "onnx-community/gemma-3-1b-it-ONNX",
+        "device": "wasm",
+        "dtype": "int8",
+        "external_data": false,
+        "needs_shader_f16": false,
+        "gpu_block_bytes": 0,
+        "download_mb": 1020,
+        "licence_url": "https://ai.google.dev/gemma/terms"
+      }
+    ],
+    "start_step_on_phones": "gemma-3-1b-gpu",
+    "model_host": "https://huggingface.co",
+    "model_cdn_origins": [
+      "https://aws.cdn.hf.co",
+      "https://us.aws.cdn.hf.co",
+      "https://us-east-1.aws.cdn.hf.co",
+      "https://us-west-2.aws.cdn.hf.co",
+      "https://eu-west-3.aws.cdn.hf.co",
+      "https://ap-southeast-1.aws.cdn.hf.co"
+    ],
     "fusion_k": 60,
     "headline_words": "fill",
     "stop_words": [
@@ -64,5 +111,8 @@
       "how many of the stories", "how many of the headlines", "how many times", "how often",
       "number of stories", "number of articles", "number of headlines", "count the stories", "count the headlines"
     ]
+  },
+  "evaluation": {
+    "desktop_first_word_ms_max": 10000
   }
 }

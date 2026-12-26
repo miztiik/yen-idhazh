@@ -6,7 +6,8 @@ export const EXPECT: RouteExpect = {
 		{
 			id: 'judge-observations', title: 'Judge: Content Similarity',
 			panels: ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
-		}
+		},
+		{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: ['canary-runs', 'canary-judge'] }
 	],
 	verdict: null,
 	runSquares: false,

@@ -22,6 +22,10 @@
 		background: transparent;
 		border: 1px solid var(--outcome-fill);
 	}
+	[data-pattern='dot'] {
+		background: radial-gradient(circle, var(--outcome-fill) 0 1.5px, transparent 2px);
+		border: 1px solid var(--outcome-fill);
+	}
 	[data-pattern='stripe-vertical'] {
 		background-image: repeating-linear-gradient(90deg, transparent 0 2px, var(--color-surface) 2px 3px);
 	}
