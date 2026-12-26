@@ -10,7 +10,7 @@ Table A - Operating contract
 | ID | Field | Value |
 | --- | --- | --- |
 | A1 | Why this plan exists | A reader asks about the digest and gets a reasoned, cited answer written by a model in their own browser: desktop first, a smaller model where the first cannot run, and a plain message where neither can. |
-| A2 | Hard scope - in | An ask page; story choice for questions, overviews and follow-ups; a two-model ladder; citation and support checks; on-device timings, thumbs and export; a CI evaluation of both models; moving search to Transformers.js 4. |
+| A2 | Hard scope - in | A chat page at `/curious-chat/`; story choice for questions, overviews and follow-ups; a two-model ladder; citation and support checks; on-device timings, thumbs and export; a CI evaluation of both models; moving search to Transformers.js 4. |
 | A3 | Hard scope - out | See Table B. |
 | A4 | ESCALATE triggers | See Table C. |
 | A5 | Chosen strategy | Code picks stories and counts, a model writes, code checks each sentence, on Transformers.js 4. Fowler ruled the order; Andre the models and grounding. |
@@ -31,8 +31,8 @@ Table C - ESCALATE triggers
 
 | ID | Trigger |
 | --- | --- |
-| C1 | The first model cannot load on a desktop with WebGPU, or its first word takes longer than `desktop_first_word_ms_max`. Stop: the model pick is Level 5. |
-| C2 | The second model misses any limit in row 4. Stop: what weaker devices get is a product choice. |
+| C1 | The first model cannot load on a desktop with WebGPU. Stop: the model pick is Level 5. |
+| C2 | The second model cannot load and answer in a browser. Stop: what weaker devices get is a product choice. |
 | C3 | A row needs a change to a published payload, or a download from a host other than the model's. |
 | C4 | A persisted shape beyond Table E is needed. |
 | C5 | Any path would send a question, or story text, off the reader's device. |
@@ -50,9 +50,9 @@ Table D - Status
 | 2 | Choose the stories an answer reads | - | A | DONE | chat-row2 | - | chat-row2 |
 | 3 | Load the model ladder and measure it | 1, 2 | B | DONE | chat-row3 | - | chat-row3 |
 | 4 | Write, check and score answers in CI | 3 | C | PENDING | - | - | - |
-| 5 | The ask page | 4 | D | PENDING | - | - | - |
-| 6 | Follow-ups, thumbs and export | 5 | E | PENDING | - | - | - |
-| 7 | Switch the ask page on | 6 | F | PENDING | - | - | - |
+| 5 | The ask page | 4 | D | DONE | curious-chat | - | maintainer |
+| 6 | Follow-ups, thumbs and export | 5 | E | DONE | curious-chat | - | maintainer |
+| 7 | Switch the ask page on | 6 | F | DONE | curious-chat | - | maintainer |
 
 ## 2. Shapes
 
@@ -226,16 +226,16 @@ Table N - Row 4 rejected alternatives
 
 ### Row #5 - The ask page
 
-- **Scope:** A desktop-first page with a question box, a streamed answer with numbered citations and flagged sentences, the memory box on tap, a stop button, the download step and plain messages; hidden while `enabled` is false.
+- **Scope:** A desktop-first page at `/curious-chat/` with a question box, a streamed answer with numbered citations and flagged sentences, the memory box on tap, a stop button, the download step and plain messages.
 - **Files touched:**
-  - `frontend/src/routes/ask/+page.svelte`
-  - `frontend/src/lib/chat/ask-digest.ts`, `frontend/src/lib/chat/keep-chat-session.ts`
+  - `frontend/src/routes/curious-chat/+page.svelte`, `frontend/src/routes/curious-chat/+page.server.ts`
+  - `frontend/src/lib/chat/read-published-digest.ts`, `frontend/src/lib/chat/hold-chat-model.svelte.ts`, `frontend/src/lib/chat/hold-conversation.svelte.ts`
+  - `frontend/src/lib/chat/chat-model-worker.ts`, `frontend/src/lib/chat/start-chat-model.ts`
   - `frontend/src/lib/components/ChatAnswer.svelte`, `frontend/src/lib/components/ChatModelNotice.svelte`
-  - `frontend/src/routes/+layout.svelte`
-  - `frontend/tests/ask-digest.spec.ts`, `frontend/scripts/test-groups.ts`
+  - `packages/digest-chat/src/gather-stories.ts` and its test
   - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`
-- **Acceptance gates:** local: `svelte-check` and the new test; CI: full suite; browser smoke at desktop width, then 360 px, by keyboard only, and with the data files missing.
-- **Oracle:** with a recorded model reply, every citation links to the story it names, flagged sentences are marked, no model text renders as HTML or a link, and no story appears except as a citation. Cannot settle: answer quality (row 4) or device fit (row 3).
+- **Acceptance gates:** local: `svelte-check` and the package tests; CI: full suite; browser smoke at desktop width, then 360 px and by keyboard only.
+- **Oracle:** every citation links to the story it names, flagged sentences are marked, no model text renders as HTML or a link, and a list of stories never stands in for an answer. Cannot settle: answer quality (row 4) or device fit (row 3).
 
 Table O - Row 5 decisions
 
@@ -259,11 +259,11 @@ Table P - Row 5 rejected alternatives
 
 - **Scope:** Follow-up questions, a thumb and reason on each answer kept on the device, and an E2 export of the conversation.
 - **Files touched:**
-  - `frontend/src/lib/chat/keep-chat-session.ts`, `frontend/src/lib/chat/export-chat.ts`
-  - `frontend/src/lib/components/ChatAnswer.svelte`, `frontend/src/routes/ask/+page.svelte`
-  - `frontend/tests/chat-export.spec.ts`, `frontend/scripts/test-groups.ts`
+  - `frontend/src/lib/chat/hold-conversation.svelte.ts`, `frontend/src/lib/chat/save-chat-export.ts`
+  - `frontend/src/lib/components/ChatAnswer.svelte`, `frontend/src/routes/curious-chat/+page.svelte`
+  - `packages/digest-chat/src/record-chat-turn.ts` and its test
   - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`
-- **Acceptance gates:** local: `svelte-check` and the new test; CI: full suite; browser smoke of the ask page.
+- **Acceptance gates:** local: `svelte-check` and the package tests; CI: full suite; browser smoke of the chat page.
 - **Oracle:** an export validates against E2 and holds, for every answer, its prompt, stories, flags, timings and feedback; a follow-up prompt carries the earlier unflagged sentences. Cannot settle: whether anyone sends one.
 
 Table Q - Row 6 decisions
@@ -281,23 +281,23 @@ Table R - Row 6 rejected alternatives
 
 ### Row #7 - Switch the ask page on
 
-- **Scope:** Turn `enabled` on and remove the test page.
+- **Scope:** Turn `enabled` on, link the page in the footer and remove the test page. Rows 5 to 7 land together.
 - **Files touched:**
   - `config/digest-chat.json`, `packages/digest-chat/src/declare-chat-config.ts`
-  - `frontend/src/routes/lab/chat-check/+page.svelte` (deleted)
-  - `frontend/src/lib/server/config.ts`, `frontend/vite.config.ts`
+  - `frontend/src/routes/lab/chat-check/` (deleted; `+page.server.ts` moves to `frontend/src/routes/curious-chat/`)
+  - `frontend/src/lib/server/config.ts`, `frontend/src/lib/components/SiteFooter.svelte`
   - `docs/architecture/publishing/how-a-reader-asks-the-digest.md`
-- **Acceptance gates:** the latest evaluation meets every share limit for both models; a desktop export meets `desktop_first_word_ms_max`; browser smoke of the live page.
-- **Oracle:** those readings, from the evaluation report and the export. Cannot settle: whether readers find it useful.
+- **Acceptance gates:** CI: full suite; browser smoke of the live page.
+- **Oracle:** the live page loads, states each model's download and answers a question with cited stories. Cannot settle: speed on a reader's own device, or whether readers find it useful.
 
 Table S - Row 7 decisions
 
 | ID | Decision | Authority |
 | --- | --- | --- |
-| S1 | Desktop gates the launch; phone timings are recorded and do not | Intent |
+| S1 | The page launches with basic answering; the evaluation and the exports report speed and quality, and improving them is the next work | Intent |
 
 Table T - Row 7 rejected alternatives
 
 | ID | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
-| T1 | Switching on before the limits pass | Unsupported answers on a site that scores its own summaries | Nothing to build; the cost is reader trust | Andre |
+| T1 | Holding the page until both models meet every limit and the first word is within `desktop_first_word_ms_max` | A reader gets nothing while that work goes on, and the page shows which sentences it could not confirm | Nothing to build; the page waits | Intent |

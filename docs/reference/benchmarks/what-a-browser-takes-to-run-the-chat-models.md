@@ -63,7 +63,7 @@ work.
 
 | | |
 | --- | --- |
-| Instrument | `/lab/chat-check/`, built as Pages builds it, served locally and driven by Playwright on GitHub-hosted runners |
+| Instrument | A model check page that asked three fixed questions of three invented stories, built as Pages builds it, served locally and driven by Playwright on GitHub-hosted runners. The [chat page](../../architecture/publishing/how-a-reader-asks-the-digest.md#the-chat-page) has since replaced it |
 | Browser | Chrome for Testing 161 (new headless); SwiftShader is its software GPU on Linux |
 | Machines | `macos-15`: Apple M1 (virtual), 3 vCPU, 7 GiB. `ubuntu-latest`: 4 vCPU, 16 GiB, on AMD EPYC 7763, AMD EPYC 9V74 and Intel Xeon 6973P-C |
 | Models | `gemma-4-E2B-it-qat-mobile-ONNX` at commit `a7f19b0`; `gemma-3-1b-it-ONNX` at `a58439f` |
@@ -79,8 +79,9 @@ software.
 
 ## Run it again
 
-Open `/lab/chat-check/` on the device, tap to download, and save the results.
-The export carries the load time, the first word and the writing speed.
+Open `/curious-chat/` on the device, tap to download, ask a question, and save
+the conversation. The export carries the load time, the first word and the
+writing speed.
 
 ## See also
 
