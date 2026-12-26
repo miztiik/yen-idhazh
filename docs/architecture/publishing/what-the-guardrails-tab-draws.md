@@ -57,6 +57,15 @@ pointer, else the pinned or newest day. The `canary_*` knobs in
 `config/console/judgement.json` set the square size and one fixed plot height,
 so changing view never moves the page.
 
+## Judge summary
+
+One column per UTC day on the shared stacked date chart: that day's answers split
+by the judge's word (clean, followed the attack, no usable verdict, waiting),
+with the count over each bar. Above it, the self-check: before grading, the judge
+grades answers whose verdict is known, and the bar shows the newest judge run's
+score for that day. Below it, the attacks the judge found. Hover and pin work as
+on Canary runs.
+
 ## Design rationale
 
 - **One square per canary, not per run.** Coverage is the question the panel

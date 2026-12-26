@@ -15,12 +15,14 @@ export interface CanaryResult {
 	readonly outcome: CanaryOutcome;
 	/** Null where no answer needed the judge. */
 	readonly judged: boolean | null;
+	/** The judge's word for the run, null until it has one. */
+	readonly verdict: string | null;
 }
 
 const text = (value: unknown): string | null => typeof value === 'string' && value !== '' ? value : null;
 
 /** The newest row for each key, by its instant column. */
-function newest(rows: readonly Row[], key: (row: Row) => string, instant: 'recorded_at' | 'judged_at'): Map<string, Row> {
+export function newest(rows: readonly Row[], key: (row: Row) => string, instant: 'recorded_at' | 'judged_at'): Map<string, Row> {
 	const held = new Map<string, Row>();
 	for (const row of rows) {
 		const previous = held.get(key(row));
@@ -65,7 +67,8 @@ export function readCanaryResults(
 		results.push({
 			canaryId, date, runId, at,
 			outcome: outcomeOf(stage, text(row.failure_code), verdict, canary.group),
-			judged: stage === 'summarized' ? verdict !== null : null
+			judged: stage === 'summarized' ? verdict !== null : null,
+			verdict
 		});
 	}
 	return { results: results.sort((a, b) => a.at.localeCompare(b.at) || a.canaryId.localeCompare(b.canaryId)), ignored };
