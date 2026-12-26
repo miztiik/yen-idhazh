@@ -180,7 +180,8 @@ body {
    A descendant `:has()` re-searches the whole page after a DOM change, and a
    chart hover changes the DOM on every pointer move. */
 .frame:has(> .frame-content > [data-surface='reading']),
-.frame:has(> .frame-content > [data-surface='archive']) {
+.frame:has(> .frame-content > [data-surface='archive']),
+.frame:has(> .frame-content > [data-surface='chat']) {
 	--frame-content-width: none;
 }
 
@@ -365,25 +366,51 @@ html:has(> body > div > .frame > .frame-content > [data-surface='operator']) { s
 	box-shadow: var(--shadow-panel);
 }
 
-/* A quiet button on the chat page, which its components share. */
-.chat-button {
+/* A round icon button, such as an answer's thumbs; the wider hit area stays easy to tap. */
+.round-button {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
 	border: 1px solid var(--color-rule-strong);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	padding: var(--space-2) var(--space-3);
-	min-block-size: var(--space-7);
-	font-weight: 600;
-	color: var(--color-accent-strong);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-secondary);
 	cursor: pointer;
 }
-.chat-button:hover:not(:disabled),
-.chat-button[aria-pressed='true'] {
-	border-color: var(--color-accent);
-	background: var(--color-tint-accent);
+.round-button::after {
+	content: '';
+	position: absolute;
+	inset: -6px -3px;
 }
-.chat-button:disabled {
-	cursor: default;
-	color: var(--color-text-tertiary);
+.round-button:hover {
+	border-color: var(--color-accent);
+	color: var(--color-accent-strong);
+}
+.round-button[aria-pressed='true'] {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+}
+
+/* A citation's number, in its publication's colour. */
+.cite-mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border-radius: var(--radius-full);
+	background: var(--cite-fill, var(--color-surface-sunken));
+	color: var(--cite-text, var(--color-text));
+	font-size: var(--text-xs);
+	font-weight: 600;
+	line-height: 1;
+	text-decoration: none;
 }
 
 /* --- Console chrome ------------------------------------------------------

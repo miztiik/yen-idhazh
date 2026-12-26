@@ -1,0 +1,82 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Amount (Rs crore unless noted)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m16",
+      "m17",
+      "m18",
+      "m19",
+      "m20",
+      "m21",
+      "m22",
+      "m23"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-85dm8g40g4jenh4j",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Veligonda compensation to displaced families","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Tungabhadra Dam new gates","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "AM Green Ammonia plant","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Rayalaseema Steel Plant","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Fifth-generation fighter aircraft project","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Solar ingot and wafer facility","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Palle Panduga 3.0 rural works","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Municipal infrastructure projects","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1005-1014","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "7680000000"},
+    {"derived": null,"element_id": "quantity-1551-1559","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "510000000"},
+    {"derived": null,"element_id": "quantity-2362-2368","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "18000"},
+    {"derived": null,"element_id": "quantity-2459-2465","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "16350"},
+    {"derived": null,"element_id": "quantity-2570-2576","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "15000"},
+    {"derived": null,"element_id": "quantity-2638-2643","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "5400"},
+    {"derived": null,"element_id": "quantity-3338-3350","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": null,"value": "110850000000"},
+    {"derived": null,"element_id": "quantity-3420-3432","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "113590000000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m18","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m19","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m20","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m21","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m22","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m23","source_text": null,"text": "AP government (Rs crore)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AP 2026 Investment & Welfare Outlays",
+  "type": "bar",
+  "version": "2026-11-25"
+}

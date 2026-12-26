@@ -7,8 +7,9 @@ const { browser: settings } = ChatConfigSchema.parse(
 );
 const TODAY = "2026-12-26";
 
-const story = (item_id: string, title: string) =>
-  ({ item_id, title, summary: `${title} summary.`, source_name: "Source", published_at: null });
+const story = (item_id: string, title: string) => ({
+  item_id, title, summary: `${title} summary.`, source_name: "Source", source_id: "source", published_at: null,
+});
 const days: Record<string, PublishedDay> = {
   [TODAY]: { date: TODAY, items: [story("chip", "Chip export rules tighten"), story("wheat", "Drought wheat trial")],
     leads: [{ item_id: "wheat" }] },

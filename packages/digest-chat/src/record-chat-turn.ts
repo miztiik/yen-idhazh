@@ -30,6 +30,7 @@ export function recordTurn(
     memory_answer: null,
     flags: result?.checked.flags ?? [],
     timings: result?.timings ?? NO_TIMINGS,
+    total_ms: null,
     feedback: null,
     error: null,
   };

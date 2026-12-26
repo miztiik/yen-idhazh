@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { test, expect } from './support/door-page';
 import { reliabilityPublished, sourceHealthView, type SourceHealthView } from '../src/lib/server/payload';
+import { yieldChart, yieldSlots } from '../src/lib/console/voices/source-yield';
 /** A view the way the producer writes it today, built rather than read.
  *
  * Built, because the question is what the reader does with a shape no committed
@@ -45,6 +46,23 @@ function view(): SourceHealthView {
         ]
     };
 }
+test('source yield sums each day across sources and stacks published under lost', () => {
+    const day = (date: string, opportunities: number, publications: number, source_failures: number) =>
+        ({ date, opportunities, publications, source_failures });
+    const [row] = view().sources;
+    const saved = { ...view(), dwell_dates: ['2026-09-12', '2026-09-13'], sources: [
+        { ...row!, recent_days: [day('2026-09-12', 6, 3, 2), day('2026-09-13', 2, 1, 0)] },
+        { ...row!, source_id: 'canary-two', recent_days: [day('2026-09-12', 4, 1, 3)] }
+    ] };
+    const slots = yieldSlots(saved);
+    const chart = yieldChart(slots, true, 5);
+    expect(chart.parts.map((part) => [part.label, part.counts])).toEqual([
+        ['Published', [4, 1]], ['Other unpublished', [1, 1]], ['Lost to the source', [5, 0]]
+    ]);
+    expect(chart.stackOrder).toBe('series');
+    expect(chart.headline.values).toEqual([40, null]);
+    expect(yieldChart(slots, false, 5).headline).toMatchObject({ unit: 'count', values: [4, 1] });
+});
 test('a view published before the factor counted articles keeps its count', ({}, testInfo) => {
     const [{ reliability_articles, ...row }] = view().sources;
     const path = testInfo.outputPath('source-health.json');
