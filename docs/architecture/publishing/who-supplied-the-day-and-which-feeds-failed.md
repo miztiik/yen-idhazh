@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-26
 
-The Voices and Ranking tabs answer two questions in six panels.
+The Voices and Ranking tabs answer two questions in seven panels.
 `/console/voices/` says what the sources supplied and what failed.
 `/console/voices/ranking/` says where each source stands and what the ranking did
 with its articles. What the model said the articles are is its own tab
@@ -16,7 +16,15 @@ or an article ledger.
 
 ## The Voices tab: what the sources supplied
 
-1. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
+1. **`top-voices` - Top voices.** Native `topVoicesQuery` reads published
+   articles only (`outcome` is `ok`). The window's largest sources (`top_voices`
+   in `config/console/voices.json`, at most the five segment fills) stack per run
+   or UTC day, largest at the bottom; equal counts sort by source id. Every other
+   source is counted in the key and not drawn. The headline is the top sources'
+   share of all published articles, shown only where a slot holds
+   `min_attempts_for_rate` of them. Slots, grain, pin and de-duplication are the
+   [Classification tab](what-the-classification-tab-draws.md#one-article-per-slot)'s.
+2. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
    record (no job files feed reads now) and native `feedsFailedQuery` meet in
    two tile rows per source: feed
    above article. Filled means failure, outlined means recorded without a
@@ -46,7 +54,7 @@ or an article ledger.
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
    partial evidence.
-2. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
+3. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
    ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
    cannot support this comparison. Robots, previous attempts/retries, connecting,
    waiting for headers and the remaining fetch time split the whole only when
@@ -61,7 +69,7 @@ or an article ledger.
    retry evidence, not an empty list.
 ## The Ranking tab: where the sources stand
 
-3. **`source-health` - Source health and yield.** The source-health view,
+4. **`source-health` - Source health and yield.** The source-health view,
    rebuilt at every publication, keeps reading, retirement and yield separate,
    and points to Data Explorer's `feed-health-state` for request-level detail.
    Every reading state appears, including states containing no sources (an empty
@@ -70,7 +78,7 @@ or an article ledger.
    ranked yield list compares each source against the best source. The view's
    complete-day floor decides whether it prints counts or rates; source-owned
    failures are never subtracted from both denominator and numerator.
-4. **`retiring` - Source retirement evidence.** The view's target
+5. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
    `days_under_the_mark` and named `retires_on`; the browser does not make a
@@ -82,7 +90,7 @@ or an article ledger.
 
 ## The Ranking tab: what the ranking did
 
-5. **`ranking-discount` - Feed ranking discounts.** This is the source-health
+6. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
    supplied no item row. The ranked value is `1 - reliability`, heaviest
    discount first, with most article checks breaking ties. The rule is
@@ -90,7 +98,7 @@ or an article ledger.
    with article checks get bars. Measured full-weight feeds and unmeasured
    default-full-weight feeds are separately counted in the tail. The panel names
    the publication's run and the reliability span.
-6. **`why-chosen` - Why the newest day's articles were chosen.** Native
+7. **`why-chosen` - Why the newest day's articles were chosen.** Native
    `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
    the newest recorded day. Authority, recency, lens, watchlist and carriage,
    in that order, must sum to `selection_score` within `0.000001`. Authority
@@ -104,7 +112,7 @@ or an article ledger.
 
 ## The route's read and its four nothings
 
-The three declared queries are imported from `queries/voices.ts`, with no second
+The four declared queries are imported from `queries/voices.ts`, with no second
 column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
 telemetry publishes the provisional tail. Reach and slices use the shared
@@ -151,6 +159,11 @@ checks, not substitutes for those built-route states.
 The route is tabs rather than one page. One page put failing feeds below the
 source census and mounted every panel at once. The tabs replace the group
 headings and their rail links, as on Operations.
+
+Top voices stacks counts, not shares: against every article of a day, five
+sources would be a thin band on a 100% axis. It stacks the sources themselves,
+because a share line per source would cross and hide which source is largest on a
+day.
 
 The per-source cut plot, `Sources cut short most often`, is permanently removed
 with its query and geometry. `Article inputs cut before summarizing` on

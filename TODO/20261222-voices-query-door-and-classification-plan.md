@@ -42,7 +42,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
 | 13 | Close the design options strip | 6 | E | COLLAPSED (the Classification tab ships no strip; the key alone names the unclassified share) | - | - | - |
 | 14 | Draw the worst feeds as a feed by day matrix | 7 | C | PENDING | - | - | - |
-| 15 | Draw the top voices per day on the Voices tab | 6 | C | PENDING | - | - | - |
+| 15 | Draw the top voices per day on the Voices tab | 6 | C | DONE #2810 | friendly-spork | #2810 | - |
 
 ## 2. Row 1 - Name the shared run and day grain constant
 
@@ -280,7 +280,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 16. Row 15 - Draw the top voices per day on the Voices tab
 
 - **Scope:** A panel on the Voices tab stacks each day's published articles by source for the window's largest sources (five by default), largest at the bottom, with no share lines.
-- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `frontend/src/lib/console/voices/classification.ts` (the shared per-slot de-duplication), `frontend/src/lib/console/voices/TopVoicesPanel.svelte` (new), `frontend/src/routes/console/voices/+page.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-classification.spec.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`.
+- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `frontend/src/lib/console/voices/article-mix.ts` (new, the per-slot de-duplication shared with the Classification tab), `frontend/src/lib/console/voices/article-mix.svelte.ts` (new), `frontend/src/lib/console/voices/top-voices.ts` (new), `frontend/src/lib/console/voices/MixPanel.svelte` (renamed from `ClassificationPanel.svelte`), `frontend/src/routes/console/voices/+page.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-classification.spec.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`.
 - **Acceptance gates:** Local: the classification spec, the panel-query contract spec and the Console type check through the project test selector; browser smoke including the ledger absent. CI: the selected application checks.
 - **Oracle:** For a window of rows, the sources drawn are the ones with the most distinct articles, and each day's stack equals that day's distinct article count for them. It cannot settle whether five is the right number; the route config holds it.
 

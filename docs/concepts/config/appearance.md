@@ -150,7 +150,9 @@ The Summaries input-cut stack uses `chart_input_cut_feeds` in rank order;
 its compression meter reverses the thermal stops so more compression is blue.
 `chart_segment_fills` holds five fills for the named segments of a stacked bar.
 The Voices article-kind stack takes one per kind in `config/taxonomy.json` order,
-so a kind keeps its colour whichever is largest.
+so a kind keeps its colour whichever is largest. The top-voices stack takes them
+in rank order, so `top_voices` in `config/console/voices.json` can be at most
+five.
 Type size, leading, weight and tracking are validated together. Layout, radii,
 shadow and stroke bounds are declared by the native fields. Primary controls
 retain their touch-target floor.
