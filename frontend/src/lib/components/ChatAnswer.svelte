@@ -2,6 +2,7 @@
 	/** How is one question shown with the answer to it? */
 	import { base } from '$app/paths';
 	import type { ShownTurn } from '$lib/chat/hold-conversation.svelte';
+	import ChatRunLine from '$lib/components/ChatRunLine.svelte';
 	import ChatSources from '$lib/components/ChatSources.svelte';
 	import ChatTurnActions from '$lib/components/ChatTurnActions.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
@@ -72,6 +73,7 @@
 						{/each}
 					</p>
 					{#if turn.stopped}<p class="status">Stopped early</p>{/if}
+					{#if turn.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 				</div>
 				{#if order.length > 0}
 					<ChatSources sources={turn.sources} {order} caption={turn.record.kind === 'count' ? 'Newest matches' : ''} />
@@ -86,17 +88,12 @@
 		{/if}
 	</div>
 
-	{#if turn.memory}
-		<aside class="memory" aria-label="From the model, not the digest">
-			<p class="memory-head">
-				<Icon id="sparkle" size={14} /> From the model, not the digest <span class="tag">No sources</span>
-			</p>
-			<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
-			<p class="caption">May be out of date.</p>
-		</aside>
-	{/if}
-
 	{#if turn.phase === 'done'}
+		<ChatRunLine
+			model={turn.byCode ? null : turn.writtenBy}
+			timings={turn.record.timings}
+			totalMs={turn.record.total_ms}
+		/>
 		<ChatTurnActions
 			{turn}
 			{unconfirmed}
@@ -104,6 +101,20 @@
 			{onrecall}
 			{onrate}
 		/>
+	{/if}
+
+	{#if turn.memory}
+		<aside class="memory" aria-label="From the model, not the digest">
+			<p class="memory-head">
+				<Icon id="sparkle" size={14} /> From the model, not the digest <span class="tag">No sources</span>
+			</p>
+			<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
+			{#if turn.memory.cutOff}<p class="status">Cut off at the length limit</p>{/if}
+			<p class="caption">May be out of date.</p>
+		</aside>
+		{#if turn.memory.timings}
+			<ChatRunLine model={turn.writtenBy} timings={turn.memory.timings} />
+		{/if}
 	{/if}
 </article>
 

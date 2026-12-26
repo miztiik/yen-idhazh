@@ -37,16 +37,19 @@ keep a readable width. Before the first question it offers
   cites, numbered in the order the answer first cites them, with the stories
   listed below. A sentence the checks could not confirm is underlined, and the
   answer counts them.
-- Under each answer: a thumb (with a reason on a thumb down), and one line that
-  names the model, the time to its first token, its writing speed and the total
-  time from the question to the checked answer.
+- Under each answer, two lines say how it was made: the model by its `name`
+  ("on processor" for a CPU build) with the tokens it read and wrote, then the
+  time to its first word, its writing speed and the total time from the question
+  to the checked answer. A count says "No model needed". Only what was measured
+  is shown, and an answer that used all of `output_tokens` says it was cut off.
+  Then a thumb, with a reason on a thumb down.
 - A follow-up keeps the last answer's cited stories, and its prompt carries the
   last two questions and the last answer's confirmed sentences. Each question gets
   a fresh prompt, so the model's context never fills.
 - "Ask the model" is offered on a standalone question, whose words the memory
   call can read without the conversation. It runs a second, separate call that
   sees no story, shown apart as "From the model, not the digest", tagged "No
-  sources".
+  sources", with its own token line.
 - "Save this conversation" downloads the
   [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
