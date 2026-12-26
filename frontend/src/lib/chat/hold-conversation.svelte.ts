@@ -9,8 +9,8 @@ import {
 	rememberTurn,
 	type RememberedTurn
 } from '../../../../packages/curious-chat/src/record-chat-turn';
-import { recallFromMemory, runChatTurn, type AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
-import { reasonOf, type ChatRecorder } from './hold-chat-model.svelte';
+import { recallFromMemory, runChatTurn } from '../../../../packages/curious-chat/src/run-chat-turn';
+import { reasonOf, type ChatRecorder, type HeldModel } from './hold-chat-model.svelte';
 
 export interface SourceStory {
 	date: string;
@@ -82,9 +82,9 @@ export class Conversation {
 		this.turns = this.turns.filter((shown) => shown !== turn);
 	}
 
-	async answer(turn: ShownTurn, model: AnswerModel, limit: number, writtenBy: LadderStep): Promise<void> {
+	async answer(turn: ShownTurn, held: HeldModel, limit: number): Promise<void> {
 		const question = turn.record.question;
-		turn.writtenBy = writtenBy;
+		turn.writtenBy = held.step;
 		turn.phase = 'finding';
 		this.busy = true;
 		this.writing = new AbortController();
@@ -104,13 +104,14 @@ export class Conversation {
 			const result = await runChatTurn(
 				{ question, kind: selected.kind, count: gathered.count, stories: gathered.stories, earlier: this.history },
 				{
-					model, embed: (text) => embedQuery(text), settings: this.settings, signal,
+					model: held.worker, embed: (text) => embedQuery(text), settings: this.settings, signal,
 					onText: (text) => (turn.streamed += text)
 				}
 			);
 			turn.record = recordTurn(question, gathered, result);
 			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.byCode = result.prompt === null;
+			turn.record.model = turn.byCode ? null : held.model;
 			turn.stopped = signal.aborted;
 			turn.cutOff = !signal.aborted && (result.timings?.decode_tokens ?? 0) >= this.settings.output_tokens.answer;
 			turn.sentences = result.checked.sentences;
@@ -119,6 +120,7 @@ export class Conversation {
 			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
 		} catch (error) {
 			turn.record.error = reasonOf(error);
+			turn.record.model = held.model;
 			turn.phase = 'failed';
 			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {
@@ -127,7 +129,7 @@ export class Conversation {
 	}
 
 	/** The model's own memory, asked only when the reader asks for it and kept apart from the cited answer. */
-	async recall(turn: ShownTurn, model: AnswerModel): Promise<void> {
+	async recall(turn: ShownTurn, held: HeldModel): Promise<void> {
 		this.busy = true;
 		this.writing = new AbortController();
 		const { signal } = this.writing;
@@ -135,7 +137,7 @@ export class Conversation {
 		turn.memory = { text: written, done: false, timings: null, cutOff: false };
 		try {
 			const reply = await recallFromMemory(turn.record.question, {
-				model, settings: this.settings, signal,
+				model: held.worker, settings: this.settings, signal,
 				onText: (text) => (turn.memory = { text: (written += text), done: false, timings: null, cutOff: false })
 			});
 			turn.record.memory_answer = reply.answer;

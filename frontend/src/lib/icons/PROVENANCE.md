@@ -56,6 +56,7 @@ own words) and `download` from `download`, unmodified from the same version.
 The site menu uses `menu` from `menu` and `lab` from `flask-conical`, unmodified from the same version.
 `curious-chat` is original project artwork with no upstream source: a speech bubble (the outline
 of Lucide `message-circle`) around a filled four-point spark.
+Its model picker's chip uses `choice-list-up` from `chevron-up`, because the list opens upward.
 The Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
 The Judgement page's Guardrails tab uses `shield` from Lucide `shield` (unmodified from v0.544.0).
 The `pipelines` and `hardware` destination glyphs are original project artwork

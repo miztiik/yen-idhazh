@@ -3,7 +3,9 @@ import type { LadderStep } from '../../../../packages/curious-chat/src/declare-c
 
 export async function holdsModel(step: LadderStep, modelHost: string): Promise<boolean> {
 	if (typeof caches === 'undefined') return false;
-	const weights = `_${step.dtype}.onnx${step.external_data ? '_data' : ''}`;
+	// The library names a `q8` file `_quantized`.
+	const suffix = step.dtype === 'q8' ? 'quantized' : step.dtype;
+	const weights = `_${suffix}.onnx${step.external_data ? '_data' : ''}`;
 	try {
 		// The library keeps each file it downloads in this cache, under its address.
 		const kept = await (await caches.open('transformers-cache')).keys();

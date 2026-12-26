@@ -12,6 +12,11 @@ export const CHAT_EXPORT_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add each turn's total_ms; a file written without it reads with null.",
   why: "A reader waits for the whole answer, not only for its first word.",
+}, {
+  version: "2026-12-26",
+  change: "Add each turn's model, the one that wrote its answer; a file written without it reads with null. "
+    + "The top-level model is the one held when the file was saved.",
+  why: "A reader can change models between questions.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -68,13 +73,15 @@ export const ExportedTurnSchema = z.strictObject({
     reason: z.enum(["wrong", "not_in_stories", "missed_something", "too_slow"]).nullable(),
   }).nullable(),
   error: z.string().nullable(),
+  model: ExportedModelSchema.nullable().default(null)
+    .describe("The model that wrote this answer; null when code wrote it."),
 });
 export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
 
 export const ChatExportSchema = z.strictObject({
   version: z.literal(CHAT_EXPORT_VERSION),
   app_build: z.string(),
-  model: ExportedModelSchema.nullable().describe("Null when no step loaded."),
+  model: ExportedModelSchema.nullable().describe("The model held when the file was saved; null when none was."),
   device: DeviceReportSchema,
   load_attempts: z.array(LoadAttemptSchema),
   turns: z.array(ExportedTurnSchema),

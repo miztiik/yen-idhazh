@@ -33,6 +33,7 @@ export function recordTurn(
     total_ms: null,
     feedback: null,
     error: null,
+    model: null,
   };
 }
 
