@@ -40,8 +40,12 @@ export function dayMonth(date: string): string {
 	return `${day} ${MONTHS[month - 1]!.slice(0, 3)}`;
 }
 
+export function clockTime(timestamp: string): string {
+	return timestamp.slice(11, 16);
+}
+
 export function clockUtc(timestamp: string): string {
-	return timestamp.slice(11, 16) + ' UTC';
+	return clockTime(timestamp) + ' UTC';
 }
 
 /** Which shape a story printed its own time in.

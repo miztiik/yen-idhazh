@@ -14,6 +14,7 @@
 	import SiteFooter from '$lib/components/SiteFooter.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
+	import { judgementGroupHref } from '$lib/console/judgement/tabs';
 	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
@@ -45,6 +46,7 @@
 	const active = $derived(route.id);
 	const contents = $derived.by(() => {
 		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
+		if (active === 'judgement') return groups.map((group) => ({ ...group, href: judgementGroupHref(group.id, base) }));
 		if (active !== 'machine') return groups;
 		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
 	});

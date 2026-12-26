@@ -1,5 +1,7 @@
 /** Which stored columns may a panel query name, for each ledger it reads? */
 import type { CollectionPruneRow } from '../../../../../packages/common-contracts/src/schemas/collection-prune-row.schema.ts';
+import type { CanaryRunRow } from '../../../../../packages/common-contracts/src/schemas/model-guardrails-canary-run.schema.ts';
+import type { CanaryVerdictRow } from '../../../../../packages/common-contracts/src/schemas/model-guardrails-canary-verdict.schema.ts';
 import type { CouncilRunRecord } from '../../../../../packages/common-contracts/src/schemas/council-worker.schema.ts';
 import type { RowIdentity } from '../../../../../packages/common-contracts/src/schemas/envelope.schema.ts';
 import type { EvalRow } from '../../../../../packages/common-contracts/src/schemas/eval-row.schema.ts';
@@ -26,6 +28,8 @@ import type { PanelQuery } from './window';
 type Writer<K extends keyof RowIdentity> = Pick<RowIdentity, K>;
 
 interface StoredRows {
+	'canary-runs': CanaryRunRow;
+	'canary-verdicts': CanaryVerdictRow;
 	'council-run-records': CouncilRunRecord | RowIdentity;
 	gardener: CollectionPruneRow | RowIdentity;
 	'harvest-corpus-runs': CorpusReceiptRow;
