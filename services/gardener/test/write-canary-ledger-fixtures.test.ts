@@ -1,6 +1,6 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, expect } from "bun:test";
 import { ItemHealthRowContract } from "@idhazh/common-contracts";
 import { runCanaryLedgerFixtureRequest } from "../src/write-canary-ledger-fixtures";
@@ -102,4 +102,26 @@ test("the canary ledger bridge refuses a row outside its declared schema", async
       rows: [{ ...row, item_id: "" }],
     }],
   })).rejects.toThrow("item-health fixture row breaks its declared contract");
+});
+
+test("run shards take a repeated run's latest number from the given digest root", async () => {
+  const root = await mkdtemp(join(tmpdir(), "canary-ledger-bridge-"));
+  const manifest = JSON.stringify({
+    date: DAY, runs: [1, 3, null].map((shards) => ({ run_id: `${DAY}-1`, shards })),
+  });
+  const path = join(root, "digest", "2026", "08", "20", "run.json");
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, manifest);
+  const state = join(root, "state");
+
+  await runCanaryLedgerFixtureRequest({
+    operation: "write-run-shards", digest_root: join(root, "digest"), state_root: state, days: [DAY], writer,
+  });
+
+  const read = await runCanaryLedgerFixtureRequest({
+    operation: "read", state_root: state, ledger: "run-shards", days: [DAY],
+  });
+  if (read.operation !== "read") throw new Error("the bridge did not read");
+  expect(read.rows.map(held => held.row)).toEqual([expect.objectContaining({ run_id: `${DAY}-1`, shards: 3 })]);
+  expect(await readFile(path, "utf8")).toBe(manifest);
 });

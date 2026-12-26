@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The canary tree `build_canary_day.py` writes and `npm run build:canary`
+/** The canary tree `build-canary-day.ts` writes and `npm run build:canary`
  * renders. Resolved off this file rather than off `process.cwd()`, because a
  * playwright run started from the repository root would otherwise look in the
  * wrong place - see `docs/reference/agent-notes.md`. */

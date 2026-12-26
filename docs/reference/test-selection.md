@@ -103,8 +103,8 @@ read those shapes.
 stage, build or workflow imports or runs `backend/utilities/doc_load.py`, so a
 change to it selects `backend/tests/test_doc_load.py` and no browser. The list
 is closed and lives in `UTILITY_TESTS` in `frontend/scripts/test-scope.ts`. A
-utility that something else reaches, such as the canary day's builder, stays
-off it and falls to full coverage.
+utility that something else reaches, such as the check runner's
+`gate_lock.py`, stays off it and falls to full coverage.
 
 **A workflow or action file also selects the workflow-file lint.** `ciAnswer`
 answers `workflow_files` from the changed path alone: true for a path under

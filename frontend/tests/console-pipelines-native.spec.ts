@@ -8,7 +8,6 @@ import * as queries from '../src/lib/console/queries/pipelines';
 import { createQueryWindow, rangeFor, type PanelQuery } from '../src/lib/console/queries/window';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { consoleConfig } from '../src/lib/server/config';
-import { backendPython } from './support/backend-python';
 import { buildCanaryDay } from './support/build-canary-day';
 import { runTimeline } from '../src/lib/console/pipelines/run-timeline';
 import { timelineGeometry, timelineItems } from '../src/lib/console/pipelines/run-timeline-geometry';
@@ -38,7 +37,7 @@ test.beforeAll(async ({}, info) => {
 	buildCanaryDay(REPO, join(root, 'digest'), state);
 	execFileSync(process.execPath, [join(REPO, 'frontend', 'scripts', 'build-canary.mjs'),
 		'--fixtures-only', '--fixture-root', root], {
-		cwd: join(REPO, 'frontend'), env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }, encoding: 'utf8'
+		cwd: join(REPO, 'frontend'), encoding: 'utf8'
 	});
 	const window = createQueryWindow({
 		reach: (ledger) => reachFromDisk(state, ledger),
