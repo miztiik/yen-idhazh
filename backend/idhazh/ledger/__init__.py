@@ -207,7 +207,7 @@ __all__ = [  # noqa: RUF022
     "door_key",
     "host_record_key",
     "preference_for",
-    # filenames.py: what one writer's file is called.
+    # filenames.py: retained ledger names and compatibility imports for writer segments.
     "PRE_IDENTITY_TRACE",
     "SegmentName",
     "file_id",
@@ -215,7 +215,7 @@ __all__ = [  # noqa: RUF022
     "parse_segment_name",
     "segment_name",
     "unit_id",
-    # csv_file.py: how a contract's rows are written as CSV, and a CSV header checked.
+    # csv_file.py: compatibility imports for the shared CSV helpers.
     "CsvContract",
     "CsvRecord",
     "read_header",

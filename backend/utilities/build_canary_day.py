@@ -100,12 +100,14 @@ from idhazh.contracts.task_performance import (
 )
 from idhazh.evals import metrics, score
 from idhazh.pack_vectors import vector_bytes
-from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
 from idhazh.telemetry.publish import series
 
 CANARY_DIR = Path("tests/fixtures/canaries")
 DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
+# Writer identities, not tunables. This fixture recreates the digest serving rows.
+DIGEST_PIPELINE: Final = "digest"
+SERVE_SUMMARIZER: Final = "serve-summarizer"
 NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
 LEDGER_PACKER = config.REPO_ROOT / "services/gardener/src/pack-fixture-ledgers.ts"
 CANARY_LEDGER_BRIDGE = (
