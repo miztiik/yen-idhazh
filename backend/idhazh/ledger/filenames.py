@@ -27,7 +27,7 @@ from typing import Final, NamedTuple
 
 from idhazh.contracts.base import RUN_ID_PATTERN, ServerJob
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger.paths import STATE_DIRNAME
+from idhazh.ledger_registry import STATE_DIRNAME
 
 #: The namespace every `unit_id` is minted under. A protocol constant rather
 #: than a knob: change it and every `unit_id` ever written stops matching the
