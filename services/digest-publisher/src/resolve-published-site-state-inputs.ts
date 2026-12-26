@@ -21,7 +21,7 @@ const INVENTORY = "frontend/public/publication.json";
 const LEDGERS = "config/ledgers.json";
 const APPEARANCE = "config/appearance.json";
 const APP = "config/idhazh.json";
-const prerenderLedgers = new Set(["feed-health", "item-health", "summary-quality-evals", "visual-design-attempts"]);
+const prerenderLedgers = new Set(["feed-health-state", "item-health", "summary-quality-evals", "visual-design-attempts"]);
 const AnchorSchema = z.enum(["right", "centre"]);
 const AppearanceSchema = z.looseObject({
   console: z.looseObject({ window_presets: z.array(z.int().positive()).min(1), today_anchor: AnchorSchema.optional() }),

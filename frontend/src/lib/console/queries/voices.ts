@@ -8,6 +8,12 @@ export const feedsFailedQuery = {
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 
+export const feedHealthQuery = {
+	name: 'feedHealthQuery', ledger: 'feed-health-state',
+	columns: ['date', 'run_id', 'feed_id', 'checked_at', 'outcome', 'items', 'status'],
+	span: 'window'
+} as const satisfies DeclaredPanelQuery;
+
 export const fetchTimeQuery = {
 	name: 'fetchTimeQuery', ledger: 'item-health',
 	columns: ['source_id', 'fetch_ms', 'fetch_connect_ms', 'fetch_ttfb_ms', 'robots_ms', 'retry_total_ms', 'retry_count'],

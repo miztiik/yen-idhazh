@@ -74,7 +74,8 @@ test('Voices advances article panels without moving the paired feed comparison o
 	const privateReads: string[] = [];
 	page.on('request', (request) => {
 		const path = new URL(request.url()).pathname;
-		if (/\/state\/(?:raw|compact|live)\/feed-health(?:\/|-state\/)/.test(path)) privateReads.push(path);
+		// Feed reads come from the packed record only: never a raw file, never the retired ledger.
+		if (/\/state\/(?:raw\/|(?:compact|live)\/feed-health\/)/.test(path)) privateReads.push(path);
 	});
 	await serveToPage(context, siteRoot, 'item-health');
 	await context.addInitScript(() => Object.defineProperty(globalThis, '__LIVE_BASE_URL__', { value: `${location.origin}/voices-fixture` }));

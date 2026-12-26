@@ -1,6 +1,6 @@
 # Console Payloads
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
 This page lists the public projections. The build reads the native
@@ -22,8 +22,9 @@ Every path below is under `frontend/public/`.
 **Two datasets left this table on 2026-09-16.** `scores/<YYYY-MM>.csv` and
 `feed-health/<YYYY-MM>.csv` were published for fourteen months each and no route
 ever fetched either - the console read both ledgers under `state/` at build time
-and always did. Today `evalRows` reads the eval ledger's packed files and
-`feedResults` the feed record's. The
+and always did. Today `evalRows` reads the eval ledger's packed files, and the
+Voices page reads the planner's `feed-health-state` record through the query
+door. The
 published trees, their two projections and their two schemas are gone; the
 ledgers stay. Removing a projection does not remove a source the console needs.
 
@@ -385,8 +386,8 @@ the same fields would duplicate validation and create another place to drift.
 
 **A dataset's entry names its producer and its reader function, never its
 route.** Row #13 moved four panels from `/console/` to `/console/voices/` on
-2026-09-14 and not one row of the table above changed: `feedResults`,
-`itemHealthRows`, `sourceHealthView` and `shardDays` are called from a different
+2026-09-14 and not one row of the table above changed: `itemHealthRows`,
+`sourceHealthView` and `shardDays` are called from a different
 `+page.server.ts` and read the same files by the same rule. That is the table
 working rather than the table being lucky. A route column would have gone stale
 on a change that moved no data, and it would have had to be maintained by
@@ -397,12 +398,13 @@ itself.** A work shard and assemble can both file a census row for the same item
 Counting both would count the item twice. The packing settles each day under
 the ledger's own key and preference, declared in
 `packages/ledger-file-writer/src/declare-ledger-settlement.ts`, before it writes the day's file, so
-`itemHealthRows`, `evalRows` and `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` read
-days that already hold one row per item per run, one per scored measurement, or
-one per feed per run. Those readers hold no key and no rule: a second settle
-there would be a second rule for one question. `feedResults` still passes the
-feed rows through `settled` from `frontend/src/lib/feed-health.ts`, so on a
-packed day it keeps every row.
+`itemHealthRows` and `evalRows` in `frontend/src/lib/server/ledger-rows.ts` read
+days that already hold one row per item per run, or one per scored measurement.
+Those readers hold no key and no rule: a second settle there would be a second
+rule for one question. The Voices feed record is the one exception. It passes its
+rows through `settled` from `frontend/src/lib/feed-health.ts`, because one run
+can file a feed twice, as when it crosses midnight UTC, and the page counts one
+result per feed per run.
 
 **The rows stop at the newest packed day, though every window ends on the
 newest published day.** A day is packed once a whole day has passed since it

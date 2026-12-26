@@ -311,7 +311,7 @@ export async function readSlice(
 			return unreachable(file.firstDay, explainShortfall(wantedCompact[held.failed], held.shortfall));
 		}
 		compactHeld = held;
-		const present = await presentColumns(
+		const { present } = await presentColumns(
 			held.engine,
 			wantedCompact.map((file, at) => ({ keeper, file, name: held.names[at]! }))
 		);
@@ -359,8 +359,7 @@ export async function readPanelSlice(
 				? miss(file, 'file-missing', `${wanted.path} is not there`)
 				: miss(file, 'file-unreadable', explainShortfall(wanted, held.shortfall));
 		}
-		const input: OwnedParquet = { name: held.names[0], spans };
-		return { input, held, file };
+		return { input: { name: held.names[0], spans }, held, file };
 	}))).filter((holding) => holding !== null);
 	async function query(inputs: typeof holdings, log = warn): Promise<Row[]> {
 		if (inputs.length === 0) return [];
@@ -375,12 +374,13 @@ export async function readPanelSlice(
 					spans[0]?.from === request.from && spans.at(-1)?.to === request.to
 			};
 		}
-		const present = await presentColumns(
+		const { present, byName } = await presentColumns(
 			inputs[0].held.engine,
 			inputs.map((one) => ({ keeper: one.file.keeper, file: one.file.wanted, name: one.input.name }))
 		);
+		const owned: OwnedParquet[] = inputs.map(({ input }) => ({ ...input, columns: byName.get(input.name)! }));
 		return rowsFor(
-			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, assessment,
+			inputs[0].held.engine, owned, request, request.to, log, assessment,
 			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present, ledger,
 			recordQuery && staged.catalog.get(ledger)?.publish_to_data_explorer ? (read) => { recorded = read; } : undefined
 		);

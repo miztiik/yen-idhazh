@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -243,7 +243,7 @@ lists every ledger:
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/` | the canary jobs | What did the pipeline do with each planted hostile input? |
-| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as earlier runs recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, and the Data explorer offers the seen rows |
+| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as earlier runs recorded them. No run decides from them: the console band reads the feed-health rows, and the Data explorer offers the seen rows |
 
 Three rules hold for all of them:
 

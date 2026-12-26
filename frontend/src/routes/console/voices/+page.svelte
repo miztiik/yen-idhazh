@@ -4,16 +4,17 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
-	import { buildRecordNotes, panelSourceNotes } from '$lib/console/source-notes';
-	import { rangeBounds } from '$lib/console/window-coverage';
+	import { panelSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole, routeKnobs, routePolarity } from '$lib/console/route-console';
 	import { rangeFor, routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
 	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
-	import { feedsFailedQuery, fetchTimeQuery, topVoicesQuery } from '$lib/console/queries/voices';
+	import { feedHealthQuery, feedsFailedQuery, fetchTimeQuery, topVoicesQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
-	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
+	import type { LedgerReach } from '$lib/data/ledger-reach';
+	import { coverageNotes, evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
+	import { feedInput, recordReadOf, rowSpan } from '$lib/console/voices/feed-record';
 	import { articleFetchesWaiting, feedFailureRanges, feedsFailed, feedReadNotes, observedFeedDates } from '$lib/console/voices/feeds-failed';
 	import { feedFailurePreview } from '$lib/console/voices/feed-failure-preview';
 	import { fetchTime } from '$lib/console/voices/fetch-time';
@@ -38,11 +39,16 @@
 	const windowDays = $derived(choice.days);
 	let ready = $state(false);
 	let reach = $state<RouteReach | null>(null);
+	let recordLedger = $state.raw<LedgerReach | null>(null);
 	let topAnswer = $state.raw<Answer>('pending');
+	let recordAnswer = $state.raw<Answer>('pending');
+	let comparedAnswer = $state.raw<Answer>('pending');
 	let feedsAnswer = $state.raw<Answer>('pending');
 	let laterAnswer = $state.raw<Answer>({ state: 'quiet' });
 	let fetchAnswer = $state.raw<Answer>('pending');
 	let topSpan = $state<Range | null>(null);
+	let recordSpan = $state<Range | null>(null);
+	let comparedSpan = $state<Range | null>(null);
 	let span = $state<Range | null>(null);
 	let laterSpan = $state<Range | null>(null);
 	let fetchSpan = $state<Range | null>(null);
@@ -50,27 +56,33 @@
 	let ticketSeq = 0;
 	const askTicket = new Map<string, number>();
 	let session: symbol | null = null;
-	const answers = $derived([topAnswer, feedsAnswer, laterAnswer, fetchAnswer]);
+	const answers = $derived([topAnswer, recordAnswer, comparedAnswer, feedsAnswer, laterAnswer, fetchAnswer]);
 	const busy = $derived(answers.includes('pending'));
 	const mix = useArticleMix(() => ({ answer: topAnswer, range: topSpan }), floor, () => data.chart);
 	const topVoices = $derived(topVoicesChart(mix.view.slots, knobs.top_voices, floor));
-	const fallback = $derived(feedFailurePreview(data.feedInput, data.publishedOn, windowDays, knobs.feed_preview_rows));
+	const record = $derived(recordLedger === null ? null : recordReadOf(recordLedger, recordAnswer));
+	const input = $derived(record === null ? null : feedInput([...rowsOf(recordAnswer), ...rowsOf(comparedAnswer)], record));
+	const fallback = $derived(input === null ? data.preview
+		: feedFailurePreview(input, data.publishedOn, windowDays, knobs.feed_preview_rows));
 	const feedWindow = $derived(fallback.state === 'read' ? fallback : null);
-	const feedDates = $derived(observedFeedDates(data.feedInput));
-	const waiting = $derived(articleFetchesWaiting(feedDates, rowsOf(laterAnswer)));
-	const failed = $derived(feedsAnswer === 'pending' || feedsAnswer.state !== 'ok' || span === null || feedWindow === null
-		? null : feedsFailed(data.feedInput, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
+	const waiting = $derived(input === null ? null
+		: articleFetchesWaiting(observedFeedDates(input), [...rowsOf(feedsAnswer), ...rowsOf(laterAnswer)]));
+	const comparedState = $derived(stateOf(comparedAnswer));
+	const failed = $derived(input === null || (comparedState !== 'ready' && comparedState !== 'quiet') ||
+		feedsAnswer === 'pending' || feedsAnswer.state !== 'ok' || span === null || feedWindow === null
+		? null : feedsFailed(input, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
 			knobs.article_fails_marked, knobs.article_fails_named));
 	const times = $derived(fetchTime(rowsOf(fetchAnswer), console.source_rows, data.number_format));
-	const articleState = $derived(span === null && laterSpan !== null && feedsAnswer !== 'pending'
-		? laterAnswer !== 'pending' && laterAnswer.state === 'ok' ? 'quiet' : stateOf(laterAnswer)
-		: stateOf(feedsAnswer));
-	const failureNotes = $derived([...new Set([...evidenceOf(feedsAnswer, span), ...evidenceOf(laterAnswer, laterSpan)])]);
+	const articleState = $derived(recordAnswer === 'pending' || comparedAnswer === 'pending' ? 'loading'
+		: span === null && laterSpan !== null && feedsAnswer !== 'pending'
+			? laterAnswer !== 'pending' && laterAnswer.state === 'ok' ? 'quiet' : stateOf(laterAnswer)
+			: stateOf(feedsAnswer));
+	const failureNotes = $derived([...new Set([...evidenceOf(feedsAnswer, span), ...evidenceOf(laterAnswer, laterSpan),
+		...coverageNotes(recordAnswer), ...coverageNotes(comparedAnswer)])]);
 	const sourceNotes = $derived([
 		...panelSourceNotes(topVoicesQuery.ledger, topAnswer, topSpan),
-		...buildRecordNotes('Feed reads', data.feedInput.read, feedWindow),
-		...(failed !== null && feedWindow !== null && span !== null && span.from < feedWindow.start
-			? buildRecordNotes('Feed reads for comparison', data.feedInput.read, rangeBounds(span)) : []),
+		...panelSourceNotes(feedHealthQuery.ledger, recordAnswer, recordSpan),
+		...panelSourceNotes(feedHealthQuery.ledger, comparedAnswer, comparedSpan),
 		...panelSourceNotes(feedsFailedQuery.ledger, feedsAnswer, span),
 		...panelSourceNotes(feedsFailedQuery.ledger, laterAnswer, laterSpan),
 		...panelSourceNotes(fetchTimeQuery.ledger, fetchAnswer, fetchSpan)
@@ -92,14 +104,17 @@
 		if (!retry) {
 			epoch += 1;
 			reach = null;
+			recordLedger = null;
 		}
 		const runEpoch = epoch;
 		const needTop = !retry || stateOf(topAnswer) === 'unreachable';
+		const needRecord = !retry || stateOf(recordAnswer) === 'unreachable';
+		const needCompared = !retry || stateOf(comparedAnswer) === 'unreachable';
 		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
 		const needLater = !retry || stateOf(laterAnswer) === 'unreachable';
 		const needFetch = !retry || stateOf(fetchAnswer) === 'unreachable';
 		if (retry) retryAsks([
-			...(needTop ? [topVoicesQuery] : []),
+			...(needTop ? [topVoicesQuery] : []), ...(needRecord || needCompared ? [feedHealthQuery] : []),
 			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : [])
 		]);
 		const tickets = new Map<Slot, number>();
@@ -109,22 +124,34 @@
 			askTicket.set(slot, ticket);
 		};
 		if (needTop) { claim('top'); topAnswer = 'pending'; }
+		if (needRecord) { claim('record'); recordAnswer = 'pending'; }
+		if (needCompared) { claim('compared'); comparedAnswer = 'pending'; }
 		if (needFeeds) { claim('feeds'); feedsAnswer = 'pending'; }
 		if (needLater) { claim('later'); laterAnswer = 'pending'; }
 		if (needFetch) { claim('fetch'); fetchAnswer = 'pending'; }
 		const active = (slot?: Slot) => runEpoch === epoch && current === readSession() &&
 			(slot === undefined || askTicket.get(slot) === tickets.get(slot));
-		const found = await routeReach([feedsFailedQuery.ledger]);
+		const [found, feedFound] = await Promise.all([
+			routeReach([feedsFailedQuery.ledger]), routeReach([feedHealthQuery.ledger])
+		]);
 		if (!active()) return;
 		reach = found;
+		const feedReach = feedFound.ledgers[feedHealthQuery.ledger] ?? null;
+		recordLedger = feedReach;
 		const f = rangeFor(feedsFailedQuery, days, found, console.window_presets);
 		const item = found.ledgers[feedsFailedQuery.ledger];
-		const failureRanges = 'from' in f && item?.state === 'ok' ? feedFailureRanges(f, item.first, feedDates) : null;
+		const failureRanges = 'from' in f && item?.state === 'ok'
+			? feedFailureRanges(f, item.first, feedReach === null ? null : rowSpan(feedReach)) : null;
 		const paired = failureRanges?.paired ?? null;
 		const later = failureRanges?.later ?? null;
+		// The feed reads end on the newest published day, like every console window.
+		const feedEnd = feedFound.through !== null && feedFound.through > data.publishedOn ? data.publishedOn : feedFound.through;
+		const recordRange = rangeFor(feedHealthQuery, days, { ...feedFound, through: feedEnd }, console.window_presets);
 		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
 		const voices = rangeFor(topVoicesQuery, days, found, console.window_presets);
 		if (needTop) topSpan = 'from' in voices ? voices : null;
+		if (needRecord) recordSpan = 'from' in recordRange ? recordRange : null;
+		if (needCompared) comparedSpan = paired;
 		if (needFeeds) span = paired;
 		if (needLater) laterSpan = later;
 		if (needFetch) fetchSpan = 'from' in t ? t : null;
@@ -135,6 +162,14 @@
 		if (needTop) {
 			if ('from' in voices) batch.push({ id: 'top', query: topVoicesQuery, range: voices });
 			else publish('top', voices);
+		}
+		if (needRecord) {
+			if ('from' in recordRange) batch.push({ id: 'record', query: feedHealthQuery, range: recordRange });
+			else publish('record', recordRange);
+		}
+		if (needCompared) {
+			if (paired !== null) batch.push({ id: 'compared', query: feedHealthQuery, range: paired });
+			else publish('compared', { state: 'quiet' });
 		}
 		if (needFeeds) {
 			if (paired !== null) batch.push({ id: 'feeds', query: feedsFailedQuery, range: paired });
@@ -156,15 +191,17 @@
 		}
 		await Promise.all(pending);
 	}
-	type Slot = 'top' | 'feeds' | 'later' | 'fetch';
+	type Slot = 'top' | 'record' | 'compared' | 'feeds' | 'later' | 'fetch';
 	const slots: Record<Slot, { query: PanelQuery; answer: () => Answer; range: () => Range | null; publish: (answer: Answer) => void }> = {
 		top: { query: topVoicesQuery, answer: () => topAnswer, range: () => topSpan, publish: (answer) => { topAnswer = answer; } },
+		record: { query: feedHealthQuery, answer: () => recordAnswer, range: () => recordSpan, publish: (answer) => { recordAnswer = answer; } },
+		compared: { query: feedHealthQuery, answer: () => comparedAnswer, range: () => comparedSpan, publish: (answer) => { comparedAnswer = answer; } },
 		feeds: { query: feedsFailedQuery, answer: () => feedsAnswer, range: () => span, publish: (answer) => { feedsAnswer = answer; } },
 		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } },
 		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } }
 	};
 	const panelSlots: Readonly<Record<string, readonly Slot[]>> = {
-		'top-voices': ['top'], 'feeds-failed': ['feeds', 'later'], 'fetch-time': ['fetch']
+		'top-voices': ['top'], 'feeds-failed': ['record', 'compared', 'feeds', 'later'], 'fetch-time': ['fetch']
 	};
 	providePanelControls((id) => {
 		const used = panelSlots[id] ?? [];
@@ -200,7 +237,8 @@
 					'Published articles by the source that supplied them. Bars count the largest voices in this window, the largest at the bottom.',
 					'The headline is their share of everything published; the key counts every other voice together.']}/>
 			<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
-				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={feedReadNotes(data.feedInput, feedWindow)}/>
+				pairedLost={comparedState === 'missing' || comparedState === 'unreachable'}
+				width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={input === null ? [] : feedReadNotes(input, feedWindow)}/>
 			<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		</PanelGroup>
 	</div>

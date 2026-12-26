@@ -1,8 +1,7 @@
 /** Which feeds failed most often by UTC day when article evidence is unavailable? */
 import { windowOfDays } from '../../charts/viewport';
 import { failing, preserves } from '../../feed-health';
-import type { FeedResult } from '../../server/payload';
-import type { FeedInput } from './feeds-failed';
+import type { FeedInput, FeedResult } from './feed-record';
 
 function failureReason(row: FeedResult): string {
 	if (row.outcome === 'ok') return 'answered with no entries';

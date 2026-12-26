@@ -46,7 +46,7 @@
 			</p>
 		{/if}
 		<p class="detail">
-			Only days with a recorded read count as checked. Robots refusals and rests are not reads.
+			Only days with a recorded read count as checked. A rested feed is not read.
 		</p>
 		{#if view.preview.length > 0}{@render failures(view.preview)}{/if}
 		{#if view.more.length > 0}
@@ -59,9 +59,9 @@
 			</details>
 		{/if}
 	{:else if view.state === 'not-packed'}
-		<p class="finding" data-lede>Not published yet. No packed feed record was included in this build.</p>
+		<p class="finding" data-lede>Not published yet. No feed record has been packed.</p>
 	{:else}
-		<p class="finding" data-lede>Did not arrive. The build could not read the packed feed record.</p>
+		<p class="finding" data-lede>Did not arrive. The feed record could not be read.</p>
 	{/if}
 </div>
 

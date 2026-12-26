@@ -1,32 +1,17 @@
 /** Which sources failed in feed reads or article fetches on the same recorded days? */
 import { shiftDay } from '../../data/slice';
 import { isDay, type DateStamp, type DaySpan, type Row } from '../../data/slice-shapes';
-import type { FeedResult } from '../../server/payload';
-import type { LedgerTable } from '../../server/ledger-rows';
-import type { RecordRead } from '../recording';
 import { windowRange, type Range } from '../queries/window';
 import type { TimeWindow } from '../../charts/viewport';
-import { answered, failing, preserves, settled, reliability, resultLabel } from '../../feed-health';
+import { answered, failing, preserves, reliability, resultLabel } from '../../feed-health';
 import { tileStrip, type TileInput } from '../../charts/d3/tileStrip';
 import { plural } from '../../format';
 import { utcSpan } from '../window-coverage';
+import type { FeedInput } from './feed-record';
 import { datesOf, numberOf, wordOf, readingRecords, dayReadout } from './record';
 
-export interface FeedInput { results: FeedResult[]; read: RecordRead }
 export const FEED_STATE_WORDS = { absent: 'not recorded as asked', quiet: 'recorded with no failure', fired: 'failed or answered empty' };
 export const ARTICLE_STATE_WORDS = { absent: 'fetch not recorded', quiet: 'no recorded failure', fired: 'fetch failures' };
-// The existing feedResults projection, on its canonical reader's single answer.
-// Keeping that answer's metadata avoids reading the same rows twice or losing empty/read-failed distinctions.
-export function feedInput(table: LedgerTable): FeedInput {
-	return {
-		read: table.read,
-		results: settled(table.rows.map((row) => ({
-			runId: row.run_id ?? '', date: row.date ?? '', feedId: row.feed_id ?? '',
-			checkedAt: row.checked_at ?? '', outcome: row.outcome ?? '',
-			status: row.status ? Number(row.status) : null, items: Number(row.items ?? 0) || 0, detail: row.detail ?? ''
-		})))
-	};
-}
 
 export function observedFeedDates({ read, results }: FeedInput): DaySpan | null {
 	if (read.state !== 'read') return null;
@@ -113,7 +98,7 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 			title: `${sourceId}, ${kind}, ${day.date}`, facts: kind === 'feed' ? [
 				{ label: 'State', value: FEED_STATE_WORDS[day.feed.state] },
 				{ label: 'Feed reads', value: day.feed.state === 'absent' ? 'not recorded as asked' : `${day.feed.reading} failed of ${day.feedDay.length} asked` },
-				{ label: 'Answers', value: day.feedDay.map((row) => `${resultLabel(row)}${row.status === null ? '' : `, HTTP ${row.status}`}${row.detail ? `, ${row.detail}` : ''}`).join('; ') || 'not recorded' }
+				{ label: 'Answers', value: day.feedDay.map((row) => `${resultLabel(row)}${row.status === null ? '' : `, HTTP ${row.status}`}`).join('; ') || 'not recorded' }
 			] : [
 				{ label: 'State', value: ARTICLE_STATE_WORDS[day.article.state] },
 				{ label: 'Article fetches', value: day.article.state === 'absent' ? 'not recorded as asked' : `${day.article.reading} failed of ${day.articleDay.length} recorded fetches` },
@@ -148,8 +133,8 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 	};
 }
 export function feedReadNotes(input: FeedInput, window: TimeWindow | null): string[] {
-	if (input.read.state === 'not-packed') return ['Not published yet. No feed record was included in this build, so a common feed-and-article count cannot be stated.'];
-	if (input.read.state === 'unreadable') return ['Did not arrive. The build could not read the feed record, so a common feed-and-article count cannot be stated.'];
+	if (input.read.state === 'not-packed') return ['Not published yet. No feed record has been packed, so a common feed-and-article count cannot be stated.'];
+	if (input.read.state === 'unreadable') return ['Did not arrive. The feed record could not be read, so a common feed-and-article count cannot be stated.'];
 	if (window === null) return [];
 	const notes: string[] = [];
 	if (input.read.first > window.start) notes.push(`Feed records begin on ${input.read.first}; earlier days in this span are not clean feed days.`);

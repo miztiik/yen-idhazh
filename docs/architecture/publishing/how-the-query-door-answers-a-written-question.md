@@ -81,7 +81,7 @@ When a live keeper is active and the query references at least one repository le
 - A consented ledger with no compact folder yet (`compact_through === null`) answers queries and supplies its column schema from its live days instead of failing as `missing`.
 - Non-zero `set_aside` counts on in-range live entries merge into the ledger's `gaps.setAside` so operators see skipped raw files on live days as well.
 
-A wider month or year file is filtered on `covers`, the UTC day a row was filed under. Compact and live files join inside one view with `UNION ALL BY NAME`. This preserves date bounds even for ledgers without a `date` cell. A hole after the first named compact period is `day-missing`; an explicit empty or lost period is not a hole.
+A wider month or year file is filtered on the UTC day each row was filed under: its `covers` cell, which bounds even a ledger without a `date` cell, or its `date` cell in a file that carries no `covers`, as a planner ledger's files do. Compact and live files join inside one view with `UNION ALL BY NAME`. A hole after the first named compact period is `day-missing`; an explicit empty or lost period is not a hole.
 
 Days before a ledger's first available period (compact or live) are cut from that ledger's answer, not refused. A month starts on its first UTC day and a year on 1 January. The selected dates do not move. `cut` names each affected ledger and its first available day.
 
