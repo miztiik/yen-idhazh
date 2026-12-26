@@ -204,6 +204,7 @@ async function consoleColors(style, mode, theme, choice) {
 	}
 	palette.forEach((value, index) => { values[`chart-${index + 1}`] = value; });
 	colors.chart_input_cut_feeds.forEach((value, index) => { values[`chart-input-cut-feed-${index + 1}`] = value; });
+	colors.chart_segment_fills.forEach((value, index) => { values[`chart-segment-${index + 1}`] = value; });
 	if (!theme.gradient_enabled) {
 		values['gradient-wordmark'] = `linear-gradient(${colors.accent}, ${colors.accent})`;
 	}

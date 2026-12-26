@@ -211,6 +211,7 @@
         "chart_run_share": "#193b66",
         "chart_run_warning": "#c48349",
         "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
+        "chart_segment_fills": ["#036bb9", "#794db6", "#018683", "#c78707", "#a0388f"],
         "chart_parked_wait": "#a64f2a",
         "chart_hardware_read": "#23804a",
         "chart_hardware_written": "#9f1853",
@@ -279,6 +280,7 @@
         "chart_run_share": "#daebff",
         "chart_run_warning": "#e5b77f",
         "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
+        "chart_segment_fills": ["#3093ec", "#a278e4", "#1abcb8", "#efa30f", "#d66ac1"],
         "chart_parked_wait": "#f3a579",
         "chart_hardware_read": "#54cf83",
         "chart_hardware_written": "#ff7eb6",
@@ -746,5 +748,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-22"
+  "version": "2026-12-26"
 }

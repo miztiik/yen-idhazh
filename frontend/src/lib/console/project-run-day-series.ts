@@ -2,6 +2,9 @@
 
 export type RunDayGrain = 'run' | 'day';
 
+/** From this many UTC days in a window, run-level marks fall below a readable width and charts draw one summary per day. */
+export const RUN_GRAIN_COLLAPSE_DAYS = 30;
+
 export interface RunDaySeries<Run, Item> {
 	readonly byDay: ReadonlyMap<string, readonly Run[]>;
 	readonly runsInWindow: readonly Run[];

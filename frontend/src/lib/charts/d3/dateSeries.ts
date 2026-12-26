@@ -472,7 +472,13 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		});
 		if (opts.domain === undefined) return axis;
 		const [low, high] = opts.domain;
-		if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high || [...readings, ...spreads, ...rules.map((named) => named.at)].some((value) => value < low || value > high)) throw new Error('The date series domain must contain all readings, spreads and rules.');
+		// Adding shares can put a full stack a few floating-point steps over its ceiling.
+		const slack = stacked ? Number.EPSILON * Math.max(1, Math.abs(high)) * series.length : 0;
+		if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high ||
+			readings.some((value) => value < low || value > high + slack) ||
+			[...spreads, ...rules.map((named) => named.at)].some((value) => value < low || value > high)) {
+			throw new Error('The date series domain must contain all readings, spreads and rules.');
+		}
 		const placed = valueAxis([low, high], box, {
 			along: 'y',
 			ticks: opts.valueTicks,
@@ -646,7 +652,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			const value = table[at][layer.key];
 			if (value === null || (value === 0 && !opts.markBarZeros)) return [];
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
-			const top = axis.scale(placed[1]);
+			const top = axis.scale(Math.min(placed[1], axis.domain[1]));
 			const entry = series[index];
 			const slotKey = slotKeys[at]!;
 			return [

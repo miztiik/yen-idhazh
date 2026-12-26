@@ -1,0 +1,72 @@
+/** What the Classification tab counts, stacks and declines to state. */
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
+import { classificationQuery } from '../src/lib/console/queries/voices';
+import { classKey, classificationSlots, kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
+import type { Row } from '../src/lib/data/slice-shapes';
+
+const DAY = '2026-12-22';
+const activeAxes = taxonomy.stance_axes.filter((axis) => axis.status === 'active');
+const axisOf = (id: string) => activeAxes.find((axis) => axis.id === id)!;
+const row = (cells: Row): Row => ({ date: DAY, run_id: `${DAY}-1`, item_id: 'a', outcome: 'ok', ...cells });
+const articles = (count: number, cells: Row, id: string): Row[] =>
+	Array.from({ length: count }, (_, index) => row({ ...cells, item_id: `${id}-${index}` }));
+const day = (rows: Row[], calendar: string[] = [DAY]) => classificationSlots(rows, calendar, 'day');
+
+test('a UTC day counts a re-filed article once, as its newest run filed it', () => {
+	const rows = [
+		row({ run_id: `${DAY}-10`, article_kind: 'opinion' }),
+		row({ run_id: `${DAY}-2`, article_kind: 'report' })
+	];
+	expect(day(rows)[0].rows.map((entry) => entry.article_kind)).toEqual(['opinion']);
+	expect(classificationSlots(rows, [DAY], 'run').map((slot) => slot.rows.length)).toEqual([1, 1]);
+});
+
+test('kind bars split only articles with a kind, and no share is stated below the floor', () => {
+	const rows = [...articles(5, { article_kind: 'opinion' }, 'o'), row({ item_id: 'u', article_kind: null })];
+	const kinds = kindChart(day(rows, ['2026-12-21', DAY]), 5);
+	expect(kinds.parts[0].label).toBe('Opinion');
+	expect(kinds.drawn).toEqual([0, 5]);
+	expect(kinds.aside).toEqual([{ label: 'Unclassified', counts: [0, 1] }]);
+	expect(kinds.headline).toEqual({ label: 'Opinion share', values: [null, 100] });
+	expect(classKey(kindChart(day([row({ article_kind: 'report' })]), 5), 0, 5, String).note)
+		.toBe('Too few to split: 1 article with a kind, and a share needs 5.');
+});
+
+test('sentiment stacks positive under negative and counts the rest beside the bars', () => {
+	const rows = [
+		...articles(3, { sentiment: 'positive' }, 'p'), ...articles(2, { sentiment: 'negative' }, 'n'),
+		...articles(4, { sentiment: 'neutral' }, 'u'), row({ item_id: 'x', sentiment: null })
+	];
+	const sentiment = sentimentChart(day(rows), 5);
+	expect(sentiment.parts.map((part) => part.label)).toEqual(['Positive', 'Negative']);
+	expect(sentiment.aside.map((entry) => [entry.label, entry.counts[0]])).toEqual([['Neutral', 4], ['Unclassified', 1]]);
+	expect(sentiment.headline.values).toEqual([60]);
+	expect(sentimentChart(day([...rows, row({ item_id: 'm', sentiment: 'mixed' })]), 5).parts.map((part) => part.label))
+		.toEqual(['Positive', 'Mixed', 'Negative']);
+});
+
+test('a stance axis is charted once it holds enough positions, and is only counted before that', () => {
+	const borders = axisOf('stance-on-borders');
+	const change = axisOf('stance-on-change');
+	const rows = [
+		...articles(5, { stance_on_borders: borders.poles[0].id, stance_on_change: change.decline_id }, 'b'),
+		row({ item_id: 'c', stance_on_change: change.poles[0].id })
+	];
+	const { charts, unplotted } = stanceCharts(day(rows), 5);
+	expect(charts.map((chart) => chart.title)).toEqual([borders.question]);
+	expect(unplotted).toContainEqual({ question: change.question, positions: 1 });
+	expect(unplotted).toHaveLength(activeAxes.length - 1);
+});
+
+test('every kind the model may answer with has a fill in the frame styles', () => {
+	const styles = readFileSync(new URL('../src/styles/frame.generated.css', import.meta.url), 'utf8');
+	for (const { fill } of kindChart(day([]), 5).parts) {
+		expect(styles).toContain(`${fill.slice(4, -1)}:`);
+	}
+});
+
+test('the classification read asks for every active stance axis', () => {
+	for (const axis of activeAxes) expect(classificationQuery.columns).toContain(axis.id.replaceAll('-', '_'));
+});

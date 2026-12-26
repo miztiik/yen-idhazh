@@ -31,7 +31,8 @@
 	let {
 		name, label, chart, slots, series, selection, events, marks, overlay, top, names, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
 		stacked = false, overlaid = false, integerTicks = false, zero = true, log = false, omitMissing = false,
-		markPickedPoints = false, fitCandles = false, empty = 'Nothing recorded for this comparison.'
+		markPickedPoints = false, fitCandles = false, stackOrder = 'descending', markBarZeros,
+		empty = 'Nothing recorded for this comparison.'
 	}: {
 		name: string; label: string; chart: ChartConfig; slots: readonly HardwareSlot[];
 		series: readonly SeriesInput[]; selection: HardwareSelection;
@@ -49,6 +50,10 @@
 		omitMissing?: boolean; markPickedPoints?: boolean; empty?: string;
 		/** Draw only the newest runs that keep each candle wide enough to read. */
 		fitCandles?: boolean;
+		/** 'series' keeps the declared order from the bottom up; 'descending' puts the largest part at the bottom. */
+		stackOrder?: 'series' | 'descending';
+		/** A zero part of a stack is marked unless the caller says not to. */
+		markBarZeros?: boolean;
 	} = $props();
 	const frame = useChartFrame(() => chart);
 	const heights = lineHeights();
@@ -73,7 +78,7 @@
 	const geometry = $derived(dateSeries(shownSeries, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
 		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
-		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, zero, valueFormat,
+		stacked, overlaid, stackOrder, markBarZeros: markBarZeros ?? stacked, integerTicks, zero, valueFormat,
 		logZeroLane: log, logTightTop: log, logExtent: log ? extent : undefined, extent: log ? undefined : extent,
 		names: names?.slice(shown.start, shown.end)
 	}));

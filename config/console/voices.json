@@ -14,9 +14,20 @@
       "id": "what-the-ranking-did",
       "title": "",
       "panels": ["ranking-discount", "why-chosen"]
+    },
+    {
+      "id": "what-the-classifier-said",
+      "title": "",
+      "panels": ["article-kinds", "article-sentiment", "article-stances"]
     }
   ],
-  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen"],
+  "judged": ["source-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen",
+    "article-kinds", "article-sentiment", "article-stances"],
+  "polarity": {
+    "article-kinds": "no-agreed-direction",
+    "article-sentiment": "higher-is-better",
+    "article-stances": "no-agreed-direction"
+  },
   "knobs": {
     "feed_preview_rows": 3,
     "article_fails_marked": 1,

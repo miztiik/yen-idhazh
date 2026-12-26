@@ -3,7 +3,9 @@
 import { factsOf, type FactInput, type ReadoutFacts } from '../../charts/readout';
 import type { Row } from '../../data/slice-shapes';
 import { clockUtc, dayMonth, longDate } from '../../format';
-import { projectRunDaySeries, type RunDayGrain, type RunDaySeries } from '../project-run-day-series';
+import {
+	projectRunDaySeries, RUN_GRAIN_COLLAPSE_DAYS, type RunDayGrain, type RunDaySeries
+} from '../project-run-day-series';
 import {
 	corpusBucketOf,
 	corpusCount,
@@ -215,7 +217,7 @@ export function deriveCorpusView(input: {
 		plotWidth,
 		daySlotGutterPx: narrowWindow && plotWidth < 400 ? 2 : 4,
 		minBarSlotPx: effectiveMinBarSlotPx,
-		collapseAtDays: 30,
+		collapseAtDays: RUN_GRAIN_COLLAPSE_DAYS,
 		projectRun: asItem,
 		summarizeDay: combineDay
 	});
