@@ -14,7 +14,7 @@
     {
       "id": "judge-guardrails",
       "title": "Judge: Guardrails",
-      "panels": ["canary-runs"]
+      "panels": ["canary-runs", "canary-judge"]
     }
   ],
   "judged": [
@@ -23,7 +23,8 @@
     "judge-calibration-trend",
     "judge-score-ranges",
     "pair-score-drift",
-    "canary-runs"
+    "canary-runs",
+    "canary-judge"
   ],
   "knobs": {
     "psi_moderate_min": 0.10,

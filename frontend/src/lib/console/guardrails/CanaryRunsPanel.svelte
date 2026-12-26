@@ -17,6 +17,7 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { canaryBlocks, canaryKey, canaryList, type CanaryGrain } from './draw-canary-blocks';
 	import type { CanaryDay } from './summarize-canary-days';
+	import OutcomeKey from './OutcomeKey.svelte';
 
 	let { days, windowDays, panelState, knobs, chart, rules, pinned, onPick }: {
 		days: readonly CanaryDay[];
@@ -110,17 +111,7 @@
 						<p class="note">Too many runs to draw one column each at this width, so each day is one stack.</p>
 					{/if}
 					{#if counted && counted.expected.length > 0}
-						<p class="key" data-canary-key>
-							{#each canaryKey(counted, grain) as { outcome, mark, count } (outcome)}
-								<span data-canary-outcome={outcome}>
-									<OutcomeSwatch paint={mark} />
-									<ChartMethod label={`About ${mark.label}`} text={mark.label}>
-										{#snippet children()}<p>{mark.help}</p>{/snippet}
-									</ChartMethod>
-									<b>{count}</b>
-								</span>
-							{/each}
-						</p>
+						<OutcomeKey entries={canaryKey(counted, grain)} />
 					{/if}
 					{#if chosen && chosen.expected.length > 0}
 						<details>
@@ -145,11 +136,8 @@
 
 <style>
 	.canary-runs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-	.note, .key, details { color: var(--color-text-secondary); font-size: var(--console-small-size); }
+	.note, details { color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	p { margin: 0; }
-	.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-block: var(--space-2); }
-	.key span { display: inline-flex; align-items: center; gap: var(--space-1); line-height: 1.2; }
-	.key b { color: var(--color-text); font-variant-numeric: tabular-nums; }
 	summary { cursor: pointer; }
 	ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 	li { display: grid; grid-template-columns: auto minmax(8rem, 14rem) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }

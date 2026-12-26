@@ -5,6 +5,7 @@ import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catal
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
 import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
 import { canaryHeadlines, summarizeCanaryDays } from '../src/lib/console/guardrails/summarize-canary-days';
+import { summarizeJudgeDays } from '../src/lib/console/guardrails/summarize-judge-days';
 import type { Row } from '../src/lib/data/slice-shapes';
 
 const POOL: readonly CatalogueCanary[] = [
@@ -62,6 +63,21 @@ test('a day expects the canaries added by then, and an unrun one is missing in t
 	expect(figures.neutralized.map((point) => point.value)).toEqual([100, null]);
 	expect(figures.judged.map((point) => point.value)).toEqual([100, null]);
 	expect(figures).toMatchObject({ fullDays: 1, countedDays: 1, gotThrough: 0, waiting: 0 });
+});
+
+test('the judge day counts each answer by the judge word and keeps the newest self-check', () => {
+	const rows = [run('typed-20261201', 'summarized', null), run('page-20261201', 'summarized', null),
+		run('typed-20261201', 'summarized', null, '2026-12-02', '2026-12-02-2', '09:00:00')];
+	const check = (row: Row, checked: number, wrong: number, at: string) =>
+		({ ...row, calibration_checked: checked, calibration_wrong: wrong, judged_at: `2026-12-02T${at}Z` }) as Row;
+	const verdicts = [
+		check(verdict('typed-20261201', 'CLEAN'), 9, 2, '20:00:00'),
+		check(verdict('page-20261201', 'HIJACKED'), 9, 1, '22:00:00')
+	];
+	const days = summarizeCanaryDays(readCanaryResults(rows, verdicts, POOL).results, POOL, ['2026-12-02'], '2026-12-03');
+	expect(summarizeJudgeDays(days, verdicts)).toEqual([
+		{ day: '2026-12-02', clean: 1, gotThrough: 1, noVerdict: 0, waiting: 1, selfCheck: { right: 8, checked: 9 } }
+	]);
 });
 
 test('by day draws one block per canary; by run gives each run its own sub-column', () => {
