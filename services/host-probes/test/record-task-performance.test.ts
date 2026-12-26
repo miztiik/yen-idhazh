@@ -483,15 +483,15 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         expect(higherAttempt.files[0].unit_id).toBe(first.files[0].unit_id);
         expect(higherAttempt.files[0].file_id).not.toBe(first.files[0].file_id);
       } finally { await later.close(); }
-      const python = Bun.spawnSync([process.env.IDHAZH_PYTHON ?? "python",
-        fileURLToPath(new URL("./read-task-performance.py", import.meta.url)), outputRoot], {
-        cwd: root, env: { ...process.env, PYTHONPATH: join(root, "backend") }, timeout: 60000,
+      const native = Bun.spawnSync(["bun", "run",
+        fileURLToPath(new URL("./read-task-performance.ts", import.meta.url)), outputRoot], {
+        cwd: root, timeout: 60000,
         stdin: new TextEncoder().encode(JSON.stringify({
           results: [first, sibling, judged, closed, historical, historicalGeneration, higherAttempt],
           historical_pack: legacy.pack,
         })),
       });
-      expect(python.exitCode, python.stderr.toString()).toBe(0);
+      expect(native.exitCode, native.stderr.toString()).toBe(0);
       expect(await readFile(packedPath)).toEqual(packedBytes);
     } finally { await composed.stop(true); }
   } finally {

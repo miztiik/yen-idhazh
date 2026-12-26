@@ -6,14 +6,18 @@ import { checkAnswer, type CheckedAnswer, type Embed } from "./check-answer";
 import type { QuestionKind } from "./classify-question";
 import type { HeadlineCount } from "./count-headline-matches";
 import type { BrowserChatSettings } from "./declare-chat-config";
-import type { ChatReply, LoadedChatModel } from "./load-chat-model";
+import type { ChatMessage, ChatReply, LoadedChatModel, ReplyOptions } from "./load-chat-model";
 
 /** A story chosen for an answer, with its committed search vector. */
 export interface TurnStory extends PromptStory {
   vector: readonly number[] | null;
 }
 
-export type AnswerModel = Pick<LoadedChatModel, "reply" | "countTokens">;
+/** The model a turn writes with: a `LoadedChatModel`, or a worker that holds one. */
+export interface AnswerModel {
+  reply: LoadedChatModel["reply"];
+  countTokens(messages: ChatMessage[]): number | Promise<number>;
+}
 
 export interface ChatTurnResult {
   /** The rendered prompt; null when code wrote the answer. */
@@ -30,11 +34,16 @@ export interface TurnOptions {
   embed: Embed;
   settings: BrowserChatSettings;
   onText?: (text: string) => void;
+  /** Stops the writing; the words written until then are still checked and cited. */
+  signal?: AbortSignal;
 }
+
+const replyOptions = (maxNewTokens: number, { onText, signal }: Pick<TurnOptions, "onText" | "signal">) =>
+  ({ maxNewTokens, ...(onText ? { onText } : {}), ...(signal ? { signal } : {}) }) satisfies ReplyOptions;
 
 /** An answer that code wrote: a count, or that the digest has no story to read. */
 function writeByCode(answer: string, refused: boolean): ChatTurnResult {
-  const sentence = { text: answer, wrote: [], cites: [], claim: false, similarity: null, flags: [] };
+  const sentence = { text: answer, wrote: [], cites: [], assigned: false, claim: false, similarity: null, flags: [] };
   return {
     prompt: null, answer, stories: [], timings: null,
     checked: { sentences: [sentence], refused, flags: [], cited: [] },
@@ -50,15 +59,14 @@ export async function runChatTurn(
     stories: readonly TurnStory[];
     earlier: readonly EarlierExchange[];
   },
-  { model, embed, settings, onText }: TurnOptions,
+  options: TurnOptions,
 ): Promise<ChatTurnResult> {
+  const { model, embed, settings } = options;
   if (turn.count) return writeByCode(turn.count.sentence, false);
   if (turn.stories.length === 0) return writeByCode(settings.not_covered_reply, true);
-  const prompt = fitAnswerPrompt(turn, settings, model.countTokens);
+  const prompt = await fitAnswerPrompt(turn, settings, messages => model.countTokens(messages));
   const stories = turn.stories.slice(0, prompt.stories);
-  const reply = await model.reply(prompt.messages, {
-    maxNewTokens: settings.output_tokens.answer, ...(onText ? { onText } : {}),
-  });
+  const reply = await model.reply(prompt.messages, replyOptions(settings.output_tokens.answer, options));
   const citable = stories.map(story => ({
     date: story.date, item_id: story.item_id, vector: story.vector,
     text: writeStoryText(story, settings.story_chars_max),
@@ -68,10 +76,7 @@ export async function runChatTurn(
 }
 
 /** What the model says from its own memory, shown apart from the cited answer. */
-export function recallFromMemory(
-  question: string, { model, settings, onText }: Omit<TurnOptions, "embed">,
-): Promise<ChatReply> {
-  return model.reply(buildMemoryMessages(question, settings), {
-    maxNewTokens: settings.output_tokens.memory, ...(onText ? { onText } : {}),
-  });
+export function recallFromMemory(question: string, options: Omit<TurnOptions, "embed">): Promise<ChatReply> {
+  const { model, settings } = options;
+  return model.reply(buildMemoryMessages(question, settings), replyOptions(settings.output_tokens.memory, options));
 }

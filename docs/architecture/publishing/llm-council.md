@@ -912,9 +912,9 @@ the three nights these uploads keep.
 ## The venue keeps its own record of every unit it ran
 
 The council starts a clock and calls the tenant. On the way out, it ships a row
-for that step to the collector, which files the date's rows through
-`ledger.persist` under `state/raw/council-run-records/` and later compacts them
-under `state/compact/council-run-records/`. The row says which step ran, for
+for that step to the collector. `sealCouncilBatch` files the date's rows through
+`persistLedger` under `state/raw/council-run-records/`; the Gardener later
+compacts them under `state/compact/council-run-records/`. The row says which step ran, for
 which tenant, how it ended, how long it took, and what the work inside it cost
 the model. It says nothing that needs a name for the unit of work, so it reads
 the same whether the tenant made four hundred model calls or none.

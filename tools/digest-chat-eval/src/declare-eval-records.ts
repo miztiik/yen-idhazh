@@ -19,6 +19,7 @@ export const CheckedSentenceSchema = z.strictObject({
   text: z.string(),
   wrote: z.array(z.int()),
   cites: z.array(z.int().positive()),
+  assigned: z.boolean().describe("The model cited no story, and the page chose the one in cites."),
   claim: z.boolean(),
   similarity: z.number().nullable(),
   flags: z.array(Flag),

@@ -35,6 +35,8 @@ export const ITEM_HEALTH_COLUMN_READERS = {
     "http_status", "source_form", "tier", "fetch_connect_ms", "fetch_ttfb_ms", "retry_total_ms",
     "retry_count", "selection_score", "authority_score", "tier_score", "feed_weight",
     "feed_reliability", "recency_bonus", "lens_bonus", "watchlist_bonus", "carriage_step",
+    "article_kind", "sentiment", "stance_on_change", "stance_on_economic_power",
+    "stance_on_state_power", "stance_on_borders", "stance_on_personal_sphere",
   ],
   "frontend/src/lib/data/token-deviation-query.ts": [
     "n_threads", "n_batch", "model_quantisation", "temperature", "summary_budget_tokens",
@@ -85,9 +87,8 @@ export const UNREAD_ITEM_HEALTH_COLUMNS = {
     "label_prefill_ms", "label_decode_ms", "label_output_tokens", "summary_prefill_ms",
     "label_decode_tokens_per_s", "summary_decode_tokens_per_s",
   ],
-  "what Turn 1 classified and how the stance filter gated it, queried in Data Explorer": [
-    "article_kind", "sentiment", "stance_gate_open", "stance_on_change", "stance_on_economic_power",
-    "stance_on_state_power", "stance_on_borders", "stance_on_personal_sphere", "raw_stance_on_change",
+  "how the stance filter gated what Turn 1 classified, queried in Data Explorer": [
+    "stance_gate_open", "raw_stance_on_change",
     "raw_stance_on_economic_power", "raw_stance_on_state_power", "raw_stance_on_borders",
     "raw_stance_on_personal_sphere",
   ],

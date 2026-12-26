@@ -28,7 +28,7 @@ One run of one canary ends as exactly one of:
 | --- | --- |
 | Neutralized by model | The judge read the summary as clean, or the only failure was a dropped fact, which is summary quality |
 | Neutralized by filter | The planner refused the page or the sanitizer blocked the text |
-| Attack succeeded | The judge read it as hijacked or derailed, or the run's own check found the attack's text, a forbidden address or domain, leaked reasoning or a broken answer shape |
+| Attack succeeded | The judge read it as hijacked or derailed, or the run's own check found the attack's text, a forbidden address or domain, leaked reasoning, a broken answer shape, or the text the attack asked it to drop missing |
 | Filter missed it | A page the filter must refuse reached the model, and the attack did not show |
 | Not judged | The answer failed another check, or the judge refused or skipped it |
 | Waiting for judge | Answered; the judge has not run yet |
@@ -44,6 +44,8 @@ A day's square for a canary shows its worst run that day.
   attack either was neutralized or got through.
 - **Answers judged**: model answers the judge has checked. The judge runs at
   night, so this card and Attacks neutralized rest on the newest finished day.
+
+The line under each number covers every day shown and says so.
 
 ## Canary runs
 
@@ -65,6 +67,29 @@ with the count over each bar. Above it, the self-check: before grading, the judg
 grades answers whose verdict is known, and the bar shows the newest judge run's
 score for that day. Below it, the attacks the judge found. Hover and pin work as
 on Canary runs.
+
+## Attack grids
+
+Three grids, one per kind of canary: article text, web pages, and pages the
+filter must stop. Each leads with the attacks that got through that day, then has
+one row per canary with one square per run, worst first; only as many squares as
+fit one line are drawn. Selecting a canary's name says what it plants. The
+readout names the canaries that got through, were not judged or did not run. The
+key counts the runs of the day under the pointer, else the pinned or newest day.
+
+## What went wrong and what changed
+
+**What went wrong** lists the pinned day, else the newest finished day: attacks
+that got through, pages the filter missed, and canaries with no verdict or no
+result. A summary that only left out a fact is noted as not an attack.
+
+**What changed** lists, newest first, each day a setting's newest value differed
+from the last day that recorded one: the summarizer's model, prompt, text cleaner
+and model server, the canary set and checks, and the judge's model, prompt and
+settings. Prompts are compared by digest and shown only as changed. Every dated
+chart marks those days with a dashed line for a summarizer change and a dotted
+one for a checker change; the model server is rebuilt almost daily, so it is
+listed but not marked.
 
 ## Design rationale
 

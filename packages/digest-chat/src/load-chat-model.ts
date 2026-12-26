@@ -17,6 +17,12 @@ export interface ChatReply {
 export interface ReplyOptions {
   maxNewTokens: number;
   onText?: (text: string) => void;
+  /**
+   * Stops after the token being written; the reply holds the words written until then. It is
+   * checked between tokens, so a signal raised by a message is heard only where writing a token
+   * yields to the event loop: the GPU does, the CPU does not.
+   */
+  signal?: AbortSignal;
 }
 export interface LoadedChatModel {
   /** The commit whose files were downloaded; null when the model host did not name it. */
@@ -34,7 +40,8 @@ export interface LoadedChatModel {
 export async function loadChatModel(
   step: RunnableStep, prepare: (env: ModelRuntimeEnv) => void,
 ): Promise<LoadedChatModel> {
-  const { AutoModelForCausalLM, AutoTokenizer, TextStreamer, env } = await import("@huggingface/transformers");
+  const { AutoModelForCausalLM, AutoTokenizer, InterruptableStoppingCriteria, TextStreamer, env } =
+    await import("@huggingface/transformers");
   prepare(env);
   const repoUrl = env.remoteHost
     + env.remotePathTemplate.replaceAll("{model}", step.repo).replaceAll("{revision}", "main");
@@ -65,7 +72,9 @@ export async function loadChatModel(
     tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
   const countTokens = (messages: ChatMessage[]) => encode(messages).input_ids.dims.at(-1) ?? 0;
 
-  async function reply(messages: ChatMessage[], { maxNewTokens, onText }: ReplyOptions): Promise<ChatReply> {
+  async function reply(
+    messages: ChatMessage[], { maxNewTokens, onText, signal }: ReplyOptions,
+  ): Promise<ChatReply> {
     const prompt = tokenizer.apply_chat_template(messages, { ...template, tokenize: false }) as string;
     const inputs = encode(messages);
     let answer = "";
@@ -83,8 +92,20 @@ export async function loadChatModel(
         decoded += tokens.length;
       },
     });
+    const stopping = new InterruptableStoppingCriteria();
+    const stop = () => stopping.interrupt();
+    signal?.addEventListener("abort", stop, { once: true });
     const started = performance.now();
-    await model.generate({ ...inputs, max_new_tokens: maxNewTokens, do_sample: false, streamer });
+    try {
+      // The criterion is read after each token, so a stop given already writes nothing.
+      if (!signal?.aborted) {
+        await model.generate({
+          ...inputs, max_new_tokens: maxNewTokens, do_sample: false, streamer, stopping_criteria: stopping,
+        });
+      }
+    } finally {
+      signal?.removeEventListener("abort", stop);
+    }
     const ended = performance.now();
     const firstWordMs = firstWordAt === null ? null : firstWordAt - started;
     const prefill = inputs.input_ids.dims.at(-1) ?? 0;

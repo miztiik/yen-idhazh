@@ -4,7 +4,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FeedIngestEvent } from "@idhazh/common-contracts";
 import {
-  ArticleFailureDiagnosticDetailsSchema, ArticleFailureDiagnosticSchema, createCandidateId, createRootContext, HarvestDiagnosticsSchema,
+  ArticleFailureDiagnosticDetailsSchema, ArticleFailureDiagnosticSchema, createCandidateId, createChildContext, createRootContext, HarvestDiagnosticsSchema,
   readTraceContext, PLANNER_API_PATHS, PLANNER_API_PREFIX,
 } from "@idhazh/common-contracts";
 import { PLANNER_EVENT_SOURCE } from "../src/declare-event-source";
@@ -13,7 +13,8 @@ import { createPlanTestServer } from "./plan-test-server";
 import { createStageLogger, prepareProgressEvent } from "../src/logging/structured-logger";
 import { publishUploadInventory, publishWorkflowUploadInventories } from "../scripts/feed-ingest-plan-upload-inventory";
 import { recordedPlan } from "./plan-recordings";
-import { source } from "./harvest-recordings";
+import { context, source } from "./harvest-recordings";
+import { documentWork, describeArticleParse } from "../src/harvest-feeds/document-work";
 import { recordedPersistenceBatch } from "./persistence-recordings";
 import { executePersistence } from "../src/api/persistence-operation";
 import { executePartition } from "../src/api/partition-operation";
@@ -268,4 +269,26 @@ test("upload JSONL names real visible ZIP members, including recovery files, wit
       write: event => { events.push(event); } })).rejects.toThrow();
     expect(events.at(-1)?.data).toMatchObject({ operation: "artifact-upload", phase: "failed" });
   } finally { await f.close(); }
+});
+
+test("a kept page's extraction warnings are logged when it is parsed", async () => {
+  const runContext = context();
+  const events: FeedIngestEvent[] = [];
+  const operation = createChildContext(operationMetadata(runContext));
+  const emit = createStageLogger({ ...operation, run_id: runContext.writer.run_id }, PLANNER_EVENT_SOURCE,
+    event => { events.push(event); });
+  const scope = { feed_id: "recorded-news", candidate_id: null };
+  const work = documentWork({
+    ...operation,
+    document_activity: (name, phase, details, url, feedUrls, evidence, metadata) =>
+      emit(name, phase, details, ["feed_id", "publisher_id"], url, feedUrls, evidence, metadata),
+  }, { ...scope, run_id: runContext.writer.run_id, document_id: null }, operation, {
+    ...scope, document_kind: "article", publisher_id: null,
+    observed_run_id: runContext.writer.run_id, observed_attempt: runContext.writer.attempt,
+  });
+  await work.parse(async () => ({ article_text: "Kept.", warnings: ["styled-hidden-text"] }),
+    createChildContext(operation), describeArticleParse);
+  expect(events.find(event => event.data.operation === "quality")?.data).toMatchObject({
+    phase: "completed", details: { feed_id: "recorded-news", warnings: ["styled-hidden-text"] },
+  });
 });

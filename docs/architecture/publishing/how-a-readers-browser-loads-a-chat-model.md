@@ -62,6 +62,19 @@ A browser reads a model it kept without asking the host again. The export names
 the model commit the files came from, read from the `x-repo-commit` header the
 host sends on the small files it serves itself; nothing is pinned.
 
+## Answering and stopping
+
+The page talks to the worker as `runChatTurn` needs: it answers messages and
+counts their tokens, one request at a time. A stop given during an answer ends
+it with the words written so far:
+
+- On a GPU step the worker hears the stop between tokens, and the answer ends
+  after the token being written.
+- The CPU engine writes without reading messages, so the page ends the worker.
+  The next question loads the step again first, from the browser's cache (a
+  browser that could not keep the files downloads them again), and the stopped
+  answer carries no prompt or timings.
+
 ## What is recorded
 
 The test page saves a [chat export](../../../packages/digest-chat/src/declare-chat-export.ts):
@@ -112,6 +125,13 @@ step. The cost is two runtimes in memory once a reader uses both.
 
 The WebGPU build is nearly twice the size of the plain one, and a reader who has
 searched the archive already holds the plain one.
+
+### A stopped CPU step is loaded again
+
+A CPU answer runs in the worker without yielding, so a message sent to it waits
+until the answer ends. Ending the worker stops it at once; the cost is one more
+load from the cache. The alternative, a shared-memory flag, needs cross-origin
+isolation headers that GitHub Pages cannot send.
 
 ## See also
 

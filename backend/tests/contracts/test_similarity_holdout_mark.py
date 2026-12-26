@@ -6,9 +6,7 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import ledger
 from idhazh.contracts.base import derive_text_digest, derive_url_key
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 
 pytestmark = pytest.mark.contract
@@ -82,23 +80,3 @@ def test_a_holdout_row_recomputes_its_own_keys() -> None:
 
     with pytest.raises(ValidationError, match="two articles"):
         SimilarityHoldoutPair.model_validate(mark.model_dump() | {"right_url": mark.left_url})
-
-
-@pytest.mark.parametrize(
-    ("later", "kept", "wins"),
-    [
-        ("2026-10-08", "2026-09-19", True),
-        ("2026-09-19", "2026-09-19", True),
-        ("2026-09-18", "2026-09-19", False),
-    ],
-)
-def test_the_newer_mark_wins_and_a_same_day_mark_filed_later_wins_too(
-    later: str, kept: str, wins: bool
-) -> None:
-    """The door's preference for the marks' key: a later `marked_on`, or the same day filed later."""
-    holdout = LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS
-    rule = ledger.preference_for(ledger.door_key(holdout))
-
-    assert ledger.door_key(holdout) == ("left_url", "right_url")
-    assert rule is ledger.HOLDOUT_PAIR_RULE
-    assert rule({"marked_on": later}, {"marked_on": kept}) is wins

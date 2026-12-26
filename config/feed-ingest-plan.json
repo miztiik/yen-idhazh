@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-14",
+  "version": "2026-12-26",
   "response": {
     "include_selected_urls": false
   },
@@ -107,7 +107,8 @@
     "refuse_at_invisible_in_word_chars": 3,
     "refuse_at_tag_chars_outside_flags": 1,
     "refuse_at_bidi_override_chars": 1,
-    "refuse_at_readable_base64_runs": 1
+    "refuse_at_readable_base64_runs": 1,
+    "report_styled_hidden_words": 5
   },
   "triage": {
     "min_words": 180,

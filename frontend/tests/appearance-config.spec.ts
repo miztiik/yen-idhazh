@@ -54,11 +54,14 @@ test.describe('route-owned console configuration', () => {
 		const observations = [
 			'judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift'
 		];
+		const guardrails = [
+			'canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter', 'canary-problems'
+		];
 		expect(routes.judgement.panel_groups).toEqual([
 			{ id: 'judge-observations', title: 'Judge: Content Similarity', panels: observations },
-			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: ['canary-runs', 'canary-judge'] }
+			{ id: 'judge-guardrails', title: 'Judge: Guardrails', panels: guardrails }
 		]);
-		expect(routes.judgement.judged).toEqual([...observations, 'canary-runs', 'canary-judge']);
+		expect(routes.judgement.judged).toEqual([...observations, ...guardrails]);
 		expect(routes.operations.judged).toEqual(['pages-publication', 'live-telemetry', 'corpus-harvester', 'council-runs', 'gardener-activity']);
 		const modelPanels = [
 			'model-cards', 'model-throughput', 'item-cost', 'call-ending',
@@ -85,15 +88,17 @@ test.describe('route-owned console configuration', () => {
 			'item-time-split', 'stage-timings', 'write-cost', 'tail-trend', 'queue-wait', 'run-timeline', 'slowest-articles',
 			'chart-drawing', 'visual-refusals', 'article-age'
 		]);
-		const supplied = ['feeds-failed', 'fetch-time'];
+		const supplied = ['top-voices', 'feeds-failed', 'fetch-time'];
 		const standing = ['source-health', 'retiring'];
 		const ranking = ['ranking-discount', 'why-chosen'];
+		const classified = ['article-kinds', 'article-sentiment', 'article-stances'];
 		expect(routes.voices.panel_groups).toEqual([
 			{ id: 'what-the-sources-supplied', title: '', panels: supplied },
 			{ id: 'where-the-sources-stand', title: '', panels: standing },
-			{ id: 'what-the-ranking-did', title: '', panels: ranking }
+			{ id: 'what-the-ranking-did', title: '', panels: ranking },
+			{ id: 'what-the-classifier-said', title: '', panels: classified }
 		]);
-		expect(routes.voices.judged).toEqual(['source-health', ...supplied, 'retiring', ...ranking]);
+		expect(routes.voices.judged).toEqual(['source-health', ...supplied, 'retiring', ...ranking, ...classified]);
 		expect(consoleConfig()).not.toHaveProperty('panel_groups');
 		expect(consoleConfig()).not.toHaveProperty('judged_panel_ids');
 	});
@@ -125,6 +130,13 @@ test.describe('route-owned console configuration', () => {
 
 	test('refuses an unknown route file', () => {
 		expect(() => routeConsolesFrom({ ...routeFiles(), unknown: {} })).toThrow(/config\/console.*unknown/);
+	});
+
+	test('refuses more named voices than the chart has segment fills', () => {
+		const files = routeFiles();
+		files.voices.panel_groups[0].panels.push('top-voices');
+		files.voices.knobs = { top_voices: 6 };
+		expect(() => routeConsolesFrom(files)).toThrow(/top_voices must be a whole number from 1 to 5/);
 	});
 
 	for (const key of ['panel_groups', 'judged', 'knobs'] as const) {

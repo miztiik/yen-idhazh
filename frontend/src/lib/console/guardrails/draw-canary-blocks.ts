@@ -1,4 +1,5 @@
 /** Which blocks, day notes, key and readout does the canary runs chart draw? */
+import { ruleEvents, type ModelRule } from '../../charts/d3/model-rule';
 import type { StatusBlockDay, StatusBlockItem } from '../../charts/d3/statusBlocks';
 import { readoutOf, type Readout } from '../../charts/readout';
 import { clockTime, longDate } from '../../format';
@@ -31,7 +32,7 @@ const shownAs = (outcome: DayOutcome): DayOutcome => outcome === 'no-result' ? '
 const times = (results: readonly CanaryResult[]) => results.map((result) => clockTime(result.at)).join(', ');
 
 /** When the attack got through, at what time; else how many runs planted it. */
-function runNote(results: readonly CanaryResult[]): string {
+export function runNote(results: readonly CanaryResult[]): string {
 	const through = results.filter((result) => attackGotThrough(result.outcome));
 	if (through.length > 0) return `at ${times(through)}`;
 	return results.length === 0 ? '' : results.length === 1 ? '1 run' : `${results.length} runs`;
@@ -76,7 +77,7 @@ export function canaryList(day: CanaryDay) {
 }
 
 export function canaryBlocks(
-	days: readonly CanaryDay[], grain: CanaryGrain, hovered: StatusBlockItem | null = null
+	days: readonly CanaryDay[], grain: CanaryGrain, hovered: StatusBlockItem | null = null, rule?: ModelRule
 ): { days: StatusBlockDay[]; readout: Readout } {
 	const labels = new Map(days.flatMap((day) => day.expected.map((canary) => [canary.id, canary.label] as const)));
 	const blocks: StatusBlockDay[] = days.map((day) => {
@@ -97,6 +98,7 @@ export function canaryBlocks(
 			...(day.runs === 0 ? {} : { footer: day.runs === 1 ? '1 run' : `${day.runs} runs` })
 		};
 	});
+	const changed = rule === undefined ? null : ruleEvents(rule, days.map((day) => day.day)).lines;
 	// The key under the chart counts the outcomes, so the readout carries the day's facts only.
 	const readout = readoutOf({
 		type: 'statusBlocks',
@@ -109,9 +111,12 @@ export function canaryBlocks(
 			{ label: 'Digest runs', swatch: null, format: String, values: days.map((day) => day.runs) }
 		],
 		events: {
-			lines: days.map((day, at) => hovered !== null && blocks[at]!.items.some((item) => item.id === hovered.id)
-				? [{ label: 'Canary', value: hovered.detail, swatch: hovered.fill }]
-				: day.expected.length === 0 ? [] : [{ label: 'Day', value: DAY_TONES[day.tone].words, swatch: DAY_TONES[day.tone].fill }])
+			lines: days.map((day, at) => [
+				...changed?.[at] ?? [],
+				...hovered !== null && blocks[at]!.items.some((item) => item.id === hovered.id)
+					? [{ label: 'Canary', value: hovered.detail, swatch: hovered.fill }]
+					: day.expected.length === 0 ? [] : [{ label: 'Day', value: DAY_TONES[day.tone].words, swatch: DAY_TONES[day.tone].fill }]
+			])
 		},
 		notMeasured: 'No canaries yet',
 		resting: 'last'

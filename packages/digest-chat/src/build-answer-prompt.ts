@@ -66,7 +66,7 @@ export function buildAnswerMessages(
   const instruction = kind === "overview"
     ? settings.prompts.overview_instruction
     : settings.prompts.answer_instruction;
-  parts.push(`Question: ${oneLine(question)}\n${instruction} End each sentence with its story number, such as [2].`);
+  parts.push(`Question: ${oneLine(question)}\n${instruction}`);
   return [
     { role: "system", content: settings.prompts.answer_system.replaceAll("{not_covered}", settings.not_covered_reply) },
     { role: "user", content: parts.join("\n\n") },
@@ -78,17 +78,17 @@ export function buildAnswerMessages(
  * sentences, then the oldest question, then the story ranked last. Only the last two questions
  * are read.
  */
-export function fitAnswerPrompt(
+export async function fitAnswerPrompt(
   turn: { question: string; kind: QuestionKind; stories: readonly PromptStory[]; earlier: readonly EarlierExchange[] },
   settings: BrowserChatSettings,
-  countTokens: (messages: ChatMessage[]) => number,
-): AnswerPrompt {
+  countTokens: (messages: ChatMessage[]) => number | Promise<number>,
+): Promise<AnswerPrompt> {
   const room = settings.context_tokens - settings.output_tokens.answer;
   const storyTexts = turn.stories.map(story => writeStoryText(story, settings.story_chars_max));
   let earlier = turn.earlier.slice(-2).map(exchange => ({ ...exchange }));
   for (;;) {
     const messages = buildAnswerMessages({ ...turn, storyTexts, earlier }, settings);
-    const tokens = countTokens(messages);
+    const tokens = await countTokens(messages);
     if (tokens <= room) return { messages, stories: storyTexts.length, tokens };
     const last = earlier.at(-1);
     if (last && last.supported.length > 0) last.supported = last.supported.slice(0, -1);

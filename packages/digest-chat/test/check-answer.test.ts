@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkAnswer, isRefusal, splitAnswer, type CitableStory } from "../src/check-answer";
+import { checkAnswer, isRefusal, splitAnswer, supportedSentences, type CitableStory } from "../src/check-answer";
 import { ChatConfigSchema } from "../src/declare-chat-config";
 import { runChatTurn, type AnswerModel, type TurnStory } from "../src/run-chat-turn";
 
@@ -39,15 +39,30 @@ test("a claim is flagged without a citation, with a figure its story lacks, or f
   expect(checked.sentences.map(sentence => sentence.flags)).toEqual([
     [], [], ["uncited_sentence"], ["unsupported_number"], [],
   ]);
-  // The last one is close to the wheat story only, so the citation moves there.
-  expect(checked.sentences.map(sentence => sentence.cites)).toEqual([[1], [2], [], [2], [3]]);
+  // The third names no story, so the page cites the library story for it. The last one is close to
+  // the wheat story only, so the citation moves there.
+  expect(checked.sentences.map(sentence => sentence.cites)).toEqual([[1], [2], [1], [2], [3]]);
+  expect(checked.sentences.map(sentence => sentence.assigned)).toEqual([false, false, true, false, false]);
   expect(checked.cited.map(story => story.item_id)).toEqual(["article-1", "article-2", "article-3"]);
+  expect(supportedSentences(checked)).toEqual([
+    "The library stays open until 9 pm on Saturdays.", "Six weeks of bridge work start on 3 April.",
+    "The wheat harvest is good.",
+  ]);
 });
 
 test("a citation stays when the closer story lacks the sentence's figure, and none names a missing story", async () => {
   const checked = await check("The library closes for 3 April wheat water [2]. The wheat used less water [7].");
-  expect(checked.sentences.map(sentence => sentence.cites)).toEqual([[2], []]);
+  expect(checked.sentences.map(sentence => sentence.cites)).toEqual([[2], [3]]);
   expect(checked.sentences.map(sentence => sentence.flags)).toEqual([["unsupported_sentence"], ["uncited_sentence"]]);
+});
+
+test("the page cites for the model only a story close enough, and one holding the figures first", async () => {
+  const checked = await check("The mayor resigned on Tuesday. The library and library bridge lane close for 6 weeks.");
+  expect(checked.sentences.map(sentence => [sentence.cites, sentence.assigned, sentence.flags])).toEqual([
+    [[], false, ["uncited_sentence"]],
+    // Closer to the library story, but only the bridge story says six weeks.
+    [[2], true, ["uncited_sentence"]],
+  ]);
 });
 
 test("an answer that only says the stories do not cover it is a refusal", async () => {
@@ -59,12 +74,13 @@ test("an answer that only says the stories do not cover it is a refusal", async 
 });
 
 // The model is not under test here, so its reply is recorded.
-function replying(answer: string): AnswerModel & { calls: number } {
-  const model = {
+function replying(answer: string): AnswerModel & { calls: number; signal?: AbortSignal } {
+  const model: AnswerModel & { calls: number; signal?: AbortSignal } = {
     calls: 0,
-    countTokens: () => 100,
-    async reply() {
+    countTokens: async () => 100,
+    async reply(_messages, options) {
       model.calls++;
+      if (options.signal) model.signal = options.signal;
       return {
         prompt: "<prompt>", answer,
         timings: { first_word_ms: 1, prefill_tokens: 100, prefill_tps: 1, decode_tokens: 5, decode_tps: 1 },
@@ -81,7 +97,10 @@ test("a turn answers from its stories, and code answers a count or an empty wind
   })));
   const turn = { question: "What opens later?", kind: "question" as const, count: null, earlier: [] };
   const model = replying("The library opens later [1]. It also [3].");
-  const answered = await runChatTurn({ ...turn, stories: turnStories }, { model, embed, settings });
+  const stop = new AbortController();
+  const answered = await runChatTurn(
+    { ...turn, stories: turnStories }, { model, embed, settings, signal: stop.signal });
+  expect(model.signal).toBe(stop.signal);
   expect(answered.stories.map(story => story.item_id)).toEqual(["article-1", "article-2"]);
   expect(answered.checked.sentences.every(sentence => sentence.cites.every(n => n <= answered.stories.length))).toBe(true);
   const nothing = await runChatTurn({ ...turn, stories: [] }, { model, embed, settings });

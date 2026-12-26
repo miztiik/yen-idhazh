@@ -18,7 +18,8 @@ export const FeedProbeRequestSchema = z.strictObject({
 }).meta({
   version: FEED_PROBE_VERSION,
   changelog: [
-    { version: FEED_PROBE_VERSION, change: "Identify the target-only probe request protocol." },
+    { version: FEED_PROBE_VERSION, change: "Move with the probe result's new warning." },
+    { version: "2026-11-02", change: "Identify the target-only probe request protocol." },
     { version: "2026-10-28", change: "Declare strict feed probe request and result contracts." },
   ],
 });
@@ -33,7 +34,8 @@ export const FeedProbeArticleSampleSchema = z.strictObject({
 }).meta({
   version: FEED_PROBE_VERSION,
   changelog: [
-    { version: FEED_PROBE_VERSION, change: "Use target-only diagnostics in bounded body-free samples." },
+    { version: FEED_PROBE_VERSION, change: "Samples may warn that styles hide text." },
+    { version: "2026-11-02", change: "Use target-only diagnostics in bounded body-free samples." },
     { version: "2026-10-28", change: "Keep article sample evidence body-free and bounded." },
   ],
 });
@@ -49,6 +51,7 @@ export const FeedProbeVerdictSchema = z.enum([
 export const FeedProbeWarningSchema = z.enum([
   "malformed-json-ld",
   "semantic-dom-fallback",
+  "styled-hidden-text",
   "no_dated_entries",
 ]);
 export type FeedProbeVerdict = z.infer<typeof FeedProbeVerdictSchema>;
@@ -103,7 +106,8 @@ export const FeedProbeResultSchema = z.strictObject({
 }).meta({
   version: FEED_PROBE_VERSION,
   changelog: [
-    { version: FEED_PROBE_VERSION, change: "Remove robots evidence and inapplicable item failures from probe output." },
+    { version: FEED_PROBE_VERSION, change: "Warn when styles the extractor keeps hide text from readers." },
+    { version: "2026-11-02", change: "Remove robots evidence and inapplicable item failures from probe output." },
     { version: "2026-10-28", change: "Declare strict feed probe request and result contracts." },
   ],
 });

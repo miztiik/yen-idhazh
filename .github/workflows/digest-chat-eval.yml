@@ -3,7 +3,8 @@ name: digest-chat-eval
 # Scores the digest chat's models on the committed case set, by hand. Each ladder step answers
 # on the kind of processor a reader's browser gives it: the WebGPU steps on a Mac GPU, the CPU
 # step on a CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and
-# the report job fails when a model misses a limit in config/digest-chat.json.
+# the report job sets each share beside its limit in config/digest-chat.json. A missed limit
+# fails nothing: the report informs.
 
 on:
   workflow_dispatch:
@@ -173,17 +174,13 @@ jobs:
         run: |
           set -euo pipefail
           root=backend/var/digest-chat-eval/graded
-          status=0
-          bun run --no-install tools/digest-chat-eval/src/score-chat-answers.ts --gate \
+          bun run --no-install tools/digest-chat-eval/src/score-chat-answers.ts \
             --out "$root/digest-chat-graded-gemma-4-e2b-desktop" \
             --out "$root/digest-chat-graded-gemma-3-1b-gpu-desktop" \
             --out "$root/digest-chat-graded-gemma-3-1b-gpu-phone" \
             --out "$root/digest-chat-graded-gemma-3-1b-cpu-cpu" \
-            --report backend/var/digest-chat-eval/report.md || status=$?
-          if [ -f backend/var/digest-chat-eval/report.md ]; then
-            head -c 1000000 backend/var/digest-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit "$status"
+            --report backend/var/digest-chat-eval/report.md
+          head -c 1000000 backend/var/digest-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v7

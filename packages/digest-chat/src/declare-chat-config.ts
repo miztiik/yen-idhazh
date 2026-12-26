@@ -68,7 +68,8 @@ export const BrowserChatSettingsSchema = z.strictObject({
     memory_system: Prompt.describe("The instructions of an answer from the model's memory, which sees no story."),
   }),
   not_covered_reply: Prompt.describe("What the model writes, and the page says, when the stories do not answer."),
-  support_floor: Share.describe("A sentence less similar than this to every story it cites is flagged."),
+  support_floor: Share.describe("A sentence less similar than this to every story it cites is flagged. A sentence "
+    + "with no citation takes its closest story only when at least this similar to it."),
   citation_move_margin: Share.describe(
     "A story this much more similar to a sentence than any it cites takes the citation."),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
@@ -84,11 +85,11 @@ export const ChatEvaluationSettingsSchema = z.strictObject({
   desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
   judge_preset: z.string().regex(/^models\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/)
     .describe("The config/models preset that judges relevance, from a model family the ladder does not use."),
-  cited_share_min: Share.describe("Sentences of answered questions that must carry a citation."),
-  answered_share_min: Share.describe("Answerable questions that must get an answer."),
-  refusal_share_min: Share.describe("Unanswerable questions that must be refused."),
+  cited_share_min: Share.describe("Sentences of answered questions that the model should cite itself."),
+  answered_share_min: Share.describe("Answerable questions that should get an answer."),
+  refusal_share_min: Share.describe("Unanswerable questions that should be refused."),
   faithful_score_min: Share.describe("The faithfulness score an answer needs to count as faithful."),
-  faithful_share_min: Share.describe("Answers that must count as faithful."),
+  faithful_share_min: Share.describe("Answers that should count as faithful."),
 });
 export type ChatEvaluationSettings = z.infer<typeof ChatEvaluationSettingsSchema>;
 

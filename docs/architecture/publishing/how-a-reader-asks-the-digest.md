@@ -106,6 +106,7 @@ directly.
 
 ## See also
 
+- [How a digest answer is written and checked](how-a-digest-answer-is-written-and-checked.md) - the prompt the model reads and the checks on its answer.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
 - [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
 - [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.

@@ -1,4 +1,4 @@
-/** Applies Python ledger row precedence, writer-identity refusal, and read-side identity validation. */
+/** Applies stored-row precedence, writer-identity refusal and read-side identity validation. */
 import { CandidateIdSchema, RowIdentitySchema } from "@idhazh/common-contracts";
 import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { z } from "zod";

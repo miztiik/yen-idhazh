@@ -16,12 +16,16 @@
 	import { readSession } from '$lib/data/read-session';
 	import type { ChartConfig } from '$lib/server/config';
 	import type { RouteTabItem } from '$lib/components/RouteTabs.svelte';
-	import type { CatalogueCanary } from './canary-catalogue';
+	import type { CanaryGroup, CatalogueCanary } from './canary-catalogue';
+	import CanaryChanges from './CanaryChanges.svelte';
+	import CanaryGridPanel from './CanaryGridPanel.svelte';
 	import CanaryHeadlines from './CanaryHeadlines.svelte';
+	import CanaryProblemsPanel from './CanaryProblemsPanel.svelte';
 	import CanaryRunsPanel from './CanaryRunsPanel.svelte';
 	import { canaryBlockRules } from './draw-canary-blocks';
 	import JudgeSummaryPanel from './JudgeSummaryPanel.svelte';
 	import { readCanaryResults } from './read-canary-results';
+	import { readSettingChanges, settingRule } from './read-setting-changes';
 	import { summarizeCanaryDays } from './summarize-canary-days';
 	import { summarizeJudgeDays } from './summarize-judge-days';
 
@@ -36,6 +40,9 @@
 	} = $props();
 
 	const knobs = consoleKnobs();
+	const GRID_GROUPS: Readonly<Record<string, CanaryGroup>> = {
+		'canary-article': 'article', 'canary-web': 'web', 'canary-filter': 'filter'
+	};
 	// Status blocks are one console mark; only the canary square sizes differ.
 	const rules = canaryBlockRules(operationsBlockRules(routeConsole('operations').knobs),
 		routeKnobs('judgement', ['canary_box_max_px', 'canary_max_sub_cols', 'canary_plot_height_px']));
@@ -58,6 +65,8 @@
 	const panelState = $derived(runsAnswer === 'pending' ? 'loading' as const : stateOf(runsAnswer));
 	const judgeState = $derived(panelState === 'ready' || panelState === 'quiet' ? stateOf(verdictsAnswer) : panelState);
 	const judgeDays = $derived(summarizeJudgeDays(days, rowsOf(verdictsAnswer)));
+	const changes = $derived(readSettingChanges(rowsOf(runsAnswer), rowsOf(verdictsAnswer)));
+	const rule = $derived(settingRule(changes));
 	const sourceNotes = $derived([
 		...panelSourceNotes('Canary runs', runsAnswer, current?.range),
 		...panelSourceNotes('Judge verdicts', verdictsAnswer, current?.range)
@@ -103,7 +112,7 @@
 
 	providePanelControls((id) => {
 		const displayed = current;
-		if ((id !== 'canary-runs' && id !== 'canary-judge') || displayed?.range == null) return undefined;
+		if (!group.panels.includes(id) || displayed?.range == null) return undefined;
 		const range = displayed.range;
 		return {
 			queries: panelReadQueries([displayed.runs, displayed.verdicts]),
@@ -139,13 +148,20 @@
 			{/if}
 			{#each group.panels as id (id)}
 				{#if id === 'canary-runs'}
-					<CanaryRunsPanel {days} {windowDays} {panelState} {knobs} {chart} {rules} pinned={shownPin}
+					<CanaryRunsPanel {days} {windowDays} {panelState} {knobs} {chart} {rules} {rule} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
 				{:else if id === 'canary-judge'}
-					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} pinned={shownPin}
+					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} {rule} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
+				{:else if id in GRID_GROUPS}
+					<CanaryGridPanel group={GRID_GROUPS[id]!} {days} {catalogue} {windowDays} {panelState} {knobs} {chart} {rule}
+						pinned={shownPin} onPick={(day) => { pinned = day; }} />
+				{:else if id === 'canary-problems'}
+					<CanaryProblemsPanel {days} {today} {panelState} {knobs} pinned={shownPin}
+						onClearPin={() => { pinned = null; }} />
 				{/if}
 			{/each}
+			<CanaryChanges {changes} />
 		</PanelGroup>
 	</div>
 </ConsoleRouteFrame>

@@ -1,7 +1,7 @@
 /** How do the scores of one evaluation run read as a report? */
 import type { ChatEvaluationSettings } from "@idhazh/digest-chat/chat-config";
 import type { AnswerRecord, AnswerRun, FaithfulnessFile, RelevanceFile } from "./declare-eval-records";
-import { checkLimits, claimsOf, shareOf, type ProfileScore, type Share } from "./score-chat-answers";
+import { checkLimits, claimsOf, modelCites, shareOf, type ProfileScore, type Share } from "./score-chat-answers";
 
 export interface ScoredRun {
   run: AnswerRun;
@@ -22,7 +22,7 @@ function quantile(values: readonly number[], q: number): number | null {
   return sorted.length === 0 ? null : sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
 }
 
-/** Similarities of claims to the answering stories they cite, and to stories that do not answer. */
+/** Similarities of claims to the answering stories the model cites, and to stories that do not answer. */
 function similarities(run: AnswerRun): { supported: number[]; unrelated: number[] } {
   const supported: number[] = [];
   const unrelated: number[] = [];
@@ -32,7 +32,8 @@ function similarities(run: AnswerRun): { supported: number[]; unrelated: number[
       scores.forEach((score, index) => {
         if (score === null) return;
         const gold = record.gold_item_ids.includes(record.story_ids[index]!);
-        if (gold && sentence.cites.includes(index + 1)) supported.push(score);
+        // The page chooses by similarity, so its own choices would raise these.
+        if (gold && modelCites(sentence).includes(index + 1)) supported.push(score);
         if (!gold) unrelated.push(score);
       });
     });
@@ -47,7 +48,9 @@ function describeSimilarity(values: number[], quantiles: number[]): string {
 
 function caseLines(record: AnswerRecord, faithfulness: number | undefined, verdict: string | undefined): string {
   const flags = [...new Set(record.sentences.flatMap(sentence => sentence.flags))];
-  const cites = claimsOf(record).map(sentence => (sentence.cites.length ? sentence.cites.join("+") : "-"));
+  // A citation the page chose is marked, since the model did not write it.
+  const cites = claimsOf(record).map(sentence => (sentence.cites.length
+    ? `${sentence.cites.join("+")}${sentence.assigned ? " (page)" : ""}` : "-"));
   const facts = [
     record.error ? `error ${record.error}` : record.refused ? "refused" : `cites ${cites.join(" ") || "-"}`,
     flags.length ? flags.join(", ") : "",
@@ -67,7 +70,9 @@ export function writeReport(runs: readonly ScoredRun[], limits: ChatEvaluationSe
   const table = [
     `| Measure | Limit | ${columns.join(" | ")} |`,
     `| --- | --- |${" --- |".repeat(runs.length)}`,
-    row("Cited share", `>= ${limits.cited_share_min}`, one => met(one, "cited share", asShare(one.score.cited))),
+    row("Cited share, by the model", `>= ${limits.cited_share_min}`,
+      one => met(one, "cited share", asShare(one.score.cited))),
+    row("Cited share, after the page cites the rest", "-", one => asShare(one.score.shownCited)),
     row("Answered share", `>= ${limits.answered_share_min}`,
       one => met(one, "answered share", asShare(one.score.answered))),
     row("Refusal share", `>= ${limits.refusal_share_min}`,
@@ -81,6 +86,7 @@ export function writeReport(runs: readonly ScoredRun[], limits: ChatEvaluationSe
       String(one.score.strayCitations))),
     row("Citations naming an answering story, as written", "-", one => asShare(one.score.citationBefore)),
     row("Citations naming an answering story, after moving", "-", one => asShare(one.score.citationAfter)),
+    row("Citations naming an answering story, the page's own", "-", one => asShare(one.score.citationAssigned)),
     row("Sentences whose citation moved", "-", one => String(one.score.movedSentences)),
     row("Sentences flagged unsupported", "-", one => asShare(one.score.unsupportedSentences)),
     row("Sentences flagged for a number", "-", one => asShare(one.score.unsupportedNumbers)),
