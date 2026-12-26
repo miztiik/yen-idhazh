@@ -24,6 +24,7 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@idhazh/common-contracts": "link:../common-contracts",
+    "compromise": "^14.14.0",
     "stemmer": "^2.0.1",
     "zod": "^4.1.12"
   },

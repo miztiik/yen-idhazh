@@ -5,6 +5,9 @@ import type { ExportedTurn } from "./declare-chat-export";
 type Transformers = typeof import("@huggingface/transformers");
 export type ModelRuntimeEnv = Transformers["env"];
 
+/** A ladder step, or the same weights run by native ONNX Runtime on the CPU of a machine with no browser. */
+export type RunnableStep = Omit<LadderStep, "device"> & { device: LadderStep["device"] | "cpu" };
+
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export interface ChatReply {
   prompt: string;
@@ -19,6 +22,8 @@ export interface LoadedChatModel {
   /** The commit whose files were downloaded; null when the model host did not name it. */
   revision: string | null;
   reply(messages: ChatMessage[], options: ReplyOptions): Promise<ChatReply>;
+  /** Tokens the model reads for these messages, its chat template included. */
+  countTokens(messages: ChatMessage[]): number;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface LoadedChatModel {
  * are compiled before the reader's first question.
  */
 export async function loadChatModel(
-  step: LadderStep, prepare: (env: ModelRuntimeEnv) => void,
+  step: RunnableStep, prepare: (env: ModelRuntimeEnv) => void,
 ): Promise<LoadedChatModel> {
   const { AutoModelForCausalLM, AutoTokenizer, TextStreamer, env } = await import("@huggingface/transformers");
   prepare(env);
@@ -55,11 +60,14 @@ export async function loadChatModel(
     : await readKeptText(env, `${repoUrl}chat_template.jinja`);
   commit ??= await readKeptHeader(env, `${repoUrl}config.json`, "x-repo-commit");
 
+  const template = { chat_template, add_generation_prompt: true } as const;
+  const encode = (messages: ChatMessage[]) =>
+    tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as { input_ids: { dims: number[] } };
+  const countTokens = (messages: ChatMessage[]) => encode(messages).input_ids.dims.at(-1) ?? 0;
+
   async function reply(messages: ChatMessage[], { maxNewTokens, onText }: ReplyOptions): Promise<ChatReply> {
-    const template = { chat_template, add_generation_prompt: true } as const;
     const prompt = tokenizer.apply_chat_template(messages, { ...template, tokenize: false }) as string;
-    const inputs = tokenizer.apply_chat_template(messages, { ...template, return_dict: true }) as
-      { input_ids: { dims: number[] } };
+    const inputs = encode(messages);
     let answer = "";
     let decoded = 0;
     let firstWordAt: number | null = null;
@@ -95,7 +103,7 @@ export async function loadChatModel(
   }
 
   if (step.device === "webgpu") await reply([{ role: "user", content: "Say hello." }], { maxNewTokens: 4 });
-  return { revision: commit, reply };
+  return { revision: commit, reply, countTokens };
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;

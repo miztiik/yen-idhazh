@@ -1,0 +1,22 @@
+{
+  "name": "@idhazh/digest-chat-eval",
+  "version": "2026.12.26",
+  "private": true,
+  "type": "module",
+  "description": "Score the chat models on the committed case set: answer each case with the digest-chat package, grade faithfulness with the scorer and relevance with a judge, and report each share against its limit.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/digest-chat": "link:../../packages/digest-chat",
+    "@idhazh/faithfulness-scorer": "link:../../services/faithfulness-scorer",
+    "@idhazh/llama-serving": "link:../../services/llama-serving",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}
