@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": "LPG quantity contained (kg)",
+    "x": "Price per kg of cooking gas (Rs)",
+    "y": "Total price for the connection (Rs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [
+      "m4",
+      "m5"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-zy43nfx729s38dc5",
+  "marks": [
+    {"derived": null,"element_id": "quantity-558-566","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "1096.5"},
+    {"derived": null,"element_id": "quantity-594-597","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "942"},
+    {"derived": null,"element_id": "quantity-2656-2659","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "107"},
+    {"derived": null,"element_id": "quantity-2689-2691","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "66"},
+    {"derived": null,"element_id": "quantity-2417-2421","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "14.2"},
+    {"derived": null,"element_id": "quantity-612-616","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "14.2"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "New 10-kg composite cylinder (Delhi)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Regular 14.2-kg domestic cylinder (Delhi)","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "New 10-kg LPG cylinder vs regular 14.2-kg domestic",
+  "type": "bubble",
+  "version": "2026-11-25"
+}
