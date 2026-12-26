@@ -1,6 +1,7 @@
 /** Which sources failed in feed reads or article fetches on the same recorded days? */
 import { shiftDay } from '../../data/slice';
 import { isDay, type DateStamp, type DaySpan, type Row } from '../../data/slice-shapes';
+import type { LedgerReach } from '../../data/ledger-reach';
 import type { FeedResult } from '../../server/payload';
 import type { LedgerTable } from '../../server/ledger-rows';
 import type { RecordRead } from '../recording';
@@ -10,21 +11,38 @@ import { answered, failing, preserves, settled, reliability, resultLabel } from 
 import { tileStrip, type TileInput } from '../../charts/d3/tileStrip';
 import { plural } from '../../format';
 import { utcSpan } from '../window-coverage';
-import { datesOf, numberOf, wordOf, readingRecords, dayReadout } from './record';
+import { datesOf, numberOf, wordOf, readingRecords, dayReadout, type Answer } from './record';
 
 export interface FeedInput { results: FeedResult[]; read: RecordRead }
 export const FEED_STATE_WORDS = { absent: 'not recorded as asked', quiet: 'recorded with no failure', fired: 'failed or answered empty' };
 export const ARTICLE_STATE_WORDS = { absent: 'fetch not recorded', quiet: 'no recorded failure', fired: 'fetch failures' };
-// The existing feedResults projection, on its canonical reader's single answer.
-// Keeping that answer's metadata avoids reading the same rows twice or losing empty/read-failed distinctions.
+// One result per feed per run, from the build's text cells or the query door's typed cells.
+function feedResults(rows: readonly Readonly<Record<string, unknown>>[]): FeedResult[] {
+	const text = (value: unknown) => value === null || value === undefined ? '' : String(value);
+	return settled(rows.map((row) => ({
+		runId: text(row.run_id), date: text(row.date), feedId: text(row.feed_id),
+		checkedAt: text(row.checked_at), outcome: text(row.outcome),
+		status: row.status ? Number(row.status) : null, items: Number(row.items ?? 0) || 0, detail: text(row.detail)
+	})));
+}
+
 export function feedInput(table: LedgerTable): FeedInput {
+	return { read: table.read, results: feedResults(table.rows) };
+}
+
+/** The door's answer with the read outcome the build would have recorded, or null while it is loading. */
+export function doorFeedInput(answer: Answer, reach: LedgerReach | undefined): FeedInput | null {
+	if (answer === 'pending') return null;
+	const empty = (read: RecordRead): FeedInput => ({ read, results: [] });
+	if (!('rows' in answer)) return empty(answer.state === 'unreachable'
+		? { state: 'unreadable', at: null, fault: null } : { state: 'not-packed' });
+	if (answer.state === 'missing') return empty({ state: 'not-packed' });
+	if (answer.state === 'unreachable') return empty({ state: 'unreadable', at: answer.at, fault: answer.fault });
+	if (reach?.state !== 'ok') return empty({ state: 'not-packed' });
 	return {
-		read: table.read,
-		results: settled(table.rows.map((row) => ({
-			runId: row.run_id ?? '', date: row.date ?? '', feedId: row.feed_id ?? '',
-			checkedAt: row.checked_at ?? '', outcome: row.outcome ?? '',
-			status: row.status ? Number(row.status) : null, items: Number(row.items ?? 0) || 0, detail: row.detail ?? ''
-		})))
+		read: { state: 'read', through: answer.through ?? reach.through, first: reach.first,
+			lastRows: reach.lastRows, lostDays: answer.lostDays, setAside: answer.setAside },
+		results: answer.state === 'ok' ? feedResults(answer.rows) : []
 	};
 }
 
@@ -74,6 +92,16 @@ function codeCounts(rows: readonly Row[]): string {
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 		.map(([label, count]) => `${label} on ${count} of ${rows.length} fetches`).join('; ') || 'not recorded';
 }
+function groupedBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+	const groups = new Map<string, T[]>();
+	for (const row of rows) {
+		const id = key(row);
+		const held = groups.get(id);
+		if (held) held.push(row);
+		else groups.set(id, [row]);
+	}
+	return groups;
+}
 export function feedsFailed(input: FeedInput, articles: readonly Row[], range: Range, feedWindow: TimeWindow, cap: number, marked: number, named: number) {
 	articles = articles.filter((row) => wordOf(row.date, '') >= range.from && wordOf(row.date, '') <= range.to);
 	const articleDates = new Set(articles.map((row) => wordOf(row.date, '')));
@@ -87,10 +115,13 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 	articles = articles.filter((row) => commonDays.has(wordOf(row.date, '')));
 	const feedOnly = input.results.filter((row) => row.date >= feedWindow.start && row.date <= feedWindow.end);
 	const feedThrough = observedFeedDates({ read: input.read, results: feedOnly })?.to;
-	const sourceIds = [...new Set([...feeds.map((row) => row.feedId), ...articles.map((row) => wordOf(row.source_id, ''))])].filter(Boolean);
+	// Grouped once: filtering every row once per source grows with feeds times reads.
+	const feedsBySource = groupedBy(feeds, (row) => row.feedId);
+	const articlesBySource = groupedBy(articles, (row) => wordOf(row.source_id, ''));
+	const sourceIds = [...new Set([...feedsBySource.keys(), ...articlesBySource.keys()])].filter(Boolean);
 	const sources = sourceIds.map((sourceId) => {
-		const feedRows = feeds.filter((row) => row.feedId === sourceId);
-		const articleRows = articles.filter((row) => row.source_id === sourceId);
+		const feedRows = feedsBySource.get(sourceId) ?? [];
+		const articleRows = articlesBySource.get(sourceId) ?? [];
 		const feedFailures = feedRows.filter(failing);
 		const feedCodes = new Map<string, number>();
 		for (const row of feedFailures) feedCodes.set(resultLabel(row), (feedCodes.get(resultLabel(row)) ?? 0) + 1);
@@ -148,8 +179,8 @@ export function feedsFailed(input: FeedInput, articles: readonly Row[], range: R
 	};
 }
 export function feedReadNotes(input: FeedInput, window: TimeWindow | null): string[] {
-	if (input.read.state === 'not-packed') return ['Not published yet. No feed record was included in this build, so a common feed-and-article count cannot be stated.'];
-	if (input.read.state === 'unreadable') return ['Did not arrive. The build could not read the feed record, so a common feed-and-article count cannot be stated.'];
+	if (input.read.state === 'not-packed') return ['Not published yet. No feed record is published, so a common feed-and-article count cannot be stated.'];
+	if (input.read.state === 'unreadable') return ['Did not arrive. The feed record could not be read, so a common feed-and-article count cannot be stated.'];
 	if (window === null) return [];
 	const notes: string[] = [];
 	if (input.read.first > window.start) notes.push(`Feed records begin on ${input.read.first}; earlier days in this span are not clean feed days.`);

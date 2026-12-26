@@ -1,6 +1,6 @@
 # Who supplied the day, and which feeds failed
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 `/console/voices/` answers two questions in eight panels. The order, stable ids,
 judged inventory and route thresholds live in `config/console/voices.json`.
@@ -20,7 +20,9 @@ does not serialize another console configuration or an article ledger.
    before (fewer is better). A feed counts once per column by the worst thing it
    did; feeds that delivered, were refused by robots.txt or were rested are the
    not-failing share, as the feed record's own rules count them. It reads the
-   same saved build-time feed record as `feeds-failed`.
+   feed record in the browser through the query door, with `feeds-failed`. Until
+   that read answers, and without scripts, it draws columns the build counted
+   from the same packed files.
 3. **`source-health` - Source health and yield.** The source-health view,
    rebuilt at every publication, keeps reading, retirement and yield separate,
    and points to Data Explorer's `feed-health-state` for request-level detail.
@@ -30,10 +32,9 @@ does not serialize another console configuration or an article ledger.
    ranked yield list compares each source against the best source. The view's
    complete-day floor decides whether it prints counts or rates; source-owned
    failures are never subtracted from both denominator and numerator.
-4. **`feeds-failed` - Feeds and articles that failed.** The saved build-time feed
-   record (no job files feed reads now) and native `feedsFailedQuery` meet in
-   two tile rows per source: feed
-   above article. Filled means failure, outlined means recorded without a
+4. **`feeds-failed` - Feeds and articles that failed.** The feed record from
+   `feedReadsQuery` (no job files feed reads now) and native `feedsFailedQuery`
+   meet in two tile rows per source: feed above article. Filled means failure, outlined means recorded without a
    failure, and dashed means no evidence-bearing ask was recorded. A feed that
    answered with no entries failed; robots refusal and resting are not failed
    asks. Article failures are client errors, rate limits, server errors and
@@ -48,9 +49,10 @@ does not serialize another console configuration or an article ledger.
    Feed-only counts still use the packed feed window, not the article sample.
    Sources failing in either row rank by failed days, with failed and observed
    clean sources counted in the tail. When the article answer is unavailable or
-   empty, or the document runs without scripts, **Feed failures** uses the
-   packed feed record alone. It ends on the newest packed feed day, no later
-   than the newest published day. Each feed has one settled result per run; each
+   empty, **Feed failures** uses the packed feed record alone. Until the browser
+   has read that record, and without scripts, it shows the list the build made
+   for the default window. It ends on the newest packed feed day, no later than
+   the newest published day. Each feed has one settled result per run; each
    UTC day with at least one failure counts once. The ranking shows failed days
    out of days with a recorded read, failed reads out of recorded reads, and the
    last failing day with its observed reasons. Equal failed-day counts sort by
@@ -107,10 +109,13 @@ does not serialize another console configuration or an article ledger.
 
 ## The route's read and its four nothings
 
-The three declared queries are imported from `queries/voices.ts`, with no second
+The four declared queries are imported from `queries/voices.ts`, with no second
 column declaration. The article record is the consented `item-health` ledger:
 the site stages its compact files, the Gardener packs the archive, and Live
-telemetry publishes the provisional tail. Reach and slices use the shared
+telemetry publishes the provisional tail. The feed record is the consented
+`feed-health` ledger's packed files; its query always asks the widest window
+preset, so a window change redraws from rows already held. Reach and slices use
+the shared
 [packed-to-live handoff](how-the-query-door-answers-a-panel.md#the-packed-to-live-handoff).
 The fetch timing and newest-day choice use article ledger reach. The
 failure panel asks the same live-consented article query for at most two
@@ -125,7 +130,7 @@ without fictitious bars; settled record frames use the shared words:
 record is not a publication absence or a failed request.
 
 Changing the preset asks that range. Full telemetry refresh starts a fresh read
-session at the same preset; it does not refresh the build-time feed record or
+session at the same preset and reads the feed record again; it does not refresh
 source decisions. Retry re-asks failed slices and retains successful answers.
 The shared disclosure names only served spans and the live snapshot time;
 at the panel, lost days, failed reads and files set aside stay distinct from
@@ -171,9 +176,12 @@ The shared ownership sweep and readout helper wait for the actual native route
 state to settle before scanning. All selectors and positive arrival assertions
 remain. Routes without a native state keep the existing chart-host wait.
 The bounded private publication builder uses the production ledger copy rule
-before compilation. Private source census and feed inputs remain build-time
-inputs, never browser ledgers. Quiet, missing and lost states still reach the
-real producer and engine; no synthetic answer supplies them.
+before compilation. The private source census remains a build-time input, never
+a browser ledger. The feed record reaches the browser as the packed files the
+site already publishes
+([why](what-the-voices-tabs-draw.md#design-rationale)). Quiet, missing and lost
+states still reach the real producer and engine; no synthetic answer supplies
+them.
 
 The native state driver compiles one private page per browser test. Its four
 states change actual published indexes, with the preview holding and releasing

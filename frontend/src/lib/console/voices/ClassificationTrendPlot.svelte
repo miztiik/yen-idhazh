@@ -118,10 +118,9 @@
 			readout={geometry === null ? null : { ...geometry.readout, columns: slots.map((slot) => slot.label) }}
 			readoutMaxShare={chart.readout_max_share}
 			inspected={hoveredIndex}
-			picked={pinnedIndex}
+			held={pinnedIndex}
 			sharedReadout
 			tintPicked
-			pinBadge
 			onInspect={(column) => selection.hover(column === null ? null : slots[column] ?? null)}
 			onPick={(column) => {
 				const slot = slots[column];

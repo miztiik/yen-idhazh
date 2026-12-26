@@ -1,9 +1,7 @@
 <script lang="ts">
 	/** Show how many feeds failed to deliver in each run or day, with the change in feeds failing since the day before. */
-	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import HeadlineMetric from '$lib/components/HeadlineMetric.svelte';
 	import Panel from '$lib/components/Panel.svelte';
-	import PinChip from '$lib/components/PinChip.svelte';
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 	import { useWindowChoice } from '$lib/console/window-slot';
@@ -11,21 +9,35 @@
 	import { RUN_GRAIN_COLLAPSE_DAYS, type RunDayGrain } from '$lib/console/project-run-day-series';
 	import type { ChartConfig } from '$lib/server/config';
 	import type { FeedEvent } from '$lib/feed-health';
+	import { plural } from '$lib/format';
+	import { utcSpan } from '$lib/console/window-coverage';
 	import ClassificationTrendPlot from './ClassificationTrendPlot.svelte';
-	import { defaultGrain, effectiveGrain, grainChoices, trendSlots } from './classification-series';
+	import { defaultGrain, effectiveGrain, grainChoices, trendSlots, type SlotData } from './classification-series';
 	import { failingPerDay, feedHealthData, feedHealthTrend, type FeedHealthSlot } from './feed-health-series';
+	import { stateOf, type Answer } from './record';
 
-	let { chart, reads, recorded }: {
+	let { chart, answer, reads, seed, notes }: {
 		chart: ChartConfig;
+		answer: Answer;
 		reads: readonly FeedEvent[];
-		/** False when the feed record could not be read for this build. */
-		recorded: boolean;
+		/** The columns built into the page, drawn until the browser's read answers. */
+		seed: SlotData<FeedHealthSlot>;
+		notes: readonly string[];
 	} = $props();
+	const HELP = [
+		'Each feed counts once per column, by the worst thing it did. Failed and answered with nothing are drawn, the larger group at the bottom. Feeds that delivered, were refused by robots.txt or were rested are not failing, so they are the Not failing share under the chart.',
+		'The headline counts feeds failing on one UTC day, failed plus answered with nothing, against the day before. Fewer is better.'
+	];
 	const knobs = routeKnobs('voices', ['feed_chart_height_px']);
 	let grain = $state<RunDayGrain>(defaultGrain);
 	const choice = useWindowChoice();
 	const selection = createDaySelection<FeedHealthSlot>({ same: (a, b) => a.key === b.key });
-	const data = $derived(feedHealthData(reads));
+	const seeded = $derived(answer === 'pending' && seed.days.length > 0);
+	const data = $derived(seeded ? seed : feedHealthData(reads));
+	// Packed days can end after the last recorded read; say so, or the chart looks cut short.
+	const lastRead = $derived(data.days.at(-1)?.date ?? null);
+	const stopNote = $derived(lastRead !== null && answer !== 'pending' && answer.state === 'ok' && lastRead < answer.through
+		? [`No feed reads are recorded after ${utcSpan({ start: lastRead, end: lastRead })}.`] : []);
 	const collapsed = $derived(effectiveGrain(grain, choice.days) !== grain);
 	const slots = $derived(trendSlots(data, grain, choice.days));
 	const days = $derived(trendSlots(data, 'day', choice.days));
@@ -45,47 +57,28 @@
 <Panel id="feed-health" title="Feed health over time" heading="h3" wide chartHeading
 	question="which feeds failed to deliver"
 	modelRule={{ name: 'feed-health', reason: 'feed outcomes counted per run or day, not a model setting' }}
-	windowed={{ name: 'feed-health', days: choice.days }} actions={actions}>
-	{#snippet titleHelp()}
-		<ChartMethod label="How feed health is counted">
-			{#snippet children(_close)}
-				<p>Each feed counts once per column, by the worst thing it did. Failed and answered with nothing are drawn, the larger group at the bottom. Feeds that delivered, were refused by robots.txt or were rested are not failing, as the feed record counts them, so they are the not-failing share in the reading under the chart.</p>
-				<p>The headline is always a count of feeds for one UTC day, failed plus answered with nothing, compared with the day before. Fewer is better.</p>
-			{/snippet}
-		</ChartMethod>
-	{/snippet}
-	{#if !recorded}
-		<p class="note">The feed record could not be read for this build, so no feed health is drawn.</p>
-	{:else}
-		{#if failing.length > 0}
-			<div class="headline">
-				<span class="headline-label">Feeds failing</span>
-				<HeadlineMetric series={failing} index={headlineIndex} polarity="lower-is-better" />
-			</div>
-		{/if}
-		<ClassificationTrendPlot definition={trend} {slots} {selection} {chart} height={knobs.feed_chart_height_px} />
-	{/if}
-</Panel>
-
-{#snippet actions()}
-	<div class="feed-actions">
-		{#if selection.pinned}<PinChip label={selection.pinned.label} onClear={() => selection.clear()} />{/if}
+	windowed={{ name: 'feed-health', days: choice.days }}
+	help={HELP} state={seeded ? 'ready' : stateOf(answer)} loading={answer === 'pending'} partialNotes={[...notes, ...stopNote]}
+	reserved={{ width: chart.width_px, height: knobs.feed_chart_height_px, name: 'feed-health',
+		label: 'Feed health over time', kind: 'dateSeries', emptyStyle: 'empty' }}>
+	{#snippet actions()}
 		{#if collapsed}<span class="grain-note">Daily grain for this window</span>{/if}
 		<SlidingGroove options={grainChoices} value={collapsed ? 'day' : grain} name="voices-feed-health-grain"
 			ariaLabel="Feed health time grouping" disabled={collapsed}
 			title={collapsed ? `Runs are summarised by day for windows of ${RUN_GRAIN_COLLAPSE_DAYS} days or more.` : null}
 			onChange={(next) => { grain = next; selection.clear(); }} />
-	</div>
-{/snippet}
+	{/snippet}
+	{#snippet headline()}
+		{#if failing.length > 0}
+			<HeadlineMetric series={failing} index={headlineIndex} polarity="lower-is-better"
+				pinnedDay={selection.pinned?.day ?? null} pinnedLabel={selection.pinned?.label ?? null}
+				onClearPin={() => selection.clear()}
+				formatValue={(value) => plural(value, 'feed failing', 'feeds failing')} />
+		{/if}
+	{/snippet}
+	<ClassificationTrendPlot definition={trend} {slots} {selection} {chart} height={knobs.feed_chart_height_px} />
+</Panel>
 
 <style>
-	.note { margin: 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
-	.headline { display: grid; gap: var(--space-1); margin-block-end: var(--space-3); }
-	.headline-label { color: var(--color-text-secondary); font-size: var(--text-sm); }
-	.feed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-inline-size: 0; }
 	.grain-note { color: var(--color-text-tertiary); font-size: var(--text-sm); }
-	@media (max-width: 639px) {
-		:global([data-console-panel-id='feed-health'] .panel-actions) { flex: 1 1 100%; min-inline-size: 0; justify-content: flex-start; }
-		.feed-actions { inline-size: 100%; }
-	}
 </style>

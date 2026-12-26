@@ -4,20 +4,19 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { useTelemetryGeneration, useWindowChoice } from '$lib/console/window-slot';
-	import { buildRecordNotes, datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
-	import { rangeBounds } from '$lib/console/window-coverage';
+	import { datedSourceNotes, panelSourceNotes } from '$lib/console/source-notes';
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { rangeFor, routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
 	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
 	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
-	import { feedsFailedQuery, fetchTimeQuery, whyChosenQuery } from '$lib/console/queries/voices';
+	import { feedReadsQuery, feedsFailedQuery, fetchTimeQuery, whyChosenQuery } from '$lib/console/queries/voices';
 	import { readSession } from '$lib/data/read-session';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import { sourceHealth } from '$lib/console/voices/source-health';
 	import { rankingDiscount } from '$lib/console/voices/ranking-discount';
 	import { retirementDrawing } from '$lib/console/voices/retiring';
-	import { articleFetchesWaiting, feedFailureRanges, feedsFailed, feedReadNotes, observedFeedDates } from '$lib/console/voices/feeds-failed';
+	import { articleFetchesWaiting, doorFeedInput, feedFailureRanges, feedsFailed, feedReadNotes, observedFeedDates } from '$lib/console/voices/feeds-failed';
 	import { feedFailurePreview } from '$lib/console/voices/feed-failure-preview';
 	import { fetchTime } from '$lib/console/voices/fetch-time';
 	import { whyChosen } from '$lib/console/voices/why-chosen';
@@ -43,10 +42,14 @@
 	let ready = $state(false);
 	let visibleGroups = $state.raw<ReadonlySet<string>>(new Set([config.panel_groups[0].id]));
 	let reach = $state<RouteReach | null>(null);
-	let feedsAnswer = $state<Answer>('pending');
-	let laterAnswer = $state<Answer>({ state: 'quiet' });
-	let fetchAnswer = $state<Answer>('pending');
-	let chosenAnswer = $state<Answer>('pending');
+	let feedReach = $state.raw<RouteReach | null>(null);
+	// Raw: an answer is replaced whole, and proxying its rows would cost more than drawing them.
+	let readsAnswer = $state.raw<Answer>('pending');
+	let feedsAnswer = $state.raw<Answer>('pending');
+	let laterAnswer = $state.raw<Answer>({ state: 'quiet' });
+	let fetchAnswer = $state.raw<Answer>('pending');
+	let chosenAnswer = $state.raw<Answer>('pending');
+	let readsSpan = $state<Range | null>(null);
 	let span = $state<Range | null>(null);
 	let laterSpan = $state<Range | null>(null);
 	let fetchSpan = $state<Range | null>(null);
@@ -59,18 +62,21 @@
 	const group1Id = config.panel_groups[1].id;
 	const group1Visible = $derived(visibleGroups.has(group1Id));
 	const answers = $derived(group1Visible
-		? [feedsAnswer, laterAnswer, fetchAnswer, chosenAnswer]
-		: [feedsAnswer, laterAnswer, fetchAnswer]);
+		? [readsAnswer, feedsAnswer, laterAnswer, fetchAnswer, chosenAnswer]
+		: [readsAnswer, feedsAnswer, laterAnswer, fetchAnswer]);
 	const busy = $derived(answers.includes('pending'));
 	const census = $derived(sourceHealth(data.sourceView, console.source_rows));
 	const discount = $derived(rankingDiscount(data.sourceView, console.source_rows));
 	const retirement = $derived(retirementDrawing(data.retiring, data.chart.tick_density));
-	const fallback = $derived(feedFailurePreview(data.feedInput, data.publishedOn, windowDays, knobs.feed_preview_rows));
-	const feedWindow = $derived(fallback.state === 'read' ? fallback : null);
-	const feedDates = $derived(observedFeedDates(data.feedInput));
-	const waiting = $derived(articleFetchesWaiting(feedDates, rowsOf(laterAnswer)));
-	const failed = $derived(feedsAnswer === 'pending' || feedsAnswer.state !== 'ok' || span === null || feedWindow === null
-		? null : feedsFailed(data.feedInput, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
+	// Null until the feed reads arrive; the preview built into the page stands in until then.
+	const feeds = $derived(doorFeedInput(readsAnswer, feedReach?.ledgers[feedReadsQuery.ledger]));
+	const fallback = $derived(feeds === null ? data.feedPreview
+		: feedFailurePreview(feeds, data.publishedOn, windowDays, knobs.feed_preview_rows));
+	const feedWindow = $derived(feeds !== null && fallback.state === 'read' ? fallback : null);
+	const feedDates = $derived(feeds === null ? null : observedFeedDates(feeds));
+	const waiting = $derived(feeds === null ? null : articleFetchesWaiting(feedDates, rowsOf(laterAnswer)));
+	const failed = $derived(feeds === null || feedsAnswer === 'pending' || feedsAnswer.state !== 'ok' || span === null ||
+		feedWindow === null ? null : feedsFailed(feeds, rowsOf(feedsAnswer), span, feedWindow, console.feed_rows,
 			knobs.article_fails_marked, knobs.article_fails_named));
 	const times = $derived(fetchTime(rowsOf(fetchAnswer), console.source_rows, data.number_format));
 	const chosen = $derived(whyChosen(rowsOf(chosenAnswer), knobs.why_chosen_rows));
@@ -80,9 +86,9 @@
 	const failureNotes = $derived([...new Set([...evidenceOf(feedsAnswer, span), ...evidenceOf(laterAnswer, laterSpan)])]);
 	const sourceReportDay = $derived(typeof data.sourceView?.generated_at === 'string' ? data.sourceView.generated_at.slice(0, 10) : '');
 	const sourceNotes = $derived([
-		...buildRecordNotes('Feed reads', data.feedInput.read, feedWindow),
+		...panelSourceNotes(feedReadsQuery.ledger, readsAnswer, feedWindow && { from: feedWindow.start, to: feedWindow.end }),
 		...(failed !== null && feedWindow !== null && span !== null && span.from < feedWindow.start
-			? buildRecordNotes('Feed reads for comparison', data.feedInput.read, rangeBounds(span)) : []),
+			? panelSourceNotes(feedReadsQuery.ledger, readsAnswer, span) : []),
 		...datedSourceNotes('build', 'Source decisions (report day)', sourceReportDay ? [sourceReportDay] : []),
 		...datedSourceNotes('build', 'Source publishing record', data.retiring?.dates ?? []),
 		...panelSourceNotes(feedsFailedQuery.ledger, feedsAnswer, span),
@@ -152,13 +158,16 @@
 			reach = null;
 		}
 		const runEpoch = epoch;
-		const needFeeds = !retry || stateOf(feedsAnswer) === 'unreachable';
-		const needLater = !retry || stateOf(laterAnswer) === 'unreachable';
+		const needReads = !retry || stateOf(readsAnswer) === 'unreachable';
+		const feedsLost = stateOf(feedsAnswer) === 'unreachable' || stateOf(laterAnswer) === 'unreachable';
+		// Failures pair article fetches with feed reads, so a new feed read asks for both again.
+		const needFeeds = needReads || stateOf(feedsAnswer) === 'unreachable';
+		const needLater = needReads || stateOf(laterAnswer) === 'unreachable';
 		const needFetch = !retry || stateOf(fetchAnswer) === 'unreachable';
 		const needChosen = group1Visible && (!retry || stateOf(chosenAnswer) === 'unreachable');
 		if (retry) retryAsks([
-			...(needFeeds || needLater ? [feedsFailedQuery] : []), ...(needFetch ? [fetchTimeQuery] : []),
-			...(needChosen ? [whyChosenQuery] : [])
+			...(needReads ? [feedReadsQuery] : []), ...(feedsLost ? [feedsFailedQuery] : []),
+			...(needFetch ? [fetchTimeQuery] : []), ...(needChosen ? [whyChosenQuery] : [])
 		]);
 		const tickets = new Map<Slot, number>();
 		const claim = (slot: Slot) => {
@@ -166,64 +175,79 @@
 			tickets.set(slot, ticket);
 			askTicket.set(slot, ticket);
 		};
+		// Feed reads keep their last answer while asked again, so a window change redraws them at once.
+		if (needReads) { claim('reads'); if (retry) readsAnswer = 'pending'; }
 		if (needFeeds) { claim('feeds'); feedsAnswer = 'pending'; }
 		if (needLater) { claim('later'); laterAnswer = 'pending'; }
 		if (needFetch) { claim('fetch'); fetchAnswer = 'pending'; }
 		if (needChosen) { claim('chosen'); chosenStarted = true; chosenAnswer = 'pending'; }
 		const active = (slot?: Slot) => runEpoch === epoch && current === readSession() &&
 			(slot === undefined || askTicket.get(slot) === tickets.get(slot));
+		const publish = (slot: Slot, answer: Answer) => {
+			if (active(slot)) slots[slot].publish(answer);
+		};
+		const readAll = (batch: readonly CoalescedAsk<Slot>[]) => Promise.all([...coalesceLedgerQueries(batch)].map(
+			([slot, read]) => read.held !== null ? publish(slot, read.held)
+				: read.promise.then((answer) => publish(slot, answer))));
 		const found = await routeReach([feedsFailedQuery.ledger]);
 		if (!active()) return;
 		reach = found;
+		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
+		const y = rangeFor(whyChosenQuery, days, found, console.window_presets);
+		const batch: CoalescedAsk<Slot>[] = [];
+		if (needFetch) {
+			fetchSpan = 'from' in t ? t : null;
+			if ('from' in t) batch.push({ id: 'fetch', query: fetchTimeQuery, range: t });
+			else publish('fetch', t);
+		}
+		if (needChosen) {
+			chosenSpan = 'from' in y ? y : null;
+			if ('from' in y) batch.push({ id: 'chosen', query: whyChosenQuery, range: y });
+			else publish('chosen', y);
+		}
+		const others = readAll(batch);
+		if (needReads) {
+			const readsReach = await routeReach([feedReadsQuery.ledger]);
+			if (!active('reads')) return;
+			feedReach = readsReach;
+			const r = rangeFor(feedReadsQuery, days, readsReach, console.window_presets);
+			readsSpan = 'from' in r ? r : null;
+			if ('from' in r) await readAll([{ id: 'reads', query: feedReadsQuery, range: r }]);
+			else publish('reads', r);
+			if (!active()) return;
+		}
 		const f = rangeFor(feedsFailedQuery, days, found, console.window_presets);
 		const item = found.ledgers[feedsFailedQuery.ledger];
 		const failureRanges = 'from' in f && item?.state === 'ok' ? feedFailureRanges(f, item.first, feedDates) : null;
 		const paired = failureRanges?.paired ?? null;
 		const later = failureRanges?.later ?? null;
-		const t = rangeFor(fetchTimeQuery, days, found, console.window_presets);
-		const y = rangeFor(whyChosenQuery, days, found, console.window_presets);
-		if (needFeeds) span = paired;
-		if (needLater) laterSpan = later;
-		if (needFetch) fetchSpan = 'from' in t ? t : null;
-		if (needChosen) chosenSpan = 'from' in y ? y : null;
-		const publish = (slot: Slot, answer: Answer) => {
-			if (active(slot)) slots[slot].publish(answer);
-		};
-		const batch: CoalescedAsk<Slot>[] = [];
+		const compared: CoalescedAsk<Slot>[] = [];
 		if (needFeeds) {
-			if (paired !== null) batch.push({ id: 'feeds', query: feedsFailedQuery, range: paired });
+			span = paired;
+			if (paired !== null) compared.push({ id: 'feeds', query: feedsFailedQuery, range: paired });
 			else publish('feeds', 'from' in f ? { state: 'quiet' } : f);
 		}
 		if (needLater) {
-			if (later !== null) batch.push({ id: 'later', query: feedsFailedQuery, range: later });
+			laterSpan = later;
+			if (later !== null) compared.push({ id: 'later', query: feedsFailedQuery, range: later });
 			else publish('later', { state: 'quiet' });
 		}
-		if (needFetch) {
-			if ('from' in t) batch.push({ id: 'fetch', query: fetchTimeQuery, range: t });
-			else publish('fetch', t);
-		}
-		if (needChosen) {
-			if ('from' in y) batch.push({ id: 'chosen', query: whyChosenQuery, range: y });
-			else publish('chosen', y);
-		}
-		const reads = coalesceLedgerQueries(batch);
-		const pending: Promise<void>[] = [];
-		for (const [slot, read] of reads) {
-			if (read.held !== null) publish(slot, read.held);
-			else pending.push(read.promise.then((answer) => publish(slot, answer)));
-		}
-		await Promise.all(pending);
+		await Promise.all([others, readAll(compared)]);
 	}
-	type Slot = 'feeds' | 'later' | 'fetch' | 'chosen';
+	type Slot = 'reads' | 'feeds' | 'later' | 'fetch' | 'chosen';
 	const slots: Record<Slot, { query: PanelQuery; answer: () => Answer; range: () => Range | null; publish: (answer: Answer) => void }> = {
+		reads: { query: feedReadsQuery, answer: () => readsAnswer, range: () => readsSpan, publish: (answer) => { readsAnswer = answer; } },
 		feeds: { query: feedsFailedQuery, answer: () => feedsAnswer, range: () => span, publish: (answer) => { feedsAnswer = answer; } },
 		later: { query: feedsFailedQuery, answer: () => laterAnswer, range: () => laterSpan, publish: (answer) => { laterAnswer = answer; } },
 		fetch: { query: fetchTimeQuery, answer: () => fetchAnswer, range: () => fetchSpan, publish: (answer) => { fetchAnswer = answer; } },
 		chosen: { query: whyChosenQuery, answer: () => chosenAnswer, range: () => chosenSpan, publish: (answer) => { chosenAnswer = answer; } }
 	};
+	const panelSlots: Readonly<Record<string, readonly Slot[]>> = {
+		'feed-health': ['reads'], 'feeds-failed': ['reads', 'feeds', 'later'],
+		'fetch-time': ['fetch'], 'why-chosen': ['chosen']
+	};
 	providePanelControls((id) => {
-		const used: readonly Slot[] = id === 'feeds-failed' ? ['feeds', 'later']
-			: id === 'fetch-time' ? ['fetch'] : id === 'why-chosen' ? ['chosen'] : [];
+		const used = panelSlots[id] ?? [];
 		if (!ready || used.length === 0) return undefined;
 		const currentAnswers = used.map((slot) => slots[slot].answer());
 		const bounded = used.flatMap((slot) => {
@@ -250,10 +274,11 @@
 	{answers} through={reach?.through ?? null} shimmerAfterMs={console.shimmer_after_ms} onRetry={() => void ask(true)}>
 	<PanelGroup id={config.panel_groups[0].id} title={config.panel_groups[0].title} panels={config.panel_groups[0].panels.length}>
 		<TopVoicesPanel chart={data.chart} data={data.voices} />
-		<FeedHealthPanel chart={data.chart} reads={data.feedInput.results} recorded={data.feedInput.read.state === 'read'} />
+		<FeedHealthPanel chart={data.chart} answer={readsAnswer} reads={feeds?.results ?? []} seed={data.feedSeries}
+			notes={evidenceOf(readsAnswer, readsSpan)} />
 		<SourceHealthPanel {census} width={console.chart_width} height={console.chart_height}/>
 		<FeedsFailedPanel days={windowDays} view={failed} {fallback} {articleState} {waiting}
-			width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={feedReadNotes(data.feedInput, feedWindow)}/>
+			width={console.chart_width} height={console.chart_height} tileMinPx={console.tile_min_px} readoutMaxShare={data.chart.readout_max_share} minAttempts={console.min_attempts_for_rate} notes={failureNotes} feedNotes={feeds === null ? [] : feedReadNotes(feeds, feedWindow)}/>
 		<FetchTimePanel days={windowDays} view={times} panelState={stateOf(fetchAnswer)} width={console.chart_width} height={console.chart_height} readoutMaxShare={data.chart.readout_max_share} notes={evidenceOf(fetchAnswer, fetchSpan)}/>
 		<RetiringPanel strip={data.retiring} drawing={retirement} cap={console.source_rows} readoutMaxShare={data.chart.readout_max_share} width={console.chart_width} height={console.chart_height}/>
 	</PanelGroup>

@@ -43,13 +43,13 @@
 		}) ?? routes[0]
 	);
 	const active = $derived(route.id);
-	// "On this page" links are in-page anchors, so only the page that holds those groups lists them; Hardware links each group to its own tab.
-	const onOwnPage = $derived(page.route.id === route.href.replace(/\/$/, ''));
 	const contents = $derived.by(() => {
 		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
-		if (active === 'machine') return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
-		return onOwnPage ? groups : [];
+		if (active !== 'machine') return groups;
+		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
 	});
+	// In-page anchors work only on the page that holds those groups; Hardware links each group to its own tab.
+	const listed = $derived(active === 'machine' || page.route.id === route.href.replace(/\/$/, '') ? contents : []);
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');
 
@@ -324,7 +324,7 @@
 		open={routeSheetOpen}
 		{routes}
 		{active}
-		groups={contents}
+		groups={listed}
 		onClose={closeRouteSheet}
 	/>
 	<noscript>
@@ -348,7 +348,7 @@
 	<span id="console-top" class="console-top-anchor" data-console-scroll-sentinel aria-hidden="true"></span>
 	<section class="console-shell" data-rail-collapsed={railCollapsed ? 'true' : 'false'}>
 		{#if !isBelowDesktop}
-			<ConsoleNav {routes} {active} groups={contents} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
+			<ConsoleNav {routes} {active} groups={listed} collapsed={railCollapsed} onToggleCollapse={toggleRail} />
 		{/if}
 		<div class="console-main">
 			{#if !explorer}

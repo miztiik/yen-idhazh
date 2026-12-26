@@ -137,15 +137,20 @@ function keepFields(bucket: ClassificationBucket, fields: readonly BucketField[]
 	return kept;
 }
 
-/** Keep what one tab draws: its fields, and run buckets only inside the widest window that can still draw runs. */
+/** Keep run columns only inside the widest window that can still draw runs. */
+export function keepDrawableRuns<S extends TrendSlot>(days: SlotData<S>['days']): SlotData<S>['days'] {
+	const runWindow = windowFromDates(days.map(({ date }) => date), RUN_GRAIN_COLLAPSE_DAYS - 1);
+	return days.map((entry) => runWindow !== null && entry.date >= runWindow.start ? entry : { ...entry, runs: [] });
+}
+
+/** Keep what one tab draws: its fields, and the runs a window can still draw. */
 export function shapeClassificationData(data: ClassificationLiveData, fields: readonly BucketField[]): ClassificationLiveData {
-	const runWindow = windowFromDates(data.days.map(({ date }) => date), RUN_GRAIN_COLLAPSE_DAYS - 1);
 	return {
 		through: data.through,
-		days: data.days.map(({ date, day, runs }) => ({
+		days: keepDrawableRuns<ClassificationBucket>(data.days).map(({ date, day, runs }) => ({
 			date,
 			day: keepFields(day, fields),
-			runs: runWindow !== null && date >= runWindow.start ? runs.map((run) => keepFields(run, fields)) : []
+			runs: runs.map((run) => keepFields(run, fields))
 		}))
 	};
 }

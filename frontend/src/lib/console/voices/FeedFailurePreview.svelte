@@ -59,9 +59,9 @@
 			</details>
 		{/if}
 	{:else if view.state === 'not-packed'}
-		<p class="finding" data-lede>Not published yet. No packed feed record was included in this build.</p>
+		<p class="finding" data-lede>Not published yet. No packed feed record is published.</p>
 	{:else}
-		<p class="finding" data-lede>Did not arrive. The build could not read the packed feed record.</p>
+		<p class="finding" data-lede>Did not arrive. The packed feed record could not be read.</p>
 	{/if}
 </div>
 

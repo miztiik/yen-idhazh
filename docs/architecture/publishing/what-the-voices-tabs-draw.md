@@ -1,6 +1,6 @@
 # What the Voices tabs draw
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-26
 
 `/console/voices/` has two horizontal tabs under one window control. **Voices**
 is the page of source and ranking panels, now opening with who supplied the most
@@ -65,7 +65,9 @@ so, exactly as the Operations and Model clustering charts do.
   recheck one selected UTC day from the published site, for that panel only,
   without reloading the page.
 - **Feed health over time** stacks the feeds failing per run or day, with a
-  headline count for one UTC day and its change on the day before. See the
+  headline count for one UTC day and its change on the day before. Its rows come
+  from the query door, so the panel has its own refresh and show-query buttons
+  and a beam sweeps its top edge while it loads. See the
   [Voices page](who-supplied-the-day-and-which-feeds-failed.md).
 
 Both reuse the Classification plot, so pin, legend numbers on hover, grain and
@@ -84,6 +86,11 @@ and ships only what it draws.
 - **Shaping** keeps only the fields a tab draws, and keeps run buckets only for
   the newest `RUN_GRAIN_COLLAPSE_DAYS - 1` days, because older run buckets can
   never be drawn.
+- **The feed record** is read in the browser through the query door
+  (`feedReadsQuery`, always the widest window preset, so a window change reads
+  nothing new). The page ships only what the first paint needs: the feed chart's
+  columns and the failure list for the default window. They stand until the read
+  answers, and are all a reader without scripts gets.
 - Charts below the first screen draw when the reader is within a screen of them
   (`revealNear` in `frontend/src/lib/reveal.ts`), holding a reserved frame until
   then.
@@ -144,9 +151,19 @@ the day-count half of the rule the Operations and Model charts use
 half. At the 14-day default on a phone the run bars are narrower than those
 panels allow; a measured width would close that.
 
-**The Voices tab's build-time feed seed is unchanged.** In a development render
-it is about 14 MB of inline data and the first render takes about 30 s. That is
-the existing page's design and the feed health panel reads the same seed.
+**The raw feed rows left the Voices page.** Measured 2026-12-26 on a 12th Gen
+Intel Core i7-1265U, Windows 11, node v26, with other processes loading the
+processor, so the ratios carry and the seconds do not. The published page held
+14.08 MB (0.69 MB compressed), nearly all of it feed rows. With those rows read
+through the query door the production build ships 1.15 MB (0.11 MB compressed),
+about 50 KB of it the feed chart's columns. Reading them only in the browser left
+the chart empty until the database engine had started, 18 to 35 s on the
+development server against 14.8 s with the rows inline, so the build keeps the
+columns for the first paint. In a preview of the production build the chart draws
+at 1.4 s and the browser's own read replaces it at about 11 s. That time is the
+engine, a 36 MB download and its start-up, which the other query-door panels on
+this page already needed. A repeat visit fetched none of it from the network and
+took as long, so on this machine start-up rather than download sets the time.
 
 ## See also
 

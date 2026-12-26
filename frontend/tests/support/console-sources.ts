@@ -89,7 +89,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
 		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts',
-		'classification-series.ts', 'project-classification-day.ts', 'edition-notes.ts', 'feed-health-ranks.ts',
+		'classification-series.ts', 'project-classification-day.ts', 'edition-notes.ts',
 		'refresh-classifications.svelte.ts', 'voices-tabs.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
 		'FetchTimePanel.svelte', 'RetiringPanel.svelte',

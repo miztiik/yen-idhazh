@@ -17,6 +17,7 @@ from support.paths import REPO_ROOT, read_text
 
 from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep, ShardOutcome
 from idhazh.contracts.eval_row import RENAMED_CELLS, EvalRow
+from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.host_fingerprint import COLUMN_READERS as HOST_READERS
@@ -68,7 +69,7 @@ EXPECTED_NAMES: Final = {
         "contextHeadroomQuery", "articleCostQuery", "articleCostHostsQuery",
         "promptReuseQuery", "readAgainstWrittenQuery",
     ),
-    "voices": ("feedsFailedQuery", "fetchTimeQuery", "whyChosenQuery"),
+    "voices": ("feedReadsQuery", "feedsFailedQuery", "fetchTimeQuery", "whyChosenQuery"),
     "judgement": (
         "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery",
         "judgeCutoffTrialQuery", "storyGroupingQuery", "clusterJudgePurityQuery",
@@ -209,6 +210,7 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "summary_kind", "summary_input_tokens", "summary_cached_tokens",
     ),
     "readAgainstWrittenQuery": ("date", "run_id", "item_id", "input_tokens", "output_tokens", "prefill_ms", "decode_ms"),
+    "feedReadsQuery": ("date", "run_id", "feed_id", "checked_at", "outcome", "status", "items", "detail"),
     "feedsFailedQuery": ("date", "source_id", "stage", "outcome", "code", "http_status", "source_form", "tier"),
     "fetchTimeQuery": ("source_id", "fetch_ms", "fetch_connect_ms", "fetch_ttfb_ms", "robots_ms", "retry_total_ms", "retry_count"),
     "whyChosenQuery": ("date", "run_id", "item_id", "source_id", "selection_score", "authority_score", "tier_score", "feed_weight", "feed_reliability", "recency_bonus", "lens_bonus", "watchlist_bonus", "carriage_step"),
@@ -371,6 +373,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "story-grouping": tuple(StoryGroupingRow.model_fields),
         "selection-runs": tuple(SelectionRunRow.model_fields),
         "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
+        "feed-health": FeedHealthRow.csv_columns(),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
         "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
@@ -505,6 +508,7 @@ def test_word_and_machine_renames_are_the_actual_contract_mappings() -> None:
 def test_query_span_and_fetch_predicate_match_the_panel_contracts() -> None:
     queries = load_queries()
     assert {query.name for query in queries if query.span == "widest"} == {
+        "feedReadsQuery",
         "runShardsQuery",
         "platformMixQuery",
         "servingSpeedQuery",

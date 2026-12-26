@@ -1,5 +1,11 @@
-/** What does each Voices panel ask the published item ledger? */
+/** What does each Voices panel ask the published ledgers? */
 import type { PanelQuery } from './window';
+
+export const feedReadsQuery = {
+	name: 'feedReadsQuery', ledger: 'feed-health',
+	columns: ['date', 'run_id', 'feed_id', 'checked_at', 'outcome', 'status', 'items', 'detail'],
+	span: 'widest'
+} as const satisfies PanelQuery;
 
 export const feedsFailedQuery = {
 	name: 'feedsFailedQuery', ledger: 'item-health',

@@ -289,7 +289,9 @@ export function reliability(rows: readonly FeedRecord[]): Reliability {
 		// evidence about the address either way. Reusing it is what stops this
 		// sentence and the quarantine disagreeing about what an ask is.
 		if (preserves(row)) continue;
-		read.set(row.feedId, [...(read.get(row.feedId) ?? []), row]);
+		const held = read.get(row.feedId);
+		if (held) held.push(row);
+		else read.set(row.feedId, [row]);
 	}
 
 	const clean: string[] = [];

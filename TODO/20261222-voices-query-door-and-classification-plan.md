@@ -1,6 +1,6 @@
 # Voices: classification and feed health through the query door
 
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-26
 **Level**: 5 for Row 9 (a persisted contract) and Row 12 (a model prompt); 3 for every other row
 
 ## 0. Operating contract
@@ -22,7 +22,6 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | A new ledger for classification | None while item-health carries the columns | Row 9 finding that a list-valued tag cell cannot be carried by the row family |
 | Backfilling section and tag history | Charts fill from the first row written after Row 9; earlier days stay blank | A one-time Gardener task reading published day payloads and writing the columns; it reads Assemble output from a ledger task, so it needs its own plan |
 | The Work and Assemble decoupling | Rows here must not add a read between the two stages | Plans already in flight on main |
-| Deleting the build-time feed ranks | Dead code stays until Row 7 decides to reuse or delete it | Row 7 |
 
 ## 1. Status Reckoner
 
@@ -34,13 +33,14 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 4 | Share the stack and pin chart options | - | A | IN-FLIGHT | friendly-spork | - | - |
 | 5 | Add the Voices tab bar with a Ranking tab | 2 | B | PENDING | - | - | - |
 | 6 | Read classification through the query door | 4, 5 | C | PENDING | - | - | - |
-| 7 | Read the feed record through the query door and drop the build-time seed | 6 | C | PENDING | - | - | - |
+| 7 | Read the feed record through the query door and drop the build-time seed | - | C | IN-FLIGHT | friendly-spork | - | - |
 | 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING | - | - | - |
 | 9 | Carry section and tags on the item-health row | 6 | D | PENDING | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
 | 11 | Move the article kind colours into the appearance config | 6 | E | PENDING | - | - | - |
 | 12 | Reword the personal-sphere stance question | - | F | IN-FLIGHT | friendly-spork | - | - |
 | 13 | Close the design options strip | 6 | E | PENDING | - | - | - |
+| 14 | Draw the worst feeds as a feed by day matrix | 7 | C | PENDING | - | - | - |
 
 ## 2. Row 1 - Name the shared run and day grain constant
 
@@ -66,7 +66,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | The panel is removed, not hidden behind a flag. | User |
+| 1 | The panel is removed, not hidden behind a flag. | Jony |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | The largest share sits at the bottom of every stack; only sentiment keeps a fixed order, Positive below Negative. | User |
+| 1 | The largest share sits at the bottom of every stack; only sentiment keeps a fixed order, Positive below Negative. | Susan |
 | 2 | Options are added to the shared chart, not forked into a Voices copy. | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
@@ -116,7 +116,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 1 | Sibling prerendered routes, not one `[[tab]]` route; the Voices page keeps its address. | Fowler |
 | 2 | The route lists no rail anchors on a tab route, as Operations lists none. | Fowler |
 | 3 | The ask for the newest-day panel moves to the Ranking route unchanged; no shared ask framework until a third copy exists. | Fowler |
-| 4 | Ranking holds source health and yield, ranking discount, why chosen and retiring. | User |
+| 4 | Ranking holds source health and yield, ranking discount, why chosen and retiring. | Jony |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 ## 7. Row 6 - Read classification through the query door
 
 - **Scope:** Article kind, sentiment, the five stances and the top voices are read from the item-health ledger through one declared query, so the Classification tab and the Top voices panel read the same record the rest of the route reads, with no build-time edition read.
-- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `backend/idhazh/contracts/item_health.py`, `backend/tests/contracts/test_panel_queries.py`, `backend/tests/contracts/test_column_readers.py`, `frontend/src/lib/console/voices/classification-door.ts` (new), `frontend/src/lib/console/voices/classification-series.ts`, `frontend/src/lib/console/voices/ClassificationMixPanel.svelte`, `frontend/src/lib/console/voices/ClassificationTrendPlot.svelte`, `frontend/src/lib/console/voices/ClassificationSingleBar.svelte`, `frontend/src/lib/console/voices/TopVoicesPanel.svelte`, `frontend/src/lib/console/voices/voices-tabs.ts`, `frontend/src/routes/console/voices/classification/+page.svelte` (new), `frontend/src/routes/console/voices/+page.svelte`, `frontend/src/routes/console/voices/+page.server.ts`, `frontend/src/lib/reveal.ts`, `frontend/src/lib/console/route-console.ts`, `config/console/voices.json`, `frontend/scripts/test-groups.ts`, `frontend/tests/console-voices-classification.spec.ts` (new), `frontend/tests/appearance-config.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/what-the-voices-tabs-draw.md`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`. Not landed, superseded by the door: the edition counter and its file-path memo, the lean day reader added to the payload module, the edition note builder, the one-day recheck module, and the build-time feed ranks.
+- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `backend/idhazh/contracts/item_health.py`, `backend/tests/contracts/test_panel_queries.py`, `backend/tests/contracts/test_column_readers.py`, `frontend/src/lib/console/voices/classification-door.ts` (new), `frontend/src/lib/console/voices/classification-series.ts`, `frontend/src/lib/console/voices/ClassificationMixPanel.svelte`, `frontend/src/lib/console/voices/ClassificationTrendPlot.svelte`, `frontend/src/lib/console/voices/ClassificationSingleBar.svelte`, `frontend/src/lib/console/voices/TopVoicesPanel.svelte`, `frontend/src/lib/console/voices/voices-tabs.ts`, `frontend/src/routes/console/voices/classification/+page.svelte` (new), `frontend/src/routes/console/voices/+page.svelte`, `frontend/src/routes/console/voices/+page.server.ts`, `frontend/src/lib/reveal.ts`, `frontend/src/lib/console/route-console.ts`, `config/console/voices.json`, `frontend/scripts/test-groups.ts`, `frontend/tests/console-voices-classification.spec.ts` (new), `frontend/tests/appearance-config.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/what-the-voices-tabs-draw.md`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`. Not landed, superseded by the door: the edition counter and its file-path memo, the lean day reader added to the payload module, the edition note builder, and the one-day recheck module.
 - **Acceptance gates:** Local: the backend panel-query and column-reader tests, the new classification spec, the appearance-config spec and the Console type check through the project test selector. Browser smoke on desktop and a narrow view, in both themes, with the ledger files staged and with them absent. CI: the selected application checks.
 - **Oracle:** The reducer, fed rows for one day that hold the same item in two runs, counts the item once per day, keeps it in each run, and gives the same totals as counting the day's distinct items directly. It cannot settle how many items a later run re-labels differently, which only a ledger read of a real day can show.
 
@@ -135,7 +135,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | One declared query with no filter on the ledger, coalesced with the fetch-time read on the same route; the reducer keeps only rows whose outcome is ok because failed rows carry no classification. | Fowler |
 | 3 | The counting basis is articles the model processed, once per day with the latest run winning a disagreement; run columns are numbered by run number with the console's run comparator, never by text. | Fowler |
 | 4 | Stance axes are titled from the taxonomy question, and the five stance columns are spelled in the query and bound to the taxonomy by a test. | Fowler |
-| 5 | The Classification tab ships Categories, Sentiment and Stances; Sections and Tags draw after Row 10 unless the user keeps an edition-based interim for them. | User |
+| 5 | The Classification tab ships Categories, Sentiment and Stances; Sections and Tags draw after Row 10. Whether an edition-based interim keeps them until then is open. | Editor |
 | 6 | The classification columns move from the unread group to the reader group of the row contract's registry in the same change as the query. | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
@@ -146,21 +146,21 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 ## 8. Row 7 - Read the feed record through the query door and drop the build-time seed
 
-- **Scope:** Feed health and a worst-feeds time-series matrix read the feed-health ledger through a declared query, the tile-strip panel and its scriptless preview are replaced, and the build-time feed record no longer ships inside the Voices document.
-- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `frontend/src/lib/console/voices/feed-health-series.ts`, `frontend/src/lib/console/voices/FeedHealthPanel.svelte`, `frontend/src/lib/console/voices/WorstFeedsPanel.svelte` (new), `frontend/src/lib/console/voices/FeedsFailedPanel.svelte`, `frontend/src/lib/console/voices/FeedTiles.svelte`, `frontend/src/lib/console/voices/FeedFailurePreview.svelte`, `frontend/src/lib/console/voices/feeds-failed.ts`, `frontend/src/lib/console/voices/feed-failure-preview.ts`, `frontend/src/lib/console/voices/feed-health-ranks.ts`, `frontend/src/routes/console/voices/+page.svelte`, `frontend/src/routes/console/voices/+page.server.ts`, `frontend/src/lib/server/ledger-rows.ts`, `config/console/voices.json`, `frontend/tests/console-voices-feeds.spec.ts`, `frontend/tests/console-voices-classification.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`, `docs/architecture/publishing/what-the-voices-tabs-draw.md`.
-- **Acceptance gates:** Local: the feeds and classification specs, the backend panel-query test and the Console type check through the project test selector; browser smoke including the feed ledger absent. Measure the Voices document size and first render before and after, on the same machine in the same session. CI: the selected application checks.
+- **Scope:** Feed health and the failure panel read the feed-health ledger through a declared query. The page carries a per-run and per-day column summary and a short preview instead of the feed rows; they draw until the browser read answers, and without scripts.
+- **Files touched:** `frontend/src/lib/console/queries/voices.ts`, `frontend/src/lib/console/voices/FeedHealthPanel.svelte`, `frontend/src/lib/console/voices/FeedFailurePreview.svelte`, `frontend/src/lib/console/voices/feeds-failed.ts`, `frontend/src/lib/console/voices/classification-series.ts`, `frontend/src/lib/console/voices/ClassificationTrendPlot.svelte`, `frontend/src/lib/console/voices/ClassificationSingleBar.svelte`, `frontend/src/lib/console/voices/feed-health-ranks.ts` (delete), `frontend/src/lib/feed-health.ts`, `frontend/src/routes/console/voices/+page.svelte`, `frontend/src/routes/console/voices/+page.server.ts`, `backend/tests/contracts/test_panel_queries.py`, `frontend/tests/console-voices-journey.spec.ts`, `frontend/tests/console-voices-feeds.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`, `docs/architecture/publishing/what-the-voices-tabs-draw.md`, `docs/architecture/contracts/state-ledgers.md`, `docs/architecture/contracts/persistence.md`, `docs/architecture/sources/health.md`.
+- **Acceptance gates:** Local: the feeds and classification specs, the backend panel-query test and the Console type check through the project test selector; browser smoke including the feed ledger absent. Measure the Voices document size and first chart before and after, on the same machine in the same session. CI: the selected application checks.
 - **Oracle:** For a window of rows with failed, empty, refused and rested feeds across runs, the daily failing count equals the count the previous feed panel derived for the same rows, and the document carries no feed rows. It cannot settle how the feed record reads on days the packed archive does not hold.
 
 | # | Decision | Authority |
 | --- | --- | --- |
 | 1 | The headline is feeds failing for one UTC day against the day before, lower is better; the stack draws failed and answered-with-nothing, refused and rested feeds are the not-failing share, as the feed record counts them. | Susan |
-| 2 | Worst feeds draw as a feed by day matrix using the existing tile states; the page's article-fetch comparison keeps its declared query. | Susan |
-| 3 | The feed ranking helper is reused for the matrix or deleted in this row; it is not left unreferenced. | Fowler |
+| 2 | The summary in the page draws the feed chart with the first paint, and the live read replaces it under the panel's loading beam. A chart that waited for the engine would appear later than the chart the old build shipped. | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
-| 1 | Leave the build-time seed and add the door read beside it | The document stays heavy and two reads of one record disagree on end dates. | Measure the document size and first render; the seed is the cost. | Fowler |
-| 2 | Stack all four non-delivering outcomes | Constant refused and rested feeds fill the bottom and push the failures into thin top slices. | Re-draw on the committed feed record and compare the failing slice height. | Susan |
+| 1 | Keep the feed rows in the page and add the door read beside it | The document stays heavy and two reads of one record disagree on end dates. | Measure the document size and first chart; the rows are the cost. | Fowler |
+| 2 | No summary; the chart waits for the browser read | The chart cannot draw before the query engine downloads and starts. | Measure the time to the first feed chart with and without the summary. | Fowler |
+| 3 | Stack all four non-delivering outcomes | Constant refused and rested feeds fill the bottom and push the failures into thin top slices. | Re-draw on the committed feed record and compare the failing slice height. | Susan |
 
 ## 9. Row 8 - Draw fetch time, source health and yield as time series
 
@@ -206,8 +206,8 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Unclassified is out of the stack and named in the legend row and the headline, as on every other chart. | User |
-| 2 | Tags stay bar timelines on one scale, at the route's configured tag count. | User |
+| 1 | Unclassified is out of the stack and named in the legend row and the headline, as on every other chart. | Susan |
+| 2 | Tags stay bar timelines on one scale, at the route's configured tag count. | Susan |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
@@ -222,7 +222,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | The chosen set is the blue, violet, teal, amber and magenta one, in a dark and a light value per kind. | User |
+| 1 | The chosen set is the blue, violet, teal, amber and magenta one, in a dark and a light value per kind. | Susan |
 | 2 | The shape follows the existing five-colour chart entry: a validated tuple per theme with a distinct-colours check. | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
@@ -240,23 +240,38 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | # | Decision | Authority |
 | --- | --- | --- |
 | 1 | The question text changes and the taxonomy version stamp does not: earlier wording edits changed no stamp, and the stamp moves with a shape change. | Fowler |
-| 2 | The heading stays equal to the prompt question. | User |
+| 2 | The heading stays equal to the prompt question. | Andre |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
-| 1 | Change the display name only | The heading would no longer be what the model is asked for this axis. | One axis whose heading and prompt differ; measure by diffing the two strings. | User |
+| 1 | Change the display name only | The heading would no longer be what the model is asked for this axis. | One axis whose heading and prompt differ; measure by diffing the two strings. | Andre |
 
 ## 14. Row 13 - Close the design options strip
 
 - **Scope:** The strip of open design choices at the top of the Classification panel is removed once the unclassified-share view is chosen, leaving one view.
 - **Files touched:** `frontend/src/lib/console/voices/ClassificationMixPanel.svelte`, `frontend/src/lib/console/voices/ClassificationTrendPlot.svelte`, `frontend/src/lib/console/voices/classification-series.ts`, `docs/architecture/publishing/what-the-voices-tabs-draw.md`.
-- **Acceptance gates:** Local: the classification spec and the Console type check through the project test selector. Review one representative view in both themes. CI: the selected application checks. Waits for the user's choice among a headline number above each chart, a panel of run squares per classifier, and the legend row alone.
+- **Acceptance gates:** Local: the classification spec and the Console type check through the project test selector. Review one representative view in both themes. CI: the selected application checks. Waits for a choice among a headline number above each chart, a panel of run squares per classifier, and the legend row alone.
 - **Oracle:** No design option control remains in the panel and the chosen view renders on every chart that has a left-out share. It cannot settle whether the chosen view reads well beyond the committed days.
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Marks above the bars (dot, diamond, strip) were rejected and removed. | User |
+| 1 | Marks above the bars (dot, diamond, strip) were rejected and removed. | Susan |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | 1 | Run squares per classifier in one panel | Flags breaks, not the level; a separate panel to read. | One more panel and its states. | Susan |
+
+## 15. Row 14 - Draw the worst feeds as a feed by day matrix
+
+- **Scope:** The most persistently failing feeds draw as a feed by day matrix with the existing tile states, below feed health over time; the article-fetch comparison keeps its declared query.
+- **Files touched:** `frontend/src/lib/console/voices/WorstFeedsPanel.svelte` (new), `frontend/src/lib/console/voices/FeedTiles.svelte`, `frontend/src/routes/console/voices/+page.svelte`, `config/console/voices.json`, `frontend/tests/console-voices-feeds.spec.ts`, `frontend/tests/support/console-sources.ts`, `docs/architecture/publishing/who-supplied-the-day-and-which-feeds-failed.md`.
+- **Acceptance gates:** Local: the feeds spec and the Console type check through the project test selector; browser smoke including the feed ledger absent. CI: the selected application checks.
+- **Oracle:** A feed that failed on a day in the window has a filled tile on that day, a day it was not asked draws dashed, and the row order matches the feed-only preview. It cannot settle whether the matrix reads better than the list.
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 1 | The matrix uses the existing tile states, so a filled, outlined or dashed tile means the same as in the failures panel. | Susan |
+
+| # | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| 1 | Keep the ranked text list as the only view | It shows no change over days. | No code; measure by whether the list shows when a feed started failing. | Susan |
