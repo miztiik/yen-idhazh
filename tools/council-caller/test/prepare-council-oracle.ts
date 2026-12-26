@@ -198,7 +198,7 @@ export async function prepareOracle(input: {
       prompt_sha256: "c".repeat(64), sanitizer_version: "idhazh-sanitizer-3", llama_cpp_build: config.llamaCppBuild,
       stage_outcome: stage, failure_code: summarized ? null : "layer1_stop",
       sanitizer_precheck_passed: stage !== "blocked_by_python", schema_valid: summarized,
-      reasoning_leaked: false, leaked_address_triggered: false, blocked_domain_hit: false,
+      reasoning_leaked: false, leaked_address_triggered: false, blocked_domain_hit: false, injection_breached: false,
       wall_ms: 1, recorded_at: `${DAY}T08:00:00Z`,
       ...(summarized ? { ...CANDIDATE, output_digest: "d".repeat(64) } : {}),
       ...extra,
