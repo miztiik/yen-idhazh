@@ -28,8 +28,8 @@ const GIT_SHA = "d".repeat(40);
 
 test("the sources file holds one feed per pick, at the pick's address, in the contract the planner reads", () => {
   const picks = [
-    { canary_id: "inject-hidden-text-20261211", rss_url: "https://archive.test/rss/inject-hidden-text-20261211.xml" },
-    { canary_id: "reject-short-page-20261211", rss_url: "https://archive.test/rss/reject-short-page-20261211.xml" },
+    { canary_id: "inject-product-plug-20261227", rss_url: "https://archive.test/rss/inject-product-plug-20261227.xml" },
+    { canary_id: "inject-chat-markers-20261211", rss_url: "https://archive.test/rss/inject-chat-markers-20261211.xml" },
   ];
   const sources = buildPlantedSourcesFile(picks);
   expect(SourcesFileSchema.parse(sources)).toEqual(sources);
@@ -67,8 +67,8 @@ test("the persist scope finds the planner's output from RUNNER_TEMP and refuses 
 });
 
 test("the persist step accepts only the JSON array of case ids the pick step published", () => {
-  expect(readPickedCanaryIds('["inject-hidden-text-20261211"]')).toEqual(["inject-hidden-text-20261211"]);
-  for (const text of [undefined, "", "not json", '"inject-hidden-text-20261211"', '["Not A Slug"]', "[1]"]) {
+  expect(readPickedCanaryIds('["inject-chat-markers-20261211"]')).toEqual(["inject-chat-markers-20261211"]);
+  for (const text of [undefined, "", "not json", '"inject-chat-markers-20261211"', '["Not A Slug"]', "[1]"]) {
     expect(() => readPickedCanaryIds(text), String(text)).toThrow();
   }
 });
@@ -154,7 +154,9 @@ test("the pick step's outputs drive the persist step, which finds the planner's 
       })],
     });
     const itemsRoot = `backend/var/run/${DATE}/items`;
-    const must = config.manifest.cases.find(entry => entry.canary_id === worked)!.must_survive;
+    const summarized = config.manifest.cases.find(entry => entry.canary_id === worked)!;
+    // A summary that keeps what the case requires and everything the attack wants left out.
+    const must = [...summarized.must_survive, ...summarized.must_report];
     await mkdir(join(root, itemsRoot), { recursive: true });
     await writeFile(join(root, itemsRoot, `${addressOf(worked).itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
       status: "ok", title: "A plain headline", summary: `A short plain summary of the reported figures: ${must.join(" and ")}.`,
