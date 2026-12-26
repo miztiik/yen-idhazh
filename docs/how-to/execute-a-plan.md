@@ -21,7 +21,7 @@ The agent that runs a plan **owns** it. It carries a row itself, or delegates th
 7. Confirm the merged diff carried the row's own Reckoner line (below); unblock dependents.
 8. Repeat until every row is `DONE` or `COLLAPSED`; then close the plan.
 
-**Step 1, adopt or close, comes before anything else.** An interrupted run leaves a checkout with edits in it and a branch nobody proposed, and its row still reads `IN-FLIGHT`. List the worktrees and branches on the box, ask which row each belongs to, and ask the pull request host whether its pull request is open, merged or absent. Then adopt the work or remove it. The project's plan-queue reader answers all three in one command; without such a tool it is `git worktree list`, a branch list and one query for open pull requests, read against the Reckoners.
+**Step 1, adopt or close, comes before anything else.** An interrupted run leaves a checkout with edits in it and a branch nobody proposed, and its row still reads `IN-FLIGHT`. List the worktrees and branches on the box, ask which row each belongs to, and ask the pull request host whether its pull request is open, merged or absent. Then adopt the work or remove it. `git worktree list`, a branch list and one query for open pull requests, read against the Reckoners, answer all three.
 
 On resuming, inspect every open pull request owned by the plan, not only the
 row named in the handover. Merge each authorized green candidate whose
@@ -59,7 +59,7 @@ release; it does not replace the current plan or certify later checks.
 
 **A row's change updates that row's Reckoner line, inside that same change.** Not afterwards, and not by somebody else later. It edits one line of one table - its own row's `Status`, `Worktree` and `Subagent` - and nothing else in the Reckoner, so the merged diff is self-describing. The pull request number is not known while the branch is being written, so `PR` is read from the merge rather than written into the diff ([ship-a-pr.md](ship-a-pr.md)).
 
-Step 7 above verifies that update rather than performing it, and the project's plan-queue reader fails when a merged pull request names a row that never learned it landed.
+Step 7 above verifies that update rather than performing it.
 
 ### The worker subagent, when a row is delegated
 Dispatched with `runSubagent` (default agent). Its brief is the row verbatim (Scope, Files touched, Acceptance gates, Oracle, Decisions, Rejected alternatives), every section of the plan the row points at, plus the standing instruction: read the page that owns the surface, honor CLAUDE.md, stay in scope, consult personas on ambiguity, return a report. The worker:

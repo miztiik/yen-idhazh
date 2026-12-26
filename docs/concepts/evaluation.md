@@ -442,8 +442,8 @@ section 1a would now let a model grade a published visual; nobody has asked a
 person the question yet, and a person is the instrument that answers it first.
 
 [`run-digest-review.ts`](../../services/digest-publisher/src/run-digest-review.ts) builds one day's tree under
-`backend/var/review/<date>/`: a contact sheet a reviewer scrolls, a copy of every
-drawing it names, and `queue.json`, the shape the reviewing tools read back.
+`backend/var/review/<date>/`: a contact sheet a reviewer scrolls and a copy of
+every drawing it names.
 
 **Three populations, because three have a producer.**
 
@@ -513,65 +513,10 @@ to exclude.** A build artifact is never on the origin, so a `noindex`, a sitemap
 rule and a feed filter would each be a control over a page that does not exist -
 three things to keep correct that protect nothing.
 
-The [review budget](../../config/digest-review.json) caps the complete artifact,
-including the queue file. Each population is sampled in proportion and lists its
-seen and kept counts. If even one row per nonempty population cannot fit, the
-utility reports a refusal. Review success or failure cannot change publication.
-
-### Human labels for published pie and bubble charts
-
-The contact sheet is a queue, not the chart to judge. Its copied drawings are
-not the published renderer. A label is recorded only after the reviewer opens
-the exact dated page and confirms that it is live. The label tool prints that
-page and never fetches or redraws it.
-
-Create a draw from the exact day's queue and the published base URL:
-
-```powershell
-$queuePath = Read-Host "Path to that day's review queue"
-$publishedBaseUrl = Read-Host "Published site base URL"
-python backend/utilities/visual_labels.py draw --queue $queuePath --published-base-url $publishedBaseUrl
-```
-
-The draw id binds the queue bytes, date, base URL and pie/bubble scope. The tool
-saves its queue snapshot and manifest under
-`backend/var/visual-labels/<draw-id>/`. Reviewer files in that directory stay
-local under `backend/var/`, which Git ignores.
-
-Run this for each reviewer:
-
-```powershell
-$drawId = Read-Host "Draw id printed by draw"
-$reviewerId = Read-Host "Reviewer id"
-python backend/utilities/visual_labels.py label --draw-id $drawId --reviewer $reviewerId --next
-```
-
-The tool prints the next unanswered visual's dated link. Open that exact page
-and type `LIVE` only after confirming the chart is published. Then choose `k`
-to keep it, `d` to discard it, `s` to skip it for this pass, or `q` to stop.
-Answers are written atomically to
-`backend/var/visual-labels/<draw-id>/<reviewer-id>.csv`. The same command
-resumes after saved answers; a skipped visual returns on the next pass.
-
-The visual id is a stable identifier made from the decision's item id, source
-URL key and decision time. New queue and item-health rows carry it unchanged.
-The attempt-row contract accepts the same optional identifier. Reading older
-queue or attempt rows does not invent one.
-
-```powershell
-$drawId = Read-Host "Draw id"
-$reviewerOne = Read-Host "First reviewer id"
-$reviewerTwo = Read-Host "Second reviewer id"
-python backend/utilities/visual_labels.py report --draw-id $drawId --reviewer $reviewerOne --reviewer $reviewerTwo
-```
-
-The keep rate is kept answers divided by all recorded keep/discard answers.
-Each `(visual_id, reviewer_id)` counts once. The report prints answer and
-visual counts, overlap, and raw pairwise agreement counts. It does not quote a
-rate until at least one visual has answers from two named reviewers. This is a
-rate over human answers, not a share of all published visuals. Machine planned
-and rendered counts remain separate, and human labels do not affect
-publication.
+The [review budget](../../config/digest-review.json) caps the complete artifact.
+Each population is sampled in proportion and lists its seen and kept counts. If
+even one row per nonempty population cannot fit, the utility reports a refusal.
+Review success or failure cannot change publication.
 
 ## The band says what is missing, not how good the item is
 
@@ -684,21 +629,6 @@ regressions protect extraction code; they do not replace a scheduled model
 benchmark or prove that every live source still has the captured layout.
 
 ## Design rationale
-
-**A visual label belongs to the exact published page (2026-10-27).** The review
-tree is a queue; its copied drawings are not the published chart. A draw pins
-the queue bytes and published base URL, and each label is saved only after a
-reviewer confirms that exact dated page is live. The labels stay in local,
-ignored files and never enter machine outcomes or publication gates.
-
-**The visual keep rate counts human answers, not charts (2026-10-27).** The
-denominator is the number of unique `(visual_id, reviewer_id)` keep/discard
-answers, and the numerator is the keep answers. This direct count does not
-invent a majority rule when reviewers disagree or when some answers are
-missing. The report prints the raw pairwise agreement beside the rate. At
-least one visual must have two named reviewers before a rate is quotable; this
-means agreement can be measured, not that it meets a threshold. No numerical
-agreement threshold is set here.
 
 **Fresh confidence and historical decisions are different facts.** One shared
 verdict grades HHEM alone for newly written bands. An old score row can supply

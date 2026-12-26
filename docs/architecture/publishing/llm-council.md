@@ -620,9 +620,8 @@ There is one collecting job for any number of judges or shards. A tenant/date
 failure does not suppress earlier completed bytes or later tenants/dates.
 
 The collecting job starts with a shallow, blobless sparse checkout of `config`,
-`.github`, the Council caller and its named TypeScript dependencies, the native
-help snapshot's owning directory `backend/idhazh/llm`, and Git's root-level
-files. It keeps a sparse index. Collection rechecks the selected model
+`.github`, the Council caller and its named TypeScript dependencies, and Git's
+root-level files. It keeps a sparse index. Collection rechecks the selected model
 overrides against the named historical help snapshot, independently of release selection.
 After checkout, `GIT_NO_LAZY_FETCH=1` stops Git from downloading missing objects
 implicitly; the collector's pinned reader sets it too. Planning and judging cells
