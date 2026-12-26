@@ -7,7 +7,7 @@ import type { ChatTurnResult } from "../src/run-chat-turn";
 
 const DATE = "2026-12-26";
 const story = (item_id: string) => ({ date: DATE, item_id, score: 0.5, title: item_id, summary: "", source_name: "S",
-  published_at: null, vector: null });
+  source_id: "s", published_at: null, vector: null });
 const gathered: GatheredStories = {
   plan: { kind: "question", window: { from: DATE, to: DATE }, queries: [], topics: [], cited: [] },
   count: null, stories: [story("chip"), story("wheat")],

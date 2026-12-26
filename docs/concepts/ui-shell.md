@@ -57,7 +57,9 @@ for panel titles and "the visual planner" for that actor.
   omits the band so its single search surface ends with its stories. Every
   page shares one small floating Back to top button at the lower right. Once
   the header has left the window it shows only while the reader scrolls back
-  up, and no page or section adds its own.
+  up, and no page or section adds its own. The chat page is a full-screen app
+  instead: the header becomes a slim bar that stays put, the question box stays
+  at the bottom, and it has no footer and no Back to top button.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
   end marker; narrowed views name their own endpoint and unfinished loads keep

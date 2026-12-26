@@ -2,6 +2,11 @@
   "version": "2026-12-26",
   "browser": {
     "enabled": true,
+    "suggestions": [
+      { "text": "Summarise the front page", "icon": "summaries" },
+      { "text": "What is new in science?", "icon": "topic-science" },
+      { "text": "How many stories mention AI?", "icon": "topic-ai" }
+    ],
     "window_days": 7,
     "max_window_days": 92,
     "stories_per_answer": { "desktop": 6, "phone": 3, "cpu": 3 },

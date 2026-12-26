@@ -8,6 +8,10 @@ export const CHAT_EXPORT_CHANGELOG = [{
   change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
     + "prompt, answer, flags, timings, feedback and error.",
   why: "A saved file is how a device that only the reader has can be compared and graded.",
+}, {
+  version: "2026-12-26",
+  change: "Add each turn's total_ms; a file written without it reads with null.",
+  why: "A reader waits for the whole answer, not only for its first word.",
 }] as const;
 
 const Ms = z.number().nonnegative();
@@ -57,6 +61,8 @@ export const ExportedTurnSchema = z.strictObject({
     decode_tokens: Count.nullable(),
     decode_tps: z.number().nonnegative().nullable(),
   }),
+  total_ms: Ms.nullable().default(null)
+    .describe("From the question to its checked answer, the model's download and load apart; null without one."),
   feedback: z.strictObject({
     thumb: z.enum(["up", "down"]),
     reason: z.enum(["wrong", "not_in_stories", "missed_something", "too_slow"]).nullable(),
