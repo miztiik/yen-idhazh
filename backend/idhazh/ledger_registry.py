@@ -16,6 +16,7 @@ STATE_DIRNAME: Final = "state"
 REGISTRY_FILENAME: Final = "ledgers.json"
 RAW_DIRNAME: Final = Tier.RAW.value
 COMPACT_DIRNAME: Final = Tier.COMPACT.value
+#: The only two folders the ledger writer files under; a third is refused.
 THE_TWO_ROOTS: Final = (RAW_DIRNAME, COMPACT_DIRNAME)
 
 
