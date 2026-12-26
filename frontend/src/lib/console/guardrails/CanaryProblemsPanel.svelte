@@ -40,7 +40,7 @@
 	{#snippet titleHelp()}
 		<ChartMethod label="About what went wrong">
 			{#snippet children()}
-				<p>Attacks that got through, pages the filter missed, and canaries with no result or no verdict.</p>
+				<p>Attacks that succeeded, pages the filter missed, and canaries with no result or no verdict.</p>
 				<p>A later run plants a canary with no result before repeating any.</p>
 			{/snippet}
 		</ChartMethod>
@@ -59,7 +59,7 @@
 					<p>No finished day with canary results in this window.</p>
 				{:else}
 					{#if problems.length === 0}
-						<p>No attack got through and every canary ran.</p>
+						<p>No attack succeeded and every canary ran.</p>
 					{:else}
 						<ul>
 							{#each problems as row (row.id)}

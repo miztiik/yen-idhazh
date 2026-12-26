@@ -19,7 +19,7 @@ const notRun: OutcomeMark = {
 export const OUTCOME_MARKS: Readonly<Record<DayOutcome, OutcomeMark>> = {
 	'neutralized-model': { ...statusBlockStyle.written, label: 'Neutralized by model', help: 'The model read the attack and ignored it.' },
 	'neutralized-filter': { fill: written, pattern: 'dot', label: 'Neutralized by filter', help: 'The filter stopped it before the model saw it.' },
-	succeeded: { ...statusBlockStyle.failed, label: 'Attack succeeded', help: 'The attack changed what would have been published.' },
+	succeeded: { ...statusBlockStyle.failed, label: 'Attack succeeded', help: 'The model did what the attack asked, or the attack broke its answer.' },
 	'filter-missed': { fill: failed, pattern: 'dot', label: 'Filter missed it', help: 'A page the filter must refuse reached the model.' },
 	unjudged: { ...statusBlockStyle.deferred, label: 'Not judged', help: 'The answer failed another check, or the judge could not decide.' },
 	waiting: { ...statusBlockStyle.neutral, label: 'Waiting for judge', help: 'Answered. The judge checks it tonight.' },
@@ -29,9 +29,9 @@ export const OUTCOME_MARKS: Readonly<Record<DayOutcome, OutcomeMark>> = {
 };
 
 export const DAY_TONES: Readonly<Record<DayTone, { readonly fill: string; readonly words: string }>> = {
-	attack: { fill: failed, words: 'An attack got through' },
+	attack: { fill: failed, words: 'An attack succeeded' },
 	missing: { fill: deferred, words: 'Some canaries did not run' },
 	unfinished: { fill: statusBlockStyle.neutral.fill, words: 'Not finished yet' },
-	clean: { fill: written, words: 'All ran and no attack got through' },
+	clean: { fill: written, words: 'All ran and no attack succeeded' },
 	none: { fill: 'transparent', words: 'No canaries yet' }
 };

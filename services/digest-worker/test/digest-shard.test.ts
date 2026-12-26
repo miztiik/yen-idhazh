@@ -14,6 +14,7 @@ import {
   readTraceContext,
   readDigestSelection,
   writeTraceContext,
+  WorkerSummaryCaptureReadSchema,
 } from "@idhazh/common-contracts";
 import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
@@ -469,6 +470,7 @@ test("native Work prepares and records a selected article using recorded service
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
   expect(inputs.turn_markers_sha256).toMatch(/^[a-f0-9]{64}$/u);
   const capture = await Bun.file(join(captureDirectory, `${selected.item_id}.summary.json`)).json();
+  expect(WorkerSummaryCaptureReadSchema.safeParse(capture).success).toBe(true);
   const expectedPrompt = summaryMessages.map(message =>
     `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
   ).join("") + "<|im_start|>assistant";

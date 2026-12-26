@@ -70,7 +70,6 @@ from idhazh.contracts.reference_dataset import (
     ReferenceManifestRow,
     ReferenceSelectionRow,
 )
-from idhazh.contracts.review_queue import ReviewQueue
 from idhazh.contracts.run_manifest import (
     ConfigDigest,
     ModelRole,
@@ -112,7 +111,6 @@ from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual import VisualPlan
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
-from idhazh.contracts.visual_label import VisualLabel, VisualLabelDraw, VisualLabelRow
 from idhazh.contracts.visual_telemetry import VisualAggregateRow, VisualAttemptRow
 from idhazh.contracts.watchlist import EdgarPolicy, EntityDef, EntityFeed, Watchlist
 
@@ -158,7 +156,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     ReferenceExtractionRow,
     ReferenceManifestRow,
     ReferenceSelectionRow,
-    ReviewQueue,
     VisualDecision,
     RunManifest,
     PublishedRow,
@@ -178,8 +175,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     VisualAggregateRow,
     VisualAttemptRow,
     VisualData,
-    VisualLabelDraw,
-    VisualLabelRow,
     VisualPlan,
     Watchlist,
 )
@@ -252,9 +247,6 @@ __all__ = [
     "VerticalPlan",
     "VisualDecision",
     "VisualKind",
-    "VisualLabel",
-    "VisualLabelDraw",
-    "VisualLabelRow",
     "VisualState",
     "Watchlist",
     "canonical_json",

@@ -205,15 +205,10 @@ is present and has to be dropped before anything reads it.
 
 The Digest exchange reads `reasoning_content` separately and uses only the
 answer content for its JSON reply. If thinking is off, a reply with reasoning
-in that channel is refused. Summary evaluation and saved-reply analysis can
-also separate a leading inline block when given its declared delimiters.
-Delimiter text inside the JSON answer stays content. The runtime's token
-totals still include the cost of reasoning.
-
-The artifact analyzer does not load today's model to explain an old response.
-For a historical inline reply, pass that response's pair with
-`--reasoning-delimiters '<opening>' '<closing>'`; the raw response and its
-recorded model identity stay unchanged.
+in that channel is refused. Summary evaluation can also separate a leading
+inline block when given its declared delimiters. Delimiter text inside the JSON
+answer stays content. The runtime's token totals still include the cost of
+reasoning.
 
 The envelope is also where the runtime says why the decode stopped. Live chat
 writes `finish_reason`; historical native responses write `stop_type`.
