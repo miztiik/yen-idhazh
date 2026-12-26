@@ -14,16 +14,17 @@ export interface ChatModelWorker {
 
 /**
  * A failed load leaves ONNX Runtime unable to try another device in the same realm, so each step
- * gets a worker of its own and a failed one is ended.
+ * gets a worker of its own and a failed one is ended. Aborting `leaving` ends it too, so a page the
+ * reader left does not go on downloading.
  */
 export function startChatModel(
-	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void
+	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
-	return loadMarked(step, () => openWorker(step, modelHost, onBytes));
+	return loadMarked(step, () => openWorker(step, modelHost, onBytes, leaving));
 }
 
 async function openWorker(
-	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void
+	step: LadderStep, modelHost: string, onBytes: (bytes: number) => void, leaving: AbortSignal
 ): Promise<ChatModelWorker> {
 	// A worker made from a `blob:` URL keeps this page's Content-Security-Policy, so `connect-src`
 	// still bounds what it can reach. One made from the script's own URL would take no policy at all,
@@ -49,9 +50,15 @@ async function openWorker(
 		worker.terminate();
 		URL.revokeObjectURL(bootstrap);
 	};
+	const stop = () => {
+		close();
+		waiting?.reject(new Error('the page was left'));
+	};
+	leaving.addEventListener('abort', stop, { once: true });
 
 	let revision: string | null = null;
 	try {
+		leaving.throwIfAborted();
 		const siteUrl = new URL(`${base}/`, location.href).href;
 		const answer = await ask({ type: 'load', step, modelHost, siteUrl });
 		if (answer.type === 'loaded') revision = answer.revision;

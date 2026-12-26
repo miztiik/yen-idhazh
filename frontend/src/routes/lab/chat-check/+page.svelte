@@ -52,12 +52,16 @@ A farm outside town grew a new wheat variety on a trial plot. It used about a th
 	const next = $derived(model ? null : nextLadderStep(plan, tried));
 	let chat: ChatModelWorker | null = null;
 	let record: ReturnType<typeof createChatRecorder>;
+	const leaving = new AbortController();
 
 	onMount(() => {
 		// Events stay in this tab; the console is the only place they are written.
 		record = createChatRecorder((event) => console.info(JSON.stringify(event)));
 		void readDevice();
-		return () => chat?.close();
+		return () => {
+			leaving.abort();
+			chat?.close();
+		};
 	});
 
 	async function readDevice() {
@@ -74,8 +78,9 @@ A farm outside town grew a new wheat variety on a trial plot. It used about a th
 		const elapsed = () => Math.round(performance.now() - started);
 		try {
 			const { startChatModel } = await import('$lib/chat/start-chat-model');
-			chat = await startChatModel($state.snapshot(step), data.modelHost, (count) => (bytes = count));
+			chat = await startChatModel($state.snapshot(step), data.modelHost, (count) => (bytes = count), leaving.signal);
 		} catch (error) {
+			if (leaving.signal.aborted) return;
 			const attempt = { step_id: step.id, outcome: 'failed' as const, reason: reasonOf(error), ms: elapsed() };
 			tried.push(attempt);
 			record('digest-chat.model.rejected', attempt);
@@ -91,6 +96,7 @@ A farm outside town grew a new wheat variety on a trial plot. It used about a th
 	async function askAll(worker: ChatModelWorker) {
 		phase = 'asking';
 		for (const question of QUESTIONS) {
+			if (leaving.signal.aborted) return;
 			const content = `${STORIES}\n\nQuestion: ${question}`;
 			turns.push({
 				question,
@@ -201,7 +207,7 @@ A farm outside town grew a new wheat variety on a trial plot. It used about a th
 	{:else if phase === 'loading' && next}
 		<p role="status" class="text-text-secondary">
 			{bytes < next.download_mb * 1e6
-				? `Downloading: ${megabytes(bytes)} of ${next.download_mb} MB.`
+				? `Loading. Downloaded ${megabytes(bytes)} of up to ${next.download_mb} MB.`
 				: 'Downloaded. Starting the model.'}
 		</p>
 	{:else if phase === 'offer'}

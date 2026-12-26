@@ -50,7 +50,7 @@ scope.onmessage = async ({ data }) => {
 	}
 };
 
-function prepare(env: ModelRuntimeEnv, { step, modelHost, siteUrl }: { step: LadderStep; modelHost: string; siteUrl: string }) {
+function prepare(env: ModelRuntimeEnv, { step, modelHost, siteUrl }: Extract<ChatWorkerRequest, { type: 'load' }>) {
 	env.allowLocalModels = false;
 	env.allowRemoteModels = true;
 	env.remoteHost = `${modelHost}/`;
