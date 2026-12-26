@@ -14,7 +14,6 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; finished `Small model tests` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
-| `drift.yml` | `Drift review` | Scheduled in UTC; see [workflow](../../.github/workflows/drift.yml) | Quality drift review |
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
 | `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
@@ -64,19 +63,6 @@ file. Only the digest's `run-model-guardrails-canaries` job sets it, to the file
 its pick step writes. The
 [planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
 owns the rules.
-
-## Drift review
-
-The [drift review workflow](../../.github/workflows/drift.yml) runs
-[`drift_report.py`](../../backend/utilities/drift_report.py) against the saved
-evaluation records. The command loads and validates config files from the
-committed `config/` directory by default. A direct invocation may pass
-`--config <directory>` to select another config root; the same loader validates
-it before the report runs. The workflow exposes no config-root input, so its
-scheduled and manually dispatched runs keep the committed default. The Python
-report reads those ledgers through the native TypeScript reader, so the
-workflow installs Bun and the four locked packages that own that command and
-its contracts.
 
 ## Content refresh
 

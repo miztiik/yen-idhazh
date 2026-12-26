@@ -40,7 +40,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/components': [
 		'ArchiveSearch.svelte', 'ChartMethod.svelte', 'ChartReadout.svelte', 'ChatAnswer.svelte', 'ChatComposer.svelte',
-		'ChatEmptyState.svelte', 'ChatSources.svelte', 'ChatTurnActions.svelte',
+		'ChatEmptyState.svelte', 'ChatGlyph.svelte', 'ChatSources.svelte', 'ChatTurnActions.svelte',
 		'ChoiceTiles.svelte', 'CompactChartKey.svelte',
 		'ConsoleNav.svelte', 'ConsoleRouteFrame.svelte', 'ConsoleRouteSheet.svelte', 'ConsoleWindowPopover.svelte', 'DayNotice.svelte',
 		'DeviationIcon.svelte',
@@ -51,7 +51,8 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'PayloadState.svelte', 'PillBar.svelte', 'PinChip.svelte',
 		'RankedList.svelte', 'ReadAloud.svelte', 'Reserved.svelte', 'RouteStatus.svelte', 'RouteTabs.svelte',
 		'RunLengths.svelte', 'RunSquares.svelte', 'RunYield.svelte', 'SearchState.svelte',
-		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SlidingGroove.svelte',
+		'ShapeSwitch.svelte', 'ShareMeter.svelte', 'SiteFooter.svelte', 'SiteHeader.svelte', 'SiteMenu.svelte',
+		'SlidingGroove.svelte',
 		'SourceLink.svelte', 'SourceMark.svelte', 'Sparkline.svelte',
 		'StageTimings.svelte', 'StatusChip.svelte', 'TargetBar.svelte',
 		'ThemeToggle.svelte', 'ThroughputTrend.svelte', 'TimeHistogram.svelte',

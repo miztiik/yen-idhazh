@@ -104,11 +104,9 @@ with a different wrong number. Null is the fact; zero would say the article was
 empty. Rows are selected by their own `version` stamp, so the **220** rows the
 fixed writer had already produced were left alone.
 
-Two readers were taught what an empty cell means in the same commit. The drift
-benchmark keeps such a row and steps over it only in the length rule, so its
-faithfulness and recorded identity remain available. The label queue stopped reading the
-column at all - a labeller judges the summary against the premise in front of
-them, which is the truncated text, so `LabelRow` carries
+The label queue learned what an empty cell means in the same commit: it stopped
+reading the column at all - a labeller judges the summary against the premise in
+front of them, which is the truncated text, so `LabelRow` carries
 `source_seen_word_count` and can never be handed a blank.
 
 ### The runtime must refuse, not shift
@@ -551,82 +549,6 @@ from a score ledger. A retained run fragment is a recorded publication decision:
 recovery keeps its saved band and reason rather than rejecting unchanged work
 because today's policy would grade it differently. Content, item identity, run
 identity, planned counts, failed items and verticals must still match.
-
-## Per-item scores cannot see drift
-
-Per-item scores measure variance *within a day*. Drift is a movement *across months*: the model runtime changed, a source redesigned its pages, a prompt was edited. Those are invisible in single-item scores and require a second instrument - a fixed set re-run on a schedule, producing a dated row, with alert thresholds on the aggregate.
-
-Two design consequences:
-
-- **Every drift row is version-stamped** with the runtime build, the model file hash and the scorer version. A deterministic output can change because the runtime changed, not because the model did, and a benchmark that cannot tell those apart raises false alarms.
-- **The fixed set is refreshed on a schedule.** A frozen golden set stops representing the live corpus and quietly becomes a museum.
-
-A drift detector that has never fired has not been shown to work; it is tested by replaying the set against a deliberately degraded input and confirming the alert fires.
-
-### A review that compared nothing is not a clean review
-
-An empty finding list can mean either no detected change or no comparison.
-The workflow calls `drift.report`, which reports the coverage as well as the
-findings. An absent ledger, a window below `drift.min_window_rows`, or no
-eligible domain metric returns a failing exit code. A partial review names
-every skipped comparison and never counts it as healthy.
-
-The scheduled review uses seven completed UTC days and the preceding 28 days.
-Today and future dates are excluded. `read_windows` derives the month paths
-from those dates instead of walking the whole ledger directory. Malformed
-in-window rows fail with their shard and row number; they are not silently
-dropped. Missing metric cells stay unknown and are counted within each window.
-
-### Comparable domain samples
-
-Each domain and each metric must have `drift.min_domain_rows` distinct
-measured articles on both sides. The default is 20, with a schema minimum of
-two. This is a provisional sample floor, not a measured confidence level.
-One busy domain cannot supply another domain's missing evidence. Repeated
-observations of an article count once, by `url_key`, or by its URL when the key
-is absent. The latest row that measured the required metric wins; timestamp
-ties keep the first row.
-
-Source length uses every known pre-cap length, including rows without a
-faithfulness score. The combined length/faithfulness warning needs
-matching `model_id` and `scorer_version` values. A
-missing identity is not a match. After a model or scorer change, a
-series with too few earlier articles reports insufficient evidence.
-
-**The pipeline stamp was a third part of that identity until 2026-09-12, and it
-is what made the comparison unreachable**: it moved on any of seventeen inputs,
-so a reworded prompt inside a window split the window in two and both halves fell
-under the minimum. Nothing was compared, and nothing compared reads as no drift
-at every call site.
-
-The length threshold remains `drift.source_word_count_drop`. There is no
-copying comparison. The combined warning uses articles with both a length and a
-faithfulness score, rather than comparing two different measured subsets.
-
-`scoring_chrome` remains the alert identifier, but its text says **possible
-non-article text**. Shorter sources with steady faithfulness warrant inspection;
-they do not prove that extraction failed. Short news and video introductions
-can be valid. Removing player notices also makes an extraction shorter while
-improving it.
-
-### Current drift implementation gap
-
-`drift.yml` compares windows in the live eval ledger and segments model-dependent
-metrics by the recorded identities. Its text report names `DRIFT_VERSION`, date
-windows, thresholds, sample counts, findings and skipped comparisons. It does
-not persist a new drift-row contract or replay a fixed model benchmark.
-
-The workflow prints the complete report in its run log. Its GitHub issue keeps
-the findings and coverage counts, with a link to that log instead of repeating
-every skipped comparison. GitHub limits an issue body to 65,536 bytes. If the
-findings alone exceed that limit, the issue explicitly directs the operator to
-the full log. No finding is silently cut and no comparison changes to fit the
-message. The detail remains available for the run log's retention period,
-rather than the issue's lifetime.
-
-The fixed-set rules above remain the intended instrument. Offline captured-page
-regressions protect extraction code; they do not replace a scheduled model
-benchmark or prove that every live source still has the captured layout.
 
 ## Design rationale
 

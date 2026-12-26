@@ -163,14 +163,6 @@
     "source_rows": 10,
     "today_anchor": "right"
   },
-  "drift": {
-    "min_domain_rows": 20,
-    "min_window_rows": 20,
-    "month_over_month_pct": 10.0,
-    "quarterly_refresh_fraction": 0.5,
-    "source_word_count_drop": 0.4,
-    "year_over_year_pct": 5.0
-  },
   "elements": {
     "label_kinds": {
       "DATE": "not_quantity",
@@ -393,7 +385,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-25T21:01",
+  "version": "2026-12-26T21:30",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

@@ -33,8 +33,9 @@ test("a GPU without 16-bit floats or with small blocks starts further down", () 
     .toEqual(["gemma-3-1b-cpu"]);
 });
 
-test("a phone starts at the configured step", () => {
+test("a phone is offered only the steps marked for phones", () => {
   expect(offered({ ...desktop, mobile: true })).toEqual(["gemma-3-1b-gpu", "gemma-3-1b-cpu"]);
+  expect(reasons({ ...desktop, mobile: true })[0]).toBe("not offered on phones");
 });
 
 test("a failed load steps down, and the list shows each step up to the one that loaded", () => {

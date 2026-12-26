@@ -87,9 +87,10 @@ visible heading or read count. They remain reachable when all stories are
 hidden. Clearing marks affects this edition on this device, acknowledges
 completion and retains the control's focus.
 
-The homepage footer links directly to the previous published edition when one
-exists. "Archive & search" is the single entry for finding any other day.
-Console and source code links are grouped below those reader destinations.
+The homepage footer names the previous published edition by its day ("Fri 25
+Dec") and links to it when one exists. "Archive & search", shortened to
+"Archive" on a phone, is the single entry for finding any other day. Console and
+source code follow on the same line.
 
 A floating circular up-caret appears after the site header leaves view. It
 returns to the edition heading, moves keyboard focus there and respects reduced

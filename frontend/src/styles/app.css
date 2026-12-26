@@ -67,6 +67,9 @@
 	   drift apart. */
 	--color-shimmer-band: var(--shimmer-band);
 
+	--color-chat-glyph-from: var(--chat-glyph-from);
+	--color-chat-glyph-to: var(--chat-glyph-to);
+
 	/* The type scale, each step carrying the leading it was paired with in
 	   tokens.css. Without the `--line-height` half, `text-sm` takes the utility
 	   framework's own default leading and the pair silently comes apart - which
@@ -183,6 +186,16 @@ body {
 .frame:has(> .frame-content > [data-surface='archive']),
 .frame:has(> .frame-content > [data-surface='chat']) {
 	--frame-content-width: none;
+}
+
+/* The chat is a screen of its own, so it keeps only a thin margin. */
+.frame:has(> .frame-content > [data-surface='chat']) {
+	--gutter: var(--space-2);
+}
+@media (min-width: 640px) {
+	.frame:has(> .frame-content > [data-surface='chat']) {
+		--gutter: var(--space-3);
+	}
 }
 
 /* An instrument has tables and charts where a digest has sentences, so it is
