@@ -1,0 +1,466 @@
+{
+  "version": "2026-11-29",
+  "generated_at_utc": "2026-12-26T18:36:37Z",
+  "max_tail_days": 7,
+  "ledgers": {
+    "canary-runs": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 25,
+          "bytes": 21153,
+          "file_sha256": "ebd68f9f5937fda610698408008872f733ca4787b17050ef6e21360bc81117e8",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 29,
+          "bytes": 22960,
+          "file_sha256": "0adaf745e6a26216c45e8f10e0afa41a1e894356c6b1cf4354150ba2c1e51e58",
+          "set_aside": 0
+        }
+      ]
+    },
+    "canary-verdicts": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 25,
+          "bytes": 14912,
+          "file_sha256": "1b1c508f1ae6ad0179c72e4b75318954b77a688a1466188e341ceee5314fe302",
+          "set_aside": 0
+        }
+      ]
+    },
+    "council-run-records": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 13,
+          "bytes": 9002,
+          "file_sha256": "d6cfd6e251a915f06e52ad3345433c8ff791948dbd2c1089eb8b4d2ee88ee45e",
+          "set_aside": 0
+        }
+      ]
+    },
+    "discovered-articles": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 1710,
+          "bytes": 63198,
+          "file_sha256": "2f2f005fdf00e9f6ed409d7bc21f0c78b081afd464e580bf295707ad33cdb762",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 1367,
+          "bytes": 50921,
+          "file_sha256": "01c69d93ddae976216331464e44eeb7447d6b1f3251414bb2a1b3b17591c4636",
+          "set_aside": 0
+        }
+      ]
+    },
+    "feed-health-state": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 1592,
+          "bytes": 63491,
+          "file_sha256": "3bcdee36a479f48396de6af606db89180836ca43377e3db025c1243b5650fe53",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 995,
+          "bytes": 49179,
+          "file_sha256": "4e0dcc8f24ca25fff85d3a7cf495747d43dfd4682ba221c56ffb7a3b6e568c4f",
+          "set_aside": 0
+        }
+      ]
+    },
+    "gardener": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 41,
+          "bytes": 12672,
+          "file_sha256": "7ec3f42cc261962ab5c8ba06ebe05bc84d40504e114f5fea9e31ef566779ab4d",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 42,
+          "bytes": 12681,
+          "file_sha256": "03499fdf65ebdc6fcaa2e109ddd91d0bcc2b7ee119b303d88d02a5ff62383acd",
+          "set_aside": 0
+        }
+      ]
+    },
+    "harvest-corpus-runs": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 8,
+          "bytes": 12743,
+          "file_sha256": "0ce2ed80655ccec3b4ee9b5eb489fb77c4bfb2f163ee818669fcfe7eb8f2f5cf",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 5,
+          "bytes": 12636,
+          "file_sha256": "8859ba8e40538acf139177ebf031b9546cc51fcf980b8f02c7a325368efbded0",
+          "set_aside": 0
+        }
+      ]
+    },
+    "host-fingerprint": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 174,
+          "bytes": 22344,
+          "file_sha256": "7fac8468f74e6d814ca69a879b6148213b00e7cf16e311adaf96e7ac8808a4be",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 109,
+          "bytes": 19550,
+          "file_sha256": "25be3c1335f2f14b8c3c7f2680081b9db54ba1ae69ead438c29279ca4406994a",
+          "set_aside": 0
+        }
+      ]
+    },
+    "item-health": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 800,
+          "bytes": 300221,
+          "file_sha256": "7747ab1ccb480dcbf23c9efb657751f7f7364f6ca119938f1a484dbc959fbff0",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 500,
+          "bytes": 210443,
+          "file_sha256": "b2f8241b2c02220fe15edc3ca17aac66da92eedc38f7ab8b6077091c43640e67",
+          "set_aside": 0
+        }
+      ]
+    },
+    "live-telemetry-runs": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 102,
+          "bytes": 16442,
+          "file_sha256": "124a17a6bac13434d1eb5d16dc1e8a3cb706485c2f5a4d747b4ea96c0fc56c31",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 58,
+          "bytes": 13697,
+          "file_sha256": "7ccd3235e95c516910ae1026aeb0ae4d0b5b6df3d9c1057e2889dc692f0e1814",
+          "set_aside": 0
+        }
+      ]
+    },
+    "pages-publications": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 91,
+          "bytes": 14540,
+          "file_sha256": "1db00d71e59065a2315c5e593523d4135f72c97a45e48c5a14b7d764d5ee30b8",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 50,
+          "bytes": 11990,
+          "file_sha256": "2b5cfc158bb67bae766656686bd11861d9b7cf52517d42cf377001686ebef4d2",
+          "set_aside": 0
+        }
+      ]
+    },
+    "pair-verdicts": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 150,
+          "bytes": 40802,
+          "file_sha256": "00a738db6ac64d4629fd9417bd632d6e071b537c71ffffa7fc45abf38c6c9b72",
+          "set_aside": 0
+        }
+      ]
+    },
+    "plan-runs": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 8,
+          "bytes": 10047,
+          "file_sha256": "4e957fc2c6ee14fcdf42f786c67d732c4784103cb6a5fc7d5f27c8cdb4b66533",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 5,
+          "bytes": 9840,
+          "file_sha256": "743296f1394844ff1f7f3b7f192a42d64576effbcf701a4adcdeecfb42e057be",
+          "set_aside": 0
+        }
+      ]
+    },
+    "published": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 800,
+          "bytes": 43180,
+          "file_sha256": "a14822543cc32403abe976050d986bb5c845ae6b685c97a38b0ddf602d3aae8f",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 499,
+          "bytes": 28708,
+          "file_sha256": "ea7098e78aa7c1296c6615c9e0801bd6a391ec215bf3902f765725a7485259f2",
+          "set_aside": 0
+        }
+      ]
+    },
+    "rejected-articles": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 9338,
+          "bytes": 325926,
+          "file_sha256": "80fc20971513564633105f40cd2786b39d5b86317b9c764611297f50d78873e0",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 4529,
+          "bytes": 183226,
+          "file_sha256": "a4017a8ad6b9f0d31a76bf1085752d46a2d57bcf185b8af90ccf98390e7bc171",
+          "set_aside": 0
+        }
+      ]
+    },
+    "run-shards": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 8,
+          "bytes": 5782,
+          "file_sha256": "053ba9db98fa225f69fd81f86c30228fb7207e1913df97252b36cb4fffa82990",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 5,
+          "bytes": 5621,
+          "file_sha256": "ed8e0f683df2118e8d028007530b9802762a9d36c6c2b9d0f5c1662d41202bfe",
+          "set_aside": 0
+        }
+      ]
+    },
+    "selected-articles": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 800,
+          "bytes": 174790,
+          "file_sha256": "340684c52321afad62772fe100aef14615061fb4458cfe525c003b5051f088d3",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 500,
+          "bytes": 117981,
+          "file_sha256": "47971398f578d164cd47360d4d6af2b6db7fca534feb0cb2ad7136823b1261f9",
+          "set_aside": 0
+        }
+      ]
+    },
+    "selected-top-stories": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 40,
+          "bytes": 15877,
+          "file_sha256": "22d44f3a094f7f535ee651a4a78267a1f6b1a78925bae4cc644cc7363c275ffb",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 25,
+          "bytes": 14967,
+          "file_sha256": "f5ce717251b51219003736c3fc1aba97b4f954af777d521d0ecd698c897e7585",
+          "set_aside": 0
+        }
+      ]
+    },
+    "selection-runs": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 8,
+          "bytes": 17558,
+          "file_sha256": "caf8d43192bd90e4a7c4431928405b21c225f97c1b919c272a122f41a59bcdec",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 5,
+          "bytes": 17083,
+          "file_sha256": "acc0c4498abb5a68ae9a8cc7789a0f2fead9ead7d15d719344d23414f2fd0510",
+          "set_aside": 0
+        }
+      ]
+    },
+    "story-clusters": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 8,
+          "bytes": 235421,
+          "file_sha256": "4d31db8ae6be3a5a6575342ba73b11b7de6ff71fbce53b196e6fdcf2cb5ee397",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 5,
+          "bytes": 189855,
+          "file_sha256": "bb5a6e3b7b1a38e1dedbe161bde384e8b577db45d48e3339fbb2da9a24a0f0c6",
+          "set_aside": 0
+        }
+      ]
+    },
+    "summary-quality-evals": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 794,
+          "bytes": 213144,
+          "file_sha256": "d79553a98fbf61bbd4c8cddc489d96b58c370cb93dfc05d6e7967580a5ce9bd6",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 499,
+          "bytes": 141415,
+          "file_sha256": "413af9a5764e6073d8e0660e58cfb988152454dd2c0851b3571ae571ae85285f",
+          "set_aside": 0
+        }
+      ]
+    },
+    "task-performance": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 792,
+          "bytes": 75920,
+          "file_sha256": "466d5bb1c84f0c8a0f0afddabc223099c5f13427196848ad54e8d6ada01b37a1",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 505,
+          "bytes": 55999,
+          "file_sha256": "a7e9fecc4dc9e093e5eec8de17e68500865e07eb36d30e5354dd84c2fd18ea4c",
+          "set_aside": 0
+        }
+      ]
+    },
+    "threshold-history": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 1,
+          "bytes": 38662,
+          "file_sha256": "aa10c20d2595c8d29ea96a1db275fece795c89c9cdabe913040353eb8b23b5e4",
+          "set_aside": 0
+        }
+      ]
+    },
+    "topic-quality": {
+      "compact_through": null,
+      "days": [
+        {
+          "covers": "2026-12-26",
+          "rows": 2,
+          "bytes": 17573,
+          "file_sha256": "eb34ae097d224384dc65ceee5f66f59ab2d4c771d78f3cb16b2083019b8253cb",
+          "set_aside": 0
+        }
+      ]
+    },
+    "visual-design-attempts": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 800,
+          "bytes": 80365,
+          "file_sha256": "c48876d8e087c9347e0d4d46157b7216fdb0814d126e2cacd064abd1ad8f1cba",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 499,
+          "bytes": 54419,
+          "file_sha256": "19ed1bb5d813c8926b58091d383bfa2013ffffa892fd3ae1cefa554049e2550c",
+          "set_aside": 0
+        }
+      ]
+    },
+    "visual-prunes": {
+      "compact_through": "2026-12-24",
+      "days": [
+        {
+          "covers": "2026-12-25",
+          "rows": 1,
+          "bytes": 8466,
+          "file_sha256": "ab2f6388aa6d1812264fa6b3c82990de1a2bdaef9da65ec519b1a78548a7b25a",
+          "set_aside": 0
+        },
+        {
+          "covers": "2026-12-26",
+          "rows": 1,
+          "bytes": 8466,
+          "file_sha256": "0787f2dba1b1a954b79d59c8afa63371feff8a10eff5d3c68b7592cfcdefe3d2",
+          "set_aside": 0
+        }
+      ]
+    }
+  }
+}
