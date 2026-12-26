@@ -81,7 +81,7 @@ legible, tables must fit their container, and titles must use plain words.
 | `/console/machine/` | **Hardware** | Which hardware ran the work, and how much did it vary? |
 | `/console/model/` | **Summaries** | What was written, what did it cost, how did the digest group articles, and how were Top stories selected? |
 | `/console/judgement/` | **Judgement** | What did the nightly content-similarity Judge see and decide, and did any planted attack get through? Two tabs, `similarity/` and `guardrails/` |
-| `/console/voices/` | **Voices** | Who supplied the day and what failed, and on its Ranking tab (`ranking/`), where do sources stand and how are feeds discounted? |
+| `/console/voices/` | **Voices** | Who supplied the day and what failed; on its Classification tab (`classification/`), what did the model say the articles are; and on its Ranking tab (`ranking/`), where do sources stand and how are feeds discounted? |
 | `/console/data-explorer/` | **Data explorer** | What do the ledgers hold, and what does a question of my own return? |
 
 **Operations and Data explorer draw in the browser.** Operations has its own
