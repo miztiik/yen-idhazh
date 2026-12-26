@@ -30,6 +30,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
 from idhazh.contracts.seen import PublishedRow
 from idhazh.ledger import paths
+from idhazh.ledger_registry import REGISTRY_FILENAME
 
 from ._fixtures import fixture_rows
 
@@ -53,7 +54,7 @@ def _identity(job: ServerJob) -> WriterIdentity:
 
 def _family_of(which: LedgerName) -> str:
     """The family the committed registry files this ledger under."""
-    registry = LedgersConfig.from_json(read_text(CONFIG_DIR / paths.REGISTRY_FILENAME))
+    registry = LedgersConfig.from_json(read_text(CONFIG_DIR / REGISTRY_FILENAME))
     return next(
         family.name
         for family in registry.families
@@ -67,7 +68,7 @@ def _pause(
     status: LedgerLifecycleStatus = LedgerLifecycleStatus.PAUSED,
 ) -> None:
     """Hand the ledger a real registry with this one family's status changed."""
-    raw = json.loads(read_text(CONFIG_DIR / paths.REGISTRY_FILENAME))
+    raw = json.loads(read_text(CONFIG_DIR / REGISTRY_FILENAME))
     for held in raw["families"]:
         if held["name"] == family:
             held["lifecycle_status"] = status.value

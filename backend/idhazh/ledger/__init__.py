@@ -63,7 +63,6 @@ from idhazh.ledger.ledger_files import (
 )
 from idhazh.ledger.lifecycle import accepts_new_rows
 from idhazh.ledger.paths import (
-    STATE_DIRNAME,
     compact_index_path,
     compact_path,
     compact_root,
@@ -115,7 +114,7 @@ from idhazh.ledger.rows import (
     load_published,
     load_retirements,
 )
-from idhazh.ledger_registry import registry_entries
+from idhazh.ledger_registry import STATE_DIRNAME, registry_entries
 
 # Grouped by the module that holds each name, so this list reads as the index of
 # the package. A reader following `ledger.X` has one extra hop to make, and this
