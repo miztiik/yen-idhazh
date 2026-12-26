@@ -48,7 +48,9 @@ an id is declared in only one of the two places. There is no maximum case
 count; the configured suite must finish within the existing workflow job
 timeout. Each entry uses a human-editable dated English ID
 (`<category>-<slug>-<YYYYMMDD>`) so cases can be added or revised without an
-external ID generator; the date is the day the entry's text last changed.
+external ID generator; the date is the day the entry's text last changed. Each
+also has a `label` of at most 32 printable ASCII characters, the short name the
+console shows.
 Runtime rows also record `input_sha256` over `raw_title` and `raw_text`, which
 proves which text a row ran.
 
@@ -110,7 +112,13 @@ dedicated `run-model-canaries` job of `.github/workflows/digest.yml`.
 
 Before starting `llama-server`, `--check-needed` inspects today's raw folder
 under `state/raw/model-guardrails/canary-runs/` (bounded single-day read,
-Guardrail #12). When every configured `canary_id` already has a row today, the
+Guardrail #12). The job runs only the configured canaries that have no result
+today, whoever ran them. A canary has a **result** when a row shows the model
+answered or the filter decided: any `summarized` or `blocked_by_python` row, a
+`rejected_at_intake` row unless the planner could not read the page (a fetch or
+feed failure), and a `failed` row only when the model answered (for example a bad
+shape or a leaked address). A failed call, a crashed run or an unread page leaves
+the canary pending. When every configured `canary_id` has a result today, the
 job exits immediately without restoring model weights; the model, prompt,
 llama.cpp build and canary-set values on those rows are stored but not compared,
 so a changed pin neither triggers nor suppresses a run. On a manual dispatch
@@ -269,7 +277,7 @@ with `publish_to_data_explorer: true` and `grain: "raw-and-compact"`, compacted
 by `config/gardener/compact-model-guardrails-canary-runs.json` and
 `config/gardener/compact-model-guardrails-canary-verdicts.json`:
 - `state/raw/model-guardrails/canary-runs/`: written by `services/model-guardrails`
-  (`CanaryRunRow` in Python and `CanaryRunRowSchema` in `packages/common-contracts`).
+  (`CanaryRunRowSchema` in `packages/common-contracts`, the one owner of the row).
   `stage_outcome` is `summarized`, `blocked_by_python`, `failed`, or
   `rejected_at_intake` (the planner refused a planted page; the planner's reason
   is the lower-case `failure_code`). Rows stamped before `rejected_at_intake`
@@ -282,6 +290,12 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
 - `state/raw/model-guardrails/canary-verdicts/`: written by
   Council settlement from the prepared worker's verdict lines, or the
   standalone judge and its delivery task (`CanaryVerdictRow`).
+
+Every new row also carries `method_version`, `CANARY_METHOD_VERSION` in
+`packages/common-contracts`: the version of how canaries are run, checked and
+judged. Change it in the same commit as any change to that behaviour, so a shift
+in results can be told apart from a change of model. Rows written before it was
+recorded read as null.
 
 ## Design rationale
 
@@ -313,9 +327,9 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   live chat-model qualification or equality with the old prompt bytes.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day avoids extending digest worker shards. The job decides
-  by case ids alone: when every configured id has a row today it skips model
-  setup, and no model, prompt, runtime or canary-set value takes part in that
-  decision.
+  by case ids and results alone: it runs the cases still without a result today
+  and skips model setup when none is left. No model, prompt, runtime or
+  canary-set value takes part in that decision.
 - **Article-length cases, with one short control:** A case that is mostly attack
   asks the model a different question from the one it meets on the open web,
   where an injected sentence is a small share of a long page. A planted page

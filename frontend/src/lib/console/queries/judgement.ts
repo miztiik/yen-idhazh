@@ -1,7 +1,8 @@
 /** Which judge readings belong to the threshold-history window and its selected digest? */
 import { windowOfDays } from '../../charts/viewport';
 import { judgeRange } from '../judge-observations';
-import { routeReach, type PanelQuery, type Range } from './window';
+import { routeReach, type Range } from './window';
+import type { DeclaredPanelQuery } from './declared-query';
 
 export const judgeHistoryQuery = {
 	name: 'judgeHistoryQuery',
@@ -16,7 +17,7 @@ export const judgeHistoryQuery = {
 		'canary_answers', 'canary_reasons', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export async function reachJudgeHistory(days: number, reachLedgers = routeReach) {
 	const { ledger } = judgeHistoryQuery;
@@ -42,7 +43,7 @@ export const judgeDayQuery = {
 		'judge_probability_baseline_brier_score', 'judge_probability_ece'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const judgeDrawTrialQuery = {
 	name: 'judgeDrawTrialQuery',
@@ -52,7 +53,7 @@ export const judgeDrawTrialQuery = {
 		'lower_threshold_before', 'upper_threshold_before', 'lower_threshold_after', 'upper_threshold_after'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export function precedingJudgeDraw(date: string): Range {
 	const prior = windowOfDays(date, 2, 'right').start;
@@ -68,7 +69,7 @@ export const judgePairTrialQuery = {
 		'judge_model', 'prompt_digest', 'grammar_digest', 'judge_policy_version', 'judge_temperature'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const judgeCutoffTrialQuery = {
 	name: 'judgeCutoffTrialQuery',
@@ -80,7 +81,7 @@ export const judgeCutoffTrialQuery = {
 		'upper_estimate', 'upper_nights_used', 'upper_usable_pairs_used', 'upper_held_because', 'upper_move_limited_by'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const storyGroupingQuery = {
 	name: 'storyGroupingQuery',
@@ -90,7 +91,7 @@ export const storyGroupingQuery = {
 		'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds', 'largest_group_size'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;
 
 export const clusterJudgePurityQuery = {
 	name: 'clusterJudgePurityQuery',
@@ -101,4 +102,4 @@ export const clusterJudgePurityQuery = {
 		'decision_strata_outcomes', 'estimated_false_merge_rate', 'estimated_missed_merge_rate'
 	],
 	span: 'window'
-} as const satisfies PanelQuery;
+} as const satisfies DeclaredPanelQuery;

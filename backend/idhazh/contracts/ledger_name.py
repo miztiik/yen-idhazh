@@ -77,3 +77,4 @@ class LedgerName(StrEnum):
     MODEL_GUARDRAILS_CANARY_VERDICTS = "canary-verdicts"
     TOP_STORIES_SELECTED_TOP_STORIES = "selected-top-stories"
     TOP_STORIES_SELECTION_RUNS = "selection-runs"
+    TOPIC_QUALITY = "topic-quality"

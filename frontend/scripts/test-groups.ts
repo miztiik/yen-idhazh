@@ -40,7 +40,7 @@ const FILES: Record<FrontendGroup, readonly string[]> = {
 		'indexed-runs', 'item-meta', 'item-time', 'item-visual',
 		'layout-overflow', 'ledger-catalog', 'ledger-copy', 'ledger-door', 'ledger-lifecycle', 'ledger-rows',
 		'lenses', 'live-telemetry', 'manifest', 'memory-timeline', 'model-cards',
-		'number-format', 'one-pass-reductions', 'payload-ceilings',
+		'number-format', 'one-pass-reductions', 'panel-query-contracts', 'payload-ceilings',
 		'platform-mix', 'preview-port', 'prompt-reuse',
 		'publication',
 		'recorded-slices', 'run-axis', 'run-yield', 'served-day', 'settings-moved',

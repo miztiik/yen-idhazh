@@ -104,12 +104,13 @@ const GARDENER_TEST_INPUTS = [
 ];
 
 // The topic service, the listener host, telemetry and delivery packages it runs through, the sibling sources it reaches,
-// its settings and prompts, and this file.
+// its settings, prompts and labelled pairs, and this file.
 const TRACK_TOPICS_TEST_INPUTS = [
 	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
 	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
-	/^config\/(?:(?:track-topics|hono-server)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^config\/(?:(?:track-topics|topic-quality|hono-server|ledgers)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^corpus\/encoder-comparison-1\/judgments\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];

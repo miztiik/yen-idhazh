@@ -8,6 +8,7 @@ import {
   JobNameSchema,
   PositiveCountSchema,
   RunIdSchema,
+  hasCanaryResult,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
@@ -59,14 +60,13 @@ export type RunCanariesResponse =
       files: PersistedLedgerFile[];
     };
 
-/** The day is covered when every configured fixed-text case id has a row today, whoever recorded it. */
-export async function hasRecordedAllCanariesForDay(input: {
+/** The fixed-text cases without a result today, whoever ran them; a crashed run is run again. */
+export async function readPendingCanaries(input: {
   stateRoot: string | readonly string[];
   config: LoadedGuardrailsConfig;
   date: string;
-}): Promise<boolean> {
-  const expectedIds = new Set(input.config.canaries.canaries.map(item => item.id));
-  const seen = new Set<string>();
+}): Promise<LoadedGuardrailsConfig["canaries"]["canaries"]> {
+  const covered = new Set<string>();
   const roots = typeof input.stateRoot === "string" ? [input.stateRoot] : input.stateRoot;
   for (const root of roots) {
     for await (const file of readPrivateRawDay<CanaryRunRow>(
@@ -75,10 +75,10 @@ export async function hasRecordedAllCanariesForDay(input: {
       input.date,
       CanaryRunRowReadContracts,
     )) {
-      for (const entry of file.rows) seen.add(entry.row.canary_id);
+      for (const { row } of file.rows) if (hasCanaryResult(row)) covered.add(row.canary_id);
     }
   }
-  return [...expectedIds].every(id => seen.has(id));
+  return input.config.canaries.canaries.filter(item => !covered.has(item.id));
 }
 
 function nowUtcTimestamp(now: () => Date): string {
@@ -113,11 +113,12 @@ export async function executeModelCanaries(input: {
     };
   }
 
-  if (!req.force && await hasRecordedAllCanariesForDay({
+  const canaries = req.force ? config.canaries.canaries : await readPendingCanaries({
     stateRoot: readRoots,
     config,
     date: req.date,
-  })) {
+  });
+  if (canaries.length === 0) {
     return {
       status: "skipped",
       reason: "already_recorded_for_day",
@@ -132,7 +133,7 @@ export async function executeModelCanaries(input: {
   const { runtime, client } = input;
 
   const rows: CanaryRunRow[] = [];
-  for (const canary of config.canaries.canaries) {
+  for (const canary of canaries) {
     input.signal?.throwIfAborted();
     const caseId = input.report && syntheticCanaryCase(canary);
     const requestClient = caseId ? input.report!.forCase(caseId, client) : client;

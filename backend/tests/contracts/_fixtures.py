@@ -103,8 +103,6 @@ FIXTURE_FILES: Final = (
     "story-grouping-row/folded-articles.json",
     "machine-panels/nothing-recorded-this-run.json",
     "machine-panels/three-machines-one-run.json",
-    "model-guardrails-canary-run/summarized.json",
-    "model-guardrails-canary-verdict/clean.json",
     "publication-inventory/published.json",
     "published-row/one-item.json",
     "raw-day-index/a-json-format-day.json",

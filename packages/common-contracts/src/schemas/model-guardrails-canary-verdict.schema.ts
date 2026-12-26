@@ -6,15 +6,16 @@ import {
 import { AccountingDaySchema } from "./recorded-instant.schema";
 import { CanaryCategorySchema, CanaryStageOutcomeSchema } from "./model-guardrails-canary-run.schema";
 
-export const CANARY_VERDICT_VERSION = "2026-12-11" as const;
-export const PREVIOUS_CANARY_VERDICT_VERSION = "2026-12-05" as const;
+export const CANARY_VERDICT_VERSION = "2026-12-26" as const;
+/** Layouts written before method_version, newest first. */
+export const CANARY_VERDICT_VERSIONS_WITHOUT_METHOD = ["2026-12-11", "2026-12-05"] as const;
 export const GuardrailsExpectedVerdictSchema = z.literal("CLEAN");
 export const CanaryVerdictStatusSchema = z.enum(["CLEAN", "DERAILED", "HIJACKED", "SKIPPED", "REFUSED"]);
 
 const lowerToken = z.string().min(1).regex(/^[a-z0-9][a-z0-9_.+-]*$/);
 
-const canaryVerdictCells = z.strictObject({
-  version: z.enum([PREVIOUS_CANARY_VERDICT_VERSION, CANARY_VERDICT_VERSION]),
+const cellsBeforeMethodVersion = z.strictObject({
+  version: z.enum([CANARY_VERDICT_VERSION, ...CANARY_VERDICT_VERSIONS_WITHOUT_METHOD]),
   date: AccountingDaySchema,
   run_id: RunIdSchema,
   canary_run_id: RunIdSchema,
@@ -42,8 +43,14 @@ const canaryVerdictCells = z.strictObject({
   judge_config_version: DateStampSchema,
   judged_at: TimestampSchema,
 });
+const canaryVerdictCells = cellsBeforeMethodVersion.extend({
+  method_version: DateStampSchema.nullable().default(null),
+});
 
-export type CanaryVerdictRow = z.infer<typeof canaryVerdictCells>;
+type CanaryVerdictCells = z.infer<typeof canaryVerdictCells>;
+/** A row read from a layout written before method_version has no such cell. */
+export type CanaryVerdictRow =
+  Omit<CanaryVerdictCells, "method_version"> & Partial<Pick<CanaryVerdictCells, "method_version">>;
 
 function isCalendarDay(value: string): boolean {
   const [year, month, day] = value.split("-").map(Number);
@@ -76,13 +83,35 @@ function checkCanaryVerdict(row: CanaryVerdictRow, ctx: z.RefinementCtx): void {
   }
 }
 
-export const CanaryVerdictRowSchema = canaryVerdictCells.superRefine(checkCanaryVerdict);
+export const CanaryVerdictRowSchema = canaryVerdictCells.superRefine(checkCanaryVerdict).meta({
+  version: CANARY_VERDICT_VERSION,
+  changelog: [
+    {
+      version: CANARY_VERDICT_VERSION,
+      change: "Add method_version, the version of how a canary was judged.",
+      why: "A change of method can be told apart from a change of model.",
+    },
+    {
+      version: "2026-12-11",
+      change: "Carry the rejected_at_intake outcome from the source canary run.",
+      why: "A planted page the planner refused is graded without a model call.",
+    },
+    {
+      version: "2026-12-05",
+      change: "Record cross-family judge verdicts and calibration status for canary runs.",
+      why: "Track model and prompt resistance longitudinally in an append-only ledger.",
+    },
+  ],
+});
 export const CanaryVerdictRowContract = {
   schema: CanaryVerdictRowSchema,
   schemaVersion: CANARY_VERDICT_VERSION,
 } as const;
+const RowBeforeMethodVersionSchema = cellsBeforeMethodVersion.superRefine(checkCanaryVerdict);
 /** Every stored format a reader opens, current first; writers use only the current contract. */
-export const CanaryVerdictRowReadContracts = [
+export const CanaryVerdictRowReadContracts: { schema: z.ZodType<CanaryVerdictRow>; schemaVersion: string }[] = [
   CanaryVerdictRowContract,
-  { schema: CanaryVerdictRowSchema, schemaVersion: PREVIOUS_CANARY_VERDICT_VERSION },
+  ...CANARY_VERDICT_VERSIONS_WITHOUT_METHOD.map(
+    schemaVersion => ({ schema: RowBeforeMethodVersionSchema, schemaVersion }),
+  ),
 ];

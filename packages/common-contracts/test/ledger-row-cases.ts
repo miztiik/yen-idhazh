@@ -86,6 +86,20 @@ const published = {
 };
 const publishedCases = casesFor(published);
 
+const quality = {
+  version: "2026-12-26", date: "2026-12-26", run_id: "2026-12-26-42", window_from: "2026-12-12", window_to: "2026-12-25",
+  fit_reason: null, fitted_on: "2026-12-20", settings_version: "2026-12-25", encoder_preset_sha256: SHA,
+  stories: 100, story_groups: 90, topics: 4, events: 80, multi_report_events: 8, outlier_share: 0.2,
+  silhouette: 0.4, dbcv: 0.3, coherence_cv: 0.6, keyword_diversity: 0.8, largest_topic_share: 0.1,
+  label_faithfulness: 0.7, label_parse_rate: 1, digest_pass_rate: 0.9, new_unassigned_share: 0.1,
+  near_copy_pairs: 3, related_pairs: 20, multi_day_events: 5, events_longer_than_join_window: 1,
+  longest_event_days: 6, repeated_headline_events: 1, labelled_reports: 10, labelled_same_pairs: 4,
+  labelled_different_pairs: 5, b_cubed_precision: 0.9, b_cubed_recall: 0.8, b_cubed_f1: 0.85, ceaf_e_f1: 0.8,
+  wrong_join_share: 0.1, missed_join_share: 0.2, next_day_wrong_join_share: 0.1, next_day_missed_join_share: null,
+  near_copy_precision: null, near_copy_labelled_pairs: 0,
+};
+const qualityCases = casesFor(quality);
+
 /** One entry per contract object the Python parity test names; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
@@ -272,6 +286,30 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       publishedCases.refuse("an item id with no suffix", { item_id: "tech" }),
       publishedCases.refuse("a short address", { url_key: "a".repeat(63) }),
       publishedCases.refuse("a day with a time", { published_on: "2026-11-29T00:00:00Z" }),
+    ],
+  },
+  TopicQualityRowContract: {
+    pythonFieldOrder: [
+      "version", "date", "run_id", "window_from", "window_to", "fit_reason", "fitted_on", "settings_version",
+      "encoder_preset_sha256", "stories", "story_groups", "topics", "events", "multi_report_events",
+      "outlier_share", "silhouette", "dbcv", "coherence_cv", "keyword_diversity", "largest_topic_share",
+      "label_faithfulness", "label_parse_rate", "digest_pass_rate", "new_unassigned_share", "near_copy_pairs",
+      "related_pairs", "multi_day_events", "events_longer_than_join_window", "longest_event_days",
+      "repeated_headline_events", "labelled_reports", "labelled_same_pairs", "labelled_different_pairs",
+      "b_cubed_precision", "b_cubed_recall", "b_cubed_f1", "ceaf_e_f1", "wrong_join_share", "missed_join_share",
+      "next_day_wrong_join_share", "next_day_missed_join_share", "near_copy_precision", "near_copy_labelled_pairs",
+    ],
+    cases: [
+      qualityCases.accept("a measured run"),
+      qualityCases.accept("a fit whose new-story share is unmeasured", { fit_reason: "drift", new_unassigned_share: null }),
+      qualityCases.accept("a run whose replay did not happen", {
+        labelled_reports: null, labelled_same_pairs: null, labelled_different_pairs: null, b_cubed_f1: null,
+      }),
+      qualityCases.accept("an unstamped row takes the current stamp", { version: undefined }),
+      qualityCases.refuse("a share above one", { b_cubed_f1: 1.5 }),
+      qualityCases.refuse("an unknown fit reason", { fit_reason: "manual" }),
+      qualityCases.refuse("a negative count", { longest_event_days: -1 }),
+      qualityCases.refuse("an unknown cell", { nmi: 0.5 }),
     ],
   },
 };

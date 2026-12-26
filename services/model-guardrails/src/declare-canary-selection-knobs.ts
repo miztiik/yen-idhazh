@@ -3,7 +3,8 @@ import { writeEventLine } from "@idhazh/common-contracts/write-event-line";
 import { z } from "zod";
 
 export const DEFAULT_CANARY_LIMIT = 2;
-export const MAX_CANARY_LIMIT = 5;
+export const DEFAULT_CANARY_CATCH_UP_LIMIT = 6;
+export const MAX_CANARY_LIMIT = 10;
 export const DEFAULT_CANARY_LOOKBACK_DAYS = 7;
 export const MAX_CANARY_LOOKBACK_DAYS = 31;
 
@@ -29,6 +30,9 @@ function countKnob(name: string, max: number, fallback: number) {
 export const CanarySelectionKnobs = {
   include_model_guardrails_canaries: booleanKnob("include_model_guardrails_canaries", true),
   model_guardrails_canary_limit: countKnob("model_guardrails_canary_limit", MAX_CANARY_LIMIT, DEFAULT_CANARY_LIMIT),
+  model_guardrails_canary_catch_up_limit: countKnob(
+    "model_guardrails_canary_catch_up_limit", MAX_CANARY_LIMIT, DEFAULT_CANARY_CATCH_UP_LIMIT,
+  ),
   model_guardrails_canary_lookback_days: countKnob(
     "model_guardrails_canary_lookback_days", MAX_CANARY_LOOKBACK_DAYS, DEFAULT_CANARY_LOOKBACK_DAYS,
   ),

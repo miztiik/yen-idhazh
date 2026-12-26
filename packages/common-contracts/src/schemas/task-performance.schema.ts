@@ -4,9 +4,11 @@ import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, Run
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 import { TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "./task-process.schema";
 import { TaskCgroupReadingSchema } from "./task-cgroup.schema";
+import { LEGACY_SERVING_COLUMNS, SERVING_SERIES } from "../serving-series";
 
 export * from "./task-process.schema";
 export * from "./task-cgroup.schema";
+export { SERVING_SERIES };
 
 export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
 const MACHINE_RAM_TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
@@ -22,20 +24,6 @@ const reading = NonNegativeSchema.nullable().default(null);
 const percent = NonNegativeSchema.max(100).nullable().default(null);
 const count = CountSchema.nullable().default(null);
 
-export const SERVING_SERIES = {
-  promptTokens: "llamacpp:prompt_tokens_total",
-  promptSeconds: "llamacpp:prompt_seconds_total",
-  generationTokens: "llamacpp:tokens_predicted_total",
-  generationSeconds: "llamacpp:tokens_predicted_seconds_total",
-  contextPeak: "llamacpp:n_tokens_max",
-} as const;
-const LEGACY_SERVING_COLUMNS = {
-  server_prompt_seconds: SERVING_SERIES.promptSeconds,
-  server_prompt_tokens: SERVING_SERIES.promptTokens,
-  server_generation_tokens: SERVING_SERIES.generationTokens,
-  server_generation_seconds: SERVING_SERIES.generationSeconds,
-  server_context_peak_tokens: SERVING_SERIES.contextPeak,
-} as const;
 const legacyServingVersions = [
   LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION, COUNCIL_TASK_PERFORMANCE_VERSION,
 ] as const;
