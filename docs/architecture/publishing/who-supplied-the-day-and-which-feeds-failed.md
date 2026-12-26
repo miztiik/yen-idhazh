@@ -60,8 +60,13 @@ or an article ledger.
    UTC day with at least one failure counts once. The ranking shows failed days
    out of days with a recorded read, failed reads out of recorded reads, and the
    last failing day with its observed reasons. Equal failed-day counts sort by
-   feed ID. The first three failing feeds are visible (`feed_preview_rows` in
-   `config/console/voices.json`); the disclosure shows the full remainder, its
+   feed ID. The ten feeds that failed on the most days (`feed_preview_rows` in
+   `config/console/voices.json`) draw as a feed-by-day grid: filled red is a
+   failed read, filled amber an answer with no entries, outlined an answer with
+   entries, and a dash a feed refused, rested or not recorded. Each day is named
+   by its worst read. A feed name opens its counts, and the day read lists the
+   drawn feeds that failed. Without scripts the same feeds are a list. The
+   disclosure shows the full remainder, its
    failed-read count and any ties at the cutoff. Non-failing feeds are never
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
