@@ -133,6 +133,18 @@ and a broken sentence is checked and cited on its own. compromise's tokenizer
 entry (`compromise/one`, MIT, about 90 KB minified, loaded with the chat) keeps
 those abbreviations whole.
 
+### A fresh prompt, not compressed history
+
+Compressing the conversation with the model would re-read the context on every
+pass and summarise summaries. A fresh prompt carries the last two questions and
+the last answer's confirmed sentences, so it never fills. Compression earns its
+cost only if answers must recall more than two turns.
+
+### Memory is a separate call
+
+A small model cannot be trusted to mark which of its sentences came from memory.
+A call that sees no story is memory by construction.
+
 ## See also
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories the model reads.
