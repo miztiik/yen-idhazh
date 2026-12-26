@@ -518,3 +518,9 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:browser -- --project=reader --no-deps tests/reading-page.spec.ts
+
+      # TEMPORARY: the canary browser spec needs the search encoder, so it runs here once.
+      - name: Run the canary browser spec once
+        run: |
+          npm run build:canary
+          npm run test:browser -- --project=publishing --no-deps tests/canaries.spec.ts
