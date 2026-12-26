@@ -96,7 +96,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [
-		'record.ts', 'feed-record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
+		'record.ts', 'feed-record.ts', 'source-health.ts', 'source-yield.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
 		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'classification.ts', 'tabs.ts',
 		'article-mix.ts', 'article-mix.svelte.ts', 'slot-mix.ts', 'mix-view.svelte.ts', 'top-voices.ts', 'failing-feed-counts.ts', 'feed-health-mix.svelte.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte', 'FeedDayGrid.svelte',

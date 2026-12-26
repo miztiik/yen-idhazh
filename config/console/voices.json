@@ -24,6 +24,7 @@
   "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen",
     "article-kinds", "article-sentiment", "article-stances"],
   "polarity": {
+    "source-health": "higher-is-better",
     "top-voices": "no-agreed-direction",
     "feed-health": "lower-is-better",
     "article-kinds": "no-agreed-direction",

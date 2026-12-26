@@ -150,7 +150,7 @@ Reading, retirement and the publishing record are decided from different rows, a
 
 **Every state names what the reader loses while it holds.** A state named and not costed is a state nobody can weigh, so the console prints the cost beside each count.
 
-**The file is a projection and never control state.** Nothing in the pipeline reads it back, and nothing fetches it: the console reads it at build time, so it is prerendered with every other panel on the route. Delete it and each of the three panels says in place of its rows that no view is available, while a run behaves exactly as it did. That is also why the console renders the view rather than re-deriving retirement in the browser: two reducers over one record are two answers.
+**The file is a projection and never control state.** Nothing in the pipeline reads it back, and nothing fetches it: the console reads it at build time, so it is prerendered with every other panel on the route. Delete it and each of the three panels says, in place of its drawing, that the view is not there, while a run behaves exactly as it did. That is also why the console renders the view rather than re-deriving retirement in the browser: two reducers over one record are two answers.
 
 **Every publication rebuilds it.** `run_id` and `generated_at` name the publication. If the rebuild fails, the publisher keeps the committed view, reports `unavailable` in its `digest_publish_source_health` event and publishes anyway.
 

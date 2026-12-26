@@ -8,13 +8,16 @@ import type { stateOf } from './record';
 export interface MixSource<T extends HardwareSlot> {
 	/** UTC days the window covers. */
 	readonly days: number;
+	/** The record keeps days, never runs, so there is no grain to choose. */
+	readonly dayOnly?: boolean;
 	readonly slots: (grain: HardwareGrain) => readonly T[];
 	readonly state: ReturnType<typeof stateOf>;
 	readonly loading: boolean;
 	readonly notes: readonly string[];
 }
 
-export interface MixView<T extends HardwareSlot = HardwareSlot> extends Pick<MixSource<T>, 'state' | 'loading' | 'notes'> {
+export interface MixView<T extends HardwareSlot = HardwareSlot>
+	extends Pick<MixSource<T>, 'state' | 'loading' | 'notes' | 'dayOnly'> {
 	readonly slots: readonly T[];
 	readonly selection: HardwareSelection;
 	readonly grain: HardwareGrain;
@@ -33,7 +36,7 @@ export function useMixView<T extends HardwareSlot>(source: () => MixSource<T>, r
 	floor: number, chart: () => ChartConfig) {
 	let grain = $state<HardwareGrain>('run');
 	const current = $derived.by(source);
-	const collapsed = $derived(current.days >= RUN_GRAIN_COLLAPSE_DAYS);
+	const collapsed = $derived(current.dayOnly === true || current.days >= RUN_GRAIN_COLLAPSE_DAYS);
 	const drawn = $derived<HardwareGrain>(collapsed ? 'day' : grain);
 	const slots = $derived(current.slots(drawn));
 	const selection = useHardwareSelection(() => slots, (index) => recorded(slots[index]));
@@ -43,7 +46,7 @@ export function useMixView<T extends HardwareSlot>(source: () => MixSource<T>, r
 	};
 	const view = $derived<MixView<T>>({
 		slots, selection, grain: drawn, collapsed, onGrain, floor, state: current.state, loading: current.loading,
-		notes: current.notes, chart: chart(), recorded: slots.some(recorded)
+		notes: current.notes, dayOnly: current.dayOnly, chart: chart(), recorded: slots.some(recorded)
 	});
 	return { get view() { return view; } };
 }
