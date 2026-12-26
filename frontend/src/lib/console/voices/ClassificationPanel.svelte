@@ -15,14 +15,17 @@
 	import { classKey, classSeries, percent, type ClassChart } from './classification';
 	import { stateOf, type Answer } from './record';
 
-	let { id, title, help, charts, unplotted = [], slots, selection, grain, collapsed, onGrain,
-		answer, notes, polarity, chart, floor }: {
+	let { id, title, help, charts, unplotted = [], polarity, view }: {
 		id: string; title: string; help: readonly string[]; charts: readonly ClassChart[];
-		unplotted?: readonly { question: string; positions: number }[];
-		slots: readonly SlotRows<Row>[]; selection: HardwareSelection;
-		grain: HardwareGrain; collapsed: boolean; onGrain: (grain: HardwareGrain) => void;
-		answer: Answer; notes: readonly string[]; polarity: MovementPolarity; chart: ChartConfig; floor: number;
+		unplotted?: readonly { question: string; positions: number }[]; polarity: MovementPolarity;
+		/** The one read, grain and pin that every panel on the tab shares. */
+		view: {
+			slots: readonly SlotRows<Row>[]; selection: HardwareSelection; grain: HardwareGrain;
+			collapsed: boolean; onGrain: (grain: HardwareGrain) => void; floor: number;
+			answer: Answer; notes: readonly string[]; chart: ChartConfig;
+		};
 	} = $props();
+	const { slots, selection, grain, collapsed, onGrain, floor, answer, notes, chart } = $derived(view);
 
 	const active = $derived(selection.active ?? -1);
 	const count = (value: number) => grouped(value, chart.number_format);

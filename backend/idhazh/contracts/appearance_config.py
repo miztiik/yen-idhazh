@@ -637,7 +637,7 @@ class AppearanceConfig(Contract):
         ChangelogEntry(
             version="2026-12-26",
             change="Add console_style.colors chart_article_kinds, one fill per article kind.",
-            why="Older appearance files inherit five distinct kind fills without repainting other charts.",
+            why="Older appearance files inherit five kind fills without repainting other charts.",
         ),
         ChangelogEntry(
             version="2026-12-22",

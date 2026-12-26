@@ -32,7 +32,7 @@
 	const kinds = $derived(kindChart(slots, floor));
 	const sentiment = $derived(sentimentChart(slots, floor));
 	const stances = $derived(stanceCharts(slots, floor));
-	const shared = $derived({
+	const view = $derived({
 		slots, selection, grain: drawn, collapsed, floor, chart: data.chart,
 		answer: read.answer, notes: evidenceOf(read.answer, read.range),
 		onGrain: (next: HardwareGrain) => { grain = next; selection.clear(); }
@@ -40,20 +40,22 @@
 </script>
 
 <svelte:head><title>Voices &mdash; Classification &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>
-<ConsoleRouteFrame route="voices" {...read.frame} sourceNotes={read.sourceNotes}
+<ConsoleRouteFrame route="voices" days={read.days} presets={console.window_presets} ready={read.ready}
+	busy={read.busy} answers={read.answers} through={read.through} shimmerAfterMs={console.shimmer_after_ms}
+	onWindowChange={read.selectWindow} onRetry={read.retry} sourceNotes={read.sourceNotes}
 	{tabs} activeTab="classification" tabsLabel="Voices sections"
 	onTabSelect={(id) => void goto(voicesTabHref(id, base), { noScroll: true, keepFocus: true })}>
 	<div role="tabpanel" aria-labelledby="route-tab-classification">
 		<PanelGroup id={group.id} title={group.title} panels={group.panels.length} onVisible={read.reveal}>
-			<ClassificationPanel id="article-kinds" title="Article kind" {...shared} charts={[kinds]}
+			<ClassificationPanel id="article-kinds" title="Article kind" {view} charts={[kinds]}
 				polarity={polarity['article-kinds']} help={[
 					'One kind per article. Bars split the articles that have one, largest at the bottom; the rest are counted below.',
 					...kinds.about]}/>
-			<ClassificationPanel id="article-sentiment" title="Sentiment" {...shared} charts={[sentiment]}
+			<ClassificationPanel id="article-sentiment" title="Sentiment" {view} charts={[sentiment]}
 				polarity={polarity['article-sentiment']} help={[
 					'Bars set positive against negative, positive at the bottom. Neutral and unclassified are counted below.',
 					...sentiment.about]}/>
-			<ClassificationPanel id="article-stances" title="Stances" {...shared} charts={stances.charts}
+			<ClassificationPanel id="article-stances" title="Stances" {view} charts={stances.charts}
 				unplotted={stances.unplotted} polarity={polarity['article-stances']} help={[
 					'Each heading is the question the model answers about an article. Bars split the articles that took a side, largest at the bottom.',
 					'The headline is the share of all articles that took a side.']}/>

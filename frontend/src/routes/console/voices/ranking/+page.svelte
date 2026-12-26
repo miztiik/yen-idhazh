@@ -38,7 +38,9 @@
 </script>
 
 <svelte:head><title>Voices &mdash; Ranking &mdash; Console &mdash; {data.ui.site_title}</title></svelte:head>
-<ConsoleRouteFrame route="voices" {...read.frame} {sourceNotes}
+<ConsoleRouteFrame route="voices" days={read.days} presets={console.window_presets} ready={read.ready}
+	busy={read.busy} answers={read.answers} through={read.through} shimmerAfterMs={console.shimmer_after_ms}
+	onWindowChange={read.selectWindow} onRetry={read.retry} {sourceNotes}
 	{tabs} activeTab="ranking" tabsLabel="Voices sections"
 	onTabSelect={(id) => void goto(voicesTabHref(id, base), { noScroll: true, keepFocus: true })}>
 	<div role="tabpanel" aria-labelledby="route-tab-ranking">

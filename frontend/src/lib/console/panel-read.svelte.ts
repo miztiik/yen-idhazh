@@ -79,25 +79,20 @@ export function usePanelRead(query: PanelQuery, panelIds: readonly string[]) {
 		return { refresh, queries: panelReadQueries([displayed], [span]) };
 	});
 
-	const frame = $derived({
-		days: choice.days,
-		presets: knobs.window_presets,
-		ready,
-		busy: revealed && answer === 'pending',
-		// An empty answer list reads as quiet, so an unrevealed group answers ok.
-		answers: revealed ? [answer] : [{ state: 'ok' } as const],
-		through: reach?.through ?? null,
-		shimmerAfterMs: knobs.shimmer_after_ms,
-		onWindowChange: choice.select,
-		onRetry: retry
-	});
+	// The route frame reads an empty list as quiet, so an unrevealed group answers ok.
+	const answers = $derived(revealed ? [answer] : [{ state: 'ok' } as const]);
 
 	return {
 		get answer() { return answer; },
+		get answers() { return answers; },
 		get range() { return range; },
 		get sourceNotes() { return revealed ? panelSourceNotes(query.ledger, answer, range) : []; },
-		/** The route-frame props a tab with one read shares. */
-		get frame() { return frame; },
+		get days() { return choice.days; },
+		get ready() { return ready; },
+		get busy() { return revealed && answer === 'pending'; },
+		get through() { return reach?.through ?? null; },
+		selectWindow: choice.select,
+		retry,
 		reveal() { revealed = true; }
 	};
 }
