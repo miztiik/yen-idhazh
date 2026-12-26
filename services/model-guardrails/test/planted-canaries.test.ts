@@ -52,22 +52,30 @@ test("a bad selection knob means its default and one logged warning, never a fai
   const parse = (knobs: Record<string, unknown>) => captureStderr(() => ModelGuardrailsCanariesConfigSchema.parse({ ...committed, ...knobs }));
 
   const bad = parse({
-    include_model_guardrails_canaries: "yes", model_guardrails_canary_limit: 9, model_guardrails_canary_lookback_days: 0,
+    include_model_guardrails_canaries: "yes", model_guardrails_canary_limit: 11,
+    model_guardrails_canary_catch_up_limit: 0, model_guardrails_canary_lookback_days: 0,
   });
   expect(bad.result).toMatchObject({
-    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2, model_guardrails_canary_lookback_days: 7,
+    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2,
+    model_guardrails_canary_catch_up_limit: 6, model_guardrails_canary_lookback_days: 7,
   });
   expect(bad.lines.map(line => JSON.parse(line).knob)).toEqual([
-    "include_model_guardrails_canaries", "model_guardrails_canary_limit", "model_guardrails_canary_lookback_days",
+    "include_model_guardrails_canaries", "model_guardrails_canary_limit", "model_guardrails_canary_catch_up_limit",
+    "model_guardrails_canary_lookback_days",
   ]);
 
   const kept = parse({ include_model_guardrails_canaries: false, model_guardrails_canary_limit: 5 });
   expect(kept.result).toMatchObject({ include_model_guardrails_canaries: false, model_guardrails_canary_limit: 5 });
   expect(kept.lines).toEqual([]);
 
-  const { include_model_guardrails_canaries, model_guardrails_canary_limit, model_guardrails_canary_lookback_days, ...bare } = committed;
+  const {
+    include_model_guardrails_canaries, model_guardrails_canary_limit, model_guardrails_canary_catch_up_limit,
+    model_guardrails_canary_lookback_days, ...bare
+  } = committed;
   const absent = captureStderr(() => ModelGuardrailsCanariesConfigSchema.parse(bare));
-  expect(absent.result).toMatchObject({ include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2 });
+  expect(absent.result).toMatchObject({
+    include_model_guardrails_canaries: true, model_guardrails_canary_limit: 2, model_guardrails_canary_catch_up_limit: 6,
+  });
   expect(absent.lines).toEqual([]);
 });
 
