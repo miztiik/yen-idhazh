@@ -30,7 +30,7 @@ export type ExportedModel = z.infer<typeof ExportedModelSchema>;
 
 export const DeviceReportSchema = z.strictObject({
   user_agent: z.string(),
-  mobile: z.boolean().describe("A phone or tablet, which starts further down the ladder."),
+  mobile: z.boolean().describe("A phone or tablet, which is offered only the steps marked for phones."),
   webgpu: z.boolean(),
   shader_f16: z.boolean(),
   max_binding_bytes: Count.describe("The largest buffer the GPU binds at once; 0 without WebGPU."),

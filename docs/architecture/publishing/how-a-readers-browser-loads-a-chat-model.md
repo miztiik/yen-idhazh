@@ -20,7 +20,7 @@ The code is in [`packages/digest-chat`](../../../packages/digest-chat) and
 | `gemma-3-1b-gpu` | Gemma 3 1B, 4-bit weights | GPU | It has no WebGPU, or binds less than `gpu_block_bytes` |
 | `gemma-3-1b-cpu` | Gemma 3 1B, 8-bit weights | CPU (WebAssembly) | Never |
 
-- A phone or tablet starts at `start_step_on_phones`.
+- A phone or tablet is offered only the steps whose `on_phones` is true.
 - Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU
   engine cannot read its lookup tables, so that step needs a GPU that binds it
   whole. The CPU engine cannot read the 4-bit or 8-bit block tables of Gemma 3
