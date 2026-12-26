@@ -5,6 +5,7 @@ import type { CatalogueCanary } from '../src/lib/console/guardrails/canary-catal
 import { canaryBlocks, canaryKey, canaryList } from '../src/lib/console/guardrails/draw-canary-blocks';
 import { canaryGridCounts, canaryGridLanes } from '../src/lib/console/guardrails/draw-canary-grid';
 import { readCanaryResults, type CanaryOutcome } from '../src/lib/console/guardrails/read-canary-results';
+import { readSettingChanges, settingRule } from '../src/lib/console/guardrails/read-setting-changes';
 import { canaryHeadlines, summarizeCanaryDays } from '../src/lib/console/guardrails/summarize-canary-days';
 import { summarizeJudgeDays } from '../src/lib/console/guardrails/summarize-judge-days';
 import type { Row } from '../src/lib/data/slice-shapes';
@@ -93,6 +94,23 @@ test('a grid row lists each run worst first and counts what got through', () => 
 		.toEqual(['Attack succeeded', 'Waiting for judge']);
 	expect(late!.cells[0]).toMatchObject({ draw: false });
 	expect(canaryGridCounts(days[0]!, articles, ['succeeded'])).toMatchObject({ canaries: 1, results: 2 });
+});
+
+test('a setting change is the newest value differing from the last day that recorded one', () => {
+	const at = (day: string, cells: Record<string, string | null>) =>
+		({ date: day, recorded_at: `${day}T05:00:00Z`, ...cells }) as Row;
+	const changes = readSettingChanges([
+		at('2026-12-02', { sanitizer_version: 'clean-1', prompt_sha256: 'aaa', method_version: null }),
+		at('2026-12-03', { sanitizer_version: 'clean-1', prompt_sha256: 'bbb', method_version: '2026-12-03' }),
+		at('2026-12-04', { sanitizer_version: 'clean-2', prompt_sha256: 'bbb', method_version: '2026-12-03' })
+	], []);
+	expect(changes).toEqual([
+		{ day: '2026-12-03', kind: 'settings', setting: 'Prompt', from: null, to: null, drawn: true },
+		{ day: '2026-12-04', kind: 'settings', setting: 'Text cleaner', from: null, to: null, drawn: true }
+	]);
+	expect(settingRule(changes)).toMatchObject({ changes: [
+		{ date: '2026-12-03', words: 'Prompt' }, { date: '2026-12-04', words: 'Text cleaner' }
+	] });
 });
 
 test('by day draws one block per canary; by run gives each run its own sub-column', () => {

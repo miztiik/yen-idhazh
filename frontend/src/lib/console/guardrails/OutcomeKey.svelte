@@ -4,7 +4,11 @@
 	import OutcomeSwatch from '$lib/console/operations/OutcomeSwatch.svelte';
 	import type { OutcomeMark } from './canary-outcome-marks';
 
-	let { entries }: { entries: readonly { outcome: string; mark: OutcomeMark; count: number }[] } = $props();
+	let { entries, changed = false }: {
+		entries: readonly { outcome: string; mark: OutcomeMark; count: number }[];
+		/** True where the chart draws a dotted line for a setting change. */
+		changed?: boolean;
+	} = $props();
 </script>
 
 <p class="key" data-canary-key>
@@ -17,6 +21,9 @@
 			<b>{count}</b>
 		</span>
 	{/each}
+	{#if changed}
+		<span><i class="change" aria-hidden="true"></i> Something changed</span>
+	{/if}
 </p>
 
 <style>
@@ -31,4 +38,5 @@
 	}
 	span { display: inline-flex; align-items: center; gap: var(--space-1); line-height: 1.2; }
 	b { color: var(--color-text); font-variant-numeric: tabular-nums; }
+	.change { display: inline-block; block-size: var(--space-3); border-inline-start: 1px dashed var(--color-text-tertiary); }
 </style>

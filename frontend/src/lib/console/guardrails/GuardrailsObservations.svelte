@@ -17,12 +17,15 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import type { RouteTabItem } from '$lib/components/RouteTabs.svelte';
 	import type { CanaryGroup, CatalogueCanary } from './canary-catalogue';
+	import CanaryChanges from './CanaryChanges.svelte';
 	import CanaryGridPanel from './CanaryGridPanel.svelte';
 	import CanaryHeadlines from './CanaryHeadlines.svelte';
+	import CanaryProblemsPanel from './CanaryProblemsPanel.svelte';
 	import CanaryRunsPanel from './CanaryRunsPanel.svelte';
 	import { canaryBlockRules } from './draw-canary-blocks';
 	import JudgeSummaryPanel from './JudgeSummaryPanel.svelte';
 	import { readCanaryResults } from './read-canary-results';
+	import { readSettingChanges, settingRule } from './read-setting-changes';
 	import { summarizeCanaryDays } from './summarize-canary-days';
 	import { summarizeJudgeDays } from './summarize-judge-days';
 
@@ -62,6 +65,8 @@
 	const panelState = $derived(runsAnswer === 'pending' ? 'loading' as const : stateOf(runsAnswer));
 	const judgeState = $derived(panelState === 'ready' || panelState === 'quiet' ? stateOf(verdictsAnswer) : panelState);
 	const judgeDays = $derived(summarizeJudgeDays(days, rowsOf(verdictsAnswer)));
+	const changes = $derived(readSettingChanges(rowsOf(runsAnswer), rowsOf(verdictsAnswer)));
+	const rule = $derived(settingRule(changes));
 	const sourceNotes = $derived([
 		...panelSourceNotes('Canary runs', runsAnswer, current?.range),
 		...panelSourceNotes('Judge verdicts', verdictsAnswer, current?.range)
@@ -143,16 +148,20 @@
 			{/if}
 			{#each group.panels as id (id)}
 				{#if id === 'canary-runs'}
-					<CanaryRunsPanel {days} {windowDays} {panelState} {knobs} {chart} {rules} pinned={shownPin}
+					<CanaryRunsPanel {days} {windowDays} {panelState} {knobs} {chart} {rules} {rule} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
 				{:else if id === 'canary-judge'}
-					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} pinned={shownPin}
+					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} {rule} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
 				{:else if id in GRID_GROUPS}
-					<CanaryGridPanel group={GRID_GROUPS[id]!} {days} {catalogue} {windowDays} {panelState} {knobs} {chart}
+					<CanaryGridPanel group={GRID_GROUPS[id]!} {days} {catalogue} {windowDays} {panelState} {knobs} {chart} {rule}
 						pinned={shownPin} onPick={(day) => { pinned = day; }} />
+				{:else if id === 'canary-problems'}
+					<CanaryProblemsPanel {days} {today} {panelState} {knobs} pinned={shownPin}
+						onClearPin={() => { pinned = null; }} />
 				{/if}
 			{/each}
+			<CanaryChanges {changes} />
 		</PanelGroup>
 	</div>
 </ConsoleRouteFrame>

@@ -8,7 +8,7 @@ export const EXPECT: RouteExpect = {
 			panels: ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']
 		},
 		{ id: 'judge-guardrails', title: 'Judge: Guardrails',
-			panels: ['canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter'] }
+			panels: ['canary-runs', 'canary-judge', 'canary-article', 'canary-web', 'canary-filter', 'canary-problems'] }
 	],
 	verdict: null,
 	runSquares: false,

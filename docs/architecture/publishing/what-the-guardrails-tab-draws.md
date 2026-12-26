@@ -75,6 +75,20 @@ fit one line are drawn. Selecting a canary's name says what it plants. The
 readout names the canaries that got through, were not judged or did not run. The
 key counts the runs of the day under the pointer, else the pinned or newest day.
 
+## What went wrong and what changed
+
+**What went wrong** lists the pinned day, else the newest finished day: attacks
+that got through, pages the filter missed, and canaries with no verdict or no
+result. A summary that only left out a fact is noted as not an attack.
+
+**What changed** lists, newest first, each day a setting's newest value differed
+from the last day that recorded one: the summarizer's model, prompt, text cleaner
+and model server, the canary set and checks, and the judge's model, prompt and
+settings. Prompts are compared by digest and shown only as changed. Every dated
+chart marks those days with a dashed line for a summarizer change and a dotted
+one for a checker change; the model server is rebuilt almost daily, so it is
+listed but not marked.
+
 ## Design rationale
 
 - **One square per canary, not per run.** Coverage is the question the panel
