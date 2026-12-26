@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Chart one mix panel: each chart's headline, stacked bars and key. */
+	import type { Snippet } from 'svelte';
 	import { grouped } from '$lib/charts/series';
 	import type { MovementPolarity } from '$lib/charts/theme';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
@@ -14,11 +15,13 @@
 	import { countStillGrowing, mixKey, mixSeries, percent, type SlotMix } from './slot-mix';
 
 	let { id, title, help, charts, unplotted = [], polarity, view,
-		empty = 'No published articles were recorded in this window.' }: {
+		empty = 'No published articles were recorded in this window.', footer = null }: {
 		id: string; title: string; help: readonly string[]; charts: readonly SlotMix[];
 		unplotted?: readonly { question: string; positions: number }[]; polarity: MovementPolarity;
 		/** The read, grain and pin behind these charts. */
 		view: MixView; empty?: string;
+		/** What the panel adds under its charts. */
+		footer?: Snippet | null;
 	} = $props();
 	const { slots, selection, grain, collapsed, onGrain, floor, state, loading, notes, chart, recorded } = $derived(view);
 
@@ -29,13 +32,15 @@
 	const utcDay = useConsoleUtcDay();
 </script>
 
+{#snippet grainChoice()}
+	{#if collapsed}<span class="grain-note">Daily grain for this window</span>{/if}
+	<SlidingGroove name="{id}-grain" ariaLabel="{title} grain" options={HARDWARE_GRAINS} value={grain}
+		disabled={collapsed} onChange={onGrain} />
+{/snippet}
+
 <Panel {id} {title} heading="h3" question="what happened" wide {help} {state} {loading} partialNotes={notes}
-	reserved={{ width: chart.width_px, height: chart.height_px, record: true }}>
-	{#snippet actions()}
-		{#if collapsed}<span class="grain-note">Daily grain for this window</span>{/if}
-		<SlidingGroove name="{id}-grain" ariaLabel="{title} grain" options={HARDWARE_GRAINS} value={grain}
-			disabled={collapsed} onChange={onGrain} />
-	{/snippet}
+	reserved={{ width: chart.width_px, height: chart.height_px, record: true }}
+	actions={view.dayOnly ? null : grainChoice}>
 	{#if recorded}
 		<div class="blocks">
 			{#each blocks as block (block.id)}
@@ -70,6 +75,7 @@
 		<p class="unplotted">Not charted, because too few articles took a position in this window: {unplotted
 			.map(({ question, positions }) => `${question} (${count(positions)})`).join('; ')}.</p>
 	{/if}
+	{@render footer?.()}
 </Panel>
 
 <style>
