@@ -23,7 +23,7 @@
 		display: flex;
 		flex-direction: column;
 		margin-block-start: calc(-1 * var(--space-1));
-		padding-inline: var(--space-4);
+		padding-inline: var(--space-3);
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
