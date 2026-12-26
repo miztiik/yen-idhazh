@@ -139,7 +139,7 @@ Verified 2026-08-20.
  are the exception: they outlive every artifact here, which is why a question
  about what a past run did is asked with `gh run view --job <id> --log`. **`captures-<shard>` is the one artifact that outlives the day it describes**, and it is the odd one on purpose: a regression is found by comparing today with a run from weeks ago, so a window shorter than the comparison is a window that closes exactly when it is wanted. It holds each call's rendered prompt and raw reply behind `logging.capture_prompts` and `logging.capture_replies`; with both off the directory is empty and the upload is a green no-op. It is never committed and is named in no commit call, because a rendered prompt carries the article body inside it ([../../CLAUDE.md](../../CLAUDE.md) section 0a).
 
- **A capture is not read by hand.** One file is a single JSON object holding a 15,000-character prompt on one line. [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) is the procedure: what to download, what to run, and what the document it writes holds.
+ One capture file is a single JSON object holding a 15,000-character prompt on one line, so open it with a tool that formats JSON.
 - **A re-run is per job, never per step, and it reuses the original commit.**
  `gh run rerun <id> --failed` and `gh run rerun --job <id>` start the failed job
  again from its first step; there is no way to resume at the step that failed.
@@ -158,6 +158,5 @@ Verified 2026-08-20.
 
 - [github-actions.md](github-actions.md) - which workflows exist, when each runs, and what each does.
 - [../architecture/publishing/committing.md](../architecture/publishing/committing.md) - how the jobs that push to `main` win the race against each other.
-- [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - how to read the one artifact that outlives the day it describes.
 - [../architecture/publishing/retention.md](../architecture/publishing/retention.md) - what the committed record keeps once the artifacts are gone.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #2, which states the ceilings this page explains the behaviour behind.

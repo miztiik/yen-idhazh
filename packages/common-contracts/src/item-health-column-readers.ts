@@ -43,9 +43,6 @@ export const ITEM_HEALTH_COLUMN_READERS = {
   ],
   "frontend/src/lib/console/model/work.ts": ["version"],
   "frontend/src/lib/server/payload.ts": ["detail"],
-  "backend/utilities/pipeline_artifact_analyzer.py": [
-    "summary_decode_ms", "summary_output_tokens", "visual_plan_tokens_written",
-  ],
   "services/digest-worker/src/read-digest-visual-history.ts": [
     "planned_type", "rendered_type", "downgrade_depth", "marks",
   ],
@@ -81,11 +78,10 @@ export const UNREAD_ITEM_HEALTH_COLUMNS = {
   "how many model calls an item made, and how long it waited on the server": [
     "model_calls", "model_wait_ms",
   ],
-  // backend/utilities/pipeline_artifact_analyzer.py reads the first four of these by a name it
-  // builds from the call slot, which a search for the column's own name does not find.
   "how long and how fast each call read and wrote": [
     "label_prefill_ms", "label_decode_ms", "label_output_tokens", "summary_prefill_ms",
-    "label_decode_tokens_per_s", "summary_decode_tokens_per_s",
+    "label_decode_tokens_per_s", "summary_decode_tokens_per_s", "summary_decode_ms",
+    "summary_output_tokens", "visual_plan_tokens_written",
   ],
   "how the stance filter gated what Turn 1 classified, queried in Data Explorer": [
     "stance_gate_open", "raw_stance_on_change",

@@ -36,7 +36,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | The upkeep record, the picture cleanup's record and the feed retirements are packed live | - | A | PENDING | - | - | - |
 | 3 | The retention windows the person approves go live, one task a pull request | - | A | PENDING | - | - | - |
 
-Rows 1 and 2 also wait on rows of other plans (section 3). The plan-queue reader, `backend/utilities/plan_status.py`, cannot follow a pointer by title, so the maintainer checks those rows at dispatch.
+Rows 1 and 2 also wait on rows of other plans (section 3), so the maintainer checks those rows at dispatch.
 
 ## 2. How a switch is approved, landed and read
 

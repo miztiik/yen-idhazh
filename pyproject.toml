@@ -66,9 +66,6 @@ dev = [
     "scipy>=1.16",
 ]
 
-[project.scripts]
-idhazh = "idhazh.cli:main"
-
 [tool.hatch.build.targets.wheel]
 packages = ["backend/idhazh"]
 

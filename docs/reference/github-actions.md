@@ -679,5 +679,4 @@ and [weight rules](site-weight.md).
 - [../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md) - maintenance tasks and history rewrites.
 - [../architecture/publishing/live-telemetry.md](../architecture/publishing/live-telemetry.md) - intraday uncompacted live telemetry snapshots and orphan branch publisher.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the nightly model judges.
-- [../how-to/analyze-a-pipeline-artifact.md](../how-to/analyze-a-pipeline-artifact.md) - inspect a run's artifacts.
 - [../how-to/run-the-pipeline.md](../how-to/run-the-pipeline.md) - production stages and where they run.

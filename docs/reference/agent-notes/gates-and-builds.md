@@ -40,17 +40,14 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   under that step, before any `Collecting` line. Run the same install again
   first: once a retry worked, and only a finished install covers every gate,
   ruff, mypy and pytest included. If it still fails,
-  `backend/utilities/doc_load.py` and `backend/utilities/plan_status.py` need
-  no install: they import only the standard library and `backend/utilities/`,
-  so any supported Python runs them with `PYTHONPATH` set to `backend`. That
-  covers those utilities, and nothing that imports a third-party package. It
-  also helps with a `.venv` copied from another worktree: the copy's editable
-  install still points `idhazh` at the other worktree's code, and `PYTHONPATH`
-  comes first, so `idhazh` resolves to this worktree:
+  `backend/utilities/doc_load.py` needs no install: it imports only the standard
+  library, so any supported Python runs it. A `.venv` copied from another
+  worktree still points `idhazh` at the other worktree's code; reinstall, or put
+  `PYTHONPATH` first so `idhazh` resolves to this worktree:
   ```powershell
   .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
   $env:PYTHONPATH = 'backend'
-  python backend/utilities/plan_status.py --plan TODO/<plan>.md
+  python backend/utilities/doc_load.py docs/concepts/config.md
   Remove-Item Env:PYTHONPATH
   ```
 - **`pip install -e ".[dev]"` ends with exit code 3221225477 in build isolation; the project is fine, the isolated build environment crashed.**

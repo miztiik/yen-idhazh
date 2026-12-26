@@ -13,7 +13,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 from support.search_encoder_service import SearchEncoderServer
 from support.source_text_service import SourceTextServer
 
-from idhazh import ask_search_encoder, cli, source_text_client
+from idhazh import ask_search_encoder, source_text_client
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.summary import Summary
@@ -45,12 +45,6 @@ def tmp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _discard_origin_templates() -> Iterator[None]:
     yield
     origin_template.discard()
-
-
-@pytest.fixture(autouse=True)
-def isolate_committed_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep a command that resolves the state root itself out of the committed tree."""
-    monkeypatch.setattr(cli, "STATE_ROOT", tmp_path / "state")
 
 
 @pytest.fixture(autouse=True)

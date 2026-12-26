@@ -1291,20 +1291,12 @@ summary and a picture would break the repository's ASCII rule (Susan,
 2026-10-07). The heading names a deferred task, because a deferral that waits
 for a person exits 0 behind a green tick (Reader, 2026-10-07).
 
-**2026-10-07: a crash keeps its stack and drops its text.** An exception that
-gets past every task's own handling is a fault in the runner, a program or a
-command, and the places it passed through are what a person needs to find it.
-Its messages go, because one can quote a ledger row or what GitHub's API or a
-file returned. A Gardener program prints one line with the exception's type and
-place (`report-gardener-failure.ts`). An `idhazh` command prints the trace, each
-frame as `module:line` with no function name, because a module and a line at the
-commit the job checked out point to exactly one line. Its printer,
-`backend/idhazh/event_lines.py`, reads each name only when it is a plain string,
-because a printer that raised would make Python print its own trace, text
-included. It sits in the package, and `cli.py` installs it through
-`crash_trace.py` as its first action, so the console script and `python -m idhazh`
-print every command's crash the same way. A module directly in `backend/` was
-rejected: the package would import a file its wheel does not hold.
+**2026-10-07: a crash keeps its place and drops its text.** An exception that
+gets past every task's own handling is a fault in the runner or a program, and
+the place it came from is what a person needs to find it. Its messages go,
+because one can quote a ledger row or what GitHub's API or a file returned. A
+Gardener program prints one line with the exception's type and place
+(`report-gardener-failure.ts`).
 
 **2026-10-08: an expired year is said as deleted, first in its task's row.**
 The summary counts only what a compaction's finished event lists, and the event
