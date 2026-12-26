@@ -4,6 +4,7 @@ import type { IconId } from '../../icons/generated';
 /** The first tab keeps the route's own address, so existing links still land on it. */
 const VOICES_TABS = [
 	{ id: 'voices', label: 'Voices', icon: 'voices', segment: '' },
+	{ id: 'classification', label: 'Classification', icon: 'layers', segment: 'classification/' },
 	{ id: 'ranking', label: 'Ranking', icon: 'shape-ranked', segment: 'ranking/' }
 ] as const satisfies readonly { id: string; label: string; icon: IconId; segment: string }[];
 
