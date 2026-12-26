@@ -1,7 +1,7 @@
 /** What has this visit asked, and how was each question answered? */
 import { embedQuery } from '$lib/assist/loader';
 import type { CheckedSentence } from '../../../../packages/curious-chat/src/check-answer';
-import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { BrowserChatSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
 import { gatherStories, type DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
 import {
@@ -32,9 +32,14 @@ export class ShownTurn {
 	byCode = $state(false);
 	/** True when the reader stopped the answer before the model finished. */
 	stopped = $state(false);
+	/** True when the model wrote as many tokens as it may, so the answer ends mid-way. */
+	cutOff = $state(false);
 	streamed = $state('');
-	memory = $state.raw<{ text: string; done: boolean } | null>(null);
-	writtenBy = $state('');
+	memory = $state.raw<{ text: string; done: boolean; timings: ExportedTurn['timings'] | null; cutOff: boolean } | null>(
+		null
+	);
+	/** The step whose model was asked. */
+	writtenBy = $state.raw<LadderStep | null>(null);
 	readonly id: number;
 
 	constructor(id: number, question: string) {
@@ -77,7 +82,7 @@ export class Conversation {
 		this.turns = this.turns.filter((shown) => shown !== turn);
 	}
 
-	async answer(turn: ShownTurn, model: AnswerModel, limit: number, writtenBy: string): Promise<void> {
+	async answer(turn: ShownTurn, model: AnswerModel, limit: number, writtenBy: LadderStep): Promise<void> {
 		const question = turn.record.question;
 		turn.writtenBy = writtenBy;
 		turn.phase = 'finding';
@@ -107,6 +112,7 @@ export class Conversation {
 			turn.record.total_ms = Math.round(performance.now() - started);
 			turn.byCode = result.prompt === null;
 			turn.stopped = signal.aborted;
+			turn.cutOff = !signal.aborted && (result.timings?.decode_tokens ?? 0) >= this.settings.output_tokens.answer;
 			turn.sentences = result.checked.sentences;
 			this.history.push(rememberTurn(question, result));
 			turn.phase = 'done';
@@ -124,16 +130,19 @@ export class Conversation {
 	async recall(turn: ShownTurn, model: AnswerModel): Promise<void> {
 		this.busy = true;
 		this.writing = new AbortController();
-		turn.memory = { text: '', done: false };
+		const { signal } = this.writing;
+		let written = '';
+		turn.memory = { text: written, done: false, timings: null, cutOff: false };
 		try {
 			const reply = await recallFromMemory(turn.record.question, {
-				model, settings: this.settings, signal: this.writing.signal,
-				onText: (text) => (turn.memory = { text: (turn.memory?.text ?? '') + text, done: false })
+				model, settings: this.settings, signal,
+				onText: (text) => (turn.memory = { text: (written += text), done: false, timings: null, cutOff: false })
 			});
 			turn.record.memory_answer = reply.answer;
-			turn.memory = { text: reply.answer, done: true };
+			const cutOff = !signal.aborted && (reply.timings.decode_tokens ?? 0) >= this.settings.output_tokens.memory;
+			turn.memory = { text: reply.answer, done: true, timings: reply.timings, cutOff };
 		} catch (error) {
-			turn.memory = { text: `The model could not answer: ${reasonOf(error)}`, done: true };
+			turn.memory = { text: `The model could not answer: ${reasonOf(error)}`, done: true, timings: null, cutOff: false };
 		} finally {
 			this.busy = false;
 		}

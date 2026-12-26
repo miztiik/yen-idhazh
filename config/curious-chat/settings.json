@@ -14,6 +14,7 @@
     "ladder": [
       {
         "id": "gemma-4-e2b",
+        "name": "Gemma 4 E2B",
         "repo": "onnx-community/gemma-4-E2B-it-qat-mobile-ONNX",
         "device": "webgpu",
         "dtype": "q2f16",
@@ -26,6 +27,7 @@
       },
       {
         "id": "gemma-3-1b-gpu",
+        "name": "Gemma 3 1B",
         "repo": "onnx-community/gemma-3-1b-it-ONNX",
         "device": "webgpu",
         "dtype": "q4",
@@ -38,6 +40,7 @@
       },
       {
         "id": "gemma-3-1b-cpu",
+        "name": "Gemma 3 1B",
         "repo": "onnx-community/gemma-3-1b-it-ONNX",
         "device": "wasm",
         "dtype": "int8",

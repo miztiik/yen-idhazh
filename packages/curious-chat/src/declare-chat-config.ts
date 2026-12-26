@@ -18,6 +18,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Replace start_step_on_phones with on_phones on each ladder step.",
   why: "Whether a phone can hold a model is a property of the model, not of its place in the ladder.",
+}, {
+  version: "2026-12-26",
+  change: "Add each ladder step's name, the model's name as readers see it.",
+  why: "A step id such as gemma-3-1b-gpu means nothing to a reader.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -32,6 +36,7 @@ const Prompt = z.string().min(1);
 
 export const LadderStepSchema = z.strictObject({
   id: StepId.describe("Names the step in exports and load marks."),
+  name: z.string().min(1).max(24).describe("The model's name as readers see it."),
   repo: z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/).describe("The model repository on the model host."),
   device: z.enum(["webgpu", "wasm"]),
   dtype: z.enum(["fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16", "q2", "q2f16"])
