@@ -20,7 +20,7 @@ function reasons(view: ReportFacts): string {
   return `<section class="card"><h2>What was refused or trimmed</h2><table><tr><th>Reason</th><th>Count</th></tr>${rows}</table></section>`;
 }
 
-export function renderHealth(view: ReportFacts, digestFloor: number): string {
+export function renderHealth(view: ReportFacts, digestFloor: number, linking: string): string {
   const fitted = view.map.fit_reason === null ? ` Cluster shape measures are those of the last fit.` : "";
   const rows = view.map.quality.map(measure => `<tr><td><b>${MEASURE_NAMES[measure.id]}</b><div class="small muted">${MEASURE_MEANING[measure.id]}</div></td>
     <td>${measureValue(measure.id, measure.value)}<div class="small muted">target ${targetText(measure)}</div></td>
@@ -34,6 +34,7 @@ export function renderHealth(view: ReportFacts, digestFloor: number): string {
   const outlierTarget = view.map.quality.find(measure => measure.id === ("outlier_share" satisfies MeasureId));
   return `<section class="card"><h2>Quality checks</h2><p class="small muted">Targets are in config/track-topics.json and never choose the output.${fitted}</p>
     <table><tr><th>Check</th><th>Value</th><th>Against target</th><th></th></tr>${rows}</table></section>
+    ${linking}
     ${scores.length ? `<section class="card"><h2>Digest faithfulness</h2><p class="small muted">Each dot is one event summary's weakest sentence.</p>${drawScores(scores, digestFloor)}
     ${below ? `<p class="small">Below the pass line, so a source summary is shown:</p><ul class="small">${below}</ul>` : ""}</section>` : ""}
     ${reasons(view)}

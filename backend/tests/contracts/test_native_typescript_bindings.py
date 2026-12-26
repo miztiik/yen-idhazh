@@ -264,8 +264,6 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
 ) -> None:
     from idhazh.contracts import file_envelope
     from idhazh.contracts.feed_health import FeedHealthRow
-    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
-    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
     from idhazh.contracts.publication_inventory import PublicationEntry, PublicationInventory
     from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, LifecycleChange
     from idhazh.contracts.story_clusters_row import StoryClustersRow
@@ -283,8 +281,6 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         "RowIdentity": file_envelope.RowIdentity.model_json_schema(),
         "FeedHealthRow": FeedHealthRow.json_schema(),
         "TaskPerformanceRow": TaskPerformanceRow.json_schema(),
-        "CanaryRunRow": CanaryRunRow.json_schema(),
-        "CanaryVerdictRow": CanaryVerdictRow.json_schema(),
         "AcceptedActiveSlice": AcceptedActiveSlice.model_json_schema(),
         "LifecycleChange": LifecycleChange.model_json_schema(),
         "StoryClustersRow": StoryClustersRow.json_schema(),
