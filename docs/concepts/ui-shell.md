@@ -49,17 +49,20 @@ for panel titles and "the visual planner" for that actor.
 
 ## What the shell provides, once
 
-- **Page frame:** shared header, navigation, footer and spacing. The same footer
-  band groups edition and project links on reading pages, in the same order
-  when stacked on phones. Only the home page links to the previous published
-  edition when known. The console footer offers Back to digest and Source code,
+- **Page frame:** shared header, navigation, footer and spacing. On reading
+  pages the header holds a menu button at the left (Console, the Lab's pages and
+  the light or dark switch, each a row with its glyph), the wordmark, and a link
+  to Curious chat with its glyph. The footer is one line of links: the previous
+  published edition by its day (home page only), the archive, the Console and
+  the source code. The console footer offers Back to digest and Source code,
   not reader search, a link to itself, or a duplicate theme toggle. The archive
-  omits the band so its single search surface ends with its stories. Every
+  omits the footer so its single search surface ends with its stories. Every
   page shares one small floating Back to top button at the lower right. Once
   the header has left the window it shows only while the reader scrolls back
   up, and no page or section adds its own. The chat page is a full-screen app
-  instead: the header becomes a slim bar that stays put, the question box stays
-  at the bottom, and it has no footer and no Back to top button.
+  instead: the header becomes a slim bar that stays put, with the same menu, and
+  the question box stays at the bottom. It has no footer and no Back to top
+  button.
 - **Story continuation:** Show more stories and the displayed count belong to
   the list before the footer. Only a fully shown, unfiltered edition gets an
   end marker; narrowed views name their own endpoint and unfinished loads keep

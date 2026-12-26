@@ -10,7 +10,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 
 - Home, dated, topic and archive pages share one full-window reading shell with configured gutters. Story prose fills the card's content width, including search results and fragment-linked stories.
 - The console alone releases the outer reading-frame gutters so its desktop rail meets the viewport edge. The sticky bar and chart content retain their configured gutters. A configured numeric console maximum still caps the rail-and-content grid; collapsing the rail returns its space to the plots, which redraw at their measured widths.
-- The site footer's background and top rule reach both viewport edges. Its links and controls stay aligned to the same content frame as the rest of the page.
+- The site footer's top rule reaches both viewport edges and its one line of links is centred. The console footer keeps a filled band aligned to its frame.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
 - Edition headers, topic controls and the leading-story index are unboxed. Story cards retain their surfaces and edges.
@@ -115,7 +115,7 @@ Do not use arbitrary bracketed utility values or authored pixel sizes on reading
 
 Pair semantic colour with words, shape or position. Keep labelled controls, semantic landmarks, visible focus and keyboard access. Follow `CLAUDE.md` section 0a for audit-tool scope.
 
-Decoration may use colour without encoding a fact. A decorative wordmark still has to be readable: every gradient stop clears 4.5:1 against the page background in both themes. The wordmark does not animate.
+Decoration may use colour without encoding a fact. A decorative wordmark still has to be readable: every gradient stop clears 4.5:1 against the page background in both themes. The wordmark holds still on reading pages; in the chat's bar its gradient drifts slowly, and stops under reduced motion.
 
 ### A label's shape says whether it can be tapped
 
@@ -394,10 +394,10 @@ bin edges and counts, so a reader sees one distribution rather than two
 independently calculated versions. Range labels keep the configured precision
 unless distinct recorded edges would otherwise display as the same value.
 
-The [shared footer band](ui-shell.md#what-the-shell-provides-once) uses a quiet
-surface, one neutral edge and visible link groups in both themes. The digest
-aligns the band and its story controls with the story text, not the source mark.
-Keep secondary links quieter than the action that continues the current task.
+The [shared footer](ui-shell.md#what-the-shell-provides-once) is one centred line
+of links under a neutral rule, so it takes little of a phone screen; only the
+console footer keeps a filled band. Keep secondary links quieter than the action
+that continues the current task.
 
 The chat page reads as a conversation: the question in an accent bubble on the
 right, the answer in a surface bubble on the left, one reading font, and each

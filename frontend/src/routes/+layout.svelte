@@ -59,14 +59,14 @@
 	     three of them). The guard is on `data.ui` rather than on `data`, because
 	     the object arrives and only its contents are missing. -->
 	{#if data?.ui && !operator && !chat}
-		<SiteHeader title={data.ui.site_title} showTheme />
+		<SiteHeader title={data.ui.site_title} chatPage={data.ui.chat_page} />
 	{/if}
 	<main class="frame-content">
 		{@render children()}
 	</main>
 	<!-- A console page carries its own footer beside its menu; its error page does not. -->
 	{#if data?.ui && !chat && page.route.id !== '/archive' && (!operator || page.error)}
-		<SiteFooter repoUrl={data.ui.repo_url} chatPage={data.ui.chat_page} {operator} {home} {previousEdition} />
+		<SiteFooter repoUrl={data.ui.repo_url} {operator} {home} {previousEdition} />
 	{/if}
 	{#if !chat}<BackToTop />{/if}
 </div>
