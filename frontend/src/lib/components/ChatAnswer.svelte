@@ -49,29 +49,34 @@
 
 	<div class="answer">
 		{#if turn.sentences}
-			<p class="words">
-				{#each turn.sentences as sentence, at (at)}
-					{@const flags = sentence.flags.map((flag) => FLAG_WORDS[flag]).join(' ') || undefined}
-					{@const last = sentence.text.lastIndexOf(' ') + 1}
-					<!-- A sentence's last word and its numbers wrap together, so a number never starts a line. -->
-					<span class={{ unconfirmed: sentence.flags.length > 0 }} title={flags}>{sentence.text.slice(0, last)}</span
-					><span class="keep"
-						><span class={{ unconfirmed: sentence.flags.length > 0 }} title={flags}>{sentence.text.slice(last)}</span
-						>{#each inShownOrder(sentence.cites) as number (number)}{@const story = turn.sources[number - 1]}<a
-								class="cite-mark"
-								style:--cite-fill={sourceTone(story.source_id).bg}
-								style:--cite-text={sourceTone(story.source_id).text}
-								href={storyHref(base, story.date, story.item_id)}
-								aria-label="Source {shown.get(number)}: {story.title}"
-								title={story.title}>{shown.get(number)}</a
-							>{/each}</span
-					>{' '}
-				{/each}
-			</p>
-			{#if turn.stopped}<p class="status">Stopped early</p>{/if}
-			{#if order.length > 0}
-				<ChatSources sources={turn.sources} {order} caption={turn.record.kind === 'count' ? 'Newest matches' : ''} />
-			{/if}
+			<div class={['said', { beside: order.length > 0 }]}>
+				<div>
+					<p class="words">
+						{#each turn.sentences as sentence, at (at)}
+							{@const flags = sentence.flags.map((flag) => FLAG_WORDS[flag]).join(' ') || undefined}
+							{@const last = sentence.text.lastIndexOf(' ') + 1}
+							<!-- A sentence's last word and its numbers wrap together, so a number never starts a line. -->
+							<span class={{ unconfirmed: sentence.flags.length > 0 }} title={flags}>{sentence.text.slice(0, last)}</span
+							><span class="keep"
+								><span class={{ unconfirmed: sentence.flags.length > 0 }} title={flags}
+									>{sentence.text.slice(last)}</span
+								>{#each inShownOrder(sentence.cites) as number (number)}{@const story = turn.sources[number - 1]}<a
+										class="cite-mark"
+										style:--cite-fill={sourceTone(story.source_id).bg}
+										style:--cite-text={sourceTone(story.source_id).text}
+										href={storyHref(base, story.date, story.item_id)}
+										aria-label="Source {shown.get(number)}: {story.title}"
+										title={story.title}>{shown.get(number)}</a
+									>{/each}</span
+							>{' '}
+						{/each}
+					</p>
+					{#if turn.stopped}<p class="status">Stopped early</p>{/if}
+				</div>
+				{#if order.length > 0}
+					<ChatSources sources={turn.sources} {order} caption={turn.record.kind === 'count' ? 'Newest matches' : ''} />
+				{/if}
+			</div>
 		{:else if turn.phase === 'writing'}
 			<p class="words">{streamed}<span class="caret" aria-hidden="true"></span></p>
 		{:else if turn.phase === 'failed'}
@@ -119,7 +124,7 @@
 	}
 	.question {
 		align-self: flex-end;
-		max-inline-size: 85%;
+		max-inline-size: min(85%, var(--measure));
 		border-end-end-radius: var(--radius-sm);
 		background: var(--color-accent);
 		color: var(--color-on-accent);
@@ -135,6 +140,7 @@
 		color: var(--color-text);
 	}
 	.answer {
+		container-type: inline-size;
 		border: 1px solid var(--color-rule);
 		background: var(--color-surface);
 		box-shadow: var(--shadow-sm);
@@ -161,6 +167,21 @@
 		color: var(--color-text-secondary);
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
+	}
+	.said {
+		display: grid;
+		gap: var(--space-3);
+	}
+	/* Where the bubble is wide, its stories sit beside the answer instead of stretching its lines. */
+	@container (min-width: 60rem) {
+		.said.beside {
+			grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+			align-items: start;
+			gap: var(--space-5);
+		}
+	}
+	.words {
+		max-inline-size: var(--measure);
 	}
 	.keep {
 		white-space: nowrap;

@@ -34,14 +34,28 @@
 		border-block-start: 1px solid var(--color-rule);
 		padding-block-start: var(--space-3);
 	}
+	/* The same width at which `ChatAnswer` puts the stories beside the answer. */
+	@container (min-width: 60rem) {
+		.cited {
+			border-block-start: 0;
+			border-inline-start: 1px solid var(--color-rule);
+			padding-block-start: 0;
+			padding-inline-start: var(--space-4);
+		}
+	}
 	p {
 		color: var(--color-text-tertiary);
 		font-size: var(--text-xs);
 	}
 	.sources {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--space-2);
+	}
+	/* Cards share the room a row has, without one card stretching across a wide screen. */
+	li {
+		flex: 1 1 14rem;
+		max-inline-size: 24rem;
 	}
 	a {
 		display: grid;
