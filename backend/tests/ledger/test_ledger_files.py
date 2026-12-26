@@ -503,6 +503,7 @@ def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_rea
         LedgerName.LIVE_TELEMETRY_RUNS,
         LedgerName.GARDENER,
         LedgerName.VISUAL_PRUNES,
+        LedgerName.TOPIC_QUALITY,
     }
     native = door - planner - typescript_only
 

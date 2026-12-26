@@ -1,6 +1,7 @@
 /** What is each quality measure and stage called, and how is its value and target written? */
+import type { TopicQualityRow } from "@idhazh/common-contracts";
 import type { MeasureId, QualityMeasure } from "../declare-topic-contracts";
-import { percent } from "./format-report-text";
+import { count, percent } from "./format-report-text";
 
 export const MEASURE_NAMES: Record<MeasureId, string> = {
   outlier_share: "Unassigned stories", silhouette: "Silhouette", dbcv: "DBCV density validity",
@@ -45,4 +46,21 @@ export const STAGE_NAMES: Record<string, string> = {
 export const FIT_REASONS: Record<string, string> = {
   first_run: "no saved map", recipe_changed: "encoder or settings changed", requested: "asked for",
   drift: "new stories stopped fitting", scheduled: "weekly refit",
+};
+
+/** The event-linking measures the report compares run by run. */
+export const LINKING_MEASURES: readonly {
+  name: string; value: (row: TopicQualityRow) => number | null; format: (value: number) => string;
+}[] = [
+  { name: "B-Cubed F1", value: row => row.b_cubed_f1, format: value => value.toFixed(3) },
+  { name: "CEAF-e F1", value: row => row.ceaf_e_f1, format: value => value.toFixed(3) },
+  { name: "Wrong joins", value: row => row.wrong_join_share, format: percent },
+  { name: "Missed joins", value: row => row.missed_join_share, format: percent },
+  { name: "Longest event, days", value: row => row.longest_event_days, format: count },
+  { name: "Events repeating a headline", value: row => row.repeated_headline_events, format: count },
+];
+
+export const linkingValue = (measure: (typeof LINKING_MEASURES)[number], row: TopicQualityRow) => {
+  const value = measure.value(row);
+  return value === null ? "not measured" : measure.format(value);
 };

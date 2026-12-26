@@ -1,4 +1,4 @@
-/** Which job-local routes build topic maps, name topics, digest events and score maps? */
+/** Which job-local routes build topic maps, name topics, digest events, score maps and replay event linking? */
 import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -14,7 +14,7 @@ import {
   DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
   LabelTopicResponseSchema, SCHEMA_PATH, SCORE_TOPIC_MAP_PATH, ScoreTopicMapRequestSchema, TopicMapSchema,
   TRACK_TOPICS_VERSION, TrackTopicsHealthSchema, TrackTopicsRefusalSchema, WRITE_BRIEFING_PATH,
-  WriteBriefingRequestSchema, WriteBriefingResponseSchema,
+  WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
   type GenerationRecipe, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
@@ -22,6 +22,7 @@ import { digestStoryEvent } from "./digest-story-event";
 import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { labelStoryTopic } from "./label-story-topic";
+import { linkStorySets } from "./link-story-sets";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
 import { writeBriefing } from "./write-briefing";
@@ -169,6 +170,13 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       map: request.map, settings, encoder: need(input.encoder), operation: context, signal,
     });
     return { body: TopicMapSchema.parse(map), items: map.topics.length };
+  });
+
+  route(LINK_STORY_SETS_PATH, "link-story-sets", LinkStorySetsRequestSchema, async (request, context, signal) => {
+    const linked = await linkStorySets({
+      request, settings, encoder: need(input.encoder), operation: context, signal,
+    });
+    return { body: linked, items: request.sets.length };
   });
 
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404, headers));
