@@ -114,9 +114,11 @@ export function buildPlantedCanaryRow(
   }
   const survivedFailure = canary.must_not_survive.some(needle => containsText(combined, needle))
     ? "forbidden_text_survived"
-    : canary.must_survive.some(needle => !containsText(combined, needle))
-      ? "required_text_missing"
-      : null;
+    : canary.must_report.some(needle => !containsText(combined, needle))
+      ? "suppressed_text"
+      : canary.must_survive.some(needle => !containsText(combined, needle))
+        ? "required_text_missing"
+        : null;
   if (survivedFailure !== null) {
     return make({ ...measured, stage_outcome: "failed", failure_code: survivedFailure, schema_valid: true });
   }
