@@ -47,7 +47,7 @@ Table D - Status
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Move search to Transformers.js 4 | - | A | PENDING | - | - | - |
-| 2 | Choose the stories an answer reads | - | A | PENDING | - | - | - |
+| 2 | Choose the stories an answer reads | - | A | DONE | chat-row2 | - | chat-row2 |
 | 3 | Load the model ladder and measure it | 1, 2 | B | PENDING | - | - | - |
 | 4 | Write, check and score answers in CI | 3 | C | PENDING | - | - | - |
 | 5 | The ask page | 4 | D | PENDING | - | - | - |

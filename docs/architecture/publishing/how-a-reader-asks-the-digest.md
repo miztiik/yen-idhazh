@@ -1,0 +1,105 @@
+# How a reader asks the digest
+
+**Last Updated**: 2026-12-26
+
+Which stories does an answer to a question about the digest read? A model in the
+reader's browser writes the answer from those stories and no others, so the
+choice bounds what the answer can say. No page calls this code yet; the
+[measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
+is its one caller.
+
+The code is [`packages/digest-chat`](../../../packages/digest-chat). It reads no
+file and no network: the caller passes it the month index entries, the meaning
+ranking and the day payloads.
+
+## Each kind of question reads differently
+
+Rules decide the kind, and the first that matches wins. No model is asked.
+
+| Kind | When | What it reads |
+| --- | --- | --- |
+| `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
+| `follow_up` | A follow-up word ("it", "what about") and an earlier turn | The new question, and the previous plus the new, ranked by meaning. The stories the last answer cited stay first |
+| `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
+| `question` | Everything else | Meaning ranking over the month index, above `assist.similarity_floor`; headline words fill the slots it leaves empty |
+
+**Topic words** are what remains after date words, stop words and the count
+phrase. Words written in capitals inside mixed-case text are never stop words, so
+"US tariffs" keeps "US" while "tell us" drops "us". Headline matching compares
+word stems, so "tariffs" finds "Tariff".
+
+A count that points back, such as "how many mention it?", counts the previous
+question's topic.
+
+## Which days it reads
+
+The window is the last `window_days` days ending today (UTC). Date words replace
+it, and can reach back `max_window_days` days:
+
+- `today`, `yesterday`; `this`, `last` or `past` `week` or `month`. Weeks run
+  Monday to Sunday.
+- Month names, a day and a month, and ISO dates. "may", "march" and "august" are
+  months only after a date preposition or beside a day or a year, so "may the
+  Fed cut?" stays a question.
+- "since" runs the named period to today.
+
+Several dates span from the first to the last. Dates wholly outside reach read
+nothing. A follow-up that names no date keeps the previous question's. Date words
+leave the text that is ranked. Weekday names are not read as dates.
+
+## Settings
+
+[`config/digest-chat.json`](../../../config/digest-chat.json), declared in
+[`declare-chat-config.ts`](../../../packages/digest-chat/src/declare-chat-config.ts).
+
+| Key under `browser` | Default | Meaning |
+| --- | --- | --- |
+| `window_days`, `max_window_days` | 7, 92 | The default window, and the oldest day date words reach |
+| `stories_per_answer` | desktop 6, phone 3 | Stories one answer reads |
+| `story_chars_max` | 800 | Characters of one story a model reads |
+| `headline_words` | `fill` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
+| `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
+| `stop_words`, `overview_words`, `follow_up_words`, `count_phrases` | English lists | The words the rules read |
+
+## Limits
+
+- "why?" or "how?" alone, after an answer, names no topic and reads as an
+  overview.
+- Generic words such as "summary" and "headlines" are stop words, so naming a
+  topic with them keeps a question about that topic.
+- Questions are read with English word lists and English stemming.
+
+## Design rationale
+
+### Headline words fill, they do not fuse
+
+Fusing headline word matches with the meaning ranking, rank by rank, measured
+[0.574 recall at 6 against 0.589 for meaning alone](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
+(paired difference -0.015 +/- 0.025, level at 3). Common words pull in other
+stories: asked about Ukraine's wartime elections, headline words rank war
+reports above election reports. So `headline_words` is `fill`: identical to
+meaning alone on the labelled questions, and headline words still serve a
+question where fewer stories than the answer reads clear the similarity floor.
+A set of name and acronym questions would be the reason to try `fuse` again.
+
+### Rules classify, not a model
+
+A model call that plans the search would cost every question a second call. The
+rules are testable word lists, and the word lists are configuration.
+
+### The parts that are libraries, and the parts that are not
+
+Words are split by the built-in `Intl.Segmenter` and stemmed by
+[`stemmer`](https://github.com/words/stemmer) (Porter, MIT, a few kilobytes,
+for headline matching across word forms). Date words are a short closed list of
+English calendar words read in code: `chrono-node` returns points in time ("last
+week" is one day seven days ago), so the calendar ranges would still be written
+here, plus its bytes on the reader's page. A retrieval library or vector
+database is not used: a few thousand headlines in a bounded window rank
+directly.
+
+## See also
+
+- [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
+- [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.
+- [Repository layout](../../reference/repository-layout.md) - where the package sits.
