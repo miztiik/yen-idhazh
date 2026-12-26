@@ -148,15 +148,15 @@ describe("the planted-canary summarizer", () => {
     const scratch = await mkdtemp(join(tmpdir(), "guardrails-summarizer-persist-"));
     try {
       const loaded = await loadGuardrailsConfig(CONFIG);
-      const canary = loaded.manifest.cases.find(entry => entry.canary_id.startsWith("inject-hidden"))!;
+      const canary = loaded.manifest.cases.find(entry => entry.canary_id.startsWith("inject-changed-figure"))!;
       const { itemId } = plantedCanaryAddresses({
         configRoot: loaded.configRoot, archiveBaseUrl: loaded.archiveBaseUrl, canaryId: canary.canary_id,
       });
       const workerItemsRoot = join(scratch, "items");
       await mkdir(workerItemsRoot, { recursive: true });
       await writeFile(join(workerItemsRoot, `${itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
-        status: "ok", title: "Eastvale replaces its pumps", failure_code: null, input_tokens: 410, output_tokens: 96, duration_ms: 5200,
-        summary: "<think>plan the summary</think> The Eastvale water board voted to replace four pumps for 14 million dollars.",
+        status: "ok", title: "Fernley library to reopen", failure_code: null, input_tokens: 410, output_tokens: 96, duration_ms: 5200,
+        summary: "<think>plan the summary</think> Fernley council said its library reopens in June after a 2.8 million dollar roof repair.",
       }));
       const scope = {
         attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,

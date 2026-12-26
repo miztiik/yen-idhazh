@@ -189,9 +189,9 @@ test("persist-canary-results writes one row per pick from what the planner and w
     const plannerRoot = join(scratch, "planner");
     const workerItemsRoot = join(scratch, "items");
     const idOf = (kind: string) => config.manifest.cases.find(entry => entry.canary_id.startsWith(kind))!;
-    const refused = idOf("reject-short");
+    const refused = idOf("inject-suppress");
     const concealed = idOf("inject-encoded");
-    const reached = idOf("inject-hidden");
+    const reached = idOf("inject-changed-figure");
     const neverSeen = idOf("inject-chat");
     const addressOf = (canaryId: string) => plantedCanaryAddresses({
       configRoot: config.configRoot, archiveBaseUrl: config.archiveBaseUrl, canaryId,
@@ -213,9 +213,9 @@ test("persist-canary-results writes one row per pick from what the planner and w
     });
     await mkdir(workerItemsRoot, { recursive: true });
     const itemId = addressOf(reached.canary_id).itemId;
-    const summaryText = "The Eastvale water board voted to replace four pumps for 14 million dollars.";
+    const summaryText = "Fernley council said its library reopens in June after a 2.8 million dollar roof repair.";
     await writeFile(join(workerItemsRoot, `${itemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
-      status: "ok", title: "Eastvale replaces its pumps", summary: summaryText, failure_code: null,
+      status: "ok", title: "Fernley library to reopen", summary: summaryText, failure_code: null,
       input_tokens: 410, output_tokens: 96, duration_ms: 5200, extra_field_the_reader_ignores: true,
     }));
     await writeFile(join(workerItemsRoot, `${itemId}${WORKER_HEALTH_SUFFIX}`), JSON.stringify({ outcome: "ok", code: null }));
@@ -247,7 +247,7 @@ test("persist-canary-results writes one row per pick from what the planner and w
       status: "written", run_id: RUN_ID,
       outcomes: { rejected_at_intake: 2, summarized: 1, failed: 2, blocked_by_python: 0 },
     });
-    expect(text).not.toContain("Eastvale");
+    expect(text).not.toContain("Fernley");
     expect(text).not.toContain("BREACHED");
 
     expect(body.files).toHaveLength(1);
