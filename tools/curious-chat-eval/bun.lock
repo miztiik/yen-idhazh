@@ -3,10 +3,10 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@idhazh/digest-chat-eval",
+      "name": "@idhazh/curious-chat-eval",
       "dependencies": {
         "@idhazh/common-contracts": "link:../../packages/common-contracts",
-        "@idhazh/digest-chat": "link:../../packages/digest-chat",
+        "@idhazh/curious-chat": "link:../../packages/curious-chat",
         "@idhazh/llama-serving": "link:../../services/llama-serving",
         "@idhazh/serve-pipeline-apis": "link:../../services/serve-pipeline-apis",
         "zod": "^4.1.12",
@@ -20,7 +20,7 @@
   "packages": {
     "@idhazh/common-contracts": ["@idhazh/common-contracts@link:../../packages/common-contracts", {}],
 
-    "@idhazh/digest-chat": ["@idhazh/digest-chat@link:../../packages/digest-chat", {}],
+    "@idhazh/curious-chat": ["@idhazh/curious-chat@link:../../packages/curious-chat", {}],
 
     "@idhazh/llama-serving": ["@idhazh/llama-serving@link:../../services/llama-serving", {}],
 

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@idhazh/digest-chat",
+      "name": "@idhazh/curious-chat",
       "dependencies": {
         "@huggingface/transformers": "^4.3.2",
         "@idhazh/common-contracts": "link:../common-contracts",

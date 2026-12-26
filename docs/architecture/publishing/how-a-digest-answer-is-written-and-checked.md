@@ -9,7 +9,7 @@ before a reader sees it? The
 [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
 scores it.
 
-The code is in [`packages/digest-chat`](../../../packages/digest-chat):
+The code is in [`packages/curious-chat`](../../../packages/curious-chat):
 `build-answer-prompt.ts`, `check-answer.ts` and `run-chat-turn.ts`.
 
 ## One turn
@@ -89,8 +89,8 @@ do not say why, but ..." is a claim.
 
 ## Settings
 
-Under `browser` in [`config/digest-chat.json`](../../../config/digest-chat.json),
-declared in [`declare-chat-config.ts`](../../../packages/digest-chat/src/declare-chat-config.ts).
+Under `browser` in [`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json),
+declared in [`declare-chat-config.ts`](../../../packages/curious-chat/src/declare-chat-config.ts).
 
 | Key | Default | Meaning |
 | --- | --- | --- |

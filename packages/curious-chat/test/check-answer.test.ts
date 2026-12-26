@@ -4,7 +4,7 @@ import { ChatConfigSchema } from "../src/declare-chat-config";
 import { runChatTurn, type AnswerModel, type TurnStory } from "../src/run-chat-turn";
 
 const { browser: settings } = ChatConfigSchema.parse(
-  await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json(),
+  await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
 
 // A word-count encoder over a few words: enough to tell the stories apart.

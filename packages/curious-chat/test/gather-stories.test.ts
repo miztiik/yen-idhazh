@@ -3,7 +3,7 @@ import { ChatConfigSchema } from "../src/declare-chat-config";
 import { gatherStories, type DigestReader, type PublishedDay } from "../src/gather-stories";
 
 const { browser: settings } = ChatConfigSchema.parse(
-  await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json(),
+  await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
 const TODAY = "2026-12-26";
 

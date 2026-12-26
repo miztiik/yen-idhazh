@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { LadderStep } from "@idhazh/digest-chat/chat-config";
+import type { LadderStep } from "@idhazh/curious-chat/chat-config";
 import { listEvalProfiles } from "../src/list-eval-profiles";
 
 const step = (id: string, device: LadderStep["device"], on_phones: boolean) =>

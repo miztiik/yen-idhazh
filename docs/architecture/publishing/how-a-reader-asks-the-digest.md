@@ -10,9 +10,9 @@ loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. The
 [measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
 measures the choice.
 
-The code is [`packages/digest-chat`](../../../packages/digest-chat). The story
+The code is [`packages/curious-chat`](../../../packages/curious-chat). The story
 choice reads no file and no network:
-[`gather-stories.ts`](../../../packages/digest-chat/src/gather-stories.ts) takes
+[`gather-stories.ts`](../../../packages/curious-chat/src/gather-stories.ts) takes
 a reader of month indexes, day payloads and the meaning ranking, which the site
 implements with its own loaders and search encoder.
 
@@ -49,7 +49,7 @@ take the room left. Before the first question it offers `browser.suggestions`.
   sees no story, shown apart as "From the model, not the digest", tagged "No
   sources".
 - "Save this conversation" downloads the
-  [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).
+  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the
   browser's cache before the next answer.
@@ -99,8 +99,8 @@ leave the text that is ranked. Weekday names are not read as dates.
 
 ## Settings
 
-[`config/digest-chat.json`](../../../config/digest-chat.json), declared in
-[`declare-chat-config.ts`](../../../packages/digest-chat/src/declare-chat-config.ts).
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
+[`declare-chat-config.ts`](../../../packages/curious-chat/src/declare-chat-config.ts).
 
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |

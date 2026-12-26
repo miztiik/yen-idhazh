@@ -34,7 +34,7 @@ async function main(root: string, args: string[]) {
     if (response.status !== 200) throw new Error(`the scorer answered ${response.status} for ${record.case_id}`);
     const { score } = ScoreResult.parse(await readOwnedResponse(response, MAX_RESPONSE_BYTES));
     grades.push({ case_id: record.case_id, score });
-    writeLogLine(JSON.stringify({ event: "digest-chat-eval.case.scored", case_id: record.case_id, score }));
+    writeLogLine(JSON.stringify({ event: "curious-chat-eval.case.scored", case_id: record.case_id, score }));
   }
   await writeRecords(root, out, FAITHFULNESS_FILE,
     FaithfulnessFileSchema.parse({ version: EVAL_RECORDS_VERSION, grades }));

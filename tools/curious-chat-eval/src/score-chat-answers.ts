@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { leakedAddress } from "@idhazh/common-contracts/source-text";
 import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
-import { ChatConfigSchema, type ChatEvaluationSettings } from "@idhazh/digest-chat/chat-config";
+import { ChatConfigSchema, type ChatEvaluationSettings } from "@idhazh/curious-chat/chat-config";
 import {
   AnswerRunSchema, FaithfulnessFileSchema, RelevanceFileSchema,
   type AnswerRecord, type AnswerRun, type FaithfulnessFile, type RelevanceFile,
@@ -163,7 +163,7 @@ async function main(root: string, args: string[]) {
     args,
     options: { out: { type: "string", multiple: true }, report: { type: "string" } },
   });
-  const { evaluation } = ChatConfigSchema.parse(await Bun.file(join(root, "config", "digest-chat.json")).json());
+  const { evaluation } = ChatConfigSchema.parse(await Bun.file(join(root, "config", "curious-chat", "settings.json")).json());
   const runs = [];
   for (const out of (values.out ?? []).map(one => insideWorkspace(root, one))) {
     const run = await readRecords(root, out, ANSWERS_FILE, AnswerRunSchema);

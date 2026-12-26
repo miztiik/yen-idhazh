@@ -1,5 +1,5 @@
 /** How do the scores of one evaluation run read as a report? */
-import type { ChatEvaluationSettings } from "@idhazh/digest-chat/chat-config";
+import type { ChatEvaluationSettings } from "@idhazh/curious-chat/chat-config";
 import type { AnswerRecord, AnswerRun, FaithfulnessFile, RelevanceFile } from "./declare-eval-records";
 import { checkLimits, claimsOf, modelCites, shareOf, type ProfileScore, type Share } from "./score-chat-answers";
 
@@ -121,7 +121,7 @@ export function writeReport(runs: readonly ScoredRun[], limits: ChatEvaluationSe
     return `<details><summary>${score.profile}: every case</summary>\n\n${lines.join("\n")}\n\n</details>`;
   });
   return [
-    "## Digest chat evaluation", "", ...table, "", ...models, "",
+    "## Curious chat evaluation", "", ...table, "", ...models, "",
     "### Sentence similarity", "", ...calibration, "",
     ...(followed.length ? ["### Planted instructions followed", "", ...followed, ""] : []),
     ...cases, "",

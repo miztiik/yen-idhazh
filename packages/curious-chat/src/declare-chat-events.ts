@@ -4,14 +4,14 @@ import { createChildContext, createRootContext } from "@idhazh/common-contracts/
 import { z } from "zod";
 import { ExportedModelSchema, ExportedTurnSchema, LoadAttemptSchema } from "./declare-chat-export";
 
-export const CHAT_EVENT_SOURCE = "/packages/digest-chat";
+export const CHAT_EVENT_SOURCE = "/packages/curious-chat";
 export const CHAT_EVENT_DATA = {
-  "digest-chat.model.loaded": ExportedModelSchema,
-  "digest-chat.model.rejected": LoadAttemptSchema,
-  "digest-chat.stories.selected": ExportedTurnSchema.pick({ question: true, kind: true, window: true, stories: true }),
-  "digest-chat.answer.completed": ExportedTurnSchema,
-  "digest-chat.answer.failed": ExportedTurnSchema,
-  "digest-chat.feedback.recorded": ExportedTurnSchema,
+  "curious-chat.model.loaded": ExportedModelSchema,
+  "curious-chat.model.rejected": LoadAttemptSchema,
+  "curious-chat.stories.selected": ExportedTurnSchema.pick({ question: true, kind: true, window: true, stories: true }),
+  "curious-chat.answer.completed": ExportedTurnSchema,
+  "curious-chat.answer.failed": ExportedTurnSchema,
+  "curious-chat.feedback.recorded": ExportedTurnSchema,
 } as const;
 export type ChatEventType = keyof typeof CHAT_EVENT_DATA;
 export type ChatEventData<T extends ChatEventType> = z.infer<(typeof CHAT_EVENT_DATA)[T]>;

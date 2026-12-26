@@ -1,5 +1,5 @@
 /** What do the steps of one evaluation run write for each other to read? */
-import { CASE_KINDS } from "@idhazh/digest-chat/chat-cases";
+import { CASE_KINDS } from "@idhazh/curious-chat/chat-cases";
 import { z } from "zod";
 
 export const EVAL_RECORDS_VERSION = "2026-12-26";

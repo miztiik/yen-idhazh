@@ -1,8 +1,8 @@
 /** Which fresh worker holds one ladder step's model, and how does the page talk to it? */
 import { base } from '$app/paths';
-import type { LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
-import type { ChatMessage, ChatReply } from '../../../../packages/digest-chat/src/load-chat-model';
-import type { AnswerModel } from '../../../../packages/digest-chat/src/run-chat-turn';
+import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { ChatMessage, ChatReply } from '../../../../packages/curious-chat/src/load-chat-model';
+import type { AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
 import type { ChatWorkerAnswer, ChatWorkerRequest } from './chat-model-worker';
 import workerUrl from './chat-model-worker?worker&url';
 import { loadMarked } from './mark-model-loads';

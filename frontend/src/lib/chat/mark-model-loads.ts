@@ -1,11 +1,11 @@
 /** How is a model load marked, so a tab that dies leaves a trace and a live load is not read as one? */
-import type { LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
+import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import {
 	findCrashedSteps,
 	forgetLoadMarks,
 	markLoadStarted,
 	type MarkStorage
-} from '../../../../packages/digest-chat/src/keep-load-marks';
+} from '../../../../packages/curious-chat/src/keep-load-marks';
 
 // Held while a tab loads a step, so another tab does not take its mark for a crash.
 const LOCK_PREFIX = 'idhazh:chat-load:';

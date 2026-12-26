@@ -1,15 +1,15 @@
 /** What has this visit asked, and how was each question answered? */
 import { embedQuery } from '$lib/assist/loader';
-import type { CheckedSentence } from '../../../../packages/digest-chat/src/check-answer';
-import type { BrowserChatSettings } from '../../../../packages/digest-chat/src/declare-chat-config';
-import type { ExportedTurn } from '../../../../packages/digest-chat/src/declare-chat-export';
-import { gatherStories, type DigestReader } from '../../../../packages/digest-chat/src/gather-stories';
+import type { CheckedSentence } from '../../../../packages/curious-chat/src/check-answer';
+import type { BrowserChatSettings } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
+import { gatherStories, type DigestReader } from '../../../../packages/curious-chat/src/gather-stories';
 import {
 	recordTurn,
 	rememberTurn,
 	type RememberedTurn
-} from '../../../../packages/digest-chat/src/record-chat-turn';
-import { recallFromMemory, runChatTurn, type AnswerModel } from '../../../../packages/digest-chat/src/run-chat-turn';
+} from '../../../../packages/curious-chat/src/record-chat-turn';
+import { recallFromMemory, runChatTurn, type AnswerModel } from '../../../../packages/curious-chat/src/run-chat-turn';
 import { reasonOf, type ChatRecorder } from './hold-chat-model.svelte';
 
 export interface SourceStory {
@@ -93,7 +93,7 @@ export class Conversation {
 			turn.sources = gathered.stories.map(({ date, item_id, title, source_name, source_id }) =>
 				({ date, item_id, title, source_name, source_id }));
 			const selected = $state.snapshot(turn.record);
-			this.record('digest-chat.stories.selected',
+			this.record('curious-chat.stories.selected',
 				{ question, kind: selected.kind, window: selected.window, stories: selected.stories });
 			turn.phase = 'writing';
 			const result = await runChatTurn(
@@ -110,11 +110,11 @@ export class Conversation {
 			turn.sentences = result.checked.sentences;
 			this.history.push(rememberTurn(question, result));
 			turn.phase = 'done';
-			this.record('digest-chat.answer.completed', $state.snapshot(turn.record));
+			this.record('curious-chat.answer.completed', $state.snapshot(turn.record));
 		} catch (error) {
 			turn.record.error = reasonOf(error);
 			turn.phase = 'failed';
-			this.record('digest-chat.answer.failed', $state.snapshot(turn.record));
+			this.record('curious-chat.answer.failed', $state.snapshot(turn.record));
 		} finally {
 			this.busy = false;
 		}
@@ -141,6 +141,6 @@ export class Conversation {
 
 	rate(turn: ShownTurn, thumb: Feedback['thumb'], reason: Feedback['reason']): void {
 		turn.record.feedback = { thumb, reason };
-		this.record('digest-chat.feedback.recorded', $state.snapshot(turn.record));
+		this.record('curious-chat.feedback.recorded', $state.snapshot(turn.record));
 	}
 }
