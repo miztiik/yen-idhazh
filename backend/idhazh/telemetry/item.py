@@ -21,13 +21,13 @@ from idhazh import native_ledger
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.first_kept_day import Window, first_kept_day
-from idhazh.ledger.filenames import PRE_IDENTITY_TRACE, parse_segment_name
 from idhazh.telemetry.spans import Span
 from idhazh.telemetry.traces import (
     TRACE_SUFFIX,
     committed_trace_day_path,
     committed_trace_path,
 )
+from idhazh.writer_filenames import PRE_IDENTITY_TRACE, parse_segment_name
 
 
 class _TraceDeclaration(BaseModel):
