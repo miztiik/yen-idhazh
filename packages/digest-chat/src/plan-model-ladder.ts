@@ -9,13 +9,12 @@ export interface PlannedStep {
 }
 
 export function planModelLadder(
-  settings: Pick<BrowserChatSettings, "ladder" | "start_step_on_phones">,
+  settings: Pick<BrowserChatSettings, "ladder">,
   device: DeviceReport,
   crashed: ReadonlySet<string>,
 ): PlannedStep[] {
-  const start = device.mobile ? settings.ladder.findIndex(step => step.id === settings.start_step_on_phones) : 0;
-  return settings.ladder.map((step, index) => {
-    const shortfall = index < start ? `phones start at ${settings.start_step_on_phones}` : findShortfall(step, device);
+  return settings.ladder.map(step => {
+    const shortfall = findShortfall(step, device);
     if (shortfall !== null) return { step, passedOver: { outcome: "skipped", reason: shortfall } };
     if (!crashed.has(step.id)) return { step, passedOver: null };
     const reason = "the tab closed while loading this model on an earlier visit";
@@ -24,6 +23,7 @@ export function planModelLadder(
 }
 
 function findShortfall(step: LadderStep, device: DeviceReport): string | null {
+  if (device.mobile && !step.on_phones) return "not offered on phones";
   if (step.device !== "webgpu") return null;
   if (!device.webgpu) return "this browser has no WebGPU";
   if (step.needs_shader_f16 && !device.shader_f16) return "the GPU has no 16-bit float support (shader-f16)";
