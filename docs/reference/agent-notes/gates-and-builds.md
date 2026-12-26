@@ -90,11 +90,6 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   ```powershell
   gh api repos/<account/repo>/actions/runs/<run-id>/jobs --jq '.jobs[].steps[] | "\(.conclusion) \(.name)"'
   ```
-- **Windows prints the correct rows, but that does not prove a clean exit on Linux.**
-  Windows does not run an engine thread's shutdown cleanup in the same way; Linux
-  with Python 3.12 can abort, and Python 3.14 can hang. Run
-  `backend/tests/ledger/test_engine_threads.py` on `ubuntu-latest` with Python
-  3.12 to compare thread counts around each engine call.
 - **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over one test file stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
 - Confirm the interpreter and imported package belong to the intended environment and checkout. Use the documented `IDHAZH_PYTHON` setting for frontend commands that invoke Python.
 - **A tokenizer advisory can print a closed-stream traceback without refusing

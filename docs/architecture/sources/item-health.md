@@ -77,8 +77,8 @@ These files carry one item-health row, and each owns one thing:
 | `backend/idhazh/native_ledger.py` | the Python read for hand tools: `load_days` for named days and `load_ledger_rows` for the whole ledger, answered by the TypeScript reader |
 
 **One definition of the column list.** A raw file's columns are the contract's
-fields in order, which `backend/tests/ledger/test_ledger_column_parity.py` holds
-the Zod copy to, and `ItemHealthRow.csv_columns` returns the same
+fields in order, which `backend/tests/contracts/test_native_typescript_bindings.py`
+holds the Zod copy to, and `ItemHealthRow.csv_columns` returns the same
 `tuple(model_fields)` for the published projection. A writer and a reader cannot
 disagree, and there is no second list to forget.
 
@@ -323,9 +323,9 @@ which job wrote the row, which the ledger door's own `job` names. It reads
 the job the model server runs in, and `assemble` never fills it: that stage runs
 once for the whole day on a machine that read none of these items.
 
-**With `machine_shard` it matches the whole of `ledger.HOST_FINGERPRINT_KEY`**,
-which is `date`, `run_id`, `job`, `shard` - the key the host-fingerprint ledger
-files one row a job under
+**With `machine_shard` it matches the host key declared by
+`LEDGER_DECLARATIONS["host-fingerprint"]`**, which is `date`, `run_id`, `job`,
+`shard` - the key the host-fingerprint ledger files one row a job under
 ([../../reference/host-metrics.md](../../reference/host-metrics.md)). So the
 question "which processor summarized this item, and what could it do" is one
 equality:
@@ -354,9 +354,10 @@ whole archive on the first run after the column landed.
 **The pair is also what settles a contested row.** The key has no machine cell,
 so a work shard and `assemble` recording one item are the same record to a
 reader. File order cannot be what decides between them - a reader that ordered
-files by name would put `assemble` first - so `ledger.ITEM_HEALTH_RULE` says it
-out loud: a row naming a `machine_job` beats a row that does not, and the door's
-reader applies it ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
+files by name would put `assemble` first - so the item-health declaration's
+`preferMachineItemHealth` rule says it out loud: a row naming a `machine_job`
+beats a row that does not, and the door's reader applies it
+([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
 ### What the machine had, against what a process held
 

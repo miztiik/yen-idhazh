@@ -40,7 +40,7 @@ export type MaintainedSource = Readonly<{
   file_sha256: string;
 }>;
 
-/** What a settlement noticed and an orchestrator may report: Python logged both. */
+/** What a settlement noticed and an orchestrator may report. */
 export type PeriodNotices = Readonly<{
   droppedCells: readonly DroppedCellNotice[];
   unreadablePreferences: readonly UnreadablePreferenceNotice[];

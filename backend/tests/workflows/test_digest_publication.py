@@ -9,10 +9,11 @@ import pytest
 from support.git_origin import an_origin, git, quiet_git
 from support.paths import CONFIG_DIR, REPO_ROOT
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
+from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.task_performance import TaskPerformanceRow
 
 
@@ -52,7 +53,9 @@ def test_native_digest_work_and_serving_receipts_share_the_verified_opening(
     }])
     opening = json.loads(captured)["opening"]
     (receipt,) = opening["files"]
-    (opened,) = ledger.load([private / "state" / receipt["path"]], model=HostHardwareRow)
+    (opened,) = native_ledger.load_days(
+        private / "state", LedgerName.HOST_FINGERPRINT, [day], model=HostHardwareRow
+    )
     assert (opened.job, opened.pipeline_name, opened.task_name, opened.shard) == (
         "work", "digest", "work", job.shard,
     )
@@ -73,10 +76,11 @@ def test_native_digest_work_and_serving_receipts_share_the_verified_opening(
     for line in replies:
         reply = json.loads(line)
         row = TaskPerformanceRow.model_validate(reply["row"])
-        (stored_path,) = (private / "state" / file["path"] for file in reply["files"])
-        assert ledger.load([stored_path], model=TaskPerformanceRow) == [row]
         assert row.host_unit_id == host_unit
         rows.append(row)
+    assert native_ledger.load_days(
+        private / "state", LedgerName.TASK_PERFORMANCE, [day], model=TaskPerformanceRow
+    ) == rows
     work, serving = rows
     assert (work.task_name, serving.task_name) == ("work", "serve-summarizer")
     assert (work.machine_memory_available_min_kib, work.machine_memory_total_kib) == (4000, 16000)

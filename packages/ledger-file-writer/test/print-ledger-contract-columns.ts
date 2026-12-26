@@ -6,7 +6,7 @@ import type { LogicalType } from "../src/index";
 
 type RowContract = { schemaVersion: string; schema: z.ZodType };
 
-// The same canonical shape the Python parity test builds from `file_columns`.
+// The same canonical shape the Python binding derives from each Pydantic model.
 function shapeOf(type: LogicalType): Record<string, unknown> {
   if (type.kind === "scalar") return { kind: "scalar", nullable: type.nullable, scalar: type.scalar };
   if (type.kind === "list") {
