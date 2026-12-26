@@ -223,6 +223,7 @@
     "reject_contaminated": false,
     "reject_not_prose": false,
     "reject_too_short": true,
+    "report_styled_hidden_words": 5,
     "request_timeout_seconds": 20.0,
     "truncation_cap_tokens": 20000,
     "user_agent": "yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)"

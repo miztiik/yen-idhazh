@@ -14,6 +14,8 @@ export const ExtractionControlsSchema = z.object({
   corroboration_ratio_max: z.number().finite().gt(1), corroboration_min_words: z.int().min(1),
   reject_not_prose: z.boolean(), reject_too_short: z.boolean(),
   reject_boilerplate: z.boolean(), reject_contaminated: z.boolean(),
+  // Report, without removing, a page hiding at least this many words with styles the extractor keeps.
+  report_styled_hidden_words: z.int().min(1).default(5),
   semantic_fallback: FeedSemanticFallbackConfigSchema,
   press_release_filter: FeedPressReleaseFilterSchema,
 });
