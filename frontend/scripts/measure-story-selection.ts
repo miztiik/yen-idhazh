@@ -66,9 +66,12 @@ env.useFSCache = false;
 env.useBrowserCache = false;
 env.localModelPath = fileURLToPath(new URL('../static/assist/models/', import.meta.url));
 const extract = await pipeline('feature-extraction', ENCODER_PATH, { dtype: 'q8' });
-extract.tokenizer.model_max_length = assist.max_tokens;
-const embed = async (text: string): Promise<number[]> =>
-	(await extract(text, { pooling: 'mean', normalize: true })).tolist()[0];
+const embed = async (text: string): Promise<number[]> => {
+	// A tab cuts a query at assist.max_tokens. Transformers.js 4 will not let a caller set that cap, so a
+	// longer query fails here rather than being read further than a tab would read it.
+	if (extract.tokenizer.encode(text).length > assist.max_tokens) throw new Error('A query is longer than the cap.');
+	return (await extract(text, { pooling: 'mean', normalize: true })).tolist()[0];
+};
 
 const recall = new Map(SLOTS.map((slots) => [slots, ARMS.map((): number[] => [])]));
 const otherKinds: string[] = [];
