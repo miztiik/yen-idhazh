@@ -18,9 +18,9 @@
  *
  * **What opening it widens, stated rather than implied.** `connect-src` gains
  * one origin for the drawings valve, since 2026-09-10 the origins the encoder's
- * failover leg reaches, and since 2026-09-28 the one the query engine downloads
- * its add-ons from - every one of them computed here from our own config at
- * build time. No payload field, no model output and no fetched text
+ * failover leg reaches, since 2026-09-28 the one the query engine downloads
+ * its add-ons from, and the origins the chat models download from - every one
+ * of them computed here from our own config at build time. No payload field, no model output and no fetched text
  * can reach any of them (Guardrail #11), and `'self'` stays first in the list, so
  * every request the page already makes is unaffected.
  *
@@ -45,6 +45,29 @@ import { fileURLToPath } from 'node:url';
 
 /** The tunable knobs. Same file `backend/idhazh/contracts/app_config.py` validates. */
 const CONFIG_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', 'config', 'idhazh.json');
+
+/** Asking the digest's own settings, declared in `packages/digest-chat`. */
+const CHAT_CONFIG_FILE = join(dirname(CONFIG_FILE), 'digest-chat.json');
+
+/**
+ * The origins the chat models download from, for `connect-src`; none while the
+ * build publishes no page that loads one.
+ *
+ * `browser.model_host` is where the files are asked for, and `browser.model_cdn_origins`
+ * is where it redirects the large ones: a browser checks a redirect target too.
+ *
+ * @returns {string[]}
+ */
+export function chatModelOrigins() {
+	if (!existsSync(CHAT_CONFIG_FILE)) return [];
+	try {
+		const browser = JSON.parse(readFileSync(CHAT_CONFIG_FILE, 'utf8'))?.browser;
+		if (!browser?.enabled && !browser?.test_page_enabled) return [];
+		return [browser.model_host, ...(browser.model_cdn_origins ?? [])].map((value) => new URL(value).origin);
+	} catch {
+		return [];
+	}
+}
 
 /**
  * The prefix a drawing's committed path is joined onto, or `''` for this site.

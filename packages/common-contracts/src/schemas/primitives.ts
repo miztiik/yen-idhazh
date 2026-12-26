@@ -5,7 +5,7 @@ import { CONTRACT_VERSION } from "../version";
 
 export const VersionSchema = z.literal(CONTRACT_VERSION).default(CONTRACT_VERSION);
 export const SchemaVersionSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?$/);
-export const DateStampSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export { DateStampSchema } from "./date-stamp.schema";
 export const MonthStampSchema = z.string().regex(/^\d{4}-\d{2}$/);
 export const YearStampSchema = z.string().regex(/^\d{4}$/);
 export const TimestampSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);

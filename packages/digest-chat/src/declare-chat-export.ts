@@ -1,0 +1,76 @@
+/** What does a saved chat export hold? */
+import { z } from "zod";
+import type { QuestionKind } from "./classify-question";
+
+export const CHAT_EXPORT_VERSION = "2026-12-26";
+export const CHAT_EXPORT_CHANGELOG = [{
+  version: "2026-12-26",
+  change: "Declare the export: app build, model and device, load attempts, and each turn with its stories, "
+    + "prompt, answer, flags, timings, feedback and error.",
+  why: "A saved file is how a device that only the reader has can be compared and graded.",
+}] as const;
+
+const Ms = z.number().nonnegative();
+const Count = z.int().nonnegative();
+const Day = z.iso.date();
+
+export const ExportedModelSchema = z.strictObject({
+  id: z.string().describe("The ladder step that loaded."),
+  repo: z.string(),
+  revision: z.string().regex(/^[0-9a-f]{40}$/).nullable()
+    .describe("The model commit whose files were downloaded; null when the host did not name it."),
+  dtype: z.string(),
+  device: z.enum(["webgpu", "wasm"]),
+});
+export type ExportedModel = z.infer<typeof ExportedModelSchema>;
+
+export const DeviceReportSchema = z.strictObject({
+  user_agent: z.string(),
+  mobile: z.boolean().describe("A phone or tablet, which starts further down the ladder."),
+  webgpu: z.boolean(),
+  shader_f16: z.boolean(),
+  max_binding_bytes: Count.describe("The largest buffer the GPU binds at once; 0 without WebGPU."),
+});
+export type DeviceReport = z.infer<typeof DeviceReportSchema>;
+
+export const LoadAttemptSchema = z.strictObject({
+  step_id: z.string(),
+  outcome: z.enum(["ready", "skipped", "failed", "tab_died"]),
+  reason: z.string().nullable().describe("Why the step was passed over or failed; null when it loaded."),
+  ms: Ms.nullable().describe("Time to download, load and warm up; null when nothing ran."),
+});
+export type LoadAttempt = z.infer<typeof LoadAttemptSchema>;
+
+export const ExportedTurnSchema = z.strictObject({
+  question: z.string(),
+  kind: z.enum(["question", "overview", "follow_up", "count"] satisfies QuestionKind[]),
+  window: z.strictObject({ from: Day, to: Day }).nullable().describe("UTC days searched, both included."),
+  stories: z.array(z.strictObject({ date: Day, item_id: z.string(), score: z.number(), cited: z.boolean() })),
+  prompt: z.string(),
+  answer: z.string(),
+  memory_answer: z.string().nullable(),
+  flags: z.array(z.enum(["uncited_sentence", "unsupported_sentence", "unsupported_number"])),
+  timings: z.strictObject({
+    first_word_ms: Ms.nullable(),
+    prefill_tokens: Count.nullable(),
+    prefill_tps: z.number().nonnegative().nullable(),
+    decode_tokens: Count.nullable(),
+    decode_tps: z.number().nonnegative().nullable(),
+  }),
+  feedback: z.strictObject({
+    thumb: z.enum(["up", "down"]),
+    reason: z.enum(["wrong", "not_in_stories", "missed_something", "too_slow"]).nullable(),
+  }).nullable(),
+  error: z.string().nullable(),
+});
+export type ExportedTurn = z.infer<typeof ExportedTurnSchema>;
+
+export const ChatExportSchema = z.strictObject({
+  version: z.literal(CHAT_EXPORT_VERSION),
+  app_build: z.string(),
+  model: ExportedModelSchema.nullable().describe("Null when no step loaded."),
+  device: DeviceReportSchema,
+  load_attempts: z.array(LoadAttemptSchema),
+  turns: z.array(ExportedTurnSchema),
+});
+export type ChatExport = z.infer<typeof ChatExportSchema>;

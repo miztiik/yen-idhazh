@@ -48,7 +48,7 @@ Table D - Status
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Move search to Transformers.js 4 | - | A | DONE | chat-row1 | - | chat-row1 |
 | 2 | Choose the stories an answer reads | - | A | DONE | chat-row2 | - | chat-row2 |
-| 3 | Load the model ladder and measure it | 1, 2 | B | PENDING | - | - | - |
+| 3 | Load the model ladder and measure it | 1, 2 | B | DONE | chat-row3 | - | chat-row3 |
 | 4 | Write, check and score answers in CI | 3 | C | PENDING | - | - | - |
 | 5 | The ask page | 4 | D | PENDING | - | - | - |
 | 6 | Follow-ups, thumbs and export | 5 | E | PENDING | - | - | - |
