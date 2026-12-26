@@ -6,15 +6,20 @@ import { z } from "zod";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
-  LABEL_TOPIC_PATH, LabelTopicResponseSchema, SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION,
-  WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
+  LABEL_TOPIC_PATH, LabelTopicResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema,
+  SCORE_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, WRITE_BRIEFING_PATH, WriteBriefingResponseSchema,
 } from "./declare-topic-contracts";
+import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
+import { writeQualityRow } from "./hold-quality-row";
+import { measureRunQuality } from "./measure-run-quality";
+import { readReceipts } from "./measure-topic-stage";
 import { mountTopicLabels } from "./mount-topic-labels";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
 import { readMachineFacts } from "./report/read-machine-facts";
+import { readQualityFacts } from "./report/read-quality-facts";
 import { renderReportPage } from "./report/render-report-page";
 import { renderRunSummary } from "./report/render-run-summary";
 import { superviseTopicTask } from "./supervise-topic-task";
@@ -106,17 +111,27 @@ async function main(argv: readonly string[]) {
   } else if (command === "score") {
     if (values["encoder-binding"] === undefined) throw new Error("Run score under the text encoder task");
     const map = await readMap(mapFile);
+    const quality = await loadQualitySettings(root);
+    const telemetry = join(root, out, "telemetry");
+    const date = (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
+      const row = await measureRunQuality({
+        root, map: scored, settings, quality, date, runId: process.env.GITHUB_RUN_ID ?? "0", signal,
+        linkSets: request => call(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, settings, signal),
+      });
+      await writeQualityRow(telemetry, row);
+      process.stdout.write(`${JSON.stringify(row)}\n`);
     });
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
-    const summary = renderRunSummary(map, machine);
+    const quality = await readQualityFacts(root, join(root, out, "telemetry"));
+    const summary = renderRunSummary(map, machine, quality);
     await writeAtomic(join(root, out, "topic-report.html"),
-      renderReportPage(map, { machine, digestFloor: settings.digests.faithfulness_floor }));
+      renderReportPage(map, { machine, digestFloor: settings.digests.faithfulness_floor, quality }));
     await writeAtomic(join(root, out, "summary.md"), summary);
     if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   } else {

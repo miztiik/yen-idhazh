@@ -21,7 +21,7 @@ import { stripPublisherName } from "./strip-publisher-name";
 
 export const documentText = (story: Pick<Story, "title" | "summary">) => `${story.title}. ${story.summary}`;
 
-const storyTime = (story: Story) => Date.parse(story.published_at ?? `${story.date}T00:00:00Z`);
+export const storyTime = (story: Story) => Date.parse(story.published_at ?? `${story.date}T00:00:00Z`);
 
 function majorityTopic(groups: readonly StoryGroup[]): number {
   const votes = new Map<number, number>();
@@ -31,27 +31,32 @@ function majorityTopic(groups: readonly StoryGroup[]): number {
   return [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? -1;
 }
 
-async function requireVectors(encoder: StoryEncoder, texts: string[], operation: OperationMetadata, signal: AbortSignal) {
+export async function requireVectors(encoder: StoryEncoder, texts: string[], operation: OperationMetadata, signal: AbortSignal) {
   const vectors = await encoder.encode(texts, operation, signal);
   if (vectors.some(vector => vector === null)) throw new Error("The encoder skipped a required text");
   return vectors as number[][];
 }
 
+/** One story group as the event linker reads it. */
+export function toLinkableGroup(
+  groupId: string, members: readonly Story[], representative: Story, vector: readonly number[],
+): LinkableGroup {
+  const times = members.map(storyTime);
+  return {
+    group_id: groupId,
+    text: documentText(representative),
+    vector,
+    anchors: extractArticleEventAnchors(representative),
+    first_at: Math.min(...times),
+    last_at: Math.max(...times),
+  };
+}
+
 function linkGroups(
   grouped: GroupedStories, groups: readonly StoryGroup[], eventVectors: number[][], policy: TrackTopicsSettings["events"],
 ): StoryEvent[] {
-  const linkable: LinkableGroup[] = groups.map((group, index) => {
-    const times = grouped.members[index]!.map(storyTime);
-    const representative = grouped.representatives[index]!;
-    return {
-      group_id: group.group_id,
-      text: documentText(representative),
-      vector: eventVectors[index]!,
-      anchors: extractArticleEventAnchors(representative),
-      first_at: Math.min(...times),
-      last_at: Math.max(...times),
-    };
-  });
+  const linkable = groups.map((group, index) => toLinkableGroup(
+    group.group_id, grouped.members[index]!, grouped.representatives[index]!, eventVectors[index]!));
   const groupById = new Map(groups.map(group => [group.group_id, group]));
   return linkStoryEvents(linkable, policy).map((event): StoryEvent => {
     const eventGroups = event.group_ids.map(id => groupById.get(id)!);

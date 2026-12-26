@@ -1,0 +1,11 @@
+{
+  "version": "2026-12-26",
+  "changelog": [
+    {"version": "2026-12-26", "change": "Declare the labelled pairs replayed for event linking and the report's trend length."}
+  ],
+  "labelled_pairs": {
+    "pairs_file": "corpus/encoder-comparison-1/judgments/pairs.json",
+    "verdicts_file": "corpus/encoder-comparison-1/judgments/verdicts.jsonl"
+  },
+  "trend_days": 30
+}

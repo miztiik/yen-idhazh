@@ -133,16 +133,17 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
 
 #: Raw-and-compact ledgers with no Python row model, because TypeScript owns the row: the five
 #: planner ledgers, the two judge ledgers whose declaration the Python door reads through a bridge,
-#: and the Pages, Live telemetry, Gardener, picture-cleanup and canary records.
+#: and the Pages, Live telemetry, Gardener, picture-cleanup, canary and topic-quality records.
 OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
     "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state",
     "plan-runs", "pair-verdicts", "threshold-history", "pages-publications", "live-telemetry-runs",
-    "gardener", "visual-prunes", "canary-runs", "canary-verdicts",
+    "gardener", "visual-prunes", "canary-runs", "canary-verdicts", "topic-quality",
 ))
 
 #: Case tables of TypeScript-owned rows, which only the TypeScript gate runs.
 TYPESCRIPT_ONLY_CASES: Final = frozenset({
     "PagesPublicationRowContract", "LiveTelemetryRunRowContract", "VisualPruneRowContract",
+    "TopicQualityRowContract",
 })
 
 #: Ledgers whose copy is not yet in `common-contracts`; each joins `ENTRIES` when its copy lands.

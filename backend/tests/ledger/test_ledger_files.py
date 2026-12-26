@@ -505,6 +505,7 @@ def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_rea
         LedgerName.VISUAL_PRUNES,
         LedgerName.MODEL_GUARDRAILS_CANARY_RUNS,
         LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS,
+        LedgerName.TOPIC_QUALITY,
     }
     native = door - planner - typescript_only
 

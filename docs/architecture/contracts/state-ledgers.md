@@ -43,6 +43,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, their scoring signals, attribution and digest provenance; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
+| `state/raw/topic-quality/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How good were one Track topics run's topics, how far did events chain, and how did event linking score on the labelled pairs? [Measures](../track-topics.md#the-quality-measures) | raw and compact | the report's `trend_days` and the Data Explorer window |
 
 Visual attempts are not a census of planned stories or published pictures.
 The [registry entry](ledger-registry.md#visual-design-attempts) defines their
