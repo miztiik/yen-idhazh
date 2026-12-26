@@ -1,0 +1,96 @@
+import { expect, test } from "bun:test";
+import { ChatConfigSchema } from "../src/declare-chat-config";
+import { planStories, selectStories, type ChatTurn, type StorySources } from "../src/select-stories";
+
+const { browser: settings } = ChatConfigSchema.parse(
+  await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json(),
+);
+const TODAY = "2026-12-26"; // a Saturday
+const plan = (question: string, earlier: ChatTurn | null = null) => planStories(question, { earlier, today: TODAY, settings });
+const select = (question: string, sources: Partial<StorySources>, earlier: ChatTurn | null = null) =>
+  selectStories(plan(question, earlier), { meaning: [], entries: [], days: [], ...sources }, { limit: 3, fusionK: 60 });
+const ids = (selection: ReturnType<typeof select>) => selection.stories.map(story => story.item_id);
+const hit = (item_id: string, date = TODAY) => ({ entry: { date, item_id }, score: 0.5 });
+const entry = (item_id: string, title: string, date = TODAY) => ({ date, item_id, title });
+
+test("an overview takes the window's leads, newest day first, then the highest rank_score", () => {
+  const days = [
+    { date: "2026-12-10", items: [{ item_id: "old", rank_score: 9 }], leads: [{ item_id: "old" }] },
+    {
+      date: "2026-12-25",
+      items: [{ item_id: "other", rank_score: 8 }, { item_id: "lead-25", rank_score: 1 }],
+      leads: [{ item_id: "lead-25" }],
+    },
+    {
+      date: TODAY,
+      items: [
+        { item_id: "low", rank_score: 1 }, { item_id: "high", rank_score: 2 },
+        { item_id: "retold", rank_score: 7, same_story_as: "high" },
+      ],
+      leads: [{ item_id: "low" }, { item_id: "high" }],
+    },
+  ];
+  expect(ids(select("What happened this week?", { days }))).toEqual(["high", "low", "lead-25"]);
+  // Fewer leads than slots: the window's other stories fill them, never another telling of one.
+  expect(ids(select("What happened yesterday?", { days }))).toEqual(["lead-25", "other"]);
+});
+
+test("a question fuses the meaning ranking with headline words", () => {
+  const entries = [
+    entry("chip-rules", "Chip export rules tighten"),
+    entry("nvidia", "Nvidia unveils a new chip"),
+    entry("rupee", "Rupee slips against the dollar"),
+    entry("old-nvidia", "Nvidia chip sales rise", "2026-12-01"),
+  ];
+  const meaning = [[hit("old-nvidia", "2026-12-01"), hit("chip-rules")]];
+  // In both rankings beats in one; a headline the meaning ranking missed still gets in.
+  expect(ids(select("Nvidia chips", { entries, meaning }))).toEqual(["chip-rules", "nvidia"]);
+  expect(plan("Nvidia chips since 1 December").queries).toEqual(["Nvidia chips"]);
+  expect(ids(select("Nvidia chips since 1 December", { entries, meaning }))).toEqual(["old-nvidia", "chip-rules", "nvidia"]);
+});
+
+test("a follow-up searches with the previous question too and keeps the cited stories", () => {
+  const earlier = { question: "What did Nvidia announce?", cited: [{ date: TODAY, item_id: "cited" }] };
+  const followUp = plan("What about its exports?", earlier);
+  expect(followUp.kind).toBe("follow_up");
+  expect(followUp.queries).toEqual(["What about its exports?", "What did Nvidia announce? What about its exports?"]);
+  const entries = [entry("cited", "Chip giant reports results"), entry("exports", "Nvidia exports to resume")];
+  const meaning = [[], [hit("unrelated")]];
+  expect(ids(select("What about its exports?", { entries, meaning }, earlier))).toEqual(["cited", "exports", "unrelated"]);
+  // A follow-up that names no date keeps the previous question's dates.
+  expect(plan("What about India?", { question: "What happened last week?", cited: [] }).window)
+    .toEqual({ from: "2026-12-14", to: "2026-12-20" });
+});
+
+test("a count reads every headline holding every topic word, and code writes the sentence", () => {
+  const entries = [
+    entry("one", "US tariffs on China rise"),
+    entry("two", "Tariff talks with China stall", "2026-12-25"),
+    entry("three", "China opens a tariff case", "2026-12-24"),
+    entry("four", "China buys soybeans"),
+    entry("five", "Tariffs on China doubled", "2026-12-01"),
+  ];
+  const counted = select("How many stories mention China tariffs this week?", { entries });
+  expect(counted.count?.sentence)
+    .toBe("3 headlines from 21 December 2026 to 26 December 2026 (UTC) mention both China and tariffs.");
+  expect(ids(counted)).toEqual(["one", "two", "three"]);
+  expect(select("How many stories about tariffs on Canada today?", { entries }).count?.sentence)
+    .toBe("No headline on 26 December 2026 (UTC) mentions both tariffs and Canada.");
+  // "it" points back, so the previous question names what is counted, over the same dates.
+  const earlier = { question: "What did China buy this week?", cited: [] };
+  expect(select("How many stories mention it?", { entries }, earlier).count?.count).toBe(1);
+});
+
+test("date words set the window, inside the configured reach", () => {
+  const window = (question: string) => plan(question).window;
+  expect(window("Rupee news")).toEqual({ from: "2026-12-20", to: TODAY });
+  expect(window("Yesterday's rupee news")).toEqual({ from: "2026-12-25", to: "2026-12-25" });
+  expect(window("The rupee this month")).toEqual({ from: "2026-12-01", to: TODAY });
+  expect(window("The rupee last month")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  expect(window("The rupee in October and November")).toEqual({ from: "2026-10-01", to: "2026-11-30" });
+  expect(window("The rupee on 2026-12-24")).toEqual({ from: "2026-12-24", to: "2026-12-24" });
+  expect(window("The rupee since 3 September")).toEqual({ from: "2026-09-26", to: TODAY });
+  expect(window("The rupee in May")).toBeNull();
+  // "may" the verb names no month.
+  expect(window("May the Fed cut rates?")).toEqual({ from: "2026-12-20", to: TODAY });
+});
