@@ -91,10 +91,12 @@ URLs.
   restores focus to the trigger.
 
 Every page, console or not, has one `32px` floating Back-to-Top button at the
-lower right (`BackToTop.svelte`), and no page or section adds its own. It
-appears once the top marker leaves the window (the console's scroll sentinel,
-or the site header elsewhere), focuses the page heading and scrolls to `y = 0`,
-without smooth motion when motion is disabled or reduced motion is requested.
+lower right (`BackToTop.svelte`), and no page or section adds its own. Once the
+top marker has left the window (the console's scroll sentinel, or the site
+header elsewhere), it shows only while the reader scrolls back up, so it does
+not sit over what they are reading; Tab reaches it at any time. It focuses the
+page heading and scrolls to `y = 0`, without smooth motion when motion is
+disabled or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 
