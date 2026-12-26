@@ -1,34 +1,38 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import type { Snippet } from 'svelte';
-	import ThemeToggle from './ThemeToggle.svelte';
+	import ChatGlyph from './ChatGlyph.svelte';
+	import SiteMenu from './SiteMenu.svelte';
 
-	/** With `pageName`, the header is an app bar: it sticks, and holds the page's own actions. */
+	/** With `pageName`, the header is Curious chat's app bar: it sticks, and holds the page's own actions. */
 	let {
 		title,
-		showTheme = true,
 		pageName = '',
+		chatPage = false,
 		actions
-	}: { title: string; showTheme?: boolean; pageName?: string; actions?: Snippet } = $props();
+	}: { title: string; pageName?: string; chatPage?: boolean; actions?: Snippet } = $props();
 </script>
 
 <header
-	class={['site-header flex items-center justify-between gap-4', pageName ? 'app' : 'py-5']}
+	class={['site-header flex items-center justify-between gap-2 sm:gap-3', pageName ? 'app' : 'py-5']}
 	data-site-header
 >
 	<div class="identity">
+		<SiteMenu />
 		<a href={base || '/'} class="wordmark">
 			{title}
 		</a>
-		{#if pageName}<h1>{pageName}</h1>{/if}
+		{#if pageName}<h1><ChatGlyph /> {pageName}</h1>{/if}
 	</div>
 	{#if pageName}
 		<div class="controls">
 			{@render actions?.()}
-			<ThemeToggle compact />
 		</div>
-	{:else if showTheme}
-		<ThemeToggle />
+	{:else if chatPage}
+		<a href="{base}/curious-chat/" class="chat-link">
+			<ChatGlyph size={20} />
+			<span class="wide">Curious chat</span><span class="narrow">Chat</span>
+		</a>
 	{/if}
 </header>
 
@@ -37,7 +41,8 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-1);
+		min-inline-size: 0;
 	}
 	.app {
 		position: sticky;
@@ -47,17 +52,77 @@
 		background: var(--color-bg);
 		padding-block: var(--space-2);
 	}
+	/* Only here does the wordmark move: its gradient drifts across, too slowly to pull the eye. */
 	.app .wordmark {
+		background-size: 250% 100%;
 		font-size: var(--text-lg);
 		line-height: var(--leading-lg);
+		animation: wordmark-drift 14s ease-in-out infinite alternate;
 	}
-	.app h1 {
+	@keyframes wordmark-drift {
+		from {
+			background-position: 0% 50%;
+		}
+		to {
+			background-position: 100% 50%;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.app .wordmark {
+			animation: none;
+		}
+	}
+	h1 {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		border-inline-start: 1px solid var(--color-rule-strong);
-		padding-inline-start: var(--space-3);
+		padding-inline-start: var(--space-1);
 		color: var(--color-text-secondary);
 		font-family: var(--font-reading);
 		font-size: var(--text-sm);
 		font-weight: 600;
+		white-space: nowrap;
+	}
+	.chat-link {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: var(--space-2);
+		min-block-size: 2.25rem;
+		border: 1px solid transparent;
+		border-radius: var(--radius-full);
+		padding-inline: var(--space-1);
+		color: var(--color-text);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+	.chat-link:hover {
+		border-color: var(--color-rule-strong);
+		background: var(--color-tint-accent);
+	}
+	.wide {
+		display: none;
+	}
+	/* Matches frame.breakpoints_px[0]; media queries cannot read CSS tokens. A
+	   phone takes the tighter spacing so the bar stays on one line. */
+	@media (min-width: 640px) {
+		.identity {
+			gap: var(--space-2);
+		}
+		h1 {
+			margin-inline-start: var(--space-1);
+			padding-inline-start: var(--space-3);
+		}
+		.chat-link {
+			padding-inline: var(--space-3);
+		}
+		.wide {
+			display: inline;
+		}
+		.narrow {
+			display: none;
+		}
 	}
 	.controls {
 		display: flex;
@@ -84,12 +149,8 @@
 	   across 100 to 900, so the weight axis costs nothing, and a lighter stem
 	   through a clipped gradient shimmers on a low-DPI panel at 28px.
 
-	   No animation. A cycling background-position is a loop rather than a
-	   response to anything the reader did, and reduced motion is a hard
-	   kill-switch, so the effect would have to be designed twice. What that
-	   costs is the moving shimmer; what buys it back is the size, the five
-	   stops and the wider angle, and those survive a screenshot, reduced
-	   motion and a battery. */
+	   It holds still on reading pages: a loop beside a story pulls the eye off
+	   it, and size, five stops and a wide angle carry the colour without one. */
 	.wordmark {
 		display: block;
 		width: fit-content;

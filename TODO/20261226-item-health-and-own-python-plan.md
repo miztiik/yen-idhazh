@@ -30,7 +30,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Delete the drift review | - | A | PENDING | - | - | - |
+| 1 | Delete the drift review | - | A | DONE | .tmp_w1 | - | - |
 | 2 | Delete the tools nothing runs | - | A | PENDING | - | - | - |
 | 3 | Build the test site in TypeScript | - | A | PENDING | - | - | - |
 | 4 | Give item-health its new shape | 2, 3 | B | PENDING | - | - | - |
