@@ -10,6 +10,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
     + "judge preset and the share limits).",
   why: "Code chooses the stories an answer reads and checks what the model wrote from them, the reader's machine "
     + "chooses the model, and every model is scored against the same limits.",
+}, {
+  version: "2026-12-26",
+  change: "Add the suggested questions the chat page offers before the first one.",
+  why: "An empty page with only a box gives a reader nothing to start from.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -40,6 +44,10 @@ export type LadderStep = z.infer<typeof LadderStepSchema>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
+  suggestions: z.array(z.strictObject({
+    text: z.string().min(1),
+    icon: z.string().regex(/^[a-z]+(?:-[a-z]+)*$/).describe("The id of an icon the site ships."),
+  })).max(4).describe("Questions the chat page offers before the first one."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
   stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive, cpu: Positive })

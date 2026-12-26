@@ -22,20 +22,30 @@ implements with its own loaders and search encoder.
 is true. Nothing a reader types leaves the device: the question is embedded by
 the site's search encoder, and the answer is written by a model in a worker.
 
-- The first question downloads the model, after a button that states its size
-  and links its licence.
+It is laid out as a chat app: its own slim bar (the way home, saving and the
+theme), no site footer, and a question box that stays at the bottom of the
+window. Before the first question it offers `browser.suggestions`.
+
+- Sending the first question loads the model. Until this browser holds it, a
+  small tag above the box names it and the size of everything a first answer
+  downloads, and links its licence. A suggestion then fills the box instead of
+  sending, so a tap never starts a download. The tag turns into the download's
+  progress, and Stop cancels it.
 - The answer streams, then each sentence carries the numbers of the stories it
-  cites, linked to them, with the sources listed below. A sentence the checks
-  could not confirm is underlined.
+  cites, numbered in the order the answer first cites them, with the stories
+  listed below. A sentence the checks could not confirm is underlined, and the
+  answer counts them.
+- Under each answer: a thumb (with a reason on a thumb down), and one line that
+  names the model, the time to its first token, its writing speed and the total
+  time from the question to the checked answer.
 - A follow-up keeps the last answer's cited stories, and its prompt carries the
   last two questions and the last answer's confirmed sentences. Each question gets
   a fresh prompt, so the model's context never fills.
-- "Also ask the model's memory" is offered on a standalone question, whose words
-  the memory call can read without the conversation. It runs a second, separate
-  call that sees no story, shown apart as "From the model's memory - no source,
-  may be out of date".
-- Each answer takes a thumb and, on a thumb down, a reason. "Save this
-  conversation" downloads the
+- "Ask the model" is offered on a standalone question, whose words the memory
+  call can read without the conversation. It runs a second, separate call that
+  sees no story, shown apart as "From the model, not the digest", tagged "No
+  sources".
+- "Save this conversation" downloads the
   [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the
