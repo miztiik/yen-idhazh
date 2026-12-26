@@ -96,7 +96,7 @@ decision. Current project behaviour belongs in `docs/` (Guardrail #4).
 | 27 | The decode stamp excludes the grammar but not the schema | 3 | **OPEN - changing it moves every summariser digest** |
 | 28 | The one-at-a-time guard tells the operator the wrong verb | 1 | **OPEN - about four lines across three call sites** |
 | 29 | A shard is called a `unit` in the council's workflow and its tests | 1 | **OPEN - one borrowed word replaced by another** |
-| 30 | A third spelling of the vector norm lives in the canary builder | 1 | **OPEN - the one it duplicates is now public** |
+| 30 | A third spelling of the vector norm lives in the canary builder | 1 | CLOSED 2026-12-26 (PR #2836; the TypeScript builder computes no norm of its own) |
 | 31 | The council's selection artifact is named for one date and carries several | 1 | **OPEN - cosmetic today, wrong the day somebody reads the name** |
 | 32 | The console reads the score ledger raw, so the newest day counts twice | 2 | CLOSED 2026-09-23 |
 | 33 | The console reads the machine ledger raw, so every job counts twice and one copy has no machine | 3 | CLOSED 2026-09-27 |
@@ -275,8 +275,9 @@ This is a test-only fix; no reader behaviour needs to change.
 
 ## 71 - The canary uses one model, so the model-swap plots have no browser parity case (OPEN)
 
-`backend/utilities/build_canary_day.py` writes the same summarizer model into
-every run and the same model id into score rows. The model route derives swap
+`frontend/scripts/canary-day/` writes the same summarizer model into every run
+(`declare-canary-runs.ts`) and the same model id into every score row
+(`file-scores.ts`). The model route derives swap
 rows only when adjacent days name different models. Its `modelDays` and
 `modelSwaps` plot preparation therefore has no model-swap browser case.
 The canary's changing prompts exercise pipeline-change rules, not model swaps.
@@ -1277,17 +1278,11 @@ name tells them one date when the contents hold three.
 Found 2026-09-21 by the row that built the night plan, which left it rather than
 churn a test it did not otherwise touch.
 
-## 30 - A third spelling of the vector norm lives in the canary builder (OPEN)
+## 30 - A third spelling of the vector norm lives in the canary builder (CLOSED 2026-12-26, PR #2836)
 
-`backend/utilities/build_canary_day.py:1104` declares its own `_vector_norm`.
-`idhazh.assemble` has carried the same rule all along and its helper became
-public on 2026-09-21, so the duplicate now has a callable original sitting next
-to it.
-
-It is an operator tool rather than a pipeline stage, which is why it was left.
-The cost is the ordinary cost of two spellings of one rule: the autotune page
-already records one occasion where a second word reduction drifted from the
-first and moved a measured line.
+The Python builder declared its own `_vector_norm` beside the public rule in
+`idhazh.assemble`. PR #2836 replaced that builder with a TypeScript one that
+computes no norm of its own, so the duplicate is gone.
 
 ## 29 - A shard is called a `unit` in the council's workflow and its tests (OPEN)
 
@@ -1407,7 +1402,7 @@ reader, or whether a date with a rule and no reading draws both, which is the
 state the panel exists for.
 
 **The fix is a canary change, and the blast radius is why this is filed rather
-than done.** `backend/utilities/build_canary_day.py` writes those run records and
+than done.** `frontend/scripts/canary-day/declare-canary-runs.ts` writes those run records and
 four other panels' specs read the tree it builds, so a widened record is a change
 every browser spec on that route runs against. The smallest version gives one
 canary date an `inputs` block and leaves the rest without one, because that
