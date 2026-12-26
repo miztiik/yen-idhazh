@@ -30,8 +30,10 @@ the site's search encoder, and the answer is written by a model in a worker.
 - A follow-up keeps the last answer's cited stories, and its prompt carries the
   last two questions and the last answer's confirmed sentences. Each question gets
   a fresh prompt, so the model's context never fills.
-- "Also ask the model's memory" runs a second, separate call that sees no story,
-  shown apart as "From the model's memory - no source, may be out of date".
+- "Also ask the model's memory" is offered on a standalone question, whose words
+  the memory call can read without the conversation. It runs a second, separate
+  call that sees no story, shown apart as "From the model's memory - no source,
+  may be out of date".
 - Each answer takes a thumb and, on a thumb down, a reason. "Save this
   conversation" downloads the
   [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).

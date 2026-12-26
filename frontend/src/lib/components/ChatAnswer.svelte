@@ -46,8 +46,8 @@
 	<h2 class="self-end rounded-lg bg-surface-sunken px-4 py-2 font-semibold text-text">{turn.record.question}</h2>
 	<div class="panel flex flex-col gap-3 p-4">
 		{#if turn.sentences}
-			{#if turn.sentences.length === 0}
-				<p class="text-text-secondary">Stopped before any words were written.</p>
+			{#if turn.stopped}
+				<p class="text-sm text-text-secondary">Stopped early, so the answer is incomplete.</p>
 			{/if}
 			<p class="measure text-text">
 				{#each turn.sentences as sentence, at (at)}
@@ -65,6 +65,9 @@
 				<p class="text-sm text-text-tertiary">Underlined sentences could not be confirmed in a cited story.</p>
 			{/if}
 			{#if numbered.length > 0}
+				{#if turn.record.kind === 'count'}
+					<p class="text-sm text-text-tertiary">The newest matches:</p>
+				{/if}
 				<ol class="flex flex-col gap-1 border-t border-rule pt-2 text-sm" aria-label="Sources">
 					{#each numbered as number (number)}
 						{@const story = turn.sources[number - 1]}
@@ -117,12 +120,14 @@
 						>
 					{/each}
 				{/if}
-				{#if !turn.memory && canRecall}
+				{#if !turn.memory && canRecall && turn.record.kind === 'question'}
 					<button type="button" class="chat-button" onclick={onrecall}>Also ask the model's memory</button>
 				{/if}
 			</div>
 			<p class="text-sm text-text-tertiary">
-				{turn.byCode ? 'Answered without the model' : `Written by ${turn.writtenBy} on this device`}
+				{turn.byCode
+					? 'Answered without the model'
+					: `Written by ${turn.writtenBy} on this device, which can misread a story: check the cited ones`}
 				{#if turn.record.timings.first_word_ms !== null}
 					&middot; first word after {(turn.record.timings.first_word_ms / 1000).toFixed(1)} s, {turn.record.timings
 						.decode_tps ?? '-'} tokens a second

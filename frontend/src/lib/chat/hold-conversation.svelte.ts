@@ -28,6 +28,8 @@ export class ShownTurn {
 	sentences = $state.raw<CheckedSentence[] | null>(null);
 	/** True when code wrote the answer, without the model. */
 	byCode = $state(false);
+	/** True when the reader stopped the answer before the model finished. */
+	stopped = $state(false);
 	streamed = $state('');
 	memory = $state.raw<{ text: string; done: boolean } | null>(null);
 	readonly id: number;
@@ -87,6 +89,7 @@ export class Conversation {
 			);
 			turn.record = recordTurn(question, gathered, result);
 			turn.byCode = result.prompt === null;
+			turn.stopped = signal.aborted;
 			turn.sentences = result.checked.sentences;
 			this.history.push(rememberTurn(question, result));
 			turn.phase = 'done';
