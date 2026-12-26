@@ -4,7 +4,7 @@ import { ChatConfigSchema } from "../src/declare-chat-config";
 
 // The committed words are the defaults a reader meets, so the rules are checked against them.
 const { browser: settings } = ChatConfigSchema.parse(
-  await Bun.file(new URL("../../../config/digest-chat.json", import.meta.url)).json(),
+  await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json(),
 );
 const read = (question: string, hasEarlierTurn = false) => {
   const { kind, topic } = classifyQuestion(question, hasEarlierTurn, settings);

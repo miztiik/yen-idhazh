@@ -7,10 +7,10 @@ happens when it cannot load? A worker loads the first step of a ladder the
 device can run, and steps down when one fails. The
 [chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its caller.
 
-The code is in [`packages/digest-chat`](../../../packages/digest-chat) and
+The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
 [`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are
 `browser.ladder` and the keys beside it in
-[`config/digest-chat.json`](../../../config/digest-chat.json).
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json).
 
 ## The ladder
 
@@ -78,11 +78,11 @@ it with the words written so far:
 
 ## What is recorded
 
-The chat page saves a [chat export](../../../packages/digest-chat/src/declare-chat-export.ts)
+The chat page saves a [chat export](../../../packages/curious-chat/src/declare-chat-export.ts)
 when the reader asks for one: the app build, the model, the device, every load
 attempt, and each question with its stories, prompt, answer, memory answer,
 flags, timings and the reader's verdict. The
-[events](../../../packages/digest-chat/src/declare-chat-events.ts) for the same
+[events](../../../packages/curious-chat/src/declare-chat-events.ts) for the same
 facts are CloudEvents written to the browser console. Neither is sent anywhere.
 
 ## Limits

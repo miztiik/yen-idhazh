@@ -1,14 +1,14 @@
 /** Which ladder step's model does this visit hold, and what does a reader see about it? */
-import type { BrowserChatSettings, LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
-import type { createChatRecorder } from '../../../../packages/digest-chat/src/declare-chat-events';
-import type { DeviceReport, ExportedModel, LoadAttempt } from '../../../../packages/digest-chat/src/declare-chat-export';
+import type { BrowserChatSettings, LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
+import type { createChatRecorder } from '../../../../packages/curious-chat/src/declare-chat-events';
+import type { DeviceReport, ExportedModel, LoadAttempt } from '../../../../packages/curious-chat/src/declare-chat-export';
 import {
 	listLoadAttempts,
 	nextLadderStep,
 	planModelLadder,
 	type PlannedStep
-} from '../../../../packages/digest-chat/src/plan-model-ladder';
-import { readDeviceReport } from '../../../../packages/digest-chat/src/read-device-report';
+} from '../../../../packages/curious-chat/src/plan-model-ladder';
+import { readDeviceReport } from '../../../../packages/curious-chat/src/read-device-report';
 import { holdsModel } from './find-kept-model';
 import { crashedSteps, forgetCrashedSteps } from './mark-model-loads';
 import type { ChatModelWorker } from './start-chat-model';
@@ -74,7 +74,7 @@ export class HeldChatModel {
 	async read(): Promise<void> {
 		const device = await readDeviceReport(navigator);
 		this.plan = planModelLadder(this.settings, device, await crashedSteps(this.settings.ladder));
-		for (const attempt of listLoadAttempts(this.plan, [])) this.record('digest-chat.model.rejected', attempt);
+		for (const attempt of listLoadAttempts(this.plan, [])) this.record('curious-chat.model.rejected', attempt);
 		await this.findKept();
 		this.device = device;
 	}
@@ -97,13 +97,13 @@ export class HeldChatModel {
 			const model = { id: step.id, repo: step.repo, revision: worker.revision, dtype: step.dtype, device: step.device };
 			this.tried = [...this.tried, { step_id: step.id, outcome: 'ready', reason: null, ms: elapsed() }];
 			this.ready = { step, model, worker };
-			this.record('digest-chat.model.loaded', model);
+			this.record('curious-chat.model.loaded', model);
 			return true;
 		} catch (error) {
 			if (!abort.signal.aborted) {
 				const attempt = { step_id: step.id, outcome: 'failed' as const, reason: reasonOf(error), ms: elapsed() };
 				this.tried = [...this.tried, attempt];
-				this.record('digest-chat.model.rejected', attempt);
+				this.record('curious-chat.model.rejected', attempt);
 			}
 			await this.findKept();
 			return false;

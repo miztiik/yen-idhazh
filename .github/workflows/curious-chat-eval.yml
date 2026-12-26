@@ -1,11 +1,11 @@
-name: digest-chat-eval
+name: curious-chat-eval
 
-# Scores the digest chat's models on the committed case set, by hand. The plan job reads the
-# runs from the ladder in config/digest-chat.json, and each step answers on the kind of
-# processor a reader's browser gives it: the WebGPU steps on a Mac GPU, the CPU steps on a
+# Scores Curious chat's models on the committed case set, by hand. The plan job reads the
+# runs from the ladder in config/curious-chat/settings.json, and each step answers on the kind
+# of processor a reader's browser gives it: the WebGPU steps on a Mac GPU, the CPU steps on a
 # CPU. The faithfulness scorer and a judge model then grade the answers on Linux, and the
-# report job sets each share beside its limit in config/digest-chat.json. A missed limit
-# fails nothing: the report informs.
+# report job sets each share beside its limit in config/curious-chat/settings.json. A missed
+# limit fails nothing: the report informs.
 
 on:
   workflow_dispatch:
@@ -40,13 +40,13 @@ jobs:
       - name: Install the chat package and the evaluation tool
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
-          bun install --frozen-lockfile --cwd packages/digest-chat
-          bun install --frozen-lockfile --cwd tools/digest-chat-eval
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
       - name: List the runs
         id: list
         run: |
           set -euo pipefail
-          profiles=$(bun run --no-install tools/digest-chat-eval/src/list-eval-profiles.ts)
+          profiles=$(bun run --no-install tools/curious-chat-eval/src/list-eval-profiles.ts)
           echo "profiles=$profiles" >> "$GITHUB_OUTPUT"
 
   answer:
@@ -67,23 +67,23 @@ jobs:
       - name: Install the chat package and the evaluation tool
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
-          bun install --frozen-lockfile --cwd packages/digest-chat
-          bun install --frozen-lockfile --cwd tools/digest-chat-eval
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
       - name: Answer the cases
         env:
           STEP: ${{ matrix.step }}
           DEVICE: ${{ matrix.device }}
           CASES: ${{ inputs.cases }}
         run: |
-          args=(--step "$STEP" --device "$DEVICE" --out "backend/var/digest-chat-eval/$STEP-$DEVICE")
+          args=(--step "$STEP" --device "$DEVICE" --out "backend/var/curious-chat-eval/$STEP-$DEVICE")
           if [ -n "$CASES" ]; then args+=(--only "$CASES"); fi
-          bun run --no-install tools/digest-chat-eval/src/run-chat-eval.ts "${args[@]}"
+          bun run --no-install tools/curious-chat-eval/src/run-chat-eval.ts "${args[@]}"
       - name: Keep the answers
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: digest-chat-answers-${{ matrix.step }}-${{ matrix.device }}
-          path: backend/var/digest-chat-eval/${{ matrix.step }}-${{ matrix.device }}/answers.json
+          name: curious-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          path: backend/var/curious-chat-eval/${{ matrix.step }}-${{ matrix.device }}/answers.json
           if-no-files-found: ignore
       - uses: ./.github/actions/upload-run-log
         if: always()
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      OUT: backend/var/digest-chat-eval/${{ matrix.step }}-${{ matrix.device }}
+      OUT: backend/var/curious-chat-eval/${{ matrix.step }}-${{ matrix.device }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -108,7 +108,7 @@ jobs:
           bun-version: '>=1.5.0'
       - uses: actions/download-artifact@v8
         with:
-          name: digest-chat-answers-${{ matrix.step }}-${{ matrix.device }}
+          name: curious-chat-answers-${{ matrix.step }}-${{ matrix.device }}
           path: ${{ env.OUT }}
       - name: Install the graders
         run: |
@@ -116,13 +116,13 @@ jobs:
           for package in packages/common-contracts packages/ledger-file-writer services/serve-pipeline-apis \
                          services/host-fingerprints services/task-performance services/host-probes \
                          services/llama-serving tools/select-runtime-release services/faithfulness-scorer \
-                         packages/digest-chat tools/digest-chat-eval; do
+                         packages/curious-chat tools/curious-chat-eval; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
       - name: Read the judge model
         id: judge
         run: |
-          echo "preset=$(jq -r .evaluation.judge_preset config/digest-chat.json)" >> "$GITHUB_OUTPUT"
+          echo "preset=$(jq -r .evaluation.judge_preset config/curious-chat/settings.json)" >> "$GITHUB_OUTPUT"
       - name: Select the model runtime
         id: runtime
         env:
@@ -141,7 +141,7 @@ jobs:
           set -euo pipefail
           bun run --cwd services/faithfulness-scorer prepare-assets
           bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- -- \
-            bun run --no-install tools/digest-chat-eval/src/grade-faithfulness.ts --out "$OUT"
+            bun run --no-install tools/curious-chat-eval/src/grade-faithfulness.ts --out "$OUT"
       - name: Judge relevance
         env:
           JUDGE_PRESET: ${{ steps.judge.outputs.preset }}
@@ -151,12 +151,12 @@ jobs:
         run: |
           exec bun run --no-install services/llama-serving/src/run-serving-job.ts run \
             --config-root config --models-file="$JUDGE_PRESET" -- \
-            bun run --no-install tools/digest-chat-eval/src/judge-relevance.ts --out "$OUT"
+            bun run --no-install tools/curious-chat-eval/src/judge-relevance.ts --out "$OUT"
       - name: Keep the graded answers
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: digest-chat-graded-${{ matrix.step }}-${{ matrix.device }}
+          name: curious-chat-graded-${{ matrix.step }}-${{ matrix.device }}
           path: |
             ${{ env.OUT }}/answers.json
             ${{ env.OUT }}/faithfulness.json
@@ -179,30 +179,30 @@ jobs:
           bun-version: '>=1.5.0'
       - uses: actions/download-artifact@v8
         with:
-          pattern: digest-chat-graded-*
-          path: backend/var/digest-chat-eval/graded
+          pattern: curious-chat-graded-*
+          path: backend/var/curious-chat-eval/graded
       - name: Install the evaluation tool
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
-          bun install --frozen-lockfile --cwd packages/digest-chat
-          bun install --frozen-lockfile --cwd tools/digest-chat-eval
+          bun install --frozen-lockfile --cwd packages/curious-chat
+          bun install --frozen-lockfile --cwd tools/curious-chat-eval
       - name: Report each share against its limit
         env:
           PROFILES: ${{ needs.plan.outputs.profiles }}
         run: |
           set -euo pipefail
-          root=backend/var/digest-chat-eval/graded
+          root=backend/var/curious-chat-eval/graded
           args=()
           for profile in $(jq -r '.include[] | "\(.step)-\(.device)"' <<< "$PROFILES"); do
-            args+=(--out "$root/digest-chat-graded-$profile")
+            args+=(--out "$root/curious-chat-graded-$profile")
           done
-          bun run --no-install tools/digest-chat-eval/src/score-chat-answers.ts "${args[@]}" \
-            --report backend/var/digest-chat-eval/report.md
-          head -c 1000000 backend/var/digest-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
+          bun run --no-install tools/curious-chat-eval/src/score-chat-answers.ts "${args[@]}" \
+            --report backend/var/curious-chat-eval/report.md
+          head -c 1000000 backend/var/curious-chat-eval/report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: digest-chat-eval-report
-          path: backend/var/digest-chat-eval/report.md
+          name: curious-chat-eval-report
+          path: backend/var/curious-chat-eval/report.md
           if-no-files-found: warn

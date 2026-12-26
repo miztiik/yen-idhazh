@@ -7,10 +7,10 @@
 	import Icon from '$lib/icons/Icon.svelte';
 	import { storyHref } from '$lib/links';
 	import { sourceTone } from '$lib/reader-tones';
-	import type { SentenceFlag } from '../../../../packages/digest-chat/src/check-answer';
-	import { cleanStreamedText } from '../../../../packages/digest-chat/src/clean-streamed-text';
-	import type { ExportedTurn } from '../../../../packages/digest-chat/src/declare-chat-export';
-	import { orderCitedStories } from '../../../../packages/digest-chat/src/order-cited-stories';
+	import type { SentenceFlag } from '../../../../packages/curious-chat/src/check-answer';
+	import { cleanStreamedText } from '../../../../packages/curious-chat/src/clean-streamed-text';
+	import type { ExportedTurn } from '../../../../packages/curious-chat/src/declare-chat-export';
+	import { orderCitedStories } from '../../../../packages/curious-chat/src/order-cited-stories';
 
 	type Feedback = NonNullable<ExportedTurn['feedback']>;
 
