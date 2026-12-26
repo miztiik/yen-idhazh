@@ -1,7 +1,8 @@
 /** Which UTC dates and instants can an observation name? */
 import { z } from "zod";
 import { RECORDED_INSTANT_PATTERN, validRecordedInstant } from "../observation-order";
-import { DateStampSchema } from "./primitives";
+// Not from `primitives`, which hashes with `node:crypto` and so cannot load in a browser.
+import { DateStampSchema } from "./date-stamp.schema";
 
 export const RecordedInstantSchema = z.string().regex(RECORDED_INSTANT_PATTERN)
   .refine(validRecordedInstant, "must be a valid UTC second or millisecond instant");

@@ -1,17 +1,33 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { createRequire } from 'node:module';
 import { defineConfig } from 'vite';
 import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
+import { SHARED_PACKAGES } from './shared-packages.js';
+import { ONNX_RUNTIME_GPU_FILES } from './src/lib/assist/onnx-runtime';
 import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
 import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
 const chart = chartConfig();
 const consoleKnobs = consoleConfig();
+// From the `onnxruntime-web` the installed Transformers.js depends on, so the two always match.
+const fromLibrary = createRequire(createRequire(import.meta.url).resolve('@huggingface/transformers'));
+const onnxRuntimeFile = (name: string) => fromLibrary.resolve(`onnxruntime-web/${name}`);
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit(), queryEngineAssetModule()],
+	resolve: {
+		dedupe: SHARED_PACKAGES,
+		// The chat worker imports these with `?url`: the runtime with WebGPU, at the version the library was built against.
+		alias: [
+			{ find: /^#onnx-gpu-mjs/, replacement: onnxRuntimeFile(ONNX_RUNTIME_GPU_FILES.mjs) },
+			{ find: /^#onnx-gpu-wasm/, replacement: onnxRuntimeFile(ONNX_RUNTIME_GPU_FILES.wasm) }
+		]
+	},
+	// The chat worker splits its code, which only an ES module worker can.
+	worker: { format: 'es' },
 	define: {
 		// Where a drawing is asked for. A build-time constant and not a fetch,
 		// because it cannot change between builds and a reader should not spend a

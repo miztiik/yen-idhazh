@@ -4,13 +4,15 @@
 
 Which stories does an answer to a question about the digest read? A model in the
 reader's browser writes the answer from those stories and no others, so the
-choice bounds what the answer can say. No page calls this code yet; the
+choice bounds what the answer can say. [Which model that is, and how it
+loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. No page
+calls the story choice yet; the
 [measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
 is its one caller.
 
-The code is [`packages/digest-chat`](../../../packages/digest-chat). It reads no
-file and no network: the caller passes it the month index entries, the meaning
-ranking and the day payloads.
+The code is [`packages/digest-chat`](../../../packages/digest-chat). The story
+choice reads no file and no network: the caller passes it the month index
+entries, the meaning ranking and the day payloads.
 
 ## Each kind of question reads differently
 
@@ -59,7 +61,7 @@ leave the text that is ranked. Weekday names are not read as dates.
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |
 | `window_days`, `max_window_days` | 7, 92 | The default window, and the oldest day date words reach |
-| `stories_per_answer` | desktop 6, phone 3 | Stories one answer reads |
+| `stories_per_answer` | desktop 6, phone 3, cpu 3 | Stories one answer reads on a desktop GPU, a phone GPU and a CPU |
 | `story_chars_max` | 800 | Characters of one story a model reads |
 | `headline_words` | `fill` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
@@ -104,6 +106,7 @@ directly.
 
 ## See also
 
+- [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes the answer.
 - [How a reader finds a story](how-a-reader-finds-a-story.md) - archive search, whose encoder and index this reads.
 - [Search quality](../../concepts/search-quality.md) - the labelled queries and the recall rule.
 - [Repository layout](../../reference/repository-layout.md) - where the package sits.
