@@ -186,7 +186,7 @@ describe("a judge file's reasoning setting", () => {
     }
   });
 
-  test("is off when the file leaves it out, as the Python model and the Council planner read it", async () => {
+  test("is off when the file leaves it out", async () => {
     const { reasoning: _reasoning, ...unspecified } = await readJson(JUDGE_FILE);
     expect(JudgeConfigSchema.parse(unspecified).reasoning).toEqual({ mode: "off" });
   });

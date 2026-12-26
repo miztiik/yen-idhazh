@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category",
+    "y": "Rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-n8rp96v63xydb30r",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "22% tax regime for firms and LLPs","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "30% current flat rate before surcharge and cess","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Effective rates for Rs 2 crore to over Rs 5 crore","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-44-47","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "22"},
+    {"derived": null,"element_id": "quantity-1063-1066","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-302-305","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "39"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Tax rates proposed by ICAI",
+  "type": "dot",
+  "version": "2026-11-25"
+}

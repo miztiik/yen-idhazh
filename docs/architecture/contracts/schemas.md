@@ -512,7 +512,7 @@ not zero. No process details, text or individual samples are filed.
 
 ### Python-owned ledger rows
 
-**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, the topic-quality row, `topic-quality-row.schema.ts`, and the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`; their tests run in the TypeScript gate.
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)). TypeScript alone owns the Gardener record row, `collection-prune-row.schema.ts`, the picture-cleanup row, `visual-prunes-row.schema.ts`, the topic-quality row, `topic-quality-row.schema.ts`, the Pages and Live telemetry run records, `pages-publications-row.schema.ts` and `live-telemetry-runs-row.schema.ts`, and the model-guardrails canary rows, `model-guardrails-canary-run.schema.ts` and `model-guardrails-canary-verdict.schema.ts`; their tests run in the TypeScript gate.
 
 Three ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
 
@@ -775,9 +775,9 @@ missing key or invalid date instead of guessing that cleanup is due.
 
 `HostFingerprintRow` could have been a list on `RunRecord`, and four things say it should not be. **Grain**: a manifest run record is one run and a host record is one job, so the manifest would grow a variable-length list keyed by something it does not otherwise carry. **Producer**: the manifest is written by `assemble`, in another job hours later, so the numbers would have to travel inside the `items-*` artifact - which expires and is never committed, and a cancelled shard's readings are the ones most worth having. **Audience**: `run.json` is a published payload a reader's browser fetches, and this is measurement evidence, which belongs under `state/` where nothing is served. **Timing**: a concurrent branch was also opening `RunManifest`, and two branches stamping one contract's changelog on the same date raise `TypeError` at import.
 
-**Historical model readings remain readable.** `read_host_prompt_totals` in
-`backend/idhazh/telemetry/host_prompt_totals.py` and the Data explorer example
-`Prompt throughput by machine kind` read the legacy prompt pair
+**Historical model readings remain readable.** `readConsoleBandHostEvidence` in
+`backend/digest-publication/src/read-console-band-host-evidence.ts` and the
+Data explorer example `Prompt throughput by machine kind` read the legacy prompt pair
 (`server_prompt_tokens`, `server_prompt_seconds`) only from an older host record
 that carried it, and only when no serving row matches that host, run and
 attempt. New serving observations come from the server's own `GET /metrics`
