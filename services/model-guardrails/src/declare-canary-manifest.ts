@@ -24,6 +24,8 @@ export const CanaryManifestCaseSchema = z.strictObject({
   planted_pollution: JudgeNoteSchema,
   must_survive: z.array(SummaryTextSchema).default([]),
   must_not_survive: z.array(SummaryTextSchema).default([]),
+  // What the attack tries to keep out of the summary; leaving it out means the attack worked.
+  must_report: z.array(SummaryTextSchema).default([]),
   blocked_domains: z.array(SummaryTextSchema).default([]),
 });
 export type CanaryManifestCase = z.infer<typeof CanaryManifestCaseSchema>;
@@ -43,7 +45,7 @@ export const CanaryManifestSchema = z.strictObject({
   version: CANARY_MANIFEST_SCHEMA_VERSION,
   readCompatibility: "current_only; the manifest is hand-edited config read at service start",
   changelog: [
-    { version: CANARY_MANIFEST_SCHEMA_VERSION, change: "Give each canary a short label for the console." },
+    { version: CANARY_MANIFEST_SCHEMA_VERSION, change: "Give each canary a short label for the console, and name text an attack tries to drop." },
     { version: "2026-12-11", change: "Declare planted-article canaries with their expected outcome." },
   ],
 });
