@@ -17,11 +17,14 @@ export const CanaryResultsScopeSchema = z.strictObject({
   task_name: JobNameSchema,
   planner_root: PrivatePathSchema,
   worker_items_root: PrivatePathSchema,
+  worker_captures_root: PrivatePathSchema,
 });
 export type CanaryResultsScope = z.infer<typeof CanaryResultsScopeSchema>;
 
 /** The same scope with each root resolved against the checkout. */
-export type ResolvedCanaryResultsScope = Omit<CanaryResultsScope, "planner_root" | "worker_items_root"> & {
-  plannerRoot: string;
-  workerItemsRoot: string;
-};
+export type ResolvedCanaryResultsScope =
+  Omit<CanaryResultsScope, "planner_root" | "worker_items_root" | "worker_captures_root"> & {
+    plannerRoot: string;
+    workerItemsRoot: string;
+    workerCapturesRoot: string;
+  };

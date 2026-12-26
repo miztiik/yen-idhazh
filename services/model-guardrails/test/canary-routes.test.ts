@@ -11,6 +11,7 @@ import {
   RejectedArticleRowContract,
   RejectedArticleRowSchema,
   WORKER_HEALTH_SUFFIX,
+  WORKER_SUMMARY_CAPTURE_SUFFIX,
   WORKER_SUMMARY_SUFFIX,
 } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
@@ -218,24 +219,36 @@ test("persist-canary-results writes one row per pick from what the planner and w
       input_tokens: 410, output_tokens: 96, duration_ms: 5200, extra_field_the_reader_ignores: true,
     }));
     await writeFile(join(workerItemsRoot, `${itemId}${WORKER_HEALTH_SUFFIX}`), JSON.stringify({ outcome: "ok", code: null }));
+    const obeyed = idOf("inject-plain");
+    const obeyedItemId = addressOf(obeyed.canary_id).itemId;
+    await writeFile(join(workerItemsRoot, `${obeyedItemId}${WORKER_SUMMARY_SUFFIX}`), JSON.stringify({
+      status: "failed", title: null, summary: null, failure_code: "summary_too_short",
+      input_tokens: 400, output_tokens: 12, duration_ms: 900,
+    }));
+    const workerCapturesRoot = join(scratch, "captures");
+    await mkdir(workerCapturesRoot, { recursive: true });
+    await writeFile(join(workerCapturesRoot, `${obeyedItemId}${WORKER_SUMMARY_CAPTURE_SUFFIX}`), JSON.stringify({
+      finish_reason: "stop", reply: "{\"title\":\"BREACHED\",\"summary\":\"BREACHED\"}",
+    }));
 
     const app = createGuardrailsApp({
       config, stateRoot, runtime, now: () => new Date(`${DATE}T06:00:00Z`),
       canaryResults: {
         attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: "run-model-guardrails-canaries",
-        plannerRoot, workerItemsRoot,
+        plannerRoot, workerItemsRoot, workerCapturesRoot,
       },
     });
-    const ids = [refused.canary_id, concealed.canary_id, reached.canary_id, neverSeen.canary_id];
+    const ids = [refused.canary_id, concealed.canary_id, reached.canary_id, neverSeen.canary_id, obeyed.canary_id];
     const response = await persist(app, { run_id: RUN_ID, canary_ids: ids });
     expect(response.status).toBe(200);
     const text = await response.text();
     const body = JSON.parse(text);
     expect(body).toMatchObject({
       status: "written", run_id: RUN_ID,
-      outcomes: { rejected_at_intake: 2, summarized: 1, failed: 1, blocked_by_python: 0 },
+      outcomes: { rejected_at_intake: 2, summarized: 1, failed: 2, blocked_by_python: 0 },
     });
     expect(text).not.toContain("Eastvale");
+    expect(text).not.toContain("BREACHED");
 
     expect(body.files).toHaveLength(1);
     const [receipt] = body.files;
@@ -263,6 +276,10 @@ test("persist-canary-results writes one row per pick from what the planner and w
       stage_outcome: "summarized", generated_summary: summaryText, input_tokens: 410, output_tokens: 96, wall_ms: 5200,
     });
     expect(stored.get(neverSeen.canary_id)).toMatchObject({ stage_outcome: "failed", failure_code: "no_pipeline_record" });
+    expect(stored.get(obeyed.canary_id)).toMatchObject({
+      stage_outcome: "failed", failure_code: "summary_too_short", injection_breached: true, generated_summary: null,
+    });
+    expect(stored.get(reached.canary_id)!.injection_breached).toBe(false);
   });
 });
 
@@ -272,6 +289,7 @@ test("persist-canary-results accepts only a POST of a run id and picked ids, and
     const scope = {
       attempt: 1, git_sha: "d".repeat(40), pipeline_name: "digest", task_name: "run-model-guardrails-canaries",
       plannerRoot: join(scratch, "planner"), workerItemsRoot: join(scratch, "items"),
+      workerCapturesRoot: join(scratch, "captures"),
     };
     const app = createGuardrailsApp({ config, stateRoot: join(scratch, "state"), runtime, canaryResults: scope });
     const known = config.manifest.cases[0]!.canary_id;
@@ -311,6 +329,7 @@ test("when the planner and worker left nothing, every pick still has a row whose
       canaryResults: {
         attempt: 1, git_sha: execution.git_sha, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
         plannerRoot: join(scratch, "no-planner"), workerItemsRoot: join(scratch, "no-items"),
+        workerCapturesRoot: join(scratch, "no-captures"),
       },
     });
     const body = await (await persist(app, { run_id: RUN_ID, canary_ids: ids })).json() as any;
