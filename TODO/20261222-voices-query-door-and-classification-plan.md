@@ -41,7 +41,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
 | 13 | Close the design options strip | 6 | E | COLLAPSED (the Classification tab ships no strip; the key alone names the unclassified share) | - | - | - |
-| 14 | Draw the worst feeds as a feed by day matrix | 7 | C | PENDING | - | - | - |
+| 14 | Draw the worst feeds as a feed by day matrix | 7 | C | DONE #2820 | friendly-spork | #2820 | - |
 | 15 | Draw the top voices per day on the Voices tab | 6 | C | DONE #2810 | friendly-spork | #2810 | - |
 
 ## 2. Row 1 - Name the shared run and day grain constant
