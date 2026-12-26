@@ -8,11 +8,6 @@ import { buildRows, serveToPage } from './support/ledger-lifecycle';
 test('Voices keeps its failures-only preview usable without article rows or JavaScript', async ({ page, browser }) => {
 	await page.addInitScript(() => Object.defineProperty(globalThis, '__ARCHIVE_BASE_URL__', { value: '' }));
 	await page.goto('/console/voices/');
-	const savedHealth = page.locator('[data-console-panel-id="source-health"]');
-	await expect(savedHealth.getByRole('heading', { name: 'Source health and yield' })).toBeVisible();
-	await expect(savedHealth.getByRole('link', { name: 'Data Explorer' })).toHaveAttribute(
-		'href', /\/console\/data-explorer\/$/
-	);
 	const failures = page.locator('[data-console-panel-id="feeds-failed"]');
 	await expect(failures.getByRole('heading', { name: 'Feed failures', exact: true })).toBeVisible();
 	await expect(failures.getByText('No article fetches were recorded in this span; showing feed reads only.')).toBeVisible();
@@ -41,6 +36,14 @@ test('Voices keeps its failures-only preview usable without article rows or Java
 	} finally {
 		await scriptless.close();
 	}
+
+	await page.getByRole('tab', { name: 'Ranking' }).click();
+	await expect(page).toHaveURL(/\/console\/voices\/ranking\/$/);
+	const savedHealth = page.locator('[data-console-panel-id="source-health"]');
+	await expect(savedHealth.getByRole('heading', { name: 'Source health and yield' })).toBeVisible();
+	await expect(savedHealth.getByRole('link', { name: 'Data Explorer' })).toHaveAttribute(
+		'href', /\/console\/data-explorer\/$/
+	);
 });
 
 test('Voices advances article panels without moving the paired feed comparison or claiming a missing live day', async ({ page, context }, info) => {
@@ -93,8 +96,11 @@ test('Voices advances article panels without moving the paired feed comparison o
 	await expect(failures.locator('[data-feed-reliability]')).toHaveAttribute('data-feed-checked', '4');
 	await expect(failures.getByText('Article fetches on 22 Aug 2026 UTC are awaiting feed reads. The last observed feed read was on 20 Aug 2026 UTC.')).toBeVisible();
 	await expect(panel('fetch-time').locator('[data-lede]')).toContainText('live-source is slowest');
+	const openTab = (name: 'Voices' | 'Ranking') => page.getByRole('tab', { name }).click();
+	await openTab('Ranking');
 	await panel('why-chosen').scrollIntoViewIfNeeded();
 	await expect(panel('why-chosen').getByText('live-candidate', { exact: true }).first()).toBeVisible();
+	await openTab('Voices');
 
 	const dates = page.locator('[data-console-data-dates]');
 	await dates.locator('summary').press('Enter');
@@ -103,12 +109,14 @@ test('Voices advances article panels without moving the paired feed comparison o
 	const before = manifestReads;
 	filePresent = false;
 	await dates.getByRole('button', { name: 'Refresh all telemetry', exact: true }).press('Enter');
-	await expect(panel('why-chosen').getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
 	await expect(failures.getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
 	await expect(failures.getByText(/awaiting feed reads/)).toHaveCount(0);
 	await expect(compared).toHaveAttribute('aria-label', `${packed}: fetch failures, 1`);
 	await expect(dates.locator('[data-source-kind="live"], [data-live-snapshot]')).toHaveCount(0);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '1');
+	await openTab('Ranking');
+	await panel('why-chosen').scrollIntoViewIfNeeded();
+	await expect(panel('why-chosen').getByText('Live snapshot unavailable for 22 Aug 2026 UTC: the file did not arrive.')).toBeVisible();
 	expect(manifestReads).toBe(before + 1);
 	expect(privateReads).toEqual([]);
 });

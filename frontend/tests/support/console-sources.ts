@@ -88,7 +88,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/voices': [
 		'record.ts', 'source-health.ts', 'feeds-failed.ts', 'feed-failure-preview.ts', 'fetch-time.ts',
-		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts',
+		'retiring.ts', 'ranking-discount.ts', 'why-chosen.ts', 'tabs.ts',
 		'SourceHealthPanel.svelte', 'FeedsFailedPanel.svelte', 'FeedTiles.svelte', 'FeedFailurePreview.svelte',
 		'FetchTimePanel.svelte', 'RetiringPanel.svelte',
 		'RankingDiscountPanel.svelte', 'WhyChosenPanel.svelte'
@@ -142,6 +142,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],
 	'src/routes/console/voices': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/voices/ranking': ['+page.server.ts', '+page.svelte'],
 	'src/routes/[date]': ['+page.svelte', '+page.ts'],
 	'src/routes/[date]/[vertical]': ['+page.svelte', '+page.ts'],
 	scripts: [

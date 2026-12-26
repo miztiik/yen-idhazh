@@ -2,12 +2,17 @@
   "panel_groups": [
     {
       "id": "what-the-sources-supplied",
-      "title": "What the sources supplied",
-      "panels": ["source-health", "feeds-failed", "fetch-time", "retiring"]
+      "title": "",
+      "panels": ["feeds-failed", "fetch-time"]
+    },
+    {
+      "id": "where-the-sources-stand",
+      "title": "",
+      "panels": ["source-health", "retiring"]
     },
     {
       "id": "what-the-ranking-did",
-      "title": "What the ranking did",
+      "title": "",
       "panels": ["ranking-discount", "why-chosen"]
     }
   ],
