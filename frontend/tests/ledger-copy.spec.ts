@@ -7,7 +7,6 @@ import { ledgerCopy, publishedLedgers } from '../scripts/published-ledgers.mjs';
 import { siteKeepsFrom } from '../src/lib/data/site-window';
 import { COMPACT_INDEX_STAMP, compactPeriods, type CompactIndex } from '../src/lib/data/compact-index';
 import { daysBetween } from '../src/lib/data/slice';
-import { backendPython } from './support/backend-python';
 import { sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { buildFeedLedgers, FEED_LEDGERS, stageFeedLedgers } from './support/feed-ledgers';
 import { compactIndex } from './support/ledger-lifecycle';
@@ -201,19 +200,16 @@ test('the real staging script names the nested ledger, not its family, when a da
 
 test('THE ORACLE: committed publication copies real council records and the query door reads their outcomes', async () => {
 	test.setTimeout(300_000);
-	const repo = join(process.cwd(), '..');
 	const source = test.info().outputPath('council-source');
 	const published = test.info().outputPath('council-site');
-	execFileSync(backendPython(repo), ['-c', [
-		'from pathlib import Path',
-		'import sys',
-		'from utilities import build_canary_day as canary',
-		'root = Path(sys.argv[1])',
-		'canary.file_published_fixture_rows(root / "state")',
-		'canary.pack_fixture_ledgers(root / "state")',
-	].join('\n'), source], {
-		cwd: repo, env: { ...process.env, PYTHONPATH: join(repo, 'backend') }, encoding: 'utf8'
-	});
+	execFileSync('bun', ['-e', [
+		"import { join } from 'node:path';",
+		"import { filePublishedRows } from './scripts/canary-day/file-published-rows';",
+		"import { packCanaryLedgers } from './scripts/canary-day/run-canary-programs';",
+		"const state = join(process.argv[1], 'state');",
+		'filePublishedRows(state);',
+		'packCanaryLedgers(state);'
+	].join('\n'), source], { encoding: 'utf8' });
 	const names = publishedLedgers();
 	expect(names).toContain('council-run-records');
 	const copy = ledgerCopy(join(source, 'state'), names);
