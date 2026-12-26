@@ -52,7 +52,7 @@
 		placeholder: string;
 		showField?: boolean;
 		/** Set it and the field becomes a form with that button. The archive's
-		 * search costs a 43 MB download, so it is named before it is paid for. */
+		 * search costs a 36 MB download, so it is named before it is paid for. */
 		submitLabel?: string | null;
 		/** A hidden submit remains keyboard reachable and preserves native Enter submission. */
 		submitVisible?: boolean;

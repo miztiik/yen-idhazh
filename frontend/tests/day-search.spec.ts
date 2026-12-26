@@ -28,7 +28,7 @@ import { monthShard } from './support/month-shard';
  * canary build publishes one month and eight stories, so a scope that reaches
  * two months, a browser that cannot run the encoder, and a month whose vectors
  * are absent are three states the fixture has no way to reach - and the fourth,
- * a real ranked answer, costs a 43 MB download to ask once. A generated
+ * a real ranked answer, costs a 36 MB download to ask once. A generated
  * `2026-08` shard (`support/month-shard.ts`) is the corpus here, as it is in
  * `archive-scope.spec.ts`: one item's own vector is the question, so retrieval
  * is checked with no encoder at all.
