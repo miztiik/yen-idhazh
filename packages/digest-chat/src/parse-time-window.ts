@@ -86,7 +86,7 @@ const RULES: DateRule[] = [
   },
   {
     // "may", "march" and "august" are also English words, so they are months only after a date preposition.
-    pattern: "(?<=\\b(?:in|during|since|early|late|mid|last|this|of|from|until)[\\s-])(?<mn>march|may|august)\\b",
+    pattern: "(?<=\\b(?:in|during|since|early|late|mid|last|this|of|from|until|between)[\\s-])(?<mn>march|may|august)\\b",
     read: g => wholeMonth(monthNumber(g.mn!), null),
   },
   {
