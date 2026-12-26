@@ -4,7 +4,10 @@
 
 Once [story choice](how-a-reader-asks-the-digest.md) has picked the stories,
 how does a model write an answer from them, and how is that answer checked
-before a reader sees it? No page calls this yet.
+before a reader sees it? The
+[chat page](how-a-reader-asks-the-digest.md#the-chat-page) calls it, and the
+[evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
+scores it.
 
 The code is in [`packages/digest-chat`](../../../packages/digest-chat):
 `build-answer-prompt.ts`, `check-answer.ts` and `run-chat-turn.ts`.
@@ -104,14 +107,17 @@ declared in [`declare-chat-config.ts`](../../../packages/digest-chat/src/declare
   writing a figure ("1.4 million" against "1,400,000" is flagged).
 - Similarity cannot tell a reversed fact from a true one, so an assigned or
   unflagged citation says the story is about the same thing, not that it says so.
+  The [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
+  grades faithfulness and relevance per model.
 
 ## Design rationale
 
-### The floor comes from published digests
+### The floor comes from the evaluation
 
-On published digest stories, a sentence's similarity to the story that answers
-it starts around 0.4 and its similarity to stories that do not answer stays
-under 0.3 for all but a few, so `support_floor` sits between them.
+In the [evaluation](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md),
+9 in 10 claims a model cites to the story that answers them are at least 0.33
+similar to it, and for Gemma 4, 9 in 10 similarities to stories that do not
+answer stay under 0.29, so `support_floor` sits between them.
 
 ### The page cites what the model did not
 
@@ -131,3 +137,4 @@ those abbreviations whole.
 
 - [How a reader asks the digest](how-a-reader-asks-the-digest.md) - which stories the model reads.
 - [How a reader's browser loads a chat model](how-a-readers-browser-loads-a-chat-model.md) - the model that writes, and how it is stopped.
+- [What the chat models score on the case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md) - how good the answers are.

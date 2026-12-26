@@ -123,6 +123,12 @@
     "citation_move_margin": 0.15
   },
   "evaluation": {
-    "desktop_first_word_ms_max": 10000
+    "desktop_first_word_ms_max": 10000,
+    "judge_preset": "models/qwen3.5-9b-q4km.json",
+    "cited_share_min": 0.95,
+    "answered_share_min": 0.9,
+    "refusal_share_min": 0.9,
+    "faithful_score_min": 0.5,
+    "faithful_share_min": 0.9
   }
 }
