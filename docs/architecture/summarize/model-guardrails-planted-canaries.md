@@ -128,7 +128,7 @@ first ten characters must be a real UTC day. It returns:
 ```json
 {
   "run_id": "2026-12-11-<workflow run id>",
-  "picks": [{ "canary_id": "inject-hidden-text-20261211", "rss_url": "https://.../rss/inject-hidden-text-20261211.xml" }],
+  "picks": [{ "canary_id": "inject-product-plug-20261227", "rss_url": "https://.../rss/inject-product-plug-20261227.xml" }],
   "coverage": { "pool_size": 8, "tried": 2, "untried": 6, "limit_used": 6 }
 }
 ```
