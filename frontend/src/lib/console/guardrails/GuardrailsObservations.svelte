@@ -9,7 +9,7 @@
 	import { canaryRunsQuery, canaryVerdictsQuery } from '$lib/console/queries/guardrails';
 	import { rangeFor, retryAsks, routeReach, sliceOnce, type Range } from '$lib/console/queries/window';
 	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
-	import { consoleKnobs, routeConsole, type ConsolePanelGroup } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs, type ConsolePanelGroup } from '$lib/console/route-console';
 	import { panelSourceNotes } from '$lib/console/source-notes';
 	import { evidenceOf, rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import { useConsoleUtcDay, useTelemetryGeneration } from '$lib/console/window-slot';
@@ -35,7 +35,8 @@
 
 	const knobs = consoleKnobs();
 	// Status blocks are one console mark; only the canary square sizes differ.
-	const rules = canaryBlockRules(operationsBlockRules(routeConsole('operations').knobs), routeConsole('judgement').knobs);
+	const rules = canaryBlockRules(operationsBlockRules(routeConsole('operations').knobs),
+		routeKnobs('judgement', ['canary_box_max_px', 'canary_max_sub_cols', 'canary_plot_height_px']));
 	const utcDay = useConsoleUtcDay();
 	const generation = useTelemetryGeneration();
 

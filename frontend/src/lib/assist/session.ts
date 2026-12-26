@@ -183,9 +183,10 @@ export function newSearch(parts: SearchParts, settings: SearchSettings): Search 
 
 	/** Fetch the vectors of every month in scope, before the encoder and not after.
 	 *
-	 * 2.53 MB a month against 43 MB, measured 2026-08-26 at the rate the committed
-	 * days ran. A reader the big download cannot help is not asked to spend it,
-	 * which is the same rule the encoder-identity check follows.
+	 * 2.53 MB a month against the encoder's 36 MB: the month reading is of
+	 * 2026-08-26, at the rate the committed days ran. A reader the big download
+	 * cannot help is not asked to spend it, which is the same rule the
+	 * encoder-identity check follows.
 	 */
 	async function readVectors(open: SearchScope): Promise<SearchableMonth[]> {
 		if (ranked !== null) return ranked;
@@ -405,11 +406,10 @@ export interface SearchState {
  * last time, and this browser cannot run it. A dot is colour on its own unless
  * it carries a word, and once it carries a word it is a sentence.
  *
- * Progress is bytes, and it stops when the measurement stops. The count is the
- * library's own, so it covers the encoder's files and not the ONNX runtime
- * behind them. When the weights land the counter can no longer see anything, so
- * it gives up and prints a word rather than animating over a number it does not
- * have.
+ * Progress is bytes, and it stops when the measurement stops. The count covers
+ * the encoder's files and not the ONNX runtime behind them. When the weights
+ * land the counter can no longer see anything, so it gives up and prints a word
+ * rather than animating over a number it does not have.
  */
 export function stateSentence(state: SearchState): string {
 	const { phase, cost } = state;

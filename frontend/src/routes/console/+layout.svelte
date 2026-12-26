@@ -269,7 +269,7 @@
 				<span class="pill-label">{route.label}</span>
 				<span class="pill-chevron" aria-hidden="true"><Icon id="choice-list" size={13} /></span>
 			</button>
-			{#if windowSource.activeTabLabel}
+			{#if windowSource.activeTabLabel && windowSource.activeTabLabel !== route.label}
 				<span class="crumb-sep topbar-subtab-sep" aria-hidden="true">/</span>
 				<span class="topbar-subtab" data-console-active-tab>{windowSource.activeTabLabel}</span>
 			{/if}

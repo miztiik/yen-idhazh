@@ -258,7 +258,7 @@
 		onScope: (next: SearchScope) => (scope = next)
 	};
 	// The line under the panel, and the two tiers are the two shapes it takes.
-	// Nothing at rest: a reading page that opens with a 43 MB advert above the
+	// Nothing at rest: a reading page that opens with a 36 MB advert above the
 	// stories is furniture a reader who never searches pays for every day.
 	const searchSentence = $derived(
 		phase.name === 'offer'

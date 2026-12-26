@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -123,7 +123,7 @@ hypothetical currency panel.
 
 | Fixed property | Value | Where |
 | --- | --- | --- |
-| On-device search download | 43 MB | encoder + tokenizer + WASM |
+| On-device search download | 36 MB | encoder + tokenizer + WASM |
 | One 512px CPU image, Z-Image-Turbo | ~79 min | `ubuntu-latest`, 2026-08-23 |
 
 Inference throughput and per-article wall clock depend on the active model,
@@ -150,8 +150,8 @@ MB for Qwen1.5-0.5B, 488.4 MB for Qwen2.5-0.5B, 1179.4 MB for Llama-3.2-1B
 (measured against the Hugging Face API, 2026-08-22). Splitting a file to slip
 under the limit evades it rather than meeting it, and fetching weights from
 somebody else's origin makes a stranger's server part of the reading experience.
-The reader already pays 43 MB for search; the smallest chat model would take that
-past 390 MB before answering one question. On-device **search** ships and stays.
+The reader already pays 36 MB for search; the smallest chat model would take that
+past 380 MB before answering one question. On-device **search** ships and stays.
 
 ## Degrade, do not fail
 

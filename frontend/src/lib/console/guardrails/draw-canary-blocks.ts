@@ -11,22 +11,15 @@ export type CanaryGrain = 'day' | 'run';
 
 /** The shared block layout with larger canary squares, at one height so changing view never moves the page. */
 export function canaryBlockRules(
-	base: OperationsBlockRules, knobs: Readonly<Record<string, number>>
+	base: OperationsBlockRules,
+	knobs: Readonly<Record<'canary_box_max_px' | 'canary_max_sub_cols' | 'canary_plot_height_px', number>>
 ): OperationsBlockRules {
-	const read = (name: string) => {
-		const value = knobs[name];
-		if (!Number.isSafeInteger(value) || value < 1) {
-			throw new Error(`config/console/judgement.json knobs.${name} must be a positive whole number`);
-		}
-		return value;
-	};
-	const height = read('canary_plot_height_px');
 	return {
 		...base,
-		boxMaxPx: read('canary_box_max_px'),
-		maxSubCols: read('canary_max_sub_cols'),
-		minPlotHeightPx: height,
-		maxPlotHeightPx: height
+		boxMaxPx: knobs.canary_box_max_px,
+		maxSubCols: knobs.canary_max_sub_cols,
+		minPlotHeightPx: knobs.canary_plot_height_px,
+		maxPlotHeightPx: knobs.canary_plot_height_px
 	};
 }
 

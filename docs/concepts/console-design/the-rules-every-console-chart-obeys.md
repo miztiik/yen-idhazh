@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -161,10 +161,9 @@ and the bar it draws come from one place.
 - **Capped, with the tail in a sentence.** The sum is printed only where adding
  the hidden magnitudes means something: counts add, distances do not, and a list
  of distances says how many rows are missing and nothing else.
-- **The two empty states say different things.** `Nothing has recorded an article
- length yet.` means the ledger cannot answer. `No article was cut short in these
- 7 days.` means it answered no. Reading the first as the second is the same
- mistake as reading a null as a zero.
+- **The two empty states say different things.** A record that was never
+ published cannot answer, and a window with no matching row answers no. Reading
+ the first as the second is the same mistake as reading a null as a zero.
 - **No row is tinted.** The order is the ranking. A word beside the name carries
  a status where a row has one, because colour is one signal and never the only
  one.
@@ -215,7 +214,8 @@ A CSS-only font increase over unchanged geometry is not a valid substitution.
 
 **A dropped label keeps its tick mark.** A reader counting columns needs the grid
 even where the date is gone, so the marks come from the ceiling and only the
-dates thin.
+dates thin. Value and bin-edge axes thin the same way through `thinLabels`, which
+keeps both ends.
 
 **An endpoint label uses the room around its actual column.** At a plot edge it
 faces inward, because a centred label there would be clipped. Inset date columns
@@ -350,7 +350,7 @@ baseline without turning unavailable values into marks.
 The bounded renderer inventory is the native DateSeries, RunSeries,
 Distribution, PairedScatter, PartsOfOne, Flow and TileStrip components; shared
 Sparkline, RunYield/RunSquares, RunLengths, StageTimings, ThroughputTrend,
-TimeHistogram, SourceCutRange, RankedList and TargetBar;
+TimeHistogram, RankedList and TargetBar;
 FleetDots, TailTrend, AtAGlance, the memory/article-cost and
 source-yield/fetch-time presentations; and the retained timeline and Judgement
 drawings. New callers use these mechanisms rather than inventing another hover
