@@ -28,17 +28,17 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Name the shared run and day grain constant | - | A | DONE | friendly-spork | - | - |
+| 1 | Name the shared run and day grain constant | - | A | DONE #2803 | friendly-spork | #2803 | - |
 | 2 | Retire the source-cut panel and its query | - | A | DONE #2799 | friendly-spork | #2799 | - |
 | 3 | Retire the dead source-cut helpers | 2 | B | DONE #2799 | friendly-spork | #2799 | - |
-| 4 | Share the stack and pin chart options | - | A | DONE | friendly-spork | - | - |
+| 4 | Share the stack and pin chart options | - | A | DONE #2803 | friendly-spork | #2803 | - |
 | 5 | Add the Voices tab bar with a Ranking tab | 2 | B | DONE #2801 | friendly-spork | #2801 | - |
-| 6 | Read classification through the query door | 4, 5 | C | DONE | friendly-spork | - | - |
+| 6 | Read classification through the query door | 4, 5 | C | DONE #2803 | friendly-spork | #2803 | - |
 | 7 | Read the feed record through the query door and drop the build-time seed | - | C | PENDING | - | - | - |
 | 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING | - | - | - |
 | 9 | Carry section and tags on the item-health row | 6 | D | PENDING | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
-| 11 | Move the article kind colours into the appearance config | 6 | E | DONE | friendly-spork | - | - |
+| 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
 | 13 | Close the design options strip | 6 | E | COLLAPSED (the Classification tab ships no strip; the key alone names the unclassified share) | - | - | - |
 | 14 | Draw the worst feeds as a feed by day matrix | 7 | C | PENDING | - | - | - |
