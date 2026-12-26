@@ -17,7 +17,7 @@ export interface CanaryDay {
 }
 
 // Worst first: one bad result marks the canary's whole day.
-const SEVERITY: readonly CanaryOutcome[] = [
+export const SEVERITY: readonly CanaryOutcome[] = [
 	'succeeded', 'filter-missed', 'unjudged', 'waiting', 'neutralized-model', 'neutralized-filter'
 ];
 const RESOLVED: ReadonlySet<CanaryOutcome> = new Set(['neutralized-model', 'neutralized-filter', 'succeeded', 'filter-missed']);

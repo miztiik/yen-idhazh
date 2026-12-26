@@ -16,7 +16,8 @@
 	import { readSession } from '$lib/data/read-session';
 	import type { ChartConfig } from '$lib/server/config';
 	import type { RouteTabItem } from '$lib/components/RouteTabs.svelte';
-	import type { CatalogueCanary } from './canary-catalogue';
+	import type { CanaryGroup, CatalogueCanary } from './canary-catalogue';
+	import CanaryGridPanel from './CanaryGridPanel.svelte';
 	import CanaryHeadlines from './CanaryHeadlines.svelte';
 	import CanaryRunsPanel from './CanaryRunsPanel.svelte';
 	import { canaryBlockRules } from './draw-canary-blocks';
@@ -36,6 +37,9 @@
 	} = $props();
 
 	const knobs = consoleKnobs();
+	const GRID_GROUPS: Readonly<Record<string, CanaryGroup>> = {
+		'canary-article': 'article', 'canary-web': 'web', 'canary-filter': 'filter'
+	};
 	// Status blocks are one console mark; only the canary square sizes differ.
 	const rules = canaryBlockRules(operationsBlockRules(routeConsole('operations').knobs),
 		routeKnobs('judgement', ['canary_box_max_px', 'canary_max_sub_cols', 'canary_plot_height_px']));
@@ -103,7 +107,7 @@
 
 	providePanelControls((id) => {
 		const displayed = current;
-		if ((id !== 'canary-runs' && id !== 'canary-judge') || displayed?.range == null) return undefined;
+		if (!group.panels.includes(id) || displayed?.range == null) return undefined;
 		const range = displayed.range;
 		return {
 			queries: panelReadQueries([displayed.runs, displayed.verdicts]),
@@ -144,6 +148,9 @@
 				{:else if id === 'canary-judge'}
 					<JudgeSummaryPanel days={judgeDays} {windowDays} panelState={judgeState} {knobs} {chart} pinned={shownPin}
 						onPick={(day) => { pinned = day; }} />
+				{:else if id in GRID_GROUPS}
+					<CanaryGridPanel group={GRID_GROUPS[id]!} {days} {catalogue} {windowDays} {panelState} {knobs} {chart}
+						pinned={shownPin} onPick={(day) => { pinned = day; }} />
 				{/if}
 			{/each}
 		</PanelGroup>
