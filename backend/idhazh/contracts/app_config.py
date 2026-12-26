@@ -40,7 +40,7 @@ from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
 from idhazh.contracts.knobs.collect import RETIRED_PLAN_SETTINGS, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
-from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
+from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
@@ -137,7 +137,9 @@ class AppConfig(Contract):
                 "are refused by name; "
                 "retired visual type/kind "
                 "tokens remain readable but never enable production choices; "
-                "retired console.doubt_rows and drift.extractiveness_rise are discarded; "
+                "retired console.doubt_rows is discarded; "
+                "the retired drift block is discarded from configurations dated before "
+                "2026-12-26T21:30; "
                 "retired finetune and evaluation training-only settings are discarded "
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
@@ -160,6 +162,11 @@ class AppConfig(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-26T21:30",
+            change="Remove the drift block.",
+            why="The weekly drift review is gone, so nothing reads its settings.",
+        ),
         ChangelogEntry(
             version="2026-12-25T21:01",
             change="Add ledger.native_ledger_timeout_seconds for native operator-ledger reads.",
@@ -219,7 +226,6 @@ class AppConfig(Contract):
     summarize: SummarizeConfig = Field(default_factory=SummarizeConfig)
     prompt_files: PromptFilesConfig = Field(default_factory=PromptFilesConfig)
     evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
-    drift: DriftConfig = Field(default_factory=DriftConfig)
     retention: RetentionConfig = Field(default_factory=RetentionConfig)
     visuals: VisualsConfig = Field(default_factory=VisualsConfig)
     assemble: AssembleConfig = Field(default_factory=AssembleConfig)
@@ -381,6 +387,16 @@ class AppConfig(Contract):
                 **data,
                 "summarize": without_retired_keys(summarize, "max_paragraphs", "target_max_words"),
             }
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_drift_block(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-26T21:30"
+        ):
+            return without_retired_keys(data, "drift")
         return data
 
     @model_validator(mode="before")
