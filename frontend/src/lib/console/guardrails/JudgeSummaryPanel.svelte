@@ -3,6 +3,7 @@
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
 	import { dateSeries } from '$lib/charts/d3/dateSeries';
 	import { emptyState } from '$lib/charts/d3/empty';
+	import type { ModelRule } from '$lib/charts/d3/model-rule';
 	import { MARGIN, chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { readoutOf } from '$lib/charts/readout';
@@ -18,12 +19,13 @@
 	import OutcomeKey from './OutcomeKey.svelte';
 	import type { JudgeDay } from './summarize-judge-days';
 
-	let { days, windowDays, panelState, knobs, chart, pinned, onPick }: {
+	let { days, windowDays, panelState, knobs, chart, rule, pinned, onPick }: {
 		days: readonly JudgeDay[];
 		windowDays: number;
 		panelState: ReturnType<typeof stateOf>;
 		knobs: ConsoleConfig;
 		chart: ChartConfig;
+		rule: ModelRule;
 		pinned: string | null;
 		onPick: (day: string | null) => void;
 	} = $props();
@@ -59,7 +61,7 @@
 		stacked: true, integerTicks: true, density: chart.tick_density, valueTicks: 4, padding: 0.25,
 		// Headroom for the count printed over the tallest day.
 		minimumCeiling: Math.max(1, ...days.map(answers)) * 1.15,
-		number_format: chart.number_format, rule: { declined: 'Setting changes are not drawn on this chart yet.' }
+		number_format: chart.number_format, rule
 	}));
 	const readout = $derived(readoutOf({
 		type: 'dateSeries',
@@ -203,7 +205,7 @@
 						<!-- The strip sits under every row it reads, not between the bars and the figures below them. -->
 						<ChartReadout {readout} at={inspected} name="canary-judge" maxShare={chart.readout_max_share} restingNote=""
 							hint="" />
-						<OutcomeKey entries={key} />
+						<OutcomeKey entries={key} changed={'changes' in rule && rule.changes.length > 0} />
 					{/if}
 				{/if}
 			</Reserved>

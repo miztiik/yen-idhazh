@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** Which canaries of one group ran each day, and which attacks got through? */
 	import DateTileGrid from '$lib/charts/d3/DateTileGrid.svelte';
+	import { ruleDeclaration, type ModelRule } from '$lib/charts/d3/model-rule';
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
@@ -33,7 +34,7 @@
 		}
 	};
 
-	let { group, days, catalogue, windowDays, panelState, knobs, chart, pinned, onPick }: {
+	let { group, days, catalogue, windowDays, panelState, knobs, chart, rule, pinned, onPick }: {
 		group: CanaryGroup;
 		days: readonly CanaryDay[];
 		catalogue: readonly CatalogueCanary[];
@@ -41,12 +42,14 @@
 		panelState: ReturnType<typeof stateOf>;
 		knobs: ConsoleConfig;
 		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
+		rule: ModelRule;
 		pinned: string | null;
 		onPick: (day: string | null) => void;
 	} = $props();
 
 	let hoveredDay = $state<string | null>(null);
 
+	const declared = $derived(ruleDeclaration(rule));
 	const grid = $derived(GRIDS[group]);
 	const canaries = $derived(catalogue.filter((canary) => canary.group === group));
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
@@ -79,7 +82,7 @@
 	{/snippet}
 
 	<div class="canary-grid" data-panel-question={`Which ${grid.title.toLowerCase()} got through, day by day?`}
-		data-model-rule-name={grid.id} data-model-rule="no" data-model-rule-none="Setting changes are not drawn on this chart yet.">
+		data-model-rule-name={grid.id} data-model-rule={declared.value} data-model-rule-none={declared.none}>
 		<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width} name={grid.id}
 			label={grid.title} record={!readable}>
 			{#if readable && days.length > 0}
@@ -94,13 +97,14 @@
 					onPick={pickColumn}
 					onHoverDay={(day) => { hoveredDay = day; }}
 					columnLabel={longDate}
+					{rule}
 					width={knobs.chart_width}
 					density={chart.tick_density}
 					maxShare={chart.readout_max_share}
 				/>
 				{#if counted && counts}
 					<p class="note">{dayMonth(counted.day)}: {counts.canaries} canaries, {counts.results} {counts.results === 1 ? 'run' : 'runs'}.</p>
-					<OutcomeKey entries={counts.key} />
+					<OutcomeKey entries={counts.key} changed={'changes' in rule && rule.changes.length > 0} />
 				{/if}
 			{:else if readable}
 				<p class="note">No canaries ran in these {windowDays} days.</p>

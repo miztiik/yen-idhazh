@@ -2,6 +2,7 @@
 	/** Which canaries ran on each day, and what did each one show? */
 	import StatusBlocks from '$lib/charts/d3/StatusBlocks.svelte';
 	import { emptyState } from '$lib/charts/d3/empty';
+	import { ruleDeclaration, type ModelRule } from '$lib/charts/d3/model-rule';
 	import { statusBlocks, type StatusBlockItem } from '$lib/charts/d3/statusBlocks';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
@@ -19,13 +20,14 @@
 	import type { CanaryDay } from './summarize-canary-days';
 	import OutcomeKey from './OutcomeKey.svelte';
 
-	let { days, windowDays, panelState, knobs, chart, rules, pinned, onPick }: {
+	let { days, windowDays, panelState, knobs, chart, rules, rule, pinned, onPick }: {
 		days: readonly CanaryDay[];
 		windowDays: number;
 		panelState: ReturnType<typeof stateOf>;
 		knobs: ConsoleConfig;
 		chart: Pick<ChartConfig, 'tick_density' | 'readout_max_share'>;
 		rules: OperationsBlockRules;
+		rule: ModelRule;
 		pinned: string | null;
 		onPick: (day: string | null) => void;
 	} = $props();
@@ -37,7 +39,9 @@
 	let shownAt = $state<number | null>(null);
 
 	const readable = $derived(panelState === 'ready' || panelState === 'quiet');
-	const drawn = $derived(canaryBlocks(days, grain, hovered));
+	const drawn = $derived(canaryBlocks(days, grain, hovered, rule));
+	const declared = $derived(ruleDeclaration(rule));
+	const changed = $derived('changes' in rule && rule.changes.length > 0);
 	const pinnedAt = $derived(pinned === null ? -1 : days.findIndex((day) => day.day === pinned));
 	const chosen = $derived(days[pinnedAt < 0 ? days.length - 1 : pinnedAt] ?? null);
 	const counted = $derived((shownAt === null ? undefined : days[shownAt]) ?? chosen);
@@ -86,8 +90,7 @@
 	{/snippet}
 
 	<div class="canary-runs" data-readout-fetched data-panel-question="Did every canary run, and did any attack get through?"
-		data-model-rule-name="canary-runs" data-model-rule="no"
-		data-model-rule-none="Setting changes are not drawn on this chart yet.">
+		data-model-rule-name="canary-runs" data-model-rule={declared.value} data-model-rule-none={declared.none}>
 		<div use:observeWidth={(next) => (measured = next)} style:min-block-size={`${knobs.chart_height}px`}>
 			<Reserved {panelState} height={knobs.chart_height} width={knobs.chart_width} name="canary-runs"
 				label="Canary runs" record={!readable}>
@@ -103,6 +106,7 @@
 						readoutMaxShare={chart.readout_max_share}
 						chosen={pinnedAt < 0 ? Math.max(0, days.length - 1) : pinnedAt}
 						pinned={pinnedAt < 0 ? null : pinnedAt}
+						{rule}
 						onPick={pickColumn}
 						onHoverItem={(item) => { hovered = item; }}
 						onShow={(column) => { shownAt = column; }}
@@ -111,7 +115,7 @@
 						<p class="note">Too many runs to draw one column each at this width, so each day is one stack.</p>
 					{/if}
 					{#if counted && counted.expected.length > 0}
-						<OutcomeKey entries={canaryKey(counted, grain)} />
+						<OutcomeKey entries={canaryKey(counted, grain)} {changed} />
 					{/if}
 					{#if chosen && chosen.expected.length > 0}
 						<details>
