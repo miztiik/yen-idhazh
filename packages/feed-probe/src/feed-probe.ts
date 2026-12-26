@@ -64,6 +64,7 @@ async function loadSettings(options: FeedProbeOptions): Promise<FeedProbeSetting
       ...(extractionRaw.extract as Record<string, unknown>),
       semantic_fallback: planning.harvest.semantic_fallback,
       press_release_filter: planning.content_filters.press_release,
+      report_styled_hidden_words: planning.concealed_text.report_styled_hidden_words,
     });
   }
   return {

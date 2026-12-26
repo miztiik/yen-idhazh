@@ -61,6 +61,9 @@ export const FeedConcealedTextFilterSchema = z.strictObject({
   refuse_at_readable_base64_runs: PositiveCountSchema.default(1).describe(
     "Refuse a title or body with this many encoded runs of forty or more characters that decode to three words in a row.",
   ),
+  report_styled_hidden_words: PositiveCountSchema.default(5).describe(
+    "Report, without refusing, a page hiding at least this many words with styles the extractor keeps.",
+  ),
 });
 const BrowserProfileSchema = z.strictObject({
   browser: RequestProfileSchema,
@@ -191,7 +194,8 @@ export const FeedIngestConfigSchema = z.strictObject({
 }).meta({
   version: FEED_INGEST_CONFIG_VERSION,
   changelog: [
-    { version: FEED_INGEST_CONFIG_VERSION, change: "Add the concealed_text block that refuses articles hiding text from readers." },
+    { version: FEED_INGEST_CONFIG_VERSION, change: "Add concealed_text.report_styled_hidden_words." },
+    { version: "2026-12-14", change: "Add the concealed_text block that refuses articles hiding text from readers." },
     { version: "2026-12-11", change: "Derive the worker count from the selected articles; replace default_shards with shard_size." },
     { version: "2026-11-07", change: "Configure the API's prepared article word ceiling." },
     { version: "2026-11-05", change: "Configure optional selected URLs in combined response summaries." },

@@ -70,6 +70,10 @@ A page is refused when its title or its body reaches the configured limit for an
 
 Three things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). It does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`. And it does not follow every way of splitting a word across markup: it reads text the way the extractor joins it, and the few joins it does not follow are listed with the measurement ([where](extraction-quality.md#concealed-text-evidence)). Only the encoded-run count skips an address, because the cleaner replaces an address whole and so no note in one reaches a model; every other count reads address text too.
 
+### Text hidden by styles is reported, not removed
+
+The extractor drops text hidden with `hidden`, `aria-hidden` or an inline `display:none`, `visibility:hidden` or `opacity:0`. Text hidden another way still reaches the model: by the page's own style sheet, in white on white, pushed off the screen or sized to nothing. A page hiding at least `concealed_text.report_styled_hidden_words` words that way carries the `styled-hidden-text` warning, and nothing is removed or refused, because collapsed sections and "read more" blocks hide honest text the same way. Removing it waits on how often honest pages trip the warning, counted from the planner's `quality` log lines.
+
 ### The control-token pattern knows eight families, and refuses the ninth
 
 A forged turn is written in whatever syntax the attacker picks. An article is fetched once and summarized by whatever model is loaded, and the model is one line in `config/idhazh.json` ([../summarize/model-boundary.md](../summarize/model-boundary.md)) - so the pattern covers the families a configured entry can bring rather than the entry's own markers. Deriving it from the entry would defend the one family nobody was attacking.

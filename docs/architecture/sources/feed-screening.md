@@ -1,6 +1,6 @@
 # Feed candidate screening
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-26
 
 Which parsed articles can reach numeric selection?
 Screening validates the complete server-owned candidate batch, current
@@ -114,6 +114,7 @@ Table A - The `concealed_text` keys
 | A3 | `refuse_at_tag_chars_outside_flags` | 1 | Tag characters outside the flag emoji of England, Scotland and Wales. |
 | A4 | `refuse_at_bidi_override_chars` | 1 | Bidirectional override characters. |
 | A5 | `refuse_at_readable_base64_runs` | 1 | Encoded runs of forty or more characters that decode to three words in a row. |
+| A6 | `report_styled_hidden_words` | 5 | Words hidden by styles before a page is [reported](trust-boundary.md#text-hidden-by-styles-is-reported-not-removed). It refuses nothing and ignores `enabled`. |
 
 The defaults are estimates, to be set from the refused articles of a feed that is
 known to be honest. Each limit is a positive whole number, and a missing block
