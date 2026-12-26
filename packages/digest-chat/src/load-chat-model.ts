@@ -5,6 +5,9 @@ import type { ExportedTurn } from "./declare-chat-export";
 type Transformers = typeof import("@huggingface/transformers");
 export type ModelRuntimeEnv = Transformers["env"];
 
+/** A ladder step, or the same weights run by native ONNX Runtime on the CPU of a machine with no browser. */
+export type RunnableStep = Omit<LadderStep, "device"> & { device: LadderStep["device"] | "cpu" };
+
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export interface ChatReply {
   prompt: string;
@@ -35,7 +38,7 @@ export interface LoadedChatModel {
  * are compiled before the reader's first question.
  */
 export async function loadChatModel(
-  step: LadderStep, prepare: (env: ModelRuntimeEnv) => void,
+  step: RunnableStep, prepare: (env: ModelRuntimeEnv) => void,
 ): Promise<LoadedChatModel> {
   const { AutoModelForCausalLM, AutoTokenizer, InterruptableStoppingCriteria, TextStreamer, env } =
     await import("@huggingface/transformers");

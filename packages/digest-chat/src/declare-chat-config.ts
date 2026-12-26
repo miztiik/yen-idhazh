@@ -6,9 +6,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
     + "headline words, word lists, the model ladder, download hosts, page switches, the answer and memory prompts, "
-    + "the token budget and the sentence-check floors) and the evaluation block (the desktop first-word limit).",
-  why: "Code chooses the stories an answer reads and checks what the model wrote from them, and the reader's "
-    + "machine chooses the model.",
+    + "the token budget and the sentence-check floors) and the evaluation block (the desktop first-word limit, the "
+    + "judge preset and the share limits).",
+  why: "Code chooses the stories an answer reads and checks what the model wrote from them, the reader's machine "
+    + "chooses the model, and every model is scored against the same limits.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -79,11 +80,21 @@ export const BrowserChatSettingsSchema = z.strictObject({
     && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 
+export const ChatEvaluationSettingsSchema = z.strictObject({
+  desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
+  judge_preset: z.string().regex(/^models\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/)
+    .describe("The config/models preset that judges relevance, from a model family the ladder does not use."),
+  cited_share_min: Share.describe("Sentences of answered questions that the model should cite itself."),
+  answered_share_min: Share.describe("Answerable questions that should get an answer."),
+  refusal_share_min: Share.describe("Unanswerable questions that should be refused."),
+  faithful_score_min: Share.describe("The faithfulness score an answer needs to count as faithful."),
+  faithful_share_min: Share.describe("Answers that should count as faithful."),
+});
+export type ChatEvaluationSettings = z.infer<typeof ChatEvaluationSettingsSchema>;
+
 export const ChatConfigSchema = z.strictObject({
   version: z.literal(CHAT_CONFIG_VERSION),
   browser: BrowserChatSettingsSchema,
-  evaluation: z.strictObject({
-    desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
-  }),
+  evaluation: ChatEvaluationSettingsSchema,
 });
 export type ChatConfig = z.infer<typeof ChatConfigSchema>;
