@@ -10,23 +10,24 @@ loads](how-a-readers-browser-loads-a-chat-model.md) is its own page. The
 [measurement command](../../reference/benchmarks/what-story-choice-finds-for-a-digest-question.md)
 measures the choice.
 
-The code is [`packages/digest-chat`](../../../packages/digest-chat). The story
+The code is [`packages/curious-chat`](../../../packages/curious-chat). The story
 choice reads no file and no network:
-[`gather-stories.ts`](../../../packages/digest-chat/src/gather-stories.ts) takes
+[`gather-stories.ts`](../../../packages/curious-chat/src/gather-stories.ts) takes
 a reader of month indexes, day payloads and the meaning ranking, which the site
 implements with its own loaders and search encoder.
 
 ## The chat page
 
-`/curious-chat/` is published and linked in the footer while `browser.enabled`
-is true. Nothing a reader types leaves the device: the question is embedded by
-the site's search encoder, and the answer is written by a model in a worker.
+`/curious-chat/` is published, and linked from the reading pages' header, while
+`browser.enabled` is true. Nothing a reader types leaves the device: the question
+is embedded by the site's search encoder, and the answer is written by a model in
+a worker.
 
-It is laid out as a chat app that fills the window: its own slim bar (the way
-home, saving and the theme), no site footer, and a question box that stays at the
-bottom. On a wide screen each answer's stories sit beside its text, whose lines
-keep a readable width. Before the first question it offers
-`browser.suggestions`.
+It is laid out as a chat app that fills the window with a thin margin: its own
+slim bar (the menu, the way home and saving), where alone on the site the
+wordmark's gradient drifts slowly, no site footer, and a question box that stays
+at the bottom. On a wide screen each answer's stories sit beside its text and
+take the room left. Before the first question it offers `browser.suggestions`.
 
 - Sending the first question loads the model. Until this browser holds it, a
   small tag above the box names it and the size of everything a first answer
@@ -48,7 +49,7 @@ keep a readable width. Before the first question it offers
   sees no story, shown apart as "From the model, not the digest", tagged "No
   sources".
 - "Save this conversation" downloads the
-  [chat export](../../../packages/digest-chat/src/declare-chat-export.ts).
+  [chat export](../../../packages/curious-chat/src/declare-chat-export.ts).
 - Stop ends a reply early; the words written until then are still checked and
   cited. On the CPU it ends the model's worker, which loads again from the
   browser's cache before the next answer.
@@ -98,8 +99,8 @@ leave the text that is ranked. Weekday names are not read as dates.
 
 ## Settings
 
-[`config/digest-chat.json`](../../../config/digest-chat.json), declared in
-[`declare-chat-config.ts`](../../../packages/digest-chat/src/declare-chat-config.ts).
+[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json), declared in
+[`declare-chat-config.ts`](../../../packages/curious-chat/src/declare-chat-config.ts).
 
 | Key under `browser` | Default | Meaning |
 | --- | --- | --- |

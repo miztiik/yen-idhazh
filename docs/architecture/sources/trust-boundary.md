@@ -136,7 +136,7 @@ What stays is vocabulary, because those rows and traces are still read and the c
 | --- | --- | --- |
 | `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The Voices failure panel counts `robots_denied` reads. |
 | `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE` | `backend/idhazh/contracts/item_health.py` | The console names both codes on older rows. |
-| The `robots_ms` cell, and the `robots` span name | `ItemHealthRow`, `backend/idhazh/telemetry/spans.py` | The run timeline and the fetch-time panel read the cell from older rows, and traces written earlier carry the span. |
+| The `robots_ms` cell | `ItemHealthRow` | The run timeline and the fetch-time panel read the cell from older rows. |
 
 ## Extraction records shape and access
 

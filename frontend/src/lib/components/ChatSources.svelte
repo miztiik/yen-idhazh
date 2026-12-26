@@ -52,10 +52,9 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	/* Cards share the room a row has, without one card stretching across a wide screen. */
+	/* Cards share the room a row has, and a row always fills it. */
 	li {
 		flex: 1 1 14rem;
-		max-inline-size: 24rem;
 	}
 	a {
 		display: grid;

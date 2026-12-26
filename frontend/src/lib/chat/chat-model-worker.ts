@@ -1,14 +1,14 @@
 /** How does a worker hold one chat model, and answer with it? */
 import gpuRuntimeMjs from '#onnx-gpu-mjs?url';
 import gpuRuntimeWasm from '#onnx-gpu-wasm?url';
-import type { LadderStep } from '../../../../packages/digest-chat/src/declare-chat-config';
+import type { LadderStep } from '../../../../packages/curious-chat/src/declare-chat-config';
 import {
 	loadChatModel,
 	type ChatMessage,
 	type ChatReply,
 	type LoadedChatModel,
 	type ModelRuntimeEnv
-} from '../../../../packages/digest-chat/src/load-chat-model';
+} from '../../../../packages/curious-chat/src/load-chat-model';
 import { ONNX_RUNTIME_DIRECTORY, ONNX_RUNTIME_FILES } from '../assist/onnx-runtime';
 
 export type ChatWorkerRequest =

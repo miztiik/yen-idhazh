@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { ChatConfigSchema } from "../src/declare-chat-config";
+import { createChatRecorder, CHAT_EVENT_SOURCE } from "../src/declare-chat-events";
+import { ChatExportSchema, CHAT_EXPORT_VERSION, type ChatExport } from "../src/declare-chat-export";
+
+const committed = await Bun.file(new URL("../../../config/curious-chat/settings.json", import.meta.url)).json();
+
+test("the committed config is accepted, and a ladder that cannot work is refused", () => {
+  const { browser } = ChatConfigSchema.parse(committed);
+  const accepted = (change: Record<string, unknown>) =>
+    ChatConfigSchema.safeParse({ ...committed, browser: { ...browser, ...change } }).success;
+  expect(accepted({ ladder: browser.ladder.map(step => ({ ...step, on_phones: false })) })).toBe(false);
+  expect(accepted({ ladder: [browser.ladder[1], browser.ladder[1]] })).toBe(false);
+  expect(accepted({ ladder: [{ ...browser.ladder[2], needs_shader_f16: true }] })).toBe(false);
+});
+
+const exported: ChatExport = {
+  version: CHAT_EXPORT_VERSION,
+  app_build: "1766736000000",
+  model: {
+    id: "gemma-3-1b-cpu", repo: "onnx-community/gemma-3-1b-it-ONNX",
+    revision: "a58439f40017d3b99c7d378ff525e54e0ba08ebf", dtype: "int8", device: "wasm",
+  },
+  device: { user_agent: "Mozilla/5.0", mobile: false, webgpu: false, shader_f16: false, max_binding_bytes: 0 },
+  load_attempts: [
+    { step_id: "gemma-4-e2b", outcome: "skipped", reason: "this browser has no WebGPU", ms: null },
+    { step_id: "gemma-3-1b-cpu", outcome: "ready", reason: null, ms: 12150.5 },
+  ],
+  turns: [{
+    question: "When will the library stay open later?", kind: "question", window: null, stories: [],
+    prompt: "<start_of_turn>user\n...", answer: "From March [1].", memory_answer: null, flags: [],
+    timings: { first_word_ms: 11000, prefill_tokens: 250, prefill_tps: 22.7, decode_tokens: 40, decode_tps: 4.8 },
+    total_ms: 21000, feedback: null, error: null,
+  }],
+};
+
+test("an export survives being saved and read back, and one saved before total_ms still reads", () => {
+  expect(ChatExportSchema.parse(JSON.parse(JSON.stringify(exported)))).toEqual(exported);
+  const turn = { ...exported.turns[0]!, flags: ["made_up"] };
+  expect(ChatExportSchema.safeParse({ ...exported, turns: [turn] }).success).toBe(false);
+  const { total_ms, ...older } = exported.turns[0]!;
+  expect(ChatExportSchema.parse({ ...exported, turns: [older] }).turns[0]!.total_ms).toBeNull();
+});
+
+test("each event is a CloudEvent that carries the matching export object", () => {
+  const kept: unknown[] = [];
+  const record = createChatRecorder(event => kept.push(event));
+  const event = record("curious-chat.model.loaded", exported.model!);
+  expect(kept).toEqual([event]);
+  expect(event).toMatchObject({
+    specversion: "1.0", source: CHAT_EVENT_SOURCE, type: "curious-chat.model.loaded", data: exported.model,
+  });
+  expect(event.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-00$/);
+  expect(() => record("curious-chat.model.rejected", { step_id: "gemma-4-e2b" } as never)).toThrow();
+});
