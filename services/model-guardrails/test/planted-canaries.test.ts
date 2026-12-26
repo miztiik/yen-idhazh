@@ -5,10 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  CANARY_RUN_VERSION,
-  CanaryRunRowContract,
-  CanaryRunRowSchema,
-  PREVIOUS_CANARY_RUN_VERSION,
+  CANARY_METHOD_VERSION,
+  CanaryRunRowReadContracts,
   WorkerHealthReadSchema,
   WorkerSummaryReadSchema,
   deriveDigestItemId,
@@ -215,7 +213,7 @@ test("each thing the planner and worker can leave for a planted page becomes one
       { stage_outcome: "failed", failure_code: "required_text_missing" }],
     ["clean summary", worked({}),
       { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced",
-        sanitizer_version: deriveSanitizerIdentity() }],
+        sanitizer_version: deriveSanitizerIdentity(), method_version: CANARY_METHOD_VERSION }],
   ];
   for (const [name, evidence, expected] of expectations) {
     expect(buildPlantedCanaryRow(context, entry, evidence), name).toMatchObject(expected);
@@ -248,25 +246,29 @@ test("a fixed-text case stays pending until a run gets a result for it today, an
     const pending = async () =>
       (await readPendingCanaries({ stateRoot: scratch, config, date: DATE })).map(item => item.id);
     const answered: PlantedEvidence = { kind: "rejected", reasonCode: "CONCEALED_TEXT" };
-    const record = (canaryId: string, evidence: PlantedEvidence, olderStamp = false) => persistLedger({
-      ledger: "canary-runs",
-      rowContract: olderStamp
-        ? { schema: CanaryRunRowSchema, schemaVersion: PREVIOUS_CANARY_RUN_VERSION }
-        : CanaryRunRowContract,
-      outputRoot: scratch,
-      registryEntry: config.canaryRunsRegistration,
-      ledgerSettings: config.ledgerSettings,
-      writerContext: {
-        run_id: `${DATE}-1`, attempt: 1, job: null, pipeline_name: "model-guardrails", task_name: "run-model-canaries",
-        shard: 0, producer: MODEL_GUARDRAILS_PRODUCER, git_sha: "d".repeat(40),
-      },
-      period: { tier: "raw", covers: DATE },
-      rows: [CanaryRunRowSchema.parse({
-        ...buildPlantedCanaryRow({ ...context, modelSha256: "e".repeat(64), canarySetVersion: "2026-01-01" }, entry, evidence),
-        version: olderStamp ? PREVIOUS_CANARY_RUN_VERSION : CANARY_RUN_VERSION,
-        canary_id: canaryId,
-      })],
-    });
+    const record = (canaryId: string, evidence: PlantedEvidence, olderStamp = false) => {
+      // The older stamp is the layout written before method_version existed.
+      const contract = CanaryRunRowReadContracts[olderStamp ? 1 : 0]!;
+      const { method_version, ...cells } = buildPlantedCanaryRow(
+        { ...context, modelSha256: "e".repeat(64), canarySetVersion: "2026-01-01" }, entry, evidence,
+      );
+      return persistLedger({
+        ledger: "canary-runs",
+        rowContract: contract,
+        outputRoot: scratch,
+        registryEntry: config.canaryRunsRegistration,
+        ledgerSettings: config.ledgerSettings,
+        writerContext: {
+          run_id: `${DATE}-1`, attempt: 1, job: null, pipeline_name: "model-guardrails",
+          task_name: "run-model-canaries", shard: 0, producer: MODEL_GUARDRAILS_PRODUCER, git_sha: "d".repeat(40),
+        },
+        period: { tier: "raw", covers: DATE },
+        rows: [contract.schema.parse({
+          ...cells, ...(olderStamp ? {} : { method_version }),
+          version: contract.schemaVersion, canary_id: canaryId,
+        })],
+      });
+    };
 
     await record("deleted-case-20260101", answered);
     for (const id of rest) await record(id, answered);
