@@ -55,9 +55,8 @@ That is why the intended evaluation loop is not reporting. It is the feature:
 
 Two parts are not implemented as described yet. Production passes truncated
 text as both faithfulness inputs, so its truncation gap is zero by construction.
-The drift workflow compares live ledger windows rather than replaying and
-persisting a fixed-set benchmark. These are active implementation gaps, not
-reasons to weaken the product contract
+No scheduled benchmark replays a fixed set. These are active implementation
+gaps, not reasons to weaken the product contract
 ([evaluation.md](evaluation.md),
 [../architecture/contracts/determinism.md](../architecture/contracts/determinism.md)).
 
