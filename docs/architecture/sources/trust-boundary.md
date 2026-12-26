@@ -72,7 +72,7 @@ Three things this does not do. It does not read words: code points decide, so a 
 
 ### Text hidden by styles is reported, not removed
 
-The extractor drops text hidden with `hidden`, `aria-hidden` or an inline `display:none`, `visibility:hidden` or `opacity:0`. Text hidden another way still reaches the model: by the page's own style sheet, in white on white, pushed off the screen or sized to nothing. A page hiding at least `concealed_text.report_styled_hidden_words` words that way carries the `styled-hidden-text` warning, and nothing is removed or refused, because collapsed sections and "read more" blocks hide honest text the same way. Removing it waits on how often honest pages trip the warning.
+The extractor drops text hidden with `hidden`, `aria-hidden` or an inline `display:none`, `visibility:hidden` or `opacity:0`. Text hidden another way still reaches the model: by the page's own style sheet, in white on white, pushed off the screen or sized to nothing. A page hiding at least `concealed_text.report_styled_hidden_words` words that way carries the `styled-hidden-text` warning, and nothing is removed or refused, because collapsed sections and "read more" blocks hide honest text the same way. Removing it waits on how often honest pages trip the warning, counted from the planner's `quality` log lines.
 
 ### The control-token pattern knows eight families, and refuses the ninth
 
