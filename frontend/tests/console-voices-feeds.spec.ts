@@ -6,6 +6,7 @@ import { chronological, failing, feedDays, resting, settled, streak, type FeedEv
 import { sourceHealth } from '../src/lib/console/voices/source-health';
 import { articleFetchesWaiting, feedFailureRanges, feedsFailed, observedFeedDates } from '../src/lib/console/voices/feeds-failed';
 import { feedInput, recordReadOf } from '../src/lib/console/voices/feed-record';
+import { feedHealthChart, feedSlots } from '../src/lib/console/voices/failing-feed-counts';
 import { windowRange } from '../src/lib/console/queries/window';
 import { feedFailurePreview } from '../src/lib/console/voices/feed-failure-preview';
 import type { LedgerReach } from '../src/lib/data/ledger-reach';
@@ -263,6 +264,21 @@ test.describe('the feed-only preview', () => {
             start: through, end: through, partial: true, checked: 0, preview: []
         });
     });
+});
+
+test('a feed counts once in a run or a day, by its worst read, and no record is not zero', () => {
+    const day = '2026-08-29';
+    const { results } = feedInput([
+        feed('flaps', day, 1, 'ok', '3'), feed('flaps', day, 2, 'transient'),
+        feed('hollow', day, 1, 'ok'), feed('hollow', day, 2, 'ok', '2'),
+        feed('resting', day, 1, 'skipped'), feed('resting', day, 2, 'ok', '1'),
+        feed('refused', day, 1, 'robots_denied')
+    ], read);
+    expect(feedSlots(results, [day], 'day'))
+        .toEqual([{ key: day, date: day, runId: null, failed: 1, empty: 1, delivered: 1, idle: 1 }]);
+    expect(feedSlots(results, [day], 'run').map(({ failed, empty, delivered, idle }) => [failed, empty, delivered, idle]))
+        .toEqual([[0, 1, 1, 2], [1, 0, 2, 0]]);
+    expect(feedHealthChart(feedSlots([], [day], 'day')).headline.values).toEqual([null]);
 });
 
 test('one live day does not roll away the paired feed date or read the unrelated gap', () => {

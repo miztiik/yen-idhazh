@@ -2,7 +2,7 @@
 
 **Last Updated**: 2026-12-26
 
-The Voices and Ranking tabs answer two questions in seven panels.
+The Voices and Ranking tabs answer two questions in eight panels.
 `/console/voices/` says what the sources supplied and what failed.
 `/console/voices/ranking/` says where each source stands and what the ranking did
 with its articles. What the model said the articles are is its own tab
@@ -24,7 +24,16 @@ or an article ledger.
    share of all published articles, shown only where a slot holds
    `min_attempts_for_rate` of them. Slots, grain, pin and de-duplication are the
    [Classification tab](what-the-classification-tab-draws.md#one-article-per-slot)'s.
-2. **`feeds-failed` - Feeds and articles that failed.** Native `feedHealthQuery`
+2. **`feed-health` - Feed health.** The same `feedHealthQuery` rows as Feed
+   failures, stacked per run or UTC day with Top voices' grain and pin. Each
+   feed counts once per slot by its worst read: failed, then answered with no
+   entries, then answered with entries, then refused or rested. The first two
+   are drawn and make the headline, `Feeds failing`; the other two are counted
+   in the key. A slot with no recorded read shows `Not recorded`, not zero, and
+   by day the current UTC day reads `So far` instead of a change, because later
+   runs add to it. The build counts the default window, so a reader without
+   scripts and a reader still loading see the same bars.
+3. **`feeds-failed` - Feeds and articles that failed.** Native `feedHealthQuery`
    reads the planner's `feed-health-state` rows, one per feed per run, and
    native `feedsFailedQuery` reads the article fetches. They meet in two tile
    rows per source: feed above article. Filled means failure, outlined means
@@ -57,7 +66,7 @@ or an article ledger.
    named in this view. The window and coverage note distinguish a record with
    no failures from no recorded reads, an unpacked or unreadable record, and
    partial evidence.
-3. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
+4. **`fetch-time` - Where a fetch spent its time.** Native `fetchTimeQuery`
    ranks sources by mean whole `fetch_ms`. Rows without a whole or robots clock
    cannot support this comparison. Robots, previous attempts/retries, connecting,
    waiting for headers and the remaining fetch time split the whole only when
@@ -72,7 +81,7 @@ or an article ledger.
    retry evidence, not an empty list.
 ## The Ranking tab: where the sources stand
 
-4. **`source-health` - Source health and yield.** The source-health view,
+5. **`source-health` - Source health and yield.** The source-health view,
    rebuilt at every publication, keeps reading, retirement and yield separate,
    and points to Data Explorer's `feed-health-state` for request-level detail.
    Every reading state appears, including states containing no sources (an empty
@@ -81,7 +90,7 @@ or an article ledger.
    ranked yield list compares each source against the best source. The view's
    complete-day floor decides whether it prints counts or rates; source-owned
    failures are never subtracted from both denominator and numerator.
-5. **`retiring` - Source retirement evidence.** The view's target
+6. **`retiring` - Source retirement evidence.** The view's target
    bars (against the former threshold), recorded daily squares, evidence floors,
    unjudged rows and dwell area remain. The producer counted
    `days_under_the_mark` and named `retires_on`; the browser does not make a
@@ -93,7 +102,7 @@ or an article ledger.
 
 ## The Ranking tab: what the ranking did
 
-6. **`ranking-discount` - Feed ranking discounts.** This is the source-health
+7. **`ranking-discount` - Feed ranking discounts.** This is the source-health
    view's reliability, not an item ledger substitute: a refused article may have
    supplied no item row. The ranked value is `1 - reliability`, heaviest
    discount first, with most article checks breaking ties. The rule is
@@ -101,7 +110,7 @@ or an article ledger.
    with article checks get bars. Measured full-weight feeds and unmeasured
    default-full-weight feeds are separately counted in the tail. The panel names
    the publication's run and the reliability span.
-7. **`why-chosen` - Why the newest day's articles were chosen.** Native
+8. **`why-chosen` - Why the newest day's articles were chosen.** Native
    `whyChosenQuery` supplies each item's own newest **numeric-suffix run** on
    the newest recorded day. Authority, recency, lens, watchlist and carriage,
    in that order, must sum to `selection_score` within `0.000001`. Authority
@@ -128,12 +137,13 @@ Newest-day choice does not follow the selected window.
 
 The feed record is the consented `feed-health-state` ledger. The failure panel
 asks it for the preview window and for the paired article span, and reads an
-identical span once. The build reads the same query from the packed files only to
-draw the preview a reader without scripts sees, so no feed row is embedded in the
-page.
+identical span once; Feed health uses the preview window's read. The build reads
+the same query from the packed files only to draw the preview and the Feed
+health counts, so no feed row is embedded in the page.
 
 Each tab owns one pending standing and one delayed shimmer. Native bodies are
-value- and date-free in the built document. Loading reserves an axis frame
+value- and date-free in the built document, except those two. Loading reserves
+an axis frame
 without fictitious bars; settled record frames use the shared words:
 "Nothing recorded," "Not published yet" and "Did not arrive." A successful empty
 record is not a publication absence or a failed request.
@@ -173,6 +183,10 @@ Top voices stacks counts, not shares: against every article of a day, five
 sources would be a thin band on a 100% axis. It stacks the sources themselves,
 because a share line per source would cross and hide which source is largest on a
 day.
+
+Feed health draws failing feeds over time because Feed failures shows which
+feeds failed, not whether failures are growing. It counts feeds rather than
+reads, so a day with more runs does not look worse.
 
 The per-source cut plot, `Sources cut short most often`, is permanently removed
 with its query and geometry. `Article inputs cut before summarizing` on

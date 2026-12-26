@@ -1,7 +1,7 @@
 /** How does each run or UTC day split into named parts, and what do its bars, key and headline say? */
 import type { SeriesInput } from '../../charts/d3/dateSeries';
 import type { ReadoutLine } from '../../charts/readout';
-import type { HardwareSlot } from '../machine/hardware-slots';
+import type { HardwareGrain, HardwareSlot } from '../machine/hardware-slots';
 
 export interface MixCount {
 	readonly label: string;
@@ -49,6 +49,12 @@ export const total = (counts: readonly number[]) => counts.reduce((sum, count) =
 
 export function shareHeadline(label: string, counts: readonly number[], of: readonly number[], floor: number): SlotMix['headline'] {
 	return { label, unit: 'share', values: counts.map((count, index) => shareOf(count, of[index], floor)) };
+}
+
+/** Later runs add to today's counts, so a count on a day still running is not compared with a whole day. */
+export function countStillGrowing(headline: SlotMix['headline'], grain: HardwareGrain, date: string | undefined,
+	today: string | null): boolean {
+	return headline.unit === 'count' && grain === 'day' && date === today;
 }
 
 export function mixSeries(mix: SlotMix, slots: readonly HardwareSlot[], floor: number,

@@ -9,8 +9,9 @@
 	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
 	import HardwarePlot from '$lib/console/machine/HardwarePlot.svelte';
 	import { HARDWARE_GRAINS, headlineNames } from '$lib/console/machine/hardware-slots';
+	import { useConsoleUtcDay } from '$lib/console/window-slot';
 	import type { MixView } from './mix-view.svelte';
-	import { mixKey, mixSeries, percent, type SlotMix } from './slot-mix';
+	import { countStillGrowing, mixKey, mixSeries, percent, type SlotMix } from './slot-mix';
 
 	let { id, title, help, charts, unplotted = [], polarity, view,
 		empty = 'No published articles were recorded in this window.' }: {
@@ -25,6 +26,7 @@
 	const count = (value: number) => grouped(value, chart.number_format);
 	const blocks = $derived(charts.map((block) => ({ ...block, series: mixSeries(block, slots, floor, count) })));
 	const when = $derived(grain === 'run' ? 'by run' : 'by UTC day');
+	const utcDay = useConsoleUtcDay();
 </script>
 
 <Panel {id} {title} heading="h3" question="what happened" wide {help} {state} {loading} partialNotes={notes}
@@ -52,6 +54,7 @@
 						series={slots.map((slot, index) => ({ day: slot.date, value: block.headline.values[index], ...headlineNames(slots, index) }))}
 						index={active} emptyText={block.headline.unit === 'share' ? 'Too few' : 'Not recorded'}
 						formatValue={block.headline.unit === 'share' ? percent : count} {polarity}
+						incomparable={countStillGrowing(block.headline, grain, slots[active]?.date, utcDay()) ? 'So far' : null}
 						pinnedDay={selection.heldDay} pinnedLabel={selection.heldLabel} onClearPin={selection.clear} />
 					<HardwarePlot name={block.id} label="{subject}, {when}" {chart} {slots} {selection} series={block.series}
 						stacked stackOrder={block.stackOrder} markBarZeros={false}

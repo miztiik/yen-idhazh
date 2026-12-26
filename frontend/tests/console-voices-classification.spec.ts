@@ -5,7 +5,7 @@ import taxonomy from '../../config/taxonomy.json' with { type: 'json' };
 import { classificationQuery } from '../src/lib/console/queries/voices';
 import { articleSlots } from '../src/lib/console/voices/article-mix';
 import { kindChart, sentimentChart, stanceCharts } from '../src/lib/console/voices/classification';
-import { mixKey } from '../src/lib/console/voices/slot-mix';
+import { countStillGrowing, mixKey } from '../src/lib/console/voices/slot-mix';
 import { topVoicesChart } from '../src/lib/console/voices/top-voices';
 import type { Row } from '../src/lib/data/slice-shapes';
 
@@ -76,6 +76,14 @@ test('a stance axis is charted once it holds enough positions, and is only count
 	expect(charts.map((chart) => chart.title)).toEqual([borders.question]);
 	expect(unplotted).toContainEqual({ question: change.question, positions: 1 });
 	expect(unplotted).toHaveLength(activeAxes.length - 1);
+});
+
+test('a count on a UTC day still running is not compared with a whole day', () => {
+	const headline = { label: 'Feeds failing', unit: 'count', values: [] } as const;
+	expect(countStillGrowing(headline, 'day', DAY, DAY)).toBe(true);
+	expect(countStillGrowing(headline, 'day', '2026-12-21', DAY)).toBe(false);
+	expect(countStillGrowing(headline, 'run', DAY, DAY)).toBe(false);
+	expect(countStillGrowing({ ...headline, unit: 'share' }, 'day', DAY, DAY)).toBe(false);
 });
 
 test('every kind the model may answer with has a fill in the frame styles', () => {

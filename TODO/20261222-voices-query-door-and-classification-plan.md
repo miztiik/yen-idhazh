@@ -34,7 +34,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 4 | Share the stack and pin chart options | - | A | DONE #2803 | friendly-spork | #2803 | - |
 | 5 | Add the Voices tab bar with a Ranking tab | 2 | B | DONE #2801 | friendly-spork | #2801 | - |
 | 6 | Read classification through the query door | 4, 5 | C | DONE #2803 | friendly-spork | #2803 | - |
-| 7 | Read the feed record through the query door and drop the build-time seed | - | C | PENDING | - | - | - |
+| 7 | Read the feed record through the query door and drop the build-time seed | - | C | DONE #2815 and the feed health chart | friendly-spork | #2815 | - |
 | 8 | Draw fetch time, source health and yield as time series | 7 | C | PENDING | - | - | - |
 | 9 | Carry section and tags on the item-health row | 6 | D | PENDING | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
@@ -157,7 +157,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | The headline is feeds failing for one UTC day against the day before, lower is better; the stack draws failed and answered-with-nothing, refused and rested feeds are the not-failing share, as the feed record counts them. | Susan |
+| 1 | The headline is feeds failing in one run or UTC day against the one before, lower is better; the stack draws failed and answered-with-nothing, refused and rested feeds are the not-failing share, as the feed record counts them. | Susan |
 | 2 | The summary in the page draws the feed chart with the first paint, and the live read replaces it under the panel's loading beam. A chart that waited for the engine would appear later than the chart the old build shipped. | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
