@@ -15,10 +15,6 @@ import type { GuardrailsModelClient } from "./read-bound-guardrails-model";
 import { readChatCompletion } from "./read-chat-completion";
 import { isDeepStrictEqual } from "node:util";
 
-const MAX_SELF_CHECK_CASES = 24; // The Council judge configuration caps its calibration suite here.
-const CouncilSelfChecksSchema = SelfChecksSchema.refine(({ cases }) =>
-  cases.length <= MAX_SELF_CHECK_CASES && new Set(cases.map(check => check.id)).size === cases.length
-  && new Set(cases.map(check => check.expected)).size === 3);
 const EXCLUDED_SAMPLING = new Set(["max_tokens", "n_predict", "grammar", "response_format", "json_schema"]);
 const FORBIDDEN_SAMPLING = new Set(["grammar_lazy", "grammar_triggers", "logit_bias", "ignore_eos", "samplers"]);
 
@@ -42,7 +38,7 @@ export async function loadPreparedJudgeConfig(root: string, startup: PreparedJud
   const rawSystem = await text(judge.prompt_file);
   const system = rawSystem.replace(/\r\n?/g, "\n");
   if (!system.trim()) throw new PreparedWorkRefused("The configured judge rubric is empty");
-  const selfChecks = CouncilSelfChecksSchema.parse(JSON.parse(await text(judge.self_checks_file)));
+  const selfChecks = SelfChecksSchema.parse(JSON.parse(await text(judge.self_checks_file)));
   return { judge, model, system, selfChecks };
 }
 export type PreparedJudgeConfig = Awaited<ReturnType<typeof loadPreparedJudgeConfig>>;

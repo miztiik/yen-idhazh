@@ -102,9 +102,9 @@ for the wrong reason tests nothing:
 
 ## Config
 
-Keys in `config/model-guardrails-canaries.json`, read by the TypeScript loader
-(which the picker and the named-day publication check use) and declared in Python
-as `ModelGuardrailsCanariesConfig`.
+Keys in `config/model-guardrails-canaries.json`, declared once in TypeScript as
+`ModelGuardrailsCanariesConfigSchema` and read by the picker and the named-day
+publication check.
 
 Table C - Selection knobs
 
@@ -114,9 +114,8 @@ Table C - Selection knobs
 | C2 | `model_guardrails_canary_limit` | `2` | 1 to 5 | Most cases one run plants. |
 | C3 | `model_guardrails_canary_lookback_days` | `7` | 1 to 31 | Days of `canary-runs` that count as "tried" (a fixed-size read). |
 
-An invalid value means the default plus one logged warning, never a failure, in both
-readers. The TypeScript loader writes a `model_guardrails_canary_knob_invalid` record
-to stderr; the Python reader logs through the `idhazh` logger.
+An invalid value means the default plus one logged warning, never a failure: a
+`model_guardrails_canary_knob_invalid` record on stderr.
 
 ## Route: get-canaries
 

@@ -71,7 +71,7 @@ test("a bad selection knob means its default and one logged warning, never a fai
   expect(absent.lines).toEqual([]);
 });
 
-test("the fixed-text configuration enforces its Python owner's rules and defaults", async () => {
+test("the fixed-text configuration enforces its rules and defaults", async () => {
   const committed = await readConfigJson("model-guardrails-canaries.json");
   const cases = committed.canaries as Record<string, unknown>[];
   const accepts = (overrides: Record<string, unknown>) =>

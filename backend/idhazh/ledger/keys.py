@@ -105,13 +105,6 @@ COUNTERFACTUAL_SCORE_KEY: Final = ("date", "run_id", "vertical", "url_key")
 HOLDOUT_PAIR_KEY: Final = ("left_url", "right_url")
 
 
-#: One canary run per canary ID per digest execution on a UTC day.
-MODEL_GUARDRAILS_CANARY_RUN_KEY: Final = ("date", "run_id", "canary_id")
-
-#: One council verdict per canary ID per source canary run on a UTC day.
-MODEL_GUARDRAILS_CANARY_VERDICT_KEY: Final = ("date", "canary_run_id", "canary_id")
-
-
 #: What makes two retirement rows the same record. The address and nothing else:
 #: a retirement is permanent for one endpoint key, so a second row for it says
 #: nothing the first did not. `feed_id` is deliberately absent - renaming a feed
@@ -308,20 +301,6 @@ def _similarity_holdout_pair() -> type[Contract]:
     return SimilarityHoldoutPair
 
 
-def _model_guardrails_canary_run_row() -> type[Contract]:
-    """The canary run row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
-
-    return CanaryRunRow
-
-
-def _model_guardrails_canary_verdict_row() -> type[Contract]:
-    """The canary verdict row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
-
-    return CanaryVerdictRow
-
-
 #: The door ledgers a judge writes, each with its key and the function that
 #: imports the contract one of its rows is read by. The rest of the door table
 #: imports its contracts as this module loads. A judge's waits for the first
@@ -333,14 +312,6 @@ _JUDGE_DOOR_SHAPES: Final[
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: (
         HOLDOUT_PAIR_KEY,
         _similarity_holdout_pair,
-    ),
-    LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (
-        MODEL_GUARDRAILS_CANARY_RUN_KEY,
-        _model_guardrails_canary_run_row,
-    ),
-    LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS: (
-        MODEL_GUARDRAILS_CANARY_VERDICT_KEY,
-        _model_guardrails_canary_verdict_row,
     ),
 }
 

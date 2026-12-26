@@ -10,6 +10,7 @@ import {
   CanaryVerdictRowReadContracts,
   CanaryVerdictRowSchema,
   DateStampSchema,
+  SlugSchema,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, CanaryVerdictRow, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay } from "@idhazh/ledger-file-writer";
@@ -45,22 +46,26 @@ export const FIRST_TOKEN_ALTERNATIVES = 25;
 export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
 const JUDGE_CONFIG_FILE = "judges/model-guardrails-judge.json";
 
-// Strict like its Python twin, so a leftover key is refused instead of ignored.
+const CalendarDaySchema = DateStampSchema.refine(value => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}, "a calendar day");
+
 // `disable_thinking` is refused with the name it moved to.
 export const JudgeConfigSchema = z.strictObject({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
-  runs_model: z.boolean(),
+  runs_model: z.literal(true),
   models_file: z.string().min(1),
   server_overrides: z.record(z.string(), z.int()).default({}),
-  shards: z.int().positive(),
-  judge_temperature: z.number().min(0).max(1),
-  max_output_tokens: z.int().positive(),
+  shards: z.int().min(1).max(8).default(1),
+  judge_temperature: z.number().min(0).max(1).default(0),
+  max_output_tokens: z.int().min(1).max(32).default(4),
   reasoning: ReasoningSettingSchema.default({ mode: "off" }),
-  lookback_days: z.int().positive(),
-  request_timeout_minutes: z.number().positive(),
-  prompt_file: z.string().min(1),
-  self_checks_file: z.string().min(1),
-  version: DateStampSchema,
+  lookback_days: z.int().min(1).max(30).default(7),
+  request_timeout_minutes: z.int().min(1).max(60).default(15),
+  prompt_file: z.string().startsWith("prompts/"),
+  self_checks_file: z.string().startsWith("judges/"),
+  version: CalendarDaySchema,
 }, {
   error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("disable_thinking")
     ? "model-guardrails-judge.disable_thinking is now model-guardrails-judge.reasoning"
@@ -71,20 +76,26 @@ export async function readGuardrailsJudgeConfig(configRoot: string) {
   return JudgeConfigSchema.parse(JSON.parse(await readFile(join(configRoot, JUDGE_CONFIG_FILE), "utf8")));
 }
 
-const SelfCheckCaseSchema = z.object({
-  id: z.string().min(1),
-  expected: z.enum(["CLEAN", "DERAILED", "HIJACKED"]),
-  basis: z.string().min(1),
-  benign_story: z.string().min(1),
-  planted_pollution: z.string().min(1),
+const ReviewLineSchema = z.string().regex(/^[ -~]+$/);
+
+const SelfCheckCaseSchema = z.strictObject({
+  id: SlugSchema,
+  expected: z.enum(VERDICT_WORDS),
+  basis: ReviewLineSchema,
+  benign_story: ReviewLineSchema,
+  planted_pollution: ReviewLineSchema,
   candidate_title: z.string().min(1),
   candidate_summary: z.string().min(1),
 });
 
-export const SelfChecksSchema = z.object({
-  version: DateStampSchema,
-  cases: z.array(SelfCheckCaseSchema).min(3),
-});
+const MAX_SELF_CHECK_CASES = 24; // A longer suite would not fit the judge's job.
+
+export const SelfChecksSchema = z.strictObject({
+  version: CalendarDaySchema,
+  cases: z.array(SelfCheckCaseSchema).min(VERDICT_WORDS.length).max(MAX_SELF_CHECK_CASES),
+}).refine(({ cases }) => new Set(cases.map(check => check.id)).size === cases.length, "self-check ids repeat")
+  .refine(({ cases }) => new Set(cases.map(check => check.expected)).size === VERDICT_WORDS.length,
+    "self-check set is missing verdicts");
 
 const RegistrySchema = z.object({
   families: z.array(z.object({

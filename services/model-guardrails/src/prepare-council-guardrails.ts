@@ -10,16 +10,9 @@ import { councilShardSlots } from "./read-prepared-canary-shard";
 
 const PreparationConfigSchema = JudgeConfigSchema.extend({
   lifecycle_status: JudgeConfigSchema.shape.lifecycle_status.exclude(["retired"]),
-  runs_model: z.literal(true),
   models_file: SelectedModelSchema.shape.models_file,
-  shards: z.int().min(1).max(8).default(1),
-  judge_temperature: JudgeConfigSchema.shape.judge_temperature.default(0),
-  max_output_tokens: z.int().min(1).max(32).default(4),
-  lookback_days: z.int().min(1).max(30).default(7),
-  request_timeout_minutes: z.int().min(1).max(60).default(15),
   prompt_file: RelPathSchema.refine(path => path.startsWith("prompts/")),
   self_checks_file: RelPathSchema.refine(path => path.startsWith("judges/")),
-  version: z.iso.date(),
 });
 const VerdictKeySchema = z.object({
   date: CanaryRunRowSchema.shape.date,
