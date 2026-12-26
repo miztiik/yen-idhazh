@@ -47,8 +47,22 @@ async function writeDays(root: string, request: unknown) {
   for (const { path, json } of writes) await writeFixtureFile(path, json);
 }
 
+const gradedScores = z.strictObject({
+  scores: z.array(z.number().min(0).max(1)),
+  thresholds: z.strictObject({ band_high_min: z.number().min(0).max(1), band_medium_min: z.number().min(0).max(1) }),
+});
+
 async function run(command: string | undefined, root: string | undefined, state: string | undefined, request: unknown) {
   if (command === "reader-notes") return readerNoteFacts.parse(request).map(projectDigestReaderNote);
+  if (command === "grade-scores") {
+    const { scores, thresholds } = gradedScores.parse(request);
+    const { gradeFaithfulness } = await import("./project-worker-item-to-digest-item");
+    return scores.map(score => gradeFaithfulness(score, thresholds));
+  }
+  if (command === "encode-search") {
+    const { encodeCanarySearch } = await import("./write-canary-fixture-records");
+    return encodeCanarySearch(configRoot, request);
+  }
   if (command === "pack-vectors") {
     const { ids, vectors } = z.strictObject({
       ids: z.array(DigestItemIdSchema), vectors: z.array(z.array(z.number())),

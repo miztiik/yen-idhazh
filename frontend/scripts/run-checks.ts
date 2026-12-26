@@ -77,12 +77,6 @@ export function selection(root: string, opts: Options): Selection {
 export function pythonModulesFor(selected: Selection): string[] {
 	const modules = selected.groups.includes('backend') ? ['pytest', 'xdist', 'ruff', 'mypy'] : [];
 	if (selected.tooling && !modules.includes('pytest')) modules.push('pytest');
-	if (selected.groups.some((group) => group !== 'logic')) {
-		// `vl_convert` was here until 2026-09-13. The reader's browser draws the chart
-		// and the pipeline renders nothing, so the package is not installed and probing
-		// for it fails every browser run on a correct environment.
-		modules.push('pydantic');
-	}
 	return modules;
 }
 
@@ -317,6 +311,7 @@ async function main(args: string[]): Promise<number> {
 			}
 			if (selected.tooling) {
 				await run('test tooling', process.execPath, [npm, 'run', 'test:tooling'], frontend);
+				await run('pytest report tooling', process.execPath, [npm, 'run', 'test:tooling:pytest'], frontend);
 			}
 			const filters = opts.specs.map((name) => `tests/${name}`);
 			if (selected.groups.includes('logic')) {
@@ -332,7 +327,7 @@ async function main(args: string[]): Promise<number> {
 				catch {
 					if (opts.mode === 'canary') {
 						const launch = underTheListener(
-							root, [python, 'backend/utilities/build_canary_day.py'], { searchEncoder: true }
+							root, ['bun', 'run', '--no-install', 'frontend/scripts/build-canary-day.ts'], { searchEncoder: true }
 						);
 						await run('canary fixtures', launch.file, launch.args);
 					}

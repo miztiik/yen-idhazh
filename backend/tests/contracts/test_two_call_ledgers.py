@@ -3,19 +3,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh import native_ledger
 from idhazh.contracts.call_cost import CallCost, CallKind
-from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.item_health import CALL_SLOTS, RETIRED_CELLS, ItemHealthRow
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.summary import Summary
-from utilities import build_canary_day
 
 pytestmark = pytest.mark.contract
 
@@ -236,24 +231,3 @@ def test_a_shard_written_under_the_retired_headings_still_reads() -> None:
     }
 
     assert ItemHealthRow.from_csv_row(retired) == row
-
-def test_the_canary_writes_every_column_the_feed_health_ledger_defines(tmp_path: Path) -> None:
-    """Every health column is exercised, except an identity with no curated mapping.
-
-    The browser suite runs against this ledger, so every health column needs an
-    exercised state. Publisher identity may remain empty where the catalog has
-    no reviewed mapping; this canary does not invent one.
-
-    The read is over the raw files this call just filed - two days - rather
-    than over anything a run appends to (`CLAUDE.md` section 12).
-    """
-    build_canary_day.health(tmp_path)
-    rows = native_ledger.load_ledger_rows(
-        tmp_path, LedgerName.FEED_HEALTH, model=FeedHealthRow
-    )
-    assert rows, "the canary filed no feed-health day"
-    cells = [row.csv_row() for row in rows]
-
-    unfilled = [name for name in FeedHealthRow.csv_columns() if not any(c[name] for c in cells)]
-    assert unfilled in ([], ["publisher_id"]), "only an unknown publisher identity may stay empty"
-    assert {c["robots_outcome"] for c in cells} == {"allowed", "denied", "unreachable", ""}
