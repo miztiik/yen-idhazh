@@ -63,6 +63,17 @@ test("a follow-up searches with the previous question too and keeps the cited st
   // A follow-up that names no date keeps the previous question's dates.
   expect(plan("What about India?", { question: "What happened last week?", cited: [] }).window)
     .toEqual({ from: "2026-12-14", to: "2026-12-20" });
+  // "Why?" has no words of its own to rank, so only the two questions together are searched.
+  expect(plan("Why?", earlier).queries).toEqual(["What did Nvidia announce? Why?"]);
+});
+
+test("cited stories take at most half the places while new matches exist", () => {
+  const cited = ["a", "b", "c", "d"].map(item_id => ({ date: TODAY, item_id }));
+  const earlier = { question: "What did Nvidia announce?", cited };
+  expect(ids(select("What about India?", { meaning: [[hit("india"), hit("c")]] }, earlier)))
+    .toEqual(["a", "b", "india"]);
+  // With nothing new to read, cited stories fill the rest.
+  expect(ids(select("What about India?", { meaning: [[hit("c")]] }, earlier))).toEqual(["a", "b", "c"]);
 });
 
 test("a count reads every headline holding every topic word, and code writes the sentence", () => {

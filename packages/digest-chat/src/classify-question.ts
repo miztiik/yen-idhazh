@@ -9,7 +9,7 @@ export interface QuestionReading {
   kind: QuestionKind;
   /** The words left after date words, stop words and a count phrase. */
   topic: Word[];
-  /** A follow-up word points back to an earlier turn. A count can do this too. */
+  /** A follow-up points back to an earlier turn. A count can do this too. */
   pointsBack: boolean;
 }
 
@@ -22,7 +22,8 @@ export function topicWords(text: string, settings: BrowserChatSettings): Word[] 
 export function classifyQuestion(
   question: string, hasEarlierTurn: boolean, settings: BrowserChatSettings,
 ): QuestionReading {
-  const words = splitWords(readDateWords(question).rest);
+  const asked = readDateWords(question);
+  const words = splitWords(asked.rest);
   const stop = new Set(settings.stop_words);
   const carriesTopic = (word: Word) => word.acronym || !stop.has(word.text);
   const pointsBack = hasEarlierTurn && findPhrase(words, settings.follow_up_words) !== null;
@@ -37,7 +38,10 @@ export function classifyQuestion(
   }
 
   const topic = words.filter(carriesTopic);
-  if (pointsBack) return { kind: "follow_up", topic, pointsBack };
+  // "Why?" alone asks about the last answer, but a named date makes it a question of its own.
+  const bareWhy = hasEarlierTurn && topic.length === 0 && asked.periods.length === 0
+    && findPhrase(words, settings.bare_follow_up_words) !== null;
+  if (pointsBack || bareWhy) return { kind: "follow_up", topic, pointsBack: true };
   if (findPhrase(words, settings.overview_words) || topic.length === 0) return { kind: "overview", topic, pointsBack };
   return { kind: "question", topic, pointsBack };
 }

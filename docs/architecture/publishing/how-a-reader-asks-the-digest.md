@@ -19,7 +19,7 @@ Rules decide the kind, and the first that matches wins. No model is asked.
 | Kind | When | What it reads |
 | --- | --- | --- |
 | `count` | A count phrase ("how many stories", "how often"). A topic may sit inside it: "how many Nvidia stories" | Every headline in the window holding every topic word. Code writes the sentence, so a model never states a count |
-| `follow_up` | A follow-up word ("it", "what about") and an earlier turn | The new question, and the previous plus the new, ranked by meaning. The stories the last answer cited stay first |
+| `follow_up` | An earlier turn, and a follow-up word ("it", "what about") - or "why" or "how" alone, with no topic word and no date | The new question, and the previous plus the new, ranked by meaning. The stories the last answer cited come first, in at most half the places (rounded up) while new matches exist |
 | `overview` | An overview phrase ("front page"), or no topic word left | The window's day leads, newest day first, then the highest `rank_score`. Days with too few leads give their other stories, never a second telling of a kept one |
 | `question` | Everything else | Meaning ranking over the month index, above `assist.similarity_floor`; headline words fill the slots it leaves empty |
 
@@ -30,6 +30,10 @@ word stems, so "tariffs" finds "Tariff".
 
 A count that points back, such as "how many mention it?", counts the previous
 question's topic.
+
+A follow-up keeps cited stories to half the places so that "what about India?"
+after six citations still reads India stories. When new matches run short, more
+cited stories fill the places.
 
 ## Which days it reads
 
@@ -59,11 +63,11 @@ leave the text that is ranked. Weekday names are not read as dates.
 | `story_chars_max` | 800 | Characters of one story a model reads |
 | `headline_words` | `fill` | `fill`: headline matches only fill slots meaning leaves empty. `fuse`: both rankings are fused |
 | `fusion_k` | 60 | Added to a rank before rankings are fused, so a story in two rankings beats one in one |
-| `stop_words`, `overview_words`, `follow_up_words`, `count_phrases` | English lists | The words the rules read |
+| `stop_words`, `overview_words`, `follow_up_words`, `bare_follow_up_words`, `count_phrases` | English lists; `why` and `how` alone follow up | The words the rules read |
 
 ## Limits
 
-- "why?" or "how?" alone, after an answer, names no topic and reads as an
+- "who?" or "when?" alone, after an answer, names no topic and reads as an
   overview.
 - Generic words such as "summary" and "headlines" are stop words, so naming a
   topic with them keeps a question about that topic.

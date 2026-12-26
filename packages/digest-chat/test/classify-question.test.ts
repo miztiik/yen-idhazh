@@ -33,6 +33,15 @@ test("a question naming no topic is an overview", () => {
   expect(read("Summarise the biggest AI stories")).toEqual(["question", ["AI"]]);
 });
 
+test("why or how alone follows up an earlier answer", () => {
+  expect(read("Why?", true)).toEqual(["follow_up", []]);
+  expect(read("How so?", true)).toEqual(["follow_up", []]);
+  expect(read("Why?")).toEqual(["overview", []]);
+  // A named date asks about those days, not about the last answer.
+  expect(read("How was yesterday?", true)).toEqual(["overview", []]);
+  expect(read("What happened today?", true)).toEqual(["overview", []]);
+});
+
 test("a capitalised acronym is a topic where the same letters are a stop word", () => {
   expect(read("Tell us about US tariffs")).toEqual(["question", ["US", "tariffs"]]);
   expect(read("What is new in IT?", true)).toEqual(["question", ["IT"]]);

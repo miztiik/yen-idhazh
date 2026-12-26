@@ -24,6 +24,7 @@ export const BrowserChatSettingsSchema = z.strictObject({
   stop_words: Words.describe("Words that carry no topic."),
   overview_words: Phrases.describe("Phrases that ask for the day's leading stories, whatever else is said."),
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
+  bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;

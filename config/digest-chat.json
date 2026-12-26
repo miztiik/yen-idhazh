@@ -58,6 +58,7 @@
       "what about", "how about", "how come", "why so", "the same", "the first one", "the second one",
       "the third one", "another one", "go on"
     ],
+    "bare_follow_up_words": ["why", "how"],
     "count_phrases": [
       "how many stories", "how many articles", "how many headlines", "how many reports", "how many items",
       "how many of the stories", "how many of the headlines", "how many times", "how often",

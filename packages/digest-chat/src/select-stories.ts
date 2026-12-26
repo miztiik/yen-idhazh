@@ -21,7 +21,7 @@ export interface StoryPlan {
   queries: string[];
   /** The topic words of each query. A count has one set and no query. */
   topics: Word[][];
-  /** Stories a follow-up keeps in front of the model. */
+  /** The last answer's cited stories, which a follow-up reads first. */
   cited: readonly StoryRef[];
 }
 
@@ -102,12 +102,15 @@ export function selectStories(
   // A story keeps the first place it takes.
   const found = new Map<string, PickedStory>();
   for (const story of ranked) if (!found.has(keyOf(story))) found.set(keyOf(story), story);
-  const kept = new Map(plan.cited.map(({ date, item_id }) => {
+  const cited = new Map(plan.cited.map(({ date, item_id }) => {
     const key = keyOf({ date, item_id });
     return [key, found.get(key) ?? { date, item_id, score: 0 }];
   }));
-  const fresh = [...found].filter(([key]) => !kept.has(key)).map(([, story]) => story);
-  return { stories: [...kept.values(), ...fresh].slice(0, limit), count: null };
+  const fresh = [...found].filter(([key]) => !cited.has(key)).map(([, story]) => story);
+  // Cited stories take at most half the places, rounded up, unless new matches run short.
+  const held = [...cited.values()];
+  const kept = held.slice(0, Math.ceil(limit / 2));
+  return { stories: [...kept, ...fresh, ...held.slice(kept.length)].slice(0, limit), count: null };
 }
 
 const keyOf = (story: StoryRef) => `${story.date}/${story.item_id}`;
