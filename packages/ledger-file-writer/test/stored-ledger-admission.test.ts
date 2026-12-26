@@ -8,7 +8,8 @@ import { z } from "zod";
 import {
   COUNCIL_RUN_RECORD_VERSION, CouncilRunRecordSchema, HOST_FINGERPRINT_VERSION, HOST_HARDWARE_VERSION,
   HostFingerprintRowSchema, HostHardwareRowSchema, LegacyHostFingerprintRowSchema, normalizeLegacyHostFingerprintRow,
-  ReadTaskPerformanceRowSchema, STORY_CLUSTERS_ROLLUP_KEYS, StoryClustersRowSchema, TaskPerformanceRowSchema,
+  ReadTaskPerformanceRowSchema, STORY_CLUSTERS_ROLLUP_KEYS, StoryClustersRowSchema,
+  TASK_PERFORMANCE_VERSION, TaskPerformanceRowSchema,
 } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
@@ -142,6 +143,27 @@ describe("task-performance", () => {
     const refused = await refusal(() => readStoredLedgerFile({ root, path, registration, admission: taskPerformanceAdmission }));
     expect([refused.reason, refused.facts[0]]).toEqual(["row-refused", "row 0"]);
   });
+
+  test("refuses a current raw layout whose nullable physical columns are absent", async () => {
+    const root = await scratch();
+    const current = TaskPerformanceRowSchema.parse({
+      version: TASK_PERFORMANCE_VERSION, date: DAY, run_id: writer.run_id,
+      pipeline_name: "council", task_name: "serve-judge", shard: 2,
+      task_kind: "workflow-task", outcome: "success", elapsed_ms: 1,
+    });
+    for (const missing of ["completed_count", "process_inventory_coverage"] as const) {
+      const columns = columnsOf(TaskPerformanceRowSchema, [missing]);
+      const { path } = await writeStoredFile({
+        root, registration, covers: DAY, period: null, rowSchemaVersion: TASK_PERFORMANCE_VERSION,
+        columns, writer, rows: [{
+          ...identityCellsOf(registration, DAY, writer), ...without(current, [missing]),
+        }],
+      });
+      const refused = await refusal(() =>
+        readStoredLedgerFile({ root, path, registration, admission: taskPerformanceAdmission }));
+      expect([refused.reason, ...refused.facts]).toEqual(["row-refused", "columns: incomplete"]);
+    }
+  });
 });
 
 describe("host-fingerprint", () => {
@@ -218,6 +240,39 @@ describe("host-fingerprint", () => {
       .toBe("row-refused");
   });
 
+  test("refuses a current raw hardware layout that omitted a nullable physical column", async () => {
+    const root = await scratch();
+    const writer: WriterIdentity = {
+      ...WRITER, run_id: hardware.run_id, job: null, pipeline_name: "digest", task_name: "work", shard: 0,
+    };
+    for (const missing of ["cpu_model", "fingerprint"] as const) {
+      const columns = appendIdentityColumns(
+        describeObjectSchema(HostHardwareRowSchema).fields.filter(({ name }) => name !== missing),
+      );
+      const { path } = await write(root, HOST_HARDWARE_VERSION, columns, [
+        without(hardware, [missing]),
+      ], { period: null, writer });
+      const refused = await refusal(() =>
+        readStoredLedgerFile({ root, path, registration, admission: hostFingerprintAdmission }));
+      expect([refused.reason, ...refused.facts]).toEqual(["row-refused", "columns: incomplete"]);
+    }
+  });
+
+  test("refuses a current compact hardware layout that omitted a nullable physical column", async () => {
+    const root = await scratch();
+    for (const missing of ["cpu_model", "fingerprint"] as const) {
+      const columns = appendIdentityColumns(
+        describeObjectSchema(HostHardwareRowSchema).fields.filter(({ name }) => name !== missing),
+      );
+      const { path } = await write(root, HOST_HARDWARE_VERSION, columns, [
+        without(hardware, [missing]),
+      ]);
+      const refused = await refusal(() =>
+        readStoredLedgerFile({ root, path, registration, admission: hostFingerprintAdmission }));
+      expect([refused.reason, ...refused.facts]).toEqual(["row-refused", "columns: incomplete"]);
+    }
+  });
+
   test("refuses a row that names another day than the cells its file stored beside it", async () => {
     const root = await scratch();
     const { path } = await write(root, HOST_FINGERPRINT_VERSION, unionColumns(), [{ ...hardware, date: "2026-10-31" }]);
@@ -225,7 +280,7 @@ describe("host-fingerprint", () => {
     expect([refused.reason, ...refused.facts]).toEqual(["identity-mismatch", "row 0", "belongs"]);
   });
 
-  test("reads the grouped year file and the empty period file the Python door wrote", async () => {
+  test("reads the historical grouped year file and empty period fixture", async () => {
     const root = join(REPOSITORY_ROOT, "tests", "fixtures", "ledger-door", "year-state");
     const year = await readStoredLedgerFile({
       root, path: "compact/host-fingerprint/yearly/2026/2026.parquet", registration, admission: hostFingerprintAdmission,
@@ -315,7 +370,7 @@ describe("ledgers that read through their own schema's migration", () => {
   });
 });
 
-describe("story-clusters files Python refuses", () => {
+describe("story-clusters files the stored reader refuses", () => {
   const registration = registrationOf("story-clusters");
   const rollups: readonly string[] = STORY_CLUSTERS_ROLLUP_KEYS;
   async function write(rows: readonly object[], {

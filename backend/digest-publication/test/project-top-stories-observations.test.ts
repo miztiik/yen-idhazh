@@ -58,6 +58,8 @@ test("retains the Python config digest and zero-lead row in real Parquet", async
   });
   expect(projected.selected).toEqual([]);
   expect(projected.run?.selected_count).toBe(0);
+  const recordedRun = projected.run;
+  if (recordedRun === null) throw new Error("Expected a selection-run row");
   const root = await mkdtemp(join(tmpdir(), "top-stories-ledger-"));
   try {
     const result = await persistLedger({
@@ -66,19 +68,14 @@ test("retains the Python config digest and zero-lead row in real Parquet", async
       registryEntry: { name: "selection-runs", family: "top-stories", grain: "raw-and-compact",
         lifecycle_status: "active", prefix: ["top-stories", "selection-runs"] },
       ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-      period: { tier: "raw", covers: date }, rows: [projected.run!],
+      period: { tier: "raw", covers: date }, rows: [recordedRun],
     });
     if (result.status !== "written") throw new Error("Expected a selection-run file");
     const file = join(root, ...result.files[0]!.path.split("/"));
-    const pythonResult = execFileSync("python", ["-c", [
-      "import json,sys",
-      "from pathlib import Path",
-      "from idhazh.contracts.selection_run_row import SelectionRunRow",
-      "from idhazh.ledger.persist import load",
-      "rows=load([Path(sys.argv[1])],model=SelectionRunRow)",
-      "print(json.dumps([row.model_dump(mode='json') for row in rows]))",
-    ].join(";"), file], { encoding: "utf8" });
-    expect(JSON.parse(pythonResult)).toEqual([projected.run]);
+    const stored = await readLedgerParquet(file, "selection-runs", {
+      schema: SelectionRunRowSchema, schemaVersion: SELECTION_RUN_ROW_VERSION,
+    });
+    expect(stored.rows.map(({ row }) => row)).toEqual([recordedRun]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -149,14 +146,6 @@ test("records an actual selected lead and reads both earlier selected-row layout
         { schema: InitialSelectedTopStoryRowSchema, schemaVersion: "2026-12-05" },
       ]);
       expect(read.rows[0]!.row).toMatchObject({ item_id: "world-01" });
-      const parsed = execFileSync("python", ["-c", [
-        "import sys",
-        "from pathlib import Path",
-        "from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow",
-        "from idhazh.ledger.persist import load",
-        "print(load([Path(sys.argv[1])],model=SelectedTopStoryRow)[0].item_id)",
-      ].join(";"), file], { encoding: "utf8" }).trim();
-      expect(parsed).toBe("world-01");
     }
     const legacy = DigestDaySchema.parse({
       ...day, verticals: [{ id: "world", display_name: "World", count: 1 }],

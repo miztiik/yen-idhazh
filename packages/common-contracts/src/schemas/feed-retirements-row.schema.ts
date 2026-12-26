@@ -4,7 +4,8 @@ import {
   DateStampSchema, RunIdSchema, SchemaVersionSchema, Sha256Schema, SlugSchema, STORED_ITEMS_NULLABLE_KEY, reject,
 } from "./primitives";
 
-// backend/idhazh/contracts/feed_retirement.py owns this row; this is its hand copy, held in step by test_ledger_column_parity.py.
+// backend/idhazh/contracts/feed_retirement.py owns this row; this is its hand
+// copy, held in step by test_native_typescript_bindings.py.
 export const FEED_RETIREMENT_ROW_VERSION = "2026-09-17" as const;
 export const RetirementCauseSchema = z.enum(["http_410", "low_yield"]);
 

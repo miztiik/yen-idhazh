@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from support.paths import CONTRACT_FIXTURES_DIR
 
-from idhazh import ledger
+from idhazh import native_ledger
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_shards import RunShards
@@ -56,6 +56,6 @@ def test_canary_files_the_latest_number_from_a_custom_digest_root(
         "--out", str(digest), "--state", str(state),
     ])
     assert build_canary_day.main() == 0
-    held = ledger.load_days(state, LedgerName.RUN_SHARDS, [on], model=RunShards)
+    held = native_ledger.load_days(state, LedgerName.RUN_SHARDS, [on], model=RunShards)
     assert [(row.run_id, row.shards) for row in held] == [(f"{on}-1", 3)]
     assert target.read_bytes() == original
