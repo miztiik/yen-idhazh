@@ -494,7 +494,7 @@ def test_a_refused_rows_own_value_never_reaches_either_warning(
 
 def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader() -> None:
     """Python-read ledgers have declarations. Planner ledgers, and the Pages, Live telemetry,
-    Gardener and visual-prune records, are TypeScript's.
+    Gardener, visual-prune and canary records, are TypeScript's.
     """
     door = {member for member in LedgerName if ledger.entry(member).grain is Grain.RAW_AND_COMPACT}
     planner = {member for member in door if ledger.paths.is_planner_ledger(member)}
@@ -503,6 +503,8 @@ def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_rea
         LedgerName.LIVE_TELEMETRY_RUNS,
         LedgerName.GARDENER,
         LedgerName.VISUAL_PRUNES,
+        LedgerName.MODEL_GUARDRAILS_CANARY_RUNS,
+        LedgerName.MODEL_GUARDRAILS_CANARY_VERDICTS,
     }
     native = door - planner - typescript_only
 

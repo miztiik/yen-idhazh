@@ -61,8 +61,6 @@ from idhazh.contracts.label_row import LabelRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, RawDayIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.machine_panels import MachinePanels
-from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
-from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.reference_dataset import (
     ReferenceCollectionMetadata,
@@ -151,8 +149,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     ItemHealthRow,
     LabelRow,
     MachinePanels,
-    CanaryRunRow,
-    CanaryVerdictRow,
     PinnedEncoderCandidate,
     PublicationInventory,
     RawDayIndex,
@@ -196,8 +192,6 @@ __all__ = [
     "ArticleCorpusSeal",
     "ArticleCorpusSnapshot",
     "ArticleStatus",
-    "CanaryRunRow",
-    "CanaryVerdictRow",
     "ChangelogEntry",
     "CompactEntry",
     "CompactIndex",
