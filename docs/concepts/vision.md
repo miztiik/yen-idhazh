@@ -1,6 +1,6 @@
 # Vision
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-26
 
 What yen-idhazh is, what it is not, and the one-sentence product idea every other concept doc serves. This is the top of the concept tier; if a later doc contradicts this page, this page is wrong and gets fixed.
 
@@ -22,9 +22,10 @@ The two audiences are why the two surfaces are held to different standards, and 
 
 A run follows the UTC schedule declared in GitHub Actions and commits what it
 produced. Each scheduled run appends to the same dated digest, so the day grows
-through the day. A reader later opens a static page. Nothing computes at read
-time, so there is no server to run, nothing to scale, and nothing that can be
-down. See
+through the day. A reader later opens a static page. No server computes anything
+at read time, so there is none to run, nothing to scale, and nothing that can be
+down; what a reader asks of the page is computed in their own browser, over
+committed files. See
 [../reference/github-actions.md](../reference/github-actions.md) for the exact
 trigger contract.
 
@@ -77,7 +78,7 @@ live content, and may determine publication
 
 Three, in the order they bite:
 
-1. **Static-first publication.** What reaches a reader is a committed file. This removes an entire category of design (runtime inference, personalisation, telemetry, accounts) and is why the project can run for years at no cost.
+1. **Static-first publication.** What reaches a reader is a committed file. This removes an entire category of design (server inference, personalisation, telemetry, accounts) and is why the project can run for years at no cost. The reader's browser is our compute: a model may run there, on the reader's device, over committed files.
 2. **The runner is the architecture.** 4 vCPU, no GPU and a 6 h job cap decide which model can be used and how work is divided. The budget is the platform, not a preference: a feature that does not fit the job gets simplified, never a bigger machine. The 10 GB cache is the exception, because GitHub evicts to hold it - crossing that one costs a re-download rather than a run.
 3. **Measured, not estimated.** Throughput, cost and quality claims carry the hardware, the date and the spread. This has already changed the architecture once - measured per-job overhead against measured per-item work is what turned one-job-per-item into batching. One figure is exempt and says so on the page: the operator console prices a run at a rate the operator sets, as a counterfactual and never as a bill ([`CLAUDE.md`](../../CLAUDE.md) Guardrail #10).
 

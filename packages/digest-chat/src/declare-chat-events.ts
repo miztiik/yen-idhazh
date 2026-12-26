@@ -1,0 +1,33 @@
+/** Which events does asking the digest record? They stay in the tab's memory and its console; nothing sends them. */
+import { createCloudEvent } from "@idhazh/common-contracts/create-cloud-event";
+import { createChildContext, createRootContext } from "@idhazh/common-contracts/create-operation-context";
+import { z } from "zod";
+import { ExportedModelSchema, ExportedTurnSchema, LoadAttemptSchema } from "./declare-chat-export";
+
+export const CHAT_EVENT_SOURCE = "/packages/digest-chat";
+export const CHAT_EVENT_DATA = {
+  "digest-chat.model.loaded": ExportedModelSchema,
+  "digest-chat.model.rejected": LoadAttemptSchema,
+  "digest-chat.stories.selected": ExportedTurnSchema.pick({ question: true, kind: true, window: true, stories: true }),
+  "digest-chat.answer.completed": ExportedTurnSchema,
+  "digest-chat.answer.failed": ExportedTurnSchema,
+  "digest-chat.feedback.recorded": ExportedTurnSchema,
+} as const;
+export type ChatEventType = keyof typeof CHAT_EVENT_DATA;
+export type ChatEventData<T extends ChatEventType> = z.infer<(typeof CHAT_EVENT_DATA)[T]>;
+
+/** A recorder for one page visit: each event is a child of the visit's operation context. */
+export function createChatRecorder(keep: (event: unknown) => void) {
+  const visit = createRootContext();
+  return <T extends ChatEventType>(type: T, data: ChatEventData<T>) => {
+    const event = createCloudEvent({
+      source: CHAT_EVENT_SOURCE,
+      type,
+      context: createChildContext(visit),
+      data,
+      parseData: value => CHAT_EVENT_DATA[type].parse(value),
+    });
+    keep(event);
+    return event;
+  };
+}

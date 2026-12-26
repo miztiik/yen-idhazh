@@ -4,20 +4,48 @@ import { z } from "zod";
 export const CHAT_CONFIG_VERSION = "2026-12-26";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
-  change: "Add the browser block: the date window, stories per answer, rank fusion, headline words and word lists.",
-  why: "Code chooses the stories an answer about the digest reads.",
+  change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
+    + "headline words, word lists, the model ladder, download hosts and page switches) and the evaluation block "
+    + "(the desktop first-word limit).",
+  why: "Code chooses the stories an answer reads, and the reader's machine chooses the model that writes it.",
 }] as const;
 
 const Positive = z.int().positive();
 // Questions are lower-cased and lose apostrophes and accents before matching, so another spelling never matches.
 const Words = z.array(z.string().regex(/^[a-z0-9]+$/)).min(1);
 const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
+// An origin only, so the same value names a fetch host and a connect-src source.
+const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
+const StepId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+export const LadderStepSchema = z.strictObject({
+  id: StepId.describe("Names the step in exports and load marks."),
+  repo: z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/).describe("The model repository on the model host."),
+  device: z.enum(["webgpu", "wasm"]),
+  dtype: z.enum(["fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16", "q2", "q2f16"])
+    .describe("The weight format, which names the files read."),
+  external_data: z.boolean().describe("Whether the weights sit in .onnx_data files beside each graph."),
+  needs_shader_f16: z.boolean(),
+  gpu_block_bytes: z.int().nonnegative()
+    .describe("The largest buffer the model binds at once; a GPU that binds less skips the step."),
+  download_mb: Positive.describe("Model files a first load downloads, in decimal megabytes."),
+  licence_url: z.url({ protocol: /^https$/ }),
+}).refine(step => step.device === "webgpu" || (!step.needs_shader_f16 && step.gpu_block_bytes === 0),
+  "a step on the CPU cannot ask anything of a GPU");
+export type LadderStep = z.infer<typeof LadderStepSchema>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
+  enabled: z.boolean().describe("Whether readers are offered the ask page."),
+  test_page_enabled: z.boolean().describe("Whether the build publishes the unlinked model check page."),
   window_days: Positive.describe("Days searched when a question names no date, ending today (UTC)."),
   max_window_days: Positive.describe("How many days back from today (UTC) a question's date words can reach."),
-  stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive }),
+  stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive, cpu: Positive })
+    .describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
   story_chars_max: Positive.describe("Characters of one story a model reads."),
+  ladder: z.array(LadderStepSchema).min(1).describe("Model steps, tried in order until one loads."),
+  start_step_on_phones: StepId.describe("The ladder step a phone starts at."),
+  model_host: Origin.describe("Where model files are downloaded from."),
+  model_cdn_origins: z.array(Origin).describe("Origins the model host redirects large files to, for connect-src."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),
   headline_words: z.enum(["fill", "fuse"]).describe(
     "fill: headline word matches only fill slots the meaning ranking leaves empty. fuse: both rankings are fused."),
@@ -26,11 +54,18 @@ export const BrowserChatSettingsSchema = z.strictObject({
   follow_up_words: Phrases.describe("Phrases that point back to the previous answer."),
   bare_follow_up_words: Words.describe("Words that point back to it when a question names no topic and no date."),
   count_phrases: Phrases.describe("Phrases that ask how many stories; the topic may sit inside them."),
-}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days");
+}).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
+  .refine(settings => new Set(settings.ladder.map(step => step.id)).size === settings.ladder.length,
+    "two ladder steps cannot share an id")
+  .refine(settings => settings.ladder.some(step => step.id === settings.start_step_on_phones),
+    "start_step_on_phones must name a ladder step");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
 
 export const ChatConfigSchema = z.strictObject({
   version: z.literal(CHAT_CONFIG_VERSION),
   browser: BrowserChatSettingsSchema,
+  evaluation: z.strictObject({
+    desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
+  }),
 });
 export type ChatConfig = z.infer<typeof ChatConfigSchema>;

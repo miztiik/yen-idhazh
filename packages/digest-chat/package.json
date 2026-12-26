@@ -3,19 +3,27 @@
   "version": "2026.12.26",
   "private": true,
   "type": "module",
-  "description": "Choose the stories an answer about the digest reads: classify the question, read its date words, rank and fuse the candidates, and count matching headlines. No file or network access, so a browser can load it.",
+  "description": "Ask the digest in the reader's browser: choose the stories an answer reads, plan and load the model ladder, and declare the config, export and events. No node: imports, so a browser can load it.",
   "exports": {
     "./chat-config": "./src/declare-chat-config.ts",
     "./classify-question": "./src/classify-question.ts",
     "./parse-time-window": "./src/parse-time-window.ts",
     "./select-stories": "./src/select-stories.ts",
-    "./count-headline-matches": "./src/count-headline-matches.ts"
+    "./count-headline-matches": "./src/count-headline-matches.ts",
+    "./chat-export": "./src/declare-chat-export.ts",
+    "./chat-events": "./src/declare-chat-events.ts",
+    "./plan-model-ladder": "./src/plan-model-ladder.ts",
+    "./load-chat-model": "./src/load-chat-model.ts",
+    "./keep-load-marks": "./src/keep-load-marks.ts",
+    "./read-device-report": "./src/read-device-report.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@idhazh/common-contracts": "link:../common-contracts",
     "stemmer": "^2.0.1",
     "zod": "^4.1.12"
   },

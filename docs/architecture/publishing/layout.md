@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -205,7 +205,9 @@ Svelte 5, Vite, TypeScript, Tailwind, vitest, Playwright, `json-schema-to-typesc
 
 The spine matches both sibling projects, so tooling knowledge transfers across a one-maintainer estate. The profile is deliberately the leaner of the two siblings: this site renders a small committed JSON payload and needs no query engine, no charting library and no map projection. `ajv` rather than `zod` because it validates against a JSON Schema a contract computes for itself, where `zod` would need a second declaration of every shape.
 
-Runtime inference in the browser is not a stack choice to be weighed; Guardrail #1 forbids it.
+Inference in the reader's browser is allowed, and a server is not (`CLAUDE.md`
+Guardrail #1); [the chat model page](how-a-readers-browser-loads-a-chat-model.md)
+is where the reader's device runs one.
 
 ## Design rationale
 
