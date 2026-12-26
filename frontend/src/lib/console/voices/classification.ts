@@ -90,7 +90,7 @@ function tally(slots: readonly SlotRows<Row>[], column: string,
 
 export function kindChart(slots: readonly SlotRows<Row>[], floor: number): ClassChart {
 	const split = tally(slots, 'article_kind', taxonomy.article_kinds.map((kind, index) => ({
-		id: kind.id, label: kind.display_name, fill: `var(--chart-article-kind-${index + 1})`
+		id: kind.id, label: kind.display_name, fill: `var(--chart-segment-${index + 1})`
 	})), []);
 	const parts = largestFirst(split.parts);
 	return {

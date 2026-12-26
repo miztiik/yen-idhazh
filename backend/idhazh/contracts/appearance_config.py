@@ -636,8 +636,8 @@ class AppearanceConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-26",
-            change="Add console_style.colors chart_article_kinds, one fill per article kind.",
-            why="Older appearance files inherit five kind fills without repainting other charts.",
+            change="Add console_style.colors chart_segment_fills, five stacked-segment fills.",
+            why="Older appearance files inherit five fills; other charts keep their colours.",
         ),
         ChangelogEntry(
             version="2026-12-22",

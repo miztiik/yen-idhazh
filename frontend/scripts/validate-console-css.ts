@@ -14,7 +14,7 @@ const colorFields: Record<string, z.ZodType> = Object.fromEntries(
 );
 colorFields.categorical = distinctColors(8);
 colorFields.chart_input_cut_feeds = distinctColors(5);
-colorFields.chart_article_kinds = distinctColors(5);
+colorFields.chart_segment_fills = distinctColors(5);
 const colors = z.object(colorFields).partial();
 const typographyRole = z.object({
 	size_rem: bounded(0.75, 4), leading_rem: bounded(0.75, 8),

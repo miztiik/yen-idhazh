@@ -27,7 +27,7 @@ largest first over the window.
 
 1. **`article-kinds` - Article kind.** One part per kind in `config/taxonomy.json`,
    largest at the bottom of each bar. The headline is the share of the window's
-   largest kind. Fills come from `chart_article_kinds` in `config/appearance.json`,
+   largest kind. Fills come from `chart_segment_fills` in `config/appearance.json`,
    one per kind in taxonomy order.
 2. **`article-sentiment` - Sentiment.** Positive at the bottom, negative on top,
    in that order on every bar. Neutral and unclassified are counted beside the
