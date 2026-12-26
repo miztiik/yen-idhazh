@@ -66,9 +66,10 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'src/lib/console/queries': ['declared-query.ts', 'guardrails.ts', 'hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/guardrails': [
-		'CanaryHeadlines.svelte', 'CanaryRunsPanel.svelte', 'GuardrailsObservations.svelte', 'JudgeSummaryPanel.svelte',
-		'OutcomeKey.svelte', 'canary-catalogue.ts', 'canary-outcome-marks.ts', 'draw-canary-blocks.ts',
-		'read-canary-results.ts', 'summarize-canary-days.ts', 'summarize-judge-days.ts'
+		'CanaryGridPanel.svelte', 'CanaryHeadlines.svelte', 'CanaryRunsPanel.svelte', 'GuardrailsObservations.svelte',
+		'JudgeSummaryPanel.svelte', 'OutcomeKey.svelte', 'canary-catalogue.ts', 'canary-outcome-marks.ts',
+		'draw-canary-blocks.ts', 'draw-canary-grid.ts', 'read-canary-results.ts', 'summarize-canary-days.ts',
+		'summarize-judge-days.ts'
 	],
 	'src/lib/console/judgement': ['tabs.ts'],
 	'src/lib/console/pipelines': [
