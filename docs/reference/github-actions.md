@@ -126,11 +126,12 @@ Legacy acquisition has been removed: rolling back to it would require the
 compatible former workflow, code and catalog together, not a planner flag.
 
 The independent `run-model-canaries` job starts after `plan-feed-ingestion`, which
-gives it the date and the runtime build. It checks whether today's raw
-`state/raw/model-guardrails/canary-runs/` folder already holds a row for every
-configured `canary_id`; the model, prompt, llama.cpp build and canary-set values
-are not compared. When every id is recorded the job skips model startup; otherwise
-(the first slot of each UTC day, or manual dispatch) it starts `llama-server`,
+gives it the date and the runtime build. It reads today's raw
+`state/raw/model-guardrails/canary-runs/` folder and runs only the configured
+canaries that have no [result](../architecture/summarize/model-guardrails-canaries.md)
+today; the model, prompt, llama.cpp build and canary-set values are not compared.
+When every id has a result the job skips model startup; otherwise (normally the
+first slot of each UTC day, or manual dispatch) it starts `llama-server`,
 runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791`),
 records elapsed time on `machine:8788`, and commits raw Parquet receipts without
 ever blocking digest publication (`continue-on-error: true`). See
@@ -138,8 +139,10 @@ ever blocking digest publication (`continue-on-error: true`). See
 
 The independent `run-model-guardrails-canaries` job also starts after
 `plan-feed-ingestion`, reads its date and runtime build, and runs on every digest
-run: `model_guardrails_canary_limit` says how many hostile pages a run plants and
-`include_model_guardrails_canaries` switches the job's work off. It picks the pages,
+run: `model_guardrails_canary_catch_up_limit` says how many hostile pages a run
+plants while a case has no result today, `model_guardrails_canary_limit` how many
+it plants once every case has one, and `include_model_guardrails_canaries` switches
+the job's work off. It picks the pages,
 runs the planner entry over them and the native Work command on the planner's
 file as the only worker, and files one `canary-runs` row per page. When it picks
 nothing it stops, and when the planner refused every page it skips the model
