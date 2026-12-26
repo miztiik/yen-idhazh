@@ -35,7 +35,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 3 | Build the test site in TypeScript | - | A | PENDING | - | - | - |
 | 4 | Give item-health its new shape | 2, 3 | B | PENDING | - | - | - |
 | 5 | Move the documented tools to TypeScript | - | C | PENDING | - | - | - |
-| 6 | Check every config file in TypeScript | - | C | PENDING | - | - | - |
+| 6 | Check every config file in TypeScript | - | C | DONE | .tmp_w4 | - | - |
 | 7 | Delete the rest of our Python that nothing kept needs | 1, 2, 3, 4, 5, 6 | D | PENDING | - | - | - |
 
 ## 2. Row 1 - Delete the drift review

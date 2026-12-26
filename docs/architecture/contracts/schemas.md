@@ -689,13 +689,39 @@ producer and consumers use that model directly, not a generated file.
 
 ## What checks each config file
 
-| Files under `config/` | Checked today by |
+`tools/check-config` is the config check CI runs
+([how to run it](../../how-to/run-the-gates.md#the-config-check)). It holds
+every file under `config/` to a contract and names the files it holds. It never
+walks `config/`, so a file that no check names is refused only when a change adds
+or edits it.
+
+Where a TypeScript service reads a file, the check parses it with that
+service's own schema; `packages/common-contracts/src/schemas/config-files/`
+declares the rest. Rules that span files sit in `tools/check-config/src/checks/`.
+Rules that tie config to site code (console fallbacks, the encoder files and
+token cap, the explorer examples) are site logic tests. The check holds
+committed files, so it refuses a retired key instead of migrating it.
+
+Python's loader (`idhazh.config`) and its contracts stay, because the encoder
+study imports them. A knob added to a file the loader reads is therefore
+declared twice, in the Zod schema the check uses and in the Pydantic model, and
+no test binds the two.
+
+| Files under `config/` | Held to |
 | --- | --- |
-| `idhazh.json`, `appearance.json`, `sources.json`, `taxonomy.json`, `watchlist.json`, `ledgers.json`, `llm_council.json`, the two keys the council reads from each file in `judges/`, and the `models/` preset `idhazh.json` points at | the Python contracts, through `idhazh.config` and its tests |
-| `encoder-comparison.json`, `story-dataset.json`, `test-marks.json` | Python tests |
-| `console/data-explorer.json`, `console/judgement.json`, `console/machine.json`, `console/model.json`, `console/operations.json`, `console/pipelines.json`, `console/voices.json`, `canary.json` | the site's logic tests, publishing tests and build |
-| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher.json`, `digest-publisher-console.json`, `digest-publisher-intake.json`, `curious-chat/settings.json`, `feed-ingest-plan.json`, `feed-ingest-plan-service.json`, `corpus-harvester/harvest-corpus.json`, `hono-server.json`, `host-fingerprints.json`, `host-probes.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `pipeline-tests.json`, `run-log.json`, `top-stories.json`, `gardener-service.json`, `gardener/config/idhazh_gardener.json` and each task file it names, `llm_council_job_timeouts.json`, `council-worker-routing.json`, `judges/content-similarity-judge.json`, `judges/content-similarity-canaries.json`, `judges/content-similarity-evaluation.json`, `judges/model-guardrails-judge.json`, `judges/model-guardrails-self-checks.json`, `model-guardrails-canaries.json`, `canaries/model-guardrails/`, `small-model-tests.json`, `summary-evals/`, `summary-generator/`, `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json`, `article-illustrator/` | the TypeScript contract of the service that reads each one, in that package's tests |
-| `digest-review.json`, `judges/content-similarity-reason-measurement.json`, every `models/` preset `idhazh.json` does not point at, `prompts/` | only the process that reads it |
+| `idhazh.json`, `appearance.json` | `config-files/app-config`, `config-files/appearance-config`, and the rules between them, the selected preset and the files they name |
+| `sources.json`, `taxonomy.json`, `watchlist.json` | `config-files/sources-catalog`, the text-analysis caller's taxonomy schema, `config-files/watchlist` |
+| `ledgers.json` | the ledger catalog contract in `packages/common-contracts` |
+| `models/`, by name | `schemas/llama-serving`, or `services/serve-litert` for the LiteRT presets |
+| `gardener/config/idhazh_gardener.json`, each task it names, `gardener-service.json` | the Gardener's own loader |
+| `llm_council.json`, `llm_council_job_timeouts.json`, `council-worker-routing.json` | `tools/council-caller` |
+| `judges/`, `model-guardrails-canaries.json`, `canaries/model-guardrails/` (the manifest and each case's RSS and article files) | the judge and guardrail services |
+| `cluster-stories/`, `data-delivery.json`, `data-delivery-service.json`, `push-retry.json`, `digest-publisher*.json`, `digest-review.json`, `curious-chat/settings.json`, `feed-ingest-plan*.json`, `corpus-harvester/`, `hono-server.json`, `host-*.json`, `live-telemetry.json`, `llama-serving.json`, `serve-litert.json`, `pages-publication.json`, `pipeline-tests.json`, `run-log.json`, `top-stories.json` | each service's own settings schema |
+| `text-analysis/`, `text-encoder/`, `track-topics.json`, `topic-quality.json` | the text-analysis caller, text encoder and track topics services |
+| `summary-generator/`, `summary-evals/`, `small-model-tests.json`, `article-illustrator/` | their callers' loaders |
+| `story-dataset.json`, `encoder-comparison.json`, `test-marks.json`, `canary.json` | `config-files/` schemas |
+| `prompts/`, by name | present and not empty |
+| `console/*.json` | valid JSON here; the site's logic tests and build hold their shape |
 
 ## Layout
 

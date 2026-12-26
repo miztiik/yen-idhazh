@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-26
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -1366,6 +1366,31 @@ and a matching source hash after restoration do not claim a passing rerun
 after restoration. Historical collection lists and phase reports support
 identity accounting, not a final-source pass; the
 [execution contract](execute-a-plan.md#closure) owns that reconciliation.
+
+## The config check
+
+`tools/check-config` holds every committed file under `config/` to the
+TypeScript contract that reads it, and `.github/workflows/ci.yml` runs it in
+the `gates` job. Install the packages it imports (the job's "Check every config
+file" step lists them), then from the repository root:
+
+```powershell
+bun run --cwd tools/check-config check
+bun run --cwd tools/check-config test
+bun run --no-install tools/check-config/src/check-config.ts
+```
+
+With a commit range it also refuses a file that the range adds or edits under
+`config/` and no check reads:
+
+```powershell
+$env:BASE='origin/main'; $env:HEAD='HEAD'
+bun run --no-install tools/check-config/src/check-config.ts
+```
+
+Rules that tie config to site code (console fallbacks, the encoder files and
+token cap, the explorer examples) are site logic tests
+(`npm --prefix frontend run test:changed -- --group logic`).
 
 ## The backend gates
 
