@@ -1,0 +1,76 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Measure",
+    "y": "Amount (\u20b9 crore)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m14",
+      "m15",
+      "m16",
+      "m17",
+      "m18",
+      "m19",
+      "m20"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-kh2mtcset101qf7e",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total market borrowings (Apr\u2013Oct 2026-27)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Net borrowings (Apr\u2013Oct 2026-27)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Borrowings in Aug, Sep, Oct combined","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Principal repayment during the period","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "August borrowings (peak of quarter)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "September borrowings","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "October borrowings (lowest of quarter)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-202-215","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "509000000000"},
+    {"derived": null,"element_id": "quantity-27-40","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "364000000000"},
+    {"derived": null,"element_id": "quantity-493-506","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "185000000000"},
+    {"derived": null,"element_id": "quantity-717-730","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "145000000000"},
+    {"derived": null,"element_id": "quantity-593-605","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "45000000000"},
+    {"derived": null,"element_id": "quantity-619-631","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "95000000000"},
+    {"derived": null,"element_id": "quantity-665-677","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "45000000000"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "Telangana","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m15","source_text": null,"text": "Telangana","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "Telangana","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "Telangana","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m18","source_text": null,"text": "Monthly Aug\u2013Oct","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m19","source_text": null,"text": "Monthly Aug\u2013Oct","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m20","source_text": null,"text": "Monthly Aug\u2013Oct","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Telangana's Borrowing Growth and Short-Term RBI Support",
+  "type": "bar",
+  "version": "2026-11-25"
+}
