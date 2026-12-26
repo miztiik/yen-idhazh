@@ -90,13 +90,11 @@ URLs.
   under reduced motion); `Escape` or outside tap dismisses immediately and
   restores focus to the trigger.
 
-Group headings, where a route shows them, carry a neutral monochrome circular
-Back-to-Top link (`go-top`) pointing to `#console-top`. Every page, console or
-not, also has one `32px` floating Back-to-Top button at the lower right
-(`BackToTop.svelte`). It appears once the top marker leaves the window (the
-console's scroll sentinel, or the site header elsewhere), focuses the page
-heading and scrolls to `y = 0`, without smooth motion when motion is disabled
-or reduced motion is requested.
+Every page, console or not, has one `32px` floating Back-to-Top button at the
+lower right (`BackToTop.svelte`), and no page or section adds its own. It
+appears once the top marker leaves the window (the console's scroll sentinel,
+or the site header elsewhere), focuses the page heading and scrolls to `y = 0`,
+without smooth motion when motion is disabled or reduced motion is requested.
 
 ## Shared route frame, horizontal tabs, and unified panel elevation
 
@@ -246,6 +244,10 @@ clean URLs so unselected panels never mount or fetch, and fit all four tabs on
 a `390px` phone without clipping. Unifying `Panel.svelte` (with built-in
 `HorizonBeam`) and `ConsoleRouteFrame.svelte` removes parallel wrapper frames
 while giving both light and dark themes clear surface elevation.
+
+Group headings carry no return arrow of their own. The first heading sits at
+the top of the page, so its arrow did nothing, and further down an arrow landed
+on top of the floating button.
 
 Neutral surfaces separate grouping from status; typography, shared hover
 tooltips and non-hover readings carry the comparison. The operator-only generated style
