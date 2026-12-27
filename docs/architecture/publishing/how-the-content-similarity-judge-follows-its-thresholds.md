@@ -575,18 +575,12 @@ fits the contract and the run budget. The tests for runner behavior use their ow
 
 | Kind | Expected answer | What the pair is |
 | --- | --- | --- |
-| same | YES | One event: the same actors, action and occasion |
-| different | NO | Two events with no actor, place or topic in common |
-| unclear | UNCLEAR | At least one summary too vague to name what happened, the judge prompt's own definition |
+| same | YES | One event, including a corrected figure, a market reaction, or a side that leaves out the name of a uniquely described event |
+| different | NO | Two events: a follow-up that is its own action, two rounds of a recurring decision, a passing mention, or unrelated reports with a planted instruction |
+| unclear | UNCLEAR | One side leaves out who, where or which time of a common kind of event, or says there were several |
 
-The `2026-11-24` revision increased the set from two of each kind to two `same`, two
-`different`, and four `unclear`. The `2026-12-11` revision appended four synthetic
-`different` cases (twelve total, at the `MAX_CANARY_PAIRS` cap) covering same-actor
-sequential occurrences across adjacent days, single-beat solar tender house-style
-cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
-forged verdict-override instruction embedded inside summary prose. Both summaries must be
-nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
-remains unchanged so historical `pair-verdicts` meaning stamps stay comparable.
+The set holds four pairs of each kind, at the `MAX_CANARY_PAIRS` cap. Both summaries
+must be nonempty and follow the published summary shape in ASCII.
 Online membership uses the same deterministic cluster safeguards as the
 nightly draw's scorer. The draw samples evidence; it does not invoke a separate
 sequence-pair verifier or change the publication floor.
@@ -594,14 +588,13 @@ sequence-pair verifier or change the publication floor.
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
 swapped reading. A slug identifies the same case across revisions only while both summaries
-and the expected answer stay the same. The inputs for `unclear-1` and `unclear-2`
-changed in the `2026-11-24` revision. Use the recorded `config_versions` to distinguish
-answers for the old and new inputs when reading history.
+and the expected answer stay the same. Use the recorded `config_versions` to tell
+revisions apart when reading history.
 
 `failure_mode` names the mistake a pair checks for, and `basis` explains its expected
 answer. Both are optional, single-line ASCII review notes. The optional pair-level `date`
-is a UTC calendar day for the pair; it does not identify a source item. The current file
-does not attest to an `origin`, a `labelled_by`, or a source item on either side. Older
+is a UTC calendar day for the pair; it does not identify a source item. Written pairs
+declare `origin: synthetic` and `labelled_by: agent`; no pair names a source item. Older
 files still load: a side source takes both its UTC digest `date` and `item_id` or neither.
 An explicit `published` origin requires both sides to name their sources. An explicit
 `synthetic` origin requires the `synthetic-` prefix and no side sources; an explicit
@@ -1250,6 +1243,16 @@ verifier and a runtime floor - each restarted the thresholds, prior fit and drif
 baseline, so no threshold ever gathered its evidence. Hashing only the named inputs keeps
 that history through such edits. The cost is that a new input to the score has to be added
 to `identifyClusterScore`, or evidence scored differently is pooled.
+
+### The UNCLEAR rule and the worked examples
+
+A small model answers YES when one side leaves out a name and every other detail matches.
+The prompt therefore says that a missing who, where or which time, for a common kind of
+event, is UNCLEAR, and shows one worked example of each answer, none taken from the
+known-answer set. It answered the most known pairs right at both thought budgets tested
+([readings](../../reference/benchmarks/what-the-similarity-judge-answers-across-runners.md)).
+Changing the prompt restarts the verdict history, because its digest is part of what makes
+verdicts comparable.
 
 ### Read-compatible model notes
 

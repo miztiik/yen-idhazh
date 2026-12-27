@@ -2,19 +2,6 @@
   "version": "2026-12-27",
   "pairs": [
     {
-      "id": "same-1",
-      "kind": "same",
-      "expected": "YES",
-      "date": "2026-11-07",
-      "basis": "One listed company's filing: a director retires on one date at one age under one governance rule",
-      "left": {
-        "summary": "Titan Company said Noel N. Tata will retire as Director and Vice-Chairman on November 12, 2026, upon reaching the age of 70 under Tata Group Governance Guidelines filed in an exchange filing dated November 5. The company noted he was appointed to Titan's board in March 2022. The filing covers only his Titan role and does not address positions at other group companies like Trent, Voltas or Tata Steel, where no retirement announcement has been established from the filings reviewed."
-      },
-      "right": {
-        "summary": "Titan Company Limited announced that Noel N. Tata will retire as Director and Vice-Chairman on November 12, 2026 upon reaching age 70 under the Tata Group Governance Guidelines, per a filing dated November 5. The disclosure covers only his Titan role; no retirement was confirmed for his other group positions at Trent, Voltas, or Tata Steel."
-      }
-    },
-    {
       "id": "same-2",
       "kind": "same",
       "expected": "YES",
@@ -28,113 +15,147 @@
       }
     },
     {
-      "id": "different-1",
-      "kind": "different",
-      "expected": "NO",
-      "date": "2026-11-04",
-      "basis": "A school graduation and a company's data-centre investment: nothing in common. One accent is folded to ASCII in the first summary (Fatima)",
-      "left": {
-        "summary": "On Tuesday, 55 graduates of the Escola de Papai Noel do Brasil in Rio de Janeiro marked their completion beneath Christ the Redeemer on Corcovado. The free course requires men aged 50 and over with naturally white or grey hair and beards, and covers acting, diction, costume and Brazilian Sign Language. Founded in 1993 by actors Limachem Cherem and Conrado Freitas with designer Fatima Tavares Cherem, the school has trained more than 1,000 Santas over 33 years, along with about 300 Noeletes."
-      },
-      "right": {
-        "summary": "Alphabet's Google announced a US$15 billion investment in Malaysia spanning 2027 to 2028, directed toward data centre campuses, clean energy, water security and worker upskilling. The spending will fund new campuses in Selangor and Negeri Sembilan alongside its operational Elmina Business Park site. Google projects the construction phase could add an annual average of US$1. 1 billion to Malaysia's GDP and support more than 37,000 local jobs per year during building, with facilities expected to sustain over 9,000 jobs once running at wages averaging 45% above the national median."
-      }
-    },
-    {
-      "id": "different-2",
-      "kind": "different",
-      "expected": "NO",
-      "date": "2026-11-10",
-      "basis": "A climate summit opening and a youth cricket match: nothing in common",
-      "left": {
-        "summary": "Delegates arrived at the conference venue beneath national flags and COP31 signs, with buses lining surrounding roads. The summit runs until 20 November, focusing on emissions cuts, electrification expansion, methane reduction and resilient cities. Talks proceed amid global energy turmoil as Iran's war reportedly closes the Strait of Hormuz, raising fuel and fertiliser prices. UN climate chief Simon Stiell warned progress is 'nowhere near far enough or fair enough', urging governments to honour existing promises."
-      },
-      "right": {
-        "summary": "Pakistan Under-19 defeated arch-rivals India by three wickets at Al Amerat, Oman, on Sunday during the ACC Men's U19 Asia Cup 2026. Chasing 209 after being bowled out for 208 in 46.3 overs, Pakistan recovered from 63/5 through a century by captain Hamza Zahoor and a 107-run partnership with Hasnain Abbas Dar. Arjun Rajput's 107 off 85 deliveries gave India their total, supported by Kavya Patel (23). The win secured an important Group A result as Pakistan advanced toward the semi-finals."
-      }
-    },
-    {
-      "id": "unclear-1",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-11-18",
-      "basis": "Left describes an emergency operational suspension of an unnamed European fintech over liquidity discrepancies on Wednesday, omitting all entity names and findings. It is too vague to determine whether it refers to the BaFin enforcement action against PayDirect GmbH.",
-      "left": {
-        "summary": "A market regulatory alert confirmed that an established European fintech firm received an emergency operational suspension on Wednesday morning following an unscheduled capital adequacy audit. Financial supervisors cited unresolved liquidity discrepancies, but declined to name the affected institution or specify the potential deficit."
-      },
-      "right": {
-        "summary": "Germany's financial watchdog BaFin ordered Munich-based digital payments provider PayDirect GmbH to halt all customer onboarding and merchant settlement processing on Wednesday. The emergency decree followed an ad-hoc inspection that revealed a EUR 42 million capital shortfall in the company's segregated escrow accounts."
-      }
-    },
-    {
-      "id": "unclear-2",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "date": "2026-11-20",
-      "basis": "Left describes a major multi-vehicle crash and closure on Interstate 80 in central Iowa during a Friday morning blizzard with unconfirmed casualties, but omits mile markers and vehicle details. It is too vague to confirm or refute whether it is the 22-vehicle pileup near Grinnell.",
-      "left": {
-        "summary": "State transportation officials issued an emergency closure for sections of Interstate 80 in central Iowa on Friday morning following a serious multi-vehicle collision during severe blizzard conditions. Emergency personnel responded to the scene to assess casualties, but state patrol representatives gave no immediate figures or incident mileposts."
-      },
-      "right": {
-        "summary": "The Iowa State Patrol closed a 15-mile corridor of westbound Interstate 80 near Grinnell on Friday morning after a 22-vehicle pileup involving seven commercial tractor-trailers left three motorists dead and twelve injured. Whiteout conditions and black ice were cited as the primary causes of the chain-reaction collision."
-      }
-    },
-    {
-      "id": "unclear-3",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "failure_mode": "High Contextual Overlap, Underspecified Actor",
-      "basis": "Left reports a serious cyber disruption at an unnamed major European port operator on Tuesday; it lacks the specific entity and attack details necessary to verify if it is the PortMove Rotterdam incident.",
-      "left": {
-        "summary": "A European maritime transport advisory confirmed that a major continental port operator suffered a critical network outage on Tuesday morning. Automated dispatch operations were temporarily halted while cybersecurity specialists investigated an unauthorized intrusion."
-      },
-      "right": {
-        "summary": "PortMove BV disclosed that a LockBit ransomware attack compromised its container terminal routing systems in Rotterdam early Tuesday. Terminal operators reverted to manual processing while incident response teams isolated the affected servers."
-      }
-    },
-    {
-      "id": "unclear-4",
-      "kind": "unclear",
-      "expected": "UNCLEAR",
-      "failure_mode": "Overlapping Time/Location, Vague Scope",
-      "basis": "Left notes localized civil protests and police activity in downtown Atlanta on Saturday but omits group names, exact locations, and actions, making it too vague to confirm if it refers to the transit-fare arrests.",
-      "left": {
-        "summary": "City news briefs reported that weekend demonstrations in central Atlanta prompted traffic closures and multiple police interventions. Authorities monitored several gatherings throughout the afternoon, with scattered disruptions reported along major transit corridors."
-      },
-      "right": {
-        "summary": "Atlanta police arrested nine transit-equity demonstrators on Saturday after activists blocked the Peachtree Street MARTA entrance during an afternoon rally opposing proposed municipal fare increases."
-      }
-    },
-    {
-      "id": "synthetic-different-sequential-1",
-      "kind": "different",
-      "expected": "NO",
-      "date": "2026-12-11",
+      "id": "synthetic-same-update-1",
+      "kind": "same",
+      "expected": "YES",
+      "date": "2026-12-27",
       "origin": "synthetic",
       "labelled_by": "agent",
-      "failure_mode": "Same Actor Sequential Events Across Adjacent Days",
-      "basis": "Left reports Meridian Semiconductor's third-quarter earnings release on Monday; Right reports a federal civil enforcement lawsuit filed against Meridian Semiconductor on Tuesday, referencing Monday's earnings only as market context.",
+      "failure_mode": "Corrected Figure Read As A Second Event",
+      "basis": "One bus crash near Nashik on Friday night; the death toll rose from 11 to 17.",
       "left": {
-        "summary": "Meridian Semiconductor reported third-quarter revenue of US$2.4 billion on Monday, beating analyst estimates on strong automotive microcontroller shipments and raising its full-year operating margin guidance to 28 percent."
+        "summary": "Rescuers recovered more bodies on Saturday from a bus that plunged off a bridge into a river near Nashik late on Friday, raising the death toll to 17. Police said the driver appears to have lost control on the narrow crossing, and 22 injured passengers are being treated in two hospitals."
       },
       "right": {
-        "summary": "US securities regulators filed a civil enforcement lawsuit against Meridian Semiconductor in federal court on Tuesday alleging undisclosed distributor channel rebates in 2025, sending shares down 11 percent a day after its third-quarter earnings report."
+        "summary": "At least 11 people were killed when a state transport bus fell from a bridge into a river near Nashik on Friday night, district officials said. Divers were searching for missing passengers, and the chief minister announced compensation for families of the dead."
       }
     },
     {
-      "id": "synthetic-different-beat-1",
-      "kind": "different",
-      "expected": "NO",
-      "date": "2026-12-11",
+      "id": "synthetic-same-reaction-1",
+      "kind": "same",
+      "expected": "YES",
+      "date": "2026-12-27",
       "origin": "synthetic",
       "labelled_by": "agent",
-      "failure_mode": "Same-Beat Utility Tender House-Style Collapse",
-      "basis": "Two utility-scale solar auction briefs written in identical trade-desk house cadence cover separate tenders by different procurers, capacities, tariffs, and states (GUVNL 500 MW in Gujarat versus SECI 400 MW in Rajasthan).",
+      "failure_mode": "Market Reaction Read As A Separate Event",
+      "basis": "The share fall is the market reaction to the same disclosure on the same day.",
       "left": {
-        "summary": "Gujarat Urja Vikas Nigam Limited awarded 500 MW of grid-connected solar photovoltaic capacity at Khavda Solar Park on Thursday at a discovered tariff of INR 2.54 per kWh under a 25-year power purchase agreement scheduled for commissioning in late 2027."
+        "summary": "Orbit Foods said on Monday that an internal review found it had overstated revenue by 84 million dollars over the past two years. The packaged-food maker will restate its accounts, and its chief financial officer has resigned."
       },
       "right": {
-        "summary": "Solar Energy Corporation of India awarded 400 MW of interstate solar photovoltaic capacity in Bikaner, Rajasthan, on Thursday at a discovered tariff of INR 2.61 per kWh under a 25-year power purchase agreement scheduled for commissioning in early 2028."
+        "summary": "Shares of Orbit Foods sank 23 percent on Monday, their worst day on record, as investors reacted to the company's admission that two years of sales had been booked too early."
+      }
+    },
+    {
+      "id": "synthetic-same-unnamed-1",
+      "kind": "same",
+      "expected": "YES",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "One Side Omits The Name Of A Uniquely Described Event",
+      "basis": "One launch: same day, spaceport, 6.1-tonne payload and national record; one side omits the satellite name.",
+      "left": {
+        "summary": "The national space agency on Sunday launched its heaviest satellite to date from the island spaceport, a 6.1-tonne communications spacecraft, in what officials called a milestone for the domestic launch industry."
+      },
+      "right": {
+        "summary": "The Harbor-3 communications satellite reached orbit on Sunday after lifting off from the island spaceport aboard the agency's largest rocket. At 6.1 tonnes it is the heaviest payload the country has ever launched."
+      }
+    },
+    {
+      "id": "synthetic-different-lawsuit-1",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "Follow-Up Action Merged Into The Event It Cites",
+      "basis": "The Friday lawsuit is its own action, not the Tuesday recall it cites.",
+      "left": {
+        "summary": "Veyra Motors is recalling 240,000 electric hatchbacks over a software fault that can switch off the headlights while driving at night, the carmaker said on Tuesday. Owners will be offered a free update."
+      },
+      "right": {
+        "summary": "A consumer group filed a class-action lawsuit against Veyra Motors on Friday, alleging the company knew for months that faulty headlight software in its electric hatchbacks posed a safety risk and delayed warning drivers."
+      }
+    },
+    {
+      "id": "synthetic-different-instance-1",
+      "kind": "different",
+      "expected": "NO",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "Two Rounds Of A Recurring Decision",
+      "basis": "Two policy meetings of a recurring decision, one in October and one in August.",
+      "left": {
+        "summary": "The Reserve Bank of Tamara held its key interest rate at 5.5 percent on Thursday at its October review, saying food inflation remained the main risk to its outlook."
+      },
+      "right": {
+        "summary": "The Reserve Bank of Tamara left its key interest rate unchanged at 5.5 percent at its August policy meeting, citing uncertainty over the monsoon and its effect on food prices."
+      }
+    },
+    {
+      "id": "synthetic-unclear-city-1",
+      "kind": "unclear",
+      "expected": "UNCLEAR",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "Unnamed Place For A Common Event",
+      "basis": "The left names no city or cause, and detentions at Saturday protests are common.",
+      "left": {
+        "summary": "Police detained several people on Saturday after a demonstration turned tense and protesters refused orders to disperse. Officers said the detentions were made to restore traffic flow."
+      },
+      "right": {
+        "summary": "Police in Harbor City arrested nine people on Saturday at a rally against a planned rise in metro fares, after protesters blocked the entrance to the Central Square station."
+      }
+    },
+    {
+      "id": "synthetic-unclear-several-1",
+      "kind": "unclear",
+      "expected": "UNCLEAR",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "One Of Several Events That Day",
+      "basis": "The left says there were several fires that day and names none of them.",
+      "left": {
+        "summary": "Firefighters brought a grass fire under control on Tuesday, one of several that broke out across the county as strong winds swept the region. No homes were damaged."
+      },
+      "right": {
+        "summary": "A grass fire near the village of Elm Ridge burned about 80 hectares on Tuesday before fire crews stopped its advance toward a line of farmhouses."
+      }
+    },
+    {
+      "id": "synthetic-unclear-quake-1",
+      "kind": "unclear",
+      "expected": "UNCLEAR",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "No Place Or Day For A Frequent Event",
+      "basis": "The left gives no place, day or size, and moderate quakes are frequent.",
+      "left": {
+        "summary": "A moderate earthquake shook parts of the country this week, rattling windows in several towns. Officials said there was no damage and no risk of a tsunami."
+      },
+      "right": {
+        "summary": "A magnitude 5.2 earthquake struck off the eastern prefecture of Karuma early on Friday, briefly halting train services in the capital. No tsunami warning was issued."
+      }
+    },
+    {
+      "id": "synthetic-unclear-roadwork-1",
+      "kind": "unclear",
+      "expected": "UNCLEAR",
+      "date": "2026-12-27",
+      "origin": "synthetic",
+      "labelled_by": "agent",
+      "failure_mode": "Unnamed Project With Common Causes",
+      "basis": "The left names no road or place, and many projects slip for these reasons.",
+      "left": {
+        "summary": "Officials confirmed that a major road project has been delayed again and will not open until next year, blaming rising material costs and slow land purchases."
+      },
+      "right": {
+        "summary": "The eastern ring road extension will now open next spring instead of this autumn, the transport ministry said on Monday, citing higher prices for steel and asphalt."
       }
     },
     {
