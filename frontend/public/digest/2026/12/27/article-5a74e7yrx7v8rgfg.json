@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Day / language version",
+    "y": "Collection (\u20b9 crore)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5a74e7yrx7v8rgfg",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Opening day net India","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Friday net India","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Day 3 net India","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Three-day domestic gross","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Overseas gross (Day 3)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Worldwide gross total","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Three-day India net (Hindi)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Telugu version contribution (three days)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1379-1391","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "492500000"},
+    {"derived": null,"element_id": "quantity-1428-1440","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "457500000"},
+    {"derived": null,"element_id": "quantity-1140-1152","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "355500000"},
+    {"derived": null,"element_id": "quantity-1516-1529","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1305500000"},
+    {"derived": null,"element_id": "quantity-2214-2224","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1000000000"},
+    {"derived": null,"element_id": "quantity-2291-2304","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "2565500000"},
+    {"derived": null,"element_id": "quantity-449-462","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1282500000"},
+    {"derived": null,"element_id": "quantity-1764-1775","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "15500000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "King box office collections by day and version",
+  "type": "bar",
+  "version": "2026-11-25"
+}

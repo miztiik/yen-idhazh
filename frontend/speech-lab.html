@@ -8,7 +8,7 @@
 		<!--
 			THESIS: A compact listening workbench, not a replacement reading page.
 			OWN-WORLD: The existing reading tokens, hairlines, type and dark/light surfaces.
-			STORY: Load one digest, prepare one local voice, then read every story aloud.
+			STORY: Load one digest, then listen to it in a chosen or changing voice.
 			FIRST VIEWPORT: Voice state and digest source first, the interactive story list immediately below.
 			FORM: A dev-only extension of the current reading surface; no new visual world.
 		-->
@@ -18,9 +18,8 @@
 			<header class="lab-header">
 				<h1>Listen to a digest.</h1>
 				<p>
-					Choose a local <code>digest.json</code>, prepare the browser voice once, then listen
-					to any story. The first preparation downloads a small static model; the story text
-					stays in this tab.
+					Choose a local <code>digest.json</code> and listen to any story. The first listen
+					downloads a small voice; the story text stays in this tab.
 				</p>
 			</header>
 
@@ -30,10 +29,13 @@
 						<strong id="voice-label">Browser voice</strong>
 						<span id="voice-license"></span>
 					</div>
-					<p class="voice-note">No install. Later preparations use this device's cache.</p>
+					<p class="voice-note">No install. Each voice downloads once, about 6 MB, then stays on this device.</p>
 				</div>
 				<div class="voice-actions">
-					<button id="prepare-voice" type="button">Prepare voice</button>
+					<label class="voice-pick" for="voice-choice">
+						<span>Voice</span>
+						<select id="voice-choice"></select>
+					</label>
 					<button id="stop-voice" type="button" hidden>Stop reading</button>
 					<button id="clear-voice" type="button" hidden>Clear cache</button>
 				</div>
