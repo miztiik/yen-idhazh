@@ -51,8 +51,7 @@
     "traces",
     "trials",
     "visual-prune",
-    "workflow-artifacts",
-    "workflow-runs"
+    "workflow-artifacts"
   ],
   "version": "2026-12-22"
 }

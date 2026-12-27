@@ -71,13 +71,13 @@ describe("a shard reply that is true", () => {
 
   test("says how every task that ran ended by count and closed word, and a recovery by its note, its first subject and how many", () => {
     const reply = buildLandedReply({
-      tasks: ["compact-gardener", "workflow-runs"],
+      tasks: ["compact-gardener", "workflow-artifacts"],
       finished: [
         buildTaskSummary("compact-gardener", {
           periods: { days_packed: 3, days_retaken: 0, months_closed: 1, years_packed: 0, years_expired: 0, months_dropped: 2, raw_days_dropped: 0, empty_periods: 0, lost_days: 0, set_aside_paths: 1 },
           recovered: [{ note: "set-aside", first_subject: "2026-09-22", count: 2 }, { note: "carried-over", first_subject: "2026-09-24", count: 1 }],
         }),
-        buildTaskSummary("workflow-runs", { collection: "workflow-runs", dry_run: true, taken_count: 50 }),
+        buildTaskSummary("workflow-artifacts", { collection: "workflow-artifacts", dry_run: true, taken_count: 50 }),
       ],
     });
 

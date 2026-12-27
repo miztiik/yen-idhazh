@@ -209,10 +209,10 @@ test("a retention task keeps an optional lookback of at least one", () => {
   expect(issuesOf(TaskPolicySchema, { ...retention, lookback: 90 })).toEqual([]);
 });
 
-test("a collection task prunes one of two named collections and reads at least a day of its own record", () => {
+test("a collection task prunes a named collection and reads at least a day of its own record", () => {
   expect(issuesOf(TaskPolicySchema, { ...collection, collection: "workflow-caches" })).toEqual([{ code: "invalid_value", path: ["collection"] }]);
   expect(issuesOf(TaskPolicySchema, without(collection, "collection"))).toEqual([{ code: "invalid_value", path: ["collection"] }]);
-  expect(issuesOf(TaskPolicySchema, { ...collection, collection: "workflow-runs", mark_lookback_days: 1 })).toEqual([]);
+  expect(issuesOf(TaskPolicySchema, { ...collection, mark_lookback_days: 1 })).toEqual([]);
   expect(issuesOf(TaskPolicySchema, { ...collection, mark_lookback_days: 0 })).toEqual([{ code: "too_small", path: ["mark_lookback_days"] }]);
 });
 
