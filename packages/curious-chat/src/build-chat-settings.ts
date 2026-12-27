@@ -6,7 +6,10 @@ import { ChatModelSchema, ModelStrategySchema, type LadderStep } from "./declare
 /** `read` answers a file name under config/curious-chat/ with that file's parsed JSON. */
 export function buildChatSettings(read: (file: string) => unknown): ChatPageSettings {
   const { browser } = ChatConfigSchema.parse(read("settings.json"));
-  return { ...browser, ladder: buildModelLadder(read("model-strategy.json"), id => read(`models/${id}.json`)) };
+  const ladder = buildModelLadder(read("model-strategy.json"), id => read(`models/${id}.json`));
+  const crowded = ladder.find(step => (step.max_output_tokens ?? 0) >= browser.context_tokens);
+  if (crowded) throw new Error(`models/${crowded.id}.json: max_output_tokens leaves no room for a prompt`);
+  return { ...browser, ladder };
 }
 
 /** Automatic's models in order, then the models a reader can also choose. */
