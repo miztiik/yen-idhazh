@@ -8,6 +8,7 @@ import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
+import { measureDigestVisualExtractionHealth } from "@idhazh/visuals";
 import { z } from "zod";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
 import type { DigestModelExchange } from "./digest-model-exchange";
@@ -55,13 +56,14 @@ export async function prepareDigestVisualAttemptRecorder(input: {
     const health = buildDigestItemHealthRow({
       selection: input.selection, writer: input.writer, ...item,
       ...(input.plan === undefined ? {} : { plan: input.plan }),
-      visualExtractionSettings: {
-        max_per_article: input.exchange.elements.max_per_article,
-        min_chart_points: input.exchange.visuals.min_chart_points,
-      },
+    });
+    const extraction = item.article.text === null ? null : measureDigestVisualExtractionHealth({
+      item_id: item.article.item_id, canonical_url: item.article.canonical_url, text: item.article.text,
+      max_per_article: input.exchange.elements.max_per_article,
+      min_chart_points: input.exchange.visuals.min_chart_points,
     });
     const result = await recordDigestVisualAttempt({
-      date: input.selection.date, writer: input.writer, visual: item.visual, health,
+      date: input.selection.date, writer: input.writer, visual: item.visual, health, extraction,
       stateRoot: input.stateRoot, registration, ledgerSettings,
     });
     if (result.status !== "written") return;

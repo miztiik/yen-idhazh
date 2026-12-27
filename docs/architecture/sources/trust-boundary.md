@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -136,7 +136,6 @@ What stays is vocabulary, because those rows and traces are still read and the c
 | --- | --- | --- |
 | `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The Voices failure panel counts `robots_denied` reads. |
 | `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE` | `backend/idhazh/contracts/item_health.py` | The console names both codes on older rows. |
-| The `robots_ms` cell | `ItemHealthRow` | The run timeline and the fetch-time panel read the cell from older rows. |
 
 ## Extraction records shape and access
 
@@ -249,18 +248,24 @@ a promise from the service:
 
 | Control | What it removes |
 | --- | --- |
-| **Three fields read** | A mention is read as a label, a start and an end. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped. |
+| **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
+
+The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words
+cut from `Article.text` by those offsets, and a verb's base form only when it is
+one plain word. They leave the run as a private workflow artifact and reach no
+prompt, path, URL or command.
 
 The [worker's analysis test](../../../services/digest-worker/test/analyze-digest-article.test.ts)
 returns words that their offsets do not cut, and asserts that mention is dropped
-while its valid sibling stays. Only a label and two offsets survive, so the
-service's words reach neither the model nor the published summary.
+while its valid sibling stays. For the model's side of the run only a label and two
+offsets of each mention survive, so the service's words reach neither the model nor
+the published summary.
 
-A service that cannot answer costs the item only its date and time filter: no retry, one
-warning that carries the item's id and no text, and the item publishes on the figures
-and dates the patterns found.
+A service that cannot answer costs the item only its date and time filter and its
+story facts: no retry, one warning that carries the item's id and no text, and the
+item publishes on the figures and dates the patterns found.
 
 ## Chart readings cross as data
 

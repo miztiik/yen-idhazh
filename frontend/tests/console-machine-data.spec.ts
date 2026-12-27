@@ -346,7 +346,6 @@ test.describe('ledger readers respect the fixture root', () => {
             for (const query of queries) {
                 const span = rangeFor(query, 1, reaches[id], presets);
                 expect(span).toMatchObject({ to: ends[id] });
-                if (query.name === 'memoryHeldQuery') expect(span).toMatchObject({ from: items, days: 1 });
             }
         }
         const history = rangeFor(tokenHistoryQuery, 1, reaches.item, presets);

@@ -76,7 +76,6 @@ test("stages the real candidate, preserving base projections and leaving duplica
       admission: admission.workers,
       writer: publisherWriter,
       settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-      extraction: { max_per_article: 50, min_chart_points: 2 },
       healthRegistration: {
         name: "item-health", family: "item-health", grain: "raw-and-compact",
         lifecycle_status: "active", prefix: ["item-health"],

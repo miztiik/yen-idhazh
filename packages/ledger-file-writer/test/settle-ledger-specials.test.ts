@@ -47,8 +47,8 @@ describe("feed-health prefers the row that carried entries, else the one checked
 
 describe("item-health prefers the row that names the machine which ran the item", () => {
   const item = (mark: string, cells: object) => ({ date: DAY, run_id: `${DAY}-1`, item_id: "i1", machine_job: null, mark, ...cells });
-  const census = held("item-health", item("census", { fetch_ms: 40 }), { unit: 1, job: "assemble" });
-  const work = held("item-health", item("work", { machine_job: "work", fetch_ms: null }), { unit: 2, job: "work" });
+  const census = held("item-health", item("census", { analyze_ms: 40 }), { unit: 1, job: "assemble" });
+  const work = held("item-health", item("work", { machine_job: "work", analyze_ms: null }), { unit: 2, job: "work" });
 
   test("whichever of the two jobs was filed first", () => {
     expect(marksOf(door("item-health").settle([[census], [work]]).rows)).toEqual(["work"]);
@@ -66,7 +66,7 @@ describe("item-health prefers the row that names the machine which ran the item"
   test("a row is kept whole, and the reading only the dropped census row held is named", () => {
     const settled = door("item-health").settle([[census], [work]]);
 
-    expect(settled.droppedCells.map(({ cell }) => cell)).toEqual(["fetch_ms"]);
+    expect(settled.droppedCells.map(({ cell }) => cell)).toEqual(["analyze_ms"]);
   });
 });
 

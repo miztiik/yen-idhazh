@@ -12,12 +12,16 @@ const ComparisonGroup = z.strictObject({
   match: z.record(FieldName, z.string().min(1)),
   destination: z.enum(["desk", "lenses", "events", "entities", "comparison_only"]),
   minimum_similarity: z.number().min(-1).max(1).nullable(),
+  minimum_similarity_by_id: z.record(SlugSchema, z.number().min(-1).max(1)).nullable(),
   ambiguity_margin: z.number().min(0).max(2).nullable(),
 }).superRefine((group, ctx) => {
   if (new Set(group.text_fields).size !== group.text_fields.length) reject(ctx, "text_fields must be unique", ["text_fields"]);
   const assigns = group.destination !== "comparison_only";
   if (assigns !== (group.minimum_similarity !== null)) {
     reject(ctx, "minimum_similarity is required only for assignment destinations", ["minimum_similarity"]);
+  }
+  if (group.minimum_similarity_by_id !== null && group.destination !== "lenses") {
+    reject(ctx, "minimum_similarity_by_id is allowed only for lenses", ["minimum_similarity_by_id"]);
   }
   const choosesOne = group.destination === "desk" || group.destination === "entities";
   if (choosesOne !== (group.ambiguity_margin !== null)) {

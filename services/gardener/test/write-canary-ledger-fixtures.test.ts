@@ -13,8 +13,6 @@ const row = ItemHealthRowContract.schema.parse({
   run_id: `${DAY}-1`,
   item_id: "ai-0001",
   url_key: "a".repeat(64),
-  canonical_url: "https://canary.example.com/item",
-  vertical: "ai",
   source_id: "canary",
   stage: "publish",
   outcome: "ok",
@@ -25,7 +23,6 @@ const otherDay = ItemHealthRowContract.schema.parse({
   run_id: "2026-08-21-1",
   item_id: "ai-0002",
   url_key: "b".repeat(64),
-  canonical_url: "https://canary.example.com/other-item",
 });
 const writer = {
   run_id: `${DAY}-1`, attempt: 1, job: "assemble" as const,

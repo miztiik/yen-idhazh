@@ -34,6 +34,9 @@ class ComparisonGroup(Model):
     match: dict[FieldName, Annotated[str, StringConstraints(min_length=1)]]
     destination: Literal["desk", "lenses", "events", "entities", "comparison_only"]
     minimum_similarity: float | None = Field(default=None, ge=-1.0, le=1.0, allow_inf_nan=False)
+    minimum_similarity_by_id: (
+        dict[GroupId, Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]] | None
+    ) = None
     ambiguity_margin: float | None = Field(default=None, ge=0.0, le=2.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
@@ -51,6 +54,10 @@ class ComparisonGroup(Model):
             raise ValueError(
                 f"comparison group {self.id}: ambiguity_margin is required for desk and "
                 "entities, and forbidden for other destinations"
+            )
+        if self.minimum_similarity_by_id is not None and self.destination != "lenses":
+            raise ValueError(
+                f"comparison group {self.id}: minimum_similarity_by_id is allowed only for lenses"
             )
         return self
 

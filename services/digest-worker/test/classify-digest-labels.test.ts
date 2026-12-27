@@ -112,3 +112,33 @@ test("semantic evidence scores configured targets against the article vector", a
   expect(Object.keys(item.sections).sort()).toEqual([...settings.sections.ids].sort());
   expect(Object.keys(item.tags).sort()).toEqual([...settings.tags.ids].sort());
 });
+
+test("each tag is admitted at its configured bar and refused just below it", async () => {
+  const committed = await Bun.file(resolve(root, "config/idhazh.json")).json();
+  const lenses = committed.classification_encoding.comparison_groups
+    .find((group: { destination: string }) => group.destination === "lenses");
+  const settings = await readDigestLabelSettings(root);
+  const width = settings.dimensions;
+  const sections = settings.sections.targets.length;
+  const axis = (index: number, value = 1) => Array.from({ length: width }, (_, at) => at === index ? value : 0);
+  // A unit article vector along one tag's axis scores that tag alone, at exactly the chosen value.
+  const cases = settings.tags.ids.flatMap((id, tag) => [1e-6, -1e-6].map(step => {
+    const bar = lenses.minimum_similarity_by_id[id] ?? lenses.minimum_similarity;
+    const vector = axis(sections + tag, bar + step);
+    vector[width - 1] = Math.sqrt(1 - (bar + step) ** 2);
+    return { id, admitted: step > 0, vector, item_id: deriveDigestItemId(deriveUrlKey(`https://example.test/${id}/${step}`)) };
+  }));
+  const batch = buildDigestLabelInput(
+    settings,
+    cases.map(entry => ({ item_id: entry.item_id, title: entry.id, text: entry.id })),
+    [...[...Array(sections + settings.tags.ids.length).keys()].map(index => axis(index)), ...cases.map(entry => entry.vector)],
+  );
+
+  const decide = Bun.spawn([process.execPath, "run", resolve(root, "services/feed-ingest-plan/scripts/decide-digest-labels.ts")], {
+    stdin: new TextEncoder().encode(JSON.stringify(batch)), stdout: "pipe",
+  });
+
+  expect(await new Response(decide.stdout).json()).toEqual(cases.map(entry => ({
+    item_id: entry.item_id, section_id: null, tags: entry.admitted ? [entry.id] : [],
+  })));
+});

@@ -14,6 +14,6 @@ export function nativeStageTimings(rows: readonly Row[]): StageTimingDay[] {
 			});
 			return { ms: nearestRank(values, 0.5), timed: values.length };
 		};
-		return { date, items: own.length, fetch: stage('fetch_ms'), extract: stage('extract_ms'), summarize: stage('summarize_ms') };
+		return { date, items: own.length, analyze: stage('analyze_ms'), summarize: stage('summarize_ms') };
 	});
 }

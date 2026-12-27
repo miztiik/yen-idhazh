@@ -68,8 +68,7 @@ export function validateDigestWorkerMembers(input: {
   }
   if (health === null) return;
   if (!matches(health) || health.date !== date || health.run_id !== runId
-    || health.canonical_url !== selected.canonical_url || health.source_id !== selected.feed_id
-    || health.machine_shard !== shard || health.machine_job !== "work") {
+    || health.source_id !== selected.feed_id || health.machine_shard !== shard || health.machine_job !== "work") {
     throw new Error("Digest health identity does not match the selected work");
   }
   if (article === null || inputs === null) throw new Error("Sealed worker item requires its article and pipeline inputs");

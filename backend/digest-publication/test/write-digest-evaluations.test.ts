@@ -97,7 +97,6 @@ test("files admitted measurements and preserves the ledger's paused response", a
           lifecycle_status: "active", prefix: ["item-health"],
         },
         settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-        extraction: { max_per_article: 50, min_chart_points: 2 },
       });
       if (census.status !== "written") throw new Error("expected a written census");
       const readCensus = await readLedgerParquet(
@@ -110,7 +109,6 @@ test("files admitted measurements and preserves the ledger's paused response", a
         scored.item_id, unscored.item_id, missing.item_id,
       ]);
       expect(readCensus.rows[0]!.row.machine_job).toBe("work");
-      expect(readCensus.rows[0]!.row.span_integrity).toBe(true);
       expect(readCensus.rows[2]!.row.code).toBe("not_attempted");
       const settled = await readDayMetricsLedger({
         stateRoot: outputRoot, configRoot: join(import.meta.dir, "..", "..", "..", "config"),

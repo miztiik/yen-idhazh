@@ -70,8 +70,8 @@ test.describe('what one item cost, as native arithmetic', () => {
 
 	test('Label and Summary-and-plan reuse remain separate rather than an item-total fallback', () => {
 		const calls = [row({
-			label_kind: 'label', label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
-			summary_kind: 'summarize_and_plan', summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
+			label_kind: 'label', label_input_tokens: 1497, label_cached_tokens: 0,
+			summary_kind: 'summarize_and_plan', summary_input_tokens: 2389, summary_cached_tokens: 1493
 		})];
 		const cost = nativeItemCost([row({ prefill_ms: 400872, input_tokens: 3886, cached_tokens: 1493 })]);
 		expect(cost.readPairs).toBe(1);
@@ -84,7 +84,7 @@ test.describe('what one item cost, as native arithmetic', () => {
 	test('an absent per-call reading is unknown even when item totals exist', () => {
 		const rows = [row({
 			input_tokens: 1000, cached_tokens: 400,
-			label_kind: 'visual_plan', label_input_tokens: null, label_cached_tokens: '', label_cache_pct: 40,
+			label_kind: 'visual_plan', label_input_tokens: null, label_cached_tokens: '',
 			summary_kind: 'summarize', summary_input_tokens: 1000, summary_cached_tokens: null
 		})];
 		expect(reuseDays(rows, 'visual_plan')).toEqual([]);

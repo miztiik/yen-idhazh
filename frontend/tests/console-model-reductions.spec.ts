@@ -228,7 +228,7 @@ test('recorded native slices drive all eligible model reducers without broadenin
 test('length cutoffs, normal stops, and other reasons share only the reported-endings denominator', () => {
 	const dates = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13'];
 	const result = callEnding([
-		{ date: dates[0], summary_finish_reason: 'length', label_finish_reason: 'stop', recovered: true },
+		{ date: dates[0], summary_finish_reason: 'length', label_finish_reason: 'stop' },
 		{ date: dates[1], summary_finish_reason: 'stop', label_finish_reason: null },
 		{ date: dates[1], summary_finish_reason: 'other_runtime_reason' },
 		{ date: dates[2], summary_finish_reason: null, label_finish_reason: '', outcome: 'failed', stage: 'summarize' }

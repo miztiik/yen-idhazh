@@ -22,9 +22,9 @@
 	const nativeState = $derived(panelState === 'ready' && visible.length === 0 ? 'quiet' : panelState);
 	const failures = $derived(visible.map(({ date, stage, outcome, code, failed_rule }) =>
 		({ date, stage, outcome, code, failed_rule: failed_rule ?? null })));
-	const clocks = $derived(visible.map(({ date, fetch_ms, extract_ms, summarize_ms, label_ms,
+	const clocks = $derived(visible.map(({ date, analyze_ms, summarize_ms, label_ms,
 		summary_ms, visual_plan_ms, faithfulness_ms, item_total_ms, stage_gap_ms }) =>
-		({ date, fetch_ms, extract_ms, summarize_ms, label_ms, summary_ms, visual_plan_ms,
+		({ date, analyze_ms, summarize_ms, label_ms, summary_ms, visual_plan_ms,
 			faithfulness_ms, item_total_ms, stage_gap_ms })));
 	const costRows = $derived(visible.map(({ date, prefill_ms, decode_ms, input_tokens, output_tokens, cached_tokens }) =>
 		({ date, prefill_ms, decode_ms, input_tokens, output_tokens, cached_tokens })));

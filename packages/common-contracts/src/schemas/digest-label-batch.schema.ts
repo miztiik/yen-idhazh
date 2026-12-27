@@ -18,7 +18,7 @@ export const DigestLabelBatchInputSchema = z.strictObject({
     floor: ScoreFloorSchema,
     margin: FiniteSchema.min(0).max(2),
   }),
-  tags: z.strictObject({ ids: DistinctSlugsSchema.min(1), floor: ScoreFloorSchema }),
+  tags: z.strictObject({ ids: DistinctSlugsSchema.min(1), floors: z.record(SlugSchema, ScoreFloorSchema) }),
   items: z.array(ItemEvidenceSchema).min(1),
 }).superRefine((batch, ctx) => {
   const exactScores = (scores: Record<string, number>, ids: string[]) =>
@@ -28,6 +28,9 @@ export const DigestLabelBatchInputSchema = z.strictObject({
     reject(ctx, "label inputs must name distinct item IDs", ["items"]);
   }
   const tagIds = new Set(batch.tags.ids);
+  if (!exactScores(batch.tags.floors, batch.tags.ids)) {
+    reject(ctx, "floors must cover exactly the configured tags", ["tags", "floors"]);
+  }
   for (const [index, item] of batch.items.entries()) {
     if (item.kind === "semantic") {
       if (!exactScores(item.sections, batch.sections.ids) || !exactScores(item.tags, batch.tags.ids)) {

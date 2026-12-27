@@ -44,7 +44,6 @@ export async function createDigestMachine(input: DigestMachine) {
   }
   const { run_id, attempt, pipeline_name, shard, git_sha } = execution;
   let hostUnitId: string | null = null;
-  let cpuModel: string | null = null;
   if (input.opening !== undefined) {
     const opening = input.opening;
     const owned = opening.execution;
@@ -57,7 +56,6 @@ export async function createDigestMachine(input: DigestMachine) {
       execution: owned, receipt: opening.receipt,
     });
     hostUnitId = openingHost.receipt.unit_id;
-    cpuModel = openingHost.row.cpu_model;
   }
   const identity = { run_id, pipeline_name, task_name: "work" };
   async function post(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -100,7 +98,7 @@ export async function createDigestMachine(input: DigestMachine) {
     return result;
   }
   return {
-    identity, context, execution, cpuModel, date: input.date, stateRoot: input.stateRoot,
+    identity, context, execution, date: input.date, stateRoot: input.stateRoot,
     registryPath: input.registryPath, post, record,
   };
 }

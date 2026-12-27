@@ -350,14 +350,12 @@ export async function buildDigestPipelineInputs(input: {
   const validated = PipelineInputsSchema.parse(inputs);
   if (input.onRuntimeFacts !== undefined) {
     const parallel = runtime.server["--parallel"] ?? runtime.server["-np"];
-    const loadMode = runtime.server["--load-mode"] ?? runtime.server["-lm"];
     const temperature = typeof runtime.sampling.temperature === "number" && runtime.sampling.temperature >= 0
       ? runtime.sampling.temperature : null;
     input.onRuntimeFacts({
       model_quantisation: digestMeasurementToken(validated.quantisation),
       n_ctx_configured: validated.n_ctx, n_threads: validated.n_threads, n_batch: validated.n_batch,
       n_parallel: typeof parallel === "number" && Number.isSafeInteger(parallel) && parallel > 0 ? parallel : null,
-      weights_pinned: typeof loadMode === "string" ? ["mlock", "mmap+mlock"].includes(loadMode) : null,
       temperature,
     });
   }
