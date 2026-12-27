@@ -161,7 +161,8 @@ test("a second model family audits the judge's answers, and a judge of its own f
 });
 
 test("a trial is filed, judged and adopted, then carried as the setting in force", async () => {
-  const published = [...windowStories(7), ...windowStories(14)];
+  const firstDay = (window: { from: string }) => Number(window.from.slice(8));
+  const published = [...windowStories(firstDay(judged.tune)), ...windowStories(firstDay(judged.holdout))];
   const night = (date: string, history: TreeJudgingInput["history"]) => runTreeJudging({
     map: liveMap(), settings, judged, registry, planted, history, date, runId: `${date}-1`,
     encode: async texts => texts.map(vectorOf),

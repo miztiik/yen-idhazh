@@ -68,8 +68,10 @@ tree or a frozen window.
 
 ## Frozen windows and trials
 
-`tune` (2026-12-07 to 13) and `holdout` (2026-12-14 to 20) hold fixed published
-days. A candidate is one event join floor moved by 0.02
+`tune` (2026-12-10 to 13) and `holdout` (2026-12-14 to 17) hold fixed published
+days. Four days cover the longest gap one join can span (`join_window_hours`, 72),
+and each run encodes them again when its vector cache is cold, which costs more
+the longer they are. A candidate is one event join floor moved by 0.02
 (`link_similarity` or `anchored_similarity`); one trial runs at a time. The run
 asks up to 20 questions only where the candidate tree differs, and decides once
 30 tune cases and every changed join are answered, or after 14 days.
@@ -82,8 +84,8 @@ A candidate is adopted only when:
 - its gain on `holdout`, which no trial chooses against, is not negative.
 
 Otherwise it is held. An adopted floor is filed again every day, so it stays
-inside the days the run reads. Deleting nothing and setting `judged` to null
-turns the judged cases, scores and trials off.
+inside the days the run reads. Setting `judged` to null turns the judged cases,
+scores and trials off; the rows already filed stay.
 
 ## Settings
 
