@@ -24,7 +24,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
 | `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
-| `ner-tests.yml` | `Text analysis results` | none | Report native spaCy and GLiNER results for one source at an immutable commit |
+| `ner-tests.yml` | `spaCy text analysis results` | none | Report native spaCy results for one source at an immutable commit |
 | `curious-chat-eval.yml` | `curious-chat-eval` | none | Answer [Curious chat's case set](../architecture/publishing/how-a-digest-answer-is-written-and-checked.md) with each ladder step (GPU steps on a Mac GPU, the CPU step on a CPU), grade with the faithfulness scorer and a judge model, and report each share beside its limit; a missed limit fails nothing; no Git delivery |
 | `yen-ai-pipeline.yml` | `Yen-AI-Pipeline` | none | Generate through the independent summary API, stop generation, and report native HHEM and UniEval scores |
 | `ai-pipeline-tests.yml` | `Yen-Summarizers` | none | Generate independent TypeScript summaries, stop generation, and report native HHEM and UniEval scores |
@@ -384,42 +384,29 @@ See [host metrics](host-metrics.md) for the fingerprint and its unavailable reas
 or tag; GitHub resolves it to `github.sha`. The workflow checks out that exact
 commit with credentials disabled and verifies the checkout before execution.
 
-The workflow syncs `services/text_analysis/spacy` and `services/text_analysis/gliner`
-in their own independent `uv` environments and installs `@idhazh/text-analysis-caller`
-with Bun. The TypeScript caller (`tools/text-analysis-caller/src/run-analysis.ts`)
-starts both standalone loopback API processes (`127.0.0.1:3020` and `127.0.0.1:3021`),
-waits for bounded readiness, sends one spaCy analysis POST and concurrently
-dispatches one GLiNER NER POST and one classification POST using the unchanged
-dispatch source. It awaits both GLiNER outcomes alongside spaCy before cleaning
-up both owned process groups. Native GLiNER operations remain serialized on the
-same loaded model. Dispatch text reaches the caller through the workflow event
-on stdin. Readiness and cleanup are operational work; no live-check suite, extra
-inference calls or automatic inference retries run in this workflow.
+The workflow syncs `services/text_analysis/spacy` in its own `uv` environment
+and installs `@idhazh/text-analysis-caller` with Bun. The TypeScript caller
+(`tools/text-analysis-caller/src/run-analysis.ts`) starts the standalone spaCy
+loopback API (`127.0.0.1:3020`), waits for bounded readiness, sends one analysis
+POST and cleans up the owned process group. Dispatch text reaches the caller
+through the workflow event on stdin. Readiness and cleanup are operational
+work; no live-check suite, extra inference calls or automatic retries run in
+this workflow.
 
-The job display name is `Text analysis`. Its Summary presents soft-wrapped
-escaped source once, spaCy configuration/results and GLiNER
-configuration/results, with expandable type-specific entity tables sorted by
-occurrence count descending. Empty, not-requested, partial and failed states
-remain distinct. The GLiNER configuration table records both operations and
-the classification task modes/offerings. A separate expandable classification
-table retains every selected ID, historical display name and native score;
-higher scores mean stronger model confidence, not correctness percentages.
+The job display name is `spaCy text analysis`. Its Summary presents
+soft-wrapped escaped source once, followed by spaCy configuration and results.
+Expandable type-specific entity tables sort by occurrence count descending.
+Empty, not-requested, partial and failed states remain distinct.
 
-Only `spacy-results-YYYYMMDD-<run_id>-<attempt>` and
-`gliner-results-YYYYMMDD-<run_id>-<attempt>` are uploaded. Their shared UTC date
-is captured once near job start. Each independent always-run upload contains
-available exact native `request.json`, `response.json`, validated `settings.json`
-and a complete standalone `report.md`. GLiNER keeps NER in its root native
-files and adds `classification/request.json` and `classification/response.json`.
-Task definitions come from active taxonomy entries validated by
-`TaxonomyConfigSchema` in `@idhazh/text-analysis-caller`, without installing the
-backend runtime. Independent operation failures do
-not hide successful siblings; missing native output stays missing and failures
-remain nonzero. Offline replay uses these saved files, never current taxonomy.
-The existing retention policy applies. A combined
+Only `spacy-results-YYYYMMDD-<run_id>-<attempt>` is uploaded. Its UTC date is
+captured once near job start. The always-run upload contains available exact
+native `request.json`, `response.json`, validated `settings.json`, complete
+standalone `report.md` and `events.jsonl`. Missing native output stays missing
+and failures remain nonzero. Offline replay uses these saved files, never a
+current repository configuration. The existing retention policy applies. A
 report above GitHub's 1 MiB per-step summary limit produces a notice pointing
-to both complete provider reports, never an unuploaded combined file.
-Source text is visible to run viewers.
+to the complete artifact report, never an unuploaded combined file. Source
+text is visible to run viewers.
 
 This manual result observation does not prove model quality or API correctness;
 ordinary required CI remains independent. See the

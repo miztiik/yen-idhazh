@@ -29,7 +29,7 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ...each("ledger.live_max_tail_days", [0, -1, 32]),
   ...each("text_analysis.base_url", ["http://192.168.1.20:3020", "http://a-box:3020", "https://analysis.example:3020",
     "http://127.0.0.1", "http://127.0.0.1:3020/api", "127.0.0.1:3020"]),
-  ["listens on", set("text_analysis.base_url", "http://127.0.0.1:3021")],
+  ["listens on", set("text_analysis.base_url", "http://127.0.0.1:3022")],
   ...each("text_analysis.language", ["EN", "en-US", "e", "english", ""]),
   ...each("text_analysis.max_response_bytes", [0, true]),
   ...each("evaluation.max_window_response_bytes", [0, true]),
