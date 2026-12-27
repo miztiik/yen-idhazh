@@ -109,8 +109,10 @@ export function settleTopics(moves: TopicMoves, changed: ReadonlySet<string>, cr
       event.weighed = true;
     }
     const held = new Set(events.map(event => event.id));
+    // A named event that left the hot tree stayed with its topic as a stub, so it still counts.
+    const gone = topic.named_after.filter(event => !tree.events.has(event));
     const isNew = created.has(id);
-    if (!isNew && keepsName(topic.named_after, held, settings.cadence.label_reuse_overlap)) continue;
+    if (!isNew && keepsName(topic.named_after, new Set([...held, ...gone]), settings.cadence.label_reuse_overlap)) continue;
     const keywords = distinctKeywords(words[ids.indexOf(id)]!);
     Object.assign(topic, {
       keywords, name: keywordTitle(keywords.map(keyword => keyword.term)), summary: null, label_reason: "not_labelled",
