@@ -2,11 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkBuiltSite, SiteLimitsSchema } from "../src/check-built-site";
+import { checkBuiltSite, isSupportedHostStamp, SiteLimitsSchema } from "../src/check-built-site";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import { hostCompatibilityBindings, isSupportedHostStamp } from "../src/check-built-site";
-import { RowIdentitySchema } from "@idhazh/common-contracts";
-import { persistLedger } from "@idhazh/ledger-file-writer";
+import {
+  FeedRetirementRowContract, FOOTER_METADATA_KEYS, LEGACY_HOST_FINGERPRINT_VERSIONS, OPTIONAL_FOOTER_METADATA_KEYS,
+  RowIdentitySchema,
+} from "@idhazh/common-contracts";
+import { createUnitId, decodeParquetTable, persistLedger, readParquetFooter } from "@idhazh/ledger-file-writer";
+import { serializeParquet } from "../../../packages/ledger-file-writer/src/parquet/wasm-serializer";
 import { publishedContractForLedger } from "../src/published-ledger-contracts";
 import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
 import { SimilarityThresholdStoredRowContract, SimilarityThresholdStoredRowSchema } from "@idhazh/common-contracts/similarity-judge/threshold-row";
@@ -99,8 +102,8 @@ test("the shared ledger catalog parser accepts the committed registry", () => {
   });
 });
 
-test("host row stamps reject future dates and retain current compatibility vocabulary", () => {
-  expect(hostCompatibilityBindings.legacyVersions.every(isSupportedHostStamp)).toBe(true);
+test("host row stamps reject future dates and retain the legacy stamps", () => {
+  expect(LEGACY_HOST_FINGERPRINT_VERSIONS.every(isSupportedHostStamp)).toBe(true);
   expect(isSupportedHostStamp("2099-01-01")).toBe(false);
 });
 
@@ -125,6 +128,55 @@ test("the built-site gate refuses an over-limit configured Pages cap", async () 
     retention: { pages_hard_cap_mb: 1025 },
   }));
   await expect(checkBuiltSite(root, siteTree)).rejects.toThrow("retention.pages_hard_cap_mb");
+});
+
+test("the built-site gate reads a compact file stamped by the historical writer", async () => {
+  const root = mkdtempSync(join(tmpdir(), "publication-historical-writer-"));
+  temporaryRoots.push(root);
+  const siteTree = join(root, "build");
+  const day = "2026-11-19";
+  const writer = {
+    run_id: `${day}-2`, attempt: 1, job: "run-tasks" as const, pipeline_name: null, task_name: null,
+    shard: 0, producer: "validation", git_sha: "a".repeat(40),
+  };
+  const catalog = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "config", "ledgers.json"), "utf8")) as {
+    families: { name: string; lifecycle_status: "active"; ledgers: { name: string; prefix: string[] }[] }[];
+  };
+  const family = catalog.families.find((candidate) => candidate.name === "feed-retirements")!;
+  const { run_id, attempt, job, pipeline_name, task_name, shard } = writer;
+  const identity = {
+    ledger: "feed-retirements" as const, covers: day, run_id, attempt, job, pipeline_name, task_name, shard,
+    unit_id: createUnitId({
+      ledger: "feed-retirements", covers: day, runId: run_id, job, pipelineName: pipeline_name,
+      taskName: task_name, shard, producer: writer.producer,
+    }),
+  };
+  const row = FeedRetirementRowContract.schema.parse({
+    feed_id: "example-feed", endpoint_key: "a".repeat(64), retired_on: day, decided_by_run: run_id,
+    cause: "http_410", evidence_run_ids: [`${day}-1`],
+  });
+  const result = await persistLedger({
+    ledger: "feed-retirements",
+    rowContract: FeedRetirementRowContract,
+    rows: [{ identity, row }],
+    period: { tier: "compact", period: "daily", covers: day, builtFrom: 1 },
+    writerContext: writer,
+    registryEntry: {
+      name: "feed-retirements", family: family.name, lifecycle_status: family.lifecycle_status,
+      grain: "raw-and-compact", prefix: family.ledgers[0]!.prefix,
+    },
+    ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+    outputRoot: join(siteTree, "state"),
+  });
+  if (result.status !== "written") throw new Error("the fixture file was not written");
+  const target = join(siteTree, "state", result.files[0]!.path);
+  const bytes = readFileSync(target);
+  const fail = (message: string, cause?: unknown) => new Error(message, { cause });
+  const footer = new Map(readParquetFooter(bytes, FOOTER_METADATA_KEYS, OPTIONAL_FOOTER_METADATA_KEYS, fail));
+  footer.delete("ARROW:schema");
+  footer.set("writer", "idhazh.ledger.parquet");
+  writeFileSync(target, (await serializeParquet(decodeParquetTable(bytes, fail), footer as Map<string, string>, "zstd")).data);
+  await expect(checkBuiltSite(REPOSITORY_ROOT, siteTree)).resolves.toBeUndefined();
 });
 
 test("same-day threshold files retain readable retired columns but not misspelled ones", async () => {

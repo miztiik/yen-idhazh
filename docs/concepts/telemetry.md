@@ -1,6 +1,6 @@
 # Telemetry
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How the pipeline records progress, timings and outcomes. Logs explain a running process; committed, validated rows supply later runs and operator views.
 
@@ -96,10 +96,10 @@ Delete expired traces rather than summarising them again. Item health keeps the 
 
 Item health records every planned item, including failures and items not attempted. Keep the denominator beside the outcomes.
 
-The worker seals a validated row while it can still observe host samples, request waits and model timings. Worker publication and assemble prefer that same row. Reconstruct from article and summary payloads only when the sealed row is missing, and leave unobservable cells absent.
+The worker seals a validated row while it can still observe swap, queue waits and model timings. Worker publication and assemble prefer that same row. Reconstruct from article and summary payloads only when the sealed row is missing, and leave unobservable cells absent.
 
 See [item-health clocks](../architecture/sources/item-health.md#the-structure) for
-the meaning of request time, model wait and stage gap.
+the meaning of request time and stage gap.
 
 Workers file settled items. Assemble accounts for missing work after it knows what arrived. Shared ledger identity and settlement rules prevent the two writers or a retry from counting one item twice. [Item health](../architecture/sources/item-health.md) owns column meanings and failure codes.
 
@@ -120,8 +120,8 @@ model declines.
 `VisualAttemptRow` copies the exact decision `visual_id`, requested and delivered
 types, first validator rejection, delivered marks and nullable floor evidence.
 Its `downgrade_depth` means the deepest searched rung, not the selected
-replacement's depth. Extraction count and class use the same article measurement
-as item health. Missing measurements stay null.
+replacement's depth. Extraction count and class come from measuring the article
+text as Work records the attempt. Missing measurements stay null.
 
 A drafted plan remains `decision=visual` when refused: `none_reason` names the
 gate and `state=absent` records no delivery. Five implemented reason members

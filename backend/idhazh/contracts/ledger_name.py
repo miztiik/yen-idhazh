@@ -78,3 +78,7 @@ class LedgerName(StrEnum):
     TOP_STORIES_SELECTED_TOP_STORIES = "selected-top-stories"
     TOP_STORIES_SELECTION_RUNS = "selection-runs"
     TOPIC_QUALITY = "topic-quality"
+    TOPIC_METRICS = "topic-metrics"
+    TOPIC_TREE_CASES = "topic-tree-cases"
+    TOPIC_TREE_VERDICTS = "topic-tree-verdicts"
+    TREE_SETTING_TRIALS = "tree-setting-trials"

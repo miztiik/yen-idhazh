@@ -1,5 +1,4 @@
 /** Which job-local routes build topic maps, name topics, digest events, score maps and replay event linking? */
-import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
@@ -23,15 +22,14 @@ import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { labelStoryTopic } from "./label-story-topic";
 import { linkStorySets } from "./link-story-sets";
+import type { MeasureTargets } from "./measure-topic-quality";
 import type { Score } from "./score-faithfulness";
 import { scoreTopicMap } from "./score-topic-map";
 import { writeBriefing } from "./write-briefing";
 
 export type TopicAppInputs = {
-  root: string;
-  directory: string;
-  modelDirectory: string;
   settings: TrackTopicsSettings;
+  targets: MeasureTargets;
   prompts: { label: string; digest: string; briefing: string };
   encoder: StoryEncoder | null;
   generate: Generate | null;
@@ -126,8 +124,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
 
   route(BUILD_TOPIC_MAP_PATH, "build-topic-map", BuildTopicMapRequestSchema, async (request, context, signal) => {
     const map = await buildTopicMap({
-      request, root: input.root, directory: join(input.root, input.directory),
-      modelDirectory: join(input.root, input.modelDirectory), settings,
+      request, settings, targets: input.targets,
       encoder: need(input.encoder), operation: context, signal,
       onStage: time => writeEvent(createTrackTopicsEvent("track_topics_stage_completed", context, {
         operation: "build-topic-map", stage: time.stage, duration_ms: time.duration_ms, items: time.items, code: null,
@@ -167,7 +164,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
 
   route(SCORE_TOPIC_MAP_PATH, "score-topic-map", ScoreTopicMapRequestSchema, async (request, context, signal) => {
     const map = await scoreTopicMap({
-      map: request.map, settings, encoder: need(input.encoder), operation: context, signal,
+      map: request.map, settings, targets: input.targets, encoder: need(input.encoder), operation: context, signal,
     });
     return { body: TopicMapSchema.parse(map), items: map.topics.length };
   });

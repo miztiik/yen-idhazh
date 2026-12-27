@@ -1,12 +1,12 @@
 # The run timeline
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-27
 
 What shape does the newest run's clock have, and where do its facts come from?
 
 The Pipelines `runTimelineQuery` reads native item-health cells at view time.
 The native contract is
-[`item_health.py`](../../../backend/idhazh/contracts/item_health.py).
+[`item-health-row.schema.ts`](../../../packages/common-contracts/src/schemas/item-health-row.schema.ts).
 The browser derives the clock in
 [`console/pipelines/run-timeline.ts`](../../../frontend/src/lib/console/pipelines/run-timeline.ts).
 There is no public monthly timeline, producer, retention knob or second row
@@ -74,13 +74,14 @@ shows the same three article clocks used across Pipelines:
 
 Stage averages reuse the complete, reconciling cohort from
 [`duration-cohort.ts`](../../../frontend/src/lib/console/duration-cohort.ts):
-fetch, extract, analyze, summarize and checking, with positive unclaimed time and
+analyze, summarize and checking, with positive unclaimed time and
 overlap kept separate. A row written before the analysis stage existed has no
 clock for it and reads as zero there. The cohort and excluded clocks are named; incomplete
 items still contribute their recorded costs to item work. Per-item inspection
-retains known stages, queue and robots readings, status, UTC endpoints and the
+retains known stages, queue readings, status, UTC endpoints and the
 signed gap. Label, summary and visual-plan readings are non-additive details;
-the existing estimate flag identifies attributed visual-plan time.
+planning times from runs before 2026-11-28 may be estimates made within the
+summary call.
 
 ## Design rationale
 

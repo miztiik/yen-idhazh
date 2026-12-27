@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -36,19 +36,11 @@ shard and actual job. The listener refuses a capture outside that execution.
 The fingerprint's job names the runner; a completed task may have a different
 task name and must link to the runner's verified opening file.
 
-A command gets this listener from one of two launchers, which start it, wait until
-it answers, run the command and stop it afterwards.
-`src/api/run-recording-task.ts` also records the command's task performance, and it
-runs the command even when the listener does not start, so a telemetry fault never
-fails the work. `src/api/run-listener-task.ts` is for a command that needs only the
-listener's routes, such as the [source-text API](source-text-api.md): it never runs
-the command unless the listener answered, and when the listener does not start it
-prints the cause and exits 1. Neither launcher passes
-on an `IDHAZH_MACHINE_API_*` value it did not set. The listener-only launcher sets
-none, because several programs start recording when that origin is present.
-A listener-only command finds the listener at `listeners.machine` in
-`config/hono-server.json`. Two commands that run together would contend for that
-port, so a job wraps one command at a time.
+A command gets this listener from `src/api/run-recording-task.ts`, which starts it,
+waits until it answers, runs the command and stops it afterwards. The launcher also
+records the command's task performance and runs the command even when the listener
+does not start, so a telemetry fault never fails the work. It does not pass on an
+`IDHAZH_MACHINE_API_*` value it did not set.
 
 Task commands require UTF-8 JSON and `Content-Type: application/json`.
 Unknown fields fail. No command accepts a path, executable, URL, proc root
@@ -229,19 +221,19 @@ available when its throttling and memory charge are not.
 ## Item windows
 
 The digest selects the item-only mode with
-`POST /api/2026-11-26/start-item-profile` and
-`POST /api/2026-11-26/stop-item-profile`. Start takes the same identity and
-process pins as the generic task command, plus the digest's configured
+`POST /api/2026-12-27/start-item-profile` and
+`POST /api/2026-12-27/stop-item-profile`. Start takes the same identity and
+worker pin as the generic task command, plus the digest's configured
 `waiting_heartbeat_seconds`. Zero means endpoints only. The optional
 `memory_profiling_enabled: false` can narrow the listener's job selection;
-the request cannot enable memory or turn on the instrument. The model
-server's pin comes from its launcher, not a search for a running model.
+the request cannot enable memory or turn on the instrument. The item window
+does not read the model server.
 
 Start returns its operation, `status`, `handle`, UTC `expires_at` and
-`version: "2026-11-26"`, without process details. Stop takes the same
+`version: "2026-12-27"`, without process details. Stop takes the same
 `{handle, outcome}` as the generic command. It returns a versioned `profile`
-with the original operation and identity, outcome, end reason and flat
-`cells` for the unchanged [item-health row](../architecture/sources/item-health.md).
+with the original operation and identity, outcome, end reason and `cells` with
+free and total swap for the [item-health row](../architecture/sources/item-health.md).
 An item handle cannot be closed through the generic route, or vice versa.
 The same capacity, expiry, process pinning and repeated-stop rules apply.
 This mode returns no raw samples, starts no cache counter, and does not

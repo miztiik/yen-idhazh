@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 Set up a machine, then run every check `CLAUDE.md` section 8 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -27,8 +27,9 @@ path or an unreadable base selects broader coverage, never an empty pass.
 `scope` checks whitespace and the changed paths under `state/`, then selects the
 jobs that follow.
 Documentation-only changes stop there unless a test reads the document.
-For code changes, `gates` runs the full Python suite, lint and type checks.
-It adds the native Bun suites only when their packages or shared inputs change.
+For code changes, `gates` checks every config file and runs the native Bun
+suites when their packages or shared inputs change. `python` runs ruff, mypy and
+pytest over the encoder study and the config loader it reads.
 Changes to native Digest Work, Publisher, visual compilation or digest
 projection select the same Bun gate. It runs each package's checks and
 recorded-input tests without dispatching a content workflow.
@@ -40,7 +41,7 @@ that GitHub can read every workflow file ([Workflow-file lint](#workflow-file-li
 
 | Group | What it checks | Preparation |
 | --- | --- | --- |
-| `backend` | Named module and integration tests, or the full backend for shared or unknown inputs; ruff and mypy | Existing Python development environment |
+| `backend` | The encoder study and config loader: a changed test module alone, or the full suite; ruff and mypy | Existing Python development environment |
 | `logic` | Verified build-independent frontend functions | No site build, preview server or Chromium. A few specs build the canary day or file a fixture night |
 | `reader` | A representative reading journey and shared layout | Canary build |
 | `console` | One real ledger query, answer and chart interaction, plus independent telemetry-month recovery | Canary build |
@@ -77,8 +78,8 @@ than adding presentation matrices. Deliberately missing responses are named
 expected failures; unrelated console errors and missing files still fail.
 
 The launcher checks the dependencies the selection needs before waiting for a
-test slot. A logic-only run does not probe Python packages or run pytest. It
-uses the existing Python standard-library lock helper for coordination only.
+test slot. A logic-only run does not probe Python packages or run pytest, and
+the lock needs only Node.
 A few logic specs build the canary day or file a fixture night through the
 ledger door, so `services/serve-pipeline-apis` and `services/cluster-stories`
 need their locked Bun packages installed, as CI's site job installs them before
@@ -117,47 +118,23 @@ fixtures still compile their fixed named source inventory.
 A removed item-health file returns HTTP 404 even when a held request resumes
 during a state transition. Other filesystem errors still fail the private preview.
 
-Python Git fixtures also use short generated project-owned paths. A session
-discovery ceiling prevents an uninitialized child directory from finding the
-real checkout. Shared fixture helpers refuse uninitialized repositories and name
-their generated bare origin with Git's top-level `--git-dir`. This is the
-[documented explicit operation](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safebareRepository),
-not a change to inherited `safe.bareRepository=explicit`. Never lower that
-security control to make fixture tests pass. Install this checkout's package in
-an isolated environment before tests that invoke its console entry point.
-
-Backend pytest fixtures start each test with `GITHUB_RUN_ATTEMPT=1`, independent
-of the hosting CI attempt. Tests that exercise reruns explicitly set their own
-attempt after fixture setup. Production still reads the platform's attempt.
-
-Every backend test that cleans source text calls the real TypeScript cleaner. A
-session fixture starts the source-text routes once per pytest worker, on an
-ephemeral loopback port, from `services/host-probes/test/serve-source-text-api.ts`,
-and points the Python client at it for the test; nothing is mocked and the committed
-listener address is never used. This needs Bun and the machine runtime: run the shared
-[machine APIs setup](../../.github/actions/machine-apis/action.yml) (it installs
-`packages/common-contracts`, `packages/ledger-file-writer`, `services/serve-pipeline-apis`,
-`services/host-fingerprints`, `services/task-performance` and `services/host-probes`).
-Without it the first test that cleans text stops with the listener's startup error.
-
-The CSS and publication contract bindings also run the real native consumers.
-Install their locked dependencies with `npm ci --ignore-scripts --prefix frontend`
-and `npm ci --ignore-scripts --prefix tools/check-publication`. The native gate
-also checks and tests the publication package when its inputs change. The
-named-day check additionally imports the guardrails configuration reader. Install
-its locked dependencies with `bun install --frozen-lockfile --cwd services/model-guardrails`.
-This adds no bytes to the published site.
-
 Every backend test that encodes text through the search encoder runs the real TypeScript
-process the same way. A session fixture starts
+process. A session fixture starts
 `services/text-encoder/test/serve-search-encoder.ts` once per pytest worker, only when a
 test asks for it, on an ephemeral loopback port. Such a test requests
 `real_search_encoder`, which points the Python client at that process and exports the
 binding a wrapped command would carry. The committed model loads from disk and nothing
-downloads. This needs the machine APIs setup above and the package's frozen install,
-`bun install --frozen-lockfile --cwd services/text-encoder` (with
-`ONNXRUNTIME_NODE_INSTALL=skip`, as the `gates` job runs it). Without it the first such
-test fails with that instruction; it never skips.
+downloads. This needs Bun, the shared
+[machine APIs setup](../../.github/actions/machine-apis/action.yml) and the package's
+frozen install, `bun install --frozen-lockfile --cwd services/text-encoder` (with
+`ONNXRUNTIME_NODE_INSTALL=skip`, as the `python` job runs it). The token-id specs also
+read the browser's tokenizer, so run `npm ci --ignore-scripts --prefix frontend`.
+Without them the first such test fails with that instruction; it never skips.
+
+The publication check needs `npm ci --ignore-scripts --prefix tools/check-publication`;
+the native gate checks and tests that package when its inputs change. Its named-day check
+also imports the guardrails configuration reader, so install
+`bun install --frozen-lockfile --cwd services/model-guardrails`.
 
 Run records under `backend/var/checks/` hold the source fingerprint, selected
 groups and specs, exit status, step durations, test counts and queue/startup
@@ -190,12 +167,9 @@ Build-independent machine arithmetic (`console-host-spans`, `console-machine-car
 `logic`, despite their filenames. A change confined to one of those specs needs
 no canary build or preview server. Logic checks generate any temporary fixture
 they read; they never depend on an earlier site or canary build.
-The selector job and the backend test job declare the same Node version,
-because backend selector tests execute that TypeScript selector. The backend job
-does not install frontend packages for it; the selector uses Node's built-ins.
 
-`ciAnswer` uses each PR or push's changed paths. `code` selects the two
-application jobs. `bun` selects the native packages for changes to their
+`ciAnswer` uses each PR or push's changed paths. `code` selects the
+application jobs (`gates`, `python` and `site`). `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
 the standalone Python suite and cross-language wire check on Linux. `gardener`
@@ -214,7 +188,7 @@ and unreadable ranges select all these checks. A document named in
 
 The UniEval job also runs the production saved-score caller with one
 project-authored pair. That check downloads the declared models and uses
-both owned APIs. The Python suite still runs offline.
+both owned APIs. The UniEval service's own suite still runs offline.
 
 For planner allocation or digest preflight changes, run the focused native
 `partition.test.ts`, `feed-ingest-plan-outputs.test.ts`,
@@ -238,11 +212,11 @@ state commits cost nothing here, and digest publication and backfill run the
 [native named-day gate](../architecture/publishing/what-stops-a-broken-day-being-published.md)
 before their own commit because `ci.yml` never sees it.
 
-A contract change selects both languages. The frontend hand copies are held
-by the binding tests listed in the
-[contract guide](../architecture/contracts/schemas.md#what-holds-the-copy-in-step),
-which run inside the backend group. Check named historical days explicitly;
-the real site build and smoke do not certify the whole archive.
+A change to a shared contract or config selects every group. The frontend hand
+copies are held by the logic specs listed in the
+[contract guide](../architecture/contracts/schemas.md#what-holds-the-copy-in-step).
+Check named historical days explicitly; the real site build and smoke do not
+certify the whole archive.
 
 ### Independent Python service contracts
 
@@ -328,64 +302,13 @@ uv lock --locked --project .\services\text_analysis\spacy
 Do not install, import, lint, type-check, start or load this service locally.
 The [operator guide](run-spacy-tests.md) owns manual dispatch and result
 inspection. The manual workflow is not a functional gate or a test suite:
-it prepares both providers, sends one spaCy analysis request and concurrent
-GLiNER NER/classification requests for the same source, and reports their
-independent native results. Native GLiNER operations still share one model
-and execute serially. The report does not claim recognition quality.
-The [explicit GLiNER checks](#independent-gliner2-api) exercise native schemas,
-application refusals and shared-host construction on Linux without downloading
-weights or running inference.
-
-### Independent GLiNER2 API
-
-The provider has its own CPython 3.12 manifest and frozen lock under
-`services/text_analysis/gliner/`. Neither its production nor its development
-dependencies import spaCy model, settings or feature logic.
-Executable validation of the pinned SDK's native schemas requires the
-existing model extra; the
-[dependency reference](../architecture/text-analysis/gliner-api.md#dependency-cost)
-explains its tensor-runtime import. This does not require prepared weights
-or inference.
-
-Verify the named lock without installing a provider:
-
-```powershell
-uv lock --locked --project .\services\text_analysis\gliner
-```
-
-Follow the text-analysis no-local-provider-execution rule above. Do not install,
-import, lint, type-check or start this provider on the developer host.
-The [independent API guide](run-ner-api-tests.md) describes Linux preparation and
-manual result collection. The reporting workflow does not run provider or
-host regression suites, and does not produce JUnit evidence. Inspect the
-shared changed-test selection and follow applicable ordinary CI gates
-independently. A result observation is not a test pass.
-
-These checks are not part of routine CI. Run them on demand on allowed Linux
-when the provider changes. From `services/text_analysis/gliner/`:
-
-```bash
-uv sync --frozen --extra model --group dev
-uv run --no-sync ruff check --config pyproject.toml src tests
-uv run --no-sync mypy --config-file pyproject.toml src tests
-uv run --no-sync pytest -c pyproject.toml tests
-```
-
-These are real SDK schema/validation and model-free application checks,
-without weights, inference or internal extraction mocks. They include
-current (`2026-12-17`) and exact previous (`2026-11-10` and `2026-11-08`)
-settings, independent output controls, native record metadata/capability
-refusals, empty-root handling and caller configuration schema binding.
+it prepares one selected model, sends one spaCy analysis request and reports
+that native result. The report does not claim recognition quality.
 The TypeScript caller checks (`tools/text-analysis-caller`) run automatically
 in CI's selected Bun gate.
-Use the existing reporting workflow separately on the exact candidate
-after applicable CI passes to observe real native entity/event extraction
-and independent classification. That observation does not establish
-recognition accuracy or replace the contract suite.
-
-The [API reference](../reference/gliner-api.md) owns payload and configuration
-details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
-native lifecycle and diagnostic safety.
+Use the reporting workflow separately on the exact candidate after applicable
+CI passes to observe real native extraction. That observation does not
+establish recognition accuracy or replace the contract suite.
 
 ### Independent TypeScript packages and services
 
@@ -461,8 +384,7 @@ and verification rules.
 
 For the scratch-only corpus harvester, inspect the shared changed-test
 selection from `frontend/`, then run its native intake, rolling-window and
-route checks together. The real Article and persisted-format bindings use
-the named backend contract test; no production digest or writer is dispatched:
+route checks together. No production digest or writer is dispatched:
 
 ```powershell
 bun install --frozen-lockfile --cwd .\services\harvest-corpus
@@ -471,12 +393,11 @@ bun run --cwd .\services\harvest-corpus check
 bun run --cwd .\services\harvest-corpus test .\test\corpus-window.test.ts .\test\corpus-api.test.ts
 bun run --cwd .\services\serve-pipeline-apis check
 bun run --cwd .\services\serve-pipeline-apis test .\test\listener-settings.test.ts .\test\check-api-dependencies.test.ts
-.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_corpus_typescript_bindings.py
 ```
 
 The harvester's test of the Gardener's checkpoint reading imports that code, so
-its type check and tests need the Gardener package installed. CI installs the harvester
-before backend binding checks and runs its native suite with the normal selected
+its type check and tests need the Gardener package installed. CI installs both
+and runs the harvester's native suite with the normal selected
 Bun gate. The [API reference](../reference/harvest-corpus-api.md) owns formats,
 bounds, scratch evidence and the publication boundary.
 
@@ -484,7 +405,7 @@ For the Gardener (`services/gardener`), install the contracts, every package
 it imports (the delivery, the ledger writer, the listener host, the host fingerprints, the
 task performance recorder and the host probes) and the package itself, then check and test it. The
 package's own check and tests run in the `gardener` job; the `gates` job installs it too,
-because some backend tests compact with the real Gardener. It also installs
+because the harvest-corpus tests read a Gardener module. It also installs
 `services/pages-publication` and `services/live-telemetry`, through which the canary
 files its run records. The
 control-evidence tests write real native Parquet with the host listener's own handlers,
@@ -509,17 +430,15 @@ a temp folder, and no check reaches the network. The
 [Gardener architecture](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)
 owns what the planner decides.
 
-Feed-planner development and tests do not invoke Python or introduce Python
-tests/helpers. Its isolated workflow does not install Python packages. Existing
-repository-wide backend gates remain unchanged.
+Feed-planner development and tests do not invoke Python, and its isolated
+workflow does not install Python packages.
 
 Inspect `test:changed -- --list` for affected surfaces, but do not execute its
-Python-backed groups as a TypeScript development prerequisite. In each affected
+Python-backed group as a TypeScript development prerequisite. In each affected
 package or service, run its declared `bun run check` and `bun test` commands.
 Use actual Parquet readback and named recorded compatibility fixtures for
-schema, footer, identifier and canonical-digest checks. These results do not
-claim that a Python reader was executed. Persisted-contract changes still
-follow the compatibility rules in `CLAUDE.md`.
+schema, footer, identifier and canonical-digest checks. Persisted-contract
+changes still follow the compatibility rules in `CLAUDE.md`.
 
 For shared event and operation metadata, run the focused native flow and the
 existing identity cases:
@@ -552,10 +471,6 @@ bun run --cwd .\services\feed-ingest-plan test .\test\plan-entry-points.test.ts 
 ```
 
 The shared selection lists affected surfaces; it does not execute Bun.
-The backend suite's digest publication oracle also needs the frozen
-machine API packages: shared hosting, host fingerprints and host probes.
-CI installs them before Python tests so the oracle can run the real
-recording handler without a listener or network access.
 For the composed feed listener, install shared hosting before the native
 assembly packages, using their frozen locks. Check the actual shared
 server, native construction and named workflow dependants:
@@ -717,12 +632,9 @@ certify live Linux hardware collection.
 
 Real planner compaction is covered by
 `services/feed-ingest-plan/test/logical-completion.test.ts` and
-`packages/ledger-file-writer/test/planner-maintenance.test.ts`.
-Python-to-TypeScript native shapes, Python-owned ledger columns and shared row
-cases are bound by
-`backend/tests/contracts/test_native_typescript_bindings.py`, which starts the
-common-contracts and shared-writer binding scripts and needs their frozen
-installs.
+`packages/ledger-file-writer/test/planner-maintenance.test.ts`. The shared
+ledger row cases are bound by
+`packages/common-contracts/test/ledger-row-contracts.test.ts`.
 Hosted duration is measured by the CI step, not estimated as a passing gate.
 
 For planner acquisition and maintenance changes, run the common contracts,
@@ -754,7 +666,6 @@ The final command proves imports and native request validation only. It does
 not certify published files. The cases in `planner-maintenance.test.ts` refuse
 corrupt Parquet and an escaping input path. Run them with
 `bun run --cwd packages/ledger-file-writer test test/planner-maintenance.test.ts`.
-Set `IDHAZH_PYTHON` to this checkout's installed Python environment.
 
 This subsection stays here because it selects the local commands; format and
 compatibility rules remain in the persistence contract.
@@ -855,7 +766,7 @@ wraps a command in the process. A caller's tests that need a real search encoder
 start `bun run services/text-encoder/test/serve-search-encoder.ts` from the
 repository root, which serves on an ephemeral port and prints its origin, lease
 and binding as one JSON line; closing its stdin stops it. The Python suite starts it
-through its `real_search_encoder` fixture, described with the source-text one under
+through its `real_search_encoder` fixture, described under
 [select local checks](#select-local-checks-and-let-ci-verify-the-change).
 
 Check the locked Bun faithfulness scorer contracts and pure-TypeScript ONNX
@@ -1028,10 +939,11 @@ node frontend/scripts/state-csv-guard.ts
 ```
 
 The CLI tests generate temporary Git repositories and check actual process
-exits, including refusals and no-range notices. The two Python checks in
-`backend/tests/contracts/test_no_csv_ledger_is_left.py` retain registry
-grain/suffix and no-union-merge coverage. This section stays on the gate page
-because it defines what the CI gate certifies, not a second test policy.
+exits, including refusals and no-range notices. The config check keeps the
+registry's grain and suffix rule, and
+`frontend/tests/repository-attributes.spec.ts` refuses a union merge driver.
+This section stays on the gate page because it defines what the CI gate
+certifies, not a second test policy.
 
 ### Workflow-file lint
 
@@ -1095,11 +1007,9 @@ actionlint -no-color -shellcheck= -pyflakes=
 
 ## Direct backend checks
 
-**CI is authoritative and it is faster than your machine by between six
-and fifteen times.** The `gates` job finishes the whole backend suite in about
-90 seconds on a clean runner; the same suite on a developer box shared with
-other agents has measured 8 to 45 minutes. It also runs on Linux, on the merge
-candidate, alone on a machine - three things a local run cannot reproduce.
+**CI is authoritative.** The `python` job runs ruff, mypy and the whole suite on
+Linux, on the merge candidate, alone on a machine - three things a local run
+cannot reproduce.
 
 So the default before pushing is the three checks that fail fast and cannot be
 delegated, because they tell you the branch is wrong before CI has finished
@@ -1113,16 +1023,9 @@ installing:
 
 Then push and read CI. A focused run uses one process to avoid starting every
 worker for a small selection. The full-suite defaults are unchanged.
-When the change reaches further than one module, the third line can use a mark
-selector: `-m contract`, `-m visual`, `-m workflow` or `-m "not slow"`, priced
-[below](#run-only-the-tests-a-change-can-break).
-
-Loopback transport tests count native responses at construction, before header
-parsing. The standard client closes a response when its headers fail; observing
-only successful `getresponse()` returns misses those owned resources.
 
 **Read the jobs, not the run's conclusion.** The `scope` job selects whether
-`gates` and `site` run, so a commit that
+`gates`, `python` and `site` run, so a commit that
 touched no matching path produces a run marked success with most of them
 skipped. That is correct for the commit and worthless as a statement about the
 branch: a suite can be fatally broken while every run on `main` reads green,
@@ -1138,8 +1041,7 @@ path which selects it.
 
 **Run the full local suite when you cannot push, or when you are about to merge
 and want the answer now.** The commands are below, and none of them is the
-default: blocking on a 25-minute local suite before every push, for a change CI
-clears in 90 seconds, costs far more than it finds.
+default.
 
 One exception where local is still the only place to run it. A published-site
 change needs the browser smoke in `CLAUDE.md` section 11, which is a real
@@ -1215,11 +1117,8 @@ against `files.pythonhosted.org`. `ensurepip` then `pip`
 is the path that works. If `uv` starts working, nothing in the repo depends on
 which installer produced the environment.
 
-One extra is declared: `dev` installs `ruff`, `mypy`, `pytest` and backend test
-dependencies. The faithfulness CI job prepares and verifies model assets through
-`services/faithfulness-scorer/scripts/prepare-assets.ts` in Bun without extra
-Python packages, then checks both the native TypeScript evaluator and the
-Python client in `backend/idhazh/evals/call_faithfulness.py`.
+One extra is declared: `dev` installs `ruff`, `mypy`, `pytest`, `pytest-xdist`
+and `scikit-learn`, which the study's numeric specs use.
 
 ## Running the gates when the machine is shared
 
@@ -1230,20 +1129,20 @@ machine. Wrap the three gates measured as CPU-bound so at most five of them run
 at once across every worktree:
 
 ```powershell
-python backend/utilities/gate_lock.py -- python -m pytest
-python backend/utilities/gate_lock.py -- npm run build
-python backend/utilities/gate_lock.py -- npm run test:browser
+node frontend/scripts/lock-heavy-gates.ts -- python -m pytest
+node frontend/scripts/lock-heavy-gates.ts -- npm run build --prefix frontend
+node frontend/scripts/lock-heavy-gates.ts -- npm run test:browser --prefix frontend
 ```
 
 `--seats N` sets how many may run at once; the default is 5. One seat made every
 agent on the box queue behind every other, and that wait cost more than the
 contention it prevented. Each seat is its own lock file; seat 1 keeps the name
-`yen-idhazh-gate.lock`, so a branch that predates seats still contends on it.
+`yen-idhazh-gate.lock`, so an older checkout still contends on it.
 
 `ruff`, `mypy`, `svelte-check` and `bundle-gate` stay unwrapped:
 serialising a gate that finishes in seconds only adds waiting. The tool reads no
-configuration and imports nothing from `idhazh`, so any supported Python runs it
-from a fresh clone. **CI never takes it** - a runner is one job alone on its own
+configuration and imports only Node built-ins, so Node runs it from a fresh
+clone. **CI never takes it** - a runner is one job alone on its own
 machine (Guardrail #2), so nothing about a CI run moves. A caller that has to wait
 prints who holds each seat, from which worktree, running what, and for how long,
 every 30 seconds. And it cannot fail your gate: a lock whose holder died is
@@ -1264,7 +1163,7 @@ debugging run. Disabling the plugin alone does not remove `-n auto` from the
 configured arguments.
 
 ```powershell
-python backend/utilities/gate_lock.py -- python -m pytest -n auto
+node frontend/scripts/lock-heavy-gates.ts -- python -m pytest -n auto
 ```
 
 Tests that bind a port use an ephemeral one. Generated inputs stay outside
@@ -1272,59 +1171,11 @@ tracked roots; a completed run leaves `git status --porcelain` empty.
 
 ### Run only the tests a change can break
 
-Four marks are declared in `pyproject.toml`. Each is a module-level
-`pytestmark`, so a module that gets renamed or moved keeps its mark and no list
-anywhere has to be repointed.
-
-| Selector | What it holds |
-| --- | --- |
-| `-m contract` | The persisted shapes: the models and their fixtures, the two config contracts, the append-only ledgers, the committed digest tree, and the frontend binding tests listed in the [contract guide](../architecture/contracts/schemas.md#what-holds-the-copy-in-step) |
-| `-m visual` | The visual payload contracts and the human review of published visuals |
-| `-m workflow` | Standalone programs and application behavior used by automation, plus local action integration |
-| `-m slow` | Every module whose average test runs over a second |
-| `-m "not slow"` | Everything else, which is most of the tests |
-| nothing | The whole suite, which is what CI runs |
-
 **`-n 0` is faster for a small subset**, because the worker pool costs
-several seconds to start and that is most of what a small run pays. Time every
-run through `gate_lock.py --seats 1`, so no sibling gate can land inside a timing.
-
-**Read the ratio rather than the seconds.** The whole-suite spread is 45.9 s on
-a 155.4 s mean - 30 percent of itself, and that is the shared box rather than
-the suite. A contract change runs in about a seventh of the time the whole suite
-takes, and the worst pairing measured - the slowest subset run against the
-fastest whole-suite run - is still six times. The two selectors that save least
-say why by themselves: `-m workflow` picks the slowest file in the repository,
-and `-m slow` picks the slow modules on purpose.
-
-**Re-check `slow` from a real run rather than guessing.** Generate a report
-explicitly with `python -m pytest --junitxml=backend/var/pytest-junit.xml`,
-then run `python -m utilities.slow_mark_audit var/pytest-junit.xml` from
-`backend/`. Routine CI does not upload a JUnit report.
-It reads the threshold from `config/test-marks.json`, averages each module's
-test times from the XML, and prints every module where the measured average
-disagrees with whether it carries `pytest.mark.slow` - both directions, each
-with its average. Add or remove the mark to match. Compare timings from the
-same environment; subprocess-heavy tests run much slower on shared developer
-machines than on a runner.
-
-**CI runs the full Python suite.** A mark is a shortcut for the person
-writing the change, never the thing that decides what a merge is checked
-against - so a test marked wrong costs a re-run rather than a missed regression.
-
-`--strict-markers` is in `addopts`, so a name that is not one of the four is a
-collection error naming the file instead of a warning nobody reads.
-
-**Some modules carry no mark on purpose.** A developer working in one of
-those areas already has something shorter to run than the whole suite: that
-module.
-
-**Do not size a gate from one run on your own machine.** On a box several agents
-share, the same suite spans a factor of three depending on who else is working,
-and `-n auto` can read slower than serial because two performance cores shared
-six ways have nothing to hand a second worker. The figure that decides anything
-is the runner's, and it is in
-[../reference/pipeline-cost.md](../reference/pipeline-cost.md).
+several seconds to start and that is most of what a small run pays. Name the
+module: `python -m pytest -n 0 backend/tests/test_<module>.py`. CI runs the whole
+Python suite on every code change, so a focused local run is a shortcut and never
+decides what a merge is checked against.
 
 **A test may not walk a collection a run appends to**, because its cost then
 grows with every published day rather than with the code it checks (Guardrail #12 and
@@ -1394,9 +1245,9 @@ Run all three from the repository root. Each must be clean.
 
 **There is no schema export and no drift gate.** Both went on 2026-09-23 with
 the two generated trees they checked. What the frontend copies by hand is held
-in step by the tests listed in the
+in step by the logic specs listed in the
 [contract guide](../architecture/contracts/schemas.md#what-holds-the-copy-in-step),
-which `pytest` above runs.
+which the `site` job runs.
 
 **There is no shell linter for workflow commands.** `shellcheck` and the
 `shellcheck-py` dev dependency were removed with the last `.sh` file in
@@ -1404,9 +1255,7 @@ which `pytest` above runs.
 TypeScript generation experiment; caller support and tests live under
 `tools/`. No linter reads a workflow's inline shell, because a
 `run:` body is a string inside YAML rather than a file, and the
-[workflow-file lint](#workflow-file-lint) leaves its shell checker off. Tests
-under `backend/tests/workflows/` cover standalone programs and application
-behavior without reading workflow declarations
+[workflow-file lint](#workflow-file-lint) leaves its shell checker off
 ([../reference/ci-dispatch-inputs.md](../reference/ci-dispatch-inputs.md#inline-shell-is-not-linted)).
 
 **`ruff format` is not a gate.** `ruff format --check .` reports dozens of files
@@ -1843,10 +1692,6 @@ Guardrail #8.
 
 ## What the shared gate lock and the preview port are, measured
 
-Both came out of a run of the gates on a shared machine, and both are
-correctness results rather than timings - a port collision count and a race
-count, neither of which a faster box would change.
-
 ### The preview port derivation
 
 `playwright.config.ts` hashes its own directory into a port between 20000 and
@@ -1857,32 +1702,17 @@ sums. A character sum would have put them adjacent and rebuilt the clustering
 the change exists to remove. About 1 percent of checkout pairs still collide by
 birthday arithmetic, and `PREVIEW_PORT` is the override for those.
 
-### The lock's own correctness, and two defects it had
+### Why the lock is built this way
 
-The lock's oracle is "K real callers, and no two of them overlap". It failed
-once in CI, so it was reproduced with a harness that starts K real callers on
-one lock, each writing its own monotonic `(start, end)` pair:
-
-| K | wait | rounds | rounds with two callers holding at once |
-| --- | --- | --- | --- |
-| 5 | 0.05 s | 20 | 0 |
-| 20 | 0.05 s | 50 | **4** |
-
-The 50-round run took 715.92 s. The four overlaps ran 3.0, 12.2, 26.8 and
-39.5 ms into holds of 50.6 to 58.6 ms; the 3.0 ms one is the CI signature - two
-callers starting 3 ms apart and running the whole hold together. The same 50
-rounds surfaced a second defect nobody had filed: **61 callers of 1,000 died
-with a traceback and a non-zero exit**, across 36 of the 50 rounds. On Windows a
-name whose last handle is closing is "delete pending", and every create on it is
-refused with access denied rather than with "it already exists".
-
-Both are fixed. The record is now linked into place with `os.link` rather than
-created and then written, and the stale-lock delete runs under a second
-exclusive create. A refused create is a lost create, not a crash. `release`
-deliberately does not take the second seat: it would cost six file operations on
-every hand-over to cover a case that needs a gate still running 7,200 s in -
-**6.6x the longest gate ever measured here** - and with twenty callers spinning
-it took a hand-over from 0.7 s to about 10 s.
+The claim is that no more callers hold seats at once than there are seats, and
+`frontend/scripts/tests/lock-heavy-gates.test.mjs` checks it with real
+processes. The record is linked into place rather than created and then
+written, so no caller reads an empty lock and judges it wreckage. A stale lock
+is deleted only under a second exclusive create, so two callers cannot both
+remove it. On Windows a name whose last handle is closing refuses every create
+with access denied, which the lock reads as taken rather than as a crash.
+Release does not take that second seat: only a gate still running past the
+7,200 s reclaim line could lose its lock to another caller.
 
 ## The bundle gate
 

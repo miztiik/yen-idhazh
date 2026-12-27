@@ -404,8 +404,8 @@
     },
     {
       "name": "topic-quality",
-      "lifecycle_status": "active",
-      "description": "One row per Track topics run: topic measures, event-chain measures and labelled event-linking scores.",
+      "lifecycle_status": "retired",
+      "description": "One row per Track topics run until topic-metrics took over: topic, event-chain and labelled linking measures.",
       "onboarded": "2026-12-26",
       "ledgers": [
         {
@@ -413,6 +413,66 @@
           "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["topic-quality"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-metrics",
+      "lifecycle_status": "active",
+      "description": "One row per metric each Track topics run measured, named by config/topic-metrics.json.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-metrics",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-metrics"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-cases",
+      "lifecycle_status": "active",
+      "description": "The questions Track topics asks the similarity judge about its topics, events and story clusters.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-cases",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-cases"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "topic-tree-verdicts",
+      "lifecycle_status": "active",
+      "description": "The similarity judge's two readings of each topic-tree question.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "topic-tree-verdicts",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["topic-tree-verdicts"],
+          "suffix": null
+        }
+      ]
+    },
+    {
+      "name": "tree-setting-trials",
+      "lifecycle_status": "active",
+      "description": "Every grouping setting tried on the topic tree, its gain and whether it is in force.",
+      "onboarded": "2026-12-27",
+      "ledgers": [
+        {
+          "name": "tree-setting-trials",
+          "publish_to_data_explorer": true,
+          "grain": "raw-and-compact",
+          "prefix": ["tree-setting-trials"],
           "suffix": null
         }
       ]

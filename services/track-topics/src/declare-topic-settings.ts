@@ -4,14 +4,25 @@ import { join } from "node:path";
 import { z } from "zod";
 import { MeasureIdSchema } from "./declare-topic-contracts";
 
-const SETTINGS_VERSION = "2026-12-25" as const;
+const SETTINGS_VERSION = "2026-12-27" as const;
 export const SETTINGS_FILE = "config/track-topics.json";
 
 const positive = z.int().positive();
 const ratio = z.number().min(0).max(1);
 const relativePath = z.string().min(1).refine(path =>
   !path.startsWith("/") && !path.includes("\\") && !path.split("/").includes(".."), "Must be a repository-relative path");
+const pattern = z.string().min(1).refine(source => {
+  try {
+    new RegExp(source, "gu");
+    return true;
+  } catch {
+    return false;
+  }
+}, "Must be a regular expression with the u flag");
 const hdbscan = { min_cluster_size: z.int().min(2), min_samples: positive };
+/** The map checks config/topic-metrics.json does not collect; the registry holds every other target. */
+export const MapOnlyMeasureSchema = MeasureIdSchema.extract(
+  ["silhouette", "coherence_cv", "keyword_diversity", "label_faithfulness"]);
 
 export const TrackTopicsSettingsSchema = z.strictObject({
   version: z.literal(SETTINGS_VERSION),
@@ -37,10 +48,13 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     sweep: z.array(z.strictObject(hdbscan)).max(12),
     vectorizer: z.strictObject({
       stop_words: z.literal("english"), ngram_min: positive, ngram_max: positive, min_df: positive,
-      token_pattern: z.string().min(1),
+      token_pattern: pattern,
     }),
     ctfidf: z.strictObject({ bm25_weighting: z.boolean(), reduce_frequent_words: z.boolean() }),
-    keywords: z.strictObject({ top_n: positive, candidates: positive, representative_docs: positive, mmr_diversity: ratio }),
+    keywords: z.strictObject({
+      top_n: positive, candidates: positive, representative_docs: positive, mmr_diversity: ratio,
+      sample_docs: positive, sample_seed: z.int().nonnegative(), topic_sentences: positive.max(5),
+    }),
     assign_percentile: z.number().min(0).max(50),
     assign_floor: z.number().min(-1).max(1),
   }),
@@ -66,7 +80,7 @@ export const TrackTopicsSettingsSchema = z.strictObject({
     temperature: z.number().min(0), text_chars: positive, faithfulness_floor: ratio,
   }),
   quality: z.strictObject({
-    targets: z.partialRecord(MeasureIdSchema, z.strictObject({
+    targets: z.partialRecord(MapOnlyMeasureSchema, z.strictObject({
       at_least: z.number().finite().optional(), at_most: z.number().finite().optional(),
     })),
     near_copy_similarity: ratio,
@@ -81,7 +95,7 @@ export const TrackTopicsSettingsSchema = z.strictObject({
   }),
   limits: z.strictObject({
     max_stories: positive, max_body_bytes: positive, max_response_bytes: positive,
-    body_read_timeout_ms: positive, encode_timeout_ms: positive, worker_timeout_ms: positive,
+    body_read_timeout_ms: positive, encode_timeout_ms: positive, fit_timeout_ms: positive,
   }),
 }).refine(value => value.changelog[0]?.version === value.version, "The first changelog entry names this version");
 export type TrackTopicsSettings = z.infer<typeof TrackTopicsSettingsSchema>;

@@ -98,8 +98,8 @@ test.describe('what the actual native item clocks cost', () => {
 test.describe('Hardware owns the native cached-input readings', () => {
 	test('Visual planning and Summary keep a distinct measured zero and cached share', () => {
 		const rows: Row[] = [{
-			date: '2026-09-12', label_kind: 'visual_plan', label_input_tokens: 1497, label_cached_tokens: 0, label_cache_pct: 0,
-			summary_kind: 'summarize', summary_input_tokens: 2389, summary_cached_tokens: 1493, summary_cache_pct: 62.49
+			date: '2026-09-12', label_kind: 'visual_plan', label_input_tokens: 1497, label_cached_tokens: 0,
+			summary_kind: 'summarize', summary_input_tokens: 2389, summary_cached_tokens: 1493
 		}];
 		expect(promptReuseQuery.columns).toContain('label_cached_tokens');
 		expect(promptReuseQuery.columns).toContain('summary_cached_tokens');

@@ -32,7 +32,7 @@ export function renderHealth(view: ReportFacts, digestFloor: number, linking: st
     <td>${row.topics}</td><td>${percent(row.outlier_share)}</td><td>${percent(row.largest_share)}</td>
     <td>${row.relative_validity === null ? "n/a" : row.relative_validity.toFixed(3)}</td></tr>`).join("");
   const outlierTarget = view.map.quality.find(measure => measure.id === ("outlier_share" satisfies MeasureId));
-  return `<section class="card"><h2>Quality checks</h2><p class="small muted">Targets are in config/track-topics.json and never choose the output.${fitted}</p>
+  return `<section class="card"><h2>Quality checks</h2><p class="small muted">Targets come from config/topic-metrics.json and config/track-topics.json and never choose the output.${fitted}</p>
     <table><tr><th>Check</th><th>Value</th><th>Against target</th><th></th></tr>${rows}</table></section>
     ${linking}
     ${scores.length ? `<section class="card"><h2>Digest faithfulness</h2><p class="small muted">Each dot is one event summary's weakest sentence.</p>${drawScores(scores, digestFloor)}

@@ -27,6 +27,9 @@
 		onrate: (thumb: Feedback['thumb'], reason: Feedback['reason']) => void;
 	} = $props();
 
+	// A model that ran out of room while thinking, or was stopped first, leaves nothing to show.
+	const NO_ANSWER = "The model didn't write an answer.";
+
 	const FLAG_WORDS: Record<SentenceFlag, string> = {
 		uncited_sentence: 'No story is cited for this.',
 		unsupported_sentence: 'The cited story may not say this.',
@@ -52,6 +55,7 @@
 		{#if turn.sentences}
 			<div class={['said', { beside: order.length > 0 }]}>
 				<div>
+					{#if turn.sentences.length === 0}<p class="status">{NO_ANSWER}</p>{/if}
 					<p class="words">
 						{#each turn.sentences as sentence, at (at)}
 							{@const flags = sentence.flags.map((flag) => FLAG_WORDS[flag]).join(' ') || undefined}
@@ -80,7 +84,11 @@
 				{/if}
 			</div>
 		{:else if turn.phase === 'writing'}
-			<p class="words">{streamed}<span class="caret" aria-hidden="true"></span></p>
+			{#if streamed}
+				<p class="words">{streamed}<span class="caret" aria-hidden="true"></span></p>
+			{:else}
+				<p role="status" class="status">Thinking&hellip;</p>
+			{/if}
 		{:else if turn.phase === 'failed'}
 			<p role="status" class="status">Couldn't answer: {turn.record.error}</p>
 		{:else}
@@ -108,7 +116,11 @@
 			<p class="memory-head">
 				<Icon id="sparkle" size={14} /> From the model, not the digest <span class="tag">No sources</span>
 			</p>
-			<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
+			{#if turn.memory.text}
+				<p class="words">{turn.memory.text}{#if !turn.memory.done}<span class="caret" aria-hidden="true"></span>{/if}</p>
+			{:else}
+				<p role="status" class="status">{turn.memory.done ? NO_ANSWER : 'Thinking…'}</p>
+			{/if}
 			{#if turn.memory.cutOff}<p class="status">Cut off at the length limit</p>{/if}
 			<p class="caption">May be out of date.</p>
 		</aside>

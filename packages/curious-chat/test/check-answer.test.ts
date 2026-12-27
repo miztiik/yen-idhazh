@@ -74,12 +74,14 @@ test("an answer that only says the stories do not cover it is a refusal", async 
 });
 
 // The model is not under test here, so its reply is recorded.
-function replying(answer: string): AnswerModel & { calls: number; signal?: AbortSignal } {
-  const model: AnswerModel & { calls: number; signal?: AbortSignal } = {
+function replying(answer: string, maxOutputTokens?: number) {
+  const model: AnswerModel & { calls: number; maxNewTokens?: number; signal?: AbortSignal } = {
     calls: 0,
+    maxOutputTokens,
     countTokens: async () => 100,
     async reply(_messages, options) {
       model.calls++;
+      model.maxNewTokens = options.maxNewTokens;
       if (options.signal) model.signal = options.signal;
       return {
         prompt: "<prompt>", answer,
@@ -109,4 +111,10 @@ test("a turn answers from its stories, and code answers a count or an empty wind
   const counted = await runChatTurn({ ...turn, kind: "count", count, stories: [] }, { model, embed, settings });
   expect(counted.answer).toBe(count.sentence);
   expect(model.calls).toBe(1);
+  expect(model.maxNewTokens).toBe(settings.output_tokens.answer);
+  // A model with its own limit writes up to it, and its prompt leaves that much room.
+  const roomy = replying("The library opens later [1].", settings.context_tokens - 150);
+  roomy.countTokens = async messages => 100 * (messages[1]!.content.match(/^\[\d+\]/gmu)?.length ?? 0);
+  const cut = await runChatTurn({ ...turn, stories: turnStories }, { model: roomy, embed, settings });
+  expect([cut.stories.length, roomy.maxNewTokens]).toEqual([1, settings.context_tokens - 150]);
 });

@@ -16,7 +16,6 @@ export const SERIES_TOKENS = {
 	other: '--chart-8',
 	'never-fetched': '--chart-8',
 	'not-recorded': '--chart-8',
-	'fetch-rest': '--chart-8',
 	'other-memory': '--chart-8',
 	'queue-wait': '--chart-parked-wait',
 	'recorded-elapsed': '--chart-recorded-elapsed',
@@ -33,15 +32,10 @@ export const SERIES_TOKENS = {
 	'model-server-memory': '--chart-memory-model-server',
 	'worker-memory': '--chart-memory-worker',
 	'free-memory': '--chart-measure',
-	'robots-check': '--chart-fetch-robots',
-	'waiting-headers': '--chart-fetch-headers',
-	retries: '--chart-fetch-retries',
-	connecting: '--chart-fetch-connect',
 	authority: '--chart-rank-authority',
 	recency: '--chart-rank-recency',
-	lens: '--chart-rank-lens',
-	watchlist: '--chart-rank-watchlist',
-	carriage: '--chart-rank-carriage'
+	substance: '--chart-rank-substance',
+	novelty: '--chart-rank-novelty'
 } as const satisfies Record<string, ChartToken | null>;
 
 export type Quantity = keyof typeof SERIES_TOKENS;

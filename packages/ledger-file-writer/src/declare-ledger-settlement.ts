@@ -4,7 +4,8 @@ import {
   CollectionPruneRowContract, corpusReceiptContract, CounterfactualScoreRowContract, FeedHealthRowContract,
   FeedRetirementRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
-  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicQualityRowContract,
+  SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, TopicMetricsRowContract,
+  TopicQualityRowContract, TopicTreeCasesRowContract, TopicTreeVerdictsRowContract, TreeSettingTrialsRowContract,
   VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { admitCurrentContract } from "./admit-current-contract";
@@ -142,5 +143,18 @@ export const LEDGER_DECLARATIONS = {
   }),
   "topic-quality": declareDoorLedger("topic-quality", {
     key: ["date", "run_id"], rule: firstWins, admission: admitCurrentContract(TopicQualityRowContract),
+  }),
+  "topic-metrics": declareDoorLedger("topic-metrics", {
+    key: ["run_id", "metric_id", "population", "setting_digest", "judge_fingerprint"], rule: firstWins,
+    admission: admitCurrentContract(TopicMetricsRowContract),
+  }),
+  "topic-tree-cases": declareDoorLedger("topic-tree-cases", {
+    key: ["run_id", "case_id"], rule: firstWins, admission: admitCurrentContract(TopicTreeCasesRowContract),
+  }),
+  "topic-tree-verdicts": declareDoorLedger("topic-tree-verdicts", {
+    key: ["run_id", "case_id"], rule: firstWins, admission: admitCurrentContract(TopicTreeVerdictsRowContract),
+  }),
+  "tree-setting-trials": declareDoorLedger("tree-setting-trials", {
+    key: ["run_id", "trial_id"], rule: firstWins, admission: admitCurrentContract(TreeSettingTrialsRowContract),
   }),
 } satisfies LedgerDeclarations;

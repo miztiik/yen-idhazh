@@ -3,8 +3,11 @@ import type { CouncilCell } from "@idhazh/common-contracts";
 import type { CouncilLedgerReader, LedgerRowContract } from "@idhazh/ledger-file-writer";
 import type { DrawAttempt } from "./declare-similarity-preparation";
 import type { PAIR_LEDGER, THRESHOLD_LEDGER } from "./declare-similarity-history";
+import type { TREE_VERDICTS_LEDGER } from "./prepare-tree-cases";
+import type { METRICS_LEDGER } from "./settle-tree-verdicts";
 
-export type SimilaritySettlementLedger = typeof PAIR_LEDGER | typeof THRESHOLD_LEDGER;
+export type SimilaritySettlementLedger =
+  typeof PAIR_LEDGER | typeof THRESHOLD_LEDGER | typeof TREE_VERDICTS_LEDGER | typeof METRICS_LEDGER;
 export type SimilarityInputDays = { ledger: SimilaritySettlementLedger; dates: readonly string[]; rawOnly?: true };
 type LedgerReadOptions = {
   rawOnly?: boolean;

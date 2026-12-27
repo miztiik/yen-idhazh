@@ -4,9 +4,8 @@ import { RESERVED_GREY } from './d3/ordered-colour';
 
 /** The key the shards that recorded no machine are grouped under.
  *
- * The same sentinel `backend/idhazh/contracts/machine_panels.py` declares. A key
- * rather than an empty string, so the group sorts and keys a DOM node like any
- * other and nothing has to carry a special case for it.
+ * A key rather than an empty string, so the group sorts and keys a DOM node like
+ * any other and nothing has to carry a special case for it.
  */
 export const UNRECORDED_KEY = 'unrecorded';
 

@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's
@@ -71,7 +71,7 @@ multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
 API runs, or always-known counts with null API fields on historical `fallback-legacy`
 rows) under `state/raw/top-stories/selection-runs/`
 ([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
-the TypeScript Zod schemas and Python contracts. Disabling `assemble.top_stories_api.enabled`
+their TypeScript Zod schemas. Disabling `assemble.top_stories_api.enabled`
 leaves the lead block empty. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 

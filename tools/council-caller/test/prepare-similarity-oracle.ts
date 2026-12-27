@@ -16,6 +16,7 @@ const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json
 const JUDGE = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
 const CANARIES = "config/judges/content-similarity-canaries.json";
 const CLUSTER_SETTINGS = "config/cluster-stories/settings.json";
+const CLUSTER_RECIPE = "config/cluster-stories/presets/initial.json";
 const at = `${DAY}T06:00:00Z`;
 
 export const ownedSimilarityArchive = () => oracleArchive(join(ROOT, "backend", "var"));
@@ -72,6 +73,8 @@ async function stageOracleEncoder(root: string) {
 export async function prepareSimilarityOracle(input: {
   directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean;
   configuredWidth?: boolean; flatPlanner?: boolean; brokenShutdown?: boolean; sibling?: boolean;
+  /** Writes more committed history into the private checkout and returns the paths it wrote. */
+  seed?: (root: string) => Promise<string[]>;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
   const root = await mkdtemp(join(directory.scratch, "sim-"));
@@ -94,7 +97,11 @@ export async function prepareSimilarityOracle(input: {
     observability: { ...configObject.parse(value.observability),
       host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [] },
   }));
-  if (!input.configuredWidth) await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+  if (!input.configuredWidth) {
+    await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+    // One shard carries the whole draw, so plan one that fits its clock.
+    await edit(CLUSTER_RECIPE, value => ({ ...value, draw: { ...configObject.parse(value.draw), pair_budget: 30 } }));
+  }
   const { shards } = z.object({ shards: z.int().positive() }).parse(await Bun.file(join(root, "config", "llm_council.json")).json());
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active",
@@ -122,7 +129,7 @@ export async function prepareSimilarityOracle(input: {
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
   await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay(input.configuredWidth === true)));
   git(root, "init", "-q", "--initial-branch=main");
-  git(root, "add", "--", DAY_PATH);
+  git(root, "add", "--", DAY_PATH, ...await input.seed?.(root) ?? []);
   git(root, "commit", "-qm", "Seed private similarity comparison");
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);

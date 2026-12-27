@@ -10,9 +10,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from idhazh.contracts.base import Model
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
-from idhazh.contracts.visual import VisualType
-from idhazh.contracts.visual_decision import VisualKind
-from idhazh.contracts.visual_type import NUMERIC_TYPES
+from idhazh.contracts.visual_type import NUMERIC_TYPES, VisualKind, VisualType
 
 MAX_PIE_PARTS: Final = 5
 

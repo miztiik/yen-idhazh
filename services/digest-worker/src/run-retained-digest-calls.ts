@@ -1,6 +1,5 @@
 /** Run fresh native Work on already validated Articles, in the operator's selected order. */
 import { mkdir } from "node:fs/promises";
-import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
@@ -85,7 +84,6 @@ export async function runRetainedDigestCalls(input: {
     articles: admitted.map(({ selected }) => ({ ...selected, worker_assignment: 0 })),
   };
   const failures: string[] = [];
-  const cpuModel = cpus()[0]?.model;
   for (const [index, { selected, article }] of admitted.entries()) {
     signal.throwIfAborted();
     const itemRoot = join(outputs, article.item_id);
@@ -121,7 +119,7 @@ export async function runRetainedDigestCalls(input: {
     await writeAtomically(join(captures, `${article.item_id}.text-analysis.log`), encode(`${JSON.stringify(diagnostic)}\n`));
     await processDigestShardWork({
       selection, writer, itemsDirectory, exchange: localExchange, deadline: input.deadline, signal,
-      contextTokens: localExchange.contextWindowTokens!, cpuModel, runtimeFacts,
+      contextTokens: localExchange.contextWindowTokens!, runtimeFacts,
       work: [{ selected, article, sourceText, analysis, startedAt, started, ready: performance.now(), index }],
       retainCompletedItem: async item => {
         try {

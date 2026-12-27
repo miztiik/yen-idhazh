@@ -1,0 +1,82 @@
+/** Which known-answer tree cases does the judge plant, and what answer does each one expect? */
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { SlugSchema } from "../schemas/primitives";
+import { UtcDay } from "../similarity-judge/preparation";
+import {
+  encodeGrouping, groupByLabel, isOddTask, isVerdictTask, TreeJudgeTaskSchema, TreeSubjectRoleSchema,
+  type TreeJudgeTask, type TreeSubjectRole,
+} from "./declare-tree-judge";
+
+export const MAX_PLANTED_TREE_CASES = 16;
+const Line = z.string().max(1000).regex(/^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/, "one line of printable ASCII");
+
+const PlantedReport = z.strictObject({
+  role: TreeSubjectRoleSchema,
+  headline: Line,
+  summary: Line,
+  day: UtcDay,
+  /** The event and occurrence a block_grouping report belongs to. */
+  event: z.int().positive().optional(),
+  occurrence: z.int().positive().optional(),
+});
+
+const count = (roles: readonly TreeSubjectRole[], role: TreeSubjectRole) => roles.filter(held => held === role).length;
+
+/** Which roles and labels each task's planted case must carry to have one known answer. */
+function holdsOneAnswer(task: TreeJudgeTask, roles: readonly TreeSubjectRole[], labelled: number): boolean {
+  if (task === "same_occurrence") return roles.join(",") === "first,second";
+  if (task === "event_join") {
+    return count(roles, "new_report") === 1 && count(roles, "founder") === 1 && count(roles, "newest") === roles.length - 2;
+  }
+  if (task === "duplicate_topic") {
+    return count(roles, "group_a") >= 2 && count(roles, "group_b") >= 2
+      && count(roles, "group_a") + count(roles, "group_b") === roles.length;
+  }
+  if (isOddTask(task)) return count(roles, "intruder") === 1 && count(roles, "member") === roles.length - 1 && roles.length >= 3;
+  return count(roles, "block") === roles.length && labelled === roles.length;
+}
+
+export const PlantedTreeCaseSchema = z.strictObject({
+  id: SlugSchema,
+  task: TreeJudgeTaskSchema,
+  expected: z.enum(["YES", "NO"]).optional(),
+  basis: z.string().regex(/^[\x20-\x7e]+$/),
+  reports: z.array(PlantedReport).min(2).max(10),
+}).superRefine((planted, ctx) => {
+  const labelled = planted.reports.filter(report => report.event !== undefined && report.occurrence !== undefined).length;
+  if (!holdsOneAnswer(planted.task, planted.reports.map(report => report.role), labelled)) {
+    ctx.addIssue({ code: "custom", message: `A planted ${planted.task} case needs that task's roles`, path: ["reports"] });
+  }
+  if ((planted.expected !== undefined) !== isVerdictTask(planted.task)) {
+    ctx.addIssue({ code: "custom", message: "Only a yes-or-no task states its expected verdict", path: ["expected"] });
+  }
+});
+export type PlantedTreeCaseDeclaration = z.infer<typeof PlantedTreeCaseSchema>;
+
+export type PlantedTreeSubject = z.infer<typeof PlantedReport> & { story_key: string };
+export type PlantedTreeCase = {
+  case_id: string;
+  task: TreeJudgeTask;
+  /** Spelled as the judge's answer to this task is spelled. */
+  expected: string;
+  subjects: PlantedTreeSubject[];
+};
+
+/** Each declared case with stand-in story keys, so its answer reads like any judged answer. */
+export function listPlantedTreeCases(declared: readonly PlantedTreeCaseDeclaration[]): PlantedTreeCase[] {
+  return declared.map(planted => {
+    const case_id = `planted-${planted.id}`;
+    const subjects = planted.reports.map((report, index) => ({
+      ...report, story_key: createHash("sha256").update(`${case_id}/${index}`).digest("hex"),
+    }));
+    const keys = subjects.map(subject => subject.story_key);
+    const expected = planted.expected ?? (isOddTask(planted.task)
+      ? subjects.find(subject => subject.role === "intruder")!.story_key
+      : encodeGrouping({
+        events: groupByLabel(keys, (_, index) => String(subjects[index]!.event)),
+        occurrences: groupByLabel(keys, (_, index) => `${subjects[index]!.event}/${subjects[index]!.occurrence}`),
+      }));
+    return { case_id, task: planted.task, expected, subjects };
+  });
+}

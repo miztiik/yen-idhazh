@@ -3,7 +3,7 @@
     {
       "id": "what-the-sources-supplied",
       "title": "",
-      "panels": ["top-voices", "feed-health", "feeds-failed", "fetch-time"]
+      "panels": ["top-voices", "feed-health", "feeds-failed"]
     },
     {
       "id": "where-the-sources-stand",
@@ -21,7 +21,7 @@
       "panels": ["article-kinds", "article-sentiment", "article-stances"]
     }
   ],
-  "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "fetch-time", "retiring", "ranking-discount", "why-chosen",
+  "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "retiring", "ranking-discount", "why-chosen",
     "article-kinds", "article-sentiment", "article-stances"],
   "polarity": {
     "source-health": "higher-is-better",

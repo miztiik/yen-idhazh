@@ -1,9 +1,7 @@
-/** Do the services that analyse text hold their settings, and name only committed encoder presets? */
+/** Does spaCy hold its settings, and do text services name only committed encoder presets? */
 import { z } from "zod";
-import { GlinerServiceSettingsSchema } from "../../../text-analysis-caller/src/contracts/gliner-wire.schema";
+import { TopicMetricsRegistrySchema } from "@idhazh/common-contracts/config-files/topic-metrics";
 import { SpacyServiceSettingsSchema } from "../../../text-analysis-caller/src/contracts/spacy-wire.schema";
-import { loadCallerSettings } from "../../../text-analysis-caller/src/contracts/caller-settings.schema";
-import { glinerLabels } from "../../../text-analysis-caller/src/collect-results";
 import { EncoderPresetSchema, EncoderSettingsSchema } from "../../../../services/text-encoder/src/declare-encoder-contracts";
 import { SearchSettingsSchema } from "../../../../services/text-encoder/src/declare-search-contracts";
 import { loadQualitySettings } from "../../../../services/track-topics/src/declare-quality-settings";
@@ -23,7 +21,6 @@ const PRESET_REFERENCES = {
     .transform((settings) => settings.encoder.preset_file),
 };
 const SCHEMAS = {
-  "text-analysis/gliner/settings.json": GlinerServiceSettingsSchema,
   "text-encoder/search-settings.json": SearchSettingsSchema,
   "text-encoder/settings.json": EncoderSettingsSchema,
 };
@@ -31,12 +28,11 @@ const SCHEMAS = {
 export const textServiceCheck: ConfigCheck = {
   name: "text service settings",
   files: () => [
-    "text-analysis/caller.json", "text-analysis/settings.json", ...Object.keys(SCHEMAS), ...PRESETS,
-    "track-topics.json", "topic-quality.json",
+    "text-analysis/settings.json", ...Object.keys(SCHEMAS), ...PRESETS,
+    "track-topics.json", "topic-quality.json", "topic-metrics.json",
   ],
   async run(tree) {
-    const spacy = await hold(tree, "text-analysis/settings.json", SpacyServiceSettingsSchema);
-    loadCallerSettings(tree.root, glinerLabels(spacy));
+    await hold(tree, "text-analysis/settings.json", SpacyServiceSettingsSchema);
     for (const [file, schema] of Object.entries(SCHEMAS)) await hold<unknown>(tree, file, schema);
     for (const file of PRESETS) await hold(tree, file, EncoderPresetSchema);
     for (const [file, reference] of Object.entries(PRESET_REFERENCES)) {
@@ -46,5 +42,6 @@ export const textServiceCheck: ConfigCheck = {
     }
     await loadTrackTopicsSettings(tree.root);
     await loadQualitySettings(tree.root);
+    await hold(tree, "topic-metrics.json", TopicMetricsRegistrySchema);
   },
 };

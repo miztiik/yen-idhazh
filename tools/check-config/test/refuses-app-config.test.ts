@@ -1,4 +1,4 @@
-/** Does the config check refuse every config/idhazh.json edit the Python loader and tests refuse? */
+/** Which config/idhazh.json edits does the config check refuse? */
 import { expect, test } from "bun:test";
 import { appConfigCheck } from "../src/checks/check-app-config";
 import { committed, expectRefused, put, refusalOf, type Json } from "./refuse-edited-config";
@@ -27,10 +27,9 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
     "live/", "live//telemetry", ".live", "live.", "live.lock", "live~1", "live^1", "live:bad", "live?bad", "live*bad",
     "live[0]", "live\\bad"]),
   ...each("ledger.live_max_tail_days", [0, -1, 32]),
-  ...each("ledger.native_ledger_timeout_seconds", [0]),
   ...each("text_analysis.base_url", ["http://192.168.1.20:3020", "http://a-box:3020", "https://analysis.example:3020",
     "http://127.0.0.1", "http://127.0.0.1:3020/api", "127.0.0.1:3020"]),
-  ["listens on", set("text_analysis.base_url", "http://127.0.0.1:3021")],
+  ["listens on", set("text_analysis.base_url", "http://127.0.0.1:3022")],
   ...each("text_analysis.language", ["EN", "en-US", "e", "english", ""]),
   ...each("text_analysis.max_response_bytes", [0, true]),
   ...each("evaluation.max_window_response_bytes", [0, true]),
@@ -89,6 +88,7 @@ const refused: [knob: string, edit: (app: Json) => void][] = [
   ["text_fields", set("classification_encoding.comparison_groups.0.text_fields", ["definition", "definition"])],
   ["minimum_similarity", set("classification_encoding.comparison_groups.1.minimum_similarity", null)],
   ["ambiguity_margin", set("classification_encoding.comparison_groups.1.ambiguity_margin", 0.1)],
+  ["allowed only for lenses", set("classification_encoding.comparison_groups.0.minimum_similarity_by_id", { ai: 0.3 })],
   // Retired spellings, each refused by the name it carries.
   ...Object.entries({
     "": "prune finetune council drift",

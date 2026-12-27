@@ -3,7 +3,7 @@
   "version": "2026.12.17",
   "private": true,
   "type": "module",
-  "description": "Supervise independent spaCy and GLiNER loopback APIs, collect validated extraction and classification results, and render escaped Markdown reports.",
+  "description": "Supervise the spaCy loopback API, collect validated extraction results, and render escaped Markdown reports.",
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test"

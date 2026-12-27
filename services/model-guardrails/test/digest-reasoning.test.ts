@@ -23,7 +23,6 @@ import { readGuardrailsTestModel } from "./read-guardrails-test-model";
 const CONFIG = join(fileURLToPath(new URL("../../../", import.meta.url)), "config");
 const THINKING_PRESET = "models/qwen3.5-9b-q4km-thinking.json";
 const PLAIN_PRESET = "models/ornith-1.5-9b-q4km.json";
-// The Python copy runs this sentence under the same preset name in `backend/tests/contracts/test_summarizer_reasoning.py`.
 const refusal = (preset: string) => `The digest sets summarizer_reasoning.mode "on", but ${preset} declares no thinking_close, `
   + 'so its model cannot think. Remove summarizer_reasoning, set its mode "off", or name a preset that declares thinking_close.';
 const reply = (message: Record<string, unknown>) => ({ choices: [{ message }] });

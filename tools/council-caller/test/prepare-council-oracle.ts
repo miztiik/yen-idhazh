@@ -102,8 +102,9 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard] = await Promise.all([
+  const [app, guard, similarity] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
+    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
     "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
@@ -114,6 +115,7 @@ export async function oracleArchive(scratchRoot = join(ROOT, "backend", "var")) 
     "judges/content-similarity-canaries.json", guardrails, content,
     app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
     guard.self_checks_file, guard.prompt_file,
+    "topic-metrics.json", ...Object.values<string>(similarity.tree_cases.prompt_files),
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
     ...Array.from(inputs, name => `config/${name}`));
@@ -184,6 +186,15 @@ export async function prepareOracle(input: {
     await putFile(root, roster, JSON.stringify({
       ...held, shard_timeout_minutes: held.shard_preamble_minutes + held.shard_wrap_up_minutes + 1,
     }));
+  } else if (input.failure === "observation") {
+    // Observations are shared by model file, so the refused judge needs a model the guardrails judge does not serve.
+    const path = `config/judges/${CONTENT}.json`, own = "models/similarity-only.json";
+    const held = await Bun.file(join(root, path)).json();
+    const preset = await Bun.file(join(root, "config", held.models_file)).json();
+    await putFile(root, `config/${own}`, JSON.stringify({
+      ...preset, summarizer: { ...preset.summarizer, file: "similarity-only.gguf" },
+    }));
+    await putFile(root, path, JSON.stringify({ ...held, models_file: own }));
   }
   const config = await loadGuardrailsConfig(join(root, "config"), {
     LLAMA_CPP_BUILD: (await recordedGuardrails()).build,

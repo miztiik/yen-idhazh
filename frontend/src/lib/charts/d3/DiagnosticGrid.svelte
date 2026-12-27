@@ -94,6 +94,13 @@
 	th.chosen { text-decoration: underline; }
 	td.chosen { border-block-color: var(--color-rule-strong); }
 	.labels td { padding: var(--space-2); }
+	/* A count over a strong fill keeps its own ground, so it reads on any colour. */
+	.labels td span {
+		display: inline-block;
+		padding-inline: var(--space-1);
+		border-radius: var(--console-control-radius);
+		background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+	}
 	.labels td.diagonal { border-color: var(--color-rule-strong); }
 	td button {
 		color: inherit;

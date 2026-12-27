@@ -318,10 +318,10 @@ test.describe('Panel handoff', () => {
 	});
 
 	test('Hardware token history spans staged, bridged and live rows but withholds warnings after a file fails', async ({}, info) => {
-		const rowsForTokens = (date: string, input: number, run: number, visualAsked = false) => ({
+		const rowsForTokens = (date: string, input: number, run: number) => ({
 			date, run_id: `${date}-${run}`, input_tokens: input, output_tokens: 50, model_id: 'test-model',
 			model_quantisation: 'test-quantisation', n_ctx_configured: 2048, n_parallel: 1, n_threads: 2, n_batch: 8,
-			temperature: 0.25, label_budget_tokens: null, summary_budget_tokens: 64, run_visual_decision: visualAsked
+			temperature: 0.25, summary_budget_tokens: 64
 		});
 		const roots = rootsFor(info.outputPath('token-history'));
 		const tokens = 'item-health';
@@ -330,8 +330,8 @@ test.describe('Panel handoff', () => {
 			{ covers: stageDay, rows: [rowsForTokens(stageDay, 100, 1)] },
 			{ covers: archiveDay, rows: [rowsForTokens(archiveDay, 100, 1)] }
 		]);
-		// One run whose articles differ on whether the model was asked for a chart.
-		const current = [rowsForTokens(liveDay, 250, 1), rowsForTokens(liveDay, 250, 1, true)];
+		// Two articles of one run add up in its day total.
+		const current = [rowsForTokens(liveDay, 250, 1), rowsForTokens(liveDay, 250, 1)];
 		const live = await writeLiveDay(roots.live, tokens, liveDay, current);
 		writeLiveManifest(roots.live, {
 			generated_at_utc: generated, max_tail_days: 7,

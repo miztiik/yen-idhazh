@@ -19,7 +19,7 @@ function decideLabels(batch: DigestLabelBatchInput) {
     item_id: item.item_id,
     section_id: item.kind === "semantic" ? chooseSection(item.sections) : null,
     tags: (item.kind === "semantic"
-      ? Object.entries(item.tags).filter(([, score]) => score >= batch.tags.floor).map(([id]) => id)
+      ? Object.entries(item.tags).filter(([id, score]) => score >= batch.tags.floors[id]!).map(([id]) => id)
       : [...item.matched_tags]).sort(),
   }));
 }

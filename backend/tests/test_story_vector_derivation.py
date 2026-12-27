@@ -27,8 +27,6 @@ from idhazh.story_dataset.vector_derivation import derive_gemma
 from idhazh.story_dataset.vectors import model_matrix, register_extension
 from idhazh.story_dataset.workers import export_batch, import_submission
 
-pytestmark = pytest.mark.contract
-
 
 def native_fixture(root: Path) -> VectorSnapshot:
     _, vectors = registered_candidate(root)

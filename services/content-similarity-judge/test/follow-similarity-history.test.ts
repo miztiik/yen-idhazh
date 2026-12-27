@@ -52,12 +52,12 @@ test("a prior held interval steers only with complete and comparable evidence", 
     .toBeUndefined();
 });
 
-test("a newer old-scale threshold and another preset cannot seed a cluster draw", async () => {
+test("a newer old-scale threshold and another score identity cannot seed a cluster draw", async () => {
   const encoder = {
     model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
     runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192,
   } as const;
-  const recipe = { recipe_sha256: "a".repeat(64), encoder };
+  const recipe = { recipe_sha256: "a".repeat(64), score_sha256: "e".repeat(64), encoder };
   const scorer = recipeScorer(recipe);
   const record = (date: string, scorer_model: string, lower_threshold_after: number) => ({
     date, run_id: `${date}-1`, attempt: 1,
@@ -66,7 +66,7 @@ test("a newer old-scale threshold and another preset cannot seed a cluster draw"
   const compatible = record("2026-12-03", scorer, 0.71);
   const foreign = [
     record("2026-12-04", "all-minilm-l6-v2-quantized", 0.62),
-    record("2026-12-05", recipeScorer({ ...recipe, encoder: { ...encoder, preset_sha256: "d".repeat(64) } }), 0.65),
+    record("2026-12-05", recipeScorer({ ...recipe, score_sha256: "d".repeat(64) }), 0.65),
   ];
   const read = (rows: ReturnType<typeof record>[]): CouncilLedgerRead => async () => ({ rows, complete: true });
   expect((await followSimilarityHistory(read(foreign), "2026-12-06", 3, scorer)).latest).toBeUndefined();

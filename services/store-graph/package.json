@@ -1,0 +1,27 @@
+{
+  "name": "@idhazh/store-graph",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Job-local API holding the topic graph (typed nodes, edges, aliases, changes and merge or split proposals) in one SQLite file whose database refuses a broken tree. Bun's built-in SQLite; Hono, Zod and shared contracts host and validate it; no published-site bytes.",
+  "exports": {
+    "./contracts": "./src/declare-graph-contracts.ts",
+    "./paths": "./src/declare-api-paths.ts",
+    "./config": "./src/load-graph-config.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "link:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

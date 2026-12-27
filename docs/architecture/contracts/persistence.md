@@ -1,8 +1,8 @@
 # Ledger Persistence Under state/raw and state/compact
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
-How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the Parquet engine is replaced. The owner is the TypeScript package `packages/ledger-file-writer`; Python operator tools call its bounded command adapter in `backend/idhazh/native_ledger.py`. Historical files retain their recorded provenance, including the retired Python writer names. The registry and lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
+How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the Parquet engine is replaced. The owner is the TypeScript package `packages/ledger-file-writer`. Historical files retain their recorded provenance, including the retired Python writer names. The registry and lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
 ## The two roots
 
@@ -113,9 +113,8 @@ the engine builds them from a hash map whose seed advances with every map it
 has built.
 
 `serializeCompactIndex` and `parseCompactIndex` write and read a compact index.
-Their native tests hold the byte shape and refusal behavior without a Python
-renderer. `parseCompactIndex` refuses a version it does not read before it
-reads anything else.
+Their native tests hold the byte shape and refusal behavior. `parseCompactIndex`
+refuses a version it does not read before it reads anything else.
 
 The same package exposes the bounded native day and Parquet readers. Day reads
 prefer yearly, monthly and daily compact indexes before raw files, and verify
@@ -134,7 +133,7 @@ For an ordinary paused or retired ledger, a raw write returns a structured
 `ledger_write_skipped` warning and writes nothing. Raw writes from `migrate`,
 `run-tasks` and `history` still run for maintenance; compact writes remain
 available for stored rows. These rules apply at the TypeScript package
-boundary; Python operator code has no separate write lifecycle.
+boundary.
 
 From `packages/ledger-file-writer`, `bun run check` type-checks the package and
 `bun run test` runs the TypeScript unit tests, including real WASM writes,
@@ -142,8 +141,7 @@ Arrow readback and interrupted-write behavior. The tests use bounded recorded
 compatibility fixtures and validate the actual Parquet footer, typed schema,
 stored rows, digest and identifiers without starting Python. CI runs these
 package commands for code changes; its package step adds no Python install or
-reader invocation. Python contract gates validate the native response contract
-where a Python caller remains.
+reader invocation.
 
 Public readers can reuse `describeObjectSchema` and `appendIdentityColumns`
 to obtain the writer's declared stored columns, and `digestRows` to reproduce
@@ -153,11 +151,6 @@ schema mapping and canonical serializer as writes; they introduce no new byte
 format. The public-import integrity test reads an actual native Parquet file
 and reproduces its footer digest. The bounded planner reader and its completion
 proof limits are described in [feed-partitioning.md](../sources/feed-partitioning.md).
-
-For a Python-owned row contract, `backend/tests/contracts/test_native_typescript_bindings.py`
-holds the native projection equal to the Pydantic JSON Schema in field name,
-order, logical type and nullability
-([what holds the copy in step](schemas.md#python-owned-ledger-rows)).
 
 **`readStoredLedgerFile` answers which validated rows one committed Parquet file holds, whatever layout it was written in.** It decodes the file by its own column names, proves the canonical row digest, recomputes `unit_id` and `file_id` from the envelope, checks that the path and envelope name the same tier, period and day, and returns every row beside its `RowIdentity`. A ledger declares its history once as a `LedgerAdmission` (`packages/ledger-file-writer/src/declare-ledger-admission.ts`): the current contract first, accepted older contracts, any retired-column migration, and whether a hybrid row keeps its recorded `version`. Unknown columns, invalid identity, unsafe numeric readings, planner files and unreadable containers are refused. Ledger-specific hooks retain the exact historical evidence the ledger needs; the host reader keeps every original cell and exposes normalization only as a separate view. Each refusal is one closed `StoredLedgerFileRefused.reason`, and none repeats fetched file text ([Guardrail #11](../../../CLAUDE.md)). Native tests cover admission and refusal with real Parquet bytes.
 
@@ -235,7 +228,7 @@ reads; the current planner writes no new rows to it.
 `readPrivateRawDay` is the bounded raw-day reader. It takes a named registration and UTC day, opens only that day's configured files, verifies each envelope and row, and returns one admitted file at a time. `readStoredLedgerFile` verifies a named committed file and returns its validated rows plus identity. `LEDGER_DECLARATIONS` supplies the settlement rule; readers never infer one from the caller's row shape.
 
 `run-shards` alone retains the original envelope's `written_at_ms` and `file_id`
-on each stored row as `RunShardsProvenance`. Its latest numeric correction wins
+on each stored row. Its latest numeric correction wins
 by that order; a later null cannot erase a count. Daily and reopened-month
 packing retain the original order, not the packing clock. This ledger-specific
 rule does not change how any other ledger settles. Missing count provenance is
@@ -245,7 +238,7 @@ a named read refusal.
 
 ## What an index entry says
 
-`state/compact/<folders>/index/<period>.json` is a `CompactIndex`, declared in `backend/idhazh/contracts/ledger_index.py`. `entries` lists live files and `coverage` records periods without files. Each list is ordered by what the record covers, and a period cannot be in both. On a yearly index, the optional `expired_through` records the newest deleted UTC year; neither list can contain a year at or before it. The compaction works out where its next pass starts from the newest records across both lists and this expiry mark ([ledger-compaction.md](../publishing/ledger-compaction.md#yearly-expiry)).
+`state/compact/<folders>/index/<period>.json` is a compact index, declared as `CompactIndexSchema` in `packages/common-contracts/src/schemas/ledger-index.schema.ts`. `entries` lists live files and `coverage` records periods without files. Each list is ordered by what the record covers, and a period cannot be in both. On a yearly index, the optional `expired_through` records the newest deleted UTC year; neither list can contain a year at or before it. The compaction works out where its next pass starts from the newest records across both lists and this expiry mark ([ledger-compaction.md](../publishing/ledger-compaction.md#yearly-expiry)).
 
 | Field | What it says |
 | --- | --- |
@@ -268,23 +261,23 @@ a named read refusal.
 
 **A ledger the compaction tends is read from one source for each requested day.** `readLedgerDay` asks the three compact indexes in precedence order - year, month, day - and falls back to raw files only when no index covers that day. The raw files of a day a compact index names are a re-run waiting for the next compaction and are not double-read. A fixed-name command selects the ledger and UTC days before opening any data file.
 
-**`load_days` settles each day on its own.** So a key that carries no date - the eval ledger's - is settled within a day and never across days; only a whole-ledger read keeps one row across every day. Data explorer queries that want the newest holdout mark for a pair across several days must choose it in the query.
+**`readOperatorLedgerDays` settles each day on its own.** So a key that carries no date - the eval ledger's - is settled within a day and never across days; only a whole-ledger read keeps one row across every day. Data explorer queries that want the newest holdout mark for a pair across several days must choose it in the query.
 
 **A hole is served and reported.** From the first day the compact periods cover to the newest day they reach, every day must be named. A day that is not is a hole: its rows went somewhere no reader finds them. It is logged by name, and any raw files it still has are read. An index this build cannot read is read as absent, with a warning, so the reader serves the raw files it can still find rather than nothing.
 
 **Coverage serves its days without a file.** The reader does not fetch a file for an `empty` period or a `lost` day. It warns by name for lost dates.
 
-Python operator reads use `native_ledger.load_days` with a named list. The adapter sends one bounded request to
-`backend/digest-publication/src/read-operator-ledger-command.ts`; it never
-implements a second Parquet reader or whole-history walk.
+The operator readers in `backend/digest-publication/src/read-operator-ledger.ts`
+take a named list of days (`readOperatorLedgerDays`); the hand-run labelling
+tools read a ledger's retained history with `readOperatorLedgerHistory`.
 
 ## The envelope inside the file
 
-**A filename carries identity, never meaning.** What a file holds is written inside it, as `FileEnvelope` (`backend/idhazh/contracts/file_envelope.py`): the parquet footer's key-value metadata, or the first line of a JSON-lines file. Every value is a string, `attempt` and `shard` are zero-padded to two digits, and `period` and `built_from` are absent on a raw file. `row_count` is not a key: the parquet footer carries it already.
+**A filename carries identity, never meaning.** What a file holds is written inside it, as `FileEnvelopeSchema` (`packages/common-contracts/src/schemas/envelope.schema.ts`): the parquet footer's key-value metadata, or the first line of a JSON-lines file. Every value is a string, `attempt` and `shard` are zero-padded to two digits, and `period` and `built_from` are absent on a raw file. `row_count` is not a key: the parquet footer carries it already.
 
 **The envelope refuses a key it does not declare**, and it looks for one before it looks for a missing key. So a file that still carries a retired key is refused by that key's name, and never read as a file that is only missing a key.
 
-**A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each model's before-validator.
+**A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each row schema's preprocessor.
 
 **Raw row identity follows the stored ledger, not the requested projection.**
 In the shared TypeScript Parquet and legacy JSON-lines readers, `item-health`,
@@ -311,10 +304,8 @@ reader still admits historical JSON lines only through the finite writer and
 container pairs declared by the envelope contract.
 
 The `ledger` block of `config/idhazh.json` owns file formats, compression,
-browser and live-source addresses, the live tail window, the native process
-bound and the extension origin. `native_ledger_timeout_seconds` bounds one
-retained Python hand tool's native reader process; a timeout refuses that read
-rather than returning a partial result. `engine_extension_repository` names
+browser and live-source addresses, the live tail window and the extension
+origin. `engine_extension_repository` names
 where the query engine downloads its add-ons
 ([the panel reader](../publishing/how-the-query-door-answers-a-panel.md)).
 The compact compression trade-off is measured in
@@ -323,30 +314,28 @@ The compact compression trade-off is measured in
 ### The column types
 
 `packages/ledger-file-writer/src/row-schema.ts` derives one Arrow field tree from
-the Zod JSON Schema. Python-owned rows are bound to their Pydantic schema in
-`test_native_typescript_bindings.py`; the reader never infers a type from the
-first row's nullability.
+the Zod JSON Schema; the reader never infers a type from the first row's
+nullability.
 
-| Python annotation | Column type | Nullable |
+| The schema field | Column type | Nullable |
 | --- | --- | --- |
-| `str`, and every constrained string alias in `contracts/base.py` | string | no |
-| `uuid.UUID`, including a nested completion file identity | string in JSON UUID form | as annotated |
-| `int` | int64 | no |
-| `float` | float64 | no |
-| `bool` | bool | no |
-| any of those `\| None` | the same | yes |
-| a `StrEnum` | string, never a dictionary column | as annotated |
-| an `IntEnum` | int64 | as annotated |
-| `tuple[str, ...]`, of `str` or any alias or `StrEnum` | list of string | as annotated |
-| a `Literal[...]` whose every choice is a plain `str` | string | as annotated |
-| a `Literal[...]` whose every choice is a plain `int` | int64 | as annotated |
-| anything else | a `TypeError` naming the field | - |
+| a string, including every constrained string | string | no |
+| a UUID, including a nested completion file identity | string in JSON UUID form | as declared |
+| `z.int()` | int64 | no |
+| `z.number()` | float64 | no |
+| `z.boolean()` | bool | no |
+| any of those `.nullable()` | the same | yes |
+| a string enum or literal | string, never a dictionary column | as declared |
+| an integer enum or literal | int64 | as declared |
+| a boolean literal | bool | as declared |
+| an array | list of the item's type | as declared |
+| an object | struct of its fields | as declared |
+| a union that reduces to no one type, or anything else | a `TypeError` naming the field | - |
 
-A UUID keeps the string that `model_dump(mode="json")` produces. Pydantic
-validates the UUID and any required version when reading it back; the Arrow
-column does not replace contract validation.
+A UUID keeps its string. The row schema checks the UUID and any required version
+when reading it back; the Arrow column does not replace contract validation.
 
-A date stays a string: it is a stamp a person reads in a diff and in a path, and a second type would be a second spelling of one value. The tuple row is there for `FeedRetirementRow`, whose evidence is a tuple of run ids and a tuple of dates. An `IntEnum` - `ItemHealthRow`'s `tier` is one - stays its number, the value its JSON form already carries, so a query filters on the number a person reads in the contract. A fixed choice, such as the judge's model name, is stored as its value. A choice set that mixes types, or holds a `bool`, `None` or an enum member, is refused by name: its column would not say what it holds.
+A date stays a string: it is a stamp a person reads in a diff and in a path, and a second type would be a second spelling of one value. The list row is there for `FeedRetirementRow`, whose evidence is a list of run ids and a list of dates. A numeric enum - the item-health row's `tier` is one - stays its number, the value its JSON form already carries, so a query filters on the number a person reads in the contract. A fixed choice, such as the judge's model name, is stored as its value. A choice set that mixes types is refused by name: its column would not say what it holds.
 
 ## Swapping the engine
 
@@ -369,7 +358,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 | --- | --- | --- | --- |
 | feed retirements | none now; the rows already filed stay readable | native historical reader and Data explorer | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `persistLedger` in `@idhazh/ledger-file-writer` | Data explorer, for its selected period | the day its `date` names |
-| item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | the Console and Digest Publisher for named days; Python operator tools through `native_ledger.load_days` | the day its `date` names |
+| item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | the Console and Digest Publisher for named days | the day its `date` names |
 | summary-quality-evals, the eval ledger | Digest Record and Digest Publisher use the same ledger writer as item-health. A read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)). | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |
 | counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
@@ -385,8 +374,7 @@ Every ledger whose rows a later run settles files through the door. The table sa
 
 Each writer names the commit its run checked out. Digest Record and Digest
 Publisher bind that revision at trusted startup, a scheduled Gardener shard reads
-`GITHUB_SHA`, and a Gardener hand run takes `--git-sha`. Python hand tools reach
-these ledgers only through the bounded native command adapter.
+`GITHUB_SHA`, and a Gardener hand run takes `--git-sha`.
 
 The [Council collector](../publishing/llm-council.md#units-judge-and-only-the-collecting-job-writes)
 records the selected commit, workflow attempt, job name and Council run in the
@@ -404,9 +392,7 @@ its own producer but retains the same run, attempt and commit.
 
 **The TypeScript writer's measured cost (2026-10-21) is local, not a GitHub runner estimate.** Apache Arrow 21.2.0 builds typed tables, `parquet-wasm` 0.9.0 writes Parquet, and Zod 4.6.7 validates rows; their beneficiary is every TypeScript ledger producer. The installed package-file bytes in this checkout's production dependency trees total 37,396,601 bytes (35.66 MiB), including the local contracts source, its separately installed Zod, and Apache Arrow's Node type dependency. On Bun 1.3.13, Windows x64, with a 12th Gen Intel Core i7-1265U (10 cores, 12 logical processors, 31.8 GiB memory), one registered one-row raw write with Snappy compression took 426.52 ms with a cold WASM start and 47.15 ms and 41.90 ms on the next two writes. The loaded WASM memory buffer was 3,407,872 bytes (3.25 MiB). These measurements describe this local machine only.
 
-The Python base install no longer includes a Parquet engine. Its retained hand
-tools start the native reader as an explicit subprocess only when an operation
-asks for ledger rows.
+The Python package includes no Parquet engine and reads no ledger.
 
 ## Design rationale
 
@@ -436,12 +422,6 @@ independently. Caching by compact period, not by answer row, preserves lost-day,
 coarsest-period and declaration-owned settlement behavior without retaining
 repository data across commands.
 
-**2026-12-25: the native process wait is an operator knob, not an indefinite
-read.** A hand tool can run on hardware slower than the machine that measured one
-ledger, so a fixed source limit would be brittle. The configured wait can change
-without a code edit, but expiry still refuses the read rather than claiming a
-partial result.
-
 **2026-12-22: an unreadable source is a refusal, and setting it aside is the caller's decision.** The Gardener moves a file its reader refuses to a set-aside folder and packs the rest; the maintainer only refuses it. Moving a committed file changes what a commit holds, which the orchestrator owns, and a maintainer that moved it inside a pack would hide the move from the commit it belongs to. The cost is one more call after a bad file: the caller names the sources again without it.
 
 **2026-12-22: a host layout reaches the unchanged writer as a contract, so the writer knows nothing about hosts.** The writer holds every row to one contract. A host file's columns depend on the rows it holds, so the maintainer reads a host period whole, chooses the layout, and builds a contract with every column of that layout, padding a nullable cell and refusing a cell the layout lacks. The cost is that a host period is read whole before it is written; the committed host year is 2,347 rows, so it is small. A second ledger whose layout depends on its rows would use the same `unionLayout` hook, not a branch in the writer.
@@ -455,8 +435,7 @@ Trial traces use `state/raw/traces/pipeline-tests/<case>/<YYYY>/<MM>/<DD>/` but 
 **2026-10-21: the native ledger package uses native tests.** Its developer
 lifecycle and CI do not execute Python. Real WASM writes are checked through
 `parquet-wasm` and Apache Arrow against bounded compatibility fixtures.
-TypeScript is the write and read authority; Python only validates the bounded
-response from the native operator command.
+TypeScript is the write and read authority.
 
 **2026-10-26: A checkpoint names evidence by file name, never by a local path.** An evidence reference is the file a check read. A path on one person's machine names that person, so the store refuses an absolute reference on save (`backend/idhazh/story_dataset/portable_evidence.py`). Free text follows the same rule: a local file keeps its name, and a folder-only path becomes `<local folder>`. A one-off re-key applied this to the retained checkpoints, recomputing every identity that depends on the change and restoring the result through the same reference checks a normal load runs.
 
