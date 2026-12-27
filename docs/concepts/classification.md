@@ -150,15 +150,17 @@ change desk assignment or the phrase fallback.
 
 The tag floors were set on 2026-12-27 from each tag's highest-scoring articles of
 2026-12-17 to 2026-12-26 (7,285 articles, 2,141 with their full text), judged by
-headline and summary:
+headline and summary. Each floor sits where right answers thin out: at least 8 in
+10 articles scoring within 0.01 above it were right, and fewer than 8 in 10 of
+those within 0.01 below it.
 
-| Tag | Floor | Articles at or above it |
-| --- | --- | --- |
-| `china` | 0.33 | 86 |
-| `chips` | 0.35 | 71 |
-| `cyber` | 0.38 | 104 |
-| `markets` | 0.35 | 9 |
-| `trade` | 0.38 | 103 |
+| Tag | Floor | Articles at or above it | Right among them |
+| --- | --- | --- | --- |
+| `china` | 0.33 | 86 | 93% |
+| `chips` | 0.34 | 83 | 92% |
+| `cyber` | 0.38 | 104 | 92% |
+| `markets` | 0.33 | 23 | 83% |
+| `trade` | 0.36 | 136 | 90% |
 
 `war` has no floor of its own. Book and film pieces scored as high as war
 stories, so no floor separates them, and it keeps the group floor of 0.84, which
@@ -216,10 +218,10 @@ organisation. A configured name or alias supplies the identity evidence; the
 similarity and ambiguity rules only help choose among evidenced candidates.
 
 **Why the tag floors differ.** The score a right article reaches depends on the
-tag's definition text: cyber stories score 0.40 to 0.69 and China stories 0.31
-to 0.47, so one floor would drop most China tags or admit wrong cyber tags. No
-labelled reference set establishes their accuracy, so they are not reported as
-measured quality.
+tag's definition text: the clearest cyber stories score 0.50 to 0.69, and the
+clearest China stories under 0.48, so one floor would drop most China tags or
+admit wrong cyber tags. No labelled reference set establishes their accuracy, so
+they are not reported as measured quality.
 
 **Why new day records omit comparison diagnostics.** Comparison scores are used
 to decide configured article fields during the consuming run. Persisting a
