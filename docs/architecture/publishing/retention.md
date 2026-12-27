@@ -159,10 +159,12 @@ It is not a reason to prerender new charts; new rendering follows the
 
 ## A collection GitHub holds: artifacts and workflow runs
 
-`workflow-artifacts` and `workflow-runs` are separate gardener tasks. Their
-declarations set the age, ceiling and dry-run mode. Each API deletion costs a
-request, so the ceiling also limits work against GitHub's request allowance.
-Use the same per-member failure and resume rules as file cleanup.
+`workflow-artifacts`, `workflow-runs` and `leftover-workflow-runs` are separate
+gardener tasks. Their declarations set the age, ceiling and dry-run mode. Each
+API deletion costs a request, so the ceiling also limits work against GitHub's
+request allowance. Use the same per-member failure and resume rules as file
+cleanup. `leftover-workflow-runs` picks runs by where they ran rather than by
+age ([the collection tasks](idhazh-gardener.md#the-collection-tasks)).
 
 Pipeline-test prose remains in expiring artifacts, while its committed telemetry
 retains measurements. The numbers cannot reconstruct the fetched article or the

@@ -35,7 +35,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 6 | Read classification through the query door | 4, 5 | C | DONE #2803 | friendly-spork | #2803 | - |
 | 7 | Read the feed record through the query door and drop the build-time seed | - | C | DONE #2815, #2818 | friendly-spork | #2815, #2818 | - |
 | 8 | Draw fetch time, source health and yield as time series | 7 | C | DONE #2824 (source health and yield; the fetch-time part is superseded, because no ledger keeps fetch timings) | friendly-spork | #2824 | - |
-| 9 | Carry section and tags on the item-health row | 6 | D | COLLAPSED (superseded by Row 4 of [item-health and own Python](20261226-item-health-and-own-python-plan.md), which adds `section_ids` and `tags`) | - | - | - |
+| 9 | Carry section and tags on the item-health row | 6 | D | COLLAPSED (superseded by #2860, which adds `section_ids` and `tags`) | - | - | - |
 | 10 | Draw Sections and Tags through the query door | 6, 9 | D | PENDING | - | - | - |
 | 11 | Move the article kind colours into the appearance config | 6 | E | DONE #2803 | friendly-spork | #2803 | - |
 | 12 | Reword the personal-sphere stance question | - | F | PENDING | - | - | - |
@@ -183,7 +183,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 
 ## 10. Row 9 - Carry section and tags on the item-health row
 
-Superseded: the [item-health and own Python plan](20261226-item-health-and-own-python-plan.md) adds `section_ids` and `tags`, each a list of distinct slugs, in its Row 4. Row 10 reads those two columns.
+Superseded: #2860 added `section_ids` and `tags` to the item-health row, each a list of distinct slugs ([item health](../docs/architecture/sources/item-health.md)). Row 10 reads those two columns.
 
 ## 11. Row 10 - Draw Sections and Tags through the query door
 

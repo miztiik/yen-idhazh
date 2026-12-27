@@ -1,0 +1,42 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { buildChatSettings, buildModelLadder } from "../src/build-chat-settings";
+import { CHAT_MODELS_VERSION } from "../src/declare-chat-models";
+
+const model = (over: Record<string, unknown> = {}) => ({
+  version: CHAT_MODELS_VERSION, name: "Small", repo: "org/small", device: "wasm", dtype: "int8", external_data: false,
+  on_phones: true, download_mb: 100, licence_url: "https://example.test/licence", ...over,
+});
+const strategy = (automatic: string[], also_offered: string[] = []) =>
+  ({ version: CHAT_MODELS_VERSION, automatic, also_offered });
+const ladderOf = (named: ReturnType<typeof strategy>, files: Record<string, unknown>) =>
+  buildModelLadder(named, id => files[id]);
+
+test("the committed settings, strategy and model files make a ladder", () => {
+  const settings = buildChatSettings(file =>
+    JSON.parse(readFileSync(new URL(`../../../config/curious-chat/${file}`, import.meta.url), "utf8")));
+  expect(settings.ladder.length).toBeGreaterThan(0);
+});
+
+test("a model whose output limit leaves no room for a prompt is refused, naming the file", () => {
+  const committed = (file: string) =>
+    JSON.parse(readFileSync(new URL(`../../../config/curious-chat/${file}`, import.meta.url), "utf8"));
+  const files: Record<string, unknown> = {
+    "model-strategy.json": strategy(["a"]),
+    "models/a.json": model({ max_output_tokens: committed("settings.json").browser.context_tokens }),
+  };
+  expect(() => buildChatSettings(file => files[file] ?? committed(file))).toThrow("models/a.json: max_output_tokens");
+});
+
+test("Automatic's models come first, and each model file gives its id and what the GPU must offer", () => {
+  const files = { a: model(), b: model({ name: "Big", repo: "org/big", device: "webgpu", dtype: "q4f16" }) };
+  expect(ladderOf(strategy(["a"], ["b"]), files).map(step => [step.id, step.automatic, step.needs_shader_f16]))
+    .toEqual([["a", true, false], ["b", false, true]]);
+});
+
+test("a ladder that cannot work is refused, naming the file", () => {
+  expect(() => ladderOf(strategy(["a"], ["a"]), { a: model() })).toThrow("named once");
+  expect(() => ladderOf(strategy(["a"]), { a: model({ on_phones: false }) })).toThrow("phones");
+  expect(() => ladderOf(strategy(["a", "b"]), { a: model(), b: model({ name: "Other" }) })).toThrow("share one name");
+  expect(() => ladderOf(strategy(["a"]), { a: model({ gpu_block_bytes: 5 }) })).toThrow("models/a.json");
+});

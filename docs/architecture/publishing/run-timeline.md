@@ -6,7 +6,7 @@ What shape does the newest run's clock have, and where do its facts come from?
 
 The Pipelines `runTimelineQuery` reads native item-health cells at view time.
 The native contract is
-[`item_health.py`](../../../backend/idhazh/contracts/item_health.py).
+[`item-health-row.schema.ts`](../../../packages/common-contracts/src/schemas/item-health-row.schema.ts).
 The browser derives the clock in
 [`console/pipelines/run-timeline.ts`](../../../frontend/src/lib/console/pipelines/run-timeline.ts).
 There is no public monthly timeline, producer, retention knob or second row

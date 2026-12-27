@@ -110,8 +110,9 @@ dollars of annual revenue.
 ## Run it again
 
 Run the `curious-chat-eval` workflow from the Actions tab, with a list of case ids
-to answer only some. Its runs follow `browser.ladder`: each step as the processor
-it uses, and the first GPU step phones are offered also as a phone. It keeps the
+to answer only some. It answers with every model `model-strategy.json` names:
+each build as the processor it uses, and the first GPU build phones are offered
+also as a phone. It keeps the
 answers, the grades and the report, with every case, as artifacts.
 
 ## See also

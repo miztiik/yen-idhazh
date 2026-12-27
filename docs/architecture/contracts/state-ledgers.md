@@ -128,8 +128,7 @@ The saved `feed-health` record under `state/compact/feed-health/` has no publish
 `state/raw/item-health/` is the fastest-growing ledger in the table above. The
 console reads compact rows through the registry-bound query door and compact
 indexes; new raw rows wait for compaction. There is no monthly public telemetry
-projection. Python operator tools read named days through `native_ledger.load_days`
-([persistence.md](persistence.md#reading-a-whole-ledger)).
+projection.
 
 `state/raw/feed-retirements/` has no time bound, because a retirement is permanent, and no code reads it now. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
 

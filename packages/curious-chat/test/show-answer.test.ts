@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cleanStreamedText } from "../src/clean-streamed-text";
 import { describeAnswerRun } from "../src/describe-answer-run";
 import { orderCitedStories } from "../src/order-cited-stories";
+import { promptOpensReasoning, readAnswer } from "../src/read-answer";
 
 test("stories number by first citation, not by their place in the prompt", () => {
   const sentences = [{ cites: [2] }, { cites: [] }, { cites: [1, 2] }, { cites: [3] }];
@@ -10,6 +11,16 @@ test("stories number by first citation, not by their place in the prompt", () =>
 
 test("a streamed answer shows no citation mark, even a half-written one", () => {
   expect(cleanStreamedText("Rates rose [2]. **Banks** expect more [1")).toBe("Rates rose. Banks expect more");
+});
+
+test("an answer is what follows the reasoning, and none shows while it is unfinished", () => {
+  expect(readAnswer("<think>Weigh it.</think>\nRates rose.", false)).toBe("Rates rose.");
+  expect(readAnswer("Weigh it.</think>Rates rose.", promptOpensReasoning("<|assistant|>\n<think>\n"))).toBe("Rates rose.");
+  // Out of room while thinking: no answer, whether the model or its template opened the block.
+  expect(readAnswer("<think>Weigh it", promptOpensReasoning("<think></think>\n<|assistant|>\n"))).toBe("");
+  expect(readAnswer("Weigh it", true)).toBe("");
+  expect(readAnswer("Rates rose <thi", false)).toBe("Rates rose ");
+  expect(readAnswer("2 < 3", false)).toBe("2 < 3");
 });
 
 test("the lines under an answer name the model and its tokens in and out, and leave out what was not measured", () => {

@@ -359,11 +359,11 @@ export function homeShell(
 
 /** The cells of a CSV, quoting and all.
  *
- * The backend writes these with `csv.DictWriter`, which quotes any field that
- * carries a comma, a quote or a newline - and the health ledger's `detail` is
- * free text from a host that just failed. Splitting on commas is right until it
- * is not, and a mangled cell reads like a real value, which is worse than an
- * empty one. Twenty lines beat a dependency for two build-time readers.
+ * The writers quote any field that carries a comma, a quote or a newline - and
+ * the health ledger's `detail` is free text from a host that just failed.
+ * Splitting on commas is right until it is not, and a mangled cell reads like a
+ * real value, which is worse than an empty one. Twenty lines beat a dependency
+ * for two build-time readers.
  */
 function parseCsv(text: string): string[][] {
 	const rows: string[][] = [];

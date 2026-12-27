@@ -119,10 +119,15 @@ declares each line and [`config/story-facts.json`](../../config/story-facts.json
 holds its settings. The topic job does not read them yet.
 
 Once every article of the shard has its names and sentences, the worker asks
-the text-analysis service for each article's parse in a second request with its
-own limit (`parse_timeout_seconds`, 10 s). After one parse times out the shard
-asks for no more. A parse never delays or changes an article's names and
-sentences.
+the text-analysis service for each article's names and parse in a second request
+with its own limit (`parse_timeout_seconds`, 10 s). After one parse times out the
+shard asks for no more. That request never delays or changes the article's own
+names and sentences, which the rest of the job reads from the article as it is.
+
+The article text is Markdown, so facts are read from its prose. Link, image and
+heading markup is stripped and link labels stay. Image captions, link cards,
+blocks that are only links, and short lines without punctuation, such as
+"Advertisement", are left out. A sentence never runs across a paragraph.
 
 | What | How |
 | --- | --- |
@@ -132,13 +137,13 @@ sentences.
 
 | Field | What it holds |
 | --- | --- |
-| `entities` | Every spaCy mention as `text` and `label`, once each |
+| `entities` | Every spaCy mention in the prose as `text` and `label`, once each. Without a parse, the article's mentions the prose keeps word for word |
 | `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy parse |
 | `where` | Place names in that sentence |
-| `when_from`, `when_to`, `when_precision` | The UTC days of a date the action's verbs govern, resolved against publication time: `day`, `week`, `month` or `year` |
+| `when_from`, `when_to`, `when_precision` | The UTC days of a date in that sentence, resolved against publication time: `day`, `week`, `month` or `year`. A date the action's verbs govern comes first, then the report's, then another in the sentence |
 | `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
 | `evidence_sentence` | The sentence the action came from |
-| `text_fingerprint` | A MinHash signature of the article's 5-word shingles and its recipe; only equal recipes compare |
+| `text_fingerprint` | A MinHash signature of the prose's 5-word shingles and its recipe; only equal recipes compare |
 | `fingerprint_complete` | False when extraction cut the article, so a match never removes such a story |
 
 An empty list or a null is unknown. A story has no line when the text-analysis
@@ -350,6 +355,13 @@ here.
 the service's `relations`, whose cost grows with the square of an article's
 length: at about 7,000 words it runs past the 15 s request limit, and asked in
 one request it took the article's names and sentences with it.
+
+**Facts are read from prose.** In the first production run, 47 of 100 stories
+carried `[link]` in who, whom or the evidence sentence, and whole actions came
+from link lists and photo captions. The chart evidence keeps reading the article
+as it is. A date from the same sentence counts, but never one a clause describing
+a noun states ("founded in 1998"), one after "since" or "until", or, for a plan,
+the day it was announced.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

@@ -1,31 +1,19 @@
-"""Load `config/` once, validate it, and hand it to the stages.
+"""Load `config/` once, validate every file against its contract, and hand it to a caller.
 
-A stage never reads a file by itself and never reaches for an environment
-variable. Everything tunable arrives here, schema-validated, so a bad config is
-a startup failure with a readable message rather than a strange result four
-hundred seconds into a run.
-
-The digests of the files that were read travel with the run, because a knob
-edited between two runs changes every output and is otherwise invisible. The
-active model's file is one of them: it is named by `models_file` rather than
-fixed, so a run that did not record it could not say which model's numbers it
-read.
-
-The council reads `config/llm_council.json` through `load_council`. The shared
-loader carries the same model separately from `AppConfig` and records its digest.
+A file the loader names and cannot validate stops the run with a readable message,
+rather than showing up later as a strange number in a report.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from pydantic import TypeAdapter, ValidationError
 
-from idhazh.contracts.app_config import AppConfig, ModelsFile
+from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.appearance_config import AppearanceConfig
 from idhazh.contracts.knobs.council import (
     CouncilConfig,
@@ -35,7 +23,6 @@ from idhazh.contracts.knobs.council import (
 from idhazh.contracts.knobs.models import ModelsConfig
 from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
 from idhazh.contracts.ledgers import LedgersConfig
-from idhazh.contracts.run_manifest import ConfigDigest
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
@@ -45,9 +32,6 @@ from idhazh.repo_paths import DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR
 from idhazh.repo_paths import REPO_ROOT as REPO_ROOT
 from idhazh.source_classification import bind_source_classification
 
-_MODEL_POINTER: Final[TypeAdapter[str]] = TypeAdapter(ModelsFile)
-
-
 _FILES: Final[tuple[str, ...]] = (
     "idhazh.json",
     REGISTRY_FILENAME,
@@ -56,12 +40,6 @@ _FILES: Final[tuple[str, ...]] = (
     "watchlist.json",
     "llm_council.json",
 )
-#: Read for validation and not digested. It owns the console window every
-#: cleanup age has to outlive, which the TypeScript Gardener checks against this
-#: same file before it deletes anything - `AppConfig.console` is the layer under
-#: it and can disagree. Its digest is not recorded because nothing in the run
-#: reads a value out of it.
-_APPEARANCE_FILE: Final = "appearance.json"
 
 
 def refuse_a_reasoning_the_model_cannot_give(
@@ -98,15 +76,9 @@ def parse_models(models_file: str, text: str) -> ModelsConfig:
     return models
 
 
-def load_models(config_dir: Path, models_file: str) -> ModelsConfig:
-    """Read a caller's named preset, never the app's pointer."""
-    named = _MODEL_POINTER.validate_python(models_file)
-    return parse_models(named, (config_dir / named).read_text(encoding="utf-8"))
-
-
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Every tunable the run will consult, already validated."""
+    """Every tunable, already validated."""
 
     app: AppConfig
     ledgers: LedgersConfig
@@ -116,17 +88,7 @@ class Settings:
     sources: Sources
     taxonomy: Taxonomy
     watchlist: Watchlist
-    digests: tuple[ConfigDigest, ...]
     config_dir: Path = DEFAULT_CONFIG_DIR
-
-
-def load_council(config_dir: Path = DEFAULT_CONFIG_DIR) -> CouncilConfig:
-    """Read the council's own named file without loading a judge or model."""
-    council = CouncilConfig.model_validate_json(
-        (config_dir / "llm_council.json").read_text(encoding="utf-8")
-    )
-    council.bind_declarations(load_judge_declarations(config_dir, council), config_dir=config_dir)
-    return council
 
 
 def load_judge_declarations(
@@ -155,15 +117,11 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
     ledgers = parse_registry(read[REGISTRY_FILENAME])
     council = CouncilConfig.model_validate_json(read["llm_council.json"])
     council.bind_declarations(load_judge_declarations(config_dir, council), config_dir=config_dir)
-    for name in council.judge_names:
-        judge_file = f"judges/{name}.json"
-        read[judge_file] = (config_dir / judge_file).read_text(encoding="utf-8")
     chosen = app.models_file
-    read[chosen] = (config_dir / chosen).read_text(encoding="utf-8")
-    models = parse_models(chosen, read[chosen])
+    models = parse_models(chosen, (config_dir / chosen).read_text(encoding="utf-8"))
     refuse_a_reasoning_the_model_cannot_give(app, chosen, models)
     appearance = AppearanceConfig.from_json(
-        (config_dir / _APPEARANCE_FILE).read_text(encoding="utf-8")
+        (config_dir / "appearance.json").read_text(encoding="utf-8")
     )
     settings = Settings(
         app=app,
@@ -174,13 +132,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
         sources=Sources.from_json(read["sources.json"]),
         taxonomy=Taxonomy.from_json(read["taxonomy.json"]),
         watchlist=Watchlist.from_json(read["watchlist.json"]),
-        digests=tuple(
-            ConfigDigest(
-                path=f"config/{name}",
-                sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
-            )
-            for name, text in sorted(read.items())
-        ),
         config_dir=config_dir,
     )
     bind_source_classification(
@@ -188,17 +139,4 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR) -> Settings:
         sources=settings.sources,
         watchlist=settings.watchlist,
     )
-    from idhazh.telemetry.memory_control import memory_override
-
-    return with_memory_profiling_override(settings, memory_override())
-
-
-def with_memory_profiling_override(settings: Settings, override: bool | None) -> Settings:
-    """Resolve the invocation's memory control once, without mutating loaded config."""
-    if override is None:
-        return settings
-    observability = settings.app.observability.model_copy(
-        update={"memory_profiling_enabled": override}
-    )
-    app = settings.app.model_copy(update={"observability": observability})
-    return replace(settings, app=app)
+    return settings

@@ -32,7 +32,6 @@ from idhazh.story_dataset.vector_files import snapshot_file
 from idhazh.story_dataset.vectors import covered_ids, model_matrix, validate_vectors
 from idhazh.story_dataset.workers import export_batch, import_submission
 
-pytestmark = pytest.mark.contract
 PIN = "f" * 40
 
 

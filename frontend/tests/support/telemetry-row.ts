@@ -1,9 +1,9 @@
 /** The published telemetry row as the console specs spell it.
  *
- * Each column and what it means is `ItemHealthRow`'s
- * (`backend/idhazh/contracts/item_health.py`); this is the typed copy the specs
- * share. An absent measurement is `null`, and a text cell is empty when nothing
- * was recorded.
+ * Each column and what it means is `ItemHealthRowContract`'s
+ * (`packages/common-contracts/src/schemas/item-health-row.schema.ts`); this is the
+ * typed copy the specs share. An absent measurement is `null`, and a text cell is
+ * empty when nothing was recorded.
  */
 export type TelemetryRow = {
 	date: string;

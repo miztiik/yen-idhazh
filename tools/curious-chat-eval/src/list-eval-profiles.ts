@@ -1,7 +1,7 @@
 /** Which case-set runs does the configured ladder need? */
-import { join } from "node:path";
-import { ChatConfigSchema, type LadderStep } from "@idhazh/curious-chat/chat-config";
+import type { LadderStep } from "@idhazh/curious-chat/chat-config";
 import type { DeviceClass } from "./declare-eval-records";
+import { readChatSettings } from "./read-chat-settings";
 
 export interface EvalProfile {
   step: string;
@@ -19,6 +19,5 @@ export function listEvalProfiles(ladder: readonly LadderStep[]): EvalProfile[] {
 }
 
 if (import.meta.main) {
-  const config = await Bun.file(join(process.cwd(), "config", "curious-chat", "settings.json")).json();
-  console.log(JSON.stringify({ include: listEvalProfiles(ChatConfigSchema.parse(config).browser.ladder) }));
+  console.log(JSON.stringify({ include: listEvalProfiles(readChatSettings(process.cwd()).ladder) }));
 }

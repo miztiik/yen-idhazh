@@ -1,6 +1,6 @@
 # Agent Notes - Gates and Builds
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Checks before trusting a test or build result. Commands belong in [run-the-gates.md](../../how-to/run-the-gates.md).
 
@@ -59,19 +59,19 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   Both steps passed on 2026-11-19 in a fresh environment (Python 3.14.10, `--no-deps`,
   24 s) and `idhazh` imported from the worktree. A plain isolated install of the
   project passed that day too, so the crash does not recur on every run.
-- **`pytest -m contract -q` ends on a `FAILED` line with no count after it, which reads as a run that stopped; it finished, and the extra `-q` hid the count.**
+- **`pytest -q` ends on a `FAILED` line with no count after it, which reads as a run that stopped; it finished, and the extra `-q` hid the count.**
   `addopts` in `pyproject.toml` already carries `-q`, so one more is `-qq`, and
   pytest 9.1.1 then drops the `N passed, M failed` line (2026-10-06). The tell
   is the short test summary as the last output, with nothing after it. Leave
   `-q` off:
   ```powershell
-  .\.venv\Scripts\python.exe -m pytest -m contract
+  .\.venv\Scripts\python.exe -m pytest
   ```
 - **`pytest backend/tests/test_search_encoder_client.py` errors with `the environment variable is longer than 32767 characters` on one case, which reads as a broken environment; it is the case's own name (seen 2026-12-19, Windows, Python 3.14.11, pytest 9.0.2).**
   `test_one_skipped_text_fails_the_whole_request` takes a 65,537-character string
   as a parameter, so its node ID is 65,644 characters. pytest copies the ID into
   `PYTEST_CURRENT_TEST`, and Windows caps an environment variable at 32,767. It is
-  the only ID past 32,000 among the 6,091 collected, and Linux has no such cap, so
+  the only ID past 32,000, and Linux has no such cap, so
   CI never sees it. The tell is `ERROR at setup` and `ERROR at teardown` ending at
   `os.environ[var_name] = value` in `_pytest/runner.py`. The ID cannot be typed on a
   command line either, so `--deselect` cannot name it; select around it by keyword:
@@ -81,11 +81,6 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
 
 ## Running the gates
 
-- **A Python-step failure in the `gates` job also hides the TypeScript step behind it, and its own cause can be an uninstalled package.** The Python step installs only some Bun packages (the install steps in `ci.yml` name them). A `services/digest-worker` source file that imports `services/digest-publisher` source then fails a `bun -e` binding test with `Cannot find module` from the publisher file, while the TypeScript step reads as skipped rather than passed. The tell is the module path in the error: it names the package that was not installed. Add that package to the install step, then expect the TypeScript step to run for the first time:
-  ```powershell
-  gh api repos/<account/repo>/actions/runs/<run-id>/jobs --jq '.jobs[].steps[] | "\(.conclusion) \(.name)"'
-  ```
-- **A Python test that starts `bun -e` can stall at its fixture with the Bun child alive and idle (seen 2026-12-22, Bun 1.3.13, a saturated Windows machine).** `pytest -n 0` over one test file stopped after 31 tests and sat for 28 minutes while its one `bun -e` child used 4 CPU seconds; the same two test files then passed in 420 s (42 tests). The tell is a child whose CPU seconds do not move (`Get-CimInstance Win32_Process`, filtered on the pytest process id). Stop pytest by its process id, run the tests it did not reach, and say so; do not raise a timeout.
 - Confirm the interpreter and imported package belong to the intended environment and checkout. Use the documented `IDHAZH_PYTHON` setting for frontend commands that invoke Python.
 - **A tokenizer advisory can print a closed-stream traceback without refusing
   the input.** Quiet resource imports can leave a retained logger using a closed
@@ -107,12 +102,12 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   does. Text matches alone do not prove rendering.
 - Adding a persisted contract or retiring a task changes named test inputs too. Update the explicit fixture-path list, task declaration and module lists, and transitive-import lists beside the implementation. A committed fixture that the named fixture list omits is still untested.
 - Generated test payloads are contract writers too. Build valid controls through the native model with its authoritative version and renderer stamps; then make one deliberate invalid change per refusal case. Check the changed helper with mypy as well as pytest.
-- **A refusal test that catches `(IntegrityError, ValueError)` passes on any `ValueError`, pydantic's `ValidationError` included; it pins nothing.**
-  `IntegrityError` subclasses `ValueError`, so the tuple is no narrower than
-  `ValueError` alone. A "corrupt payload" recovery case stayed green on an
-  accidental `ValidationError` (seen 2026-11-18). The tell is a case that still
-  passes after the check it names is switched off. Give the refusal a typed
-  reason and assert that, never the message text.
+- **A refusal test that catches a tuple holding `ValueError` passes on any `ValueError`, pydantic's `ValidationError` included; it pins nothing.**
+  An error class that subclasses `ValueError` adds nothing to the tuple. A
+  "corrupt payload" recovery case stayed green on an accidental
+  `ValidationError` (seen 2026-11-18). The tell is a case that still passes
+  after the check it names is switched off. Give the refusal a typed reason and
+  assert that, never the message text.
 - **A ZIP test for a backslash in an entry name never reaches the backslash check on Windows.**
   `zipfile` rewrites the OS separator to `/` both when it writes a name and when
   it reads one, so `folder\escape` reaches the code as `folder/escape` and the
@@ -194,12 +189,12 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   npx svelte-kit sync
   ```
 
-- **An older index-ceiling check fails locally while CI passes; it used a
-  different compressor from the deployment gate.** Windows Python can use
-  zlib-ng rather than the gate's Node zlib. The current `test_page_ceilings`
-  helper uses Node gzip, matching `bundle-gate.mjs`, without raising ceilings
-  or reducing the required margin. A check on an older commit may still differ;
-  compare its generated index with the deployment gate's compressor first.
+- **A page-ceiling reading differs from the deployment gate's; they use different compressors.**
+  The config check (`tools/check-config`) compresses with Bun's zlib and
+  `bundle-gate.mjs` with Node's. On 2026-12-27, on a Windows machine, Bun 1.3.13
+  read `config/ledgers.json` at gzip -5 as 2,230 bytes and Node 26 as 2,259, about
+  1% less. The check asks for twice the reading, so the gap changes no answer
+  near today's values. Size a key from the gate's reading.
 
 - **A logic spec that writes Parquet prints `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, which reads as a crash; its tests passed.**
   On 2026-10-05, on Windows with Node 24.12.0 and DuckDB-Wasm 1.33.1-dev57.0,
