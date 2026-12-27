@@ -8,10 +8,13 @@ import { describePostRoute, describeSchema, StorySchema, TRACK_TOPICS_VERSION } 
 const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
-  changelog: [{
-    version: TRACK_TOPICS_VERSION,
-    change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
-  }],
+  changelog: [
+    { version: TRACK_TOPICS_VERSION, change: "Count the events a link run brings back from dormancy or retires." },
+    {
+      version: TRACK_TOPICS_VERSION,
+      change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
+    },
+  ],
 };
 
 const version = z.literal(TRACK_TOPICS_VERSION);
@@ -73,6 +76,9 @@ export const LinkStoryEventsResponseSchema = z.strictObject({
   unresolved_count: Count,
   joined_clusters: Count,
   new_events: Count,
+  /** Dormant events a new story cluster brought back, and hot events that went dormant. */
+  recovered_events: Count,
+  retired_events: Count,
   changes: Count,
   /** One per new story cluster, in the order they were linked. */
   decisions: z.array(TreeDecisionSchema),

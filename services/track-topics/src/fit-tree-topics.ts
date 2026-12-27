@@ -7,6 +7,7 @@ import { cosine, meanVector } from "./compare-vectors";
 import type { PreviousTopicMap, SweepRow, TopicMetrics, TopicSentence } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeTopic } from "./declare-topic-tree";
+import type { EventActivity } from "./measure-event-activity";
 import { isUnweighed, lastFullFit } from "./read-fit-history";
 import { fitStoryTopics, type TopicFit } from "./fit-story-topics";
 import { keepsName } from "./keep-node-name";
@@ -40,6 +41,8 @@ export type TreeFitInput = {
   baseSnapshotId: string | null;
   day: string;
   now: string;
+  /** Each event's activity, so a topic's words follow what is current. */
+  activity?: ReadonlyMap<string, EventActivity> | undefined;
 };
 
 async function fitEvents(input: TreeFitInput): Promise<TopicFit> {
@@ -58,6 +61,7 @@ async function fitEvents(input: TreeFitInput): Promise<TopicFit> {
     settings: settings.topics,
     embed: input.embed,
     signal: input.signal,
+    weights: input.activity && events.map(event => input.activity!.get(event.event.id)?.activity ?? 0),
   });
 }
 
@@ -116,7 +120,9 @@ export async function fitTreeTopics(input: TreeFitInput): Promise<TreeTopicFit> 
     const existing = tree.topics.get(id);
     const centroid = meanVector(members.map(row => row.topic));
     const eventIds = members.map(row => row.event.id).sort();
-    const held = new Set([...eventIds, ...outside.filter(event => event.topic_id === id).map(event => event.id)]);
+    // A named event that left the hot tree stayed with its topic as a stub, so it still counts.
+    const gone = (existing?.named_after ?? []).filter(event => !tree.events.has(event));
+    const held = new Set([...eventIds, ...outside.filter(event => event.topic_id === id).map(event => event.id), ...gone]);
     const keywords = distinctKeywords((fit.keywords[String(labels[at])] ?? []).map(([term, score]) => ({ term, score })));
     const match = existing === undefined ? matches[at]! : null;
     const kept = existing !== undefined && existing.label_reason === null

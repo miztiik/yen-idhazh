@@ -10,7 +10,7 @@ export type StoryVectors = { text: string; meaning: number[]; topic: number[] };
 /** One vector per text, or null for a text the encoder skipped. */
 export type Encode = (texts: readonly string[]) => Promise<(number[] | null)[]>;
 
-export type ReadTreeVectors = (stories: readonly TreeStory[]) => Promise<Map<string, StoryVectors>>;
+export type ReadTreeVectors = (stories: readonly Pick<TreeStory, "id" | "day">[]) => Promise<Map<string, StoryVectors>>;
 
 /**
  * Meaning vectors come from the kept weeks of stories; an older story is read again from its published day and
