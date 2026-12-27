@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -71,7 +71,10 @@ Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
 committed settings. Normalized `recipe_sha256` hashes every clustering policy knob, draw setting
 and `allow_undated_same_day` so recipe identity moves whenever a membership or
-draw rule changes. The current recipe declares `draw_near_floor_min`
+draw rule changes. `score_sha256` hashes only what scores a pair or admits it (encoder
+model and prefix, representation, vector format, cosine weight, identical-title rule,
+time window and undated admission); the similarity judge names its scorer and drift
+pool with it. The current recipe declares `draw_near_floor_min`
 independently; older recipe inputs with `verification.candidate_floor` are
 read only to preserve the same Council draw stratum. Unusable summaries,
 undated earlier-day reports (or undated same-day reports when

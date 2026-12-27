@@ -69,7 +69,7 @@ test("a vectorless window renders the cluster's admitted draw and a rebuilt rece
     ]);
     const result = ClusterDrawResult.parse({
       version: "2026-12-06", recipe: {
-        recipe_sha256: "a".repeat(64), encoder: {
+        recipe_sha256: "a".repeat(64), score_sha256: "e".repeat(64), encoder: {
           model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
           runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192,
         },
