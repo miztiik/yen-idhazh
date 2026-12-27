@@ -57,7 +57,7 @@ question, and the four answers do not mix.
 | `services/live-telemetry/` | Job-local TypeScript API that builds the intraday snapshot of uncompacted ledger days, pushes it to the orphan live branch and records each run; bounds in `config/live-telemetry.json`; [route contract](api-routing.md#current-live-telemetry-family) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
 | `services/synthesize-speech/` | Job-local API turning text into speech with the ONNX voice models in `config/synthesize-speech/models.json`, reporting speed and signal measurements; [architecture](../architecture/synthesize-speech.md) | a person | no |
-| `services/label-items/` | Hand-run labelling tools, each a command and a loopback API: the faithfulness [label queue](../how-to/label-the-faithfulness-queue.md), and building, labelling and scanning the [classification reference sets](../how-to/measure-a-classifier.md); listener in `config/label-items.json` | a person | no |
+| `services/label-items/` | Hand-run commands that build, label and scan the [classification reference sets](../how-to/measure-a-classifier.md) | a person | no |
 | `services/track-topics/` | Job-local API that groups published stories into topics and events across days and writes consolidated digests; a Python worker fits the topics; [topic architecture](../architecture/track-topics.md) | a person | no |
 | `services/persist-state/` | Job-local TypeScript API that loads and publishes manifest-checked state snapshots as assets of the `topic-state` prerelease; settings in `config/persist-state.json`, scratch under `backend/var/persist-state/`; [API reference](persist-state-api.md) | a person | no |
 | `services/store-vectors/` | Job-local TypeScript API over a LanceDB store: hybrid search, rows, retirement and the snapshot table files of story, event and signature vectors; tables and limits in `config/store-vectors.json`; [API reference](store-vectors-api.md) | a person | no |
@@ -101,7 +101,6 @@ These exist on a developer machine and in CI. None is ever committed.
 | `backend/var/summary-generator-tests/` | Caller-owned summary API response, private event and Markdown report; never published or committed |
 | `backend/var/article-illustrator/` | Staged image model assets and offline comparison reports; never committed or staged for the digest site |
 | `backend/var/summary-eval-tests/` | Comparison caller's same-run receipts, phase evidence, escaped report and native logs; never published or committed |
-| `backend/var/evidence/` | Inside `backend/var/`, and named here because a person has to find it. One file per scored item, holding the article text and the summary a human labeller must read. Article bodies are not ours to republish, so this one is uncommittable on principle rather than on size |
 | `backend/var/council/` | Inside `backend/var/`, and named here for the same reason. **Everything one judging night carries between its jobs, and the only thing it carries**: the workflow uploads this directory and nothing else, so a file a tenant writes outside it is thrown away with the runner. One date a directory, and inside it a slot each for what was picked, what was judged, what the units measured and how each unit ended. A file is named `<date>-<tenant>-<unit>`, so eight units cannot land on one path and a file merged out of eight artifacts still says who wrote it. Nothing here is ever committed - a drawn row carries no verdict yet and the units rewrite it, while a row reaches the `content-similarity-judge/pair-verdicts` ledger once, through the ledger door, already judged, and is never edited afterwards |
 | `frontend/build/` | The built bundle. Pages rebuilds it from source on every deploy |
 | `frontend/static/assist/wasm/` | The ONNX Runtime files on-device search loads, copied from the installed library's package by `frontend/scripts/stage-onnx-runtime.ts`. A copy is not a source |
@@ -125,34 +124,17 @@ build copies out of it. Each of the other candidates fails on one of those three
 | `config/` | Human-edited. A machine appending to a file a person owns invites a merge conflict every run |
 | `backend/` | Source. A ledger is not code, and a Python package is not a database |
 
-**One file under `state/` is written by a person, not a machine.**
-`state/labels.csv` holds human faithfulness labels, appended one keystroke at a
-time by the label queue in `services/label-items`. It sits with the other ledgers
-because it is read the same way - joined to the eval ledger on
-`output_digest`, never served, and it must survive a fresh checkout. It is the
-one exception to "written by a machine", and it is deliberate: the point of the
-file is that no machine wrote it. See
-[../concepts/evaluation.md](../concepts/evaluation.md).
-
-The similarity holdout marks were the second, until a program took the writing
-over: a labeller still reads two articles and marks them one story or two, and
-that mark is the fixed floor the merge line has to stay above, but
-`services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` now saves each labelling through
+**The similarity holdout marks** are written by a person through a program: a
+labeller reads two articles and marks them one story or two, and
+that mark is the fixed floor the merge line has to stay above.
+`services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` saves each labelling through
 `@idhazh/ledger-file-writer`, under `state/raw/content-similarity-judge/holdout-pairs/`, and
 the gardener packs it under `state/compact/content-similarity-judge/holdout-pairs/`.
 No workflow writes the marks - a person runs the harvest, and `note` says who
 made each mark. See
 [../how-to/label-the-similarity-holdout.md](../how-to/label-the-similarity-holdout.md).
 
-**The text those labels judge lives under `backend/var/evidence/`, not under
-`state/`.** A label is our own words about an item and is ours to commit. The
-article it judges is somebody else's and is not, so the two are stored apart
-even though one is useless without the other. The run writes the evidence, the
-work job uploads it as an artifact with a deadline, and a fresh checkout has
-none of it - which is the intended cost. See
-[../how-to/label-the-faithfulness-queue.md](../how-to/label-the-faithfulness-queue.md).
-
-**`corpus/` holds that same article text, committed, and it is the one place in
+**`corpus/` holds article text, committed, and it is the one place in
 this repository that does.** The rule against republishing article text protects
 the published surface, and nothing renders the corpus, links to it, or serves it.
 Two

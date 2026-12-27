@@ -516,15 +516,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # Retain article/summary evidence for manual faithfulness labelling.
-      # See docs/how-to/label-the-faithfulness-queue.md.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: evidence-${{ matrix.worker_assignment }}
-          path: backend/var/evidence/${{ needs.plan-feed-ingestion.outputs.date }}/
-          retention-days: 14
-          if-no-files-found: ignore
-
       # Retain prompts and replies for regression comparisons, not site publication.
       # logging.capture_prompts and logging.capture_replies control collection.
       - uses: actions/upload-artifact@v7

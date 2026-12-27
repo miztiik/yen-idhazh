@@ -76,7 +76,6 @@ built for that request.
 
 ```powershell
 bun install --frozen-lockfile --cwd packages/common-contracts
-bun install --frozen-lockfile --cwd services/serve-pipeline-apis
 bun install --frozen-lockfile --cwd tools/text-analysis-caller
 bun install --frozen-lockfile --cwd services/label-items
 bun run services/label-items/src/build-reference-set.ts plan --day 2026-09-01
@@ -88,10 +87,7 @@ bun run services/label-items/src/build-reference-set.ts verify
 reader that produced the text with `--extractor`. The cleaner's identity is read
 in the same process, so no listener is needed.
 
-The same verbs, and the labelling verbs below, also answer on the
-[loopback labelling API](label-the-faithfulness-queue.md#label-over-the-api) at
-`run-reference-command`, whose paths stay under the checkout. A collection built
-from supplied addresses is scanned with
+A collection built from supplied addresses is scanned with
 `services/label-items/src/scan-reference-articles.ts --extraction <articles.json>`.
 
 - **`plan`** reads the days named with `--day`, drops every address the set
