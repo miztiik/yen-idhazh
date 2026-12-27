@@ -63,9 +63,9 @@ class Grain(StrEnum):
     moved through the door.
 
     `RAW_AND_COMPACT` is that one pattern. A ledger that files this way goes
-    through the door in `ledger/persist.py` and sits under the two roots,
-    `state/raw/<ledger>/` and `state/compact/<ledger>/`, which is why its prefix
-    is the path inside each root rather than a folder of its own.
+    through the ledger writer (`packages/ledger-file-writer`) and sits under the
+    two roots, `state/raw/<ledger>/` and `state/compact/<ledger>/`, which is why
+    its prefix is the path inside each root rather than a folder of its own.
     """
 
     DAY_FILE = "day"

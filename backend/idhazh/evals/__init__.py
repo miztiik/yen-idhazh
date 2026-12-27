@@ -1,1 +1,1 @@
-"""Tools that judge summaries and search results."""
+"""Tools that judge search results."""

@@ -126,8 +126,8 @@ jobs:
     needs: scope
     if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The Python suite and every Bun package run in this one job. A healthy run
-    # takes 12 to 15 minutes, so a 15 minute cap cancelled runs that had not failed.
+    # Every Bun package is checked and tested in this one job; a 15 minute cap once
+    # cancelled runs that had not failed.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -140,35 +140,28 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      # Some backend tests call the native writer and contract bindings.
+      # Some package tests call the native writer and contract bindings.
       - uses: ./.github/actions/publication-runtime
 
-      # The digest publication oracle exercises the real Host Probes handler.
+      # The digest tests exercise the real Host Probes handler.
       - uses: ./.github/actions/machine-apis
         with:
           publication_runtime_ready: 'true'
 
-      - name: Install Top stories and cluster story projection for Python tests
+      - name: Install Top stories and cluster story projection
         run: |
           bun install --frozen-lockfile --cwd services/top-stories
           bun install --frozen-lockfile --cwd services/cluster-stories
 
-      # The search-encoder client tests run the real process on the committed model.
-      - name: Install the search encoder for Python tests
+      - name: Install the search encoder
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
         run: bun install --frozen-lockfile --cwd services/text-encoder
 
-      - name: Install corpus API for Python contract checks
+      - name: Install corpus API
         run: bun install --frozen-lockfile --cwd services/harvest-corpus
 
-      - name: Install feed planner for the native handoff test
+      - name: Install feed planner
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
       # The harvest-corpus tests below read a Gardener module, so this installs it and the packages it imports. The
@@ -180,7 +173,7 @@ jobs:
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
 
-      - name: Install native digest packages for Python tests
+      - name: Install native digest packages
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
         run: |
@@ -189,7 +182,7 @@ jobs:
           bun install --frozen-lockfile --cwd services/digest-publisher
           bun install --frozen-lockfile --cwd backend/digest-publication
 
-      - name: Install publication and CSS binding dependencies
+      - name: Install publication check and frontend dependencies
         run: |
           npm ci --ignore-scripts --prefix frontend
           npm ci --ignore-scripts --prefix tools/check-publication
@@ -217,18 +210,6 @@ jobs:
           bun run --cwd tools/check-config check
           bun run --cwd tools/check-config test
           bun run --no-install tools/check-config/src/check-config.ts
-
-      - name: Python checks and tests
-        run: |
-          pip install -e ".[dev]"
-          ruff check .
-          mypy
-          pytest
-
-      # This one tooling test runs real pytest, which only this job installs.
-      - name: Check that a pytest report counts only executed tests
-        if: needs.scope.outputs.tooling == 'true'
-        run: npm run test:tooling:pytest --prefix frontend
 
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
@@ -288,6 +269,53 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The Python that stays: the encoder study and the config loader it reads.
+  python:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # The study tests start the real search encoder on the committed model and read token ids as the browser does.
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
+
+      - name: Install the search encoder and the reader's tokenizer
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: |
+          bun install --frozen-lockfile --cwd services/text-encoder
+          npm ci --ignore-scripts --prefix frontend
+
+      - name: Python checks and tests
+        run: |
+          pip install -e ".[dev]"
+          ruff check .
+          mypy
+          pytest
+
+      # This one tooling test runs real pytest, which only this job installs.
+      - name: Check that a pytest report counts only executed tests
+        if: needs.scope.outputs.tooling == 'true'
+        run: npm run test:tooling:pytest --prefix frontend
+
   faithfulness:
     needs: scope
     if: needs.scope.outputs.faithfulness == 'true'
@@ -297,18 +325,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '>=1.5.0'
       - name: Install and verify the faithfulness runtime
         run: |
-          python -m pip install -e .
-          python -m pip check
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
@@ -316,12 +337,6 @@ jobs:
           bun run --cwd services/faithfulness-scorer test
           bun run --cwd services/faithfulness-scorer prepare-assets
           bun run --cwd services/faithfulness-scorer test:model
-      - name: Score over the owned API from the digest's Python client
-        env:
-          PYTHONPATH: backend
-        run: >-
-          bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- --
-          python services/faithfulness-scorer/test/check_owned_faithfulness.py
 
   unieval:
     needs: scope
@@ -460,7 +475,8 @@ jobs:
           for package in packages/common-contracts packages/ledger-file-writer packages/data-delivery \
                          services/serve-pipeline-apis services/llama-serving services/faithfulness-scorer \
                          services/cluster-stories services/host-fingerprints services/host-probes \
-                         services/task-performance services/text-encoder services/track-topics; do
+                         services/task-performance services/text-encoder services/model-guardrails \
+                         services/content-similarity-judge services/track-topics; do
             bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
       - name: Check and test the topic service

@@ -4,13 +4,13 @@ import type { CompactIndex } from "@idhazh/common-contracts";
 import { serializeRecordsJson } from "@idhazh/common-contracts/records-json";
 import type { z } from "zod";
 
-// Python writes a list of objects one object a line; an index has exactly these two lists of objects.
+// The stored format writes a list of objects one object a line; an index has exactly these two lists of objects.
 const RECORD_LISTS: ReadonlySet<string> = new Set(["entries", "coverage"]);
 
 type Entry = CompactIndex["entries"][number];
 type Coverage = CompactIndex["coverage"][number];
 
-// A quality field at its default is left out, as Python leaves out every field at its default.
+// A quality field at its default is left out, as the stored format leaves out every field at its default.
 function qualityFields(record: Entry | Coverage): Record<string, unknown> {
   return {
     ...(record.lost_days.length > 0 ? { lost_days: record.lost_days } : {}),
@@ -30,7 +30,7 @@ function coverageRecord(record: Coverage): Record<string, unknown> {
   return { covers: record.covers, state: record.state, ...qualityFields(record) };
 }
 
-/** The ASCII bytes of one index, equal to Python's `CompactIndex.to_json()` for the same index. */
+/** The ASCII bytes of one index in the stored format, the same bytes for the same index. */
 export function serializeCompactIndex(index: z.input<typeof CompactIndexSchema>): Uint8Array {
   const checked = CompactIndexSchema.parse(index);
   const text = serializeRecordsJson({

@@ -43,7 +43,10 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, their scoring signals, attribution and digest provenance; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
-| `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days` and the Data Explorer window |
+| `state/raw/topic-metrics/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did one Track topics run measure about its topics, events and story clusters, or a council night measure about its tree judging? One row per metric of [`config/topic-metrics.json`](../track-topics.md#the-topic-metrics) | raw and compact | the report's `trend_days` and the Data Explorer window |
+| `state/raw/topic-tree-cases/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which [topic-tree questions](../topic-tree-judging.md) did a run draw, with what chance, and for which window? One row per case, planted cases included | raw and compact | the judge's `tree_cases.lookback_days` and the topic run's `judged.lookback_days` |
+| `state/raw/topic-tree-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How did the judge answer each case both ways round? One row per case a council run answered | raw and compact | the same two lookbacks |
+| `state/raw/tree-setting-trials/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which event join floor is waiting, held or in force, and what did it gain? One row per state of a trial | raw and compact | the topic run's `judged.lookback_days` |
 | `state/raw/topic-quality/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How good were one Track topics run's topics and event links? Retired: `topic-metrics` replaced it and no job writes it | raw and compact, read-only | the Data Explorer window |
 
 Visual attempts are not a census of planned stories or published pictures.
@@ -125,8 +128,7 @@ The saved `feed-health` record under `state/compact/feed-health/` has no publish
 `state/raw/item-health/` is the fastest-growing ledger in the table above. The
 console reads compact rows through the registry-bound query door and compact
 indexes; new raw rows wait for compaction. There is no monthly public telemetry
-projection. Python operator tools read named days through `native_ledger.load_days`
-([persistence.md](persistence.md#reading-a-whole-ledger)).
+projection.
 
 `state/raw/feed-retirements/` has no time bound, because a retirement is permanent, and no code reads it now. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
 

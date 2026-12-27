@@ -86,7 +86,7 @@ off. Prompts were 625 to 1,317 tokens, far longer than the ladder readings above
 | Build | Runs on | Size | Load, with the download | First word | Writing | What it wrote |
 | --- | --- | --- | --- | --- | --- | --- |
 | Gemma 4 E2B q4f16 | Mac GPU | 3.11 GB | 136 s | 8.8 to 10.2 s | 5.3 to 9.2 tokens/s | Cited every sentence and declined |
-| LFM3 1.7B q4f16 | Mac GPU | 1.09 GB | 48 s | 4.7 to 5.2 s | 17 to 20 tokens/s | Cited all six stories; declined after listing them |
+| LFM3 1.7B q4f16 | Mac GPU | 1.09 GB | 45 s | 4.1 s | 22 tokens/s | Cited all six stories of the summary |
 | LFM2.5 1.2B q4 | Mac GPU | 0.85 GB | 41 s | 8.2 to 8.5 s | 7.8 to 17 tokens/s | Opened a summary with the refusal line |
 | LFM2.5 350M q4f16 | Mac GPU | 255 MB | 8 s | 0.9 s | 29 to 31 tokens/s | Refused the summary and invented a recipe |
 | SmolLM2 1.7B q4f16 | Mac GPU | 1.11 GB | 73 s | 8.4 to 11 s | 5.5 to 6.3 tokens/s | Cited nothing and invented a recipe |
@@ -98,7 +98,8 @@ off. Prompts were 625 to 1,317 tokens, far longer than the ladder readings above
 | SmolLM2 360M int8 | Linux CPU | 365 MB | 7 s | 36 to 47 s | 6 to 6.9 tokens/s | Ignored the format and invented a recipe |
 | Gemma 3 1B q4 | Linux CPU | 0.88 GB | 8 s | 74 to 89 s | 0.2 tokens/s | Cited and declined, far too slowly |
 
-Each build ran once.
+Each build ran once. LFM3's row is the summary alone, asked of the built chat
+page with its committed model file.
 
 ## Run it again
 

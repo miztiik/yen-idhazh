@@ -1,4 +1,4 @@
-/** How does each supervised API stderr stream validate and route its own CloudEvents until EOF? */
+/** How does the supervised spaCy stderr stream validate and route CloudEvents until EOF? */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
@@ -10,11 +10,6 @@ import {
   stderrConsoleSink,
 } from "./capture-stream";
 import {
-  GLINER_EVENT_SOURCE,
-  GlinerCloudEventSchema,
-  GlinerServiceSettingsSchema,
-} from "./contracts/gliner-wire.schema";
-import {
   SPACY_EVENT_SOURCE,
   SpacyCloudEventSchema,
   SpacyServiceSettingsSchema,
@@ -23,7 +18,7 @@ import {
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 export interface ProviderEventRouteConfig {
-  readonly providerLabel: "spaCy" | "GLiNER";
+  readonly providerLabel: "spaCy";
   readonly expectedSource: string;
   readonly maxEventBytes: number;
   readonly eventFilePath: string;
@@ -144,26 +139,6 @@ export function createSpacyEventCapture(
       maxEventBytes: settings.logging.max_event_bytes,
       eventFilePath: join(outputDirectory, "spacy", "events.jsonl"),
       schema: SpacyCloudEventSchema,
-    },
-    consoleSink,
-  );
-}
-
-export function createGlinerEventCapture(
-  outputDirectory: string,
-  consoleSink: ByteConsoleSink = stderrConsoleSink,
-): ProviderEventCapture {
-  const raw: unknown = JSON.parse(
-    readFileSync(join(outputDirectory, "gliner", "settings.json"), "utf8"),
-  );
-  const settings = GlinerServiceSettingsSchema.parse(raw);
-  return new ProviderEventCapture(
-    {
-      providerLabel: "GLiNER",
-      expectedSource: GLINER_EVENT_SOURCE,
-      maxEventBytes: settings.logging.max_event_bytes,
-      eventFilePath: join(outputDirectory, "gliner", "events.jsonl"),
-      schema: GlinerCloudEventSchema,
     },
     consoleSink,
   );

@@ -1,5 +1,5 @@
 /** Which model steps does this device try, and in what order? */
-import type { BrowserChatSettings, LadderStep } from "./declare-chat-config";
+import type { ChatPageSettings, LadderStep } from "./declare-chat-config";
 import type { DeviceReport, LoadAttempt } from "./declare-chat-export";
 
 export interface PlannedStep {
@@ -9,7 +9,7 @@ export interface PlannedStep {
 }
 
 export function planModelLadder(
-  settings: Pick<BrowserChatSettings, "ladder">,
+  settings: Pick<ChatPageSettings, "ladder">,
   device: DeviceReport,
   crashed: ReadonlySet<string>,
 ): PlannedStep[] {
@@ -33,9 +33,10 @@ function findShortfall(step: LadderStep, device: DeviceReport): string | null {
     + `this model needs ${megabytes(step.gpu_block_bytes)} MB`;
 }
 
-/** The step the next answer loads: the first the device may try that has not failed. */
+/** The step Automatic loads next: the first of its models the device may try that has not failed. */
 export function targetStep(plan: readonly PlannedStep[], failed: ReadonlySet<string>): LadderStep | null {
-  return plan.find(planned => planned.passedOver === null && !failed.has(planned.step.id))?.step ?? null;
+  return plan.find(planned => planned.passedOver === null && planned.step.automatic && !failed.has(planned.step.id))
+    ?.step ?? null;
 }
 
 /** What this device passed over, then every load in the order it was tried. */

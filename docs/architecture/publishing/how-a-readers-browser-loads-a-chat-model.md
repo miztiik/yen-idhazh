@@ -8,30 +8,59 @@ first step of a ladder the device can run, and steps down when one fails. The
 [chat page](how-a-reader-asks-the-digest.md#the-chat-page) is its caller.
 
 The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
-[`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are
-`browser.ladder` and the keys beside it in
-[`config/curious-chat/settings.json`](../../../config/curious-chat/settings.json).
+[`frontend/src/lib/chat/`](../../../frontend/src/lib/chat). The settings are in
+[`config/curious-chat/`](../../../config/curious-chat): the models in
+[`model-strategy.json`](../../../config/curious-chat/model-strategy.json) and one
+file each under `models/`, and the rest in `settings.json`.
 
-## The ladder
+## The models
 
-| Step | Model | Runs on | A device skips it when |
-| --- | --- | --- | --- |
-| `gemma-4-e2b` | Gemma 4 E2B, the mobile build with 2-bit weights | GPU (WebGPU) | It has no WebGPU, no 16-bit floats (`shader-f16`), or binds less than `gpu_block_bytes` in one buffer |
-| `gemma-3-1b-gpu` | Gemma 3 1B, 4-bit weights | GPU | It has no WebGPU, or binds less than `gpu_block_bytes` |
-| `gemma-3-1b-cpu` | Gemma 3 1B, 8-bit weights | CPU (WebAssembly) | Never |
+`model-strategy.json` names model files in two lists. **`automatic`** is the
+ladder Automatic walks, in order, stepping down when a load fails.
+**`also_offered`** are models a reader can choose that Automatic never loads.
+Each file under `models/` describes one build of one model, as
+[`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
+declares it: the repository, the weight format, the device, whether phones get
+it, the download size, the licence and, for a GPU, the largest buffer it binds.
+Two optional fields tune how it writes:
 
-- A phone or tablet is offered only the steps whose `on_phones` is true.
-- Readers see a step's `name`, never its id.
-- Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU
-  engine cannot read its lookup tables, so that step needs a GPU that binds it
-  whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
-  a second with it, and cannot read its 8-bit block tables, so the CPU step
-  takes the `int8` build.
-- When no step loads, the page says that no model can run on this device.
+- `chat_template_kwargs` are switches the model's chat template reads, such as
+  `enable_thinking`.
+- `max_output_tokens` is the most one reply may write, reasoning included.
+  Without it, `output_tokens` in `settings.json` decides. It must leave room in
+  `context_tokens` for the prompt.
+
+- A phone or tablet is offered only the builds whose `on_phones` is true.
+- A device skips a GPU build when it has no WebGPU, binds less than
+  `gpu_block_bytes` in one buffer, or lacks 16-bit floats (`shader-f16`) for a
+  format ending in `f16`.
+- Builds of one model share its `name`, and readers see the name, never the id.
+- Keep a CPU build in `automatic`, so every device has a model.
+- When no build loads, the page says that no model can run on this device.
+
+### Adding, removing or swapping a model
+
+1. To add one, write `models/<id>.json` and name `<id>` in one of the two lists.
+2. To remove one, take its id out of the list. The file can stay.
+3. To change what Automatic uses, reorder or edit `automatic`.
+
+No code changes. A config check refuses a strategy whose files do not make a
+ladder, and the [case set](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md)
+scores whatever the strategy names, when someone runs it. A model needs an ONNX
+build the library loads as a text model and that runs in a browser; only a
+browser shows the second.
+
+Today's builds: Gemma 4's per-layer table is one block of over 1 GB, and the
+browser's CPU engine cannot read its lookup tables, so it needs a GPU that binds
+it whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
+a second with it, and cannot read its 8-bit block tables, so the CPU build takes
+`int8`. LFM3 1.7B is a choice only, off phones: it reasons before it answers,
+so its model file turns its thinking switch off and lets it write 2048 tokens.
+[It still runs out on some questions](../../reference/benchmarks/what-the-chat-models-score-on-the-case-set.md#candidates-not-in-the-ladder).
 
 ## Choosing a model
 
-Automatic, the default, takes the ladder in order. A reader can instead choose
+Automatic, the default, takes `automatic` in order. A reader can instead choose
 any model the device can run, and the builds of one model are one choice.
 
 - The choice is kept in local storage, as
@@ -87,8 +116,15 @@ host sends on the small files it serves itself; nothing is pinned.
 ## Answering and stopping
 
 The page talks to the worker as `runChatTurn` needs: it answers messages and
-counts their tokens, one request at a time. A stop given during an answer ends
-it with the words written so far:
+counts their tokens, one request at a time.
+
+A model may write its reasoning first, between `<think>` tags. The page shows
+"Thinking..." until the answer starts, and keeps only what follows the reasoning,
+for the screen, the citation check and the export. A model still thinking when it
+reaches its limit leaves no answer, and the page says so. The token count includes
+the reasoning.
+
+A stop given during an answer ends it with the words written so far:
 
 - On a GPU step the worker hears the stop between tokens, and the answer ends
   after the token being written.

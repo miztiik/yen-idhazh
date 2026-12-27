@@ -20,6 +20,8 @@ const UNSUPPORTED = [
 const AHEAD = new RegExp(`\\bin\\s+${COUNT}\\s+${UNIT}s?\\b|\\bend of (?:the )?(?:week|month|year)\\b`, "iu");
 // Chrono reads these against the publication day itself.
 const CHRONO_RELATIVE = /\b(?:last|next|past)\b/iu;
+// spaCy marks a bare year as a date, which chrono does not read.
+const BARE_YEAR = /^(?:(?:in|by|during|early|mid|late|all of|the year|the (?:whole|entire)(?: of)?)[\s-]+)*((?:19|20)\d{2})$/iu;
 
 const weekendPhrase = (lead: string) =>
   new RegExp(`^(?:(?:over|on|during|at)\\s+)?${lead}weekend(?:['\\u2019]s)?$`, "iu");
@@ -76,6 +78,12 @@ export function resolveStoryDate(
   phrase: string, publishedAt: string, planned: boolean, presentTense = false,
 ): StoryPeriod | null {
   if (UNSUPPORTED.some(pattern => pattern.test(phrase)) || (!planned && AHEAD.test(phrase))) return null;
+  const year = Number(BARE_YEAR.exec(phrase)?.[1]);
+  if (year) {
+    // A past action cannot fall in a year after publication.
+    return !planned && year > Number(publishedAt.slice(0, 4)) ? null
+      : periodOf({ from: utcDay(year, 1, 1), to: utcDay(year, 12, 31) }, "year");
+  }
   const published = Date.parse(`${publishedAt.slice(0, 10)}T00:00:00Z`);
   const comingSaturday = published + ((6 - weekday(published) + 7) % 7) * DAY_MS;
   const lastSaturday = published - ((weekday(published) + 1) % 7) * DAY_MS;

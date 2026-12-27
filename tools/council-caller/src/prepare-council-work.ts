@@ -78,7 +78,7 @@ export async function prepareCouncilWork(input: {
         if (failure === undefined && host.failure === undefined) {
           try {
             unit = await measureCouncilPreparation({ root, env, cell, trial, signal,
-              execute: () => host.prepare({ cell, trial, signal, encoderReady }) });
+              execute: () => host.prepare({ cell, trial, signal, encoderReady, anchor_date: selection.anchor_date }) });
           } catch (error) {
             signal.throwIfAborted();
             failure = errorName(error);

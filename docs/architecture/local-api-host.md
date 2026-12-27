@@ -156,8 +156,8 @@ cleanup without coupling independently evolving provider contracts.
 
 - [evaluation/summary-evaluator.md](evaluation/summary-evaluator.md) - how the
   evaluator adapts its scorer registrations to one host component.
-- [text-analysis/gliner-api.md](text-analysis/gliner-api.md) - independent
-  GLiNER2 provider hosted on its dedicated loopback listener.
+- [text-analysis/text-analysis-api.md](text-analysis/text-analysis-api.md) -
+  independent spaCy provider hosted on its dedicated loopback listener.
 - [../reference/summary-evaluator-api.md](../reference/summary-evaluator-api.md) -
   the evaluator's unchanged wire contract.
 - [../reference/repository-layout.md](../reference/repository-layout.md) -

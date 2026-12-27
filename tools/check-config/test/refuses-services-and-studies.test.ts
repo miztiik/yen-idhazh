@@ -1,4 +1,4 @@
-/** Does the config check refuse the service, study and prompt edits the Python tests refuse? */
+/** Does the config check refuse bad service, study, prompt and console edits? */
 import { expect, test } from "bun:test";
 import { promptCheck } from "../src/checks/check-prompts";
 import { serviceSettingsCheck } from "../src/checks/check-service-settings";
@@ -24,7 +24,6 @@ const studyRefused: [knob: string, file: string, edit: (document: Json) => void]
   ["encoders.0.slug", "encoder-comparison.json", (study) => { study.encoders[0].slug = "qwen3-embedding-0.6b"; }],
   ["encode.threads", "encoder-comparison.json", (study) => { study.encode.threads = -1; }],
   ["parameters_millions", "encoder-comparison.json", (study) => { study.encoders[0].parameters_millions = "595"; }],
-  ["slow marker", "test-marks.json", (marks) => { marks.slow_threshold_seconds = 2; }],
 ];
 
 test.each(studyRefused)("a study setting is refused for %s", async (knob, file, edit) => {

@@ -73,6 +73,8 @@ async function stageOracleEncoder(root: string) {
 export async function prepareSimilarityOracle(input: {
   directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean;
   configuredWidth?: boolean; flatPlanner?: boolean; brokenShutdown?: boolean; sibling?: boolean;
+  /** Writes more committed history into the private checkout and returns the paths it wrote. */
+  seed?: (root: string) => Promise<string[]>;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
   const root = await mkdtemp(join(directory.scratch, "sim-"));
@@ -127,7 +129,7 @@ export async function prepareSimilarityOracle(input: {
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
   await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay(input.configuredWidth === true)));
   git(root, "init", "-q", "--initial-branch=main");
-  git(root, "add", "--", DAY_PATH);
+  git(root, "add", "--", DAY_PATH, ...await input.seed?.(root) ?? []);
   git(root, "commit", "-qm", "Seed private similarity comparison");
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);

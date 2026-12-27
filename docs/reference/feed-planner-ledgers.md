@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 Which data does each feed planner ledger retain?
 
@@ -358,13 +358,8 @@ Schemas under `packages/common-contracts/src/schemas/` define these rows.
 The gardener delegates planner validation and compaction to the TypeScript
 writer.
 
-The digest workers read the selected-articles workflow artifact in TypeScript.
-Python keeps a small hand-written copy of its declared shape,
-`backend/idhazh/contracts/selected_articles_file.py`. Two tests hold the copy in
-step with the TypeScript schema: one over each field's name and requiredness, one
-over the vocabularies and the version
-(`backend/tests/contracts/test_selected_articles_file.py`). A planner change to
-the file's version moves the copy and both tests in the same change.
+The digest workers read the selected-articles workflow artifact in TypeScript,
+with its declared schema.
 
 ## Raw-day membership
 

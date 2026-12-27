@@ -1,6 +1,6 @@
 # How the query door answers a written question
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 The Data explorer runs one operator-written, read-only DuckDB statement over the tables that SQL names. Repository tables use selected UTC days; local Parquet tables do not. The statement sees views, not repository addresses.
 
@@ -167,7 +167,7 @@ import. The cost is reading a referenced local file again on each Run. These
 are completed capabilities, not two flag-selected implementations; no
 development flag or new persisted contract is needed.
 
-**Keep real fixtures and the existing browser journey.** The feed fixtures use Python contracts and the real Parquet writer; native DuckDB supplies an independent column reading. The existing journey changes only its generated repository after the site build, then proves that Refresh offers a new runtime name and an explicit Run returns its rows. Same-size replacement and removed-view cases stay in lower-tier tests. No new browser inventory is needed.
+**Keep real fixtures and the existing browser journey.** The feed fixtures use the TypeScript row contracts and the real Parquet writer; native DuckDB supplies an independent column reading. The existing journey changes only its generated repository after the site build, then proves that Refresh offers a new runtime name and an explicit Run returns its rows. Same-size replacement and removed-view cases stay in lower-tier tests. No new browser inventory is needed.
 
 **Calendar bounds belong to the answer.** A selected window can begin before a ledger or end after it stopped. One combined calendar span avoids counting overlapping dates once per ledger. Carrying actual bounds with the answer prevents later date edits from changing what the prior run claims to have read.
 

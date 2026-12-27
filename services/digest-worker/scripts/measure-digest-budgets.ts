@@ -35,8 +35,8 @@ const SavedBudgets = z.strictObject({
 });
 
 const SITES = [
-  { key: "definitions", record: "DEFINITION_SENTENCE_TOKENS", constant: "DefinitionText",
-    location: "backend/idhazh/contracts/taxonomy.py", unit: "tokens" },
+  { key: "definitions", record: "DEFINITION_SENTENCE_TOKENS", constant: "DefinitionSchema",
+    location: "tools/text-analysis-caller/src/contracts/taxonomy.schema.ts", unit: "tokens" },
   { key: "tokens_per_word", record: "TOKENS_A_WORD_AT_THE_CUT", constant: "TOKENS_PER_WORD_AT_THE_CUT",
     location: "packages/common-contracts/src/words-at-token-cap.ts", unit: "tokens a word" },
 ] as const;

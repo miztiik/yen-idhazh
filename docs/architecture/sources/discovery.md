@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -67,7 +67,7 @@ it removes the fragment and keeps the query, a leading `www.` and a trailing
 slash as the serializer emits them.
 
 The labelling tools key a page by a rule of their own, in
-`backend/idhazh/canonicalise_url.py`:
+`services/label-items/src/canonicalise-address.ts`:
 
 - The scheme and host are lowercased, a default port is dropped, and a leading `www.` goes. These are the same server.
 - Campaign and click identifiers are stripped. They differ per referrer for the same article, so leaving them in means one story arrives as several.
