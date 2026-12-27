@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-27",
+  "version": "2026-12-27T01:00",
   "changelog": [
+    {"version": "2026-12-27T01:00", "change": "Add the speech assessment models and listening limits."},
     {"version": "2026-12-27", "change": "First speech service settings."}
   ],
   "models_file": "config/synthesize-speech/models.json",
@@ -12,5 +13,20 @@
   "max_body_bytes": 33554432,
   "body_read_timeout_ms": 10000,
   "threads": 0,
-  "silence_dbfs": -50
+  "silence_dbfs": -50,
+  "assessment": {
+    "recogniser_model": "onnx-community/whisper-base.en",
+    "recogniser_revision": "main",
+    "recogniser_dtype": "fp32",
+    "naturalness_model": {"repo": "TigreGotico/utmos-onnx", "revision": "main", "file": "utmos22_strong.onnx"},
+    "naturalness_max_seconds": 30,
+    "thresholds": {
+      "max_word_error_rate": 0.15,
+      "min_naturalness": 3.5,
+      "min_words_per_minute": 120,
+      "max_words_per_minute": 210,
+      "max_clipped_share": 0.001,
+      "max_pause_s": 2
+    }
+  }
 }

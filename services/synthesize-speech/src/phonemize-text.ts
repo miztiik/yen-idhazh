@@ -1,4 +1,5 @@
 /** Which Kokoro phonemes and part-of-speech tags does one text become? */
+/// <reference path="./misaki-js.d.ts" />
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createBart, createG2P, createTagger, createTokenizer, DATA_DIR, Lexicon, normalize } from "misaki-js";
@@ -7,6 +8,17 @@ import type { PhonemeDictionary } from "./declare-model-registry";
 export type PhonemeToken = { text: string; phonemes: string; tag: string; space: boolean };
 export type Phonemized = { tokens: PhonemeToken[]; guessed: string[] };
 export type Phonemizer = (text: string) => Phonemized;
+
+/** One phonemizer per dictionary, loaded on first use and shared by every caller. */
+export function createPhonemizers() {
+  const loaded = new Map<PhonemeDictionary, Promise<Phonemizer>>();
+  return (dictionary: PhonemeDictionary): Promise<Phonemizer> => {
+    let loading = loaded.get(dictionary);
+    if (!loading) loaded.set(dictionary, loading = loadPhonemizer(dictionary));
+    return loading;
+  };
+}
+export type Phonemizers = ReturnType<typeof createPhonemizers>;
 
 export async function loadPhonemizer(dictionary: PhonemeDictionary): Promise<Phonemizer> {
   const json = async (name: string): Promise<unknown> => JSON.parse(await readFile(join(DATA_DIR, name), "utf8"));

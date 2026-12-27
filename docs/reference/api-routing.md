@@ -637,9 +637,11 @@ Table V - Speech synthesis operations
 | V1 | GET | `/api/2026-12-27/get-speech-health` | The listener is up, and which model it holds. |
 | V2 | GET | `/api/2026-12-27/get-speech-models` | The registered models and their voices. |
 | V3 | POST | `/api/2026-12-27/synthesize-speech` | WAV audio and measurements for one text, model and voice. |
+| V4 | POST | `/api/2026-12-27/assess-speech` | Transcript, word errors, naturalness and verdict for one WAV and its text. |
 
 A refusal is `INVALID_REQUEST`, `BODY_TOO_LARGE`, `NOT_FOUND`, `UNKNOWN_MODEL`,
-`UNKNOWN_VOICE`, `NOTHING_TO_SAY` or `SYNTHESIS_FAILED`.
+`UNKNOWN_VOICE`, `NOTHING_TO_SAY`, `INVALID_AUDIO`, `SYNTHESIS_FAILED` or
+`ASSESSMENT_FAILED`.
 
 ## Upstream native-protocol exception
 
