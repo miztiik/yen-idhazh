@@ -76,7 +76,7 @@ collections. Nothing here reads or writes that one.
 
 | | |
 | --- | --- |
-| Built by | `backend/utilities/build_reference_dataset.py`, run by hand |
+| Built by | `services/label-items`, run by hand |
 | Drawn from | a supplied URL list, snapshotted here as `urls.txt` |
 | Settings | `config.json` in this directory, and nowhere else |
 | Manifest | `manifest.json`, one record per input URL line, with `manifest.meta.json` beside it |
@@ -86,7 +86,7 @@ collections. Nothing here reads or writes that one.
 
 ## What is in it today
 
-Measured 2026-09-13 by `build_reference_dataset.py import-urls`, read back off the
+Measured 2026-09-13 by the builder's `import-urls` verb, read back off the
 files it wrote.
 
 | | Count |
