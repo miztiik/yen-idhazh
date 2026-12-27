@@ -27,7 +27,7 @@ Start it as a child process and hold its stdin open; it stops when stdin closes,
 bun run services/persist-state/src/serve-state-api.ts
 ```
 
-It reads `GITHUB_REPOSITORY` (`owner/name`) and `GITHUB_TOKEN`, which needs `contents: write` to publish, and the commit identity in `config/data-delivery.json`. Once it listens it writes one line, `{"event":"state_api_ready","pid":...,"port":...}`, to stdout; events go to stderr. `--port` overrides the configured port. It needs the locked packages of `packages/common-contracts`, `packages/data-delivery`, `services/serve-pipeline-apis` and its own. A load or publish answers only when its transfers finish, so a caller sends it with no request timeout.
+It reads `GITHUB_REPOSITORY` (`owner/name`) and `GITHUB_TOKEN`, which needs `contents: write` to publish, and the commit identity in `config/data-delivery.json`. Once it listens it writes one line, `{"event":"state_api_ready","pid":...,"port":...}`, to stdout; events go to stderr. A refused setting writes `persist_state_failed` with `STATE_STARTUP_FAILED` and exits 1. `--port` overrides the configured port. It needs the locked packages of `packages/common-contracts`, `packages/data-delivery`, `services/serve-pipeline-apis` and its own. A load or publish answers only when its transfers finish, so a caller sends it with no request timeout.
 
 ## Load
 
@@ -72,7 +72,7 @@ Table C - Draft fields
 4. Uploading `manifest-<snapshot_id>.json` is the only commit point. A publish stopped before it changes nothing a load sees.
 5. Then snapshot assets that neither the new manifest nor its base names are deleted. Other files in the release are left alone. A failed deletion leaves the publish done; the next publish retries it.
 
-A refused publish loads again and retries once from the new head.
+A refused publish loads again and retries once from the new head. A directory publishes once: after a publish it still names the old head, so load again before the next one.
 
 ## Refusals
 
