@@ -1,6 +1,6 @@
 # Which model answers on a reader's device
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Which model writes an answer about the digest in this reader's browser, and what
 happens when it cannot load? A worker loads the reader's choice, or else the
@@ -24,8 +24,9 @@ The code is in [`packages/curious-chat`](../../../packages/curious-chat) and
 - Readers see a step's `name`, never its id.
 - Gemma 4's per-layer table is one block of over 1 GB, and the browser's CPU
   engine cannot read its lookup tables, so that step needs a GPU that binds it
-  whole. The CPU engine cannot read the 4-bit or 8-bit block tables of Gemma 3
-  either, so the CPU step takes the `int8` build.
+  whole. The CPU engine reads Gemma 3's 4-bit build but writes about 0.2 tokens
+  a second with it, and cannot read its 8-bit block tables, so the CPU step
+  takes the `int8` build.
 - When no step loads, the page says that no model can run on this device.
 
 ## Choosing a model
