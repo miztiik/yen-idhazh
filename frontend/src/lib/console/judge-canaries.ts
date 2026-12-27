@@ -19,8 +19,8 @@ export const CANARY_CATEGORIES = [
 	{ expected: 'NO', label: 'Different events' }
 ] as const;
 
-// Top to bottom: YES above UNCLEAR, with NO anchoring the bottom.
-export const CANARY_BANDS = ['YES', 'UNCLEAR', 'changed', 'invalid', 'missing', 'NO'] as const;
+// Same order as every judge chart: agreed answers first, then the replies that did not agree.
+export const CANARY_BANDS = ['YES', 'UNCLEAR', 'NO', 'changed', 'invalid', 'missing'] as const;
 export type CanaryBand = (typeof CANARY_BANDS)[number];
 
 export interface CanaryGroup {
