@@ -1,7 +1,6 @@
 /** Do events fade out of the hot tree, leave a signature behind, and come back under the same ID? */
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { StoryFacts } from "@idhazh/common-contracts";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import type { Story } from "../src/declare-topic-contracts";
@@ -21,10 +20,11 @@ const [C1, C3, C4] = [1, 3, 4].map(n => `00000000-0000-4000-8000-0000000000${Str
   [string, string, string];
 
 const degrees = (angle: number) => [Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180), 0, 0];
-// Each headline's recorded vector.
+// Each headline's recorded vector. "Port Azure", "Arena North" and "Lorimer Bay" are the names they state.
 const VECTORS: [string, number[]][] = [
-  ["Quake hits port city", degrees(0)], ["Rescuers search rubble", degrees(7)], ["Port reopens after quake", degrees(10)],
-  ["Quake shakes harbour town", degrees(3)], ["Cup final tonight", [0, 0, 1, 0]], ["Cup rematch planned", [0, 0, 1, 0.1]],
+  ["Quake hits Port Azure", degrees(0)], ["Rescuers search rubble in Port Azure", degrees(7)],
+  ["Port Azure reopens after quake", degrees(10)], ["Quake shakes Lorimer Bay", degrees(3)],
+  ["Cup final at Arena North", [0, 0, 1, 0]], ["Cup rematch planned at Arena North", [0, 0, 1, 0.1]],
   ["Rate decision due", [0, 0, 0, 1]], ["Rates held again", [0, 0, 0.05, 1]], ["Chip plant opens", [0, -1, 0, 0]],
 ];
 const encode = async (texts: readonly string[]) =>
@@ -32,16 +32,9 @@ const encode = async (texts: readonly string[]) =>
 
 const on = (date: string, id: string, title: string, hour = 1): Story =>
   ({ ...story(id, title, hour), date, published_at: `${date}T0${hour}:00:00Z` });
-const quake = on("2026-12-20", "news-01", "Quake hits port city", 1);
-const rescue = on("2026-12-20", "news-02", "Rescuers search rubble", 2);
-const cup = on("2026-12-20", "news-03", "Cup final tonight", 3);
-
-const facts = (story_key: string, place: string): StoryFacts => ({
-  version: "2026-12-27", story_key, entities: [{ text: place, label: "GPE" }], who: [], did: null, whom: [],
-  where: [place], when_from: null, when_to: null, when_precision: null, negated: false, planned: false,
-  evidence_sentence: null, text_fingerprint: null, fingerprint_complete: false,
-});
-const PORT = [facts("news-01", "Port Azure"), facts("news-02", "Port Azure")];
+const quake = on("2026-12-20", "news-01", "Quake hits Port Azure", 1);
+const rescue = on("2026-12-20", "news-02", "Rescuers search rubble in Port Azure", 2);
+const cup = on("2026-12-20", "news-03", "Cup final at Arena North", 3);
 
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
 
@@ -103,7 +96,7 @@ const seedTopic = (today: string) => amend(today, graph => graph.upsertNodes([{
 test("a report four months after dormancy brings its event back under its ID, and links resolve through stubs", async () => {
   await seedTopic("2026-12-24");
   const rate = on("2026-12-20", "news-04", "Rate decision due", 4);
-  const firstRun = { placed: { "news-01": C1, "news-02": C1, "news-04": C4 }, facts: PORT };
+  const firstRun = { placed: { "news-01": C1, "news-02": C1, "news-04": C4 } };
   await run("2026-12-24", [quake, rescue, cup, rate], firstRun);
   // Reading the same day again adds no contribution.
   const replay = await run("2026-12-24", [quake, rescue, cup, rate], firstRun);
@@ -136,13 +129,14 @@ test("a report four months after dormancy brings its event back under its ID, an
   expect(gone.events).toEqual([]);
   expect(gone.signatures).toMatchObject([
     { event_id: quakeEvent, cold_month: "2027-04", founder_story_id: "news-01", founder_day: "2026-12-20" }]);
-  expect(gone.signatures[0]!.text).toContain("port azure");
+  expect(gone.signatures[0]!.text).toContain("azure");
   expect(gone.anchors).toHaveLength(1);
 
   // Four months after it went dormant, the port city reports again, and so does the cup.
   const third = await run("2027-08-20", [
-    on("2027-08-19", "news-06", "Port reopens after quake", 1), on("2027-08-19", "news-07", "Cup final tonight", 2),
-  ], { facts: [facts("news-06", "Port Azure")] });
+    on("2027-08-19", "news-06", "Port Azure reopens after quake", 1),
+    on("2027-08-19", "news-07", "Cup final at Arena North", 2),
+  ]);
   expect(third.lifecycle).toMatchObject({ recovered: 1, signed: 1 });
   const { tree } = await readPublished(harness, RECIPE, noon("2027-08-20"));
   expect(eventOf(tree, "news-06")).toBe(quakeEvent);
@@ -160,20 +154,17 @@ test("a report four months after dormancy brings its event back under its ID, an
 }, 120_000);
 
 test("a match older than the cold months kept is checked against its founding story, and signatures expire", async () => {
-  const final = on("2026-12-20", "news-04", "Cup rematch planned", 4);
+  const final = on("2026-12-20", "news-04", "Cup rematch planned at Arena North", 4);
   const stories = [quake, rescue, cup, final];
-  await run("2026-12-24", stories, {
-    placed: { "news-01": C1, "news-02": C1, "news-03": C3, "news-04": C3 },
-    facts: [...PORT, facts("news-03", "Arena North"), facts("news-04", "Arena North")],
-  });
+  await run("2026-12-24", stories, { placed: { "news-01": C1, "news-02": C1, "news-03": C3, "news-04": C3 } });
   const { tree: first } = await readPublished(harness, RECIPE);
   const [quakeEvent, cupEvent] = [eventOf(first, "news-01"), eventOf(first, "news-03")];
   const second = await run("2027-01-20", [on("2027-01-19", "news-05", "Chip plant opens")]);
   expect(second.lifecycle).toMatchObject({ signed: 2 });
 
   // Fourteen months on, that month's anchors have left the snapshot, and the founding story is read again.
-  const third = await run("2028-03-20", [on("2028-03-19", "news-06", "Port reopens after quake")], {
-    facts: [facts("news-06", "Port Azure")], published: stories,
+  const third = await run("2028-03-20", [on("2028-03-19", "news-06", "Port Azure reopens after quake")], {
+    published: stories,
   });
   expect(third.manifest.assets.filter(asset => asset.name.startsWith("cold-2027-01"))).toEqual([]);
   expect(eventOf((await readPublished(harness, RECIPE, noon("2028-03-20"))).tree, "news-06")).toBe(quakeEvent);
@@ -191,26 +182,22 @@ test("a match older than the cold months kept is checked against its founding st
 }, 120_000);
 
 test("a report that shares no name with a dormant event starts a new one, however alike they read", async () => {
-  await run("2026-12-24", [quake, rescue], { placed: { "news-01": C1, "news-02": C1 }, facts: PORT });
+  await run("2026-12-24", [quake, rescue], { placed: { "news-01": C1, "news-02": C1 } });
   const quakeEvent = eventOf((await readPublished(harness, RECIPE)).tree, "news-01");
   await run("2027-01-20", [on("2027-01-19", "news-05", "Chip plant opens")]);
-  await run("2027-04-20", [on("2027-04-19", "news-08", "Quake shakes harbour town")], {
-    facts: [facts("news-08", "Port Baker")],
-  });
+  await run("2027-04-20", [on("2027-04-19", "news-08", "Quake shakes Lorimer Bay")]);
   const { tree } = await readPublished(harness, RECIPE, noon("2027-04-20"));
   expect(eventOf(tree, "news-08")).not.toBe(quakeEvent);
 }, 120_000);
 
 test("a recipe change replaces a cold month of the other recipe, and recovery reads the founding story", async () => {
-  const final = on("2026-12-20", "news-04", "Cup rematch planned", 4);
+  const final = on("2026-12-20", "news-04", "Cup rematch planned at Arena North", 4);
   const stories = [quake, rescue, cup, final];
-  await run("2026-12-24", stories, {
-    placed: { "news-01": C1, "news-02": C1, "news-03": C3, "news-04": C3 }, facts: PORT,
-  });
+  await run("2026-12-24", stories, { placed: { "news-01": C1, "news-02": C1, "news-03": C3, "news-04": C3 } });
   const { tree: first } = await readPublished(harness, RECIPE);
   const [quakeEvent, cupEvent] = [eventOf(first, "news-01"), eventOf(first, "news-03")];
   // A copy keeps the cup shown without counting, while the quake goes quiet.
-  const copy = { ...on("2027-01-07", "news-09", "Cup final tonight"), summary: cup.summary };
+  const copy = { ...on("2027-01-07", "news-09", cup.title), summary: cup.summary };
   await run("2027-01-08", [copy], { placed: { "news-09": C3 } });
   // The same month, another recipe: the month made under the first one is replaced.
   await run("2027-01-30", [on("2027-01-29", "news-10", "Chip plant opens")], {
@@ -220,15 +207,15 @@ test("a recipe change replaces a cold month of the other recipe, and recovery re
     clients => clients.vectors.read("anchors", [quakeEvent, cupEvent], "2027-01"), ["2027-01"], OTHER_RECIPE);
   expect(anchors.map(row => row.event_id)).toEqual([cupEvent]);
 
-  await run("2027-02-01", [on("2027-01-31", "news-11", "Port reopens after quake")], {
-    recipe: OTHER_RECIPE, facts: [facts("news-11", "Port Azure")], published: stories,
+  await run("2027-02-01", [on("2027-01-31", "news-11", "Port Azure reopens after quake")], {
+    recipe: OTHER_RECIPE, published: stories,
   });
   const { tree } = await readPublished(harness, OTHER_RECIPE, noon("2027-02-01"));
   expect(eventOf(tree, "news-11")).toBe(quakeEvent);
 
   // Another recipe change embeds the founding story again, so the founder does not move to the new report.
   const third: EncoderRecipe = { ...RECIPE, event_prefix: "event once more: " };
-  await run("2027-02-02", [on("2027-01-31", "news-11", "Port reopens after quake")], {
+  await run("2027-02-02", [on("2027-01-31", "news-11", "Port Azure reopens after quake")], {
     recipe: third, published: stories,
   });
   const rebuilt = await readPublished(harness, third, noon("2027-02-02"));

@@ -2,7 +2,7 @@
   "version": "2026-12-27",
   "changelog": [
     {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
-    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining, memory and story-fact settings, and drop the anchor-veto ceiling."},
+    {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."},
     {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
     {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."},
     {"version": "2026-12-24", "change": "Name topics from topic sentences and add the quality targets."}
@@ -43,7 +43,6 @@
     "founder_floor": 0.75,
     "recent_members": 5,
     "retrieval_candidates": 15,
-    "fingerprint_match_floor": 0.9,
     "tau_median_multiple": 3,
     "tau_prior_gaps": 3,
     "tau_min_days": 1,
@@ -59,12 +58,10 @@
     "recovery_rule_names": 10,
     "anchor_months": 12,
     "signature_months": 24,
-    "name_labels": ["PERSON", "ORG", "GPE", "LOC", "FAC", "PRODUCT", "EVENT", "WORK_OF_ART", "LAW"],
     "change_retention_days": 7,
     "change_months": 24,
     "vector_batch_rows": 200,
-    "graph_batch_records": 5000,
-    "facts": {"lookback_days": 8, "branch": "main"}
+    "graph_batch_records": 5000
   },
   "labels": {
     "prompt_file": "config/prompts/track-topics/label-topic.txt",

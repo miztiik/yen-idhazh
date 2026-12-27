@@ -20,7 +20,7 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/write-briefing` | llama; scorer optional | 1 to 12 event headlines and summaries to one checked briefing |
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
-| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories, their story clusters and facts: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
+| POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
@@ -92,8 +92,8 @@ bun run services/track-topics/src/run-topic-job.ts report
 [state](persist-state-api.md), [vector](store-vectors-api.md) and
 [graph](store-graph-api.md) listeners itself, loads the newest snapshot and
 publishes the next, so it needs `GITHUB_REPOSITORY` and a `GITHUB_TOKEN` with
-`contents: write`; story facts are read when `GH_TOKEN` is set too.
-`--allow-empty-start` starts a new tree when the release holds no snapshot.
+`contents: write`. `--allow-empty-start` starts a new tree when the release holds
+no snapshot.
 `score` takes the same `--previous` map to measure which IDs it kept. Outputs go
 to `backend/var/track-topics/run` unless `--out` says otherwise:
 `topic-map.json`, `tree-decisions.json`, `topic-report.html`, `summary.md` and

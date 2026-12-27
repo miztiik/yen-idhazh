@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { deriveUrlKey, type StoryFacts } from "@idhazh/common-contracts";
+import { deriveUrlKey } from "@idhazh/common-contracts";
 import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
 import { loadStateConfig } from "@idhazh/persist-state/config";
 import { GRAPH_CONTRACT_VERSION, ReadGraphNeighbourhoodResultSchema } from "@idhazh/store-graph/contracts";
@@ -36,9 +36,8 @@ const scratch = join(repository, "backend/var/topic-tree-test");
 export const NOW = new Date("2026-12-24T12:00:00Z");
 export const WINDOW = { from: "2026-12-20", to: "2026-12-24" };
 export const TREE: TreeSettings = {
-  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, fingerprint_match_floor: 0.9,
-  name_labels: ["PERSON", "ORG", "GPE"], change_retention_days: 7, change_months: 24, vector_batch_rows: 200,
-  graph_batch_records: 1000, facts: { lookback_days: 8, branch: "main" },
+  founder_floor: 0.75, recent_members: 2, retrieval_candidates: 15, change_retention_days: 7, change_months: 24,
+  vector_batch_rows: 200, graph_batch_records: 1000,
   tau_median_multiple: 3, tau_prior_gaps: 3, tau_min_days: 1, tau_max_days: 30, active_enter: 1.5, active_exit: 0.5,
   dormant_below: 0.05, dormant_after_days: 15, dormant_after_taus: 3, signature_min_contributions: 2,
   signature_names: 30, signature_terms: 20, recovery_rule_names: 10, anchor_months: 12, signature_months: 24,
@@ -125,8 +124,8 @@ export type TreeJobInput<View> = {
   /** When the job runs, and the window it reads. */
   now?: Date;
   window?: { from: string; to: string };
-  facts?: StoryFacts[];
-  duringFacts?: () => Promise<void>;
+  /** Runs after the snapshot is loaded and before the tree grows. */
+  beforeLink?: () => Promise<void>;
   wrap?: (clients: Clients) => Clients;
   log?: (message: string) => void;
   view?: (clients: Clients, loaded: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
@@ -143,17 +142,13 @@ export function runTreeJob<View = null>(harness: TreeHarness, input: TreeJobInpu
     const retired: Lifecycle[] = [];
     const result = await updateTreeSnapshot({
       root: harness.root, window, storyDays: [...new Set(stories.map(row => row.date))], now,
-      readFacts: async consumed => {
-        await input.duringFacts?.();
-        return { facts: new Map((input.facts ?? []).map(row => [row.story_key, row])), consumed: [...consumed] };
-      },
       settings, allowEmptyStart: true, clients,
       stages: {
         link: async loaded => {
+          await input.beforeLink?.();
           const { growth, recipeChanged, lifecycle } = await growStoredTree({
             directory: loaded.directory, storedRecipe: loaded.stored_recipe, recipe, clients, stories,
-            membership: membership(stories, input.placed),
-            facts: new Map(loaded.facts.map(row => [row.story_key, row])), encode,
+            membership: membership(stories, input.placed), encode,
             readDays: async days => [...input.published ?? [], ...stories].filter(row => days.includes(row.date)),
             windowFrom: window.from,
             settings: {

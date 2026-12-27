@@ -22,13 +22,16 @@ Each file under `models/` describes one build of one model, as
 [`declare-chat-models.ts`](../../../packages/curious-chat/src/declare-chat-models.ts)
 declares it: the repository, the weight format, the device, whether phones get
 it, the download size, the licence and, for a GPU, the largest buffer it binds.
-Two optional fields tune how it writes:
+Three optional fields tune how it writes:
 
 - `chat_template_kwargs` are switches the model's chat template reads, such as
   `enable_thinking`.
 - `max_output_tokens` is the most one reply may write, reasoning included.
   Without it, `output_tokens` in `settings.json` decides. It must leave room in
   `context_tokens` for the prompt.
+- `repetition_penalty`, above 1, makes every token already in the prompt or the
+  answer less likely, story words and citation marks included. Without it, the
+  model repository's own default applies.
 
 - A phone or tablet is offered only the builds whose `on_phones` is true.
 - A device skips a GPU build when it has no WebGPU, binds less than
@@ -116,13 +119,17 @@ host sends on the small files it serves itself; nothing is pinned.
 ## Answering and stopping
 
 The page talks to the worker as `runChatTurn` needs: it answers messages and
-counts their tokens, one request at a time.
+counts their tokens, one request at a time. Words reach the page as the model
+writes them.
 
 A model may write its reasoning first, between `<think>` tags. The page shows
-"Thinking..." until the answer starts, and keeps only what follows the reasoning,
+"Thinking" until the answer starts, and keeps only what follows the reasoning,
 for the screen, the citation check and the export. A model still thinking when it
 reaches its limit leaves no answer, and the page says so. The token count includes
 the reasoning.
+
+A small model can loop, writing one sentence until its limit. A reply that
+repeats a finished sentence stops there, and the repeat is dropped.
 
 A stop given during an answer ends it with the words written so far:
 

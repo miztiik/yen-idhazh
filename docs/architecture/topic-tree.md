@@ -34,12 +34,11 @@ both:
    `events.anchored_similarity` (0.85) with `events.anchored_shared` (2) names in
    common.
 
-Otherwise it starts its own event. Names come from the digest job's
-[story facts](track-topics.md#story-facts-from-the-digest-job), and from the
-headline and summary for a story without them.
+Otherwise it starts its own event. Names come from each story's headline and
+summary.
 
-A story whose text, or whose complete full-text fingerprint, its event already
-holds is kept but adds no vote: it moves no centre and no recent member.
+A story whose text its event already holds is kept but adds no vote: it moves no
+centre and no recent member.
 
 ## IDs
 
@@ -127,7 +126,7 @@ Each run loads the newest snapshot of the `topic-state` release through
 | --- | --- |
 | `graph.sqlite` | The tree, its stubs and aliases, and the last `tree.change_retention_days` of changes |
 | Change files | Every change, one file a month for `tree.change_months` |
-| Weekly story tables | Each story's text, meaning vector and story facts, without the evidence sentence |
+| Weekly story tables | Each story's text and meaning vector |
 | `events` and `clusters` tables | Each hot event's founder, recent and summed vectors, topic vector and signature; each cluster's mean where an event holds two or more |
 | `signatures.tar` and `cold-<month>.tar` | What [a dormant event leaves](#how-events-fade-and-come-back); a run downloads a month only when a signature names it or events retire into it |
 | `replay.tar` | The vectors of the [frozen judging windows](topic-tree-judging.md#frozen-windows-and-trials), so no run encodes them again |

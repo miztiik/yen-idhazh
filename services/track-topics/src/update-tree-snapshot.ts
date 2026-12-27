@@ -8,10 +8,8 @@ import { isExpiredColdFile, monthOf, monthsBefore } from "./age-cold-months";
 import type { GraphClient } from "./call-graph-api";
 import type { StateClient } from "./call-state-api";
 import type { VectorClient } from "./call-vector-api";
-import { keepStoredFacts, type StoredStoryFacts } from "./declare-stored-facts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import { StoreRefusal } from "./post-store-operation";
-import type { FoldedFacts } from "./read-story-facts";
 
 // The store writes these files whole, so the draft lists exactly what its checkpoint lists.
 const VECTOR_KINDS = new Set(["stories", "events", "clusters", "signatures"]);
@@ -27,8 +25,7 @@ export type LoadedTree = {
 
 /** Each stage reads and writes the job's stores; `view` reads the grown tree for the run's caller. */
 export type TreeStages<View> = {
-  link: (tree: LoadedTree & { facts: StoredStoryFacts[] }) =>
-    Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
+  link: (tree: LoadedTree) => Promise<{ recipe: EncoderRecipe; recipe_changed: boolean; unresolved_count: number }>;
   place: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<unknown>;
   view: (tree: LoadedTree & { recipe_changed: boolean }) => Promise<View>;
   /** Snapshot files the run rewrites or drops beside the stores' own. */
@@ -40,7 +37,6 @@ export type TreeRunInput<View> = {
   window: { from: string; to: string };
   /** The window's published days that hold stories. */
   storyDays: readonly string[];
-  readFacts: (consumed: readonly number[]) => Promise<FoldedFacts>;
   settings: Pick<TrackTopicsSettings, "events" | "tree">;
   now: Date;
   /** Set only by a named workflow input: without it a run with no usable snapshot fails. */
@@ -56,7 +52,6 @@ function settleDraft<View>(input: {
   draft: SnapshotDraft;
   run: TreeRunInput<View>;
   recipe: EncoderRecipe;
-  consumed: number[];
   unresolved: number;
   files: readonly string[];
   removed: readonly string[];
@@ -74,7 +69,7 @@ function settleDraft<View>(input: {
     const date = new Date(day).toISOString().slice(0, 10);
     if (!windowDays.has(date)) missing.push(date);
   }
-  const { founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor } = run.settings.tree;
+  const { founder_floor, recent_members, retrieval_candidates } = run.settings.tree;
   const {
     tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
     dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
@@ -87,13 +82,11 @@ function settleDraft<View>(input: {
     ...draft,
     encoder: input.recipe,
     lifecycle_settings: {
-      founder_floor, recent_members, retrieval_candidates, fingerprint_match_floor, link_similarity,
-      anchored_similarity, anchored_shared, tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days,
-      active_enter, active_exit, dormant_below, dormant_after_days, dormant_after_taus, signature_min_contributions,
-      anchor_months, signature_months,
+      founder_floor, recent_members, retrieval_candidates, link_similarity, anchored_similarity, anchored_shared,
+      tau_median_multiple, tau_prior_gaps, tau_min_days, tau_max_days, active_enter, active_exit, dormant_below,
+      dormant_after_days, dormant_after_taus, signature_min_contributions, anchor_months, signature_months,
     },
     story_days: { covered, missing },
-    consumed_facts: input.consumed,
     integrity: "valid",
     unresolved_count: input.unresolved,
     files: files.filter(file => !dropped.includes(file)),
@@ -105,15 +98,13 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   const { state, vectors, graph } = input.clients;
   const load = await state.load({ allow_empty_start: input.allowEmptyStart });
   const directory = { relative: load.directory, path: join(input.root, load.directory) };
-  const draft = await readSnapshotDraft(directory);
-  const folded = await input.readFacts(draft.consumed_facts);
   const loaded: LoadedTree = {
     directory: load.directory,
     base_snapshot_id: load.manifest?.snapshot_id ?? null,
     stored_recipe: load.manifest?.encoder ?? null,
   };
 
-  const linked = await input.stages.link({ ...loaded, facts: [...folded.facts.values()].map(keepStoredFacts) });
+  const linked = await input.stages.link(loaded);
   const grown = { ...loaded, recipe_changed: linked.recipe_changed };
   await input.stages.place(grown);
   const view = await input.stages.view(grown);
@@ -127,8 +118,7 @@ async function runOnce<View>(input: TreeRunInput<View>): Promise<TreeRun<View>> 
   }
   await writeSnapshotDraft(directory, settleDraft({
     // The stages may have downloaded cold months, so the draft is read again.
-    draft: await readSnapshotDraft(directory), run: input, recipe: linked.recipe, consumed: folded.consumed,
-    unresolved: linked.unresolved_count,
+    draft: await readSnapshotDraft(directory), run: input, recipe: linked.recipe, unresolved: linked.unresolved_count,
     files: [graphFiles.file, ...graphFiles.change_files, ...vectorFiles.files.map(file => file.file), ...kept.files],
     removed: [...vectorFiles.removed, ...graphFiles.removed_files, ...kept.removed],
   }));

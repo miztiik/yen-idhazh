@@ -10,8 +10,8 @@ export const GARDENER_EVENT_CONTRACT = {
   changelog: [
     {
       version: GARDENER_EVENT_VERSION,
-      change: "Add the leftover-workflow-runs collection to TaskFinished.",
-      why: "The finished task says its taken members are workflow run ids.",
+      change: "Remove the workflow-runs collection from TaskFinished.",
+      why: "No task takes workflow runs.",
     },
     {
       version: "2026-12-23",

@@ -1,12 +1,10 @@
 /** Does a topic job run keep one strict tree with lasting IDs across snapshots, moves and failed publishes? */
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { StoryFacts } from "@idhazh/common-contracts";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import { GRAPH_CONTRACT_VERSION } from "@idhazh/store-graph/contracts";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
 import { createTopicApp } from "../src/create-topic-app";
-import { keepStoredFacts } from "../src/declare-stored-facts";
 import {
   BUILD_TOPIC_MAP_PATH, TopicMapSchema, TRACK_TOPICS_VERSION, type Story,
 } from "../src/declare-topic-contracts";
@@ -52,12 +50,6 @@ const PLACED: Record<string, string> = {
   "news-01": C1, "news-02": C1, "news-03": C1, "news-04": C2, "news-05": C3, "news-06": C4,
 };
 
-const facts = (story_key: string): StoryFacts => ({
-  version: "2026-12-27", story_key, entities: [{ text: "Acme", label: "ORG" }], who: ["Acme"], did: "say",
-  whom: [], where: [], when_from: null, when_to: null, when_precision: null, negated: false, planned: false,
-  evidence_sentence: "Acme said the quake closed its port.", text_fingerprint: null, fingerprint_complete: false,
-});
-
 let settings: TrackTopicsSettings;
 let harness: TreeHarness;
 let logs: string[];
@@ -74,8 +66,8 @@ afterEach(async () => {
 });
 
 const run = (input: {
-  stories?: Story[]; placed?: Record<string, string>; recipe?: EncoderRecipe; facts?: StoryFacts[];
-  duringFacts?: () => Promise<void>; wrap?: (clients: Clients) => Clients;
+  stories?: Story[]; placed?: Record<string, string>; recipe?: EncoderRecipe;
+  beforeLink?: () => Promise<void>; wrap?: (clients: Clients) => Clients;
 } = {}) => runTreeJob(harness, {
   stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings, log: message => logs.push(message), ...input,
 });
@@ -106,7 +98,7 @@ const seedTopic = () => harness.withJob(async clients => {
 
 test("a run builds one strict tree, and a second run on the same days changes no ID", async () => {
   await seedTopic();
-  await run({ facts: [facts("news-01")] });
+  await run();
   const first = await published();
   const { tree } = first;
 
@@ -120,9 +112,6 @@ test("a run builds one strict tree, and a second run on the same days changes no
   expect(first.eventRows.find(row => row.event_id === quakeEvent)!.count).toBe(4);
   expect(tree.events.get(quakeEvent!)!.topic_id).toBe(TOPIC);
   expect(tree.events.get(losses!)!.topic_id).toBeNull();
-  const stored = first.storyRows.find(row => row.story_id === "news-01")!.facts as Record<string, unknown>;
-  expect(stored.did).toBe("say");
-  expect(stored).not.toHaveProperty("evidence_sentence");
 
   const again = await run();
   expect(again.growth.changes.changes()).toEqual([]);
@@ -207,7 +196,7 @@ test("a failed publish keeps the last snapshot, the retry mints the same IDs and
   const more = [...stories, story("news-09", "Chip plant opens", 9)];
   const result = await run({
     stories: more,
-    duringFacts: async () => {
+    beforeLink: async () => {
       if (rival !== null) return;
       rival = await harness.withJob(async clients => {
         const load = await clients.state.load({ allow_empty_start: false });
@@ -256,7 +245,7 @@ test("the API stages grow the loaded tree and place its events", async () => {
     const load = await clients.state.load({ allow_empty_start: true });
     const linked = LinkStoryEventsResponseSchema.parse(await post(LINK_STORY_EVENTS_PATH, {
       directory: load.directory, base_snapshot_id: null, stored_recipe: null, window: WINDOW, stories: STORIES,
-      membership: encodeMembership(membership(STORIES, PLACED)), facts: [keepStoredFacts(facts("news-01"))],
+      membership: encodeMembership(membership(STORIES, PLACED)),
     }));
     expect(linked).toMatchObject({ recipe_changed: false, unresolved_count: 0, new_events: 3, joined_clusters: 2 });
     expect(linked.recipe.preset).toBe(`${settings.encoder.preset_file}@${identity.preset_sha256}`);

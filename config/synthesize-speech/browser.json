@@ -1,0 +1,21 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "Declare the Heart v4 local browser speech page, download and cache."}
+  ],
+  "enabled": true,
+  "model_id": "heart-v4",
+  "model_label": "Heart v4",
+  "license": "Apache-2.0",
+  "runtime_base_url": "https://mesmer.tools/paradee/v3/",
+  "runtime_module_url": "https://mesmer.tools/paradee/v3/paradee.mjs",
+  "model_url": "https://huggingface.co/mesmertech/mesm-tts/resolve/main/web/v3/models/v4.pdn",
+  "cache_name": "idhazh-browser-speech-heart-v4",
+  "digest_base_url": "/speech-lab-digest",
+  "sample_rate": 24000,
+  "max_text_chars": 5000,
+  "speed": 1,
+  "first_chunk_ms": 16,
+  "chunk_ms": 40,
+  "playback_lead_ms": 80
+}

@@ -1,11 +1,6 @@
-/** How does the caller start, poll readiness for, and cleanly stop both standalone API processes? */
+/** How does the caller start, poll readiness for, and cleanly stop the spaCy API? */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import {
-  GLINER_HEALTH_PATH,
-  GlinerHealthSchema,
-  type GlinerHealth,
-} from "./contracts/gliner-wire.schema";
 import {
   SPACY_HEALTH_PATH,
   SpacyHealthSchema,
@@ -29,7 +24,7 @@ export interface ProviderCommandSpec {
 }
 
 export interface SupervisedProcess {
-  readonly providerLabel: "spaCy" | "GLiNER";
+  readonly providerLabel: "spaCy";
   readonly pid: number;
   readonly stderr: ReadableStream<Uint8Array>;
   readonly exited: Promise<{ exitCode: number | null; signalCode: NodeJS.Signals | null }>;
@@ -65,17 +60,8 @@ export function resolveUvPythonCommand(
   };
 }
 
-export function requireDistinctListeners(
-  spacy: ListenerBounds,
-  gliner: ListenerBounds,
-): void {
-  if (spacy.host === gliner.host && spacy.port === gliner.port) {
-    throw new Error("Standalone spaCy and GLiNER listeners must not share the same host and port.");
-  }
-}
-
 export function startProviderProcess(
-  providerLabel: "spaCy" | "GLiNER",
+  providerLabel: "spaCy",
   spec: ProviderCommandSpec,
 ): SupervisedProcess {
   const child: ChildProcess = spawn(spec.executable, [...spec.args], {
@@ -187,15 +173,6 @@ export async function waitForSpacyHealth(
 ): Promise<SpacyHealth | null> {
   return waitForProviderHealth(proc, listener, SPACY_HEALTH_PATH, raw =>
     SpacyHealthSchema.parse(raw),
-  );
-}
-
-export async function waitForGlinerHealth(
-  proc: SupervisedProcess,
-  listener: ListenerBounds,
-): Promise<GlinerHealth | null> {
-  return waitForProviderHealth(proc, listener, GLINER_HEALTH_PATH, raw =>
-    GlinerHealthSchema.parse(raw),
   );
 }
 

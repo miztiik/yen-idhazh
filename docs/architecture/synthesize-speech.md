@@ -7,7 +7,9 @@ service report?
 
 `services/synthesize-speech` turns a piece of text into a WAV file with one of
 the registered voice models, on the job's own CPU, and answers on loopback. No
-text leaves the runner, and no model ships to the browser.
+text leaves the runner. The published site keeps using the browser's own speech
+voices; the separate local page below is the trial for a downloaded on-device
+model.
 
 ```mermaid
 flowchart LR
@@ -95,6 +97,39 @@ Port, size limits, threads, the silence floor, the assessment models and the
 listening limits are in
 [settings.json](../../config/synthesize-speech/settings.json).
 
+## Local browser trial
+
+Run the frontend development server:
+
+```bash
+npm --prefix frontend run dev
+```
+
+Then open `http://127.0.0.1:5173/speech-lab.html`. The page is served only by
+Vite's development middleware and is not present in the static build. Choose a
+local `digest.json`, or load one named UTC day from the checkout. It reads one
+selected file and never walks the digest archive.
+
+Preparing the voice is lazy. The first explicit preparation downloads the
+configured static model, keeps that response in the browser's Cache Storage,
+and starts one TypeScript module worker. Later preparations reuse the saved
+bytes. The supporting module, WebAssembly engine and phoneme data are browser
+assets fetched by the configured runtime; none receives story text. All
+synthesis and Web Audio playback stay in the tab.
+
+The page's voice, runtime destinations, cache name, digest root and playback
+limits live in
+[browser.json](../../config/synthesize-speech/browser.json). The shared schema
+refuses insecure destinations and unsafe paths before the page can start.
+The current Heart v4 model file is 578,376 raw bytes, compared with zero model
+bytes downloaded by the published native-speech control. The external runtime
+also supplies compressed WebAssembly and phoneme assets.
+
+This trial does not replace the published `Listen` control. That replacement
+is a separate model and trust-boundary decision because the production page
+would then run a moving third-party runtime and would need an explicit
+content-security policy change.
+
 ## Design rationale
 
 The service calls `onnxruntime-node` itself because no TypeScript speech library
@@ -112,6 +147,13 @@ each model's timings are its own.
 Revisions follow each publisher's branch instead of pinning a commit. The commit
 is recorded with every response, so a change in a voice is traceable to the
 files that made it.
+
+The local browser trial downloads only after an explicit reader gesture. Cache
+Storage is the bounded integration point because the model host serves the
+model with `no-store`; ordinary HTTP cache headers alone would not make the
+model reliably available on a later preparation. The page exposes a clear
+action because a hidden delete or automatic large download would make it
+indistinguishable from normal reading traffic.
 
 ## See also
 
