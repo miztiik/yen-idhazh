@@ -109,7 +109,7 @@ scores and trials off; the rows already filed stay.
 ## The join scorer
 
 A logistic model over the
-[eight measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
+[ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
 cluster and a candidate event, joining above the founder floor.
 `config/topic-join-scorer.json` holds its settings.
 

@@ -14,6 +14,7 @@ import {
 } from "../src/fit-join-scorer";
 import { measureJoinFeatures, type ArrivingSide, type EventSide } from "../src/measure-join-features";
 import type { AnsweredCase } from "../src/read-judged-cases";
+import { createAnchorReader } from "../src/read-stated-anchors";
 import { rollBackScorer } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
 import { weighNameRarity, weighSharedEntities } from "../src/weigh-shared-entities";
@@ -25,7 +26,7 @@ const bootstrap = { resamples: 200, confidence: 0.95, seed: "2026-12-27" };
 
 const NO_FEATURES: JoinFeatures = {
   founder_similarity: 0, similarity: 0, member_similarity: 0, term_similarity: 0, shared_entity_weight: 0,
-  publication_gap_hours: 0, silence_ratio: 0, margin: 0,
+  place_match: 0, time_overlap: 0, publication_gap_hours: 0, silence_ratio: 0, margin: 0,
 };
 const FLOOR = 0.75;
 
@@ -169,27 +170,41 @@ test("a share of few weighted cases is bounded by their effective number", () =>
   expect(boundShare([...cases(20, 0.1), ...cases(1, 50)], 0.95)!.effective).toBeLessThan(1.2);
 });
 
-test("a cluster's measures read its words, names and the event's own rhythm", () => {
+test("a cluster's measures read its words, names, places, dates and the event's own rhythm", () => {
   const rarity = weighNameRarity([["acme"], ["acme"], ["acme"], ["zorin"]]);
   // A rarer shared name weighs more than a common one.
   expect(weighSharedEntities([["zorin"], ["acme"]], [["zorin"]], rarity).covered).toBeGreaterThan(0.5);
   const terms = new Map([[1, 1], [2, 1]]);
   const cluster: ArrivingSide = {
-    centroid: [1, 0], names: [["acme"]], terms, first_at: Date.parse("2026-12-24T00:00:00Z"),
+    centroid: [1, 0], names: [["acme"]], terms, places: new Set(["india"]), dates: new Set(["--12-20"]),
+    first_at: Date.parse("2026-12-24T00:00:00Z"),
   };
   const event: EventSide = {
-    sum: [1.2, 1.6], count: 2, names: [["acme"]], terms: new Map([[1, 1]]),
-    last_report_at: Date.parse("2026-12-20T00:00:00Z"), tau_days: 2,
+    sum: [1.2, 1.6], count: 2, names: [["acme"]], terms: new Map([[1, 1]]), places: new Set(["china"]),
+    dates: new Set(["2026-12-20"]), last_report_at: Date.parse("2026-12-20T00:00:00Z"), tau_days: 2,
   };
   const features = measureJoinFeatures({
     score: { founder_similarity: 0.9, similarity: 0.6 }, runnerUp: 0.5, cluster, event, rarity,
   });
   expect(features).toMatchObject({
-    founder_similarity: 0.9, similarity: 0.6, shared_entity_weight: 1, publication_gap_hours: 96,
+    founder_similarity: 0.9, similarity: 0.6, shared_entity_weight: 1, place_match: -1, time_overlap: 1,
+    publication_gap_hours: 96,
   });
   expect(features.margin).toBeCloseTo(0.1, 12);
   // The mean cosine to two unit members whose sum is [1.2, 1.6] is 1.2 / 2.
   expect(features.member_similarity).toBeCloseTo(0.6, 12);
   expect(features.term_similarity).toBeCloseTo(Math.SQRT1_2, 12);
   expect(features.silence_ratio).toBeCloseTo(Math.log1p(2), 12);
+  const unstated = measureJoinFeatures({
+    score: { founder_similarity: 0.9, similarity: 0.6 }, runnerUp: 0,
+    cluster: { ...cluster, places: new Set(), dates: new Set() }, event, rarity,
+  });
+  expect([unstated.place_match, unstated.time_overlap]).toEqual([0, 0]);
+});
+
+test("the join reads countries and dates from headlines and summaries, not the pronoun us", () => {
+  const read = createAnchorReader();
+  const stated = read([["acme"], ["acme"]], ["Acme tells us its India plant shuts on 12 December."]);
+  expect([stated.names, [...stated.places], stated.dates.size]).toEqual([[["acme"]], ["india"], 1]);
+  expect([...read([], ["US tariffs hit Acme."]).places]).toEqual(["us"]);
 });

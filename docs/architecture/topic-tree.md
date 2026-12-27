@@ -40,7 +40,7 @@ summary.
 **A fitted scorer replaces the second rule** once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
 holds; above it, the cluster joins the likeliest candidate whose probability
-reaches the scorer's cut. It weighs eight measures of the cluster against each
+reaches the scorer's cut. It weighs ten measures of the cluster against each
 candidate:
 
 | Measure | What it reads |
@@ -48,11 +48,14 @@ candidate:
 | `founder_similarity`, `similarity`, `member_similarity` | Cosine of the cluster's centre to the founding story and to the event's centre, and its mean over the contributions |
 | `term_similarity` | TF-IDF cosine of their words and names |
 | `shared_entity_weight` | Share of the cluster's names, rarer ones counting more, that the event holds |
+| `place_match`, `time_overlap` | Whether the countries, and the calendar days, their headlines and summaries state meet |
 | `publication_gap_hours`, `silence_ratio` | Hours since the event's newest report, and ln(1 + that silence / the event's [fading time](#how-events-fade-and-come-back)) |
 | `margin` | Its centre similarity less the best other candidate's |
 
-A join is weighed by its centre similarity, or by the scorer's probability, and
-names the rule or scorer version that weighed it.
+The names, places and days are read in one place
+(`services/track-topics/src/read-stated-anchors.ts`), from each story's headline
+and summary. A join is weighed by its centre similarity, or by the scorer's
+probability, and names the rule or scorer version that weighed it.
 
 A story whose text its event already holds is kept but adds no vote: it moves no
 centre and no recent member.

@@ -1,5 +1,6 @@
-/** What words and names do an arriving story cluster and a candidate event hold? */
+/** What words, names, places and dates do an arriving story cluster and a candidate event hold? */
 import type { Name } from "./count-shared-names";
+import { createAnchorReader } from "./read-stated-anchors";
 import type { ReadStoryTexts } from "./read-story-texts";
 import type { ArrivingSide, EventSide } from "./measure-join-features";
 import type { RecentContribution } from "./declare-tree-records";
@@ -43,19 +44,22 @@ export function createJoinEvidence(input: {
   rarity: NameRarity;
   readStoryTexts: ReadStoryTexts;
 }): JoinEvidence {
-  const { weigh } = input;
+  const readAnchors = createAnchorReader();
+  const side = (names: readonly Name[], texts: readonly string[]) => {
+    const stated = readAnchors(names, texts);
+    return { ...stated, terms: input.weigh(document(texts, stated.names)) };
+  };
   return {
     rarity: input.rarity,
     ofCluster(stories, centroid, firstAt) {
-      const names = stories.flatMap(story => story.names);
-      return { names, terms: weigh(document(stories.map(story => story.text), names)), centroid, first_at: firstAt };
+      const stated = side(stories.flatMap(story => story.names), stories.map(story => story.text));
+      return { ...stated, centroid, first_at: firstAt };
     },
     async ofEvent(event, vectors, tauDays) {
       const ids = [...new Set([event.founder_story_id, ...event.recent.map(entry => entry.story_id)])];
-      const names = event.names.map(([name]) => [name]);
       const texts = [...(await input.readStoryTexts(ids)).values()].flatMap(text => text ?? []);
       return {
-        names, terms: weigh(document(texts, names)),
+        ...side(event.names.map(([name]) => [name]), texts),
         sum: vectors.sum, count: vectors.count, last_report_at: Date.parse(event.last_report_at), tau_days: tauDays,
       };
     },

@@ -5,7 +5,7 @@
   ],
   "features": [
     "founder_similarity", "similarity", "member_similarity", "term_similarity", "shared_entity_weight",
-    "publication_gap_hours", "silence_ratio", "margin"
+    "place_match", "time_overlap", "publication_gap_hours", "silence_ratio", "margin"
   ],
   "min_cases": 200,
   "min_holdout_joins": 400,
