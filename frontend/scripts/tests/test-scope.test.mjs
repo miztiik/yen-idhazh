@@ -512,8 +512,8 @@ test('a config change includes both languages', () => {
 	assert.equal(selection.code, true);
 });
 
-test('the labelling tools select their own Bun checks', () => {
-	const path = 'services/label-items/src/draw-label-queue.ts';
+test('the reference-set tools select their own Bun checks', () => {
+	const path = 'services/label-items/src/build-reference-set.ts';
 	assert.deepEqual(selectPaths([path]).groups, []);
 	const answer = ciAnswer([path]);
 	assert.equal(answer.code, true);
