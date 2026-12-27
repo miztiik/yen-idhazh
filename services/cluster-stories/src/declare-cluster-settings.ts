@@ -30,11 +30,13 @@ const DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES = Object.freeze([
   "letter:",
 ]);
 
-const CURRENT_RECIPE_VERSION = "2026-12-21" as const;
+const CURRENT_RECIPE_VERSION = "2026-12-27" as const;
+// Recipes dated from here may not carry the retired verification block; older ones are migrated.
+const VERIFICATION_RETIRED_VERSION = "2026-12-21";
 const recipeStamp = {
-  version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-20", "2026-12-15", "2026-12-11"]),
+  version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11"]),
   changelog: z.array(z.strictObject({
-    version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+    version: z.enum([CURRENT_RECIPE_VERSION, "2026-12-21", "2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5).refine(entries =>
     entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
 };
@@ -103,7 +105,7 @@ const RecipeShape = z.strictObject({
 function migrateLegacyRecipe(value: unknown): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
   const recipe = value as Record<string, unknown>;
-  if (recipe.version === CURRENT_RECIPE_VERSION || !("verification" in recipe)) return value;
+  if (String(recipe.version) >= VERIFICATION_RETIRED_VERSION || !("verification" in recipe)) return value;
   const verification = recipe.verification;
   if (verification === null || typeof verification !== "object" || Array.isArray(verification)) return value;
   const candidateFloor = (verification as Record<string, unknown>).candidate_floor;
