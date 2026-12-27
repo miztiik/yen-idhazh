@@ -232,12 +232,15 @@ export const ReadGraphChangesResultSchema = z.strictObject({
   version: Version, changes: z.array(GraphChangeSchema), next: ChangeCursorSchema.nullable(),
 }).meta(meta("Declare change reads."));
 
+// One workflow run, the same on every attempt of it (GITHUB_RUN_ID), so a retry counts once.
+const RunIdentitySchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/);
 export const WriteGraphProposalsRequestSchema = z.strictObject({
   version: Version,
+  run_id: RunIdentitySchema,
   proposals: z.array(z.strictObject({
     kind: z.enum(PROPOSAL_KINDS), node_ids: z.array(GraphIdSchema).min(1).max(1000),
   })),
-  // The nodes this run checked again: a held proposal naming one of them and not sent now is dropped.
+  // The nodes this run checked again: a held proposal naming one of them that the run did not send is dropped.
   checked_ids: z.array(GraphIdSchema),
 }).meta(meta("Declare proposal writes."));
 export type WriteGraphProposalsRequest = z.infer<typeof WriteGraphProposalsRequestSchema>;

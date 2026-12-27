@@ -77,7 +77,8 @@ CREATE TABLE proposal (
   kind TEXT NOT NULL CHECK (${oneOf("kind", PROPOSAL_KINDS)}),
   node_ids TEXT NOT NULL CHECK (json_valid(node_ids)),
   first_seen_at TEXT NOT NULL,
-  agreeing_runs INTEGER NOT NULL CHECK (agreeing_runs >= 1)
+  agreeing_runs INTEGER NOT NULL CHECK (agreeing_runs >= 1),
+  last_run_id TEXT NOT NULL
 ) STRICT;
 
 CREATE TRIGGER node_keeps_its_kind BEFORE UPDATE OF kind ON node WHEN OLD.kind <> NEW.kind

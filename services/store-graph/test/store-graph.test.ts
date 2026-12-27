@@ -173,7 +173,7 @@ test("a checkpointed file reopens to identical rows", async () => {
     { aliases: [{ old_id: "e0", new_id: "e1", created_at: NOW }] });
   await service.call(paths.RECORD_GRAPH_CHANGES_PATH, RecordGraphChangesResultSchema,
     { changes: [change("x1", "2026-12-26T10:00:00Z")] });
-  const proposal = { proposals: [{ kind: "merge", node_ids: ["e1", "e2"] }], checked_ids: ["e1"] };
+  const proposal = { run_id: "run-1", proposals: [{ kind: "merge", node_ids: ["e1", "e2"] }], checked_ids: ["e1"] };
   await service.call(paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, proposal);
   const contents = async (reader: ReturnType<typeof serve>) => ({
     kinds: await Promise.all((["story", "story_cluster", "event", "topic"] as const).map(kind =>
@@ -190,7 +190,8 @@ test("a checkpointed file reopens to identical rows", async () => {
   const next = serve();
   expect(await next.open()).toMatchObject({ started_empty: false, counts: written.counts });
   expect(await contents(next)).toEqual(before);
-  const again = await next.call(paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, proposal);
+  const again = await next.call(paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema,
+    { ...proposal, run_id: "run-2" });
   expect(again.proposals).toMatchObject([{ node_ids: ["e1", "e2"], agreeing_runs: 2 }]);
 });
 
@@ -288,17 +289,22 @@ test("a proposal counts the runs that agree on it and goes when a re-check no lo
   const service = serve();
   await seed(service);
   await service.nodes([node("e2", "event")]);
-  const write = (proposals: unknown[], checked_ids: string[]) => service.call(
-    paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, { proposals, checked_ids });
+  const write = (run_id: string, proposals: unknown[], checked_ids: string[]) => service.call(
+    paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, { run_id, proposals, checked_ids });
   const merge = { kind: "merge", node_ids: ["e2", "e1"] };
-  expect((await write([merge], ["e1", "e2"])).proposals).toMatchObject([{ node_ids: ["e1", "e2"], agreeing_runs: 1 }]);
-  // A run that did not check these events leaves the proposal as it was.
-  expect((await write([], ["t1"])).dropped).toEqual([]);
-  expect((await write([merge, { kind: "merge", node_ids: ["e1", "e2"] }], ["e1"])).proposals)
-    .toMatchObject([{ agreeing_runs: 2 }]);
-  expect((await write([], ["e2"])).dropped).toHaveLength(1);
-  expect((await write([merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 1 }]);
-  expect((await write([{ kind: "split", node_ids: ["e1", "c9"] }], [])).refused).toMatchObject([{ code: "UNKNOWN_ID" }]);
+  expect((await write("run-1", [merge], ["e1", "e2"])).proposals)
+    .toMatchObject([{ node_ids: ["e1", "e2"], agreeing_runs: 1 }]);
+  // The same run again, or a second pass of it over the same events, neither counts twice nor drops it.
+  expect((await write("run-1", [merge, { kind: "merge", node_ids: ["e1", "e2"] }], ["e1"])).proposals)
+    .toMatchObject([{ agreeing_runs: 1 }]);
+  expect((await write("run-1", [{ kind: "split", node_ids: ["e1"] }], ["e1", "e2"])).dropped).toEqual([]);
+  // A run that did not check these events leaves the proposals as they were.
+  expect((await write("run-2", [], ["t1"])).dropped).toEqual([]);
+  expect((await write("run-2", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 2 }]);
+  expect((await write("run-3", [], ["e2"])).dropped).toHaveLength(1);
+  expect((await write("run-4", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 1 }]);
+  expect((await write("run-4", [{ kind: "split", node_ids: ["e1", "c9"] }], [])).refused)
+    .toMatchObject([{ code: "UNKNOWN_ID" }]);
 });
 
 test("reads page a kind by id and walk a neighbourhood by depth and direction up to a limit", async () => {

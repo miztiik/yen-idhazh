@@ -21,7 +21,7 @@ Table A - Graph store operations, all under `/api/2026-12-27/`
 | A7 | POST | `read-graph-neighbourhood` | `id`, `edge_kinds`, `depth`, `direction` (default `both`), `limit` | `nodes`, `edges`, `truncated` |
 | A8 | POST | `record-graph-changes` | `changes` | `recorded`, `refused` |
 | A9 | POST | `read-graph-changes` | `since`, `until`, `after`, `limit` | `changes`, `next` |
-| A10 | POST | `write-graph-proposals` | `proposals`: `kind`, `node_ids`; `checked_ids` | `proposals`, `dropped`, `refused` |
+| A10 | POST | `write-graph-proposals` | `run_id`; `proposals`: `kind`, `node_ids`; `checked_ids` | `proposals`, `dropped`, `refused` |
 | A11 | POST | `retire-graph-records` | `ids`, `month`, `expire_cold_months_before` | `counts`, `refused` |
 | A12 | POST | `checkpoint-graph-store` | `change_retention_days`, `change_months` | `integrity`, `violations`, `violation_count`, `file`, `change_files`, `removed_files`, `counts` |
 | A13 | GET | `get-store-graph-health` | none | `store_open` |
@@ -88,7 +88,7 @@ Move the members to the heir with one edge batch, then alias the old id to the h
 ## Changes and proposals
 
 - `read-graph-changes` answers changes from `since` (included) to `until` (excluded), oldest first, from the store and the month files the window covers. Pass `next` back as `after`.
-- `write-graph-proposals` is called once per run with the proposals found and the nodes checked. A proposal found again adds one to `agreeing_runs`; a held one that names a checked node and was not sent is dropped. The caller applies those that reach its own run count.
+- `write-graph-proposals` sends the proposals a run found and the nodes it checked. `run_id` is the workflow run's id (`GITHUB_RUN_ID`), the same on every attempt. Each run that sends a proposal adds one to `agreeing_runs`, however many calls it takes; a held one that names a checked node and that the run did not send is dropped. The caller applies those that reach its own run count.
 
 ## Checkpoint
 
