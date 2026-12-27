@@ -1,0 +1,16 @@
+{
+  "version": "2026-12-27",
+  "changelog": [
+    {"version": "2026-12-27", "change": "First speech service settings."}
+  ],
+  "models_file": "config/synthesize-speech/models.json",
+  "cache_dir": "backend/var/synthesize-speech/models",
+  "hostname": "127.0.0.1",
+  "port": 8810,
+  "idle_timeout_seconds": 30,
+  "max_text_chars": 5000,
+  "max_body_bytes": 33554432,
+  "body_read_timeout_ms": 10000,
+  "threads": 0,
+  "silence_dbfs": -50
+}
