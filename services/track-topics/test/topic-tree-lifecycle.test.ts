@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
 import { readSnapshotDraft, writeSnapshotDraft } from "@idhazh/persist-state/directory";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
-import { nameJoinScorer, type JoinScorer } from "../src/declare-join-scorer";
+import type { JoinScorer } from "../src/declare-join-scorer";
 import type { Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
 import {
@@ -25,7 +25,6 @@ const degrees = (angle: number) => [Math.cos(angle * Math.PI / 180), Math.sin(an
 const VECTORS: [string, number[]][] = [
   ["Quake hits Port Azure", degrees(0)], ["Rescuers search rubble in Port Azure", degrees(7)],
   ["Port Azure reopens after quake", degrees(10)], ["Quake shakes Lorimer Bay", degrees(3)],
-  ["Port Azure mayor resigns", degrees(40)],
   ["Cup final at Arena North", [0, 0, 1, 0]], ["Cup rematch planned at Arena North", [0, 0, 1, 0.1]],
   ["Rate decision due", [0, 0, 0, 1]], ["Rates held again", [0, 0, 0.05, 1]], ["Chip plant opens", [0, -1, 0, 0]],
 ];
@@ -194,19 +193,20 @@ test("a report that shares no name with a dormant event starts a new one, howeve
   expect(eventOf(tree, "news-08")).not.toBe(quakeEvent);
 }, 120_000);
 
-test("the join scorer in force decides which dormant event comes back, as for a hot one", async () => {
+test("a dormant event comes back by the fixed rule, whatever the scorer in force says", async () => {
   await run("2026-12-24", [quake, rescue], { placed: { "news-01": C1, "news-02": C1 } });
   const quakeEvent = eventOf((await readPublished(harness, RECIPE)).tree, "news-01");
   await run("2027-01-20", [on("2027-01-19", "news-05", "Chip plant opens")]);
-  // 40 degrees keeps the founder floor, but the fixed rule refuses it: this scorer joins at cosine 0.75.
-  const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [40], intercept: -30, cut: 0.5 };
-  const third = await run("2027-04-20", [on("2027-04-19", "news-12", "Port Azure mayor resigns")], { scorer });
-  expect(third.growth.changes.changes().map(change => `${change.op} ${change.subject_id}`))
-    .toContain(`recover ${quakeEvent}`);
+  // Only joins into hot events are judged, so no scorer is gated on dormant ones. This one refuses every candidate.
+  const scorer: JoinScorer = { features: ["similarity"], means: [0], scales: [1], weights: [0], intercept: -30, cut: 0.5 };
+  const third = await run("2027-04-20", [on("2027-04-19", "news-12", "Port Azure reopens after quake")], { scorer });
   const { tree } = await readPublished(harness, RECIPE, noon("2027-04-20"));
   expect(eventOf(tree, "news-12")).toBe(quakeEvent);
+  const fixedRule = expect.stringMatching(/^join-/);
   expect(tree.clusters.get(tree.stories.get("news-12")!.cluster_id)!.weight)
-    .toMatchObject({ version: nameJoinScorer(scorer), kind: "join_probability" });
+    .toEqual({ value: expect.any(Number), version: fixedRule });
+  expect(third.growth.changes.changes().filter(change => change.op === "recover" || change.op === "join")
+    .map(change => [change.op, change.rule_version])).toEqual([["recover", fixedRule], ["join", fixedRule]]);
 }, 120_000);
 
 test("a recipe change replaces a cold month of the other recipe, and recovery reads the founding story", async () => {

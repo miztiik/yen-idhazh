@@ -11,6 +11,8 @@ export type ChangeEntry = {
   weight?: number | null;
   evidence?: TreeChange["evidence"];
   reason: string;
+  /** Names the rule that decided this change, when it is not the run's. */
+  rule_version?: string;
 };
 
 export type ChangeLog = { record: (entry: ChangeEntry) => void; changes: () => TreeChange[] };
@@ -29,7 +31,7 @@ export function createChangeLog(input: {
       const change_id = idOfChange(input.baseSnapshotId, change);
       changes.set(change_id, TreeChangeSchema.parse({
         change_id, ...change, weight: entry.weight ?? null, evidence: entry.evidence ?? {}, reason: entry.reason,
-        rule_version: input.ruleVersion, decided_at: input.decidedAt,
+        rule_version: entry.rule_version ?? input.ruleVersion, decided_at: input.decidedAt,
       }));
     },
     changes: () => [...changes.values()],

@@ -14,7 +14,7 @@ import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
 import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
-import { nameJoinRule } from "./join-story-cluster";
+import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
 import { linkClusterEvents, type ArrivingStory, type LinkContext, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
@@ -48,7 +48,7 @@ export type GrowthInput = {
   baseSnapshotId: string | null;
   now: string;
   /** Builds how a dormant event comes back, over this run's vectors and changes. */
-  recovery?: ((held: { run: RunVectors; changes: ChangeLog }) => RecoverEvent) | undefined;
+  recovery?: ((held: { run: RunVectors; changes: ChangeLog; policy: JoinPolicy }) => RecoverEvent) | undefined;
 };
 
 export type Growth = {
@@ -111,11 +111,12 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     anchored_similarity: settings.events.anchored_similarity, anchored_shared: settings.events.anchored_shared,
     recent_members: settings.tree.recent_members, retrieval_candidates: settings.tree.retrieval_candidates,
   };
-  const ruleVersion = settings.scorer !== null ? nameJoinScorer(settings.scorer) : nameJoinRule({
+  const fixedRuleVersion = nameJoinRule({
     founder_floor: policy.founder_floor, link_similarity: policy.link_similarity,
     anchored_similarity: policy.anchored_similarity, anchored_shared: policy.anchored_shared,
     recent_members: policy.recent_members,
   });
+  const ruleVersion = settings.scorer === null ? fixedRuleVersion : nameJoinScorer(settings.scorer);
   const changes = createChangeLog({ baseSnapshotId: input.baseSnapshotId, decidedAt: input.now, ruleVersion });
   const fresh = input.stories.filter(story => !tree.stories.has(story.story_id));
   const destinations = await clusterDestinations(input, fresh);
@@ -177,10 +178,15 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
   });
   // Each event's rhythm before this run's stories join it.
   const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);
+  // A dormant event comes back by the fixed rule, so the changes its recovery records name that rule.
+  const byFixedRule: ChangeLog = {
+    ...changes, record: entry => changes.record({ ...entry, rule_version: fixedRuleVersion }),
+  };
   const linking: LinkContext = {
-    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId, scorer: settings.scorer,
-    evidence, tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
-    recover: input.recovery?.({ run, changes }),
+    tree, vectors, run, changes, policy, ruleVersion, fixedRuleVersion, baseSnapshotId: input.baseSnapshotId,
+    scorer: settings.scorer, evidence,
+    tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
+    recover: input.recovery?.({ run, changes: byFixedRule, policy }),
   };
   await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({

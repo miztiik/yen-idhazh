@@ -609,6 +609,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | 3 | A version turns active only when its held-out precision lower bound reaches `precision_floor` and beats the fixed rule; the cut moves at most `max_cut_step` a week; a failed audit by the second judge rolls back | Andre |
 | 4 | Splits and merges never copy old edges; they are re-checked | Research: corrections |
 | 5 | Edge weight is the 2.2 relation score, never the join score; a view fades it by activity | Research: relation score is separate from same-event score; view weight is separate |
+| 6 | The scorer joins hot events only; a dormant event comes back by the fixed rule, whatever the scorer says, instead of 2.9's one join rule | Row 9's lifecycle: no judged case can hold a dormant event, so no gate measures a scorer on one |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |

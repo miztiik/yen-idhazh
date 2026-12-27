@@ -110,8 +110,9 @@ scores and trials off; the rows already filed stay.
 
 A logistic model over the
 [ten measures](topic-tree.md#how-a-new-story-cluster-finds-its-event) of a story
-cluster and a candidate event, joining above the founder floor.
-`config/topic-join-scorer.json` holds its settings.
+cluster and a hot candidate event, joining above the founder floor; a
+[dormant event comes back](topic-tree.md#how-events-fade-and-come-back) by the
+fixed rule. `config/topic-join-scorer.json` holds its settings.
 
 | Step | Rule |
 | --- | --- |

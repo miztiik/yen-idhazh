@@ -37,7 +37,7 @@ both:
 Otherwise it starts its own event. Names come from each story's headline and
 summary.
 
-**A fitted scorer replaces the second rule** once one clears
+**A fitted scorer replaces the second rule** for hot events once one clears
 [its gates](topic-tree-judging.md#the-join-scorer). The founder floor still
 holds; above it, the cluster joins the likeliest candidate whose probability
 reaches the scorer's cut. It weighs ten measures of the cluster against each
@@ -140,11 +140,11 @@ dormant ones:
 3. Download only the months those hits name. A match older than the months kept,
    or whose month was made under another encoder recipe, is compared with its
    founding story, read from its published day and embedded again.
-4. Apply the join, as for a hot event. The founder floor reads the anchor
-   founder; then the recent-member rule reads the recent centroid as the members'
-   mean cosine, with the event's `tree.recovery_rule_names` (10) most frequent
-   names, or the [scorer in force](#how-a-new-story-cluster-finds-its-event)
-   weighs it, its recent centroid standing for its contributions.
+4. Apply the fixed join rule, even while a
+   [scorer](#how-a-new-story-cluster-finds-its-event) joins hot events. The
+   founder floor reads the anchor founder; then the recent-member rule reads the
+   recent centroid as the members' mean cosine, with the event's
+   `tree.recovery_rule_names` (10) most frequent names.
 
 The best event that passes comes back under its ID and topic, its founder
 unchanged. A dormant event with no signature starts afresh.
@@ -216,6 +216,11 @@ shortest fading time.
 **A dormant event competes only when no hot event passes.** A report joins a
 living story first, and a run downloads cold months only for reports that found
 no home.
+
+**The fixed rule brings dormant events back.** A judged case shows an event's
+member reports, which a dormant event no longer holds, so a scorer is fitted and
+gated on hot events alone. A dormant candidate's silence is also far longer than
+any it was fitted on.
 
 **The recent centroid reads as a mean cosine.** A centre scores above the average
 of its members: five reports 0.85 alike make a report that averages 0.83 with them

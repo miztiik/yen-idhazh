@@ -9,7 +9,7 @@ import type { Story } from "./declare-topic-contracts";
 import type { TopicTree, TreeEvent } from "./declare-topic-tree";
 import { AnchorRowSchema, SignatureRowSchema, type SignatureRow } from "./declare-tree-records";
 import type { TreeSettings } from "./declare-tree-settings";
-import type { CandidateEvent, CandidateScore } from "./join-story-cluster";
+import { joinStoryCluster, type CandidateScore, type JoinPolicy } from "./join-story-cluster";
 import { decodeEventNode, type Membership } from "./map-tree-records";
 import type { RunVectors } from "./hold-run-vectors";
 import type { Encode } from "./read-tree-vectors";
@@ -31,13 +31,8 @@ export type ColdCluster = {
   text: string;
 };
 
-/** One dormant event a signature matched, as the join compares it. */
-export type ColdCandidate = { candidate: CandidateEvent; event: TreeEvent };
-
-/** Brings a dormant event back into the tree when `decide` joins one, and answers that decision. */
-export type RecoverEvent = <Decision extends { joined: CandidateScore | null }>(
-  cluster: ColdCluster, decide: (found: readonly ColdCandidate[]) => Promise<Decision>,
-) => Promise<Decision | null>;
+/** Brings the event back into the tree when it passes the join rule, and answers its score. */
+export type RecoverEvent = (cluster: ColdCluster) => Promise<CandidateScore | null>;
 
 type ColdVectors = { founder: number[]; recent_centroid: number[] };
 
@@ -45,6 +40,7 @@ export function createEventRecovery(input: {
   tree: TopicTree;
   run: RunVectors;
   changes: ChangeLog;
+  policy: JoinPolicy;
   vectors: Pick<VectorClient, "search" | "read" | "remove">;
   graph: Pick<GraphClient, "readNodes" | "upsertNodes">;
   state: Pick<StateClient, "load">;
@@ -119,7 +115,7 @@ export function createEventRecovery(input: {
 
   const ruleNames = (event: TreeEvent) => event.names.slice(0, settings.recovery_rule_names).map(([name]) => [name]);
 
-  return async (cluster, decide) => {
+  return async cluster => {
     // Events sharing no name stay dormant, so only the months the others name are downloaded.
     const matches = (await searchSignatures(cluster)).filter(({ event }) => cluster.names.length === 0
       || event.names.length === 0 || countSharedNames(cluster.names, event.names.map(([name]) => [name])) > 0);
@@ -133,9 +129,7 @@ export function createEventRecovery(input: {
         recent: [{ vector: cold.recent_centroid, names: ruleNames(event), mean: true as const }],
       }];
     });
-    const decision = await decide(candidates.map(candidate =>
-      ({ candidate, event: matches.find(match => match.event.id === candidate.event_id)!.event })));
-    const { joined } = decision;
+    const { joined } = joinStoryCluster(cluster, candidates, input.policy);
     if (joined === null) return null;
     const { event, stub, signature } = matches.find(match => match.event.id === joined.event_id)!;
     const cold = candidates.find(candidate => candidate.event_id === joined.event_id)!;
@@ -158,6 +152,6 @@ export function createEventRecovery(input: {
       },
       reason: "a dormant event's signature matched and passed the join rule",
     });
-    return decision;
+    return joined;
   };
 }

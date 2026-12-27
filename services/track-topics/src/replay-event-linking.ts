@@ -69,9 +69,9 @@ export async function replayEventLinking(input: {
   });
   const decisions = await linkClusterEvents({
     tree, vectors: NOTHING_STORED, policy: { ...rule, retrieval_candidates },
-    ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), baseSnapshotId: null,
-    scorer, evidence, tauDays: event => measureOwnTauDays(tree, event, held), run: holdRunVectors(NOTHING_STORED),
-    changes: { record: () => {}, changes: () => [] },
+    ruleVersion: scorer === null ? nameJoinRule(rule) : nameJoinScorer(scorer), fixedRuleVersion: nameJoinRule(rule),
+    baseSnapshotId: null, scorer, evidence, tauDays: event => measureOwnTauDays(tree, event, held),
+    run: holdRunVectors(NOTHING_STORED), changes: { record: () => {}, changes: () => [] },
   }, arrivals);
   const events = [...tree.events.values()].map(event => {
     const stories = storiesOfEvent(tree, event.id);
