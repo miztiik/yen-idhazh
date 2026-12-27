@@ -1,5 +1,5 @@
 /** Which who-did-what frames do the verbs of one parsed article state? */
-import type { DigestGrammar, DigestSpan } from "./analyze-digest-article";
+import type { StoryToken } from "./request-story-parse";
 import type { StoryFactRules } from "./read-story-facts-settings";
 
 export type ActionFrame = {
@@ -27,8 +27,7 @@ const MAX_GOVERNORS = 3;
 
 const unique = (values: number[]) => [...new Set(values)];
 
-export function readParseTree(grammar: DigestGrammar, codepoints: readonly string[], rules: StoryFactRules) {
-  const { tokens } = grammar;
+export function readParseTree(tokens: readonly StoryToken[], codepoints: readonly string[], rules: StoryFactRules) {
   const children: number[][] = tokens.map(() => []);
   tokens.forEach((token, index) => {
     if (token.head_index !== null && token.head_index !== index) children[token.head_index]!.push(index);
@@ -47,7 +46,7 @@ export function readParseTree(grammar: DigestGrammar, codepoints: readonly strin
   const childrenBy = (i: number, deps: readonly string[]) => children[i]!.filter(child => deps.includes(dep(child)));
   const isVerb = (i: number) => rules.relation.action_pos.includes(pos(i)) && !AUXILIARY.includes(dep(i));
   /** The token a span's words hang from: the one whose head lies outside the span. */
-  const spanHead = (span: DigestSpan): number | undefined => {
+  const spanHead = (span: { start_char: number; end_char: number }): number | undefined => {
     for (let i = starts.get(span.start_char) ?? tokens.length; i < tokens.length; i++) {
       if (tokens[i]!.end_char > span.end_char) return undefined;
       const at = head(i);
@@ -72,48 +71,40 @@ export function readParseTree(grammar: DigestGrammar, codepoints: readonly strin
     }
     return slice(start, end).replace(/\s+/gu, " ").trim();
   };
-  return { tokens, slice, pos, dep, word, lemma, head, listed, childrenBy, isVerb, spanHead, phrase };
+  /** "meets" or "is meeting", but not "has met": the verb is not past, and it or a helper is present. */
+  const present = (i: number) => !/\bTense=Past\b/u.test(tokens[i]!.morphology ?? "")
+    && [i, ...childrenBy(i, AUXILIARY)].some(j => /\bTense=Pres\b/u.test(tokens[j]!.morphology ?? ""));
+  return { tokens, slice, pos, dep, word, lemma, head, listed, childrenBy, isVerb, spanHead, phrase, present };
 }
 
-export function readActionFrames(
-  tree: ParseTree, relations: DigestGrammar["relations"], rules: StoryFactRules,
-): ActionFrame[] {
+export function readActionFrames(tree: ParseTree, rules: StoryFactRules): ActionFrame[] {
   const { relation } = rules;
-  const stated = new Map<number, Arguments>();
-  for (const row of relations) {
-    const verb = tree.spanHead(row.action);
-    if (verb === undefined) continue;
-    const heads = (spans: DigestSpan[]) => spans.flatMap(span => tree.spanHead(span) ?? []);
-    stated.set(verb, { actors: heads(row.actors), objects: heads(row.objects) });
-  }
-
   const conjoined = (i: number): number[] =>
     [i, ...tree.childrenBy(i, [relation.conjunction_dependency]).flatMap(conjoined)];
   const passive = (i: number) => tree.childrenBy(i, PASSIVE).length > 0;
+  const inOrder = (values: number[]) => values.sort((left, right) => left - right);
   const own = (i: number): Arguments => ({
-    actors: [
+    actors: inOrder([
       ...tree.childrenBy(i, relation.actor_dependencies),
       ...tree.childrenBy(i, [relation.agent_dependency])
         .flatMap(agent => tree.childrenBy(agent, [relation.agent_object_dependency])),
-    ].flatMap(conjoined),
-    objects: tree.childrenBy(i, relation.object_dependencies).flatMap(conjoined),
+    ].flatMap(conjoined)),
+    objects: inOrder(tree.childrenBy(i, relation.object_dependencies).flatMap(conjoined)),
   });
 
   /** A verb without its own subject takes the grammatical subject of the verb it hangs from. */
   const inherit = (verb: number, donor: number, donated: Arguments): Arguments => {
     const passiveSubjects = tree.childrenBy(donor, PASSIVE_SUBJECT).flatMap(conjoined);
     const subject = !passive(donor) ? donated.actors : passiveSubjects.length > 0 ? passiveSubjects : donated.objects;
-    const mine = stated.get(verb) ?? own(verb);
+    const mine = own(verb);
     return passive(verb)
       ? { actors: mine.actors, objects: [...subject, ...mine.objects] }
       : { actors: mine.actors.length > 0 ? mine.actors : subject, objects: mine.objects };
   };
 
   const framed = (verb: number, depth = 0): Arguments | undefined => {
-    const fromRelation = stated.get(verb);
-    if (fromRelation !== undefined) return fromRelation;
     const mine = own(verb);
-    // The service states no relation without an actor, so a passive without an agent is read here.
+    // A passive without an agent has no actor, but still says what happened to whom.
     if (tree.childrenBy(verb, PASSIVE_SUBJECT).length > 0) return mine;
     const donor = tree.head(verb);
     if (tree.dep(verb) === relation.conjunction_dependency && donor !== undefined && tree.isVerb(donor)
@@ -127,8 +118,11 @@ export function readActionFrames(
   const negatedVerb = (i: number) => tree.childrenBy(i, ["neg"]).length > 0;
   const negatedArgument = (i: number) => tree.listed(rules.negating_words, i)
     || tree.childrenBy(i, ["det", "neg"]).some(child => tree.listed(rules.negating_words, child));
-  const modal = (i: number, negated: boolean) => tree.childrenBy(i, ["aux"]).some(aux =>
-    rules.future_modals.includes(tree.lemma(aux)) && !(negated && tree.lemma(aux) === "could"));
+  const modal = (i: number, negated: boolean) => {
+    const helpers = tree.childrenBy(i, ["aux"]).map(tree.lemma);
+    const future = helpers.includes("have") ? rules.perfect_future_modals : rules.future_modals;
+    return helpers.some(helper => future.includes(helper) && !(negated && helper === "could"));
+  };
   const planWord = (i: number) => tree.listed(rules.plan_verbs, i) || tree.listed(rules.plan_words, i);
   const complement = (i: number) => tree.childrenBy(i, ["xcomp"]).find(tree.isVerb);
   /** The word that makes a verb a plan or a refusal: itself, or an adjective after "be", as in "is likely to". */

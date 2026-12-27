@@ -8,6 +8,8 @@ const words = (...defaults: string[]) => z.array(z.string().min(1)).default(defa
 export const StoryFactsSettingsSchema = z.strictObject({
   version: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   lead_sentences: z.int().positive().default(5),
+  // The parse is a second request after every article has its evidence; it may not run longer than this.
+  parse_timeout_seconds: z.number().positive().finite().default(10),
   fingerprint: z.strictObject({
     shingle_words: z.int().min(1).max(20).default(5),
     hashes: z.int().min(16).max(512).default(128),
@@ -23,6 +25,8 @@ export const StoryFactsSettingsSchema = z.strictObject({
   negating_verbs: words("fail", "refuse", "decline", "deny"),
   negating_words: words("no", "nobody", "nothing", "none", "neither"),
   future_modals: words("will", "would", "shall", "may", "might", "could"),
+  // Before "have", only these still look ahead: "may have sold" reports a past guess, "will have sold" does not.
+  perfect_future_modals: words("will", "shall"),
   self_naming_labels: words("ORG", "GPE"),
 });
 

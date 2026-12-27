@@ -249,8 +249,8 @@ a promise from the service:
 
 | Control | What it removes |
 | --- | --- |
-| **Named fields read** | A mention is read as a label, a start and an end, a relation as offsets, and a token as offsets, base form, part of speech, dependency and head. Nothing else in the reply is kept or sent on. |
-| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention or relation that does not point at the words it names is dropped, and one such token drops the whole parse. |
+| **Named fields read** | A mention is read as a label, a start and an end, and a token as offsets, base form, part of speech, dependency, head and morphology. Nothing else in the reply is kept or sent on. |
+| **Re-slice** | The words the reply carries are compared with what those offsets cut from `Article.text` and then thrown away. A mention that does not point at the words it names is dropped, and one such token drops the whole parse. |
 | **A lookup key, not text** | The label selects an entry of `elements.label_kinds`. It reaches no prompt, path, URL or command. |
 
 The [story facts](../track-topics.md#story-facts-from-the-digest-job) keep words

@@ -114,16 +114,22 @@ names and who did what without running spaCy again. The
 declares each line and [`config/story-facts.json`](../../config/story-facts.json)
 holds its settings. The topic job does not read them yet.
 
+Once every article of the shard has its names and sentences, the worker asks
+the text-analysis service for each article's parse in a second request with its
+own limit (`parse_timeout_seconds`, 10 s). After one parse times out the shard
+asks for no more. A parse never delays or changes an article's names and
+sentences.
+
 | What | How |
 | --- | --- |
-| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-` |
+| Artifact | `story-facts-<run id>-<run attempt>-<shard>`, kept 7 days, from the `Content refresh` and `Digest Work` workflows. A reader lists every artifact whose name starts `story-facts-`. A failed upload costs only the facts |
 | File | `story-facts.jsonl`: UTF-8, one JSON object a line, one line a story whose names spaCy read. A story can be in more than one artifact |
 | Key | `story_key`, the published `item_id` |
 
 | Field | What it holds |
 | --- | --- |
 | `entities` | Every spaCy mention as `text` and `label`, once each |
-| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy relations and parse |
+| `who`, `did`, `whom` | The main action's actors, its verb's base form and its objects. The headline verb picks it from the spaCy parse |
 | `where` | Place names in that sentence |
 | `when_from`, `when_to`, `when_precision` | The UTC days of a date the action's verbs govern, resolved against publication time: `day`, `week`, `month` or `year` |
 | `negated`, `planned` | Read from the parse: "not", "no" or "failed to"; "will", "plans to" or "expected to" |
@@ -133,7 +139,7 @@ holds its settings. The topic job does not read them yet.
 
 An empty list or a null is unknown. A story has no line when the text-analysis
 service could not read its names or the line could not be written, and its
-action fields are empty when the reply had no parse. None of this changes what
+action fields are empty when it has no parse. None of this changes what
 publishes.
 
 ## Where Python is, and why
@@ -300,6 +306,11 @@ random and no two runs could then be compared. Dates come from `chrono-node`;
 a quarter, a span of time, a bare clock time or a date counted from another
 event stays unknown. Headline verb forms come from `compromise`, already used
 here.
+
+**The parse is its own request.** Actions are read from the tokens rather than
+the service's `relations`, whose cost grows with the square of an article's
+length: at about 7,000 words it runs past the 15 s request limit, and asked in
+one request it took the article's names and sentences with it.
 
 **Fetched text.** Titles and summaries reach the model only inside the untrusted
 fence, replies are bound by a JSON schema, and the report escapes all story

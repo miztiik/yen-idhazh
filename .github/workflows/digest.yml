@@ -456,16 +456,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # What each story states, one JSON line each, for the topic job. The name carries the run,
-      # attempt and shard, so a later run can list and take every one.
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
-          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/story-facts/story-facts.jsonl
-          retention-days: 7
-          if-no-files-found: ignore
-
       # Record consumes only sealed members. It does not need its model or
       # machine listener, and a failed or cancelled Work step cannot skip it. It seals
       # the shard's receipts for Assembly and writes nothing to Git.
@@ -523,6 +513,19 @@ jobs:
         with:
           name: work-receipts-${{ matrix.worker_assignment }}
           path: backend/var/digest-work/sealed-receipts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # What each story states, one JSON line each, for the topic job. The name carries the run,
+      # attempt and shard, so a later run can list and take every one. Publication never waits on
+      # it, so a failed or stalled upload costs only the facts.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: story-facts-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/story-facts/story-facts.jsonl
           retention-days: 7
           if-no-files-found: ignore
 

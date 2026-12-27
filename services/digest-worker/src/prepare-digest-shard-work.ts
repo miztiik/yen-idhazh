@@ -66,10 +66,6 @@ export async function prepareDigestShardWork(input: {
     trace: input.trace,
   });
   const settings = await readDigestTextAnalysisSettings(input.root);
-  const storyFacts = input.storyFactsDirectory === undefined ? undefined : await openShardStoryFacts({
-    root: input.root, language: settings.language, itemsDirectory: input.itemsDirectory,
-    directory: input.storyFactsDirectory,
-  });
   await input.onReady?.();
   const work: PreparedDigestWork[] = [];
   for (const [decisionIndex, item] of prepared.entries()) {
@@ -113,22 +109,27 @@ export async function prepareDigestShardWork(input: {
       });
     }
     await writeDigestPreparedArticle(input.itemsDirectory, article);
-    await storyFacts?.record({
-      item_id: article.item_id, title: article.title, text: article.text, sourceText: item.sourceText,
-      published_at: article.published_at, truncated: article.truncated, analysis,
-    });
-    // Only the facts read the parse; keeping its tokens for every waiting item costs memory for nothing.
-    const { grammar: _grammar, ...evidence } = analysis;
     work.push({
       selected: item.selected,
       article,
       sourceText: item.sourceText,
       summaryAdmission: item.summaryAdmission,
-      analysis: evidence,
+      analysis,
       startedAt,
       started,
       ready: performance.now(),
       index: item.index,
+    });
+  }
+  // Facts are read once every article has its evidence, so their parse can cost the facts and nothing else.
+  const storyFacts = input.storyFactsDirectory === undefined ? undefined : await openShardStoryFacts({
+    root: input.root, itemsDirectory: input.itemsDirectory, directory: input.storyFactsDirectory, settings,
+    signal: input.signal, transport: input.textAnalysisTransport, operation: input.operation,
+  });
+  for (const { article, sourceText, analysis } of work) {
+    await storyFacts?.record({
+      item_id: article.item_id, title: article.title, text: article.text!, sourceText,
+      published_at: article.published_at, truncated: article.truncated, analysis,
     });
   }
   return work;

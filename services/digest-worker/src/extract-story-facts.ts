@@ -4,12 +4,13 @@ import {
   MAX_STORY_FACT_CHARS, MAX_STORY_FACT_SENTENCE_CHARS, STORY_FACTS_VERSION, StoryEntitySchema, StoryFactsSchema,
 } from "@idhazh/common-contracts";
 import type { StoryEntity, StoryFacts } from "@idhazh/common-contracts";
-import type { DigestGrammar, DigestMention, DigestTextAnalysisResult } from "./analyze-digest-article";
+import type { DigestMention, DigestTextAnalysisResult } from "./analyze-digest-article";
 import { chooseMainAction } from "./choose-main-action";
 import { fingerprintStoryText } from "./fingerprint-story-text";
 import { readActionFrames, readParseTree } from "./read-action-frames";
 import type { ActionFrame, ParseTree } from "./read-action-frames";
 import type { StoryFactRules } from "./read-story-facts-settings";
+import type { StoryToken } from "./request-story-parse";
 import { resolveStoryDate } from "./resolve-story-date";
 
 export type AnalysedStory = {
@@ -22,6 +23,8 @@ export type AnalysedStory = {
   published_at: string | null;
   truncated: boolean;
   analysis: DigestTextAnalysisResult;
+  /** Absent when the parse did not answer; the story then states no action. */
+  tokens?: StoryToken[];
 };
 
 type Action = Pick<StoryFacts, "who" | "did" | "whom" | "where" | "when_from" | "when_to" | "when_precision"
@@ -60,10 +63,10 @@ function readEntities(codepoints: readonly string[], mentions: readonly DigestMe
 }
 
 /** The main action of a parsed article, or no action when its verbs state none. */
-function readMainAction(story: AnalysedStory, grammar: DigestGrammar, codepoints: readonly string[],
+function readMainAction(story: AnalysedStory, tokens: StoryToken[], codepoints: readonly string[],
   rules: StoryFactRules): Action {
-  const tree = readParseTree(grammar, codepoints, rules);
-  const frames = readActionFrames(tree, grammar.relations, rules);
+  const tree = readParseTree(tokens, codepoints, rules);
+  const frames = readActionFrames(tree, rules);
   const frame = chooseMainAction({ frames, tree, headline: headlineWords(story.title), rules });
   if (frame === undefined) return NO_ACTION;
 
@@ -132,8 +135,9 @@ function readPeriod(tree: ParseTree, frame: ActionFrame, dates: readonly DigestM
   const own = governing.filter(({ verb }) => verb !== undefined && clause.includes(verb));
   const reported = frame.planned ? [] : governing.filter(({ verb }) => verb === undefined
     || tree.listed(rules.speech_verbs, verb) || tree.childrenBy(verb, ["ccomp"]).length > 0);
-  for (const { mention } of [...own, ...reported]) {
-    const period = resolveStoryDate(tree.slice(mention.start_char, mention.end_char), publishedAt, frame.planned);
+  for (const { mention, verb } of [...own, ...reported]) {
+    const period = resolveStoryDate(tree.slice(mention.start_char, mention.end_char), publishedAt, frame.planned,
+      verb !== undefined && tree.present(verb));
     if (period !== null) return period;
   }
   return null;
@@ -148,8 +152,7 @@ export function extractStoryFacts(story: AnalysedStory, rules: StoryFactRules): 
     version: STORY_FACTS_VERSION,
     story_key: story.item_id,
     entities: readEntities(codepoints, story.analysis.mentions),
-    ...(story.analysis.grammar === undefined ? NO_ACTION
-      : readMainAction(story, story.analysis.grammar, codepoints, rules)),
+    ...(story.tokens === undefined ? NO_ACTION : readMainAction(story, story.tokens, codepoints, rules)),
     text_fingerprint: fingerprint,
     fingerprint_complete: fingerprint !== null && !story.truncated,
   });
