@@ -378,7 +378,7 @@ test.describe('the committed appearance file', () => {
 	});
 
 	test('a story comparison override repaints only the reader fill it names', async () => {
-		const committed = storyComparisonColorsConfig();
+		const committed = storyComparisonColorsConfig()!;
 		const changed = { ...committed, dark: { ...committed.dark, below_zero: '#984955' } };
 		const [before, beforeOperator] = (await renderFrameCss({ story_comparison_colors: committed })).split(OPERATOR);
 		const [after, afterOperator] = (await renderFrameCss({ story_comparison_colors: changed })).split(OPERATOR);
@@ -388,7 +388,7 @@ test.describe('the committed appearance file', () => {
 	});
 
 	test('a reader palette override repaints reader tokens and leaves the console alone', async () => {
-		const committed = readerPaletteConfig();
+		const committed = READER_PALETTE_DEFAULTS;
 		const changed = structuredClone(committed);
 		changed.dark.sentiment.positive.text = '#77f2c4';
 		changed.dark.label_ramp.count = 6;
