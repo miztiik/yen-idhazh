@@ -11,11 +11,14 @@ test("the committed browser speech config passes", async () => {
 
 for (const [name, edit] of [
   ["version", set("version", "2026-12-26")],
-  ["model_url", set("model_url", "http://model.test/v4.pdn")],
-  ["runtime_base_url", set("runtime_base_url", "http://runtime.test/")],
+  ["voice_base_url", set("voice_base_url", "http://voice.test/")],
+  ["voice_base_url", set("voice_base_url", "https://voice.test/no-slash")],
+  ["voices", set("voices.0.id", "../maeve")],
+  ["default_voice", set("default_voice", "heart")],
+  ["max_stories", set("mix.max_stories", 1)],
   ["digest_base_url", set("digest_base_url", "/public/../digest")],
-  ["speed", set("speed", 0.1)],
-  ["max_text_chars", set("max_text_chars", 10_001)],
+  ["rates", set("rates", [1, 1.5, 1.25])],
+  ["default_rate", set("default_rate", 1.1)],
 ] as const) {
   test(`browser speech config refuses ${name}`, async () => {
     await expectRefused(browserSpeechConfigCheck, "synthesize-speech/browser.json", edit, name);
@@ -26,7 +29,7 @@ test("browser speech config requires ASCII", async () => {
   await expectRefused(
     browserSpeechConfigCheck,
     "synthesize-speech/browser.json",
-    set("model_label", "Heart caf\u00e9"),
+    set("voices.0.label", "Ma\u00e8ve"),
     "ASCII",
   );
 });

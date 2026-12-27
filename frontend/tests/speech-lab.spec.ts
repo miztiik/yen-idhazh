@@ -1,6 +1,6 @@
 /** Does the local page turn one digest into a safe list and one voice request? */
 import { expect, test } from '@playwright/test';
-import { digestUrl, isPublishedDate, readSpeechDigest, speechText } from '../src/local/speech-lab/digest';
+import { digestUrl, isPublishedDate, readSpeechDigest } from '../src/local/speech-lab/digest';
 
 test('the local speech page addresses one valid UTC day', () => {
 	expect(digestUrl('/public/digest', '2026-12-27')).toBe(
@@ -32,9 +32,6 @@ test('one in-memory digest becomes listening rows without changing its story tex
 			source_url: 'https://example.test/story'
 		}]
 	});
-	expect(speechText(digest.items[0])).toBe('A short headline. One concise summary.');
-	expect(speechText({ ...digest.items[0], title: 'Already punctuated!' }))
-		.toBe('Already punctuated! One concise summary.');
 });
 
 test('a selected digest that does not own its UTC date is refused', () => {
