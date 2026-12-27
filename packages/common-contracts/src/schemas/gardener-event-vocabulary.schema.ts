@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { DateStampSchema, MonthStampSchema, YearStampSchema } from "./primitives";
 
-export const GARDENER_EVENT_VERSION = "2026-12-23" as const;
+export const GARDENER_EVENT_VERSION = "2026-12-27" as const;
 // The owner process and the route that write and read these events are one commit of one run.
 export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
@@ -10,6 +10,11 @@ export const GARDENER_EVENT_CONTRACT = {
   changelog: [
     {
       version: GARDENER_EVENT_VERSION,
+      change: "Add the leftover-workflow-runs collection to TaskFinished.",
+      why: "The finished task says its taken members are workflow run ids.",
+    },
+    {
+      version: "2026-12-23",
       change: "Add the shard-over-download-budget event, and writer_failure to TaskFinished.",
       why: "An over-budget shard or a failed ledger write names its cause in the log.",
     },
