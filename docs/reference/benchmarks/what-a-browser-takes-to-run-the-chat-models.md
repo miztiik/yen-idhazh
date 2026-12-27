@@ -1,6 +1,6 @@
 # What a browser takes to run the chat models
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Living, one question one answer: how long does each ladder step take to load in
 a browser, how soon does its first word arrive, and how fast does it write? A
@@ -76,6 +76,29 @@ It shows that each step loads and answers in a current Chromium, and that the
 ladder steps down. It says nothing about phones, real desktop GPUs, Windows or
 Linux GPU drivers, Safari, Firefox or a home network: CI's GPUs are virtual or
 software.
+
+## Candidates not in the ladder
+
+Each build ran in the chat page as its only ladder step and answered "Summarise
+the front page" and a question its stories do not cover, with thinking switched
+off. Prompts were 625 to 1,317 tokens, far longer than the ladder readings above.
+
+| Build | Runs on | Size | Load, with the download | First word | Writing | What it wrote |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gemma 4 E2B q4f16 | Mac GPU | 3.11 GB | 136 s | 8.8 to 10.2 s | 5.3 to 9.2 tokens/s | Cited every sentence and declined |
+| LFM3 1.7B q4f16 | Mac GPU | 1.09 GB | 48 s | 4.7 to 5.2 s | 17 to 20 tokens/s | Cited all six stories; declined after listing them |
+| LFM2.5 1.2B q4 | Mac GPU | 0.85 GB | 41 s | 8.2 to 8.5 s | 7.8 to 17 tokens/s | Opened a summary with the refusal line |
+| LFM2.5 350M q4f16 | Mac GPU | 255 MB | 8 s | 0.9 s | 29 to 31 tokens/s | Refused the summary and invented a recipe |
+| SmolLM2 1.7B q4f16 | Mac GPU | 1.11 GB | 73 s | 8.4 to 11 s | 5.5 to 6.3 tokens/s | Cited nothing and invented a recipe |
+| SmolLM2 360M q4f16 | Mac GPU | 273 MB | 14 s | 3.9 to 4.0 s | 13 to 17 tokens/s | Copied the story block |
+| SmolLM3 3B q4f16 | Mac GPU | 2.12 GB | 167 s | 35 to 46 s | 4.1 to 4.7 tokens/s | Invented accidents and a recipe |
+| Granite 4.0 1B q4f16 | Mac GPU | 1.25 GB | 106 s | 8.9 to 15 s | 9.6 to 10 tokens/s | Only exclamation marks |
+| LFM2.5 350M q8 | Linux CPU | 510 MB | 8 s | 16 s | 1.8 tokens/s | Refused the summary |
+| LFM2.5 1.2B q8 | Linux CPU | 1.52 GB | 23 s | 48 to 56 s | 0.6 tokens/s | Opened with the refusal line, then kept writing |
+| SmolLM2 360M int8 | Linux CPU | 365 MB | 7 s | 36 to 47 s | 6 to 6.9 tokens/s | Ignored the format and invented a recipe |
+| Gemma 3 1B q4 | Linux CPU | 0.88 GB | 8 s | 74 to 89 s | 0.2 tokens/s | Cited and declined, far too slowly |
+
+Each build ran once.
 
 ## Run it again
 
