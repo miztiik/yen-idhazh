@@ -42,7 +42,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
-| 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
+| 14 | Merge and split passes | 8 | E | DONE | topic-row-14 | - | row-14 worker |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | DONE | topic-row-16 | - | row-16 worker |
 | 17 | Hot-topic pill on the home page | 2, 15, 16 | F | PENDING | - | - | - |
