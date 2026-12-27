@@ -71,12 +71,24 @@ export function joinCase(
 }
 
 function decisionFeatures(joined: boolean, candidate: JoinCandidate): TreeFeature[] {
+  const weighed = Object.fromEntries((candidate.features ?? []).map(({ name, value }) => [name, value]));
   return Object.entries({
     joined: Number(joined), similarity: candidate.similarity, founder_similarity: candidate.founder_similarity,
     recent_passed: candidate.recent_passed, recent_members: candidate.recent_members,
     shared_names: candidate.shared_names, publication_gap_hours: candidate.publication_gap_hours,
     members: candidate.clusters, rank: candidate.rank, margin: candidate.margin,
+    // The linker's own measures win, so a case holds exactly what a scorer would read.
+    ...weighed,
   }).map(([name, value]) => ({ name, value }));
+}
+
+/** Only a case holding the linker's measures, the fixed rule's verdict among them, can teach or gate a scorer. */
+export const holdsMeasures = (features: readonly TreeFeature[]) => features.some(({ name }) => name === "rule_passes");
+
+/** A join a replay made, with what its linker measured then; `joined` says whether the tree in force makes it too. */
+export function replayedJoinCase(tree: CaseTree, groupId: string, memberIds: readonly string[], joined: boolean) {
+  const { candidate } = tree.decisions.find(one => one.group_id === groupId)!;
+  return joinCase(tree, groupId, memberIds, decisionFeatures(joined, candidate!));
 }
 
 const namesOf = (group: TreeGroup) => [...group.anchors.namedAnchors]
@@ -223,6 +235,23 @@ function headlineCase(
     task, features: [], day_gap: 0,
     subjects: members.map(({ group_id, role, event_id }) => ({ ...subjectOf(tree, group_id, role), event_id })),
   };
+}
+
+/** A follows or related edge the run linked, between two story clusters. */
+export type CaseRelation = { kind: "follows" | "related"; source_id: string; target_id: string; weight: number };
+
+/** One question per newly linked pair whose two clusters the tree can show. */
+export function listRelationStrata(tree: CaseTree, relations: readonly CaseRelation[]): CaseStratum[] {
+  return strataOf(relations.flatMap(({ kind, source_id, target_id, weight }): Held[] => {
+    if (![source_id, target_id].every(id => tree.groups.has(id) || tree.members.has(id))) return [];
+    const subjects = [subjectOf(tree, source_id, "first"), subjectOf(tree, target_id, "second")];
+    const [later, earlier] = subjects;
+    return [{ pool: "edge", name: "edge", unit: ready(`${source_id}|${target_id}`, {
+      task: "relation", subjects,
+      features: [{ name: "relation_weight", value: weight }, { name: "follows", value: Number(kind === "follows") }],
+      day_gap: Math.abs(dayOf(later!.story) - dayOf(earlier!.story)),
+    }) }];
+  }));
 }
 
 export type TopicLayout = {

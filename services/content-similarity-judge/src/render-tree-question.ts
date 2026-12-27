@@ -50,7 +50,7 @@ function userTurn(
     const parts = [`Topic name:\n${untrustedBlock(topicName!)}`, `Headline:\n${block(subjects[0]!, task)}`];
     return (swapped ? parts.reverse() : parts).join("\n\n");
   }
-  if (task === "same_occurrence") {
+  if (task === "same_occurrence" || task === "relation") {
     const [first, second] = [role("first")[0]!, role("second")[0]!];
     const [left, right] = swapped ? [second, first] : [first, second];
     return `First:\n${block(left, task)}\n\nSecond:\n${block(right, task)}`;

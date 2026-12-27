@@ -127,6 +127,10 @@ played by an `<audio>` element so a speed change keeps its pitch. The voice
 reports no word timings, so the word to highlight is estimated from the sounds
 each word holds. No story text leaves the tab.
 
+Where a voice cannot be downloaded or run, the browser's own voice reads the same
+sentences, with the same player. Picking a voice in the player tries the
+downloaded voices again.
+
 While a story plays, a player docked to the bottom of the screen offers say
 again, play or pause, next story, speed, voice and autoplay. The keyboard works
 too: Space or K, the left and right arrows for sentences, P and N for stories,
@@ -176,6 +180,12 @@ One voice is held in memory at a time, and a voice the listener has not picked
 or earned through Mix is never downloaded. The host's older American voice was
 dropped after listening to it; the four British voices are also the ones the
 service already tunes.
+
+The voice worker starts from a `blob:` URL, so the page's content-security policy
+bounds where it can reach; GitHub Pages sends no policy with the worker's own
+script. The voice cache is named outside the offline worker's `idhazh-` prefix,
+because that worker clears every such cache on each new build, and the schema
+refuses a name that would bring it back.
 
 ## See also
 

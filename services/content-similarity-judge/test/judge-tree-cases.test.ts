@@ -124,6 +124,23 @@ test("each case is asked both ways round, planted first, and a block reply becom
   expect(grouping.occurrences.map(group => group.length)).toEqual([1, 1, 1]);
 });
 
+test("a relation question shows two reports both ways round and the recorded answer is kept", async () => {
+  const linked = planted.find(held => held.task === "relation" && held.expected === "YES")!;
+  const work = casesOf([{ case_id: linked.case_id, task: linked.task, expected: linked.expected,
+    subjects: linked.subjects.map(({ story_key, role, headline, summary }) => ({ story_key, role, day, headline, summary })) }]);
+  const model_ = recordedModel({ blocks: [], odd: "", verdict: () => "YES" });
+  const result = await judgeTreeCases({
+    config: { judge, model }, ...work, prompts, transport: model_.transport,
+    deadline: performance.now() + 60_000, signal: new AbortController().signal, save: async () => {},
+  });
+  const [first, second] = model_.asked.map(one => one.user);
+  const [inquiry, collapse] = linked.subjects.map(subject => subject.headline);
+  expect(first!.indexOf(inquiry!)).toBeLessThan(first!.indexOf(collapse!));
+  expect(second!.indexOf(collapse!)).toBeLessThan(second!.indexOf(inquiry!));
+  expect(model_.asked.map(one => one.task)).toEqual(["relation", "relation"]);
+  expect(result.readings).toMatchObject([{ answer: "YES", answer_swapped: "YES", readings_agree: true }]);
+});
+
 test("a night counts only when every planted case came back right both ways", async () => {
   const known = planted.filter(held => held.task === "same_occurrence");
   const expected = new Map(known.map(held => [held.case_id, held.expected]));

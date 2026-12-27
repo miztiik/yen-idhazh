@@ -25,7 +25,7 @@ const count = (roles: readonly TreeSubjectRole[], role: TreeSubjectRole) => role
 
 /** Which roles and labels each task's planted case must carry to have one known answer. */
 function holdsOneAnswer(task: TreeJudgeTask, roles: readonly TreeSubjectRole[], labelled: number): boolean {
-  if (task === "same_occurrence") return roles.join(",") === "first,second";
+  if (task === "same_occurrence" || task === "relation") return roles.join(",") === "first,second";
   if (task === "name_coverage") return roles.length === 1 && (roles[0] === "held_out" || roles[0] === "foil");
   if (task === "event_join") {
     return count(roles, "new_report") === 1 && count(roles, "founder") === 1 && count(roles, "newest") === roles.length - 2;

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { SameStoryVerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
 
 export const TreeJudgeTaskSchema = z.enum([
-  "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping", "name_coverage",
+  "same_occurrence", "event_join", "odd_story", "odd_event", "duplicate_topic", "block_grouping", "relation",
+  "name_coverage",
 ]);
 export type TreeJudgeTask = z.infer<typeof TreeJudgeTaskSchema>;
 export const TreeVerdictSchema = SameStoryVerdictSchema;

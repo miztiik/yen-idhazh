@@ -112,7 +112,7 @@ async function main(argv: readonly string[]) {
       root, out, to: window.to, days: window.days, stories: window.stories, encoderBinding, runId, attempt,
       signal: controller.signal, settings: window.settings, allowEmptyStart: values["allow-empty-start"] ?? false, log,
     });
-    await writeTreeDecisions(join(root, out), placement.decisions);
+    await writeTreeDecisions(join(root, out), { joins: placement.decisions, links: placement.relations });
     const date = await runDay();
     await appendMetricRows(telemetry, buildMetricRows({
       registry: await loadMetricRegistry(root), values: listPlacementValues(placement.topic_coverage), date,

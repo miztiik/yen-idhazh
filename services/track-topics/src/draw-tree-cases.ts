@@ -4,7 +4,7 @@ import {
   nameFeatures, TopicTreeCasesRowContract, type MetricPopulation, type PlantedTreeCase, type TopicTreeCasesRow,
 } from "@idhazh/common-contracts";
 import { createUuidV5 } from "@idhazh/ledger-file-writer";
-import type { CaseCandidate, CaseStratum } from "./list-tree-candidates";
+import { holdsMeasures, type CaseCandidate, type CaseStratum } from "./list-tree-candidates";
 import { storyKey } from "./replay-tree-setting";
 
 // A namespace constant: changing it would give every question a new id and ask judged questions again.
@@ -35,8 +35,10 @@ export function drawTreeCases(input: {
   runId: string;
   /** Questions already judged, waiting to be judged, or drawn earlier in this run; added to as cases are drawn. */
   exclude: Set<string>;
+  /** Of those, joins asked without the linker's measures, which a question holding them may ask once more. */
+  unmeasured?: Set<string>;
 }): TopicTreeCasesRow[] {
-  const { date, exclude } = input;
+  const { date, exclude, unmeasured } = input;
   const wanted = new Map(input.quotas.map(held => [held.name, held.quota]));
   const open = [...input.strata].sort((a, b) => a.name.localeCompare(b.name)).map(stratum => ({
     stratum,
@@ -53,8 +55,10 @@ export function drawTreeCases(input: {
       const before = held.drawn.length;
       for (const candidate of held.queue[held.at++]!.build()) {
         const case_id = treeCaseId(candidate);
-        if (exclude.has(case_id)) continue;
+        const measured = holdsMeasures(candidate.features);
+        if (exclude.has(case_id) && !(measured && unmeasured?.delete(case_id))) continue;
         exclude.add(case_id);
+        if (!measured) unmeasured?.add(case_id);
         held.drawn.push({ candidate, case_id });
       }
       if (held.drawn.length > before) return true;

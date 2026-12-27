@@ -38,7 +38,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | DONE | topic-row-7 | - | row-7 worker |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | DONE | topic-row-8 | - | row-8 worker |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | DONE | topic-row-9 | - | row-9 worker |
-| 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
+| 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | DONE | topic-row-10 | - | row-10 worker |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
 | 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
@@ -604,11 +604,12 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (row 13 facts), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
+| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (the countries and dates headlines and summaries state, read in one place so story facts can feed them), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
 | 2 | Fit on the weekly fit run from `event_join` verdicts, including gaps of 15+ days; fit and held-out sets split by whole story; `ml-logistic-regression`; every version filed in L4 | Research, Andre |
 | 3 | A version turns active only when its held-out precision lower bound reaches `precision_floor` and beats the fixed rule; the cut moves at most `max_cut_step` a week; a failed audit by the second judge rolls back | Andre |
 | 4 | Splits and merges never copy old edges; they are re-checked | Research: corrections |
 | 5 | Edge weight is the 2.2 relation score, never the join score; a view fades it by activity | Research: relation score is separate from same-event score; view weight is separate |
+| 6 | The scorer joins hot events only; a dormant event comes back by the fixed rule, whatever the scorer says, instead of 2.9's one join rule | Row 9's lifecycle: no judged case can hold a dormant event, so no gate measures a scorer on one |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |

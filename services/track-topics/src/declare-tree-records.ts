@@ -38,6 +38,18 @@ export const RecentContributionSchema = z.strictObject({
 });
 export type RecentContribution = z.infer<typeof RecentContributionSchema>;
 
+/** A longer list is cut, or a link between two large clusters could not be read back. */
+export const MAX_SHARED_NAMES = 40;
+
+export const RelationEvidenceSchema = z.strictObject({
+  similarity: z.number().finite(),
+  event_similarity: z.number().finite(),
+  shared_names: z.array(Name).max(MAX_SHARED_NAMES),
+  gap_hours: z.number().finite().nonnegative(),
+  basis: z.enum(["reference", "none"]),
+  linked_by: TreeIdSchema,
+}).meta(meta("Declare the evidence of a follows or related edge."));
+
 export const EventPropsSchema = z.strictObject({
   founder_story_id: TreeIdSchema,
   founder_cluster_id: TreeIdSchema,
