@@ -55,7 +55,7 @@ const BUN_TEST_INPUTS = [
 	// The Curious chat evaluation type-checks against the scorer's API declarations.
 	/^services\/faithfulness-scorer\/src\/declare-faithfulness-api\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
-	/^tools\/(?:article-illustrator|check-publication|council-caller|curious-chat-eval|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^tools\/(?:article-illustrator|check-publication|council-caller|curious-chat-eval|narrate-digest|select-runtime-release|small-model-tests|summary-eval|summary-generator-caller|text-analysis-caller)\//,
 	/^\.github\/(?:actions\/(?:council-runtime|digest-work-runtime)\/|workflows\/(?:backfill\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/

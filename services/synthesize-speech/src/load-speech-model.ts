@@ -1,5 +1,4 @@
 /** Which model is in memory, and what did loading it cost? */
-import type { InferenceSession } from "onnxruntime-node";
 import { z } from "zod";
 import type { PhonemeDictionary, SpeechModel } from "./declare-model-registry";
 import { SpeechRefusal } from "./declare-speech-contracts";
@@ -7,9 +6,8 @@ import type { SpeechEngine } from "./declare-speech-engine";
 import type { Vocabulary } from "./encode-phonemes";
 import { fetchModelFiles } from "./fetch-model-files";
 import type { SpeechConfig } from "./load-speech-config";
-import { listModelFiles, loadSpeechEngine } from "./load-speech-engine";
-import { loadPhonemizer } from "./phonemize-text";
-import type { Phonemizer } from "./phonemize-text";
+import { declareSessionOptions, listModelFiles, loadSpeechEngine } from "./load-speech-engine";
+import type { Phonemizer, Phonemizers } from "./phonemize-text";
 
 export type LoadedModel = {
   model: SpeechModel; engine: SpeechEngine; vocabulary: Vocabulary; commit: string; bytes: number;
@@ -29,19 +27,9 @@ function readVocabulary(raw: unknown): Vocabulary {
   return { ids, ...(file.tags ? { tags: file.tags } : {}) };
 }
 
-export function createModelLoader(config: SpeechConfig) {
-  const { threads } = config.settings;
-  const options: InferenceSession.SessionOptions = {
-    executionProviders: ["cpu"], ...(threads ? { intraOpNumThreads: threads } : {}),
-  };
-  const phonemizers = new Map<PhonemeDictionary, Promise<Phonemizer>>();
+export function createModelLoader(config: SpeechConfig, phonemizers: Phonemizers) {
+  const options = declareSessionOptions(config.settings.threads);
   let held: { id: string; loaded: LoadedModel } | undefined;
-
-  async function phonemizer(dictionary: PhonemeDictionary) {
-    let loading = phonemizers.get(dictionary);
-    if (!loading) phonemizers.set(dictionary, loading = loadPhonemizer(dictionary));
-    return [dictionary, await loading] as const;
-  }
 
   async function open(model: SpeechModel): Promise<LoadedModel> {
     const files = await fetchModelFiles({
@@ -50,7 +38,8 @@ export function createModelLoader(config: SpeechConfig) {
     const resolve = (file: string) => files.paths.get(file)!;
     const vocabulary = readVocabulary(await Bun.file(resolve(model.vocab_file)).json());
     const dictionaries = new Set(Object.values(model.voices).map(voice => voice.phonemes));
-    const loaded = new Map(await Promise.all([...dictionaries].map(phonemizer)));
+    const loaded = new Map(await Promise.all([...dictionaries].map(async dictionary =>
+      [dictionary, await phonemizers(dictionary)] as const)));
     const engine = await loadSpeechEngine(model, resolve, options);
     return { model, engine, vocabulary, commit: files.commit, bytes: files.bytes, phonemizers: loaded };
   }

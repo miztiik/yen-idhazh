@@ -7,12 +7,12 @@ import { applyGain, joinSentences } from "./join-audio";
 import { createModelLoader } from "./load-speech-model";
 import type { SpeechConfig } from "./load-speech-config";
 import { measureSignal } from "./measure-signal";
+import type { Phonemizers } from "./phonemize-text";
 
-export function createSpeechSynthesizer(config: SpeechConfig) {
-  const loader = createModelLoader(config);
-  let queue: Promise<unknown> = Promise.resolve();
+export function createSpeechSynthesizer(config: SpeechConfig, phonemizers: Phonemizers) {
+  const loader = createModelLoader(config, phonemizers);
 
-  async function speak(request: SynthesizeRequest): Promise<SynthesizeResponse> {
+  async function synthesize(request: SynthesizeRequest): Promise<SynthesizeResponse> {
     const loaded = await loader.load(request.model);
     const voice = loaded.model.voices[request.voice];
     if (!voice) throw new SpeechRefusal("UNKNOWN_VOICE");
@@ -20,7 +20,7 @@ export function createSpeechSynthesizer(config: SpeechConfig) {
 
     const started = performance.now();
     const { tokens, guessed } = phonemize(request.text);
-    const chunks = encodeChunks(tokens, loaded.vocabulary, loaded.model.max_phonemes);
+    const chunks = encodeChunks(tokens, loaded.vocabulary, loaded.model.max_phonemes, loaded.model.min_phonemes);
     if (!chunks.length) throw new SpeechRefusal("NOTHING_TO_SAY");
     const phonemized = performance.now();
     const parts: Float32Array[] = [];
@@ -65,17 +65,5 @@ export function createSpeechSynthesizer(config: SpeechConfig) {
     };
   }
 
-  return {
-    heldModel: loader.heldModel,
-    // Requests take turns, so no request swaps the model another is speaking with, and each reading is its own.
-    synthesize(request: SynthesizeRequest): Promise<SynthesizeResponse> {
-      const turn = queue.then(() => speak(request));
-      queue = turn.catch(() => {});
-      return turn;
-    },
-    async close(): Promise<void> {
-      await queue;
-      await loader.release();
-    },
-  };
+  return { heldModel: loader.heldModel, synthesize, close: loader.release };
 }

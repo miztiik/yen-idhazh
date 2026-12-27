@@ -1,7 +1,24 @@
 /** Which operator knobs bound the speech service? */
 import { z } from "zod";
 
-export const SPEECH_SETTINGS_VERSION = "2026-12-27";
+export const SPEECH_SETTINGS_VERSION = "2026-12-27T01:00";
+
+const AssessmentSchema = z.strictObject({
+  recogniser_model: z.string().min(1),
+  recogniser_revision: z.string().min(1),
+  recogniser_dtype: z.enum(["fp32", "q8"]),
+  naturalness_model: z.strictObject({ repo: z.string().min(1), revision: z.string().min(1), file: z.string().min(1) }),
+  // Longer recordings are judged on their opening, which bounds the judge's time.
+  naturalness_max_seconds: z.int().positive(),
+  thresholds: z.strictObject({
+    max_word_error_rate: z.number().min(0),
+    min_naturalness: z.number().min(1).max(5),
+    min_words_per_minute: z.number().positive(),
+    max_words_per_minute: z.number().positive(),
+    max_clipped_share: z.number().min(0).max(1),
+    max_pause_s: z.number().positive(),
+  }),
+});
 
 export const SpeechSettingsSchema = z.strictObject({
   version: z.literal(SPEECH_SETTINGS_VERSION),
@@ -17,5 +34,6 @@ export const SpeechSettingsSchema = z.strictObject({
   // 0 leaves the thread count to ONNX Runtime.
   threads: z.int().nonnegative(),
   silence_dbfs: z.number().negative(),
+  assessment: AssessmentSchema,
 });
 export type SpeechSettings = z.infer<typeof SpeechSettingsSchema>;
