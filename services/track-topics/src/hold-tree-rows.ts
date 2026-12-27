@@ -13,8 +13,7 @@ const TreeRowsSchema = z.strictObject({
 });
 export type TreeRows = z.infer<typeof TreeRowsSchema>;
 
-/** Takes the rows as written, so a case that names no topic may leave the column out. */
-export async function writeTreeRows(directory: string, rows: z.input<typeof TreeRowsSchema>): Promise<void> {
+export async function writeTreeRows(directory: string, rows: TreeRows): Promise<void> {
   const file = join(directory, TREE_ROWS_FILE);
   await mkdir(directory, { recursive: true });
   await writeFile(`${file}.tmp`, JSON.stringify(TreeRowsSchema.parse(rows)));

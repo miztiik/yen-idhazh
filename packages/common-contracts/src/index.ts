@@ -108,6 +108,7 @@ export * from "./schemas/tree-setting-trials-row.schema";
 
 // The topic tree's judge questions and planted cases.
 export * from "./tree-judge/declare-tree-judge";
+export * from "./tree-judge/carry-topic-name";
 export * from "./tree-judge/declare-planted-tree-cases";
 export * from "./tree-judge/list-trusted-tree-runs";
 

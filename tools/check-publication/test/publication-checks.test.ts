@@ -6,7 +6,7 @@ import { checkBuiltSite, isSupportedHostStamp, SiteLimitsSchema } from "../src/c
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import {
   FeedRetirementRowContract, FOOTER_METADATA_KEYS, LEGACY_HOST_FINGERPRINT_VERSIONS, OPTIONAL_FOOTER_METADATA_KEYS,
-  RowIdentitySchema, TopicTreeCasesRowReadContracts,
+  RowIdentitySchema,
 } from "@idhazh/common-contracts";
 import { createUnitId, decodeParquetTable, persistLedger, readParquetFooter } from "@idhazh/ledger-file-writer";
 import { serializeParquet } from "../../../packages/ledger-file-writer/src/parquet/wasm-serializer";
@@ -176,36 +176,6 @@ test("the built-site gate reads a compact file stamped by the historical writer"
   footer.delete("ARROW:schema");
   footer.set("writer", "idhazh.ledger.parquet");
   writeFileSync(target, (await serializeParquet(decodeParquetTable(bytes, fail), footer as Map<string, string>, "zstd")).data);
-  await expect(checkBuiltSite(REPOSITORY_ROOT, siteTree)).resolves.toBeUndefined();
-});
-
-test("the built-site gate reads tree cases written before the topic name column", async () => {
-  const root = mkdtempSync(join(tmpdir(), "publication-tree-cases-"));
-  temporaryRoots.push(root);
-  const siteTree = join(root, "build");
-  const subjects = (["first", "second"] as const).map(role =>
-    ({ story_key: "a".repeat(64), day: "2026-12-26", role, story_cluster_id: null, event_id: null }));
-  const contract = TopicTreeCasesRowReadContracts[1]!;
-  const result = await persistLedger({
-    ledger: "topic-tree-cases",
-    rowContract: contract,
-    rows: [contract.schema.parse({
-      date: "2026-12-26", run_id: "2026-12-26-1", case_id: "pair-1", task: "same_occurrence", subject_ids: subjects,
-      features: [], day_gap: 0, sampling_probability: 0.5, planted_expected: null, window: "live",
-    })],
-    period: { tier: "raw", covers: "2026-12-26" },
-    writerContext: {
-      run_id: "2026-12-26-1", attempt: 1, job: null, pipeline_name: "track-topics", task_name: "record", shard: 0,
-      producer: "track-topics.record", git_sha: "a".repeat(40),
-    },
-    registryEntry: {
-      name: "topic-tree-cases", family: "topic-tree-cases", lifecycle_status: "active", grain: "raw-and-compact",
-      prefix: ["topic-tree-cases"],
-    },
-    ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
-    outputRoot: join(siteTree, "state"),
-  });
-  expect(result.status).toBe("written");
   await expect(checkBuiltSite(REPOSITORY_ROOT, siteTree)).resolves.toBeUndefined();
 });
 

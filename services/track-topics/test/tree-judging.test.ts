@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { listPlantedTreeCases, TopicTreeCasesRowReadContracts, type TopicTreeCasesRow } from "@idhazh/common-contracts";
+import { listPlantedTreeCases, readTopicName, type TopicTreeCasesRow } from "@idhazh/common-contracts";
 import { SimilarityCanariesSchema } from "@idhazh/common-contracts/similarity-judge/canaries";
 import { auditJudgedCases } from "../src/audit-judged-cases";
 import { decideEventTrial } from "../src/decide-tree-trial";
@@ -11,11 +11,9 @@ import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story, type TopicMap } from "../src/declare-topic-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
-import { persistRunRows } from "../src/file-run-rows";
 import { listNameStrata } from "../src/list-name-cases";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
-import { readTreeHistory } from "../src/read-judged-cases";
 import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
 
@@ -169,32 +167,9 @@ test("a name is tested on a held-out headline of its topic and one of the neares
     window: "live", date: "2026-12-27", runId: "2026-12-27-1", exclude: new Set(),
   });
   // Name 2 did not pass, so nothing tests it.
-  expect(rows.map(row => [row.topic_name, row.subject_ids[0]!.role, row.subject_ids[0]!.story_cluster_id]).sort())
-    .toEqual([["Name 0", "foil", "c4"], ["Name 0", "held_out", "c3"], ["Name 1", "foil", "c3"],
+  expect(rows.map(row => [readTopicName(row.features), row.subject_ids[0]!.role, row.subject_ids[0]!.story_cluster_id])
+    .sort()).toEqual([["Name 0", "foil", "c4"], ["Name 0", "held_out", "c3"], ["Name 1", "foil", "c3"],
       ["Name 1", "held_out", "c4"]]);
-});
-
-test("cases filed before the topic name column are still read", async () => {
-  const scratch = join(root, `backend/var/track-topics/test-cases-${randomUUID()}`);
-  try {
-    for (const path of ["config/ledgers.json", "config/idhazh.json"]) {
-      await mkdir(dirname(join(scratch, path)), { recursive: true });
-      await copyFile(join(root, path), join(scratch, path));
-    }
-    const subjects = (["first", "second"] as const).map(role =>
-      ({ story_key: key(role), day: "2026-12-26", role, story_cluster_id: null, event_id: null }));
-    await persistRunRows({
-      root: scratch, outputRoot: join(scratch, "state"), ledger: "topic-tree-cases",
-      contract: TopicTreeCasesRowReadContracts[1]!, attempt: 1, revision: "a".repeat(40),
-      rows: [{ version: "2026-12-27", date: "2026-12-26", run_id: "2026-12-26-1", case_id: "pair-1",
-        task: "same_occurrence", subject_ids: subjects, features: [], day_gap: 0, sampling_probability: 0.5,
-        planted_expected: null, window: "live" }],
-    });
-    const { cases } = await readTreeHistory(scratch, "2026-12-26", 0);
-    expect(cases.map(held => [held.case_id, held.topic_name])).toEqual([["pair-1", undefined]]);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
 });
 
 test("a second model family audits the judge's answers, and a judge of its own family is skipped", async () => {
