@@ -1,5 +1,5 @@
 {
   "version": "2026-12-27",
   "automatic": ["gemma-4-e2b", "gemma-3-1b-gpu", "gemma-3-1b-cpu"],
-  "also_offered": []
+  "also_offered": ["lfm3-1-7b"]
 }

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { addAuditRows, addJudgedRows } from "./add-judged-rows";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, DIGEST_EVENT_PATH, DigestEventResponseSchema,
   LINK_STORY_SETS_PATH, LinkStorySetsResponseSchema, SCORE_TOPIC_MAP_PATH, SUGGEST_TOPIC_NAMES_PATH,
@@ -12,12 +13,13 @@ import {
 import { loadQualitySettings } from "./declare-quality-settings";
 import { loadTrackTopicsSettings, type TrackTopicsSettings } from "./declare-topic-settings";
 import { describeTopicMap } from "./describe-topic-map";
-import { writeMetricRows } from "./hold-metric-rows";
+import { appendMetricRows } from "./hold-metric-rows";
 import { loadMetricRegistry } from "./load-metric-registry";
 import { measureRunQuality } from "./measure-run-quality";
 import { readReceipts } from "./measure-topic-stage";
 import { readPreviousMap } from "./read-previous-map";
 import { readPublishedStories, windowDates } from "./read-published-stories";
+import { readSettingsInForce } from "./read-settings-in-force";
 import { readMachineFacts } from "./report/read-machine-facts";
 import { readQualityFacts } from "./report/read-quality-facts";
 import { renderReportPage } from "./report/render-report-page";
@@ -67,6 +69,13 @@ async function main(argv: readonly string[]) {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   await mkdir(join(root, out), { recursive: true });
+  const telemetry = join(root, out, "telemetry");
+  const runDay = async () =>
+    (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
+  const judgedRun = async () => {
+    const date = await runDay();
+    return { root, telemetry, date, runId: `${date}-${process.env.GITHUB_RUN_ID ?? "0"}`, signal: controller.signal };
+  };
   const supervised = (encoderBinding: string | null, request: Parameters<typeof superviseTopicTask>[0]["request"]) =>
     superviseTopicTask({
       root, directory: `${out}/server`, runId, attempt, encoderBinding,
@@ -104,6 +113,7 @@ async function main(argv: readonly string[]) {
         save: updated => writeAtomic(mapFile, JSON.stringify(updated)),
       });
     });
+    await addAuditRows({ ...await judgedRun(), map });
   } else if (command === "score") {
     if (values["encoder-binding"] === undefined) throw new Error("Run score under the text encoder task");
     const map = await readMap(mapFile);
@@ -112,24 +122,26 @@ async function main(argv: readonly string[]) {
     const previous = values.previous === undefined ? null
       : await readPreviousMap(resolve(root, values.previous), () => {});
     if (previous === null) process.stdout.write("No saved map of this format, so no ID retention is measured\n");
-    const telemetry = join(root, out, "telemetry");
-    const date = (await readReceipts(join(telemetry, "receipts.json")))?.date ?? new Date().toISOString().slice(0, 10);
+    const date = await runDay();
+    const inForce = await readSettingsInForce(root, settings, date);
     await supervised(values["encoder-binding"], async (origin, signal) => {
       const scored = await call(origin, SCORE_TOPIC_MAP_PATH, { version: TRACK_TOPICS_VERSION, map }, TopicMapSchema, settings, signal);
       await writeAtomic(mapFile, JSON.stringify(scored));
       process.stdout.write(`${JSON.stringify(scored.quality)}\n`);
       const rows = await measureRunQuality({
-        root, map: scored, previous, settings, quality, registry, date, runId: process.env.GITHUB_RUN_ID ?? "0", signal,
+        root, map: scored, previous, settings: inForce, quality, registry, date,
+        runId: process.env.GITHUB_RUN_ID ?? "0", signal,
         linkSets: request => call(origin, LINK_STORY_SETS_PATH, request, LinkStorySetsResponseSchema, settings, signal),
       });
-      await writeMetricRows(telemetry, rows);
+      await appendMetricRows(telemetry, rows);
       process.stdout.write(`${JSON.stringify(Object.fromEntries(
         rows.map(row => [row.metric_id, row.numerator / row.denominator])))}\n`);
     });
+    await addJudgedRows({ ...await judgedRun(), map: await readMap(mapFile), encoderBinding: values["encoder-binding"] });
   } else if (command === "report") {
     const map = await readMap(mapFile);
     const machine = readMachineFacts();
-    const quality = await readQualityFacts(root, join(root, out, "telemetry"));
+    const quality = await readQualityFacts(root, telemetry);
     const summary = renderRunSummary(map, machine, quality);
     await writeAtomic(join(root, out, "topic-report.html"),
       renderReportPage(map, { machine, digestFloor: settings.digests.faithfulness_floor, quality }));

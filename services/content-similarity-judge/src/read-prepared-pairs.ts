@@ -8,6 +8,7 @@ import {
 } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import { DrawSamplingSchema, sameAttempt } from "./declare-similarity-preparation";
+import { PreparedTreeCasesSchema } from "./declare-tree-judge-files";
 import { decodeUtf8 } from "./read-similarity-config";
 import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 
@@ -45,7 +46,9 @@ export function similaritySlots(cell: CouncilCell, trial: boolean) {
     legacy: `${selection}.csv`,
     sampling: `${selection}.draw-sampling.json`,
     pool: `${selection}.score-pool.json`,
+    tree_cases: `${selection}.tree-cases.json`,
     verdict: `${slots.scratch}/verdicts/${SIMILARITY_JUDGE_ID}/${stem}-${String(cell.shard).padStart(2, "0")}.csv`,
+    tree_verdict: `${slots.scratch}/verdicts/${SIMILARITY_JUDGE_ID}/${stem}-tree-${String(cell.shard).padStart(2, "0")}.json`,
     runner: `${slots.scratch}/metrics/${SIMILARITY_JUDGE_ID}/${cell.shard}.csv`,
   };
 }
@@ -125,7 +128,7 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
     throw new PreparedWorkRefused("Similarity receipt differs from the admitted receipt");
   }
   const receipt = CouncilReadyReceiptSchema.extend({
-    files: CouncilReadyReceiptSchema.shape.files.max(3),
+    files: CouncilReadyReceiptSchema.shape.files.max(4),
   }).parse(JSON.parse(decodeUtf8(bytes)));
   if (receipt.run_id !== cell.run_id || receipt.attempt !== cell.attempt || receipt.git_sha !== cell.git_sha
     || receipt.judge_id !== SIMILARITY_JUDGE_ID || cell.judge_id !== SIMILARITY_JUDGE_ID
@@ -137,7 +140,7 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
   const legacy = files.get(slots.legacy);
   if (files.size !== receipt.files.length || (draw === undefined) === (legacy === undefined)
     || files.has(slots.sampling) !== (draw !== undefined)
-    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool].includes(file.path))) {
+    || receipt.files.some(file => ![slots.draw, slots.legacy, slots.sampling, slots.pool, slots.tree_cases].includes(file.path))) {
     throw new PreparedWorkRefused("Similarity ready receipt does not declare its exact draw files");
   }
   const found = new Map(await Promise.all(receipt.files.map(async file =>
@@ -152,5 +155,19 @@ export async function readPreparedPairs(root: string, cell: CouncilCell, trial: 
     if (!sameAttempt(sampling, cell)) throw new PreparedWorkRefused("Similarity sampling declaration belongs to a different attempt");
     verifySimilarityDrawDeal(rows, sampling, cell.shards);
   }
-  return { slots, invocation, receiptSha256, total: rows.length, rows: rows.filter(row => Number(row.work_part_index) === cell.shard) };
+  const tree = found.has(slots.tree_cases) ? readPreparedTreeCases(found.get(slots.tree_cases)!, cell) : undefined;
+  return {
+    slots, invocation, receiptSha256, total: rows.length, rows: rows.filter(row => Number(row.work_part_index) === cell.shard),
+    treeCases: tree?.cases.filter(held => held.shard === cell.shard) ?? [],
+  };
+}
+
+export function readPreparedTreeCases(bytes: Buffer, cell: CouncilCell) {
+  let tree;
+  try { tree = PreparedTreeCasesSchema.parse(JSON.parse(decodeUtf8(bytes))); }
+  catch (cause) { throw new PreparedWorkRefused("Similarity tree cases are invalid", { cause }); }
+  if (!sameAttempt(tree, cell) || tree.shards !== cell.shards) {
+    throw new PreparedWorkRefused("Similarity tree cases belong to a different attempt");
+  }
+  return tree;
 }

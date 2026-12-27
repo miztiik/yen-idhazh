@@ -1,0 +1,67 @@
+/** Which judge rows does a run's describe or score stage add to its telemetry, without ever failing the run? */
+import { join } from "node:path";
+import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
+import { readServingPreset } from "@idhazh/llama-serving/settings";
+import { auditJudgedCases } from "./audit-judged-cases";
+import { buildMetricRows } from "./build-metric-rows";
+import { loadQualitySettings } from "./declare-quality-settings";
+import type { TopicMap } from "./declare-topic-contracts";
+import { loadTrackTopicsSettings } from "./declare-topic-settings";
+import { digestTreeSetting } from "./digest-tree-setting";
+import { createStoryEncoder } from "./encode-story-texts";
+import { createGenerator } from "./generate-text";
+import { appendMetricRows } from "./hold-metric-rows";
+import { writeTreeRows } from "./hold-tree-rows";
+import { loadMetricRegistry } from "./load-metric-registry";
+import { readTreeHistory } from "./read-judged-cases";
+import { readSettingsInForce } from "./read-settings-in-force";
+import { scoreJudgedTree } from "./score-judged-tree";
+
+type RunInput = { root: string; telemetry: string; map: TopicMap; date: string; runId: string; signal: AbortSignal };
+
+async function orWarn(what: string, signal: AbortSignal, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    signal.throwIfAborted();
+    // Only the error's name: a message could quote a story.
+    writeLogLine(`::warning title=Topic judging::${what} failed (${error instanceof Error ? error.name : "unknown"})`);
+  }
+}
+
+/** The describe stage's rows: how far the topic model, a second family, agrees with the judge. */
+export const addAuditRows = (input: RunInput) => orWarn("The second-family audit", input.signal, async () => {
+  const { root, date, signal } = input;
+  const { judged } = await loadQualitySettings(root);
+  if (judged === null) return;
+  const [{ generate, model }, preset, history] = await Promise.all([
+    createGenerator(root), readServingPreset({ configRoot: join(root, "config") }),
+    readTreeHistory(root, date, judged.lookback_days),
+  ]);
+  const audit = await auditJudgedCases({
+    root, judged, date, history, signal, auditor: { model_id: model.model_id, arch: preset.entry.arch, generate },
+  });
+  if (audit === null) return;
+  const settings = await readSettingsInForce(root, await loadTrackTopicsSettings(root), date);
+  await appendMetricRows(input.telemetry, buildMetricRows({
+    registry: await loadMetricRegistry(root), values: audit.values, date, runId: input.runId, population: "live",
+    settingDigest: digestTreeSetting(input.map.recipe, settings), judgeFingerprint: audit.fingerprint,
+  }));
+});
+
+/** The score stage's rows: judged scores, the cases drawn for tonight and the setting trials. */
+export const addJudgedRows = (input: RunInput & { encoderBinding: string }) =>
+  orWarn("Scoring the judged tree", input.signal, async () => {
+    const { root, signal } = input;
+    const quality = await loadQualitySettings(root);
+    if (quality.judged === null) return;
+    const settings = await loadTrackTopicsSettings(root);
+    const judging = await scoreJudgedTree({
+      root, map: input.map, settings, quality, registry: await loadMetricRegistry(root), date: input.date,
+      runId: input.runId, signal,
+      encoder: await createStoryEncoder({ root, settings, bindingFile: join(root, input.encoderBinding), signal }),
+    });
+    if (judging === null) return;
+    await writeTreeRows(input.telemetry, { cases: judging.cases, trials: judging.trials });
+    await appendMetricRows(input.telemetry, judging.metrics);
+  });

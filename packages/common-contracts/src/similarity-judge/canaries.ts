@@ -1,6 +1,7 @@
 /** Known-answer declarations, read identically by preparation, review and shards. */
 import { SlugSchema } from "../schemas/primitives";
 import { SameStoryVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { MAX_PLANTED_TREE_CASES, PlantedTreeCaseSchema } from "../tree-judge/declare-planted-tree-cases";
 import { z } from "zod";
 import { UtcDay } from "./preparation";
 
@@ -23,7 +24,9 @@ const Canary = z.strictObject({
   && [pair.left, pair.right].every(side => (side.item_id !== null) === (pair.origin === "published"))));
 export const SimilarityCanariesSchema = z.strictObject({
   version: UtcDay, pairs: z.array(Canary).min(3).max(MAX_CANARY_PAIRS),
+  tree_cases: z.array(PlantedTreeCaseSchema).max(MAX_PLANTED_TREE_CASES).default([]),
 }).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
+  && new Set(config.tree_cases.map(planted => planted.id)).size === config.tree_cases.length
   && new Set(config.pairs.map(pair => pair.kind)).size === Object.keys(answers).length).meta({
   $id: "content-similarity-canaries.schema.json",
 });
