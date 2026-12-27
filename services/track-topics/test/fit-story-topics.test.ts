@@ -75,12 +75,12 @@ test("the scores match scikit-learn, hdbscan's validity index and gensim's C_v",
     .toBeCloseTo(0.6659067662639162, 12);
 });
 
-test("terms are cut as the vectorizer cuts them, stop words leaving before n-grams form", () => {
+test("terms are cut as the vectorizer cuts them, in reading order, stop words leaving before n-grams form", () => {
   const split = createTermSplitter(settings.topics.vectorizer);
   expect(split("The U.S.-led talks: a state-of-the-art A.I. deal, 2026!")).toEqual([
-    "led", "talks", "state-of-the-art", "deal", "2026", "led talks", "talks state-of-the-art", "state-of-the-art deal",
-    "deal 2026", "led talks state-of-the-art", "talks state-of-the-art deal", "state-of-the-art deal 2026"]);
-  expect(split("Café naïve façade_1 I a x").slice(0, 3)).toEqual(["café", "naïve", "façade_1"]);
+    "led", "led talks", "led talks state-of-the-art", "talks", "talks state-of-the-art", "talks state-of-the-art deal",
+    "state-of-the-art", "state-of-the-art deal", "state-of-the-art deal 2026", "deal", "deal 2026", "2026"]);
+  expect(split("Café naïve façade_1 I a x").filter(term => !term.includes(" "))).toEqual(["café", "naïve", "façade_1"]);
 });
 
 test("class TF-IDF weighs as BERTopic does, and only positive weights become candidate words", () => {
