@@ -1,7 +1,8 @@
 /** Which settings shape asking the digest, and which values does each one accept? */
 import { z } from "zod";
+import type { LadderStep } from "./declare-chat-models";
 
-export const CHAT_CONFIG_VERSION = "2026-12-26";
+export const CHAT_CONFIG_VERSION = "2026-12-27";
 export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add the browser block (date window, stories per answer on a desktop, a phone and a CPU, rank fusion, "
@@ -22,6 +23,10 @@ export const CHAT_CONFIG_CHANGELOG = [{
   version: "2026-12-26",
   change: "Add each ladder step's name, the model's name as readers see it.",
   why: "A step id such as gemma-3-1b-gpu means nothing to a reader.",
+}, {
+  version: "2026-12-27",
+  change: "Move the model ladder out: model-strategy.json names one file per model build.",
+  why: "A model is added, removed or reordered by editing JSON, not code.",
 }] as const;
 
 const Positive = z.int().positive();
@@ -31,26 +36,7 @@ const Words = z.array(z.string().regex(/^[a-z0-9]+$/)).min(1);
 const Phrases = z.array(z.string().regex(/^[a-z0-9]+(?: [a-z0-9]+)*$/)).min(1);
 // An origin only, so the same value names a fetch host and a connect-src source.
 const Origin = z.string().regex(/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
-const StepId = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const Prompt = z.string().min(1);
-
-export const LadderStepSchema = z.strictObject({
-  id: StepId.describe("Names the step in exports and load marks."),
-  name: z.string().min(1).max(24).describe("The model's name as readers see it."),
-  repo: z.string().regex(/^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/).describe("The model repository on the model host."),
-  device: z.enum(["webgpu", "wasm"]),
-  dtype: z.enum(["fp32", "fp16", "q8", "int8", "uint8", "q4", "bnb4", "q4f16", "q2", "q2f16"])
-    .describe("The weight format, which names the files read."),
-  external_data: z.boolean().describe("Whether the weights sit in .onnx_data files beside each graph."),
-  needs_shader_f16: z.boolean(),
-  on_phones: z.boolean().describe("Whether a phone or tablet is offered this step."),
-  gpu_block_bytes: z.int().nonnegative()
-    .describe("The largest buffer the model binds at once; a GPU that binds less skips the step."),
-  download_mb: Positive.describe("Model files a first load downloads, in decimal megabytes."),
-  licence_url: z.url({ protocol: /^https$/ }),
-}).refine(step => step.device === "webgpu" || (!step.needs_shader_f16 && step.gpu_block_bytes === 0),
-  "a step on the CPU cannot ask anything of a GPU");
-export type LadderStep = z.infer<typeof LadderStepSchema>;
 
 export const BrowserChatSettingsSchema = z.strictObject({
   enabled: z.boolean().describe("Whether the site publishes the chat page and links it."),
@@ -63,7 +49,6 @@ export const BrowserChatSettingsSchema = z.strictObject({
   stories_per_answer: z.strictObject({ desktop: Positive, phone: Positive, cpu: Positive })
     .describe("Stories one answer reads on a desktop GPU, a phone GPU and a CPU."),
   story_chars_max: Positive.describe("Characters of one story a model reads."),
-  ladder: z.array(LadderStepSchema).min(1).describe("Model steps, tried in order until one loads."),
   model_host: Origin.describe("Where model files are downloaded from."),
   model_cdn_origins: z.array(Origin).describe("Origins the model host redirects large files to, for connect-src."),
   fusion_k: Positive.describe("Added to a rank before two rankings are fused; larger values flatten the ranks."),
@@ -89,14 +74,12 @@ export const BrowserChatSettingsSchema = z.strictObject({
   citation_move_margin: Share.describe(
     "A story this much more similar to a sentence than any it cites takes the citation."),
 }).refine(settings => settings.window_days <= settings.max_window_days, "window_days cannot exceed max_window_days")
-  .refine(settings => new Set(settings.ladder.map(step => step.id)).size === settings.ladder.length,
-    "two ladder steps cannot share an id")
-  .refine(settings => settings.ladder.every(step => settings.ladder.every(other =>
-    other.repo !== step.repo || other.name === step.name)), "builds of one model share its name")
-  .refine(settings => settings.ladder.some(step => step.on_phones), "a phone must be offered a ladder step")
   .refine(settings => settings.output_tokens.answer < settings.context_tokens
     && settings.output_tokens.memory < settings.context_tokens, "an answer must leave room for its prompt");
 export type BrowserChatSettings = z.infer<typeof BrowserChatSettingsSchema>;
+export type { LadderStep };
+/** What the chat page reads: these settings, and the ladder the model files make. */
+export type ChatPageSettings = BrowserChatSettings & { ladder: LadderStep[] };
 
 export const ChatEvaluationSettingsSchema = z.strictObject({
   desktop_first_word_ms_max: Positive.describe("The longest a desktop may wait for the first word after warm-up."),
