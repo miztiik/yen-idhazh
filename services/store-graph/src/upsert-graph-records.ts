@@ -1,7 +1,7 @@
 /** How are nodes and edges written into the open store? */
 import type { Database } from "bun:sqlite";
 import { createUuidV5 } from "../../../packages/ledger-file-writer/src/uuid/name-id";
-import type { EdgeKind, GraphEdgeInput, GraphNode, RefusedRecord } from "./declare-graph-contracts";
+import { NODE_KINDS, type EdgeKind, type GraphEdgeInput, type GraphNode, type RefusedRecord } from "./declare-graph-contracts";
 import { numberRecords, writeEachRecord } from "./write-each-record";
 
 // The namespace every edge id is derived in; changing it would rename every edge.
@@ -21,7 +21,14 @@ export function upsertGraphNodes(db: Database, nodes: readonly GraphNode[]): Ups
     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, name = excluded.name, props = excluded.props,
       state = excluded.state, last_report_at = excluded.last_report_at, retired_at = excluded.retired_at,
       cold_month = excluded.cold_month`);
-  const result = writeEachRecord(db, numberRecords(nodes), node => node.id, node => {
+  // Parents come back before their members and members retire before their parents, so one batch may do either.
+  const level = (node: GraphNode) => NODE_KINDS.indexOf(node.kind);
+  const numbered = numberRecords(nodes);
+  const ordered = [
+    ...numbered.filter(record => record.item.retired_at === null).sort((a, b) => level(b.item) - level(a.item)),
+    ...numbered.filter(record => record.item.retired_at !== null).sort((a, b) => level(a.item) - level(b.item)),
+  ];
+  const result = writeEachRecord(db, ordered, node => node.id, node => {
     insert.run(node.id, node.kind, node.name, JSON.stringify(node.props), node.state, node.created_at,
       node.last_report_at, node.retired_at, node.cold_month);
   });

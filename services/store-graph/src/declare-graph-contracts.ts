@@ -132,7 +132,8 @@ export type GraphCounts = z.infer<typeof GraphCountsSchema>;
 
 export const RecordRefusalCodeSchema = z.enum([
   "UNKNOWN_ID", "UNKNOWN_ENDPOINT", "SELF_EDGE", "PARENT_KIND", "LINK_KIND", "SECOND_PARENT", "KIND_CHANGED",
-  "ID_ALIASED", "SELF_ALIAS", "ALIAS_CYCLE", "ALIAS_KIND", "HAS_MEMBERS", "HAS_LIVE_MEMBERS", "CHANGE_ID_TAKEN",
+  "ID_ALIASED", "SELF_ALIAS", "ALIAS_CYCLE", "ALIAS_KIND", "HAS_MEMBERS", "HAS_LIVE_MEMBERS", "RETIRED_PARENT",
+  "CHANGE_ID_TAKEN",
 ]);
 export type RecordRefusalCode = z.infer<typeof RecordRefusalCodeSchema>;
 /** A record of a batch the database refused, by its position in the request; the rest of the batch is written. */
@@ -150,7 +151,10 @@ export const OpenGraphStoreResultSchema = z.strictObject({
   counts: GraphCountsSchema,
 }).meta(meta("Declare opening a graph store."));
 
+// Each node once: the store orders a batch by level, so a second copy could not say which one wins.
 export const UpsertGraphNodesRequestSchema = z.strictObject({ version: Version, nodes: z.array(GraphNodeSchema) })
+  .refine(request => new Set(request.nodes.map(node => node.id)).size === request.nodes.length,
+    { message: "each node id appears once", path: ["nodes"] })
   .meta(meta("Declare node upserts."));
 export const UpsertGraphEdgesRequestSchema = z.strictObject({ version: Version, edges: z.array(GraphEdgeInputSchema) })
   .meta(meta("Declare edge upserts."));
@@ -160,7 +164,7 @@ export const UpsertGraphRecordsResultSchema = z.strictObject({
 
 export const ResolvedIdSchema = z.strictObject({
   id: GraphIdSchema,
-  // Null when the store holds neither the node nor an alias for it.
+  // A merged id answers its heir, even after the heir has left. Null when the store knows neither.
   current_id: GraphIdSchema.nullable(),
 });
 export type ResolvedId = z.infer<typeof ResolvedIdSchema>;
@@ -247,7 +251,8 @@ export type WriteGraphProposalsRequest = z.infer<typeof WriteGraphProposalsReque
 export const WriteGraphProposalsResultSchema = z.strictObject({
   version: Version,
   proposals: z.array(GraphProposalSchema),
-  dropped: z.array(z.uuid()),
+  // Held proposals this call checked and did not send: the checkpoint drops those no later call of the run sends.
+  unseen: z.array(z.uuid()),
   refused: z.array(RefusedRecordSchema),
 }).meta(meta("Declare proposal writes."));
 
@@ -266,8 +271,7 @@ export const RetireGraphRecordsRequestSchema = z.strictObject({
 }, { message: "an id is retired one way", path: ["history_only_ids"] }).meta(meta("Declare cold retirement."));
 export type RetireGraphRecordsRequest = z.infer<typeof RetireGraphRecordsRequestSchema>;
 export const RetireCountsSchema = z.strictObject({
-  retired: CountSchema, removed_nodes: CountSchema, removed_edges: CountSchema, removed_aliases: CountSchema,
-  expired_stubs: CountSchema,
+  retired: CountSchema, removed_nodes: CountSchema, removed_edges: CountSchema, expired_stubs: CountSchema,
 });
 export type RetireCounts = z.infer<typeof RetireCountsSchema>;
 export const RetireGraphRecordsResultSchema = z.strictObject({
@@ -282,7 +286,7 @@ export const CheckpointGraphStoreRequestSchema = z.strictObject({
 }).meta(meta("Declare the graph checkpoint."));
 export type CheckpointGraphStoreRequest = z.infer<typeof CheckpointGraphStoreRequestSchema>;
 export const GraphViolationSchema = z.strictObject({
-  rule: z.enum(["MISSING_PARENT", "PARENT_KIND", "DANGLING_EDGE", "CYCLE"]),
+  rule: z.enum(["MISSING_PARENT", "PARENT_KIND", "DANGLING_EDGE", "CYCLE", "RETIRED_PARENT"]),
   id: GraphIdSchema.nullable(),
 });
 export type GraphViolation = z.infer<typeof GraphViolationSchema>;

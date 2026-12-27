@@ -6,6 +6,7 @@ import { countGraphRecords } from "./count-graph-records";
 import type { CheckpointGraphStoreRequest, GraphCounts, GraphViolation } from "./declare-graph-contracts";
 import { fileOlderChanges } from "./keep-change-months";
 import { GRAPH_FILE, type GraphStore } from "./open-graph-store";
+import { dropUnseenProposals } from "./write-graph-proposals";
 
 export type CheckpointOutcome = Readonly<{
   integrity: "valid" | "invalid";
@@ -32,6 +33,7 @@ export async function checkpointGraphStore(
     };
   }
   const { change_files, removed_files } = await fileOlderChanges(store.db, store.directory, request, now);
+  dropUnseenProposals(store.db);
   const target = join(store.directory, GRAPH_FILE);
   await rm(`${target}.tmp`, { force: true });
   // One compact file with no journal beside it.

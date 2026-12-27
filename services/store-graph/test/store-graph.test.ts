@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -80,7 +81,18 @@ function serve(now = NOW) {
       { id, edge_kinds, depth: 3, limit: 100, ...extra });
   const changes = (extra: Record<string, unknown> = {}) =>
     call(paths.READ_GRAPH_CHANGES_PATH, ReadGraphChangesResultSchema, { since: "2026-01-01T00:00:00Z", limit: 100, ...extra });
-  return { app, events, send, post, call, open, nodes, edges, checkpoint, readKind, around, changes };
+  const alias = (old_id: string, new_id: string) =>
+    call(paths.WRITE_GRAPH_ALIASES_PATH, WriteGraphAliasesResultSchema, { aliases: [{ old_id, new_id, created_at: NOW }] });
+  const current = async (list: string[]) =>
+    (await call(paths.RESOLVE_GRAPH_IDS_PATH, ResolveGraphIdsResultSchema, { ids: list })).ids.map(each => each.current_id);
+  const retire = (body: Record<string, unknown>) =>
+    call(paths.RETIRE_GRAPH_RECORDS_PATH, RetireGraphRecordsResultSchema, { ids: [], month: "2026-12", ...body });
+  const propose = (run_id: string, proposals: unknown[], checked_ids: string[]) =>
+    call(paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, { run_id, proposals, checked_ids });
+  return {
+    app, events, send, post, call, open, nodes, edges, checkpoint, readKind, around, changes, alias, current, retire,
+    propose,
+  };
 }
 
 /** Stories s1 and s2 in cluster c1 and s3 in c2, both clusters in event e1 of topic t1. */
@@ -199,21 +211,17 @@ test("a merge alias resolves through later merges, and a merged id is not reused
   const service = serve();
   await seed(service);
   await service.nodes([node("e2", "event"), node("e3", "event")]);
-  const alias = (old_id: string, new_id: string) =>
-    service.call(paths.WRITE_GRAPH_ALIASES_PATH, WriteGraphAliasesResultSchema, { aliases: [{ old_id, new_id, created_at: NOW }] });
-  expect((await alias("e1", "e2")).refused).toMatchObject([{ id: "e1", code: "HAS_MEMBERS" }]);
+  expect((await service.alias("e1", "e2")).refused).toMatchObject([{ id: "e1", code: "HAS_MEMBERS" }]);
 
   await service.edges(["c1", "c2"].flatMap(each => [member(each, "e1", { retired_at: NOW }), member(each, "e2")]));
-  expect(await alias("e1", "e2")).toMatchObject({ written: [{ id: "e1", current_id: "e2" }], refused: [] });
+  expect(await service.alias("e1", "e2")).toMatchObject({ written: [{ id: "e1", current_id: "e2" }], refused: [] });
   await service.edges(["c1", "c2"].flatMap(each => [member(each, "e2", { retired_at: NOW }), member(each, "e3")]));
-  expect((await alias("e2", "e3")).written).toEqual([{ id: "e2", current_id: "e3" }]);
+  expect((await service.alias("e2", "e3")).written).toEqual([{ id: "e2", current_id: "e3" }]);
 
-  const resolved = await service.call(paths.RESOLVE_GRAPH_IDS_PATH, ResolveGraphIdsResultSchema,
-    { ids: ["e1", "e2", "e3", "unheard"] });
-  expect(resolved.ids.map(each => each.current_id)).toEqual(["e3", "e3", "e3", null]);
+  expect(await service.current(["e1", "e2", "e3", "unheard"])).toEqual(["e3", "e3", "e3", null]);
   expect((await service.nodes([node("e1", "event")])).refused).toMatchObject([{ id: "e1", code: "ID_ALIASED" }]);
-  expect((await alias("e3", "e1")).refused).toMatchObject([{ code: "ALIAS_CYCLE" }]);
-  expect((await alias("c1", "e3")).refused).toMatchObject([{ code: "ALIAS_KIND" }]);
+  expect((await service.alias("e3", "e1")).refused).toMatchObject([{ code: "ALIAS_CYCLE" }]);
+  expect((await service.alias("c1", "e3")).refused).toMatchObject([{ code: "ALIAS_KIND" }]);
   expect((await service.checkpoint()).integrity).toBe("valid");
 });
 
@@ -222,11 +230,10 @@ test("a dormant event leaves a stub that linked story clusters resolve to, until
   await seed(service);
   await service.nodes([node("c3", "story_cluster"), node("e2", "event")]);
   await service.edges([member("c3", "e2"), member("e2", "t1"), link("follows", "c3", "c1")]);
-  const retire = (body: Record<string, unknown>) =>
-    service.call(paths.RETIRE_GRAPH_RECORDS_PATH, RetireGraphRecordsResultSchema, { month: "2026-12", ...body });
-  expect((await retire({ ids: ["t1", "gone"] })).refused.map(each => each.code)).toEqual(["HAS_LIVE_MEMBERS", "UNKNOWN_ID"]);
+  expect((await service.retire({ ids: ["t1", "gone"] })).refused.map(each => each.code))
+    .toEqual(["HAS_LIVE_MEMBERS", "UNKNOWN_ID"]);
 
-  const retired = await retire({ ids: ["e1"] });
+  const retired = await service.retire({ ids: ["e1"] });
   // e1 and the cluster c3 follows stay; its other cluster and all three stories leave.
   expect(retired.counts).toMatchObject({ retired: 2, removed_nodes: 4, expired_stubs: 0 });
   expect(ids((await service.readKind("event")).nodes)).toEqual(["e2"]);
@@ -239,15 +246,99 @@ test("a dormant event leaves a stub that linked story clusters resolve to, until
   // An event too small for a signature leaves entirely, but a cluster c3 relates to still stays for that link.
   await service.nodes([node("e3", "event"), node("c4", "story_cluster"), node("s4", "story")]);
   await service.edges([member("s4", "c4"), member("c4", "e3"), link("related", "c3", "c4")]);
-  expect((await retire({ history_only_ids: ["e3"], ids: [] })).counts).toMatchObject({ retired: 1, removed_nodes: 2 });
-  const resolved = await service.call(paths.RESOLVE_GRAPH_IDS_PATH, ResolveGraphIdsResultSchema, { ids: ["e3", "c4"] });
-  expect(resolved.ids.map(each => each.current_id)).toEqual([null, "c4"]);
+  expect((await service.retire({ history_only_ids: ["e3"] })).counts).toMatchObject({ retired: 1, removed_nodes: 2 });
+  expect(await service.current(["e3", "c4"])).toEqual([null, "c4"]);
   expect((await service.checkpoint()).integrity).toBe("valid");
 
-  expect((await retire({ ids: [], expire_cold_months_before: "2026-12" })).counts.expired_stubs).toBe(0);
-  expect((await retire({ ids: [], expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(3);
+  expect((await service.retire({ expire_cold_months_before: "2026-12" })).counts.expired_stubs).toBe(0);
+  expect((await service.retire({ expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(3);
   expect(ids((await service.around("c3", ["follows", "related", "member_of"])).nodes)).toEqual(["c3", "e2", "t1"]);
   expect((await service.checkpoint()).integrity).toBe("valid");
+});
+
+test("a merged id stays reserved after its heir leaves the store", async () => {
+  const service = serve();
+  await seed(service);
+  await service.nodes([node("e0", "event"), node("c0", "story_cluster")]);
+  expect((await service.alias("e0", "e1")).refused).toEqual([]);
+  expect((await service.alias("c0", "c1")).refused).toEqual([]);
+
+  // c1 leaves with its retired event, then the event's stub expires.
+  await service.retire({ ids: ["e1"] });
+  expect(await service.current(["c0"])).toEqual(["c1"]);
+  await service.retire({ expire_cold_months_before: "2027-01" });
+  expect(await service.current(["e0", "c0"])).toEqual(["e1", "c1"]);
+  expect((await service.nodes([node("e0", "event"), node("c0", "story_cluster")])).refused.map(each => each.code))
+    .toEqual(["ID_ALIASED", "ID_ALIASED"]);
+  // Nothing merges into a node that has left.
+  await service.nodes([node("e5", "event")]);
+  expect((await service.alias("e5", "e0")).refused).toMatchObject([{ code: "UNKNOWN_ID" }]);
+});
+
+test("retiring keeps every story cluster a staying one links to, along the whole thread", async () => {
+  const service = serve();
+  await seed(service);
+  await service.nodes([node("c3", "story_cluster"), node("e2", "event")]);
+  await service.edges([member("c3", "e2"), member("e2", "t1"), link("follows", "c3", "c2"), link("follows", "c2", "c1")]);
+  expect((await service.retire({ ids: ["e1"] })).counts.retired).toBe(3);
+  expect(ids((await service.around("c3", ["follows"], { direction: "out" })).nodes)).toEqual(["c3", "c2", "c1"]);
+
+  // The recovered event's earlier stubs stay, and so does a newer cluster one of them relates to.
+  await service.nodes([node("e1", "event", { state: "active" }), node("c5", "story_cluster")]);
+  await service.edges([member("c5", "e1"), link("related", "c2", "c5")]);
+  expect((await service.retire({ ids: ["e1"] })).counts.retired).toBe(2);
+  expect(ids((await service.around("c2", ["related"])).nodes)).toEqual(["c2", "c5"]);
+});
+
+test("no live node hangs from a retired one", async () => {
+  const service = serve();
+  await seed(service);
+  await service.nodes([node("c3", "story_cluster"), node("e2", "event")]);
+  await service.edges([member("c3", "e2"), link("follows", "c3", "c1")]);
+  const stub = { retired_at: NOW, cold_month: "2026-12" };
+  expect((await service.nodes([node("e1", "event", stub)])).refused).toMatchObject([{ code: "HAS_LIVE_MEMBERS" }]);
+
+  await service.retire({ ids: ["e1"] });
+  await service.nodes([node("c9", "story_cluster")]);
+  expect((await service.edges([member("c9", "e1")])).refused).toMatchObject([{ code: "RETIRED_PARENT" }]);
+  expect((await service.nodes([node("c1", "story_cluster")])).refused).toMatchObject([{ code: "RETIRED_PARENT" }]);
+
+  // One batch may bring a cluster back with its event, or retire both, in either order.
+  expect((await service.nodes([node("c1", "story_cluster"), node("e1", "event")])).refused).toEqual([]);
+  expect((await service.nodes([node("e1", "event", stub), node("c1", "story_cluster", stub)])).refused).toEqual([]);
+});
+
+test("a file holding a live node under a stub fails its checkpoint, and expiry keeps the stub", async () => {
+  const service = serve();
+  await seed(service);
+  await service.checkpoint();
+  // The state a writer without the rule could leave behind.
+  const file = new Database(join(root, "snapshot/graph.sqlite"));
+  file.run("DROP TRIGGER IF EXISTS node_retires_after_its_members");
+  file.run("UPDATE node SET retired_at = ?, cold_month = '2026-01' WHERE id = 'e1'", [NOW]);
+  file.close();
+
+  const next = serve();
+  await next.open();
+  expect((await next.checkpoint()).violations)
+    .toEqual([{ rule: "RETIRED_PARENT", id: "c1" }, { rule: "RETIRED_PARENT", id: "c2" }]);
+  expect((await next.retire({ expire_cold_months_before: "2027-01" })).counts.expired_stubs).toBe(0);
+});
+
+test("a run that sends its proposals over several calls keeps the earlier ones", async () => {
+  const service = serve();
+  await seed(service);
+  await service.nodes([node("e2", "event"), node("e3", "event")]);
+  const first = { kind: "merge", node_ids: ["e1", "e2"] };
+  const second = { kind: "merge", node_ids: ["e1", "e3"] };
+  await service.propose("run-1", [first], ["e1", "e2"]);
+  // The first call of run-2 checks the events of the proposal its second call sends.
+  await service.propose("run-2", [second], ["e1", "e2", "e3"]);
+  expect((await service.propose("run-2", [first], ["e1", "e2"])).proposals).toMatchObject([{ agreeing_runs: 2 }]);
+  await service.checkpoint();
+  const next = serve();
+  await next.open();
+  expect((await next.propose("run-3", [first, second], [])).proposals.map(each => each.agreeing_runs)).toEqual([3, 2]);
 });
 
 test("older changes move to month files, are read back with the recent ones, and expire", async () => {
@@ -297,21 +388,22 @@ test("a proposal counts the runs that agree on it and goes when a re-check no lo
   const service = serve();
   await seed(service);
   await service.nodes([node("e2", "event")]);
-  const write = (run_id: string, proposals: unknown[], checked_ids: string[]) => service.call(
-    paths.WRITE_GRAPH_PROPOSALS_PATH, WriteGraphProposalsResultSchema, { run_id, proposals, checked_ids });
   const merge = { kind: "merge", node_ids: ["e2", "e1"] };
-  expect((await write("run-1", [merge], ["e1", "e2"])).proposals)
+  expect((await service.propose("run-1", [merge], ["e1", "e2"])).proposals)
     .toMatchObject([{ node_ids: ["e1", "e2"], agreeing_runs: 1 }]);
-  // The same run again, or a second pass of it over the same events, neither counts twice nor drops it.
-  expect((await write("run-1", [merge, { kind: "merge", node_ids: ["e1", "e2"] }], ["e1"])).proposals)
+  // The same run again, or a second pass of it over the same events, counts once.
+  expect((await service.propose("run-1", [merge, { kind: "merge", node_ids: ["e1", "e2"] }], ["e1"])).proposals)
     .toMatchObject([{ agreeing_runs: 1 }]);
-  expect((await write("run-1", [{ kind: "split", node_ids: ["e1"] }], ["e1", "e2"])).dropped).toEqual([]);
+  expect((await service.propose("run-1", [{ kind: "split", node_ids: ["e1"] }], ["e1", "e2"])).unseen).toEqual([]);
   // A run that did not check these events leaves the proposals as they were.
-  expect((await write("run-2", [], ["t1"])).dropped).toEqual([]);
-  expect((await write("run-2", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 2 }]);
-  expect((await write("run-3", [], ["e2"])).dropped).toHaveLength(1);
-  expect((await write("run-4", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 1 }]);
-  expect((await write("run-4", [{ kind: "split", node_ids: ["e1", "c9"] }], [])).refused)
+  expect((await service.propose("run-2", [], ["t1"])).unseen).toEqual([]);
+  expect((await service.propose("run-2", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 2 }]);
+  await service.checkpoint();
+  // Checked and not sent by the whole run: the checkpoint drops it, so finding it again starts over.
+  expect((await service.propose("run-3", [], ["e2"])).unseen).toHaveLength(1);
+  expect((await service.checkpoint()).counts.proposals).toBe(0);
+  expect((await service.propose("run-4", [merge], ["e1"])).proposals).toMatchObject([{ agreeing_runs: 1 }]);
+  expect((await service.propose("run-4", [{ kind: "split", node_ids: ["e1", "c9"] }], [])).refused)
     .toMatchObject([{ code: "UNKNOWN_ID" }]);
 });
 

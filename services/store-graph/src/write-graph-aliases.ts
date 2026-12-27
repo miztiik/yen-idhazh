@@ -19,17 +19,19 @@ function mergeInto(db: Database, alias: GraphAlias): void {
   const { old_id, new_id, created_at } = alias;
   if (old_id === new_id) throw new RecordRefusal("SELF_ALIAS");
   const target = resolveGraphIds(db, [new_id])[0]!.current_id;
-  if (target === null) throw new RecordRefusal("UNKNOWN_ID");
-  if (target === old_id) throw new RecordRefusal("ALIAS_CYCLE");
   const held = db.query<{ new_id: string }, [string]>("SELECT new_id FROM alias WHERE old_id = ?").get(old_id);
   if (held !== null) {
     if (held.new_id === target) return;
     throw new RecordRefusal("ID_ALIASED");
   }
+  if (target === old_id) throw new RecordRefusal("ALIAS_CYCLE");
   const kindOf = db.query<{ kind: string }, [string]>("SELECT kind FROM node WHERE id = ?");
+  // An heir that left the store takes no more merges.
+  const heir = target === null ? null : kindOf.get(target);
+  if (target === null || heir === null) throw new RecordRefusal("UNKNOWN_ID");
   const replaced = kindOf.get(old_id);
   if (replaced !== null) {
-    if (replaced.kind !== kindOf.get(target)!.kind) throw new RecordRefusal("ALIAS_KIND");
+    if (replaced.kind !== heir.kind) throw new RecordRefusal("ALIAS_KIND");
     if (db.query("SELECT 1 FROM edge WHERE target_id = ? AND kind = 'member_of' AND retired_at IS NULL LIMIT 1")
       .get(old_id) !== null) throw new RecordRefusal("HAS_MEMBERS");
   }

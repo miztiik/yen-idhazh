@@ -48,9 +48,10 @@ CREATE UNIQUE INDEX edge_one_parent ON edge (source_id) WHERE kind = 'member_of'
 CREATE INDEX edge_by_source ON edge (source_id, kind);
 CREATE INDEX edge_by_target ON edge (target_id, kind);
 
+-- A merged id is never free again, so its alias outlives the heir: no foreign key on new_id.
 CREATE TABLE alias (
   old_id TEXT PRIMARY KEY NOT NULL,
-  new_id TEXT NOT NULL REFERENCES node (id),
+  new_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   CHECK (old_id <> new_id)
 ) STRICT;
@@ -78,7 +79,9 @@ CREATE TABLE proposal (
   node_ids TEXT NOT NULL CHECK (json_valid(node_ids)),
   first_seen_at TEXT NOT NULL,
   agreeing_runs INTEGER NOT NULL CHECK (agreeing_runs >= 1),
-  last_run_id TEXT NOT NULL
+  last_run_id TEXT NOT NULL,
+  -- A run checked its nodes and has not sent it; a checkpoint drops it if no later call does.
+  unseen INTEGER NOT NULL DEFAULT 0 CHECK (unseen IN (0, 1))
 ) STRICT;
 
 CREATE TRIGGER node_keeps_its_kind BEFORE UPDATE OF kind ON node WHEN OLD.kind <> NEW.kind
@@ -87,6 +90,25 @@ BEGIN SELECT RAISE(ABORT, 'KIND_CHANGED'); END;
 CREATE TRIGGER node_id_is_not_an_alias BEFORE INSERT ON node
 WHEN EXISTS (SELECT 1 FROM alias WHERE old_id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'ID_ALIASED'); END;
+
+-- A stub holds only stubs: a node retires after its members, and a member comes back after its parent.
+CREATE TRIGGER node_retires_after_its_members BEFORE UPDATE OF retired_at ON node
+WHEN NEW.retired_at IS NOT NULL AND EXISTS (
+  SELECT 1 FROM edge JOIN node AS child ON child.id = edge.source_id
+  WHERE edge.target_id = NEW.id AND edge.kind = 'member_of' AND edge.retired_at IS NULL AND child.retired_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'HAS_LIVE_MEMBERS'); END;
+
+CREATE TRIGGER node_comes_back_after_its_parent BEFORE UPDATE OF retired_at ON node
+WHEN NEW.retired_at IS NULL AND EXISTS (
+  SELECT 1 FROM edge JOIN node AS parent ON parent.id = edge.target_id
+  WHERE edge.source_id = NEW.id AND edge.kind = 'member_of' AND edge.retired_at IS NULL AND parent.retired_at IS NOT NULL)
+BEGIN SELECT RAISE(ABORT, 'RETIRED_PARENT'); END;
+
+CREATE TRIGGER edge_keeps_live_members_out_of_stubs BEFORE INSERT ON edge
+WHEN NEW.kind = 'member_of' AND NEW.retired_at IS NULL
+  AND EXISTS (SELECT 1 FROM node WHERE id = NEW.source_id AND retired_at IS NULL)
+  AND EXISTS (SELECT 1 FROM node WHERE id = NEW.target_id AND retired_at IS NOT NULL)
+BEGIN SELECT RAISE(ABORT, 'RETIRED_PARENT'); END;
 
 -- A missing end is left to the foreign key, and a retired edge may outlive a parent rule that was turned off.
 CREATE TRIGGER edge_parent_is_one_level_up BEFORE INSERT ON edge

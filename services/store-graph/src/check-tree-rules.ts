@@ -35,10 +35,9 @@ function findCycleNodes(edges: readonly { source_id: string; target_id: string }
 
 export function checkTreeRules(db: Database, config: GraphConfig): GraphViolation[] {
   const violations: GraphViolation[] = [];
-  const dangling = db.query<{ table: "edge" | "alias"; rowid: number }, []>("PRAGMA foreign_key_check").all();
-  for (const { table, rowid } of dangling) {
-    const column = table === "edge" ? "id" : "old_id";
-    const row = db.query<{ id: string }, [number]>(`SELECT ${column} AS id FROM ${table} WHERE rowid = ?`).get(rowid);
+  const dangling = db.query<{ rowid: number }, []>("PRAGMA foreign_key_check(edge)").all();
+  for (const { rowid } of dangling) {
+    const row = db.query<{ id: string }, [number]>("SELECT id FROM edge WHERE rowid = ?").get(rowid);
     violations.push({ rule: "DANGLING_EDGE", id: row?.id ?? null });
   }
   const orphans = db.query<{ id: string }, [string]>(`
@@ -54,6 +53,12 @@ export function checkTreeRules(db: Database, config: GraphConfig): GraphViolatio
       AND NOT EXISTS (SELECT 1 FROM parent_rule WHERE child_kind = child.kind AND parent_kind = parent.kind)
     ORDER BY edge.id`).all();
   violations.push(...misplaced.map(row => ({ rule: "PARENT_KIND" as const, id: row.id })));
+  const stubbed = db.query<{ id: string }, []>(`
+    SELECT edge.source_id AS id FROM edge
+      JOIN node AS child ON child.id = edge.source_id JOIN node AS parent ON parent.id = edge.target_id
+    WHERE edge.kind = 'member_of' AND edge.retired_at IS NULL AND child.retired_at IS NULL AND parent.retired_at IS NOT NULL
+    ORDER BY edge.source_id`).all();
+  violations.push(...stubbed.map(row => ({ rule: "RETIRED_PARENT" as const, id: row.id })));
   const active = db.query<{ source_id: string; target_id: string }, [string]>(
     "SELECT source_id, target_id FROM edge WHERE kind = ? AND retired_at IS NULL");
   for (const kind of config.acyclic_kinds) {
