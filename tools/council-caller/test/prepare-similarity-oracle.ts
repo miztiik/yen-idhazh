@@ -16,6 +16,7 @@ const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json
 const JUDGE = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
 const CANARIES = "config/judges/content-similarity-canaries.json";
 const CLUSTER_SETTINGS = "config/cluster-stories/settings.json";
+const CLUSTER_RECIPE = "config/cluster-stories/presets/initial.json";
 const at = `${DAY}T06:00:00Z`;
 
 export const ownedSimilarityArchive = () => oracleArchive(join(ROOT, "backend", "var"));
@@ -94,7 +95,11 @@ export async function prepareSimilarityOracle(input: {
     observability: { ...configObject.parse(value.observability),
       host_fingerprint_placement_enabled: false, host_fingerprint_bandwidth_jobs: [] },
   }));
-  if (!input.configuredWidth) await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+  if (!input.configuredWidth) {
+    await edit("config/llm_council.json", value => ({ ...value, shards: 1 }));
+    // One shard carries the whole draw, so plan one that fits its clock.
+    await edit(CLUSTER_RECIPE, value => ({ ...value, draw: { ...configObject.parse(value.draw), pair_budget: 30 } }));
+  }
   const { shards } = z.object({ shards: z.int().positive() }).parse(await Bun.file(join(root, "config", "llm_council.json")).json());
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active",
