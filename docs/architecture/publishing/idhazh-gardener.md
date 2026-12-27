@@ -880,49 +880,31 @@ one.
 
 ## The collection tasks
 
-**Three tasks delete what GitHub keeps for this repository rather than what it
-commits**: `workflow-artifacts`, `workflow-runs` and `leftover-workflow-runs`,
-one declaration each, all served through their kind by
-`run-collection-prune.ts`. A declaration names its collection in `collection`,
-and the loader refuses one whose file is not named for it, so two declarations
-cannot take from one collection. The task lists its collection with `gh api`,
-never an HTTP client of ours: `gh` finds the token in its own environment, so
-the task never reads, passes, logs or stores one, and `GITHUB_REPOSITORY` is
-checked as an identity before it enters an address. It deletes one member at a
-time up to `max_deletes_per_run`, the two age tasks oldest first
+**Two tasks delete what GitHub keeps for this repository rather than what it
+commits**: `workflow-artifacts` and `workflow-runs`, one declaration each, both
+served through their kind by `run-collection-prune.ts`. A declaration names its
+collection in `collection`, and the loader refuses one whose file is not named
+for it, so two declarations cannot take from one collection. The task lists its
+collection with `gh api`, never an HTTP client of ours: `gh` finds the token in
+its own environment, so the task never reads, passes, logs or stores one, and
+`GITHUB_REPOSITORY` is checked as an identity before it enters an address. It
+deletes one member at a time, oldest first, up to `max_deletes_per_run`
 ([../../concepts/atomic-deletes.md](../../concepts/atomic-deletes.md)).
 
 **It owns no folder and writes nothing but its row.** `owns` is empty, so it
 adds nothing to its shard's checkout. The repository comes from
 `GITHUB_REPOSITORY` and the token from `GITHUB_TOKEN`, both set by Actions; a
 missing one fails that task by name, and its siblings still run. The
-`run-tasks` job holds `actions: write` for these three, so turning one live is a
-config change. The two age tasks ship `dry_run: true`: a wake lists what the
-window selects and deletes nothing. `leftover-workflow-runs` ships live. How to
-read the list and turn one live is
+`run-tasks` job holds `actions: write` for these two, so turning one live is a
+config change. Both ship `dry_run: true`: a wake lists what the window selects
+and deletes nothing. How to read the list and turn one live is
 [../../how-to/prune-a-collection.md](../../how-to/prune-a-collection.md).
 GitHub keeps a run's logs and artifacts for 90 days, this repository's setting
 and the most a public repository allows (read 2026-10-05). So a run past the
 90-day line of `workflow-runs` has already lost its logs, and deleting it removes
 only the run itself from the Actions history.
 
-**The leftover runs: ended runs of a workflow that left with its branch.** A
-workflow that only ever ran on a throwaway branch stays listed under Actions
-after the branch is deleted, because its runs remain. `leftover-workflow-runs`
-deletes a run only when all of these hold: the run has ended; its workflow's file
-under `.github/workflows/` is not on `main`; and its head branch is not a branch
-of this repository. A run of a fork, or one whose head repository is gone, is
-never one, and neither is a run of GitHub's own `dynamic/...` workflows. Its
-window is one day, so a run made today waits for the next wake. Each wake reads
-the workflows GitHub lists and the workflow folder on `main`; only when a listed
-workflow is not there does it read the branches and that workflow's runs. It
-keeps no mark, because a branch can be deleted long after its runs. If `main`
-lists no workflow file, or the branches listed do not name `main`, it takes
-nothing and fails. GitHub stops listing a workflow it marks deleted, as it does
-one whose file is removed from `main`, so this task never reads those runs;
-`workflow-runs` takes them by age once it is live.
-
-**Each age task reads only the members past its line that no earlier pass
+**Each task reads only the members past its line that no earlier pass
 handled.** Its row in each record carries `handled_through`: the newest UTC day
 on or before which every member was handled - deleted, recorded as not
 deletable, or on a dry run reported or counted. The next pass reads that day
@@ -1026,8 +1008,7 @@ retention - 90 days in this repository, read on 2026-10-05 - deletes an
 artifact missed that way at most 60 days after the 30-day line.
 
 **What holds the collection code.** `run-collection-prune.ts` joins the mark, the
-runs, the artifacts, the leftover runs, where a first walk starts and the
-one-at-a-time core, and
+runs, the artifacts, where a first walk starts and the one-at-a-time core, and
 `services/gardener/test/run-collection-prune.test.ts` runs it over recorded pages.
 The mark is read from the record's Parquet files by the ledger writer package's
 stored-row reader, and the rows of a day settle by that package's declaration of
@@ -1125,7 +1106,7 @@ squash off a whole cadence. Nothing is lost: `lifecycle_status: paused` holds th
 squash back, and `dry_run: true` rehearses it (Fowler and Carmack).
 
 **2026-09-28: each job holds only the permissions its own steps use.** `plan`
-reads; `run-tasks` writes contents and Actions, for its record and the
+reads; `run-tasks` writes contents and Actions, for its record and the two
 collection tasks; `history` writes contents and never calls the Actions API. A
 job's `permissions` replace the workflow's, so each job lists its whole set.
 
@@ -1327,16 +1308,6 @@ says "deleted", as it does wherever something is gone for good, and "expired"
 says why; an empty year counts too, because the noun is the year, not its file.
 The part comes first because no later wake can undo it, and on a dry run
 "would" then sits beside "delete" (Reader, 2026-10-08).
-
-**2026-12-27: leftover runs are found through the workflow list, by a task of
-their own.** Reading every run would read a list that grows at every wake: 8,259
-runs on 2026-12-27, 83 pages. GitHub listed 25 workflows that day, only two of
-them absent from `main`, so a wake reads a few pages. The price: 154 ended runs
-on deleted branches belonged to workflows GitHub marks deleted and no longer
-lists, and the walk leaves them to the age task. It is its own task rather than a
-switch on `workflow-runs` because a task's row carries one `dry_run`, and the age
-task stays dry. Its one-day window keeps the rule every window keeps: nothing
-made today is taken.
 
 ## See also
 
