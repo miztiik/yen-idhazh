@@ -61,7 +61,8 @@ function updateListenButtons(): void {
 }
 
 function titleFor(key: string): string {
-	return stories.find((item) => item.item_id === key)?.title ?? 'the selected story';
+	const title = stories.find((item) => item.item_id === key)?.title ?? 'the selected story';
+	return title.replace(/[.!?]+$/, '');
 }
 
 function onSpeech(event: BrowserSpeechEvent): void {
