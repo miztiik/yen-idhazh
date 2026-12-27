@@ -18,21 +18,25 @@
     {
       "id": "what-the-classifier-said",
       "title": "",
-      "panels": ["article-kinds", "article-sentiment", "article-stances"]
+      "panels": ["article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"]
     }
   ],
   "judged": ["source-health", "top-voices", "feed-health", "feeds-failed", "retiring", "ranking-discount", "why-chosen",
-    "article-kinds", "article-sentiment", "article-stances"],
+    "article-kinds", "article-sentiment", "article-stances", "article-sections", "article-tags"],
   "polarity": {
     "source-health": "higher-is-better",
     "top-voices": "no-agreed-direction",
     "feed-health": "lower-is-better",
     "article-kinds": "no-agreed-direction",
     "article-sentiment": "higher-is-better",
-    "article-stances": "no-agreed-direction"
+    "article-stances": "no-agreed-direction",
+    "article-sections": "no-agreed-direction",
+    "article-tags": "no-agreed-direction"
   },
   "knobs": {
     "top_voices": 5,
+    "top_sections": 5,
+    "top_tags": 6,
     "feed_preview_rows": 10,
     "article_fails_marked": 1,
     "article_fails_named": 3,
