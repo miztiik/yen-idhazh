@@ -8,19 +8,16 @@ and September after their year was packed: `index/yearly.json` and
 nothing. The compaction writes a ledger's three indexes together, so each root
 carries all three. The
 frontend's `ledger-door.spec.ts` reads both through both of the door's entry
-points, and `backend/tests/contracts/test_ledger_door_fixture.py` checks that
-every entry's `rows` and `bytes` match the file the backend reader opens.
+points.
 
-Every row was first filed raw by the backend door, `persist()`, under the identity
-of the job that measured it. Each compact file was then built the way the
-gardener's compaction builds one: the raw files read back with `load_stored()`,
-settled with `settle_rows()` by the key the ledger's day tree declares, and
-written by `persist_period()`. So every row keeps the identity its raw file gave
-it - its `covers` cell is the day it was filed under, even inside the month file
-- and each envelope names `gardener.tasks.compaction` as its producer. The month
-was absorbed from daily files of its own two days. The zero-row day went through
-`persist_period()` with no rows. The indexes were built from what landed on disk
-and serialized by `CompactIndex` itself.
+Every row was first filed raw under the identity of the job that measured it.
+Each compact file was then built the way the gardener's compaction builds one:
+the raw files read back, settled by the key the ledger's day tree declares, and
+written as one period. So every row keeps the identity its raw file gave it -
+its `covers` cell is the day it was filed under, even inside the month file -
+and each envelope names `gardener.tasks.compaction` as its producer. The month
+was absorbed from daily files of its own two days. The zero-row day was written
+with no rows. The indexes were built from what landed on disk.
 
 Nothing in the pipeline writes this ledger's compact tier yet: `host-fingerprint`
 is still a day tree, and the compaction's door table does not name it. This is
@@ -42,10 +39,10 @@ What the days exercise:
 
 What the packed year holds:
 
-- `yearly/2026/2026.parquet` was built by the compaction's own year writer,
-  `render_grouped_period()`, from `state/`'s August month file and its September
-  day files, one row group each, so a month read from it is the month `state/`
-  serves. Its first rows are in August, and its entry still covers all of 2026.
+- `yearly/2026/2026.parquet` was built by the compaction's own year writer from
+  `state/`'s August month file and its September day files, one row group each,
+  so a month read from it is the month `state/` serves. Its first rows are in
+  August, and its entry still covers all of 2026.
 - `daily/2027/01/01.parquet` is a zero-row day, so the daily index names a day
   and the span before it reaches back into the year.
 - Its `monthly.json` names nothing: every month the ledger held went into its year.
@@ -58,7 +55,7 @@ ledgers. In both roots it is a byte copy of `host-fingerprint`'s compact files,
 filed under `item-health`'s paths, with indexes that name `item-health`. Its
 envelopes still name `host-fingerprint`. The door reads indexes and rows and
 never an envelope, so the copy answers a join exactly as a second compacted
-ledger would; no backend reader opens it as `item-health`.
+ledger would.
 
 `raw/item-health/index/2026-09-06.json` lists one day not packed yet, the way
 the site build stages one: two writer files under `raw/item-health/2026/09/06/`,
@@ -66,9 +63,9 @@ with each file's size in `bytes`. Their `hostile` cells hold a script tag and an
 address, which must reach an answer as text and as nothing else.
 
 `answers/<case>.json` holds the rows each written-question case in
-`ledger-door.spec.ts` must return, as the engine's text. `test_ledger_door_fixture.py`
-recomputes every one with DuckDB in Python, so a regenerated fixture that moves an
-answer fails until the answer is regenerated with it. Each case has exactly one
-right answer: its statement orders its rows completely, or ties only rows that
-read the same, because rows that tie may come back in any order.
+`ledger-door.spec.ts` must return, as the engine's text, so a regenerated fixture
+that moves an answer fails that spec until the answer is regenerated with it.
+Each case has exactly one right answer: its statement orders its rows completely,
+or ties only rows that read the same, because rows that tie may come back in any
+order.
 """

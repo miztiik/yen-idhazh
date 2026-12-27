@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -217,12 +217,13 @@ checkpoint to see whether the cleanup landed.
 
 **Which switches are live.** `corpus-squash` ships `dry_run: false`, and so do
 the two live retention tasks above, `leftover-workflow-runs` and every
-compaction, each compaction with `yearly_prune_enable: true` too; contract tests
-hold the compactions to that. The other retention declarations and the two age
-collection declarations ship `dry_run: true`. A compaction's
-`month_deletes_dry_run` is `false` in some and `true` in the rest, and no month
-is dropped either way, because every monthly window is forever. The commit that
-turns a switch live says why.
+compaction, each compaction with `yearly_prune_enable: true` too;
+`services/gardener/test/bind-committed-declarations.test.ts` holds the
+compactions to that. The other retention declarations and the two age collection
+declarations ship `dry_run: true`. A compaction's `month_deletes_dry_run` is
+`false` in some and `true` in the rest, and no month is dropped either way,
+because every monthly window is forever. The commit that turns a switch live
+says why.
 
 ## What the loader refuses
 

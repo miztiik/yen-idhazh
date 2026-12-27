@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -93,17 +93,17 @@ See [`sources/trust-boundary.md`](sources/trust-boundary.md).
 ```mermaid
 flowchart LR
  ZOD["packages/common-contracts/<br/><b>Zod schemas</b><br/><i>planner, digest and published shapes</i>"]
- PY["backend/idhazh/contracts/*.py<br/><b>Pydantic models</b><br/><i>shapes Python still owns</i>"]
+ PY["backend/idhazh/contracts/*.py<br/><b>Pydantic copies</b><br/><i>what the encoder study reads</i>"]
  FE["frontend/src/lib/<br/><i>imports, and small hand copies held by tests</i>"]
  ZOD --> FE
- PY -->|"copied by hand"| FE
+ ZOD -->|"copied by hand"| PY
 
  style ZOD fill:#eef2ff,stroke:#4c6ef5
  style PY fill:#eef2ff,stroke:#4c6ef5
 ```
 
 Every persisted shape is declared before the logic that reads it, as a Zod schema
-in `packages/common-contracts/` or a Pydantic model in `backend/idhazh/contracts/`,
+in `packages/common-contracts/` or beside the service that owns it,
 and no generated schema file is committed. Where one side has to copy a shape,
 the copy is small, hand-written, and held in step by a named test.
 

@@ -10,9 +10,9 @@
  * the window runs on past it, and each table says which day that is.
  *
  * **The rows come back as text cells**, the way the day files used to hand them
- * over: a reading nobody took is '', a flag is 'True' or 'False' as Python
- * writes one, and a number is its decimal. Some forty panel functions read these
- * cells, and none of them had to change when the files did.
+ * over: a reading nobody took is '', a flag is 'True' or 'False', and a number
+ * is its decimal. Some forty panel functions read these cells, and none of them
+ * had to change when the files did.
  *
  * **One row per key is the packing's job, not this reader's.** A day is packed
  * by settling its rows under the ledger's own key and preference, so a packed
@@ -39,8 +39,8 @@ import { STATE_ROOT, type CsvTable } from './payload';
  * The door answers only the columns it is asked for and never offers every
  * column, so the article record's whole row is spelled here once. The console's
  * panels read nearly all of it, and a cell nobody asked for would reach a panel
- * as an empty reading rather than as an error. A backend contract test reads
- * this list and fails when the contract gains, loses or renames a column.
+ * as an empty reading rather than as an error. `frontend/tests/contract-copies.spec.ts`
+ * reads this list and fails when the contract gains, loses or renames a column.
  */
 export const ITEM_HEALTH_COLUMNS = [
 	'version', 'date', 'run_id', 'item_id', 'url_key', 'source_id', 'stage', 'outcome', 'code',
@@ -64,8 +64,8 @@ export const ITEM_HEALTH_COLUMNS = [
  *
  * Not a second copy: `eval-instruments.ts` already names each column once, as a
  * drawn measurement, deliberately omitted diagnostic or row identity, and
- * `backend/tests/contracts/test_frontend_console_lists.py` holds those maps
- * to the contract. Omitted diagnostics are never requested by this reader.
+ * `frontend/tests/contract-copies.spec.ts` holds those maps to the contract.
+ * Omitted diagnostics are never requested by this reader.
  */
 export const SCORE_COLUMNS: readonly string[] = [
 	...Object.keys(NOT_A_MEASUREMENT),
@@ -89,7 +89,7 @@ export function datedFirst(columns: readonly string[]): string[] {
 }
 
 /** One cell as the day files spelled it: nothing is '', a flag is 'True' or
- * 'False' as Python writes one, and a number is its decimal. */
+ * 'False', and a number is its decimal. */
 function cellText(value: Row[string] | undefined): string {
 	if (value === null || value === undefined) return '';
 	if (typeof value === 'boolean') return value ? 'True' : 'False';

@@ -2,24 +2,23 @@
 
 **Last Updated**: 2026-12-27
 
-A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
+A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is its name, one member of `LedgerNameSchema` - and of the Python copy, `LedgerName`, which the encoder study's config loader reads. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
 This page says what each edit holds, what that check refuses, how a family is paused or retired, and which module in `packages/ledger-file-writer` owns each persistence question. Adding a ledger, from its row contract to its first read, is [onboard-a-ledger.md](../../how-to/onboard-a-ledger.md). What each ledger answers, and why it files at the grain it does, is [state-ledgers.md](state-ledgers.md). The shape of a row is [schemas.md](schemas.md). How a contract payload reaches disk under `state/raw/` and `state/compact/` is [persistence.md](persistence.md).
 
 ## One typed name for one ledger
 
-Every ledger here has exactly one name in code: a member of `LedgerName` in `backend/idhazh/contracts/ledger_name.py`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a named reader addresses and the word an operator types are one string rather than three. Two members may not share a value: an enum takes a repeat as an alias and says nothing, so the repeat is refused when the module loads.
+Every ledger here has exactly one name in code: a member of `LedgerNameSchema` in `packages/common-contracts/src/schemas/envelope.schema.ts`. The value is the ledger's own name - its directory - so the directory a writer fills, the directory a named reader addresses and the word an operator types are one string rather than three. The Python copy, `backend/idhazh/contracts/ledger_name.py`, serves the encoder study's config loader. Two of its members may not share a value: an enum takes a repeat as an alias and says nothing, so the repeat is refused when the module loads.
 
-**The Python name is spelled from the value and the family, and from nothing else.** A ledger that is its own family is its value in upper snake case: `feed-health` is `FEED_HEALTH`. A ledger inside a family puts the family first: `pair-verdicts` under `content-similarity-judge` is `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`. The registry refuses a member that breaks the rule when it loads, so a reader who knows the folder knows the name.
+**A Python member's name is spelled from the value and the family, and from nothing else.** A ledger that is its own family is its value in upper snake case: `feed-health` is `FEED_HEALTH`. A ledger inside a family puts the family first: `pair-verdicts` under `content-similarity-judge` is `CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS`. The Python registry refuses a member that breaks the rule when it loads, so a reader who knows the folder knows the name.
 
 **The value says what the ledger holds, never the kind of thing it is.** A name
 such as `seen` identifies one source of records. A generic name for every ledger
 of one kind would claim several different answer sets and leave a reader unable
 to tell them apart from their folders.
 
-It sits at the bottom of the contract graph under `backend/idhazh/contracts/`.
-Application persistence imports that name; the contract imports no persistence
-code.
+The name lives in the contract package, at the bottom of the dependency graph;
+it imports no persistence code.
 
 ## Visual-design attempts
 
@@ -56,7 +55,7 @@ summary.
 
 ## Families and ledgers
 
-`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `backend/idhazh/contracts/ledgers.py` validates the Python view and `packages/common-contracts/src/ledger-catalog.ts` validates the native view. `python backend/utilities/ledger_families.py --file <path>` prints it, family by family, and counts only the named files. Repeat `--file` for more paths relative to `state/`. It never counts every file in a ledger.
+`config/ledgers.json` says which families and ledgers exist, what lifecycle status each family is in, and where each ledger sits. `packages/common-contracts/src/ledger-catalog.ts` validates it, and the config check (`tools/check-config`) holds each family and filing. The encoder study's loader validates its own Python copy.
 
 A **family** is one top-level folder under `state/`. `content-similarity-judge` is one family holding many ledgers; most families hold one ledger of the same name. A family carries what is decided for the folder as a whole: its `name`, its `lifecycle_status`, a one-line `description` of what it holds, the UTC day it was `onboarded`, and its `ledgers`.
 
@@ -89,10 +88,9 @@ overlapping compact prefixes before exposing the lookup.
 
 The browser registry adapter and Node staging code share this pure parser.
 `configured-catalog.ts` imports the named committed JSON with a JSON import
-attribute, with no browser or server-only dependency. The backend field-set
-test is `test_frontend_registry_shape.py`; the vocabulary and segment-grammar
-test is `test_frontend_vocabularies.py`. Bounded catalog mutations and native
-Node imports are covered by `ledger-catalog.spec.ts`.
+attribute, with no browser or server-only dependency. Field sets, vocabularies,
+the segment grammar, bounded catalog mutations and native Node imports are
+covered by `ledger-catalog.spec.ts`.
 
 `publish_to_data_explorer` in the validated `config/ledgers.json` entry is the
 only publication consent. `config/idhazh.json` has no second allowlist. The
@@ -136,14 +134,13 @@ A ledger that goes through the ledger door files under two roots rather than one
 **The door builders accept one raw or compact address, not a generic grain.**
 The registry entry supplies its validated prefix, and the package adds only the
 selected tier, UTC period and minted file name. Index addresses are named
-beside the compact root by their registered prefix. `ledger_families.py`
-counts only the operator-named files under each root on a line of its own.
+beside the compact root by their registered prefix.
 
-**No ledger files CSV.** `backend/tests/contracts/test_no_csv_ledger_is_left.py` holds three facts: no registry entry carries the `.csv` suffix, and only the three JSON day ledgers it names file outside the door; `.gitattributes` names no union merge driver; and `git ls-files` finds no CSV file under `state/`. `services/gardener/test/bind-committed-declarations.test.ts` holds each door ledger to a compaction of its own, and every declaration to folders the registry files a ledger in.
+**No ledger files CSV.** The config check refuses a registry entry that files CSV, or a new tree filed by day outside the door; `frontend/tests/repository-attributes.spec.ts` refuses a union merge driver; and `frontend/scripts/state-csv-guard.ts` refuses a CSV file added under `state/` in a change's commit range. `services/gardener/test/bind-committed-declarations.test.ts` holds each door ledger to a compaction of its own, and every declaration to folders the registry files a ledger in.
 
-This rule concerns committed row storage. Scratch CSV passed between jobs of one workflow and derived browser CSV under `frontend/public/` are not ledger storage. Their `csv_row` and `from_csv_row` codecs and browser readers still have callers.
+This rule concerns committed row storage. Scratch CSV passed between jobs of one workflow is not ledger storage.
 
-**The local faithfulness label file is not a registered ledger.** The label queue in `services/label-items` can append to `state/labels.csv`, but no instance is committed. [Its retention rule](../../concepts/adaptive-pruning.md) keeps it forever. Before registering or committing it, obtain a retention decision: a new door ledger's yearly expiry would shorten that rule, and the no-CSV test refuses a committed CSV instance.
+**The local faithfulness label file is not a registered ledger.** The label queue in `services/label-items` can append to `state/labels.csv`, but no instance is committed. [Its retention rule](../../concepts/adaptive-pruning.md) keeps it forever. Before registering or committing it, obtain a retention decision: a new door ledger's yearly expiry would shorten that rule, and the state CSV guard refuses a committed CSV instance.
 
 ### Cluster observations
 
@@ -216,7 +213,7 @@ late files from runs that started before the change. Historical
 ### Harvest corpus runs
 
 `harvest-corpus-runs` is an active raw-and-compact family with public Explorer
-consent. `HarvestCorpusRun` owns its scalar receipt. Its initial explicit
+consent. `corpusReceiptContract` owns its scalar receipt. Its initial explicit
 `2026-12-06` version has no older public format; later incompatible changes
 must ship a read-side migration. The shared writer adds its normal identity
 columns without duplicating the receipt's `run_id` or `attempt`.
@@ -245,7 +242,7 @@ A judge ledger is one the council or the similarity judge's code writes: the cou
 
 `holdout-pairs`, the hand marks, sits in the same folder and files through the door too, but a person writes it with `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` through `@idhazh/ledger-file-writer`, so only the first two lines of the rule reach it: its row declares none of the door's names, and it has no `shard` field. Its key is the pair, `left_url` and `right_url`, never a run, because a pair marked again is still one pair, read with its newest mark ([persistence.md](persistence.md#reading-a-whole-ledger)). It files under the day the marks were made.
 
-The council's own record has its door row contract: `CouncilRunRecord` in `backend/idhazh/contracts/council_run_record.py`. It names a step and a part. Its rows cross from one council job to the next in a scratch CSV file, which reads only this current shape; a row already filed keeps the schema stamp it was written under. The TypeScript collector files each judged date through the shared ledger writer in `save_council_results`.
+The council's own record has its door row contract: `CouncilRunRecordSchema` in `packages/common-contracts/src/schemas/council-worker.schema.ts`. It names a step and a part. Its rows cross from one council job to the next in a scratch CSV file, which reads only this current shape; a row already filed keeps the schema stamp it was written under. The TypeScript collector files each judged date through the shared ledger writer in `save_council_results`.
 
 The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `SimilarityRunnerRowSchema` in `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, is a scratch file in the run's upload, not a ledger row. Its TypeScript declaration owns CSV admission and retains the `story-similarity-runner-report` stem and `2026-12-10` stamp. Settlement counts the admitted runner reports onto the night's threshold-history row.
 
@@ -254,8 +251,7 @@ The collector uses one writer identity for the night. Similarity settlement name
 `packages/common-contracts/src/similarity-judge/`. The registered TypeScript
 declarations read their native metadata and admit rows through the
 [ledger reader](persistence.md#the-door); the native schemas are their only row
-declarations and publication column source. Python callers use the bounded
-`native_ledger.py` command adapter only. This is a per-ledger route:
+declarations and publication column source. This is a per-ledger route:
 `holdout-pairs` keeps its existing row contract and lifecycle.
 A pair verdict names its draw slice, sampling chance and work part; its key is
 `(date, run_id, work_part_index, pair_key)`. A threshold history row describes
@@ -264,7 +260,7 @@ under the judged date. The pinned day reader uses only the days planning and
 settlement name. The independent threshold replay still reads saved attempts
 through the shared ledger reader. The TypeScript [judge settlement](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md)
 validates and files these rows; the producer IDs above are part of provenance,
-not Python import paths.
+not code paths.
 
 | Rule | What it requires |
 | --- | --- |
@@ -304,7 +300,7 @@ fail the gate, as does a stale or unregistered payload key. The native
 retention-size check still requires and validates every consented ledger's
 index cap.
 
-The TypeScript file-envelope vocabulary must name the same ledgers as Python.
+The file-envelope vocabulary must name every one of these ledgers.
 
 Every task is named `compact-feed-ingest-plan-<ledger>` and enrolled in the
 gardener's explicit `task_names`. The declarations use the standard live
@@ -327,7 +323,7 @@ The check runs when the config loads, so each of these stops the build with the 
 | lists one family twice | one folder with two lists would have two statuses |
 | lists a ledger whose prefix does not start with its family's name | the ledger would sit in one folder and take another folder's status |
 | gives any ledger no prefix at all | its files would sit loose at the top of `state/`, in no family's folder |
-| holds a member whose Python name is not spelled from its family and its value | a Python name that says something the value does not is a second name a reader has to learn - the rule is in the section on typed names above |
+| holds a Python member whose name is not spelled from its family and its value (the Python loader) | a Python name that says something the value does not is a second name a reader has to learn - the rule is in the section on typed names above |
 | gives a `raw-and-compact` ledger a prefix that does not start with its family and end with its value | the door writes under the prefix but the envelope still carries the ledger value, so both ends are load-bearing |
 | gives a `raw-and-compact` ledger that is its own family any prefix other than `[<value>]` | a self-family ledger has no folder between the family and the value |
 | gives a `raw-and-compact` ledger a prefix inside another door ledger's prefix | the outer ledger's raw-day walk would read the inner ledger's files |
@@ -394,8 +390,8 @@ writer emits rows. The steps and checks are [onboard-a-ledger.md](../../how-to/o
 flowchart TB
   subgraph ONBOARD["What a new ledger owes - one change makes every edit"]
     ENTRY["config/ledgers.json<br/>a family: lifecycle_status, description, onboarded<br/>its entry: grain raw-and-compact, prefix"]
-    MEMBER["its name<br/>LedgerName and LedgerNameSchema"]
-    CONTRACT["its row contract<br/>TypeScript schema, plus a Pydantic model<br/>if Python reads it"]
+    MEMBER["its name<br/>LedgerNameSchema, and LedgerName for Python"]
+    CONTRACT["its row contract<br/>TypeScript schema"]
     SHAPE["its key, admission and settle rule<br/>LEDGER_DECLARATIONS"]
     TASK["config/gardener/ compaction declaration<br/>named in task_names, live packing,<br/>36-month yearly expiry"]
   end
@@ -466,9 +462,6 @@ Table A - Native persistence owners
 | A6 | `row-schema.ts` and `parquet/` | How a declared schema becomes typed Arrow and verified Parquet |
 | A7 | `maintenance/maintain-ledger-period.ts` | What a named set of files may become, without moving its sources |
 
-Python hand tools retain no persistence implementation. `native_ledger.py`
-validates one bounded native command response and returns ordinary Pydantic rows.
-
 ## Row files are named by the writer
 
 A producer supplies rows and writer identity; the native package decides the
@@ -515,7 +508,7 @@ declares.
 
 **The eval ledger is `summary-quality-evals`.** Each row measures one summary's quality; `summary-quality` stays free for fitted quality thresholds. Its ID folder, `summary-quality-evals-index`, was deleted on 2026-10-04 with the lookup it held; the [evaluation design rationale](../../concepts/evaluation.md#design-rationale) says why.
 
-**A family carries no maintainer field.** A maintainer would say who answers for a family. One identity commits to this repository (CLAUDE.md section 7), so the field would hold the same value on every family and tell a reader nothing. The code that answers for a family is found by a search for its `LedgerName` members, because a module that reads or writes a ledger names it by its member and by nothing else.
+**A family carries no maintainer field.** A maintainer would say who answers for a family. One identity commits to this repository (CLAUDE.md section 7), so the field would hold the same value on every family and tell a reader nothing. The code that answers for a family is found by a search for its ledger names, because a module that reads or writes a ledger names it and nothing else.
 
 **A root that tells one copy of a ledger from another is an argument to a builder, never a field on an entry.** The registry is one entry per name and the check above refuses a second, so a ledger that ends up sitting under two roots at once cannot express that as two entries - it would break the check on the first load. `prefix` is the nest a ledger sits in, and a builder that has to choose between two roots takes the choice from its caller and composes it with the same entry.
 

@@ -341,8 +341,8 @@ previous guard of that shape here enumerated twelve paths, covered two
 collections out of nineteen, and was deleted the day it shipped
 ([../reference/agent-notes/gates-and-builds.md](../reference/agent-notes/gates-and-builds.md),
 2026-09-06). Deriving the table from code moves the list rather than removing it,
-and several ledgers build their paths outside the ledger package - `evals/writer.py`,
-`telemetry/traces.py` and the Digest Publisher's day-metrics writer each hold their own -
+and several collections build their paths outside the ledger writer - the Work
+job's trace files and the Digest Publisher's day-metrics writer each hold their own -
 so the generator is a subsystem rather than a row of one plan. What is left is a
 named rule with a printed command, which is checked at review.
 

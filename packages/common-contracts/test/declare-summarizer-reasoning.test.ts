@@ -1,9 +1,8 @@
-/** Does the digest's `summarizer_reasoning` schema accept and refuse exactly what its Python twin does? */
+/** What does the digest's `summarizer_reasoning` schema accept and refuse? */
 import { describe, expect, test } from "bun:test";
 import { SUMMARIZER_BUDGET_REFUSAL, SummarizerReasoningSchema } from "../src/declare-summarizer-reasoning";
 import type { SummarizerReasoning } from "../src/declare-summarizer-reasoning";
 
-// `backend/tests/contracts/test_summarizer_reasoning.py` runs these cases under the same names against `AppConfig`.
 const accepts = (value: unknown) => SummarizerReasoningSchema.safeParse(value).success;
 
 // Spelled out here as well as in the source, so one edit to either copy of the sentence fails a test.
@@ -23,7 +22,7 @@ describe("summarizer reasoning", () => {
     }
   });
 
-  test("refuses a budget by name, in the words the Python contract uses", () => {
+  test("refuses a budget by name, and says why", () => {
     expect(SUMMARIZER_BUDGET_REFUSAL).toBe(BUDGET_REFUSAL);
     const refused = SummarizerReasoningSchema.safeParse({ mode: "on", budget_tokens: 128 });
     expect(refused.success).toBe(false);

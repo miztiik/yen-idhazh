@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from utilities.named_inputs import day_files, named_files
-from utilities.slow_mark_audit import average_seconds_by_module, report_modules
 
 
 @pytest.mark.parametrize("day", ["20260901", "2026-02-30", "../2026-09-01", ""])
@@ -21,14 +20,3 @@ def test_named_files_refuse_escape_and_empty_input(tmp_path: Path) -> None:
         named_files(tmp_path, ["../other.json"])
     with pytest.raises(ValueError):
         named_files(tmp_path, [])
-
-
-def test_junit_report_names_only_modules_it_ran(tmp_path: Path) -> None:
-    report = tmp_path / "report.xml"
-    report.write_text(
-        '<testsuite><testcase classname="backend.tests.test_named.TestClass" time="2"/>'
-        '<testcase classname="backend.tests.test_named" time="4"/></testsuite>',
-        encoding="ascii",
-    )
-    assert report_modules(report, repo_root=tmp_path) == [tmp_path / "backend/tests/test_named.py"]
-    assert average_seconds_by_module(report, repo_root=tmp_path) == {"test_named": 3.0}

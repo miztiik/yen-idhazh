@@ -5,8 +5,8 @@ import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-re
  * Absent leaves it to the preset, exactly as before the setting existed: the run thinks when the preset declares
  * `thinking_close`. `off` never thinks and `on` does, but `on` against a preset that declares none is refused by name
  * instead of run with thinking off: a setting that says one thing while the requests do another is the defect, and nothing
- * downstream would show it. `choose_digest_thinking_close` in `backend/idhazh/contracts/knobs/summarizer_reasoning.py` is
- * the Python copy, and each language's test holds the refusal's words equal.
+ * downstream would show it. `choose_digest_thinking_close` in `backend/idhazh/contracts/knobs/summarizer_reasoning.py`
+ * refuses the same setting for Python's config loader.
  *
  * The judges keep their own refusal: it names their own setting, and a judge's setting is never optional.
  */

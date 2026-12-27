@@ -111,6 +111,7 @@ export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./de
 export { COUNCIL_RUN_RECORD_WRITTEN_VERSIONS, councilRunRecordsAdmission } from "./admission/council-run-records";
 export { hostFingerprintAdmission } from "./admission/host-fingerprint";
 export type { StoredHostRow } from "./admission/host-fingerprint";
+export { HOST_MODEL_FIELDS, LEGACY_CPU_FIELDS } from "./settle/refuse-discarded-host-history";
 export { itemHealthAdmission } from "./admission/item-health";
 export { storyClustersAdmission } from "./admission/story-clusters";
 export { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals";

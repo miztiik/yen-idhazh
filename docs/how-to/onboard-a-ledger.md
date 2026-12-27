@@ -1,6 +1,6 @@
 # Onboard a Ledger That TypeScript Writes and Reads
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Which edits does a new ledger need before a TypeScript job can write it and
 TypeScript code can read it, and which check refuses each one left out? A
@@ -9,11 +9,9 @@ reads. Rows go through the **ledger door**, the shared code that files and reads
 ledger rows: a writer adds files under `state/raw/`, and the gardener (the
 scheduled maintenance job) packs them under `state/compact/`.
 
-Make every edit in one change. The steps assume that only TypeScript writes and
-reads the rows, so TypeScript declares them and there is no Pydantic model. If
-Python validates returned rows for a hand tool, apply
-[these changes](#when-python-also-reads-the-rows) to the steps. Either
-way, [some steps edit Python](#which-steps-still-need-python). This procedure is
+Make every edit in one change. TypeScript declares, writes and reads the rows.
+One step edits Python: the encoder study's config loader reads the ledger
+registry, so a new name joins the Python copy too (step 2). This procedure is
 project-specific because it uses this repository's ledger registry, ledger door
 and gardener compaction. The registry itself is described in
 [ledger-registry.md](../architecture/contracts/ledger-registry.md), and how the
@@ -46,19 +44,6 @@ retention policy, and every raw-and-compact ledger is offered to the Data
 explorer. The planner ledgers and two similarity-judge ledgers take routes
 through the door that the code names for exactly those ledgers; these steps do
 not add to them.
-
-## Which steps still need Python
-
-Python neither writes nor physically reads a TypeScript-only row, but it still
-checks the registry name:
-
-| Python edit | Why it is needed |
-| --- | --- |
-| The `LedgerName` member (step 2) | The registry refuses to load a name that has none |
-| Three test lists (step 4) | Unless a list says TypeScript owns a ledger's row, the tests look for a Python model of it |
-
-There is no Pydantic persistence model or Python settlement table. Native
-`LEDGER_DECLARATIONS` owns the key, admission and settlement rule.
 
 ## Steps
 
@@ -102,7 +87,7 @@ export const ExampleNoteRowContract = { schemaVersion: EXAMPLE_NOTE_ROW_VERSION,
 Then test what the row refuses. Add `ExampleNoteRowContract: "2026-12-24",` to
 `STAMPS` in `packages/common-contracts/test/ledger-row-contracts.test.ts`, and a
 table to `LEDGER_ROW_CASES` in `ledger-row-cases.ts`, with at least one row it
-accepts and one it refuses. `pythonFieldOrder` is the row's field order:
+accepts and one it refuses. `fieldOrder` is the row's field order:
 
 ```ts
 const exampleNote = { version: "2026-12-24", date: "2026-12-24", run_id: "2026-12-24-1", note: "one note" };
@@ -110,7 +95,7 @@ const exampleNoteCases = casesFor(exampleNote);
 
 // Inside LEDGER_ROW_CASES:
 ExampleNoteRowContract: {
-  pythonFieldOrder: ["version", "date", "run_id", "note"],
+  fieldOrder: ["version", "date", "run_id", "note"],
   cases: [
     exampleNoteCases.accept("a complete row"),
     exampleNoteCases.refuse("an empty note", { note: "" }),
@@ -154,9 +139,10 @@ A ledger inside an existing family adds only the inner entry to that family's
   `packages/common-contracts/src/schemas/envelope.schema.ts`. The TypeScript
   writer refuses a name that is not there.
 
-The registry load check and `test_native_typescript_bindings.py` refuse a name
-that one side holds and the other lacks. Add no other list of ledger names or
-folders: the site reads the catalog.
+The config check refuses a name that the TypeScript list and the registry do not
+both hold, and `backend/tests/test_load_committed_config.py` refuses one the
+Python copy and the registry do not both hold. Add no other list of ledger names
+or folders: the site reads the catalog.
 
 ### 3. Declare how rows with one key settle
 
@@ -183,9 +169,8 @@ row through the current contract. A row without `date` also sets
 
 Add the row to `LEDGER_DECLARATIONS` in step 3 and run
 `packages/ledger-file-writer/test/ledger-declarations.test.ts` plus the
-registry binding test. The exhaustive registry type refuses a native row with
-no ledger declaration; the Python registry test cannot substitute for that
-binding. A Python model list is needed only when Python also validates the row.
+registry binding test. The exhaustive registry type refuses a row with no
+ledger declaration.
 
 ### 5. Name the writer
 
@@ -244,12 +229,12 @@ makes the command refuse the ledger and print the sentence as the reason.
 "state/compact/example-notes/index/": 2200,
 ```
 
-  Most ledgers use 2200 bytes. `test_page_ceilings.py` requires at least twice
-  the heaviest index the retention periods can produce. It also requires the
+  Most ledgers use 2200 bytes. The config check requires at least twice the
+  heaviest index the retention periods can produce. It also requires the
   `config/ledgers.json` limit to be at least twice that file's compressed size.
 - In `tools/check-publication/src/published-ledger-contracts.ts`, import the
   contract from `@idhazh/common-contracts` and add
-  `"example-notes": ExampleNoteRowContract,` to `nativeContracts`. Without it
+  `"example-notes": ExampleNoteRowContract,` to `ledgerContracts`. Without it
   the check of the built site fails in CI with `No native published-column
   contract is declared for catalog ledger example-notes`, even before the ledger
   has a file.
@@ -257,10 +242,10 @@ makes the command refuse the ledger and print the sentence as the reason.
 The `ledger-catalog.spec.ts` browser test refuses a raw-and-compact ledger that
 sets `publish_to_data_explorer` to `false`.
 
-Add no Data explorer example query
-(`appearance.console.explorer_examples`, committed or default) that names this
-ledger: `test_explorer_examples_bind.py` binds each example against Python row
-contracts. A console panel query over the ledger also needs its row type in
+A Data explorer example query (`appearance.console.explorer_examples`) that
+names this ledger must bind against the columns you just declared;
+`frontend/tests/console-data-explorer-examples.spec.ts` holds that. A console
+panel query over the ledger also needs its row type in
 `StoredRows` in `frontend/src/lib/console/queries/declared-query.ts`, with
 `Writer<...>` for any identity column the writer adds, such as `attempt`. Each
 query is written with `satisfies DeclaredPanelQuery`, so the frontend type check
@@ -407,33 +392,14 @@ export async function readExampleNotes(root: string, day: string) {
 Add it to [what each ledger answers](../architecture/contracts/state-ledgers.md#what-each-ledger-answers).
 No check requires it.
 
-## When Python also reads the rows
-
-Then Python declares the row, and the TypeScript row from step 1 becomes its
-hand copy, with the same field order, stamp, changelog and rules.
-
-- Declare a Pydantic model in `backend/idhazh/contracts/`, import it in
-  `contracts/__init__.py` and add it to `CONTRACTS` and `__all__`. Add one
-  minimal payload to `IN_MEMORY_PAYLOADS` in
-  `backend/tests/contracts/_fixtures.py`, which `test_schema_drift.py`
-  requires.
-- Add the model and its published column projection to
-  `test_python_owned_publication_columns_match_pydantic_contracts` in
-  `backend/tests/contracts/test_native_typescript_bindings.py`.
-- Keep the key, admission and settlement only in `LEDGER_DECLARATIONS`. Python
-  never implements a parallel preference rule.
-- A Python hand tool reads through `backend/idhazh/native_ledger.py`; it does
-  not open Parquet and cannot write ledger files.
-
 ## Check your work
 
 Use the [shared local selector](run-the-gates.md#select-local-checks-and-let-ci-verify-the-change).
 These commands run the checks named above:
 
 ```powershell
-ruff check .
-mypy
-pytest backend/tests/contracts
+pytest backend/tests/test_load_committed_config.py
+bun run --no-install tools/check-config/src/check-config.ts
 bun run --cwd packages/common-contracts check
 bun run --cwd packages/common-contracts test
 bun run --cwd packages/ledger-file-writer check
@@ -442,8 +408,8 @@ bun run --cwd tools/check-publication check
 bun run --cwd services/gardener test test/bind-committed-declarations.test.ts test/check-declaration-set.test.ts
 ```
 
-Run `check` and `test` for your service too. The parity and panel tests need
-`bun` and the installed packages. The check of the built site,
+Run `check` and `test` for your service too. The panel specs need `bun` and the
+installed packages. The check of the built site,
 `ledger-catalog.spec.ts` and the specs that build the canary day, which packs
 every published ledger, run in CI.
 

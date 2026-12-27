@@ -7,7 +7,7 @@ import { ROOT } from "./refuse-edited-config";
 
 test("every check runs, so one run shows each refused file", async () => {
   const refusals = await runConfigChecks(openConfigTree(ROOT, {
-    "test-marks.json": {}, "prompts/generate-summary.txt": "",
+    "canary.json": {}, "prompts/generate-summary.txt": "",
   }));
   expect(refusals.map((refusal) => refusal.split(":", 1)[0])).toEqual(["study and test settings", "prompts"]);
 }, 60_000);
