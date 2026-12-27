@@ -37,6 +37,10 @@ const JudgedSettingsSchema = z.strictObject({
   trial_new_cases: count,
   /** Judged tune cases a trial needs before it is decided. */
   min_trial_cases: z.int().positive(),
+  /** Duplicate-topic pairs a topic setting trial asks of each side in each window. */
+  topic_trial_duplicate_cases: count,
+  /** A topic setting is held when fewer than this share of the current topics would keep their ID under it. */
+  topic_trial_min_retention: z.number().min(0).max(1),
   /** Answered yes-or-no cases a second model family judges again each day; 0 turns the audit off. */
   audit_cases: count,
   bootstrap: z.strictObject({ resamples: z.int().min(100).max(10_000), confidence: z.number().gt(0.5).lt(1) }),

@@ -49,7 +49,7 @@ Table B - Records
 | --- | --- | --- |
 | B1 | node | `id`, `kind` (`story`, `story_cluster`, `event`, `topic`), `name`, `props`, `state` (`emerging`, `active`, `fading`, `dormant` or null), `created_at`, `last_report_at`, `retired_at`, `cold_month` |
 | B2 | edge | `id`, `kind` (`member_of`, `follows`, `related`), `source_id`, `target_id`, `weight`, `weight_kind` (`cosine`, `join_probability`, `relation`), `weight_version`, `evidence`, `created_at`, `retired_at` |
-| B3 | change | `change_id`, `op`, `level`, `subject_id`, `from_ids`, `to_ids`, `weight`, `evidence`, `reason`, `rule_version`, `decided_at` |
+| B3 | change | `change_id`, `op`, `level`, `subject_id`, `from_ids`, `to_ids`, `weight`, `evidence`, `reason`, `rule_version`, `decided_at`: the [tree-change contract](../../packages/common-contracts/src/schemas/tree-change.schema.ts), which the topic job writes |
 | B4 | proposal | `id`, `kind` (`merge`, `split`), `node_ids`, `first_seen_at`, `agreeing_runs` |
 
 - An upsert replaces every field but `created_at`. To retire an edge, send it with `retired_at`; to recover a stub, send the node with `retired_at` and `cold_month` null.

@@ -162,6 +162,8 @@ test("an ID is kept while it stays with most of its stories, and topics count on
   });
   expect(measureIdRetention(previous, after(false), 3).map(value => value.metric_id))
     .toEqual(["cluster_id_retention", "event_id_retention"]);
+  // A map saved before IDs lasted would otherwise read as every ID lost.
+  expect(measureIdRetention({ ...previous, version: "2026-12-25" }, after(true), 3)).toEqual([]);
 });
 
 test("an even split keeps no ID: neither half holds most of a cluster's, an event's or a topic's stories", () => {
