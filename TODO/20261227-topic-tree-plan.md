@@ -598,7 +598,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (row 13 facts), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
+| 1 | Features: both cosines, the average member cosine, TF-IDF cosine over words and entities, rarity-weighted shared entities, place match and event-time overlap (the countries and dates headlines and summaries state, read in one place so story facts can feed them), publication gap, log(1 + silence / tau), and the margin over the runner-up candidate | Research: admission scoring; arXiv 2101.11059, 2004.08123, 2304.04099 |
 | 2 | Fit on the weekly fit run from `event_join` verdicts, including gaps of 15+ days; fit and held-out sets split by whole story; `ml-logistic-regression`; every version filed in L4 | Research, Andre |
 | 3 | A version turns active only when its held-out precision lower bound reaches `precision_floor` and beats the fixed rule; the cut moves at most `max_cut_step` a week; a failed audit by the second judge rolls back | Andre |
 | 4 | Splits and merges never copy old edges; they are re-checked | Research: corrections |
