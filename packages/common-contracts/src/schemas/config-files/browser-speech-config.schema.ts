@@ -1,12 +1,16 @@
-/** Which browser speech model a local digest page may load and where it keeps it. */
+/** Whether the page may download a voice, which voices, and how it reads with them. */
 import { z } from "zod";
 import { SchemaVersionSchema } from "../primitives";
 
-export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-27T20:00";
+export const BROWSER_SPEECH_CONFIG_VERSION = "2026-12-27T22:00";
 
 const HttpsDirectorySchema = z.url().refine(
   (value) => new URL(value).protocol === "https:" && value.endsWith("/"),
   "must use https and end with /",
+);
+const HttpsOriginSchema = z.url().refine(
+  (value) => new URL(value).protocol === "https:" && new URL(value).origin === value,
+  "must be an https origin with no path",
 );
 const LocalRootSchema = z.string()
   .regex(/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/, "must be a site-relative path with no traversal");
@@ -29,6 +33,7 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   enabled: z.boolean(),
   license: z.string().min(1).max(40),
   voice_base_url: HttpsDirectorySchema,
+  voice_cdn_origins: z.array(HttpsOriginSchema).max(12),
   voices: z.array(VoiceSchema).min(1).max(8),
   default_voice: VoiceIdSchema,
   mix: z.strictObject({
@@ -36,7 +41,8 @@ export const BrowserSpeechConfigSchema = z.strictObject({
     min_stories: z.int().min(1).max(20),
     max_stories: z.int().min(1).max(20),
   }),
-  cache_name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,95}$/),
+  // The offline worker clears every `idhazh-` cache on a new build, which would drop the voices.
+  cache_name: z.string().regex(/^(?!idhazh-)[a-z0-9][a-z0-9-]{0,95}$/, "must be a cache name not starting with idhazh-"),
   digest_base_url: LocalRootSchema,
   sample_rate: z.int().min(8_000).max(96_000),
   max_phonemes: z.int().min(16).max(500),
@@ -72,9 +78,10 @@ export const BrowserSpeechConfigSchema = z.strictObject({
   }
 }).meta({
   version: BROWSER_SPEECH_CONFIG_VERSION,
-  readCompatibility: "A missing file disables the browser voice; all present fields use the current shape.",
+  readCompatibility: "A missing file removes the listening control; all present fields use the current shape.",
   changelog: [
-    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Add the read-along scroll band and the say-again restart delay." },
+    { version: BROWSER_SPEECH_CONFIG_VERSION, change: "Let the published page use the voices: download hosts for its security policy, and a cache the offline worker keeps." },
+    { version: "2026-12-27T20:00", change: "Add the read-along scroll band and the say-again restart delay." },
     { version: "2026-12-27T19:00", change: "Four selectable voices on a self-hosted runtime, voice mixing and the reading player's knobs." },
     { version: "2026-12-27", change: "Declare the local browser speech runtime and cache." },
   ],
