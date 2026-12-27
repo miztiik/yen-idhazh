@@ -3,6 +3,7 @@ import type { ConfigCheck } from "./declare-config-check";
 import type { ConfigTree } from "./read-config-tree";
 import { appConfigCheck } from "./checks/check-app-config";
 import { appearanceConfigCheck } from "./checks/check-appearance-config";
+import { chatModelCheck } from "./checks/check-chat-models";
 import { consoleRouteCheck } from "./checks/check-console-routes";
 import { councilCheck } from "./checks/check-council";
 import { gardenerCheck } from "./checks/check-gardener";
@@ -21,7 +22,7 @@ import { textServiceCheck } from "./checks/check-text-services";
 export const CONFIG_CHECKS: readonly ConfigCheck[] = [
   appConfigCheck, appearanceConfigCheck, sourceRegistryCheck, ledgerRegistryCheck, pageCeilingCheck,
   modelPresetCheck, gardenerCheck, councilCheck, judgeCheck, serviceSettingsCheck, textServiceCheck,
-  modelCallerCheck, studySettingsCheck, promptCheck, consoleRouteCheck,
+  modelCallerCheck, studySettingsCheck, promptCheck, consoleRouteCheck, chatModelCheck,
 ];
 
 export async function listConfigFiles(tree: ConfigTree): Promise<string[]> {
