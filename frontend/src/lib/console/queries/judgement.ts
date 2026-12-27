@@ -93,6 +93,24 @@ export const storyGroupingQuery = {
 	span: 'window'
 } as const satisfies DeclaredPanelQuery;
 
+export const topicMetricsQuery = {
+	name: 'topicMetricsQuery',
+	ledger: 'topic-metrics',
+	columns: [
+		'date', 'run_id', 'metric_id', 'metric_version', 'population', 'numerator', 'denominator',
+		'interval_low', 'interval_high'
+	],
+	span: 'window'
+} as const satisfies DeclaredPanelQuery;
+
+/** Trials are rare, so their read reaches the widest window whatever the page's window is. */
+export const treeTrialsQuery = {
+	name: 'treeTrialsQuery',
+	ledger: 'tree-setting-trials',
+	columns: ['date', 'run_id', 'trial_id', 'level', 'setting', 'gain', 'gain_low', 'gain_high', 'status'],
+	span: 'widest'
+} as const satisfies DeclaredPanelQuery;
+
 export const clusterJudgePurityQuery = {
 	name: 'clusterJudgePurityQuery',
 	ledger: 'threshold-history',

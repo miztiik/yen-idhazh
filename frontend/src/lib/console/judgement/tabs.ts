@@ -3,7 +3,8 @@ import type { IconId } from '../../icons/generated';
 
 export const JUDGEMENT_TABS = [
 	{ id: 'similarity', label: 'Content similarity', icon: 'judgement', group: 'judge-observations' },
-	{ id: 'guardrails', label: 'Guardrails', icon: 'shield', group: 'judge-guardrails' }
+	{ id: 'guardrails', label: 'Guardrails', icon: 'shield', group: 'judge-guardrails' },
+	{ id: 'topics', label: 'Topics', icon: 'list-tree', group: 'judge-topics' }
 ] as const satisfies readonly { id: string; label: string; icon: IconId; group: string }[];
 
 export type JudgementTabId = (typeof JUDGEMENT_TABS)[number]['id'];

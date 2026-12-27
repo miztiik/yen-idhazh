@@ -21,6 +21,8 @@ import type { SelectionRunRow } from '../../../../../packages/common-contracts/s
 import type { StoryClustersRow } from '../../../../../packages/common-contracts/src/schemas/story-clusters-row.schema.ts';
 import type { StoryGroupingRow } from '../../../../../packages/common-contracts/src/schemas/story-grouping-row.schema.ts';
 import type { TaskPerformanceRow } from '../../../../../packages/common-contracts/src/schemas/task-performance.schema.ts';
+import type { TopicMetricsRow } from '../../../../../packages/common-contracts/src/schemas/topic-metrics-row.schema.ts';
+import type { TreeSettingTrialsRow } from '../../../../../packages/common-contracts/src/schemas/tree-setting-trials-row.schema.ts';
 import type { SimilarityPairRow } from '../../../../../packages/common-contracts/src/similarity-judge/pair-row.ts';
 import type { SimilarityThresholdRow } from '../../../../../packages/common-contracts/src/similarity-judge/threshold-row.ts';
 import type { Predicate } from '../../data/slice-shapes';
@@ -50,6 +52,8 @@ interface StoredRows {
 	'summary-quality-evals': EvalRow;
 	'task-performance': TaskPerformanceRow | Writer<'attempt' | 'unit_id'>;
 	'threshold-history': SimilarityThresholdRow | Writer<'attempt'>;
+	'topic-metrics': TopicMetricsRow;
+	'tree-setting-trials': TreeSettingTrialsRow;
 }
 
 type KeysOf<T> = T extends unknown ? keyof T : never;
