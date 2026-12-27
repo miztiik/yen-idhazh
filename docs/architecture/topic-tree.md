@@ -116,6 +116,43 @@ unchanged. A dormant event with no signature starts afresh.
 A topic's words weigh each event by its activity, so they follow what is
 current. Its name counts events that have gone dormant as still its own.
 
+## Merging and splitting
+
+After linking, each run checks again the events and topics that hold a story of
+its window. It only proposes a change; the graph store holds the proposal, and
+the change is applied once `tree.merge_split_agreeing_runs` (2) workflow runs
+have proposed it. A run that checks the same events and does not propose it again
+drops it.
+
+**Events.** Average-link clustering (`ml-hclust`) of story clusters by meaning,
+whatever order they arrived in:
+
+| Change | Proposed when | What happens |
+| --- | --- | --- |
+| Split | Average link at `tree.founder_floor` (0.75) keeps a part of the event apart from its founding cluster, and the part's centre is below that floor against the founder | The part becomes a new event, founded by its earliest report; the old event keeps its ID. While a leaving part holds more reports than the founder's part, the whole split waits, since the ID would have to follow it |
+| Merge | Two events at most `tree.merge_gap_days` (10) apart, whose founders are at least `founder_floor` alike, and whose founding clusters average link at `events.link_similarity` (0.88, with the join rule's lift for shared names) puts together | The event with more reports keeps its ID and founder; the other becomes its alias |
+
+A pair is compared for a merge when the two share at least
+`tree.merge_shared_names` (1) name that at most `tree.merge_name_max_events` (5)
+events use, or a `related` edge links their story clusters.
+
+**Topics**, on runs that keep the saved topics:
+
+| Change | Proposed when | What happens |
+| --- | --- | --- |
+| Merge | Each is the other's nearest centre, and they share at least `tree.topic_shared_terms` (5) of their `tree.topic_term_count` (10) heaviest names, weighed by class TF-IDF | The topic with more events keeps its ID; the other becomes its alias |
+| Split | The judge found the odd one out in under `tree.intruder_accuracy_floor` (0.5) of at least `tree.intruder_min_readings` (4) trusted readings, and HDBSCAN with the fit's settings finds two or more groups among its events | The largest group keeps the topic; each other group becomes a new one |
+
+A changed topic gets a new centre and cut-off; a new one, or one that keeps too
+few of the events it was named for, is named from its heaviest names until the
+model names it. A full fit never splits a saved topic into parts this merge rule
+would join again.
+
+Every merge and split is a tree change with its evidence. The judge is asked
+about each event merge and split, which gives their
+[precision](topic-tree-judging.md#the-scores); a split that moves out clusters a
+merge moved in within `tree.reversal_days` (30) counts as a reversal.
+
 ## The state
 
 Each run loads the newest snapshot of the `topic-state` release through
@@ -125,7 +162,7 @@ Each run loads the newest snapshot of the `topic-state` release through
 
 | Kept | Holds |
 | --- | --- |
-| `graph.sqlite` | The tree, its stubs and aliases, and the last `tree.change_retention_days` of changes |
+| `graph.sqlite` | The tree, its stubs and aliases, pending merge and split proposals, and the last `tree.change_retention_days` of changes |
 | Change files | Every change, one file a month for `tree.change_months` |
 | Weekly story tables | Each story's text and meaning vector |
 | `events` and `clusters` tables | Each hot event's founder, recent and summed vectors, topic vector and signature; each cluster's mean where an event holds two or more |
@@ -177,6 +214,16 @@ dormant event sharing no name is left alone. The gate does not bound downloads;
 **Stale months are replaced, not mixed.** Vectors of another recipe cannot be
 compared, so retiring into such a month writes it again, and recovery then reads
 the founding story.
+
+**A change waits for a second run.** One day's reports can tip a grouping, and a
+change made on one run could be undone the next.
+
+**Founders decide merges and splits.** Average link alone would let a chain of
+overlapping reports join two stories that began apart, and a part that only
+drifted a little from the founder is still the same story.
+
+**A fit does not undo a topic merge.** The weekly fit clusters the events again,
+so parts of one topic that the merge rule would rejoin stay together.
 
 ## See also
 

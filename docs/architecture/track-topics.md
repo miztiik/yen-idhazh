@@ -30,8 +30,9 @@ one digest, which also says what each report adds and where reports disagree.
    the clustering prefix, through the [job-local text encoder](text-encoder.md).
 3. **Link** new story clusters into events, apply the story-cluster service's
    merges, splits and renames, bring back a dormant event a new cluster matches,
-   and let faded events go ([the tree](topic-tree.md)).
-4. **Place** new events into saved topics.
+   and let faded events go ([the tree](topic-tree.md)). Then merge or split the
+   events that [two runs agree on](topic-tree.md#merging-and-splitting).
+4. **Place** new events into saved topics, then merge or split saved topics.
 5. **Fit or update topics** over events ([which run does which](#running-every-day))
    and build the window's map.
 6. **Publish** the tree, its vectors and changes as the next snapshot.
@@ -185,6 +186,7 @@ All of these are computed by code:
 | Reports and days per event, one-report events, events across days, past the join window, longest, repeating a headline | From the map, whose story groups are its story clusters |
 | Weakest link | Each event's story clusters ordered by first report; the lowest similarity between consecutive central reports, averaged over events with two or more. It uses the clustering prefix, not the event prefix the linker joins on, so a looser join floor does not move it by construction |
 | IDs kept | Of the last run's story clusters, events and topics with enough stories still in the window (two; a topic needs its match floor), the share whose ID now holds more than half of them, so an even split keeps none. Topics count on fit runs only, since an update copies them; a map saved before IDs lasted is not measured |
+| Events merged and split off | The [merges and splits](topic-tree.md#merging-and-splitting) the run applied, and the splits that undid a recent merge |
 | Story cluster size (95th percentile, largest) and one-report clusters | The newest `story-clusters` observation on the window's latest day that has one |
 | Repeated reports, topics, unplaced stories, largest topic, DBCV, new clusters unplaced, replies parsed, digests passed, near-copy and related pairs | The map's own counts |
 | Wrong and missed joins (all pairs and pairs on different days), B-Cubed, CEAF-e, near copies | A replay on labelled pairs |

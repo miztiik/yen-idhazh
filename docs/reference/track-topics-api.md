@@ -21,7 +21,9 @@ stages in `declare-tree-stage-contracts.ts`, version `2026-12-27`.
 | POST | `/api/2026-12-27/score-topic-map` | encoder | A named map with each name's faithfulness and every measure judged |
 | POST | `/api/2026-12-27/link-story-sets` | encoder | Story sets to the events the linker forms inside each set, and the topic-stage similarity of named pairs |
 | POST | `/api/2026-12-27/link-story-events` | encoder; stores | A loaded snapshot, the window's stories and their story clusters: each new story cluster joins an event, brings a dormant one back or starts one, and faded events leave the hot state |
+| POST | `/api/2026-12-27/revise-event-tree` | encoder; stores | The window and the workflow run: merges and splits of the window's events, applied once enough runs agree |
 | POST | `/api/2026-12-27/assign-event-topics` | stores | Window events without a topic join the saved topic whose centre is closest, above its cut-off |
+| POST | `/api/2026-12-27/revise-topic-tree` | encoder; stores | The saved map, the mode and the judge's odd-one-out answers: merges and splits of saved topics, unless a full fit is due |
 
 `score-topic-map` refuses another encoder's vectors (`preset_sha256`), because a
 centre only means something in its own space. `build-topic-map` fits again
@@ -31,15 +33,17 @@ instead.
 both the labelled replay and each event's weakest link; it reads no saved map and
 writes nothing.
 
-The tree stages (`link-story-events`, `assign-event-topics` and
-`build-topic-map`) write into the job's open [vector](store-vectors-api.md) and
-[graph](store-graph-api.md) stores and publish nothing; only
-[persist-state](persist-state-api.md) publishes a snapshot, after the stores are
-checkpointed. `link-story-events` opens the stores on the loaded directory and
-downloads the cold months it needs through persist-state, and the other two use
-the stores as it left them. Its answer lists what it weighed for each new story
-cluster, which the score stage asks the judge about, and counts the events it
-brought back and retired.
+The tree stages (`link-story-events`, `revise-event-tree`,
+`assign-event-topics`, `revise-topic-tree` and `build-topic-map`) write into the
+job's open [vector](store-vectors-api.md) and [graph](store-graph-api.md) stores
+and publish nothing; only [persist-state](persist-state-api.md) publishes a
+snapshot, after the stores are checkpointed. `link-story-events` opens the stores
+on the loaded directory and downloads the cold months it needs through
+persist-state, and the others use the stores as it left them. Its answer lists
+what it weighed for each new story cluster, which the score stage asks the judge
+about, and counts the events it brought back and retired; `revise-event-tree`
+answers with the merges and splits it applied, which the judge is asked about
+too.
 
 ## Errors
 
