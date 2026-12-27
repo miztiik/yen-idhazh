@@ -93,7 +93,7 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
             || result.sampling.merge_floor !== description.merge_floor || result.sampling.pair_budget !== description.pair_budget
             || result.sampling.lower_threshold !== Math.max(typed.lower_threshold, result.sampling.lower_anchor)
             || result.sampling.feedback_source !== null
-            || result.histogram.stamp !== description.recipe.recipe_sha256
+            || result.histogram.stamp !== description.recipe.score_sha256
             || result.feedback_outcomes.length !== typed.gaps.length || result.pairs.length > description.pair_budget) {
             throw new Error("Council draw reply differs from its admitted recipe or request");
           }

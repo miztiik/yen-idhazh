@@ -4,7 +4,10 @@ import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { pythonFloat } from "@idhazh/common-contracts/python-float";
 import { BUCKETS } from "@idhazh/common-contracts/story-draw/contract";
+import { z } from "zod";
+import type { RecipeIdentity } from "./declare-cluster-contracts";
 import { Recipe, Settings } from "./declare-cluster-settings";
+import type { EncoderIdentity } from "./declare-encoder-client-contracts";
 
 export const SETTINGS_FILE = "config/cluster-stories/settings.json";
 const json = JSON as JSON & { rawJSON(value: string): unknown };
@@ -98,6 +101,28 @@ export function identifyClusterRecipe(recipe: Recipe) {
     histogram_bins: recipe.histogram_bins,
   });
   return createHash("sha256").update(normalized).digest("hex");
+}
+
+// Only the encoder fields that change a vector; runtime floors, threads and the changelog do not.
+const ScoringEncoder = z.object({
+  model_id: z.string(), revision: z.string(), runtime: z.string(), prefix: z.string(),
+  dimensions: z.int(), max_tokens: z.int(), assets: z.array(z.object({ sha256: z.string() })),
+});
+
+/** Name only what scores a pair or admits it, so a merge rule, draw or setup edit keeps the judge's evidence. */
+export function identifyClusterScore(recipe: Recipe, encoderPreset: unknown) {
+  const { assets, ...encoder } = ScoringEncoder.parse(encoderPreset);
+  return createHash("sha256").update(JSON.stringify({
+    representation: recipe.representation, vector_format: recipe.vector_format,
+    group_identical_titles: recipe.group_identical_titles, cosine_weight: recipe.policy.cosine_weight,
+    window_hours: recipe.window_hours, allow_undated_same_day: recipe.allow_undated_same_day,
+    ...encoder, assets: assets.map(asset => asset.sha256).sort(),
+  })).digest("hex");
+}
+
+export async function readRecipeIdentity(root: string, recipe: Recipe, encoder: EncoderIdentity): Promise<RecipeIdentity> {
+  const preset = await readJson(await resolveClusterConfig(root, recipe.encoder_preset_file));
+  return { recipe_sha256: identifyClusterRecipe(recipe), score_sha256: identifyClusterScore(recipe, preset), encoder };
 }
 
 export async function readClusterRecipeIdentity(root: string, settingsFile: string) {
