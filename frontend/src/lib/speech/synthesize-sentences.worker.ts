@@ -1,16 +1,13 @@
 /** What samples and word weights does one sentence make, in the voice asked for? */
 import { readVoiceTunings, tuneSentence, type VoiceTuning } from './apply-voice-tuning';
 import { VoiceRequestSchema, type VoiceReply, type VoiceRequest, type WorkerConfig } from './declare-voice-messages';
+import { chooseWordSounds } from './choose-word-sounds';
 import { fetchVoiceFiles, isStored, type Progress } from './fetch-voice-files';
 import { weighWords } from './time-words';
 import { createEngine, relaxedSimdSupported, type PdnEngine } from './vendor/mesm-tts/engine/pdn.mjs';
-import { setEspeak } from './vendor/mesm-tts/frontend/espeak_chain.mjs';
-import { g2p, useFullLexicon } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
+import { g2p } from './vendor/mesm-tts/frontend/misaki_lite.mjs';
 import { parsePlx2 } from './vendor/mesm-tts/frontend/plx2.mjs';
 import { loadTokenizer, tokenize } from './vendor/mesm-tts/frontend/tokenizer.mjs';
-
-// The compact lexicon holds every word, so the second-choice lexicon stays empty.
-const NO_LEXICON = { get: () => undefined, has: () => false, raw: () => undefined };
 
 type Runtime = { wasm: Uint8Array; relaxed: boolean; tunings: Map<string, VoiceTuning> };
 
@@ -75,10 +72,8 @@ async function startRuntime(voice: string): Promise<Uint8Array> {
 		files.map(address),
 		report(voice)
 	);
-	useFullLexicon(parsePlx2(lexicon!, { wasmBytes: g2pWasm! }), NO_LEXICON);
+	chooseWordSounds(parsePlx2(lexicon!, { wasmBytes: g2pWasm! }));
 	await loadTokenizer(JSON.parse(new TextDecoder().decode(tokenizer!)));
-	// The publisher's other fallback is GPL eSpeak, which is not shipped: a missed word is read as spelled.
-	setEspeak(async () => ({ phonemize: async (text: string) => text }));
 	runtime = { wasm: wasm!, relaxed, tunings: readVoiceTunings(new TextDecoder().decode(voices!), config.voices) };
 	downloads.set(voice, Promise.resolve(pdn!));
 	held.add(voice);
