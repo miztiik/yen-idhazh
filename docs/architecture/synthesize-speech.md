@@ -113,4 +113,5 @@ files that made it.
 ## See also
 
 - [api-routing.md](../reference/api-routing.md#current-speech-synthesis-family) - route convention and operations.
+- [narrate-the-digest.md](../how-to/narrate-the-digest.md) - the workflow that narrates each day's stories through this service.
 - [repository-layout.md](../reference/repository-layout.md) - where the service and its settings live.

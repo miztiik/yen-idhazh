@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -29,6 +29,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `yen-ai-pipeline.yml` | `Yen-AI-Pipeline` | none | Generate through the independent summary API, stop generation, and report native HHEM and UniEval scores |
 | `ai-pipeline-tests.yml` | `Yen-Summarizers` | none | Generate independent TypeScript summaries, stop generation, and report native HHEM and UniEval scores |
 | `article-illustrator.yml` | `Article illustrator` | none | Sample one reviewed headline prompt for separate model workers, show timing, and attach a direct [HTML comparison](../how-to/compare-digest-illustrations.md#run-on-hosted-workers); no digest write |
+| `narrate-digest.yml` | `Narrate digest` | none | Read one story per section aloud with each voice model, assess the audio and attach a listening file; from `main`, `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows; [how to](../how-to/narrate-the-digest.md) |
 | `model-guardrails-canaries.yml` | `Model guardrails canaries` | none | Run polluted-input canaries and cross-family Gemma 4 12B judging end-to-end over loopback HTTP APIs (`guardrails:8791`, `machine:8788`, `delivery:8789`) without running digest articles |
 | `small-model-tests.yml` | `Small model tests` | none | Run summaries, stances and tags on each configured small model, one task per runner; report speed and answers, and publish the [report page](../how-to/test-a-small-model.md#the-report-page) from `main`; [how to](../how-to/test-a-small-model.md) |
 
