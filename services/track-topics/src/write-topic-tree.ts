@@ -15,7 +15,8 @@ export const captureStoredTree = (tree: TopicTree): StoredTree => ({
 
 const memberEdge = (source_id: string, membership: Membership, at: string, retired: boolean): GraphEdgeInput => ({
   kind: "member_of", source_id, target_id: membership.target_id,
-  weight: membership.weight?.value ?? null, weight_kind: membership.weight === null ? null : "cosine",
+  weight: membership.weight?.value ?? null,
+  weight_kind: membership.weight === null ? null : membership.weight.kind ?? "cosine",
   weight_version: membership.weight?.version ?? null, evidence: {}, created_at: at, retired_at: retired ? at : null,
 });
 
@@ -24,6 +25,8 @@ export async function writeTopicTree(input: {
   stored: StoredTree;
   tree: TopicTree;
   aliases: readonly GraphAlias[];
+  /** Follows and related edges to write or retire. */
+  relations?: readonly GraphEdgeInput[];
   changes: readonly TreeChange[];
   now: string;
 }): Promise<void> {
@@ -49,5 +52,7 @@ export async function writeTopicTree(input: {
   }
   await graph.upsertEdges(edges);
   await graph.writeAliases(input.aliases);
+  // After the merges, which take the merged clusters' links with them.
+  await graph.upsertEdges(input.relations ?? []);
   await graph.recordChanges(input.changes);
 }

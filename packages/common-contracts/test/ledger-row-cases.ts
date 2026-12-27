@@ -378,8 +378,9 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
       treeCaseCases.refuse("a planted case with published stories", {
         case_id: "planted-syndicated-copy", planted_expected: "YES",
       }),
+      treeCaseCases.accept("two linked story clusters", { task: "relation" }),
       treeCaseCases.refuse("a case that could not have been drawn", { sampling_probability: 0 }),
-      treeCaseCases.refuse("an unknown task", { task: "relation" }),
+      treeCaseCases.refuse("an unknown task", { task: "same_topic" }),
       treeCaseCases.refuse("an unknown window", { window: "test" }),
       treeCaseCases.refuse("an unknown cell", { score: 0.9 }),
     ],

@@ -1,12 +1,13 @@
 /** Which sentence of which story is being read aloud, in which voice, and what happens next? */
 import type { BrowserSpeechConfig } from '@idhazh/common-contracts/config-files/browser-speech-config';
-import { VoiceError, type ConnectVoices, type VoiceEngine } from './connect-voice-worker';
+import { VoiceError, type ConnectVoices, type VoiceEngine } from './declare-voice-engine';
 import type { VoiceStatus } from './declare-voice-messages';
-import { encodeWav } from './encode-sentence-audio';
 import { createClipStore, type Clip } from './keep-sentence-clips';
 import { createVoiceMix } from './rotate-voices';
+import type { BrowserVoice } from './speak-with-browser-voice';
 import { splitSentences, type Sentence } from './split-sentences';
 import { wordAt } from './time-words';
+import { unlockSound } from './unlock-sound';
 
 export type ReadingStory = {
 	id: string;
@@ -17,6 +18,8 @@ export type ReadingStory = {
 	texts: readonly string[];
 	/** False skips the story, for example while the page filters it out. */
 	available?: () => boolean;
+	/** Kept only to finish reading after the page's list stopped showing it. */
+	detached?: boolean;
 };
 
 export type StorySentence = Sentence & { part: number };
@@ -40,12 +43,18 @@ export type ReadingState = {
 	rate: number;
 	autoAdvance: boolean;
 	error: 'download' | 'offline' | 'speech' | null;
+	/** Why the browser's own voice is reading, when it is. */
+	fallback: 'download' | 'offline' | 'speech' | 'unsupported' | null;
 };
 
 export type ReaderOptions = {
 	config: BrowserSpeechConfig;
-	connect: ConnectVoices;
+	/** Null where the downloaded voices cannot run, so the browser's own voice reads. */
+	connect: ConnectVoices | null;
+	browserVoice?: BrowserVoice | null;
 	audio: HTMLAudioElement;
+	/** True when the page already let sound start inside a tap. */
+	unlocked?: boolean;
 	/** 'mix' or a voice, as the listener last left it. */
 	choice?: string;
 	saveData?: () => boolean;
@@ -54,10 +63,14 @@ export type ReaderOptions = {
 
 export type StoryReader = ReturnType<typeof createStoryReader>;
 
+function deviceSavesData(): boolean {
+	return (globalThis.navigator as Navigator & { connection?: { saveData?: boolean } })?.connection?.saveData === true;
+}
+
 export function createStoryReader(options: ReaderOptions) {
 	const { config, audio } = options;
 	const known = config.voices.map((voice) => voice.id);
-	const saveData = options.saveData ?? (() => false);
+	const saveData = options.saveData ?? deviceSavesData;
 	const listeners = new Set<(state: ReadingState) => void>();
 	const clips = createClipStore(config.sample_rate);
 	const splits = new WeakMap<ReadingStory, StorySentence[]>();
@@ -65,7 +78,9 @@ export function createStoryReader(options: ReaderOptions) {
 	let engine: VoiceEngine | null = null;
 	let clip: Clip | null = null;
 	let stale = false;
-	let unlocked = false;
+	let unlocked = options.unlocked ?? false;
+	let aloud = false;
+	let startedAt = 0;
 	let run = 0;
 	let frame = 0;
 	let gap: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +102,8 @@ export function createStoryReader(options: ReaderOptions) {
 		unavailable: null,
 		rate: config.default_rate,
 		autoAdvance: config.auto_advance,
-		error: null
+		error: null,
+		fallback: options.connect ? null : 'unsupported'
 	};
 	const isReady = (voice: string) => state.voices.some((status) => status.id === voice && status.ready);
 	const mix = createVoiceMix(state.voice, {
@@ -107,7 +123,7 @@ export function createStoryReader(options: ReaderOptions) {
 	}
 
 	function voiceEngine(): VoiceEngine {
-		engine ??= options.connect({
+		engine ??= options.connect!({
 			downloading: (voice, received, total) => update({ download: { voice, received, total } }),
 			catalogue: (voices) => update({ voices })
 		});
@@ -170,14 +186,41 @@ export function createStoryReader(options: ReaderOptions) {
 		clearTimeout(gap);
 		stopFrames();
 		if (clip) audio.pause();
+		if (aloud) options.browserVoice!.stop();
+		aloud = false;
 	}
 
-	// iOS lets sound start only inside a tap, so the first tap plays one silent sample.
+	// The first tap lets sound start after a download has finished.
 	function unlock(): void {
 		if (unlocked) return;
 		unlocked = true;
-		audio.src = URL.createObjectURL(encodeWav(new Float32Array(1), config.sample_rate));
-		void audio.play()?.catch(() => {});
+		unlockSound(audio, config.sample_rate);
+	}
+
+	function advance(): void {
+		if (state.sentence + 1 < state.sentences.length) void speak(state.story!, state.sentence + 1);
+		else finishStory(state.story!);
+	}
+
+	function speakAloud(token: number): void {
+		if (!options.browserVoice) {
+			fail(new Error('No voice can read on this browser.'));
+			return;
+		}
+		aloud = true;
+		startedAt = performance.now();
+		update({ status: 'playing' });
+		options.browserVoice.speak(state.sentences[state.sentence]!.text, state.rate, {
+			word: (from, to) => {
+				if (token === run && config.highlight_words) update({ word: { from, to } });
+			},
+			end: () => {
+				if (token === run) advance();
+			},
+			fail: () => {
+				if (token === run) fail(new Error('The browser voice stopped.'));
+			}
+		});
 	}
 
 	async function start(token: number): Promise<void> {
@@ -217,6 +260,10 @@ export function createStoryReader(options: ReaderOptions) {
 			upNext: null,
 			error: null
 		});
+		if (state.fallback) {
+			speakAloud(token);
+			return;
+		}
 		const voice = state.voice;
 		try {
 			const made = await clipFor(story, sentence, voice);
@@ -233,6 +280,7 @@ export function createStoryReader(options: ReaderOptions) {
 	}
 
 	function fail(error: unknown): void {
+		const wanted = state.wantsPlay;
 		silence();
 		const downloading = error instanceof VoiceError && error.stage === 'download';
 		if (downloading) {
@@ -241,13 +289,18 @@ export function createStoryReader(options: ReaderOptions) {
 		}
 		console.warn('Reading stopped.', error);
 		const offline = globalThis.navigator?.onLine === false;
-		update({
-			status: 'error',
-			wantsPlay: false,
-			word: null,
-			download: null,
-			error: downloading ? (offline ? 'offline' : 'download') : 'speech'
-		});
+		const cause = downloading ? (offline ? 'offline' : 'download') : 'speech';
+		// The browser's own voice carries on where the downloaded one cannot.
+		if (!state.fallback && options.browserVoice && state.story !== null) {
+			update({ fallback: cause, download: null });
+			if (wanted) void speak(state.story, state.sentence);
+			else {
+				stale = true;
+				update({ status: 'paused' });
+			}
+			return;
+		}
+		update({ status: 'error', wantsPlay: false, word: null, download: null, error: cause });
 	}
 
 	// Mix fetches its next voice only once a listener has heard a whole story in this one.
@@ -260,7 +313,7 @@ export function createStoryReader(options: ReaderOptions) {
 	function finishStory(story: number): void {
 		silence();
 		clip = null;
-		if (state.choice === 'mix') {
+		if (state.choice === 'mix' && !state.fallback) {
 			update({ voice: mix.finishStory(isReady) });
 			fetchNextVoice();
 		}
@@ -271,8 +324,11 @@ export function createStoryReader(options: ReaderOptions) {
 		}
 		update({ status: 'between', wantsPlay: state.autoAdvance, upNext: next, word: null });
 		if (!state.autoAdvance) return;
-		void clipFor(next, 0, state.voice).catch(() => {});
-		gap = setTimeout(() => void speak(next, 0), config.story_gap_ms);
+		if (!state.fallback) void clipFor(next, 0, state.voice).catch(() => {});
+		gap = setTimeout(() => {
+			// The page may have changed its list during the pause.
+			if (state.upNext !== null) void speak(state.upNext, 0);
+		}, config.story_gap_ms);
 	}
 
 	function switchTo(voice: string): void {
@@ -283,9 +339,7 @@ export function createStoryReader(options: ReaderOptions) {
 	}
 
 	audio.addEventListener('ended', () => {
-		if (!clip || audio.src !== clip.url) return;
-		if (state.sentence + 1 < state.sentences.length) void speak(state.story!, state.sentence + 1);
-		else finishStory(state.story!);
+		if (clip && audio.src === clip.url) advance();
 	});
 	audio.addEventListener('pause', () => {
 		// The system paused it (a phone call, unplugged headphones), so the buttons must say so.
@@ -306,6 +360,29 @@ export function createStoryReader(options: ReaderOptions) {
 			reader.stop();
 			stories = next;
 		},
+		/** Replaces the list and reads from `story`; a voice still downloading carries on. */
+		read(next: readonly ReadingStory[], story: number, sentence = 0): void {
+			stories = next;
+			reader.play(story, sentence);
+		},
+		/** Adopts the page's latest list without interrupting what is being read. */
+		follow(next: readonly ReadingStory[]): void {
+			const current = state.story === null ? undefined : stories[state.story];
+			stories = next;
+			if (!current) return;
+			let index = next.findIndex((story) => story.id === current.id);
+			// A story the list no longer shows is finished first, then the list carries on from its start.
+			if (index < 0) {
+				stories = [{ ...current, detached: true }, ...next];
+				index = 0;
+			}
+			const upNext = state.status === 'between' ? following(index, 1) : null;
+			update({
+				story: index,
+				upNext,
+				...(state.status === 'between' && upNext === null && { status: 'ended', wantsPlay: false })
+			});
+		},
 		play(story: number, sentence = 0): void {
 			if (!stories[story]) return;
 			unlock();
@@ -316,7 +393,11 @@ export function createStoryReader(options: ReaderOptions) {
 			clearTimeout(gap);
 			update({ wantsPlay: false, status: state.status === 'playing' ? 'paused' : state.status });
 			stopFrames();
-			if (clip) audio.pause();
+			// The browser voice cannot resume reliably, so Play says the sentence again.
+			if (aloud) {
+				silence();
+				stale = true;
+			} else if (clip) audio.pause();
 		},
 		resume(): void {
 			if (state.story === null || state.wantsPlay) return;
@@ -356,7 +437,9 @@ export function createStoryReader(options: ReaderOptions) {
 				upNext: null,
 				download: null,
 				unavailable: null,
-				error: null
+				error: null,
+				// The next session tries the downloaded voices again.
+				fallback: options.connect ? null : 'unsupported'
 			});
 		},
 		nextStory(): void {
@@ -377,7 +460,8 @@ export function createStoryReader(options: ReaderOptions) {
 			if (state.story === null) return;
 			// After a story has finished, its last sentence is the one to repeat.
 			const finished = state.status === 'between' || state.status === 'ended';
-			const restart = finished || state.sentence === 0 || (clip !== null && audio.currentTime > config.restart_after_seconds);
+			const heard = aloud ? (performance.now() - startedAt) / 1000 : clip ? audio.currentTime : 0;
+			const restart = finished || state.sentence === 0 || heard > config.restart_after_seconds;
 			void speak(state.story, restart ? state.sentence : state.sentence - 1);
 		},
 		retry(): void {
@@ -387,6 +471,8 @@ export function createStoryReader(options: ReaderOptions) {
 			if (!config.rates.includes(rate)) return;
 			audio.playbackRate = rate;
 			update({ rate });
+			// A spoken sentence keeps the speed it started with, so say it again.
+			if (aloud && state.story !== null) void speak(state.story, state.sentence);
 		},
 		stepRate(step: 1 | -1): void {
 			const next = config.rates[config.rates.indexOf(state.rate) + step];
@@ -402,9 +488,12 @@ export function createStoryReader(options: ReaderOptions) {
 		chooseVoice(next: string): void {
 			if (next !== 'mix' && !known.includes(next)) return;
 			const previous = state.choice;
-			update({ choice: next, unavailable: null });
+			// Picking a voice after the browser's own took over tries the downloaded one again.
+			const returning = options.connect !== null && state.fallback !== null;
+			update({ choice: next, unavailable: null, ...(returning && { fallback: null }) });
 			if (next === 'mix') mix.start(state.voice);
-			else if (next !== state.voice) {
+			if (returning) switchTo(next === 'mix' ? state.voice : next);
+			else if (next !== 'mix' && next !== state.voice) {
 				if (!engine || isReady(next)) switchTo(next);
 				else {
 					void engine.fetch(next).then(

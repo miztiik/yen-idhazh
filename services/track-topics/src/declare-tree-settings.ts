@@ -11,6 +11,12 @@ export const TreeSettingsSchema = z.strictObject({
   recent_members: z.int().min(1).max(20),
   /** Candidate events each search channel returns for one arriving cluster. */
   retrieval_candidates: z.int().min(1).max(100),
+  /** Two story clusters are linked only when their meaning vectors are at least this close and they share a name. */
+  relation_floor: ratio,
+  /** The most story clusters one cluster links to. */
+  edge_fanout: z.int().min(0).max(20),
+  /** Off: the fixed join rule joins even when a fitted scorer is in force. */
+  scorer_enforced: z.boolean(),
   /** A merge or split is applied once this many runs have proposed it. */
   merge_split_agreeing_runs: positive.max(10),
   /** Two events are compared for a merge only when their reports lie at most this many days apart. */

@@ -50,6 +50,7 @@ export function tallyCase(judged: JudgedCase, labels: TreeLabels): Tally {
   const keys = judged.subjects.map(subject => subject.story_key);
   if (!judged.agreed || answer === null || answer === "UNCLEAR") return {};
   if (task === "duplicate_topic") return { duplicate: [answer === "YES" ? weight : 0, weight] };
+  if (task === "relation") return { edge: [answer === "YES" ? weight : 0, weight] };
   // A story the tree no longer holds says nothing about the tree.
   if (keys.some(key => labels.cluster(key) === undefined || labels.event(key) === undefined)) return {};
   const together = (level: keyof TreeLabels, a: string, b: string) => labels[level](a) === labels[level](b);
@@ -90,6 +91,7 @@ const SHARES: Record<string, string> = {
   ])),
   event_intruder_accuracy: "event_intruder", topic_intruder_accuracy: "topic_intruder", topic_duplicate_share: "duplicate",
   event_merge_precision: "event_merge", event_split_precision: "event_split",
+  event_edge_precision: "edge",
 };
 const F_SCORES: Record<string, { precision: string; recall: string; beta: number }> = {
   cluster_b_cubed_f05: { precision: "cluster_bcp", recall: "cluster_bcr", beta: 0.5 },

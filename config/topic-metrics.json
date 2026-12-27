@@ -2,6 +2,7 @@
   "version": "2026-12-27",
   "changelog": [
     {"version": "2026-12-27", "change": "Declare the merge and split counts, their reversals and judged precision."},
+    {"version": "2026-12-27", "change": "Declare judged link precision and the audit of the join scorer's joins."},
     {"version": "2026-12-27", "change": "Declare the judged scores per level and the judge's own health."},
     {"version": "2026-12-27", "change": "Declare the code measures every Track topics run records."}
   ],
@@ -220,6 +221,16 @@
      "meaning": "Share of judged splits where the leaving part's founding report does not belong to the event it left.",
      "unit": "share", "direction": "higher", "target": null, "role": "watch",
      "informs": "The merge and split rules", "cost": "judged", "nightly_sample": 5, "version": "2026-12-27"},
+    {"id": "event_edge_precision", "level": "event", "name": "Linked story cluster precision",
+     "meaning": "Share of judged new follows and related links whose two reports are linked developments.",
+     "unit": "share", "direction": "higher", "target": null, "role": "watch",
+     "informs": "The relation floor and the links a story cluster may hold", "cost": "judged", "nightly_sample": 10,
+     "version": "2026-12-27"},
+    {"id": "event_join_audit_precision", "level": "event", "name": "Scorer joins the audit model confirms",
+     "meaning": "Share of the join scorer's live joins that a second model family also judges to belong to the event.",
+     "unit": "share", "direction": "higher", "target": null, "role": "veto",
+     "informs": "Whether the join scorer in force stays", "cost": "judged", "nightly_sample": 10,
+     "version": "2026-12-27"},
 
     {"id": "topics", "level": "topic", "name": "Topics",
      "meaning": "Topics in the map.",

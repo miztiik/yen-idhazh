@@ -8,6 +8,7 @@ import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/ap
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import { buildTopicMap } from "./build-topic-map";
 import { createTrackTopicsEvent, type TrackTopicsEvent, type TrackTopicsEventData } from "./create-topic-event";
+import type { AppliedSettings } from "./decide-tree-trial";
 import {
   BUILD_TOPIC_MAP_PATH, BuildTopicMapRequestSchema, describeTrackTopicsRoutes, DIGEST_EVENT_PATH,
   DigestEventRequestSchema, DigestEventResponseSchema, HEALTH_PATH, LABEL_TOPIC_PATH, LabelTopicRequestSchema,
@@ -16,7 +17,6 @@ import {
   WriteBriefingRequestSchema, WriteBriefingResponseSchema, LINK_STORY_SETS_PATH, LinkStorySetsRequestSchema,
   type GenerationRecipe, type Story, type TrackTopicsRefusal,
 } from "./declare-topic-contracts";
-import type { TrackTopicsSettings } from "./declare-topic-settings";
 import {
   ASSIGN_EVENT_TOPICS_PATH, AssignEventTopicsRequestSchema, AssignEventTopicsResponseSchema, describeTreeStageRoutes,
   LINK_STORY_EVENTS_PATH, LinkStoryEventsRequestSchema, LinkStoryEventsResponseSchema, PLACE_NEW_STORIES_PATH,
@@ -26,7 +26,7 @@ import {
 } from "./declare-tree-stage-contracts";
 import { digestStoryEvent } from "./digest-story-event";
 import { digestTreeSetting } from "./digest-tree-setting";
-import { describeLinkDecisions } from "./describe-link-decisions";
+import { describeLinkDecisions, describeNewRelations } from "./describe-link-decisions";
 import type { StoryEncoder } from "./encode-story-texts";
 import type { Generate } from "./generate-text";
 import { growStoredTree } from "./grow-stored-tree";
@@ -51,7 +51,7 @@ import { writeBriefing } from "./write-briefing";
 export type TreeStageInputs = StoreAccess & { readDays: (days: readonly string[]) => Promise<readonly Story[]> };
 
 export type TopicAppInputs = {
-  settings: TrackTopicsSettings;
+  settings: AppliedSettings;
   targets: MeasureTargets;
   prompts: { label: string; digest: string; briefing: string };
   encoder: StoryEncoder | null;
@@ -163,7 +163,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
     const encoder = need(input.encoder);
     const tree = need(input.tree ?? null);
     const recipe = nameVectorRecipe(settings.encoder, encoder.identity, tree.precision);
-    const { recipeChanged, growth, tree: grown, lifecycle } = await growStoredTree({
+    const { recipeChanged, growth, tree: grown, relations, lifecycle } = await growStoredTree({
       directory: request.directory,
       storedRecipe: request.stored_recipe,
       recipe,
@@ -175,7 +175,7 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       windowFrom: request.window.from,
       settings: {
         events: settings.events, tree: settings.tree, labelReuseOverlap: settings.cadence.label_reuse_overlap,
-        vectorizer: settings.topics.vectorizer,
+        vectorizer: settings.topics.vectorizer, scorer: settings.scorer ?? null,
       },
       baseSnapshotId: request.base_snapshot_id,
       now: new Date().toISOString(),
@@ -190,8 +190,9 @@ export function createTopicApp(input: TopicAppInputs): ApiApplication {
       new_events: growth.decisions.length - joined,
       recovered_events: lifecycle.recovered,
       retired_events: lifecycle.signed + lifecycle.forgotten,
-      changes: growth.changes.changes().length,
+      changes: growth.changes.changes().length + relations.changes.length,
       decisions: describeLinkDecisions(grown, growth.decisions),
+      relations: describeNewRelations(grown, relations.linked),
     });
   };
 

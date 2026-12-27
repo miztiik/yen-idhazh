@@ -19,6 +19,8 @@
         "compromise": ">=14.19.0",
         "hono": "^4.10.0",
         "ml-hclust": ">=4.0.0",
+        "ml-logistic-regression": ">=2.0.0",
+        "ml-matrix": ">=6.15.1",
         "pure-rand": ">=8.4.2",
         "simple-statistics": "^8.0.0",
         "umap-js": ">=1.4.0",
@@ -82,6 +84,8 @@
     "ml-hclust": ["ml-hclust@4.0.0", "", { "dependencies": { "heap": "^0.2.7", "ml-distance-euclidean": "^3.0.1", "ml-distance-matrix": "^2.0.1", "ml-matrix": "^6.12.1" } }, "sha1-JJlmLEkqDc7Mm1kuJjFpgI2DJHY="],
 
     "ml-levenberg-marquardt": ["ml-levenberg-marquardt@2.1.1", "", { "dependencies": { "is-any-array": "^0.1.0", "ml-matrix": "^6.4.1" } }, "sha512-2+HwUqew4qFFFYujYlQtmFUrxCB4iJAPqnUYro3P831wj70eJZcANwcRaIMGUVaH9NDKzfYuA4N5u67KExmaRA=="],
+
+    "ml-logistic-regression": ["ml-logistic-regression@2.0.0", "", { "dependencies": { "ml-matrix": "^6.5.0" } }, "sha512-xHhB91ut8GRRbJyB1ZQfKsl1MHmE1PqMeRjxhks96M5BGvCbC9eEojf4KgRMKM2LxFblhVUcVzweAoPB48Nt0A=="],
 
     "ml-matrix": ["ml-matrix@6.15.1", "", { "dependencies": { "is-any-array": "^3.0.0", "ml-array-rescale": "^2.0.0" } }, "sha512-DUVxsB+hsXhha9FTp6kQiy6UopxW9F7IXsbWhYVTHRfKdb0UimLYUDYqLQ1WwGPERnp8T5Usbwb47xxkAzSfOg=="],
 

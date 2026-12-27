@@ -9,18 +9,24 @@ import type { VectorClient } from "./call-vector-api";
 import type { Story } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { TopicTree, TreeStory } from "./declare-topic-tree";
+import { nameJoinScorer, type JoinScorer } from "./declare-join-scorer";
 import type { TreeSettings } from "./declare-tree-settings";
 import { markText } from "./find-story-copy";
+import { createJoinEvidence, weighStoryTerms } from "./gather-join-evidence";
 import { holdRunVectors, type RunVectors } from "./hold-run-vectors";
 import { nameJoinRule, type JoinPolicy } from "./join-story-cluster";
 import { keepsName } from "./keep-node-name";
-import { linkClusterEvents, type ArrivingStory, type LinkDecision } from "./link-cluster-events";
+import { linkClusterEvents, type ArrivingStory, type LinkContext, type LinkDecision } from "./link-cluster-events";
 import { listStoryNames } from "./list-story-names";
+import { measureEventActivity } from "./measure-event-activity";
+import { measureOwnTauDays } from "./measure-join-tau";
 import { createTreeVectorReader, type Encode } from "./read-tree-vectors";
+import { createStoryTextsReader } from "./read-story-texts";
 import { rebuildEventVectors } from "./rebuild-event-vectors";
 import { createChangeLog, type ChangeLog } from "./record-graph-changes";
 import type { RecoverEvent } from "./recover-cold-events";
 import type { ClusterMembership } from "./resolve-cluster-membership";
+import { weighClusterNameRarity } from "./weigh-shared-entities";
 
 export type GrowthInput = {
   tree: TopicTree;
@@ -32,7 +38,13 @@ export type GrowthInput = {
   encode: Encode;
   readDays: (days: readonly string[]) => Promise<readonly Story[]>;
   prefixes: { event: string; topic: string };
-  settings: { events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number };
+  settings: {
+    events: TrackTopicsSettings["events"]; tree: TreeSettings; labelReuseOverlap: number;
+    /** The topic vectorizer's word pattern, which the join evidence and event signatures split text by. */
+    vectorizer: Pick<TrackTopicsSettings["topics"]["vectorizer"], "token_pattern">;
+    /** The join scorer in force; null joins by the fixed rule. */
+    scorer: JoinScorer | null;
+  };
   baseSnapshotId: string | null;
   now: string;
   /** Builds how a dormant event comes back, over this run's vectors and changes. */
@@ -99,11 +111,12 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     anchored_similarity: settings.events.anchored_similarity, anchored_shared: settings.events.anchored_shared,
     recent_members: settings.tree.recent_members, retrieval_candidates: settings.tree.retrieval_candidates,
   };
-  const ruleVersion = nameJoinRule({
+  const fixedRuleVersion = nameJoinRule({
     founder_floor: policy.founder_floor, link_similarity: policy.link_similarity,
     anchored_similarity: policy.anchored_similarity, anchored_shared: policy.anchored_shared,
     recent_members: policy.recent_members,
   });
+  const ruleVersion = settings.scorer === null ? fixedRuleVersion : nameJoinScorer(settings.scorer);
   const changes = createChangeLog({ baseSnapshotId: input.baseSnapshotId, decidedAt: input.now, ruleVersion });
   const fresh = input.stories.filter(story => !tree.stories.has(story.story_id));
   const destinations = await clusterDestinations(input, fresh);
@@ -154,9 +167,26 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     .filter(([story, cluster]) => tree.stories.has(story) && tree.stories.get(story)!.cluster_id !== cluster));
   // A cluster losing reports takes its new ones before the moves, so it is never merged away and then made again.
   const losing = new Set([...moving.keys()].map(story => tree.stories.get(story)!.cluster_id));
-  const linking = {
-    tree, vectors, run, changes, policy, ruleVersion, baseSnapshotId: input.baseSnapshotId,
-    recover: input.recovery?.({ run, changes, policy }),
+  const published = new Map(input.stories.map(story => [story.story_id, story]));
+  const evidence = createJoinEvidence({
+    weigh: weighStoryTerms([...[...tree.stories.values()].flatMap(story => {
+      const found = published.get(story.id);
+      return found === undefined ? [] : [{ id: story.id, text: documentText(found), names: story.names }];
+    }), ...arrivals], settings.vectorizer.token_pattern),
+    rarity: weighClusterNameRarity([...tree.stories.values(), ...arrivals]),
+    readStoryTexts: createStoryTextsReader(vectors, new Map(arrivals.map(story => [story.id, story.text]))),
+  });
+  // Each event's rhythm before this run's stories join it.
+  const rhythm = measureEventActivity(tree, Date.parse(input.now), settings.tree);
+  // A dormant event comes back by the fixed rule, so the changes its recovery records name that rule.
+  const byFixedRule: ChangeLog = {
+    ...changes, record: entry => changes.record({ ...entry, rule_version: fixedRuleVersion }),
+  };
+  const linking: LinkContext = {
+    tree, vectors, run, changes, policy, ruleVersion, fixedRuleVersion, baseSnapshotId: input.baseSnapshotId,
+    scorer: settings.scorer, evidence,
+    tauDays: event => rhythm.get(event.id)?.tau_days ?? measureOwnTauDays(tree, event, settings.tree),
+    recover: input.recovery?.({ run, changes: byFixedRule, policy }),
   };
   await linkClusterEvents(linking, arrivals.filter(story => losing.has(story.cluster_id)));
   const moves = await applyClusterMoves({
@@ -173,7 +203,5 @@ export async function growTopicTree(input: GrowthInput): Promise<Growth> {
     linking, [...arrivals.filter(story => !losing.has(story.cluster_id)), ...moves.arrivals]);
   renameMovedEvents(tree, changes, moves.touched, settings.labelReuseOverlap);
 
-  return {
-    run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length,
-  };
+  return { run, changes, aliases: [...moves.aliases, ...eventAliases], decisions, unresolved: fresh.length - rows.length };
 }

@@ -13,12 +13,14 @@
 	let sheet: HTMLDivElement | undefined = $state();
 
 	const mixed = $derived(reading.choice === 'mix');
-	const speaking = $derived(config.voices.find((voice) => voice.id === reading.voice)?.label ?? reading.voice);
+	const speaking = $derived(
+		reading.fallback ? 'Browser' : (config.voices.find((voice) => voice.id === reading.voice)?.label ?? reading.voice)
+	);
 
 	function note(id: string): string {
 		const { download } = reading;
 		if (download?.voice === id && download.total > 0) return `${Math.round((download.received / download.total) * 100)}%`;
-		if (id === reading.voice) return 'Reading now';
+		if (id === reading.voice && !reading.fallback) return 'Reading now';
 		const status = reading.voices.find((voice) => voice.id === id);
 		return status && !status.ready && status.bytes ? `${Math.round(status.bytes / 1e6)} MB` : '';
 	}
@@ -39,9 +41,9 @@
 	type="button"
 	class="voice-button"
 	popovertarget="listen-voice-menu"
-	aria-label="Voice: {speaking}{mixed ? ', Mix on' : ''}. Change voice"
+	aria-label="Voice: {speaking}{mixed && !reading.fallback ? ', Mix on' : ''}. Change voice"
 >
-	<Icon id={mixed ? 'shuffle' : 'user-round'} size={16} />
+	<Icon id={mixed && !reading.fallback ? 'shuffle' : 'user-round'} size={16} />
 	<span>{speaking}</span>
 </button>
 
@@ -55,6 +57,9 @@
 	ontoggle={focusChoice}
 >
 	<h2 id="listen-voice-title">Voice</h2>
+	{#if reading.fallback}
+		<p class="meta">Your browser's voice is reading. Pick a voice to try downloading it again.</p>
+	{/if}
 	<div class="rows" role="radiogroup" aria-labelledby="listen-voice-title">
 		{#each [{ id: 'mix', label: 'Mix', hint: `New voice every ${config.mix.min_stories}-${config.mix.max_stories} stories` }, ...config.voices] as voice (voice.id)}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

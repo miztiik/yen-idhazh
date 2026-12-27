@@ -42,9 +42,10 @@ The tree stages (`link-story-events`, `revise-event-tree`,
 checkpointed. `link-story-events` and `place-new-stories` open the stores on the
 loaded directory and download the cold months they need through persist-state,
 and the others use the stores as they left them. Their answer lists what they
-weighed for each new story cluster, which the score stage asks the judge about,
-and counts the events they brought back and retired; `revise-event-tree` answers
-with the merges and splits it applied, which the judge is asked about too.
+weighed for each new story cluster and the story cluster links they made, which
+the score stage asks the judge about, and counts the events they brought back and
+retired; `revise-event-tree` answers with the merges and splits it applied, which
+the judge is asked about too.
 
 `place-new-stories` refuses a snapshot made with another encoder recipe (event
 code `RECIPE_CHANGED`): only a map run embeds the whole tree again. It merges and

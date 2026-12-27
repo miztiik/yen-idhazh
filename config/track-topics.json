@@ -2,10 +2,10 @@
   "version": "2026-12-27",
   "changelog": [
     {"version": "2026-12-27", "change": "Merge and split events and topics once two runs agree."},
+    {"version": "2026-12-27", "change": "Link story clusters that share names, and join by a fitted scorer once one clears its gates."},
     {"version": "2026-12-27", "change": "Let events fade and come back: declare the activity, state, signature and cold-memory settings."},
     {"version": "2026-12-27", "change": "Grow the strict topic tree: declare its joining and memory settings, and drop the anchor-veto ceiling."},
-    {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."},
-    {"version": "2026-12-25", "change": "Keep topics between weekly fits, or until new stories stop fitting them, and write a briefing."}
+    {"version": "2026-12-27", "change": "Fit topics in TypeScript, and keep only the map-only targets: the metric registry holds the others."}
   ],
   "window_days": 14,
   "published_root": "frontend/public/digest",
@@ -43,6 +43,9 @@
     "founder_floor": 0.75,
     "recent_members": 5,
     "retrieval_candidates": 15,
+    "relation_floor": 0.7,
+    "edge_fanout": 3,
+    "scorer_enforced": true,
     "tau_median_multiple": 3,
     "tau_prior_gaps": 3,
     "tau_min_days": 1,
