@@ -60,7 +60,7 @@ test("the native HTTP draw retains its recipe across dates, refuses invalid inpu
     const cluster = await owner.connection();
     const first = await cluster.draw(request, new AbortController().signal);
     expect(first.recipe).toEqual(cluster.recipe.recipe);
-    expect(first.histogram.stamp).toBe(cluster.recipe.recipe.recipe_sha256);
+    expect(first.histogram.stamp).toBe(cluster.recipe.recipe.score_sha256);
     expect(first.pairs).toEqual([]);
     const invalid = { ...request, extra: true };
     await expect(cluster.draw(invalid, new AbortController().signal)).rejects.toThrow();

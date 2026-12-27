@@ -38,6 +38,7 @@ export function describeClusterRoutes(settings: Settings) {
     info: {
       title: settings.host.title, version: settings.host.schema_version,
       "x-schema-changelog": [
+        { version: "2026-12-27", change: "Publish score_sha256, the identity of what scores or admits a pair." },
         { version: "2026-12-15", change: "Add leased record-story-clusters ledger operation." },
         { version: "2026-12-11", change: "Add assemble-story-day and report diagnostics, timings, and cache hits." },
         { version: "2026-12-08", change: "Identify the verified native text encoder." },

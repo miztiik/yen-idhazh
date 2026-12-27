@@ -24,7 +24,7 @@ import {
 } from "./declare-cluster-paths";
 import { compareIdentities } from "./declare-cluster-identity";
 import {
-  identifyClusterRecipe, loadClusterRecipe, loadClusterSettings,
+  loadClusterRecipe, loadClusterSettings, readRecipeIdentity,
   resolveClusterConfig, SETTINGS_FILE,
 } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
@@ -163,10 +163,7 @@ export async function ownClusterListener(input: {
   const settings = await loadClusterSettings(settingsPath);
   const recipe = await loadClusterRecipe(realRoot, settings);
   const binding = await readEncoderBinding(realRoot, recipe.encoder_preset_file, encoderBindingPath);
-  const expected: RecipeIdentity = {
-    recipe_sha256: identifyClusterRecipe(recipe),
-    encoder: binding.encoder,
-  };
+  const expected: RecipeIdentity = await readRecipeIdentity(realRoot, recipe, binding.encoder);
   const startupSignal = input.signal === undefined
     ? AbortSignal.timeout(settings.startup_timeout_ms)
     : AbortSignal.any([input.signal, AbortSignal.timeout(settings.startup_timeout_ms)]);

@@ -77,8 +77,8 @@ than adding presentation matrices. Deliberately missing responses are named
 expected failures; unrelated console errors and missing files still fail.
 
 The launcher checks the dependencies the selection needs before waiting for a
-test slot. A logic-only run does not probe Python packages or run pytest. It
-uses the existing Python standard-library lock helper for coordination only.
+test slot. A logic-only run does not probe Python packages or run pytest, and
+the lock needs only Node.
 A few logic specs build the canary day or file a fixture night through the
 ledger door, so `services/serve-pipeline-apis` and `services/cluster-stories`
 need their locked Bun packages installed, as CI's site job installs them before
@@ -1230,20 +1230,20 @@ machine. Wrap the three gates measured as CPU-bound so at most five of them run
 at once across every worktree:
 
 ```powershell
-python backend/utilities/gate_lock.py -- python -m pytest
-python backend/utilities/gate_lock.py -- npm run build
-python backend/utilities/gate_lock.py -- npm run test:browser
+node frontend/scripts/lock-heavy-gates.ts -- python -m pytest
+node frontend/scripts/lock-heavy-gates.ts -- npm run build --prefix frontend
+node frontend/scripts/lock-heavy-gates.ts -- npm run test:browser --prefix frontend
 ```
 
 `--seats N` sets how many may run at once; the default is 5. One seat made every
 agent on the box queue behind every other, and that wait cost more than the
 contention it prevented. Each seat is its own lock file; seat 1 keeps the name
-`yen-idhazh-gate.lock`, so a branch that predates seats still contends on it.
+`yen-idhazh-gate.lock`, so an older checkout still contends on it.
 
 `ruff`, `mypy`, `svelte-check` and `bundle-gate` stay unwrapped:
 serialising a gate that finishes in seconds only adds waiting. The tool reads no
-configuration and imports nothing from `idhazh`, so any supported Python runs it
-from a fresh clone. **CI never takes it** - a runner is one job alone on its own
+configuration and imports only Node built-ins, so Node runs it from a fresh
+clone. **CI never takes it** - a runner is one job alone on its own
 machine (Guardrail #2), so nothing about a CI run moves. A caller that has to wait
 prints who holds each seat, from which worktree, running what, and for how long,
 every 30 seconds. And it cannot fail your gate: a lock whose holder died is
@@ -1264,7 +1264,7 @@ debugging run. Disabling the plugin alone does not remove `-n auto` from the
 configured arguments.
 
 ```powershell
-python backend/utilities/gate_lock.py -- python -m pytest -n auto
+node frontend/scripts/lock-heavy-gates.ts -- python -m pytest -n auto
 ```
 
 Tests that bind a port use an ephemeral one. Generated inputs stay outside
@@ -1287,7 +1287,7 @@ anywhere has to be repointed.
 
 **`-n 0` is faster for a small subset**, because the worker pool costs
 several seconds to start and that is most of what a small run pays. Time every
-run through `gate_lock.py --seats 1`, so no sibling gate can land inside a timing.
+run through `lock-heavy-gates.ts --seats 1`, so no sibling gate can land inside a timing.
 
 **Read the ratio rather than the seconds.** The whole-suite spread is 45.9 s on
 a 155.4 s mean - 30 percent of itself, and that is the shared box rather than
@@ -1843,10 +1843,6 @@ Guardrail #8.
 
 ## What the shared gate lock and the preview port are, measured
 
-Both came out of a run of the gates on a shared machine, and both are
-correctness results rather than timings - a port collision count and a race
-count, neither of which a faster box would change.
-
 ### The preview port derivation
 
 `playwright.config.ts` hashes its own directory into a port between 20000 and
@@ -1857,32 +1853,17 @@ sums. A character sum would have put them adjacent and rebuilt the clustering
 the change exists to remove. About 1 percent of checkout pairs still collide by
 birthday arithmetic, and `PREVIEW_PORT` is the override for those.
 
-### The lock's own correctness, and two defects it had
+### Why the lock is built this way
 
-The lock's oracle is "K real callers, and no two of them overlap". It failed
-once in CI, so it was reproduced with a harness that starts K real callers on
-one lock, each writing its own monotonic `(start, end)` pair:
-
-| K | wait | rounds | rounds with two callers holding at once |
-| --- | --- | --- | --- |
-| 5 | 0.05 s | 20 | 0 |
-| 20 | 0.05 s | 50 | **4** |
-
-The 50-round run took 715.92 s. The four overlaps ran 3.0, 12.2, 26.8 and
-39.5 ms into holds of 50.6 to 58.6 ms; the 3.0 ms one is the CI signature - two
-callers starting 3 ms apart and running the whole hold together. The same 50
-rounds surfaced a second defect nobody had filed: **61 callers of 1,000 died
-with a traceback and a non-zero exit**, across 36 of the 50 rounds. On Windows a
-name whose last handle is closing is "delete pending", and every create on it is
-refused with access denied rather than with "it already exists".
-
-Both are fixed. The record is now linked into place with `os.link` rather than
-created and then written, and the stale-lock delete runs under a second
-exclusive create. A refused create is a lost create, not a crash. `release`
-deliberately does not take the second seat: it would cost six file operations on
-every hand-over to cover a case that needs a gate still running 7,200 s in -
-**6.6x the longest gate ever measured here** - and with twenty callers spinning
-it took a hand-over from 0.7 s to about 10 s.
+The claim is that no more callers hold seats at once than there are seats, and
+`frontend/scripts/tests/lock-heavy-gates.test.mjs` checks it with real
+processes. The record is linked into place rather than created and then
+written, so no caller reads an empty lock and judges it wreckage. A stale lock
+is deleted only under a second exclusive create, so two callers cannot both
+remove it. On Windows a name whose last handle is closing refuses every create
+with access denied, which the lock reads as taken rather than as a crash.
+Release does not take that second seat: only a gate still running past the
+7,200 s reclaim line could lose its lock to another caller.
 
 ## The bundle gate
 

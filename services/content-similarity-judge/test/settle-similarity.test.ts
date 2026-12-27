@@ -188,6 +188,7 @@ test("settlement follows thresholds from the prepared recipe, not a prior stored
   history.pack("threshold-history", earlier.date);
   const scorer = recipeScorer({
     recipe_sha256: "a".repeat(64),
+    score_sha256: "e".repeat(64),
     encoder: { model_id: "google/embeddinggemma-2", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
       runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 8192 },
   });
