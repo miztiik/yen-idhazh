@@ -345,18 +345,18 @@ Turning it off restores the standard views and skips the trial's queries.
 Remove trial-only views and reads after the usage review unless chosen to stay.
 
 - **Pairs drawn and returned:** The daily coverage bars distinguish agreed YES
-  (green), agreed NO (red) and agreed UNCLEAR (warm amber). These name answers,
+  (green), agreed UNCLEAR (warm amber) and agreed NO (red). These name answers,
   not success or failure, and hold across the judge charts and plot presets.
   Split answers are slate because neither answer was agreed; refused,
   unclassified and missing returns keep their neutral
-  fills. The coverage stack places agreed YES at the base, then agreed
-  UNCLEAR and split answers, then agreed NO. Refused, unclassified and no
-  return remain separate above the verdicts. The coverage and interval
+  fills. Every judge chart, legend and table reads in one order: agreed YES,
+  agreed UNCLEAR, agreed NO, split, refused, then unclassified and no return.
+  The coverage stack reads that order from the top. The coverage and interval
   charts share one exact-attempt draw projection. The panel explains the [judge's three
   answers and two story orders](how-the-content-similarity-judge-follows-its-thresholds.md#how-the-judge-reads-a-pair).
 - **Answers by score range:** Each horizontal stack is 100% of the original
-  draw in that band, with its exact draw count beside it. Agreed YES, NO,
-  UNCLEAR, split, refused and unreturned are disjoint. An unsampled gap has
+  draw in that band, with its exact draw count beside it. Agreed YES,
+  UNCLEAR, NO, split, refused and unreturned are disjoint. An unsampled gap has
   no stack. The **draw ranges and bounds by date** plot uses actual saved
   intervals and count-scaled composition ticks in the verdict colors. The
   stepped lines show sampling references; open diamonds mark changes to the learned bounds after
@@ -366,36 +366,34 @@ Remove trial-only views and reads after the usage review unless chosen to stay.
   of the plot when that expands the range of interest. A scale mark labels
   that transition. Exact slice counts and fit support are compact tables.
 - **Verdict and entropy heatmaps:** Date and fixed score band locate
-  separate agreed YES, NO, UNCLEAR and split percentages over all recorded
-  pair rows. Each percentage scale runs from 0% to 100% in its outcome hue.
+  separate agreed YES, UNCLEAR, NO and split percentages over all recorded
+  pair rows. Each percentage scale runs from blank at 0% to the full outcome
+  color at 100%. A score band no pair reached in the shown dates is left out.
   Entropy instead uses only two valid orders per pair and groups split with
   agreed UNCLEAR. One populated group gives zero bits; equal thirds give
-  `log2(3)` bits. The scale goes from muted red for one group through yellow
-  to light green for an even mix. The midpoint and Agreed UNCLEAR share
-  paint, not meaning: the scale measures entropy, not verdict identity
-  or accuracy. Show support and distinguish zero from no evidence. Changes in
-  the mix or in recorded settings are not proof of judge drift. Negative
-  scores occupy an underflow band in these heatmaps.
+  `log2(3)` bits. Its scale runs from blank to a color no verdict uses, so a
+  mixed cell never reads as an answer: the scale measures entropy, not verdict
+  identity or accuracy. Show support and distinguish zero from no evidence.
+  Changes in the mix or in recorded settings are not proof of judge drift.
+  Negative scores occupy an underflow band in these heatmaps.
 - **Score zone matrix and precision vs recall:** The matrix crosses agreed
   judge outcomes and split answers with the three pipeline score zones from
   the saved draw bounds. It excludes refusals and prints counts
-  and row shares. The scatter is for one selected digest, not a time trend.
+  and row shares. A cell's fill is its share of the row at full strength, and
+  the count keeps its own ground so it stays readable. The scatter is for one selected digest, not a time trend.
   It uses equally scored agreed YES/NO pairs together, and marks the lower
   and upper draw bounds, reporting cutoff and saved 90% recall point with
   filled shapes. Neither view measures accuracy against human labels.
-- **Canaries:** Three timelines, one per saved expected answer (YES, UNCLEAR,
-  NO), align a blue 0%-100% match line above daily blocks in the verdict colors.
-  Each block uses that digest attempt's saved expected pairs as its denominator. Agreed YES is
-  above UNCLEAR and NO is at the bottom; changed, invalid and missing replies
-  have separate bands. Both replies must match the saved answer to count as a
-  match. Invalid or missing replies yield open points outside the connected
-  line, not ordinary zeroes. A missing saved key leaves a gap. The line
-  connects only adjacent complete digests with the same recorded canary-set
-  version; dashed dividers mark version changes. Selected-day details show
-  the counts and each pair's expected, original and reversed answers. Counts
-  and kappa use the saved agent-labelled key, not human truth. The existing
-  bounded threshold-history projection supplies the evidence without a
-  separate canary read.
+- **Canaries:** One row per known-answer pair, grouped by saved expected answer
+  (YES, UNCLEAR, NO), with one square per UTC day, under a row of daily matched
+  counts. A square's color is the answer the pair got: agreed, changed on
+  reversal, invalid or no reply. A hatched square differs from that attempt's
+  saved answer; both replies must match to count as a match. A missing saved
+  key leaves the day empty, and a dotted edge marks a new canary-set version.
+  Selected-day details show each pair's expected, original and reversed
+  answers. Counts and kappa use the saved agent-labelled key, not human truth.
+  The existing bounded threshold-history projection supplies the evidence
+  without a separate canary read.
 
 The trial reads named columns through the same live-aware panel door.
 The heavier pair projection starts near the view, is capped at the configured

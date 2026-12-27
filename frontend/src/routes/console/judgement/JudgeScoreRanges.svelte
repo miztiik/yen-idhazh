@@ -97,7 +97,7 @@
 		<Reserved record panelState={detailState} {width} height={knobs.chart_height} {name} {label}>
 			{#if slices !== null && slices.length > 0}
 				{#if trial}
-					<JudgePercentStacks {slices} {width} height={knobs.chart_height} {thin} {chart} />
+					<JudgePercentStacks {slices} {width} height={knobs.chart_height} {chart} />
 				{:else}
 					<JudgeSliceChart {slices} {width} height={knobs.chart_height} {name} {label} {chart} />
 				{/if}

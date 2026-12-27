@@ -147,7 +147,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'JudgeMetricTrend.svelte', 'JudgeScoreRanges.svelte', 'JudgeSliceChart.svelte',
 		'JudgeCutoffDiagnostics.svelte', 'JudgeDrawHistogram.svelte', 'JudgeDrawIntervals.svelte', 'JudgePairEvidence.svelte', 'JudgePercentStacks.svelte',
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
-		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
+		'judge-canary-grid.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
 	],
 	'src/routes/console/judgement/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],

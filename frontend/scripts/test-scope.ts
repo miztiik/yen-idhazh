@@ -49,7 +49,7 @@ const BUN_TEST_INPUTS = [
 	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
-	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|serve-litert|serve-pipeline-apis|summary-generator|synthesize-speech|top-stories)\//,
+	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|label-items|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|serve-litert|serve-pipeline-apis|summary-generator|synthesize-speech|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	// The Curious chat evaluation type-checks against the scorer's API declarations.
@@ -111,7 +111,7 @@ const TRACK_TOPICS_TEST_INPUTS = [
 	/^services\/(?:track-topics|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
 	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
 	/^services\/(?:cluster-stories|faithfulness-scorer|llama-serving)\/src\//,
-	/^config\/(?:(?:track-topics|topic-quality|hono-server|ledgers)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
+	/^config\/(?:(?:track-topics|topic-quality|topic-metrics|hono-server|ledgers)\.json$|prompts\/track-topics\/|text-encoder\/presets\/embeddinggemma-2-unprefixed-onnx-fp32\.json$)/,
 	/^corpus\/encoder-comparison-1\/judgments\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
@@ -228,7 +228,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			selected = ['backend'];
 			backendFiles.add('backend/tests/contracts/test_label_row_binding.py');
 			reason = 'hand-run labelling tools; their own Bun checks and the Python label binding';
-		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|top-stories)\//.test(path)
+		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|live-telemetry|llama-serving|model-guardrails|pages-publication|persist-state|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
 			|| path === '.github/workflows/llm-council.yml'
@@ -238,6 +238,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === 'config/top-stories.json'
 			|| path === 'config/pages-publication.json'
 			|| path === 'config/live-telemetry.json'
+			|| path === 'config/persist-state.json'
 			|| path === 'config/model-guardrails-canaries.json'
 			|| /^config\/canaries\/model-guardrails\//.test(path)
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {

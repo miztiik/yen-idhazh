@@ -1,5 +1,6 @@
 /** How well do replayed events match the labelled pairs: B-Cubed, CEAF-e, wrong and missed joins, near copies? */
 import { measureExtrinsicQuality } from "../../cluster-stories/src/measure-cluster-quality";
+import type { MetricValue } from "./build-metric-rows";
 import { connectedSets, type LabelledPair } from "./read-labelled-pairs";
 
 const share = (part: number, whole: number) => whole === 0 ? null : part / whole;
@@ -30,7 +31,8 @@ export function scoreLabelledPairs(input: {
       missed: share(same.filter(pair => !joined(pair)).length, same.length),
     };
   };
-  const overall = scored(pairs), nextDay = scored(pairs.filter(pair => pair.days_apart >= 1));
+  const nextDayPairs = pairs.filter(pair => pair.days_apart >= 1);
+  const overall = scored(pairs), nextDay = scored(nextDayPairs);
   const nearCopies = pairs.filter((_, index) => similarity[index]! >= input.nearCopySimilarity);
   const gold = goldEvents(pairs);
   const labelled = new Set(gold.flat());
@@ -48,16 +50,29 @@ export function scoreLabelledPairs(input: {
     missed_join_share: overall.missed,
     next_day_wrong_join_share: nextDay.wrong,
     next_day_missed_join_share: nextDay.missed,
+    next_day_same_pairs: nextDayPairs.filter(pair => pair.same).length,
+    next_day_different_pairs: nextDayPairs.filter(pair => !pair.same).length,
     near_copy_precision: share(nearCopies.filter(pair => pair.same).length, nearCopies.length),
     near_copy_labelled_pairs: nearCopies.length,
   };
 }
 export type LabelledScores = ReturnType<typeof scoreLabelledPairs>;
 
-/** What a row holds when no labelled replay ran. */
-export const UNSCORED: { [Key in keyof LabelledScores]: null } = {
-  labelled_reports: null, labelled_same_pairs: null, labelled_different_pairs: null, b_cubed_precision: null,
-  b_cubed_recall: null, b_cubed_f1: null, ceaf_e_f1: null, wrong_join_share: null, missed_join_share: null,
-  next_day_wrong_join_share: null, next_day_missed_join_share: null, near_copy_precision: null,
-  near_copy_labelled_pairs: null,
-};
+/** The scores as metric values: a share over the pairs or reports it counts, an F1 over itself. */
+export function listLabelledValues(scores: LabelledScores): MetricValue[] {
+  const count = (metric_id: string, ratio: number | null, total: number): MetricValue =>
+    ({ metric_id, numerator: ratio === null ? 0 : Math.round(ratio * total), denominator: total });
+  const mean = (metric_id: string, value: number | null, weight: number): MetricValue =>
+    ({ metric_id, numerator: (value ?? 0) * weight, denominator: value === null ? 0 : weight });
+  return [
+    mean("labelled_b_cubed_precision", scores.b_cubed_precision, scores.labelled_reports),
+    mean("labelled_b_cubed_recall", scores.b_cubed_recall, scores.labelled_reports),
+    mean("labelled_b_cubed_f1", scores.b_cubed_f1, 1),
+    mean("labelled_ceaf_e_f1", scores.ceaf_e_f1, 1),
+    count("labelled_wrong_join_share", scores.wrong_join_share, scores.labelled_different_pairs),
+    count("labelled_missed_join_share", scores.missed_join_share, scores.labelled_same_pairs),
+    count("labelled_next_day_wrong_join_share", scores.next_day_wrong_join_share, scores.next_day_different_pairs),
+    count("labelled_next_day_missed_join_share", scores.next_day_missed_join_share, scores.next_day_same_pairs),
+    count("labelled_near_copy_precision", scores.near_copy_precision, scores.near_copy_labelled_pairs),
+  ];
+}

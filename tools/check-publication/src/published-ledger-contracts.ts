@@ -6,7 +6,7 @@ import {
   CanaryRunRowSchema, CanaryVerdictRowSchema, CollectionPruneRowContract, CouncilRunRecordSchema,
   HostFingerprintRowContract, LiveTelemetryRunRowContract, PagesPublicationRowContract,
   SimilarityHoldoutPairSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
-  TaskPerformanceRawContracts, TopicQualityRowContract, VisualPruneRowContract,
+  TaskPerformanceRawContracts, TopicMetricsRowContract, TopicQualityRowContract, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema, type LogicalField, type LogicalType } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
@@ -34,6 +34,7 @@ const nativeContracts: Readonly<Record<string, ContractSource>> = {
   "host-fingerprint": HostFingerprintRowContract,
   "visual-prunes": VisualPruneRowContract,
   "topic-quality": TopicQualityRowContract,
+  "topic-metrics": TopicMetricsRowContract,
 };
 
 export function typeToLogical(type: PublishedType): LogicalType {

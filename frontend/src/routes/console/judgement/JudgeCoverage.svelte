@@ -10,6 +10,7 @@
 	import { readoutOf } from '$lib/charts/readout';
 	import { drawCoverageByOutcome } from '$lib/console/judge-draw';
 	import { judgeCoverage, judgeNumber, judgeShare, judgeSlices, judgeStatus, SAMPLE_STATUS, type JudgeReading } from '$lib/console/judge-observations';
+	import { PAIR_OUTCOMES } from '$lib/console/judge-pair-evidence';
 	import type { PanelState } from '$lib/console/waiting';
 	import type { Row } from '$lib/data/ledger';
 	import { longDate } from '$lib/format';
@@ -40,11 +41,11 @@
 		{ label: 'Other returned', token: OUTCOME_STYLE.unclassified.token, part: 'other' },
 		{ label: 'Did not return', token: OUTCOME_STYLE.missing.token, part: 'lost' }
 	] as const;
-	const outcomeParts = ['yes', 'unclear', 'split', 'no', 'refused', 'unclassified', 'missing'] as const;
+	const outcomeParts = [...PAIR_OUTCOMES, 'unclassified', 'missing'] as const;
 	const verdicts = [
 		{ answer: 'YES', token: OUTCOME_STYLE.yes.token, meaning: 'Both summaries describe the same event.' },
-		{ answer: 'NO', token: OUTCOME_STYLE.no.token, meaning: 'Different events, or one is a follow-up, reaction or analysis.' },
-		{ answer: 'UNCLEAR', token: OUTCOME_STYLE.unclear.token, meaning: 'At least one summary is too vague to tell what happened.' }
+		{ answer: 'UNCLEAR', token: OUTCOME_STYLE.unclear.token, meaning: 'At least one summary is too vague to tell what happened.' },
+		{ answer: 'NO', token: OUTCOME_STYLE.no.token, meaning: 'Different events, or one is a follow-up, reaction or analysis.' }
 	];
 	let measured = $state<number | null>(null);
 	const frame = useChartFrame(() => chart);
@@ -68,7 +69,8 @@
 		const values = outcomes.map((day) => day?.[part] ?? null);
 		return { ...OUTCOME_STYLE[part], values, drawn: values };
 	}));
-	const geometry = $derived(dateSeries(series.map(({ label, token, drawn }) => ({
+	// A stacked column draws its first series at the bottom, so reverse them to read YES first from the top.
+	const geometry = $derived(dateSeries([...series].reverse().map(({ label, token, drawn }) => ({
 		label, token, points: calendar.map((date, day) => ({ date, value: drawn[day] }))
 	})), {
 		frame: frame(width, knobs.chart_height, MARGIN),
@@ -148,7 +150,7 @@
 			<div class="judge-reading">
 				{#if sample && chosen?.binary != null && chosen.returned !== null}
 					{@const usable = chosen.binary + sample.unclear}
-					<p>Sample usability: {exact(usable)} of {exact(chosen.returned)} returned pairs agreed YES, NO or UNCLEAR.
+					<p>Sample usability: {exact(usable)} of {exact(chosen.returned)} returned pairs agreed YES, UNCLEAR or NO.
 						{exact(sample.unclear)} UNCLEAR, {exact(sample.split)} split across orders and {exact(sample.refused)} refused.
 						{#if chosen.lost !== null} {exact(chosen.lost)} drawn pairs did not return.{/if}</p>
 				{/if}

@@ -8,8 +8,8 @@
 	import type { ChartConfig } from '$lib/server/config';
 	import { DRAW_PARTS, OUTCOME_STYLE } from './judge-trial-style';
 
-	let { slices, chart, width, height, thin }: {
-		slices: readonly SliceOutcome[]; chart: ChartConfig; width: number; height: number; thin: number;
+	let { slices, chart, width, height }: {
+		slices: readonly SliceOutcome[]; chart: ChartConfig; width: number; height: number;
 	} = $props();
 	const number = $derived(numberFormatter(chart.number_format));
 	const labelFor = (low: number, high: number) => `${judgeDecimal(low, chart.number_format)} to ${judgeDecimal(high, chart.number_format)}`;
@@ -48,7 +48,7 @@
 		{#if slice === null}
 			Not drawn
 		{:else}
-			{number(slice.drawn, { exact: true })} drawn{slice.drawn < thin ? ' (thin)' : ''}
+			{number(slice.drawn, { exact: true })} drawn
 		{/if}
 	{/snippet}
 </PartsOfOne>
