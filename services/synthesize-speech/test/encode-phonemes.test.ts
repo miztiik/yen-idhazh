@@ -31,6 +31,18 @@ test("a long sentence is cut after a comma inside the window, and tags stay with
   expect(chunks[0]!.tags.at(-2)).toBe(2);
 });
 
+test("a sentence below the minimum is read with its neighbour, never past the window", () => {
+  const sentence = (phonemes: string): PhonemeToken[] => [
+    { text: "word", phonemes, tag: "NN", space: false },
+    { text: ".", phonemes: ".", tag: ".", space: true },
+  ];
+  const tokens = [...sentence("sˈIəns"), ...sentence("mˈæps")];
+  const vocabulary = { ids: numberSymbols(tokens) };
+  expect(encodeChunks(tokens, vocabulary, 500)).toHaveLength(2);
+  expect(encodeChunks(tokens, vocabulary, 500, 20)).toHaveLength(1);
+  expect(encodeChunks(tokens, vocabulary, 12, 20)).toHaveLength(2);
+});
+
 test("a word no dictionary holds is reported as guessed", () => {
   expect(phonemize("Zyphrolix shares rose.").guessed).toEqual(["Zyphrolix"]);
 });

@@ -1,7 +1,7 @@
 {
   "version": "2026-12-27T02:00",
   "changelog": [
-    {"version": "2026-12-27T02:00", "change": "Add Kokoro-82M; a single-graph voice may name a style file."},
+    {"version": "2026-12-27T02:00", "change": "Add Kokoro-82M, voice style files and a minimum sentence length."},
     {"version": "2026-12-27", "change": "First registry of swappable speech models."}
   ],
   "models": {
@@ -13,6 +13,7 @@
       "sample_rate": 24000,
       "vocab_file": "tokenizer.json",
       "max_phonemes": 510,
+      "min_phonemes": 20,
       "default_voices": ["bf_emma", "bm_george"],
       "voices": {
         "bf_emma": {"gender": "female", "accent": "british", "phonemes": "gb", "file": "onnx/model.onnx", "style_file": "voices/bf_emma.bin"},

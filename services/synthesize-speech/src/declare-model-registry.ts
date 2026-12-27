@@ -23,6 +23,8 @@ const modelCells = {
   sample_rate: z.int().positive(),
   vocab_file: RepoFileSchema,
   max_phonemes: z.int().min(8).max(510),
+  // A sentence with fewer phonemes is read with its neighbour.
+  min_phonemes: z.int().min(0).max(510).optional(),
   default_voices: z.array(VoiceIdSchema).min(1),
 };
 

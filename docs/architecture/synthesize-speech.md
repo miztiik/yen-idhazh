@@ -49,7 +49,9 @@ they came from, and every response names that commit.
 `misaki-js` writes phonemes with the British or American dictionary each voice
 was trained on. A word neither holds is guessed by a small network and listed in
 `guessed_words`. Each sentence is one model call; a sentence longer than the
-model's window is cut after its last comma-like mark that fits.
+model's window is cut after its last comma-like mark that fits. A sentence
+shorter than the model's `min_phonemes` is read with its neighbour, because
+Kokoro-82M garbles very short inputs.
 
 ## Measurements
 
