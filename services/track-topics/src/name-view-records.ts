@@ -5,6 +5,9 @@ import type { ViewFacts } from "./declare-view-facts";
 
 export const NAME_CHARS = 200;
 
+/** What the view reads of a run's topic map. */
+export type ViewMap = Pick<TopicMap, "topics" | "events" | "stories" | "story_groups">;
+
 /** Cut at a word where one ends in the second half of the room. */
 export function clipText(text: string, chars: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -21,7 +24,7 @@ export type ViewNames = {
 };
 
 /** A digest's headline names an event before the tree takes it up, and a retired node keeps the name the view gave it. */
-export function nameViewRecords(facts: ViewFacts, map: TopicMap, previous: TopicTreeView | null): ViewNames {
+export function nameViewRecords(facts: ViewFacts, map: ViewMap, previous: TopicTreeView | null): ViewNames {
   const topics = new Map([
     ...(previous?.topics.flatMap(row => row.topic_id === null ? [] : [[row.topic_id, row.name] as const]) ?? []),
     ...facts.topics.flatMap(row => row.name ? [[row.topic_id, row.name] as const] : []),

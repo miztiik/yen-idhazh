@@ -2,12 +2,11 @@
 import type {
   TopicTreeView, ViewChange, ViewEvent, ViewTopic,
 } from "@idhazh/common-contracts/schemas/topic-tree-view";
-import type { TopicMap } from "./declare-topic-contracts";
 import type { TreeSettings } from "./declare-tree-settings";
 import type { ViewFacts } from "./declare-view-facts";
 import { dayOfChange } from "./draft-view-changes";
 import { draftEventThread, indexClusters } from "./draft-event-thread";
-import type { ViewNames } from "./name-view-records";
+import type { ViewMap, ViewNames } from "./name-view-records";
 import { readEventAnswers } from "./read-event-answers";
 import { traceEventDays, type EventTrace, type TracedStory } from "./trace-event-days";
 
@@ -71,7 +70,7 @@ function carryEvent(input: {
 
 export function draftViewLineage(input: {
   facts: ViewFacts;
-  map: TopicMap;
+  map: ViewMap;
   previous: TopicTreeView | null;
   names: ViewNames;
   changes: readonly ViewChange[];

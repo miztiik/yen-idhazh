@@ -1,18 +1,18 @@
 /** What did the judge say about each report of the newest days' story clusters? */
 import { parseGrouping, type TopicTreeCasesRow, type TopicTreeVerdictsRow } from "@idhazh/common-contracts";
 import type { ReportMark, ViewClusterDay, ViewReport } from "@idhazh/common-contracts/schemas/topic-tree-view";
-import type { TopicMap } from "./declare-topic-contracts";
 import type { ViewFacts } from "./declare-view-facts";
-import { clipText, NAME_CHARS, type ViewNames } from "./name-view-records";
+import { clipText, NAME_CHARS, type ViewMap, type ViewNames } from "./name-view-records";
 
 const TITLE_CHARS = 300;
 /** Which reports a long row keeps first. */
 const KEPT_FIRST: readonly ReportMark[] = ["intruder", "missing", "agreed", "unjudged"];
 
 export type JudgedAnswers = {
-  cases: readonly TopicTreeCasesRow[];
+  cases: readonly (Pick<TopicTreeCasesRow, "case_id" | "task" | "planted_expected">
+    & { subject_ids: readonly { story_key: string }[] })[];
   /** Each question's newest trusted answer, by case id. */
-  answers: ReadonlyMap<string, TopicTreeVerdictsRow>;
+  answers: ReadonlyMap<string, Pick<TopicTreeVerdictsRow, "answer" | "readings_agree">>;
 };
 
 type ViewStory = ViewFacts["stories"][number];
@@ -64,7 +64,7 @@ function yesGroups(keys: readonly string[], partners: ReadonlyMap<string, readon
 
 export function markDayClusters(input: {
   facts: ViewFacts;
-  map: TopicMap;
+  map: ViewMap;
   names: ViewNames;
   judged: JudgedAnswers | null;
   dates: readonly string[];

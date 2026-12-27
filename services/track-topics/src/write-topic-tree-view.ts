@@ -5,13 +5,12 @@ import { writeLogLine } from "@idhazh/common-contracts/write-log-line";
 import {
   TOPIC_TREE_VIEW_PATH, TOPIC_TREE_VIEW_VERSION, TopicTreeViewSchema, type TopicTreeView,
 } from "@idhazh/common-contracts/schemas/topic-tree-view";
-import type { TopicMap } from "./declare-topic-contracts";
 import type { TrackTopicsSettings } from "./declare-topic-settings";
 import type { ViewFacts } from "./declare-view-facts";
 import { draftViewChanges } from "./draft-view-changes";
 import { draftViewLineage } from "./draft-view-lineage";
 import { markDayClusters, type JudgedAnswers } from "./mark-day-clusters";
-import { nameViewRecords } from "./name-view-records";
+import { nameViewRecords, type ViewMap } from "./name-view-records";
 import { windowDates } from "./read-published-stories";
 
 /** Kept in the telemetry directory, so the telemetry artifact carries it to the record job. */
@@ -34,7 +33,7 @@ export async function readPreviousView(root: string): Promise<TopicTreeView | nu
 
 export function draftTopicTreeView(input: {
   facts: ViewFacts;
-  map: TopicMap;
+  map: ViewMap;
   previous: TopicTreeView | null;
   judged: JudgedAnswers | null;
   settings: Pick<TrackTopicsSettings, "tree" | "window_days">;

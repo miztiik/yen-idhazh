@@ -1,0 +1,221 @@
+/** Does a run's console view draw the grown tree: lineage with carried events, threads and judged clusters? */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { deriveUrlKey } from "@idhazh/common-contracts";
+import {
+  TOPIC_TREE_VIEW_PATH, TopicTreeViewSchema, type TopicTreeView,
+} from "@idhazh/common-contracts/schemas/topic-tree-view";
+import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
+import type { Story } from "../src/declare-topic-contracts";
+import { loadTrackTopicsSettings, type TrackTopicsSettings } from "../src/declare-topic-settings";
+import type { ViewFacts } from "../src/declare-view-facts";
+import { draftViewLineage } from "../src/draft-view-lineage";
+import { landTopicView } from "../src/land-topic-view";
+import { markDayClusters } from "../src/mark-day-clusters";
+import { nameViewRecords, type ViewMap } from "../src/name-view-records";
+import { readViewFacts } from "../src/read-view-facts";
+import { draftTopicTreeView, DRAFT_VIEW_FILE, readPreviousView } from "../src/write-topic-tree-view";
+import {
+  NOW, openTreeHarness, repository, runTreeJob, story, TREE, WINDOW, type TreeHarness,
+} from "./run-tree-job";
+
+const RECIPE: EncoderRecipe = {
+  preset: "config/text-encoder/presets/example.json", event_prefix: "event: ", topic_prefix: "topic: ",
+  dimensions: 4, precision: "float32",
+};
+const VECTORS: [string, number[]][] = [["Quake hits port city", [1, 0, 0, 0]], ["Cup final tonight", [0, 0, 1, 0]]];
+const encode = async (texts: readonly string[]) =>
+  texts.map(text => VECTORS.find(([title]) => text.includes(title))?.[1] ?? null);
+const cluster = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+const [QUAKE, CUP] = [cluster(1), cluster(9)];
+const STORIES = [
+  story("news-01", "Quake hits port city", 1), story("news-02", "Quake hits port city", 2, "A second report."),
+  story("news-07", "Cup final tonight", 7), story("news-08", "Cup final tonight", 8, "A second preview."),
+];
+const PLACED = { "news-01": QUAKE, "news-02": QUAKE, "news-07": CUP, "news-08": CUP };
+
+const mapOf = (stories: readonly Story[], extra: Partial<ViewMap> = {}): ViewMap =>
+  ({ topics: [], events: [], story_groups: [], stories: [...stories], ...extra });
+
+let settings: TrackTopicsSettings;
+beforeAll(async () => {
+  settings = { ...await loadTrackTopicsSettings(repository), tree: TREE };
+});
+
+describe("the view of a grown tree", () => {
+  let harness: TreeHarness;
+  beforeEach(async () => {
+    harness = await openTreeHarness();
+  });
+  afterEach(async () => {
+    await harness.close();
+  });
+
+  const readFacts = () => harness.withJob(async clients => {
+    const load = await clients.state.load({ allow_empty_start: false });
+    await clients.graph.open(load.directory);
+    return readViewFacts({
+      graph: clients.graph, window: WINDOW, now: NOW, settings: TREE, lifecycle: { recovered: 0, retired: 0 },
+    });
+  });
+  const draft = (facts: ViewFacts, previous: TopicTreeView | null, map = mapOf(STORIES)) =>
+    draftTopicTreeView({ facts, map, previous, judged: null, settings, runId: "2026-12-24-1", now: NOW });
+
+  test("lists each multi-report event with its thread, and carries a merged one up to the day it merged", async () => {
+    await runTreeJob(harness, { stories: STORIES, placed: PLACED, recipe: RECIPE, encode, settings });
+    const first = draft(await readFacts(), null);
+    expect(first.days.at(-1)).toBe("2026-12-24");
+    expect(first.events.map(event => event.reports)).toEqual([2, 2]);
+    const cup = first.events.find(event => event.clusters[0]!.cluster_id === CUP)!;
+    expect(cup.activity.slice(-5).every(value => value !== null && value > 0)).toBe(true);
+    expect(cup.activity.at(-6)).toBeNull();
+    expect(first.topics.map(topic => [topic.topic_id, topic.events])).toEqual([[null, 2]]);
+    expect(first.cluster_days.map(day => day.clusters.length)).toEqual([0, 0, 0]);
+
+    // The story-cluster service folds the cup reports into the quake's cluster, so the cup event merges away.
+    await runTreeJob(harness, {
+      stories: STORIES, placed: { ...PLACED, "news-07": QUAKE, "news-08": QUAKE }, merged: { [CUP]: QUAKE },
+      recipe: RECIPE, encode, settings,
+    });
+    const second = draft(await readFacts(), first);
+    const quake = second.events.find(event => event.reports === 4)!;
+    expect(second.changes).toMatchObject([{ op: "merge", level: "event", from: [{ id: cup.event_id, name: cup.name }],
+      into: [{ id: quake.event_id }] }]);
+    const carried = second.events.find(event => event.event_id === cup.event_id)!;
+    expect(carried.activity).toEqual(cup.activity);
+  });
+});
+
+/** Facts for one hot event with two reports on the given days. */
+const factsOf = (days: readonly string[], changes: ViewFacts["changes"] = []): ViewFacts => ({
+  version: "2026-12-27", window: WINDOW, read_at: NOW.toISOString(), topics: [{ topic_id: "topic-a", name: "Quakes" }],
+  events: [{ event_id: "event-a", topic_id: "topic-a", name: "Port quake", state: "active", tau_days: 3 }],
+  clusters: [{ cluster_id: "cluster-a", event_id: "event-a", name: "Quake hits port city" }],
+  stories: days.map((day, at) => ({
+    story_id: `story-${at}`, cluster_id: "cluster-a", url_key: deriveUrlKey(`https://example.test/${at}`), day,
+    created_at: `${day}T06:00:00.000Z`, published_at: `${day}T05:00:00.000Z`, contributes: true,
+  })),
+  relations: [], changes, lifecycle: { hot: 1, emerging: 0, active: 1, fading: 0, recovered: 0, retired: 0 },
+});
+
+test("a retired event keeps its recorded days and thins to a hairline on the day it went dormant", () => {
+  const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"];
+  const held: TopicTreeView["events"][number] = {
+    event_id: "event-old", topic_id: "topic-a", name: "Old strike", state: "fading", half_life_days: 2, reports: 3,
+    activity: [1.2, 0.8, 0.6, 0.4], states: [{ from: "2026-12-21", state: "fading" }], five_w1h: [], clusters: [],
+    clusters_left_out: 0, links: [],
+  };
+  const previous = {
+    days: ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"], events: [held], topics: [],
+  } as unknown as TopicTreeView;
+  const facts = factsOf(["2026-12-22", "2026-12-23"], [{
+    change_id: "change-1", op: "dormant", level: "event", subject_id: "event-old", from_ids: [], to_ids: [],
+    weight: null, evidence: {}, reason: "its activity faded", rule_version: "life-test",
+    decided_at: "2026-12-23T23:30:00.000Z",
+  }]);
+  const { topics, events } = draftViewLineage({
+    facts, map: mapOf([]), previous, names: nameViewRecords(facts, mapOf([]), previous), changes: [], days,
+    settings: TREE, window_days: 14,
+  });
+  const old = events.find(event => event.event_id === "event-old")!;
+  expect(old.activity).toEqual([0.8, 0.6, 0.4, null]);
+  expect(old.states).toEqual([{ from: "2026-12-21", state: "fading" }, { from: "2026-12-23", state: "dormant" }]);
+  expect(old.state).toBe("dormant");
+  // Ranked by activity over the view's days; the topic's line adds both.
+  expect(events.map(event => event.event_id)).toEqual(["event-a", "event-old"]);
+  expect(topics).toMatchObject([{ topic_id: "topic-a", name: "Quakes", events: 2 }]);
+  expect(topics[0]!.activity[0]).toBe(0.8);
+});
+
+test("each report of a day's cluster carries the judge's answer, and missed groups are listed", () => {
+  const report = (id: string, clusterId: string, day = "2026-12-24") => ({
+    story_id: id, cluster_id: clusterId, url_key: deriveUrlKey(`https://example.test/${id}`), day,
+    created_at: `${day}T0${id.at(-1)}:00:00.000Z`, published_at: `${day}T0${id.at(-1)}:00:00.000Z`, contributes: true,
+  });
+  const stories = [
+    report("s1", "big"), report("s2", "big"), report("s3", "big"), report("s4", "big"),
+    report("s5", "alone-1"), report("s6", "alone-2"), report("s7", "alone-3"),
+  ];
+  const key = (id: string) => deriveUrlKey(`https://example.test/${id}`);
+  const pair = (caseId: string, a: string, b: string, answer: string, agreed = true) => ({
+    row: { case_id: caseId, task: "same_occurrence" as const, planted_expected: null,
+      subject_ids: [{ story_key: key(a) }, { story_key: key(b) }] },
+    verdict: [caseId, { answer, readings_agree: agreed }] as const,
+  });
+  const asked = [
+    pair("c1", "s1", "s2", "YES"), pair("c2", "s1", "s3", "NO"), pair("c3", "s2", "s5", "YES"),
+    pair("c4", "s6", "s7", "YES"), pair("c5", "s1", "s4", "NO", false),
+  ];
+  const facts = { ...factsOf([]), stories };
+  const [day] = markDayClusters({
+    facts, map: mapOf(stories.map(row => ({ ...story(row.story_id, `Report ${row.story_id}`, 1), date: row.day }))),
+    names: nameViewRecords(facts, mapOf([]), null),
+    judged: { cases: asked.map(one => one.row), answers: new Map(asked.map(one => one.verdict)) },
+    dates: ["2026-12-24"], limits: { clusters: 10, reports: 10 },
+  });
+  expect(day!.clusters).toHaveLength(1);
+  expect(day!.clusters[0]!.reports.map(row => [row.story_id, row.mark])).toEqual([
+    ["s1", "agreed"], ["s2", "agreed"], ["s3", "intruder"], ["s4", "unjudged"], ["s5", "missing"],
+  ]);
+  expect(day!.missed_groups.map(group => group.map(row => row.story_id))).toEqual([["s6", "s7"]]);
+  expect(day!.stood_alone).toBe(3);
+});
+
+describe("landing the view", () => {
+  const home = join(repository, "backend/var/topic-tree-test", randomUUID());
+  const origin = join(home, "origin.git");
+  const checkout = join(home, "checkout");
+  const git = (cwd: string, ...args: string[]) => {
+    const done = Bun.spawnSync(["git", ...args], { cwd });
+    if (done.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${done.stderr.toString()}`);
+    return done.stdout.toString().trim();
+  };
+
+  beforeAll(async () => {
+    await mkdir(checkout, { recursive: true });
+    git(home, "init", "--bare", "--initial-branch=main", origin);
+    git(checkout, "init", "--initial-branch=main");
+    git(checkout, "config", "user.name", "tester");
+    git(checkout, "config", "user.email", "tester@example.invalid");
+    git(checkout, "config", "commit.gpgsign", "false");
+    await writeFile(join(checkout, "README.md"), "scratch\n");
+    git(checkout, "add", "README.md");
+    git(checkout, "commit", "-q", "-m", "first");
+    git(checkout, "remote", "add", "origin", origin);
+    git(checkout, "push", "-q", "origin", "main");
+  });
+  afterEach(() => rm(join(home, "telemetry"), { recursive: true, force: true }));
+  afterAll(() => rm(home, { recursive: true, force: true }));
+
+  const view = (runId: string): TopicTreeView => TopicTreeViewSchema.parse({
+    version: "2026-12-27", generated_at: NOW.toISOString(), run_id: runId, days: ["2026-12-24"],
+    relation_version: null, topics: [], events: [], changes: [], cluster_days: [],
+  });
+  const land = async (runId: string) => {
+    const telemetryRoot = join(home, "telemetry");
+    await mkdir(telemetryRoot, { recursive: true });
+    await writeFile(join(telemetryRoot, DRAFT_VIEW_FILE), JSON.stringify(view(runId)));
+    git(checkout, "pull", "-q", "origin", "main");
+    return landTopicView({
+      root: checkout, telemetryRoot, runId, head: git(checkout, "rev-parse", "HEAD"),
+      committer: { name: "tester", email: "tester@example.invalid" },
+      retry: {
+        deadline_seconds: { default: 60 }, base_step_seconds: 1, ceiling_seconds: 1, ceiling_after: 1,
+        minimum_confirm_seconds: 30,
+      },
+    });
+  };
+  const onMain = () => JSON.parse(git(home, "--git-dir", origin, "show", `main:${TOPIC_TREE_VIEW_PATH}`));
+
+  test("adds the first view and replaces it on a later run, and the next view reads it back", async () => {
+    expect((await land("run-1"))!.status).toBe("landed");
+    expect(onMain().run_id).toBe("run-1");
+    expect((await land("run-2"))!.status).toBe("landed");
+    expect(onMain().run_id).toBe("run-2");
+    git(checkout, "pull", "-q", "origin", "main");
+    expect((await readPreviousView(checkout))!.run_id).toBe("run-2");
+    expect(JSON.parse(await readFile(join(checkout, TOPIC_TREE_VIEW_PATH), "utf8")).run_id).toBe("run-2");
+  });
+});
