@@ -40,6 +40,7 @@
     "./schemas/task-sample-phase": "./src/schemas/task-sample-phase.schema.ts",
     "./config-files/app-config": "./src/schemas/config-files/app-config.schema.ts",
     "./config-files/appearance-config": "./src/schemas/config-files/appearance-config.schema.ts",
+    "./config-files/browser-speech-config": "./src/schemas/config-files/browser-speech-config.schema.ts",
     "./config-files/sources-catalog": "./src/schemas/config-files/sources-catalog.schema.ts",
     "./config-files/watchlist": "./src/schemas/config-files/watchlist.schema.ts",
     "./config-files/story-dataset": "./src/schemas/config-files/story-dataset.schema.ts",

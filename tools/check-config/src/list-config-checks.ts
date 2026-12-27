@@ -3,6 +3,7 @@ import type { ConfigCheck } from "./declare-config-check";
 import type { ConfigTree } from "./read-config-tree";
 import { appConfigCheck } from "./checks/check-app-config";
 import { appearanceConfigCheck } from "./checks/check-appearance-config";
+import { browserSpeechConfigCheck } from "./checks/check-browser-speech-config";
 import { consoleRouteCheck } from "./checks/check-console-routes";
 import { councilCheck } from "./checks/check-council";
 import { gardenerCheck } from "./checks/check-gardener";
@@ -19,7 +20,8 @@ import { textServiceCheck } from "./checks/check-text-services";
 
 /** A config file no check lists is refused when a change adds or edits it; nothing walks config/. */
 export const CONFIG_CHECKS: readonly ConfigCheck[] = [
-  appConfigCheck, appearanceConfigCheck, sourceRegistryCheck, ledgerRegistryCheck, pageCeilingCheck,
+  appConfigCheck, appearanceConfigCheck, browserSpeechConfigCheck,
+  sourceRegistryCheck, ledgerRegistryCheck, pageCeilingCheck,
   modelPresetCheck, gardenerCheck, councilCheck, judgeCheck, serviceSettingsCheck, textServiceCheck,
   modelCallerCheck, studySettingsCheck, promptCheck, consoleRouteCheck,
 ];
