@@ -5,6 +5,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { TopicTreeVerdictsRow, TreeSettingTrialsRow } from "@idhazh/common-contracts";
 import type { EncoderRecipe } from "@idhazh/store-vectors/contracts";
+import { decideTopicTrial } from "../src/decide-topic-trial";
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import type { Story } from "../src/declare-topic-contracts";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
@@ -56,32 +57,31 @@ test("frozen vectors are encoded once, kept in the file and encoded again only f
   expect((await keep(first, { ...RECIPE, topic_prefix: "clusters: " })).encoded).toBe(2);
 });
 
-/** Two subjects of two themes each: a theme's topic vector sits near its subject's, its event vector on its own. */
-const THEMES = [
-  { name: "river flood", subject: 0 }, { name: "dam burst", subject: 0 },
-  { name: "chip tariff", subject: 1 }, { name: "steel duty", subject: 1 },
+/** Two large blobs mix two themes each, so no odd one out is found in them; four small blobs hold one theme each. */
+const BLOBS = [
+  { themes: ["river flood", "rail strike"], size: 32 }, { themes: ["chip tariff", "bank merger"], size: 32 },
+  { themes: ["dam burst"], size: 8 }, { themes: ["steel duty"], size: 8 },
+  { themes: ["vote count"], size: 8 }, { themes: ["heat wave"], size: 8 },
 ];
-const themeOf = (title: string) => THEMES.findIndex(theme => title.includes(theme.name));
+const themeOf = (title: string) => BLOBS.flatMap(blob => blob.themes).findIndex(theme => title.includes(theme));
+const blobOf = (title: string) => BLOBS.findIndex(blob => blob.themes.some(theme => title.includes(theme)));
 const noise = (text: string, length: number) => {
   const bytes = createHash("sha512").update(text).digest();
   return Array.from({ length }, (_, axis) => bytes[axis]! / 255 - 0.5);
 };
-const vectorOf = (text: string) => {
-  if (text.startsWith("event: ")) return noise(text, 64);
-  const theme = themeOf(text);
-  return noise(text, 6).map((value, axis) =>
-    value * 0.1 + (axis === THEMES[theme]!.subject ? 1 : 0) + (axis === 2 + theme ? 0.6 : 0));
-};
-const reports = (first: number) => THEMES.flatMap((theme, at) => Array.from({ length: 8 }, (_, index) =>
-  story(`2026-12-${first + (at + index) % 3}`, `${theme.name} report ${index}`)));
+// Event vectors are unrelated, so each story is its own event; topic vectors sit near their blob.
+const vectorOf = (text: string) => text.startsWith("event: ") ? noise(text, 64)
+  : noise(text, 8).map((value, axis) => value * 0.1 + (axis === blobOf(text) ? 1 : 0));
+const reports = (first: number) => BLOBS.flatMap((blob, at) => Array.from({ length: blob.size }, (_, index) =>
+  story(`2026-12-${first + (at + index) % 3}`, `${blob.themes[index % blob.themes.length]} report ${index}`)));
 
 test("a topic trial is filed, asked, judged and adopted on a sure intruder gain", async () => {
   const loaded = await loadTrackTopicsSettings(root);
   const settings = {
     ...loaded,
-    // The setting in force keeps each subject as one topic; the sweep's smaller clusters split them into themes.
+    // The setting in force needs 12 events a topic, so only the mixed blobs stand; the sweep also keeps the small ones.
     topics: {
-      ...loaded.topics, umap: { ...loaded.topics.umap, n_neighbors: 20 },
+      ...loaded.topics, umap: { ...loaded.topics.umap, n_neighbors: 7 },
       hdbscan: { ...loaded.topics.hdbscan, min_cluster_size: 12, min_samples: 2 },
       sweep: [{ min_cluster_size: 5, min_samples: 2 }],
     },
@@ -101,7 +101,10 @@ test("a topic trial is filed, asked, judged and adopted on a sure intruder gain"
     frozen.push({ set, tree: await replayTreeSetting(set, settings) });
   }
   const scored: string[] = [];
-  const registry = await loadMetricRegistry(root);
+  const committedRegistry = await loadMetricRegistry(root);
+  // Which small blobs the coarse setting leaves unplaced varies, and the band veto has its own test.
+  const registry = { ...committedRegistry, metrics: committedRegistry.metrics.map(metric =>
+    metric.id === "outlier_share" ? { ...metric, target: { at_most: 1 } } : metric) };
   const night = (date: string, trials: TreeSettingTrialsRow[], answers: Map<string, TopicTreeVerdictsRow>):
     TopicTrialInput => ({
     trials, frozen, settings, judged, registry, answers, exclude: new Set(answers.keys()), budget: 40, date,
@@ -137,3 +140,21 @@ test("a topic trial is filed, asked, judged and adopted on a sure intruder gain"
   expect(second.trials[0]!.gain_low).toBeGreaterThan(0);
   expect(new Set(scored).size).toBe(4);
 }, 120_000);
+
+test("a topic candidate is held when any veto is worse", () => {
+  const moved = (gain: number, low: number) => ({ current: 0.3, candidate: 0.3 + gain, gain, low, high: gain + 0.1 });
+  const sure = ["topic_intruder_accuracy", moved(0.3, 0.1)] as const;
+  const decide = (change: Partial<Parameters<typeof decideTopicTrial>[0]>) => decideTopicTrial({
+    tune: new Map([sure]), holdout: new Map([["topic_intruder_accuracy", moved(0, -0.2)]]),
+    unplaced: [{ current: 0.2, candidate: 0.25 }], band: { at_least: 0.15, at_most: 0.3 }, retention: 1,
+    minRetention: 0.5, ...change,
+  }).reason;
+  const adopted = "beat the setting in force, with no veto or holdout worse";
+  expect(decide({})).toBe(adopted);
+  // Moving towards the band is not worse, even from outside it.
+  expect(decide({ unplaced: [{ current: 0.05, candidate: 0.1 }] })).toBe(adopted);
+  expect(decide({ unplaced: [{ current: 0.2, candidate: 0.4 }] })).toContain("unplaced");
+  expect(decide({ retention: 0.4 })).toContain("keep their ID");
+  expect(decide({ tune: new Map([sure, ["topic_duplicate_share", moved(0.2, 0.05)]]) })).toContain("duplicate");
+  expect(decide({ holdout: new Map([["topic_intruder_accuracy", moved(-0.1, -0.3)]]) })).toContain("holdout");
+});
