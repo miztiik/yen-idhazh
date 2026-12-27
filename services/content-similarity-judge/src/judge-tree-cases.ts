@@ -33,7 +33,10 @@ export async function readTreePrompt(root: string, path: string): Promise<TreePr
   return { system: parts[0]!.trim(), reask: parts[1]!.trim() };
 }
 
-type TreeJudgeConfig = Pick<SimilarityConfig, "model"> & { judge: SimilarityConfig["judge"] & { tree_cases: TreeCaseKnobs } };
+type TreeJudgeConfig = Pick<SimilarityConfig, "model"> & {
+  judge: Pick<SimilarityConfig["judge"], "judge_temperature" | "request_timeout_minutes" | "server_overrides">
+    & { tree_cases: TreeCaseKnobs };
+};
 
 const budgetOf = (config: TreeJudgeConfig, task: TreeJudgeTask) => task === "block_grouping"
   ? config.judge.tree_cases.block_reasoning_budget_tokens : config.judge.tree_cases.reasoning_budget_tokens;

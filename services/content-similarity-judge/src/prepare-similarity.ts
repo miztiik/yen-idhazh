@@ -47,14 +47,13 @@ export async function loadSimilarityPreparation(
     z.number().nonnegative().parse(shardSeconds);
     const drawn = Math.ceil(pairBudget / shards);
     const checks = Math.ceil(canaries.pairs.length / shards);
-    const tree = tree_cases.nightly_limit === 0 ? 0 : Math.ceil((tree_cases.nightly_limit + planted.length) / shards);
-    // A tree question reads up to six reports, so it is costed as two pairs.
-    const seconds = (drawn + checks + 2 * tree) * SECONDS_A_JUDGED_PAIR;
+    // Tree cases are left out: they run after the pairs, stop at the deadline and are asked again another night.
+    const seconds = (drawn + checks) * SECONDS_A_JUDGED_PAIR;
     if (seconds > shardSeconds) throw new Error(
       `Similarity needs ${seconds.toFixed(0)} s against ${shardSeconds.toFixed(0)} s of shard time: `
       + `${pairBudget} draw pairs over ${shards} shards is ${drawn} per shard, plus ${checks} `
-      + `of ${canaries.pairs.length} known-answer pairs and ${tree} tree cases at ${SECONDS_A_JUDGED_PAIR} s per pair. `
-      + "Lower the cluster recipe's pair budget or the tree case limit, raise Council shards, reduce the canary count, "
+      + `of ${canaries.pairs.length} known-answer pairs at ${SECONDS_A_JUDGED_PAIR} s per pair. `
+      + "Lower the cluster recipe's pair budget, raise Council shards, reduce the canary count, "
       + "or raise the available shard time within the 6 h job ceiling.",
     );
   }

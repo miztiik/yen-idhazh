@@ -121,7 +121,7 @@ function withTreeAnswers(pairs: SimilarityResult, tree: SimilarityTreeResult): S
     ...pairs,
     model_calls: pairs.model_calls + tree.model_calls, tokens_in: pairs.tokens_in + tree.tokens_in,
     tokens_out: pairs.tokens_out + tree.tokens_out, model_seconds: pairs.model_seconds + tree.model_seconds,
-    outcome: pairs.outcome === "nothing_to_do" && tree.tree_file !== null ? "completed" : pairs.outcome,
+    outcome: pairs.outcome === "nothing_to_do" && tree.tree_file !== null ? tree.outcome : pairs.outcome,
     tree_file: tree.tree_file,
   });
 }
