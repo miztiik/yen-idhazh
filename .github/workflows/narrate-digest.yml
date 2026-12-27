@@ -1,0 +1,148 @@
+name: Narrate digest
+
+# Reads one median-length story per digest section aloud with each voice model, assesses the audio,
+# and records the runner's fingerprint and task performance. Audio stays in the run's artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: Digest day (YYYY-MM-DD); blank takes the latest
+        type: string
+        default: ''
+      models:
+        description: Comma-separated model ids from config/synthesize-speech/models.json; blank takes all
+        type: string
+        default: ''
+      record:
+        description: Land the telemetry rows on main
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: narrate-digest
+  cancel-in-progress: false
+
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+  # Each event is kept whole here; every job that writes it uploads it.
+  IDHAZH_RUN_LOG: /tmp/idhazh/run-log.jsonl
+  RUN_DIR: backend/var/narrate-digest/run
+
+jobs:
+  narrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/machine-apis
+            .github/actions/upload-run-log
+            config
+            frontend/public/digest
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/host-fingerprints
+            services/host-probes
+            services/serve-pipeline-apis
+            services/synthesize-speech
+            services/task-performance
+            tools/narrate-digest
+      - uses: ./.github/actions/machine-apis
+      - name: Install the speech service and the narrator
+        run: |
+          # Bun links each local package, so each needs its own install.
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/synthesize-speech
+          bun install --frozen-lockfile --cwd tools/narrate-digest
+      - name: Narrate, assess and report
+        env:
+          DIGEST_DATE: ${{ inputs.date }}
+          MODELS: ${{ inputs.models }}
+        run: >-
+          bun run --no-install tools/narrate-digest/src/run-narration.ts
+          --date "$DIGEST_DATE" --models "$MODELS" --out "$RUN_DIR"
+      - name: Upload the listening file
+        id: listen
+        if: always() && hashFiles('backend/var/narrate-digest/run/listen.wav') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.RUN_DIR }}/listen.wav
+          # Unzipped, so the link plays in the browser.
+          archive: false
+          retention-days: 30
+      - name: Upload each clip and the report
+        id: clips
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: narration-clips
+          path: |
+            ${{ env.RUN_DIR }}/clips
+            ${{ env.RUN_DIR }}/report.json
+            ${{ env.RUN_DIR }}/summary.md
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
+      - name: Publish the run summary
+        if: always()
+        env:
+          LISTEN_URL: ${{ steps.listen.outputs.artifact-url }}
+          CLIPS_URL: ${{ steps.clips.outputs.artifact-url }}
+        run: |
+          {
+            if [ -n "$LISTEN_URL" ]; then printf '**[Listen to every clip](%s)**\n\n' "$LISTEN_URL"; fi
+            if [ -n "$CLIPS_URL" ]; then printf '[Download each clip and the report](%s)\n\n' "$CLIPS_URL"; fi
+            if [ -f "$RUN_DIR/summary.md" ]; then cat "$RUN_DIR/summary.md"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the telemetry rows
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: narration-telemetry
+          path: |
+            ${{ env.RUN_DIR }}/telemetry/receipts.json
+            ${{ env.RUN_DIR }}/telemetry/state
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+      - uses: ./.github/actions/upload-run-log
+        if: always()
+
+  record:
+    needs: narrate
+    if: >-
+      always() && needs.narrate.result != 'skipped' && github.ref == 'refs/heads/main' && inputs.record
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/publication-runtime
+      - name: Install the telemetry writer
+        run: |
+          set -euo pipefail
+          for package in services/serve-pipeline-apis services/host-fingerprints services/task-performance \
+                         services/host-probes tools/narrate-digest; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        id: telemetry
+        with:
+          name: narration-telemetry
+          path: ${{ env.RUN_DIR }}/telemetry
+      - name: Land this run's host fingerprint and task performance rows
+        if: steps.telemetry.outcome == 'success'
+        run: bun run --no-install tools/narrate-digest/src/record-narration-telemetry.ts --out "$RUN_DIR"
+      - uses: ./.github/actions/upload-run-log
+        if: always()
