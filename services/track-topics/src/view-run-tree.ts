@@ -41,7 +41,10 @@ export async function viewRunTree(input: {
     const { members: named, ...weighed } = decision.candidate;
     // A question needs every member it names to still be published.
     if (!named.every(member => groups.has(member.cluster_id) || members.has(member.cluster_id))) return [];
-    for (const member of named) eventOfGroup.set(member.cluster_id, weighed.event_id);
+    // The map places its own groups; a placement run's decision may name an event a later run moved them from.
+    for (const member of named) {
+      if (!eventOfGroup.has(member.cluster_id)) eventOfGroup.set(member.cluster_id, weighed.event_id);
+    }
     const member_ids = named.map(member => member.cluster_id);
     return [toCaseDecision({ ...decision, candidate: { ...weighed, member_ids } }, group.first_at)];
   });

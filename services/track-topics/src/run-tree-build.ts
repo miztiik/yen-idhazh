@@ -49,8 +49,9 @@ export type TreeBuild = {
 };
 
 /** Runs `work` while the three stores listen, and stops them after it. */
-async function withStores<Result>(
-  build: TreeBuild, work: (origins: Record<StoreService, string>, signal: AbortSignal) => Promise<Result>,
+export async function withStores<Result>(
+  build: Pick<TreeBuild, "root" | "signal">,
+  work: (origins: Record<StoreService, string>, signal: AbortSignal) => Promise<Result>,
 ): Promise<Result> {
   const { root, signal } = build;
   const [listeners, server] = await Promise.all([listStoreListeners(root), loadHonoSettings(root, "track-topics")]);

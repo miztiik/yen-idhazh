@@ -48,7 +48,8 @@ The score step also draws the night's judge cases and files setting trials, and
 the event join floor or topic clustering a trial adopted applies to every later
 run ([judging the topic tree](topic-tree-judging.md)).
 
-Steps 1-6 and 8 need the encoder; step 7 needs llama serving.
+Steps 1-6 and 8 need the encoder; step 7 needs llama serving. A
+[placement run](#after-each-digest-run) takes steps 1 to 4 and 6 only.
 
 ## Running every day
 
@@ -68,12 +69,36 @@ Topic IDs [follow their events](topic-tree.md#ids), never a model's words. A
 saved digest is reused until its event gains a report or loses one it read. A new
 model or prompt writes every name and digest again.
 
+## After each digest run
+
+The `Place new stories` workflow
+([place-stories.yml](../../.github/workflows/place-stories.yml)) starts when a
+`Content refresh` run finishes, so a new story reaches its event and topic the
+same day. It loads the newest snapshot, links the new stories into events, places
+new events into the saved topics, updates event states and publishes the next
+snapshot. Of the models, only the text encoder runs.
+
+| Left to Track topics | Why |
+| --- | --- |
+| Topic fits, names, event digests, the briefing and judging | They ask the local model or cluster the whole window |
+| A changed encoder recipe | It embeds the whole tree again and needs a fit, so a placement run refuses and publishes nothing |
+
+Both workflows share one concurrency group, so only one publishes at a time, with
+`queue: max` so no waiting run is dropped. The digest never waits on either. A
+failed placement leaves the last snapshot, and the next run places what it
+missed.
+
+Each placement files `new_unassigned_share`, the share of its new story clusters
+no saved topic covers, and uploads the joins it weighed and the story cluster
+links it made; the next topic map asks the judge about them beside its own.
+
 ## What a run keeps
 
 | What | Where | For |
 | --- | --- | --- |
 | The tree, its vectors and changes | The `topic-state` release ([what it holds](topic-tree.md#the-state)) | The next run |
 | The map | `topic-state` artifact, 90 days | Reading, and carrying names and digests into the tree |
+| The joins placement runs weighed and the links they made | `placement-decisions` artifact, 7 days | The next map's judge cases |
 | Report and run summary | `topic-report` artifact, 90 days | Reading |
 | Story vectors | Actions cache | Not encoding a story twice |
 | Host fingerprint and task performance | Their ledgers on `main` | The same analysis as every other pipeline |
@@ -239,6 +264,15 @@ too in some seeds, so the start does it. Every target holds. A fit takes about
 **Daily updates, weekly fits.** A daily fit would rename topics every day.
 Updates keep names steady and cost a fraction of a fit; the drift rule catches
 news the old topics miss.
+
+**Placement after every digest run, as its own workflow.** Once a day would leave
+a story without an event or topic until the next night, and a job inside the
+digest workflow would make publishing wait on topic code.
+
+**Placement joins travel to the judge.** Placement runs make most joins, so a map
+run alone would ask the judge only about stories published after the last one.
+They travel as artifacts rather than in the snapshot, whose contract they would
+change for data only the next judge draw reads; a lost file only thins that draw.
 
 **EmbeddingGemma-2 instead of MiniLM.** It separates themes and events better,
 reads 8,192 tokens against 256, and Assembly already embeds stories with it.

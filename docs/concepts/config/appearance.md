@@ -186,10 +186,13 @@ bar charts on Pipelines and defaults to the same clear blue as `chart_measure`.
 Older appearance files use these defaults when the roles are absent and
 retain any explicit color overrides.
 Judgement's draw histogram uses `judge_draw_lower`, `judge_draw_middle` and
-`judge_draw_upper` in each `console_style.colors` theme. They are sampling band
-fills, not verdicts or publication decisions. High-score checks use the upper
-fill with the panel surface as a stripe. Older settings inherit these roles
-without changing the categorical palette or the reader surface.
+`judge_draw_upper` in each `console_style.colors` theme. They default to the
+NO, UNCLEAR and YES colors and show what each sampling band is expected to
+return, not verdicts. The lower tail and band use the first, the coarse middle
+the second, the upper band shades from the first to the third with score, and
+high-score checks use the third with the panel surface as a stripe. Older
+settings inherit these roles without changing the categorical palette or the
+reader surface.
 `judge_draw_tail_share` in `config/console/judgement.json` gives a wide lower
 tail its share of the plot, excluding the axis break. If there is no room
 for compression or the knob is absent, the score axis is linear.

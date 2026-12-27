@@ -11,8 +11,11 @@ import { loadJoinScorerSettings, readJoinFeatures, type JoinScorer } from "../sr
 import { loadQualitySettings } from "../src/declare-quality-settings";
 import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { TopicMapSchema, TRACK_TOPICS_VERSION, type Story } from "../src/declare-topic-contracts";
-import type { TreeDecision } from "../src/declare-tree-stage-contracts";
+import type { TreeDecision, TreeRelation } from "../src/declare-tree-stage-contracts";
 import { drawTreeCases } from "../src/draw-tree-cases";
+import {
+  mergeTreeDecisions, readCarriedDecisions, TREE_DECISIONS_FILE, writeTreeDecisions, type TreeDecisions,
+} from "../src/hold-tree-decisions";
 import type { CaseCandidate } from "../src/list-tree-candidates";
 import { loadMetricRegistry } from "../src/load-metric-registry";
 import { resolveVerdicts } from "../src/read-judged-cases";
@@ -20,6 +23,7 @@ import { runTreeJudging, type TreeJudgingInput } from "../src/run-tree-judging";
 import { listScorerExamples } from "../src/run-scorer-versions";
 import { scoreEventJoin } from "../src/score-event-join";
 import { compareTallies, measureWithIntervals, tallyCase, type JudgedCase } from "../src/score-reference-groups";
+import { viewRunTree } from "../src/view-run-tree";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
@@ -141,6 +145,46 @@ function liveDecisions(first = 22): TreeDecision[] {
     },
   }];
 }
+
+test("joins made by placement runs are asked beside the run's own, each cluster once, on the map's events", async () => {
+  const scratch = join(root, `backend/var/track-topics/test-carried-${randomUUID()}`);
+  const [floodA, floodB] = windowStories(22);
+  // The placement run linked flood b to an event a later run merged into the flood a event.
+  const [decision] = liveDecisions();
+  const carried = { ...decision!, candidate: { ...decision!.candidate!, event_id: "event-merged-since" } };
+  const link: TreeRelation = { kind: "related", weight: 0.5, ends: [floodB!, floodA!].map(held =>
+    ({ cluster_id: held.story_id, story_id: held.story_id, day: held.date })) };
+  try {
+    await mkdir(scratch, { recursive: true });
+    await writeTreeDecisions(scratch, { joins: [carried], links: [link] });
+    // A placement run made before links were carried uploaded its joins alone, without their measures.
+    const { features: _features, ...unmeasured } = carried.candidate!;
+    await writeFile(join(scratch, "before.json"), JSON.stringify([
+      { ...carried, cluster_id: "news-before", candidate: unmeasured },
+    ]));
+    const own: TreeDecisions = {
+      joins: [
+        { cluster_id: floodB!.story_id, joined: false, candidate: null },
+        { cluster_id: "news-own", joined: false, candidate: null },
+      ],
+      links: [link],
+    };
+    const merged = mergeTreeDecisions(await readCarriedDecisions(
+      [join(scratch, TREE_DECISIONS_FILE), join(scratch, "before.json"), join(scratch, "absent.json")]), own);
+    expect(merged.joins.map(held => [held.cluster_id, held.joined]))
+      .toEqual([[floodB!.story_id, true], ["news-before", true], ["news-own", false]]);
+    expect(merged.links).toEqual([link]);
+
+    const tree = await viewRunTree({
+      map: liveMap(), decisions: merged.joins, relations: merged.links, readDays: async () => [],
+      encode: async texts => texts.map(() => [1, 0]), eventPrefix: "",
+    });
+    expect(tree.decisions.map(held => held.group_id)).toEqual([floodB!.story_id]);
+    expect(tree.eventOfGroup.get(floodA!.story_id)).toBe(`event-${floodA!.story_id}`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
 
 test("a topic's repeated odd-one-out draws are asked once, and another topic makes up the quota", () => {
   const question = (names: readonly string[]): CaseCandidate => ({

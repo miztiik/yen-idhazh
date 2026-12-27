@@ -17,6 +17,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
 | `track-topics.yml` | `Track topics` | Daily `30 23 * * *` UTC; manual dispatch | Topic map and report artifacts; `state/raw/host-fingerprint/` and `state/raw/task-performance/` rows |
+| `place-stories.yml` | `Place new stories` | `workflow_run` on `Content refresh` on `main`, unless cancelled or skipped; manual dispatch | The next topic state snapshot; `placement-decisions` artifact; `state/raw/host-fingerprint/`, `state/raw/task-performance/` and `state/raw/topic-metrics/` rows |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
 | `digest-plan.yml` | `Digest Plan` | none | Seal one selection and its Work controls without Git delivery |
 | `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
@@ -477,12 +478,19 @@ completed run without recording another outcome or overwriting the first result.
 ## Track topics
 
 `track-topics.yml` places the last 14 days of published stories into topics and
-events once a day. The `map` job reads the repository and the previous run's
-artifacts; it cannot write. The `record` job has `contents: write` and lands the
-run's host fingerprint and task performance rows on `main`, unless a manual run
-sets `record` off. A dispatch takes `mode` (`auto`, `fit` or `update`) and
-`days`; a run with `days` set does not replace the saved map.
-See [running every day](../architecture/track-topics.md#running-every-day).
+events once a day. The `map` job reads the repository, the previous run's map and
+the placement runs' joins, and writes only the state release. The `record` job has
+`contents: write` and lands the run's host fingerprint and task performance rows
+on `main`, unless a manual run sets `record` off. A dispatch takes `mode` (`auto`,
+`fit` or `update`) and `days`; a run with `days` set does not replace the saved
+map. See [running every day](../architecture/track-topics.md#running-every-day).
+
+`place-stories.yml` places each digest run's new stories into the tree without
+fitting or asking the local model. Its `place` job writes only the state release;
+its `record` job lands the rows. It shares the `track-topics` concurrency group,
+and both set `queue: max` so no waiting run is cancelled. A dispatch takes
+`days`, `empty_start` and `record`.
+See [after each digest run](../architecture/track-topics.md#after-each-digest-run).
 
 ## LLM council permissions
 

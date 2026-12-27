@@ -122,6 +122,7 @@ const TRACK_TOPICS_TEST_INPUTS = [
 // A dispatch or an unreadable range cannot say which file changed, so it lints too.
 const WORKFLOW_FILE_INPUTS = [
 	/^\.github\/(?:workflows|actions)\//,
+	/^\.github\/actionlint\.ya?ml$/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 

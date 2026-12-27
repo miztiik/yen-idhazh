@@ -45,10 +45,14 @@ test('draws exact intervals and proportions without confusing a new bound with t
 	], box, -1, 1, 4, { focus: 0.68, share: 0.2 })!;
 	const [tail, mark] = drawing.columns[2].marks;
 	const widths = mark.segments.map(({ start, end }) => end - start);
-	expect(widths[0] / widths.reduce((a, b) => a + b)).toBeCloseTo(0.5);
+	const drawnWidth = (slice: typeof mark) => slice.segments.at(-1)!.end - slice.segments[0].start;
+	expect(widths[0] / drawnWidth(mark)).toBeCloseTo(0.5);
+	// Width follows pairs per score, so the densest interval fills its column and a sparse wide one stays visible.
+	expect(drawnWidth(mark)).toBeCloseTo(drawing.pitch * 0.8);
+	expect(drawnWidth(tail)).toBeCloseTo(2);
 	expect(mark.y1).toBe(drawing.axis.scale(0.87));
 	expect(tail.y0).toBe(box.bottom);
-	expect(tail.y).toBeCloseTo(drawing.axis.scale(-0.15));
+	expect(tail.y1).toBeCloseTo(drawing.axis.scale(0.7));
 	expect(drawing.axis.scale(0.68)).toBeCloseTo(box.bottom - 0.2 * box.innerHeight);
 	expect(drawing.axis.scale(1)).toBe(box.top);
 	expect(drawing.columns[0].marks).toEqual([]);

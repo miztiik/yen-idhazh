@@ -1,0 +1,104 @@
+/** How does one placement run take the window's new stories into the published tree, without fitting or naming? */
+import type { SnapshotManifest } from "@idhazh/persist-state/contracts";
+import { STATE_CONTRACT_VERSION } from "@idhazh/persist-state/contracts";
+import type { z } from "zod";
+import { createStateClient } from "./call-state-api";
+import { callTopicApi } from "./call-topic-api";
+import { TRACK_TOPICS_VERSION, type Story } from "./declare-topic-contracts";
+import type { TrackTopicsSettings } from "./declare-topic-settings";
+import {
+  LinkStoryEventsRequestSchema, PLACE_NEW_STORIES_PATH, PlaceNewStoriesResponseSchema,
+  type MembershipPayload, type PlaceNewStoriesResponse,
+} from "./declare-tree-stage-contracts";
+import { readStoreAccess } from "./open-store-clients";
+import { createStoreCall } from "./post-store-operation";
+import { windowDates } from "./read-published-stories";
+import { readClusterObservations } from "./read-story-clusters";
+import { encodeMembership, resolveClusterMembership } from "./resolve-cluster-membership";
+import { withStores } from "./run-tree-build";
+import { superviseTopicTask } from "./supervise-topic-task";
+import { updateTreeSnapshot, type TreeRunInput } from "./update-tree-snapshot";
+
+export type PlacementInput = {
+  root: string;
+  window: { from: string; to: string };
+  stories: readonly Story[];
+  membership: MembershipPayload;
+  settings: Pick<TrackTopicsSettings, "events" | "tree">;
+  /** Set only by a named workflow input: without it a run with no usable snapshot fails. */
+  allowEmptyStart: boolean;
+  now: Date;
+  clients: TreeRunInput<unknown>["clients"];
+  post: <T>(path: string, body: unknown, schema: z.ZodType<T>) => Promise<T>;
+  log: (message: string) => void;
+};
+
+export type PublishedPlacement = { manifest: SnapshotManifest; placement: PlaceNewStoriesResponse };
+
+/** Loads the newest snapshot, places the window's new stories in it and publishes the next one. */
+export async function publishPlacement(input: PlacementInput): Promise<PublishedPlacement> {
+  const { window, stories, membership } = input;
+  let placement: PlaceNewStoriesResponse | undefined;
+  const run = await updateTreeSnapshot({
+    root: input.root, window, storyDays: [...new Set(stories.map(story => story.date))],
+    settings: input.settings, allowEmptyStart: input.allowEmptyStart, now: input.now, clients: input.clients,
+    log: input.log,
+    stages: {
+      link: async loaded => {
+        placement = await input.post(PLACE_NEW_STORIES_PATH, LinkStoryEventsRequestSchema.parse({
+          version: TRACK_TOPICS_VERSION, directory: loaded.directory, base_snapshot_id: loaded.base_snapshot_id,
+          stored_recipe: loaded.stored_recipe, window, stories, membership,
+        }), PlaceNewStoriesResponseSchema);
+        const { joined_clusters, new_events, placed, unplaced, topic_coverage, changes, unresolved_count } = placement;
+        input.log(JSON.stringify({ joined: joined_clusters, new_events, placed, unplaced, topic_coverage, changes,
+          unresolved: unresolved_count, recovered: placement.recovered_events, retired: placement.retired_events }));
+        return placement;
+      },
+      // The same request placed the events.
+      place: async () => {},
+      view: async () => placement!,
+    },
+  });
+  return { manifest: run.manifest, placement: run.view };
+}
+
+export type PlacementRun = {
+  root: string;
+  /** Where the run keeps its files, relative to the repository. */
+  out: string;
+  to: string;
+  days: number;
+  stories: readonly Story[];
+  settings: TrackTopicsSettings;
+  encoderBinding: string;
+  allowEmptyStart: boolean;
+  runId: string;
+  attempt: number;
+  signal: AbortSignal;
+  log: (message: string) => void;
+};
+
+/** Starts the job's stores and its topic service, which holds only the encoder, and publishes one placement. */
+export async function runTreePlacement(run: PlacementRun): Promise<PublishedPlacement> {
+  const { root, settings, stories } = run;
+  const window = { from: windowDates(run.to, run.days)[0]!, to: run.to };
+  const membership = encodeMembership(resolveClusterMembership(await readClusterObservations(root, window)));
+  const access = await readStoreAccess(root, settings);
+
+  return withStores(run, (origins, storeSignal) => superviseTopicTask({
+    root, directory: `${run.out}/server`, runId: run.runId, attempt: run.attempt,
+    encoderBinding: run.encoderBinding, signal: storeSignal,
+    request: (topics, signal) => publishPlacement({
+      root, window, stories, membership, settings, allowEmptyStart: run.allowEmptyStart, now: new Date(), log: run.log,
+      post: (path, body, schema) =>
+        callTopicApi(topics, path, body, schema, settings.limits.max_response_bytes, signal),
+      clients: {
+        ...access.clients(signal),
+        state: createStateClient(createStoreCall({
+          service: "persist-state", origin: origins["persist-state"], version: STATE_CONTRACT_VERSION,
+          maxResponseBytes: settings.limits.max_response_bytes, signal,
+        })),
+      },
+    }),
+  }));
+}

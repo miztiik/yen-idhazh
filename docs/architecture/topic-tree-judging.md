@@ -28,7 +28,7 @@ and the answers score any setting by replaying it. No step waits for a person.
 | `block_grouping` | How do up to six related reports group into events and occurrences? | A cluster with a copy and its neighbours; reports whose pair answers contradict each other |
 | `odd_story`, `odd_event` | Which of six reports or headlines does not belong? Chance is 1 in 6 | Five from an event or topic and one from the nearest; a topic gets up to three different draws |
 | `duplicate_topic` | Are two groups of headlines one subject? | Each topic beside its nearest one |
-| `relation` | Are two linked story clusters linked developments of one happening? | The run's new [follows and related links](topic-tree.md#links-between-story-clusters), the central report of each end |
+| `relation` | Are two linked story clusters linked developments of one happening? | The new [follows and related links](topic-tree.md#links-between-story-clusters) of the run and of the placements before it, the central report of each end |
 
 Each join case keeps what the linker weighed: both floors, the recent members
 passed, shared names, the publication gap, the candidate's rank and margin, the
