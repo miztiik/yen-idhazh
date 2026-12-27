@@ -74,60 +74,17 @@ export function serveGithub(options: ServeOptions = {}): Served {
 }
 
 export type ArtifactCells = Readonly<{ id: number; name: string; size_in_bytes: number; created_at: string; expired: boolean }>;
-export type RunCells = Readonly<{ id: number; name: string; created_at: string; status: string }>;
 
 export const artifact = (id: number, createdAt: string, size = 1000): ArtifactCells => ({
   id, name: `artifact-${id}`, size_in_bytes: size, created_at: createdAt, expired: false,
 });
 
-export const workflowRun = (id: number, createdAt: string): RunCells => ({ id, name: "ci", created_at: createdAt, status: "completed" });
-
-/** The repository's own answer: the day it was created is the one cell the first walks read. */
+/** The repository's own answer: the day it was created is the one cell the first walk reads. */
 export const repositoryCreated = (createdAt = "2026-08-20T10:00:00Z") => ({ id: 1, full_name: REPOSITORY, created_at: createdAt });
 
-export const PAGE = 100;
-
-/** Pages of `members` as GitHub serves them: `total` is what the first page says and every page repeats. */
-export function pagesOf(address: (page: number) => string, key: "artifacts" | "workflow_runs", members: readonly unknown[], total = members.length): Record<string, unknown> {
-  const pages: Record<string, unknown> = {};
-  const last = Math.max(1, Math.ceil(members.length / PAGE));
-  for (let page = 1; page <= last + 1; page += 1) {
-    pages[address(page)] = { total_count: total, [key]: members.slice((page - 1) * PAGE, page * PAGE) };
-  }
-  return pages;
-}
+const PAGE = 100;
 
 export const artifactAddress = (page: number): string => `actions/artifacts?per_page=100&page=${page}`;
-export const searchAddress = (span: string, page = 1): string => `actions/runs?created=${span}&per_page=100&page=${page}`;
-export const daySpan = (day: string): string => `${day}T00:00:00Z..${day}T23:59:59Z`;
-export const hourSpan = (day: string, hour: number): string => `${day}T${String(hour).padStart(2, "0")}:00:00Z..${day}T${String(hour).padStart(2, "0")}:59:59Z`;
-export const countThrough = (day: string): string => `actions/runs?created=%3C%3D${day}T23:59:59Z&per_page=1`;
-
-/** The runs of one UTC day as a search lists them: the newest first, so ids and instants fall as the list goes on. */
-export function runsOfDay(day: string, count: number, firstId: number, hour = 12): RunCells[] {
-  return Array.from({ length: count }, (_unused, index) => {
-    const minute = String(59 - Math.floor(index / 60)).padStart(2, "0");
-    const second = String(59 - (index % 60)).padStart(2, "0");
-    return workflowRun(firstId + count - index, `${day}T${String(hour).padStart(2, "0")}:${minute}:${second}Z`);
-  });
-}
-
-/** The recorded pages of a search of one whole UTC day. */
-export const dayPages = (day: string, runs: readonly RunCells[], total = runs.length): Record<string, unknown> => (
-  pagesOf(page => searchAddress(daySpan(day), page), "workflow_runs", runs, total)
-);
-
-/**
- * A day GitHub counts at 1,001, one more than a search returns: its own answer, which is dropped, and an answer for
- * each of its 24 hours holding `perHour[hour]` runs, ids `hour * 1000 + n`, so every run is told by its hour.
- */
-export function crowdedDayAnswers(day: string, perHour: Readonly<Record<number, number>>): Record<string, unknown> {
-  const hours = Array.from({ length: 24 }, (_unused, hour) => {
-    const runs = runsOfDay(day, perHour[hour] ?? 0, hour * 1000, hour);
-    return [searchAddress(hourSpan(day, hour)), { total_count: runs.length, workflow_runs: runs }] as const;
-  });
-  return { [searchAddress(daySpan(day))]: { total_count: 1001, workflow_runs: runsOfDay(day, PAGE, 900_000) }, ...Object.fromEntries(hours) };
-}
 
 const FIRST_ARTIFACT_ID = 9_000_000_000;
 
@@ -145,7 +102,12 @@ export function oldestFirstArtifacts(): ArtifactCells[] {
   });
 }
 
-/** The recorded pages of a shelf of artifacts: GitHub lists the newest first. */
-export const artifactPages = (oldestFirst: readonly ArtifactCells[], total = oldestFirst.length): Record<string, unknown> => (
-  pagesOf(artifactAddress, "artifacts", [...oldestFirst].reverse(), total)
-);
+/** The recorded pages of a shelf of artifacts: GitHub lists the newest first, and `total` is what every page says. */
+export function artifactPages(oldestFirst: readonly ArtifactCells[], total = oldestFirst.length): Record<string, unknown> {
+  const listed = [...oldestFirst].reverse();
+  const pages: Record<string, unknown> = {};
+  for (let page = 1; page <= Math.max(1, Math.ceil(listed.length / PAGE)) + 1; page += 1) {
+    pages[artifactAddress(page)] = { total_count: total, artifacts: listed.slice((page - 1) * PAGE, page * PAGE) };
+  }
+  return pages;
+}

@@ -26,7 +26,6 @@ describe("a task that is not a compaction", () => {
     ["traces", ["traces"]],
     ["digest-fragments", ["digest-fragments"]],
     ["workflow-artifacts", []],
-    ["workflow-runs", []],
     ["trials", []],
   ])("%s keeps its configured folders when it names %j", (name, ledgers) => {
     const policy = policyOf(name);

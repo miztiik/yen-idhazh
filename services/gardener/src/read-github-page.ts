@@ -11,7 +11,7 @@ export const GITHUB_PAGE_REFUSALS = [
 export type GithubPageRefusal = (typeof GITHUB_PAGE_REFUSALS)[number];
 
 /** Which answer a refusal is about, in this code's own words. */
-export type GithubPageKind = "artifacts" | "runs" | "repository";
+export type GithubPageKind = "artifacts" | "repository";
 
 export class GithubPageRefused extends TaskInputError {
   readonly reason: GithubPageRefusal;
@@ -26,9 +26,6 @@ export class GithubPageRefused extends TaskInputError {
 
 /** One artifact as a page lists it: the four cells a pass reads, validated. */
 export type ArtifactRecord = Readonly<{ id: string; created_at: string; size_bytes: number; label: string }>;
-
-/** One workflow run as a page lists it. The API publishes no size for a run's logs, so there is none here. */
-export type RunRecord = Readonly<{ id: string; created_at: string; label: string }>;
 
 const INSTANT = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
@@ -88,14 +85,6 @@ export function readArtifactPage(answer: unknown): ArtifactRecord[] {
     return {
       id: readId(cells.id, "artifacts"), created_at: readInstant(cells.created_at, "artifacts"), size_bytes: size, label: readLabel(cells.name),
     };
-  });
-}
-
-/** The runs of one page, each validated, in the order the page lists them. */
-export function readRunPage(answer: unknown): RunRecord[] {
-  return readMembers(answer, "workflow_runs", "runs").map(member => {
-    const cells = readMember(member, "runs");
-    return { id: readId(cells.id, "runs"), created_at: readInstant(cells.created_at, "runs"), label: readLabel(cells.name) };
   });
 }
 

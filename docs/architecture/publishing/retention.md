@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -157,12 +157,13 @@ Moving assets changes hosting and caching costs, not which stories are retained.
 It is not a reason to prerender new charts; new rendering follows the
 [UI-shell policy](../../concepts/ui-shell.md#rendering-policy).
 
-## A collection GitHub holds: artifacts and workflow runs
+## A collection GitHub holds: artifacts
 
-`workflow-artifacts` and `workflow-runs` are separate gardener tasks. Their
-declarations set the age, ceiling and dry-run mode. Each API deletion costs a
-request, so the ceiling also limits work against GitHub's request allowance.
-Use the same per-member failure and resume rules as file cleanup.
+`workflow-artifacts` is a gardener task. Its declaration sets the age, ceiling
+and dry-run mode. Each API deletion costs a request, so the ceiling also limits
+work against GitHub's request allowance. Use the same per-member failure and
+resume rules as file cleanup. Workflow runs are GitHub's to delete: it removes
+them after the repository's retention period.
 
 Pipeline-test prose remains in expiring artifacts, while its committed telemetry
 retains measurements. The numbers cannot reconstruct the fetched article or the
