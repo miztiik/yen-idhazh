@@ -39,25 +39,27 @@ export async function growStoredTree(
   const opened = await vectors.open(directory, recipe);
   const recipeChanged = changed || opened.stale.length > 0;
   const split = createWordSplitter(rest.settings.vectorizer.token_pattern);
-  const recovered = new Map<string, Membership>();
+  const recoveredMemberships = new Map<string, Membership>();
   const growth = await growTopicTree({
     ...rest, tree, recipeChanged, graph, vectors,
     prefixes: { event: recipe.event_prefix, topic: recipe.topic_prefix },
     recovery: ({ run, changes, policy }) => createEventRecovery({
       tree, run, changes, policy, vectors, graph, state, directory, encode: rest.encode, eventPrefix: recipe.event_prefix,
-      readDays: rest.readDays, split, settings: rest.settings.tree, now: rest.now, memberships: recovered,
+      readDays: rest.readDays, split, settings: rest.settings.tree, now: rest.now, memberships: recoveredMemberships,
     }),
   });
   const activity = measureEventActivity(tree, Date.parse(rest.now), rest.settings.tree);
   setEventStates(tree, activity, windowFrom, rest.settings.tree);
   await growth.run.write(tree);
   await writeTopicTree({
-    graph, stored: { nodes: stored.nodes, memberships: new Map([...stored.memberships, ...recovered]) }, tree,
+    graph, stored: { nodes: stored.nodes, memberships: new Map([...stored.memberships, ...recoveredMemberships]) }, tree,
     aliases: growth.aliases, changes: growth.changes.changes(), now: rest.now,
   });
   const retirement = await retireDormantEvents({
     tree, activity, graph, vectors, state, directory, readDays: rest.readDays, split, settings: rest.settings.tree,
     baseSnapshotId: rest.baseSnapshotId, now: rest.now,
   });
-  return { recipeChanged, growth, tree, lifecycle: { ...retirement, recovered: recovered.size } };
+  // The memberships hold only the events a topic holds, so the recoveries are counted from the changes.
+  const recovered = growth.changes.changes().filter(change => change.op === "recover").length;
+  return { recipeChanged, growth, tree, lifecycle: { ...retirement, recovered } };
 }
