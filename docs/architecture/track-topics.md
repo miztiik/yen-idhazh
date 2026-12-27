@@ -97,7 +97,7 @@ Each new topic gets a name of at most 4 words and a one-sentence summary from
    **topic sentences** of LimTopic ([arXiv 2503.10658](https://arxiv.org/abs/2503.10658)),
    which open the most representative stories, and the names and headlines of the
    2 nearest topics. With one example in the prompt, it picks a phrase or edits
-   one.
+   one, for a name that fits most headlines.
 4. **Check the name.** It holds at most 4 words (`name_words`) of plain text.
    Every word but words such as "of" or "and" is used by at least 2 of the topic's
    story clusters; plurals and verb endings match, and an acronym needs a capital,
