@@ -24,6 +24,7 @@ import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis
 import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
 import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src/declare-speech-settings";
 import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
+import { NarrationSettingsSchema, NewsReadingCasesSchema } from "../../../narrate-digest/src/declare-narration-config";
 import { type ConfigCheck, hold } from "../declare-config-check";
 
 /** One file, one schema. */
@@ -47,6 +48,8 @@ const SERVICE_SCHEMAS = {
   "run-log.json": RunLogSettingsSchema,
   "synthesize-speech/settings.json": SpeechSettingsSchema,
   "synthesize-speech/models.json": ModelRegistrySchema,
+  "narrate-digest/settings.json": NarrationSettingsSchema,
+  "narrate-digest/news-reading-cases.json": NewsReadingCasesSchema,
 };
 const CLUSTER_FILES = ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"];
 const DELIVERY_FILES = ["data-delivery.json", "data-delivery-service.json", "push-retry.json"];
