@@ -34,7 +34,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | DONE | topic-row-4 | - | row-4 worker |
 | 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
-| 6 | Graph store API (store-graph) | - | B | PENDING | - | - | - |
+| 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
 | 7 | Topic method in TypeScript, Python workers removed | 1 | B | PENDING | - | - | - |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
