@@ -67,7 +67,6 @@ export async function runDigestShard(input: {
   itemsDirectory: string;
   performanceDirectory: string;
   captureDirectory?: string;
-  evidenceDirectory?: string;
   visualAttemptStateRoot?: string;
   onVisualAttempt?: (file: DigestRecordCompletedFile) => void | Promise<void>;
   visualHistoryPath?: string;
@@ -96,7 +95,7 @@ export async function runDigestShard(input: {
   if ((input.visualAttemptStateRoot === undefined) !== (input.onVisualAttempt === undefined)) {
     throw new Error("Digest visual attempt storage and completion reporting must be supplied together");
   }
-  const { performanceDirectory, captureDirectory, evidenceDirectory, visualAttemptStateRoot } =
+  const { performanceDirectory, captureDirectory, visualAttemptStateRoot } =
     await resolveDigestPrivateDirectories(input);
   const started = performance.now();
   const writer = WriterIdentitySchema.parse(input.writer);
@@ -264,7 +263,7 @@ export async function runDigestShard(input: {
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       ...(plan === undefined ? {} : { plan }),
       exchange, contextTokens: exchange.contextWindowTokens!, scoring, publishedMarks, deadline,
-      signal: input.signal, evidenceDirectory, recordVisual,
+      signal: input.signal, recordVisual,
       openItemWindow: itemWindow, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),
       onFinalized: () => { finalized += 1; },

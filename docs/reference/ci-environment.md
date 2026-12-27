@@ -1,6 +1,6 @@
 # What CI depends on outside its own files
 
-**Last Updated**: 2026-12-24
+**Last Updated**: 2026-12-27
 
 The settings this repository has to carry and the platform behaviour nobody here
 controls. Both decide how a workflow behaves, and neither is visible in a
@@ -124,8 +124,8 @@ Verified 2026-08-20.
  `run.shard_timeout_minutes`, and 33 items their ledger steps had already
  recorded as published never reached `assemble`. **Fixing one step in a file is
  not fixing the file.**
-- **Every `digest.yml` artifact a re-render needs is gone within seven days, so "re-render the day from its decisions" is not a repair option for any day older than a week.** Read off `digest.yml` on 2026-12-11, it keeps seven: `runtime-log-<shard>` 2 days, `host-measurements-<shard>` 2, `items-<shard>`
- 7 - a rendered chart travels inside its decision there - `review` 7, `evidence-<shard>` 14, `planner-article-text-<run-id>-<attempt>` 14, and `captures-<shard>` 90. **The re-render window is set by the
+- **Every `digest.yml` artifact a re-render needs is gone within seven days, so "re-render the day from its decisions" is not a repair option for any day older than a week.** Read off `digest.yml` on 2026-12-27, it keeps these: `runtime-log-<shard>` 2 days, `host-measurements-<shard>` 2, `items-<shard>`
+ 7 - a rendered chart travels inside its decision there - `work-receipts-<shard>` 7, `review` 7, `planner-article-text-<run-id>-<attempt>` 14, and `captures-<shard>` 90. **The re-render window is set by the
  shortest of those and never by the longest**, which is the trap in reading the
  list: `assemble` downloads the planner archive and `items-*` and needs
  both, so a two-week-old planner archive repairs nothing once `items-*` has
