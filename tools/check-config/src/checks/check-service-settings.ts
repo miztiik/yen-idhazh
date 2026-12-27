@@ -24,6 +24,7 @@ import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis
 import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
 import { SpeechSettingsSchema } from "../../../../services/synthesize-speech/src/declare-speech-settings";
 import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
+import { LabelSettingsSchema } from "../../../../services/label-items/src/declare-label-settings";
 import { NarrationSettingsSchema, NewsReadingCasesSchema } from "../../../narrate-digest/src/declare-narration-config";
 import { type ConfigCheck, hold } from "../declare-config-check";
 
@@ -46,6 +47,7 @@ const SERVICE_SCHEMAS = {
   "digest-review.json": DigestReviewSettingsSchema,
   "pipeline-tests.json": DigestTrialPolicySchema,
   "run-log.json": RunLogSettingsSchema,
+  "label-items.json": LabelSettingsSchema,
   "synthesize-speech/settings.json": SpeechSettingsSchema,
   "synthesize-speech/models.json": ModelRegistrySchema,
   "narrate-digest/settings.json": NarrationSettingsSchema,

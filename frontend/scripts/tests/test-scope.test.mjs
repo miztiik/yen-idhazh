@@ -515,6 +515,15 @@ test('contract and config changes include both languages', () => {
 	}
 });
 
+test('the labelling tools select their Bun checks and the Python label binding', () => {
+	const path = 'services/label-items/src/draw-label-queue.ts';
+	assert.deepEqual(selectPaths([path]).backendFiles, ['backend/tests/contracts/test_label_row_binding.py']);
+	const answer = ciAnswer([path]);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+	assert.equal(answer.logic, false);
+});
+
 test('changed paths include commits, staged, unstaged, untracked and both rename sides', () => {
 	const root = mkdtempSync(join(tmpdir(), 'idhazh-changes-'));
 	const git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', ...args], { encoding: 'utf8' });
