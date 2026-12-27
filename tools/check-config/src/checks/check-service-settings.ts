@@ -20,6 +20,7 @@ import { ProbeConfigSchema } from "../../../../services/host-probes/src/config";
 import { LiveConfigSchema } from "../../../../services/live-telemetry/src/load-live-config";
 import { ServingSettingsSchema as LlamaServingSchema } from "../../../../services/llama-serving/src/load-serving-settings";
 import { PagesConfigSchema } from "../../../../services/pages-publication/src/load-pages-config";
+import { StateConfigSchema } from "../../../../services/persist-state/src/load-state-config";
 import { ServingSettingsSchema as LitertServingSchema } from "../../../../services/serve-litert/src/declare-serving-contracts";
 import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis/src/load-settings";
 import { ModelRegistrySchema } from "../../../../services/synthesize-speech/src/declare-model-registry";
@@ -34,6 +35,7 @@ const SERVICE_SCHEMAS = {
   "hono-server.json": HonoServerConfigSchema,
   "live-telemetry.json": LiveConfigSchema,
   "pages-publication.json": PagesConfigSchema,
+  "persist-state.json": StateConfigSchema,
   "llama-serving.json": LlamaServingSchema,
   "serve-litert.json": LitertServingSchema,
   "top-stories.json": TopStoriesServiceConfigSchema,
