@@ -1,6 +1,6 @@
 # Label the Faithfulness Queue
 
-**Last Updated**: 2026-09-29
+**Last Updated**: 2026-12-27
 
 Read sixty summaries against the articles they came from, and record whether each
 one asserts something the article does not support. This is the only instrument
@@ -29,54 +29,62 @@ kept for **14 days**. After that the day is gone and cannot be relabelled.
  gh run download <run-id> --repo <account>/<repo> --pattern 'evidence-*' --dir /tmp/evidence
  ```
 
- One directory per shard is fine. The tool reads the whole tree.
+ One directory per shard is fine. For each drawn row the tool looks in the
+ directory you name, in its `<date>/` folder, and in each `evidence-N/` folder of
+ either, `N` below `partition.max_shards`.
 
 ### A day from CI
 
 Download the `evidence-*` artifact from the digest workflow as described above.
-Pass its directory to `label_queue.py --evidence`; local model inference is not
+Pass its directory to the queue with `--evidence`; local model inference is not
 supported.
+
+## Install the tool
+
+The queue is a command and a loopback API in `services/label-items`:
+
+```bash
+for package in packages/common-contracts packages/ledger-file-writer services/serve-pipeline-apis \
+    backend/digest-publication services/label-items; do
+  bun install --frozen-lockfile --cwd "$package"
+done
+```
 
 ## Draw the queue
 
 Read-only. Anybody can run it and it cannot write a label:
 
 ```bash
-python backend/utilities/label_queue.py
+bun run services/label-items/src/label-queue.ts
 ```
 
 It prints what the ledger holds, then what the package can show:
 
 ```text
 ------------------------------------------------------------------------
-scorer_version hhem-2.1-open@8e4a2e6e;weights-841b70e0;metrics-3;bands=0.80/0.50;lead=0.30
-eligible rows 116
-run-days 1 of 10 -> 2026-08-26
-fingerprints 1
-drawn 38 of 60
+scorer_version   hhem-2.1-open@de9a5e6b;weights-634de18a;metrics-6;bands=0.80/0.50
+eligible rows    1299
+run-days         2 of 10 -> 2026-12-25, 2026-12-26
+drawn            60 of 60
 ------------------------------------------------------------------------
-evidence backend/var/evidence -> 0 file(s)
-labellable 0 of 38
- 38 skipped: this row was scored before the run recorded which text it read, so
- nothing here can prove an article is that text
+NOT YET RECALIBRATABLE: 8 more run-days needed at this scorer. A day at another scorer does not count.
+evidence         backend/var/evidence
+labellable       0 of 60
+  60 skipped: this package holds no evidence for this measurement
+------------------------------------------------------------------------
 ```
 
 Pass `--evidence /tmp/evidence` to read a downloaded package instead.
 
 `labellable` is the number that matters. If it is 0, the package is missing, or
 it belongs to a different day, or the draw is entirely rows scored before
-2026-08-27 - which is every row the ledger held on that date.
+2026-08-27.
 
 ## Label
 
 ```bash
-python backend/utilities/label_queue.py --evidence /tmp/evidence --label --labeller <your-name>
+bun run services/label-items/src/label-queue.ts --evidence /tmp/evidence --label --labeller <your-name>
 ```
-
-A note you type is cleaned before it is kept, so a labelling session runs under the
-machine listener that serves the cleaner:
-`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/label_queue.py ...`
-([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 
 Your name must already be in `evaluation.labellers` in `config/idhazh.json`. One
 row at a time, one keystroke per row:
@@ -106,7 +114,26 @@ extractor grab a navigation menu? That case has its own tag,
 `not_the_article`.
 
 `q` stops and keeps everything already written. Rows land in `state/labels.csv`,
-which is committed.
+which is committed. A note you type is cleaned before it is kept.
+
+## Label over the API
+
+The same queue answers on the loopback address in `config/label-items.json`, for
+a page or script on your own machine:
+
+```bash
+bun run services/label-items/src/serve-label-api.ts
+```
+
+| Route (under `/api/2026-12-27/`) | Body | Answers |
+| --- | --- | --- |
+| `get-label-queue` | `draw_id`, `evidence` (both optional) | The report above |
+| `get-label-item` | `labeller`, `skip` (label ids), `draw_id`, `evidence` | The next item this labeller has not judged, with its article and summary |
+| `record-label` | `labeller`, `label_id`, `tag`, `note` | One row written; `tag` `none` means nothing unsupported |
+
+It records only the item it last served to that labeller, once, and measures the
+seconds itself. There is no batch route and no file import. A request with a
+browser `Origin` header is refused. `evidence` is a path under the checkout.
 
 ## When a row is refused
 

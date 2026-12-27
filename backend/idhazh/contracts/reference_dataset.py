@@ -15,7 +15,8 @@ Editing a label re-emits one short line rather than the whole article, which
 matters because the history job of `.github/workflows/idhazh-gardener.yml`
 rewrites this range of history on a schedule (`CLAUDE.md` section 7). `article_sha256`
 and `article_words` are what tie the line back to the file: a text somebody edited
-in place stops matching, and `build_reference_dataset.py verify` is what says so.
+in place stops matching, and the `verify` verb of `services/label-items` is what says so.
+That service writes this file, from its own copy of these shapes.
 
 **This repository is public, so every article text under `corpus/` is readable by
 anyone.** That cost was taken on 2026-08-28 and is restated here rather than
@@ -74,11 +75,9 @@ class ReferenceLabels(Model):
 
     The vocabularies are `config/taxonomy.json`, so nothing here enumerates a
     member: a label is a slug the taxonomy names, and adding a word to the
-    taxonomy may not be a schema change. Three of the five
-    label fields name a vocabulary `config/taxonomy.json` does not carry yet -
-    `article_kind`, `stances` and `sentiment` - so the 2026-09-13 pass took them
-    from `backend/utilities/label_reference_dataset.py`, which is where that
-    list sits until the taxonomy carries them.
+    taxonomy may not be a schema change. The 2026-09-13 pass took
+    `article_kind`, `stances` and `sentiment` from a list the labelling tool
+    held; the taxonomy carries them now, and the tool checks against it.
 
     **`stances` is keyed and valued in slugs, which the labelling vocabulary's
     own spelling is not.** `Slug` admits the hyphen and refuses the underscore,

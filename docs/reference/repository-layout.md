@@ -56,6 +56,7 @@ question, and the four answers do not mix.
 | `services/live-telemetry/` | Job-local TypeScript API that builds the intraday snapshot of uncompacted ledger days, pushes it to the orphan live branch and records each run; bounds in `config/live-telemetry.json`; [route contract](api-routing.md#current-live-telemetry-family) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
 | `services/synthesize-speech/` | Job-local API turning text into speech with the ONNX voice models in `config/synthesize-speech/models.json`, reporting speed and signal measurements; [architecture](../architecture/synthesize-speech.md) | a person | no |
+| `services/label-items/` | Hand-run labelling tools, each a command and a loopback API: the faithfulness [label queue](../how-to/label-the-faithfulness-queue.md), and building, labelling and scanning the [classification reference sets](../how-to/measure-a-classifier.md); listener in `config/label-items.json` | a person | no |
 | `services/track-topics/` | Job-local API that groups published stories into topics and events across days and writes consolidated digests; a Python worker fits the topics; [topic architecture](../architecture/track-topics.md) | a person | no |
 | `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
 | `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`): the shard planner, the task declarations and tasks, the shard runner and its landing, the history check and rewrite, the control-evidence append, the job-local HTTP service and the hand command `run-gardener-task.ts`. All four jobs of `.github/workflows/idhazh-gardener.yml` run it; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |
@@ -125,7 +126,7 @@ build copies out of it. Each of the other candidates fails on one of those three
 
 **One file under `state/` is written by a person, not a machine.**
 `state/labels.csv` holds human faithfulness labels, appended one keystroke at a
-time by `backend/utilities/label_queue.py`. It sits with the other ledgers
+time by the label queue in `services/label-items`. It sits with the other ledgers
 because it is read the same way - joined to the eval ledger on
 `output_digest`, never served, and it must survive a fresh checkout. It is the
 one exception to "written by a machine", and it is deliberate: the point of the

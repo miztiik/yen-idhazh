@@ -17,17 +17,17 @@ This is the datasheet. `docs/how-to/measure-a-classifier.md` is the procedure.
 
 | | |
 | --- | --- |
-| Built by | `backend/utilities/build_reference_dataset.py`, run by hand |
+| Built by | `services/label-items`, run by hand |
 | Drawn from | the committed digest archive, `frontend/public/digest/` |
 | Article text | `articles/<url_key>.txt`, one file an article |
 | Rows | `dataset.jsonl`, one JSON object a line, shaped by `backend/idhazh/contracts/reference_dataset.py` |
 | Splits | `splits/dev.txt` and `splits/test.txt`, committed lists of `url_key` |
-| Labels | all 607 rows. 500 taken 2026-09-13 against `config/taxonomy.json` `2026-09-12`, 107 re-taken 2026-09-14 against `2026-09-14`. Written by `backend/utilities/label_reference_dataset.py` |
+| Labels | all 607 rows. 500 taken 2026-09-13 against `config/taxonomy.json` `2026-09-12`, 107 re-taken 2026-09-14 against `2026-09-14`. Written by the labelling tool in `services/label-items` |
 | Removed | `removed.tsv`, one line an article that left the set and why |
 
 ## What is in it
 
-Measured 2026-09-13 by `build_reference_dataset.py verify`, on the set as
+Measured 2026-09-13 by the builder's `verify` verb, on the set as
 committed.
 
 | | Rows | Registrable domains | Article words, median | p10 | p90 | Longest |
@@ -91,7 +91,7 @@ fine-tuning on the measurement set, and that contamination is silent.
 ## What was checked before it was written
 
 The builder refuses to write anything if any of these fails, and
-`build_reference_dataset.py verify` asks the same questions of what is committed.
+The builder's `verify` verb asks the same questions of what is committed.
 
 | Check | Why it is here |
 | --- | --- |

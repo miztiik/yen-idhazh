@@ -91,6 +91,10 @@ the reader, offline, archive and model-search groups for a data-only change.
 A new consumer outside those groups needs a mapping update and a regression
 test. Mixed edits still select the union of their groups.
 
+**The labelling tools select only their own checks.** A change under
+`services/label-items/` selects the Python label binding locally, and CI runs
+that package's TypeScript check and tests.
+
 **An unclassified path falls to broad local coverage on purpose.** A selector that
 guesses narrow on a path nobody listed fails silently, and it fails in the
 direction that loses coverage.

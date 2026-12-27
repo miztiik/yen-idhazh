@@ -22,6 +22,7 @@ import { PagesConfigSchema } from "../../../../services/pages-publication/src/lo
 import { ServingSettingsSchema as LitertServingSchema } from "../../../../services/serve-litert/src/declare-serving-contracts";
 import { HonoServerConfigSchema } from "../../../../services/serve-pipeline-apis/src/load-settings";
 import { TopStoriesServiceConfigSchema } from "../../../../services/top-stories/src/load-top-stories-config";
+import { LabelSettingsSchema } from "../../../../services/label-items/src/declare-label-settings";
 import { type ConfigCheck, hold } from "../declare-config-check";
 
 /** One file, one schema. */
@@ -43,6 +44,7 @@ const SERVICE_SCHEMAS = {
   "digest-review.json": DigestReviewSettingsSchema,
   "pipeline-tests.json": DigestTrialPolicySchema,
   "run-log.json": RunLogSettingsSchema,
+  "label-items.json": LabelSettingsSchema,
 };
 const CLUSTER_FILES = ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"];
 const DELIVERY_FILES = ["data-delivery.json", "data-delivery-service.json", "push-retry.json"];
