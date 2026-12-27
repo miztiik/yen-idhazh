@@ -1,4 +1,4 @@
-/** Does the config check refuse every config/appearance.json edit the Python loader and tests refuse? */
+/** Which config/appearance.json edits does the config check refuse? */
 import { expect, test } from "bun:test";
 import { appearanceConfigCheck } from "../src/checks/check-appearance-config";
 import { expectRefused, put, refusalOf, type Json } from "./refuse-edited-config";

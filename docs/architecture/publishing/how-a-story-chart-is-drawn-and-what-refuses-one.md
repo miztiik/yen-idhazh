@@ -1,6 +1,6 @@
 # How a story chart is drawn, and what refuses one
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 A story that carries a chart carries a pointer at its marks, and the reader's
 browser is what turns those marks into a picture. This page holds that path: who
@@ -92,7 +92,7 @@ A cached page refuses an unknown stamp rather than drawing values under rules
 it does not know. The dated exception for older charts lives in the
 [contract rationale](where-a-drawing-becomes-pixels.md#design-rationale).
 
-**The mis-shaped cases are built in the spec rather than committed, and that is a constraint.** Every file under `tests/fixtures/contracts/` is round-tripped through its model by the backend suite, and a mis-shaped document will not load - so a committed one fails that gate before it reaches this one. [item-visual.spec.ts](../../../frontend/tests/item-visual.spec.ts) accepts the fitting bar control, then changes one named condition per refusal case. Dot, slope and line fixtures come from bounded element-table sources and are checked against native compilation; the geometry tests use those same files at narrow and wide widths.
+**The mis-shaped cases are built in the spec rather than committed.** A file under `tests/fixtures/contracts/` is a payload its contract accepts, so a mis-shaped document does not belong there. [item-visual.spec.ts](../../../frontend/tests/item-visual.spec.ts) accepts the fitting bar control, then changes one named condition per refusal case. Dot, slope and line fixtures come from bounded element-table sources and are checked against native compilation; the geometry tests use those same files at narrow and wide widths.
 
 ## Design rationale
 

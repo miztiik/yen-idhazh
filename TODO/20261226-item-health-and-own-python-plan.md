@@ -1,6 +1,6 @@
 # Reshape the item-health row and move our own Python to TypeScript
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 **Level**: 5 for Row 4 (a persisted contract); 4 for Rows 6 and 7; 3 for every other row
 
 ## 0. Operating contract
@@ -36,7 +36,7 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 4 | Give item-health its new shape | 2, 3 | B | DONE | .tmp_w5 | - | - |
 | 5 | Move the documented tools to TypeScript | - | C | DONE | .tmp_w7 | - | - |
 | 6 | Check every config file in TypeScript | - | C | DONE | .tmp_w4 | - | - |
-| 7 | Delete the rest of our Python that nothing kept needs | 1, 2, 3, 4, 5, 6 | D | PENDING | - | - | - |
+| 7 | Delete the rest of our Python that nothing kept needs | 1, 2, 3, 4, 5, 6 | D | DONE | .tmp_w8 | - | - |
 
 ## 2. Row 1 - Delete the drift review
 

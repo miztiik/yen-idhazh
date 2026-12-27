@@ -1,6 +1,6 @@
 # Test Selection
 
-**Last Updated**: 2026-12-25
+**Last Updated**: 2026-12-27
 
 Why a pull request runs only some of the tests, what that choice gives up, and
 what was rejected on the way to it. The commands, the groups and the current
@@ -23,15 +23,8 @@ over whatever the archive happens to hold.
 Council fixtures copy only the config files a case names, not all of `config/`.
 Visual-retention fixtures use sparse boundary days and a two-file deletion cap,
 so an unfinished deletion run needs no large archive.
-Ledger import-order tests start a fresh interpreter for each order; they do not
-parse every package module to infer whether imports work. Budget-test config
-copies include only the model file selected by `idhazh.json`, not every model
-config stored beside it.
-Published-ledger tests check the answer and the named months requested by the
-real reader. They do not gate a merge on Python allocation peaks: two unchanged
-CI runs exceeded the old 10 percent margin without proving retained history.
-The repeated-address case uses two addresses across two months, not a memory
-benchmark with repeated reads.
+Budget-test config copies include only the model file selected by `idhazh.json`,
+not every model config stored beside it.
 
 **A fixed fixture can still do needless work.** Longer waits and unrelated
 items add cost, not coverage: the smallest input and the shortest real wait that
@@ -79,7 +72,7 @@ the feed, source and retirement rules remain deterministic logic tests.
 
 **A path filter is not a dependency map.** Shared styles, layouts and frontend
 dependencies reach the console without naming it, and the boundary is crossed in
-the other direction too - a browser spec that shells out to a Python command is
+the other direction too - a spec that runs a program from another package is
 checking both halves. A directory split cannot decide which tests a change
 needs, so a new dependency between areas owes a selector regression test rather
 than only a new group label.
@@ -91,17 +84,18 @@ the reader, offline, archive and model-search groups for a data-only change.
 A new consumer outside those groups needs a mapping update and a regression
 test. Mixed edits still select the union of their groups.
 
-**The labelling tools select only their own checks.** A change under
-`services/label-items/` selects the Python label binding locally, and CI runs
-that package's TypeScript check and tests.
+**A native service selects no local group.** `NATIVE_SERVICE_INPUTS` in
+`frontend/scripts/test-scope.ts` lists the services with their own Bun checks,
+`services/label-items/` among them, and CI runs those checks.
 
 **An unclassified path falls to broad local coverage on purpose.** A selector that
 guesses narrow on a path nobody listed fails silently, and it fails in the
 direction that loses coverage.
 
-**A backend module with no mapped tests selects the whole backend suite
-locally.** Contracts select both backend and frontend groups since both
-read those shapes.
+**A backend module selects the whole backend suite locally.** The encoder study's
+modules import each other and the config loader, so a narrower guess would miss
+some. A contract package, `config/` or any other path nobody listed selects
+every group.
 
 **A tool that nothing else runs selects only its own tooling test.** No stage,
 build or workflow imports or runs `frontend/scripts/check-doc-load.ts`, so a

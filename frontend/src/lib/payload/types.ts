@@ -194,8 +194,8 @@ export interface DigestStance {
  *
  * The link is to OUR page for that piece, never straight out to the publisher: a
  * reader who wanted the publisher's version is one more click away, and a reader
- * who wanted ours has not lost it. Mirrors `DigestCoverage` in
- * `backend/idhazh/contracts/digest_view.py`. */
+ * who wanted ours has not lost it. Mirrors `DigestCoverageSchema` in
+ * `packages/common-contracts/src/schemas/digest-view.schema.ts`. */
 export interface DigestCoverage {
 	source_name: string;
 	item_id: string;
@@ -295,8 +295,8 @@ export type DigestViewVisual = Pick<DigestVisual, 'state' | 'data_path' | 'alt' 
  * Derived from `DigestItem` rather than restated, so a field cannot mean one
  * thing in the committed payload and another on the wire. The allow-list that
  * decides which names are here lives in `project.ts`, and the shape is a
- * contract: `DigestView`, from
- * `backend/idhazh/contracts/digest_view.py`.
+ * contract: `DigestViewSchema`, from
+ * `packages/common-contracts/src/schemas/digest-view.schema.ts`.
  *
  * `same_story_as` joined the list on 2026-09-16, when the page started folding a
  * group into one card. `covered_by` joined with it and is the one name here the

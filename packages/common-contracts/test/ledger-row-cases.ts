@@ -1,4 +1,4 @@
-/** Which rows must each ledger row contract accept or refuse, in every language that checks it? */
+/** Which rows must each ledger row contract accept or refuse? */
 
 export type RowCase = {
   readonly name: string;
@@ -6,8 +6,8 @@ export type RowCase = {
   readonly accepted: boolean;
 };
 export type LedgerRowCases = {
-  /** The persisted field order, which is the physical column order; Python's where Python owns the row. */
-  readonly pythonFieldOrder: readonly string[];
+  /** The persisted field order, which is the physical column order. */
+  readonly fieldOrder: readonly string[];
   readonly cases: readonly RowCase[];
 };
 
@@ -107,10 +107,10 @@ const metric = {
 };
 const metricCases = casesFor(metric);
 
-/** One entry per contract object the Python parity test names; the key is the contract's export name. */
+/** One entry per contract object; the key is the contract's export name. */
 export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
   SeenRowContract: {
-    pythonFieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
+    fieldOrder: ["version", "url_key", "first_seen_at", "first_seen_run"],
     cases: [
       seenCases.accept("a complete row"),
       seenCases.accept("an unstamped row takes the current stamp", { version: undefined }),
@@ -125,7 +125,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   FeedRetirementRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "feed_id", "endpoint_key", "retired_on", "decided_by_run", "cause",
       "evidence_run_ids", "evidence_dates",
     ],
@@ -147,7 +147,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   VisualPruneRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "policy_months", "max_deletes_per_run", "dry_run", "cutoff_date",
       "window_start", "window_end", "candidates_found", "deleted", "skipped_by_fuse", "fuse_tripped",
       "bytes_reclaimed", "oldest_kept", "payload_bytes_before", "payload_bytes_after",
@@ -181,7 +181,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   CounterfactualScoreRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "vertical", "url_key", "taken", "lens_id", "lens_bonus",
       "lens_multiplier", "score_committed", "score_counterfactual",
     ],
@@ -210,7 +210,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   PagesPublicationRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "target_sha",
       "recorded_at_utc", "publish_decided", "decision_reason", "outcome", "decide_conclusion",
       "build_conclusion", "deploy_conclusion", "site_bytes", "site_files",
@@ -250,7 +250,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   LiveTelemetryRunRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "workflow_run_id", "workflow_run_attempt", "trigger_event", "source_git_sha",
       "recorded_at_utc", "duration_ms", "status", "consented_ledger_count", "ledgers_packed",
       "ledgers_changed", "files_packed", "rows_packed", "bytes_packed", "set_aside_count",
@@ -283,7 +283,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   StrictPublishedRowContract: {
-    pythonFieldOrder: ["version", "url_key", "published_on", "item_id"],
+    fieldOrder: ["version", "url_key", "published_on", "item_id"],
     cases: [
       publishedCases.accept("a published item"),
       publishedCases.accept("an unstamped row takes the current stamp", { version: undefined }),
@@ -296,7 +296,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   TopicQualityRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "window_from", "window_to", "fit_reason", "fitted_on", "settings_version",
       "encoder_preset_sha256", "stories", "story_groups", "topics", "events", "multi_report_events",
       "outlier_share", "silhouette", "dbcv", "coherence_cv", "keyword_diversity", "largest_topic_share",
@@ -320,7 +320,7 @@ export const LEDGER_ROW_CASES: Readonly<Record<string, LedgerRowCases>> = {
     ],
   },
   TopicMetricsRowContract: {
-    pythonFieldOrder: [
+    fieldOrder: [
       "version", "date", "run_id", "metric_id", "metric_version", "level", "population", "numerator", "denominator",
       "interval_low", "interval_high", "setting_digest", "judge_fingerprint",
     ],
