@@ -69,13 +69,11 @@
 						<div><dt>Recorded elapsed</dt><dd>{duration(item.elapsedMs)}</dd></div>
 						<div><dt>Item work</dt><dd>{duration(item.workMs)}</dd></div>
 						<div><dt>Parked queue wait</dt><dd>{duration(item.queueMs)}</dd></div>
-						<div><dt>Robots reading</dt><dd>{duration(item.robotsMs)}</dd></div>
 						{#each item.stages as stage (stage.cell)}
 							<div><dt>{stage.label}</dt><dd>{duration(stage.ms)}</dd></div>
 						{/each}
 						<div><dt>Signed stage gap</dt><dd>{duration(item.gapMs)}</dd></div>
 					</dl>
-					<p class="note">Robots time is not added to fetch time.</p>
 					{#if item.calls.length > 0}
 						<p class="note">Call readings are details within the model stage, not additional durations.</p>
 						<dl class="readings">

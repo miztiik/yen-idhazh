@@ -285,6 +285,13 @@ export function cellOf(column: string, value: unknown): Row[string] {
 	throw new SliceValueError(`${column} holds a value of type ${typeof value}, and a row holds strings, numbers, booleans and nulls`);
 }
 
+/** Columns that store a list or a struct, which a row holds as JSON text. */
+const JSON_COLUMNS: Partial<Record<LedgerName, readonly string[]>> = {
+	'item-health': ['section_ids', 'tags'],
+	'selected-articles': ['ratings'],
+	'task-performance': ['task_cgroup', 'process_measurements']
+};
+
 /** Every row the files the engine holds under `names` hold for this request,
  *  each keyed by the requested columns in order. */
 export async function rowsFor(
@@ -322,7 +329,7 @@ export async function rowsFor(
 	if (dayColumn(present) === null) {
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
-	const jsonColumns = ledger === 'task-performance' ? ['task_cgroup', 'process_measurements'] : jsonColumn ? [jsonColumn] : [];
+	const jsonColumns = [...(ledger === undefined ? [] : JSON_COLUMNS[ledger] ?? []), ...(jsonColumn ? [jsonColumn] : [])];
 	const select = selectionFor(present, request, until, jsonColumns, owned ? filedDayColumn(present) : dayColumn(present));
 	const sourceQuery = bindSelection(relation.sql, relation.params, select);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery

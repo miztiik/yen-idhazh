@@ -69,23 +69,32 @@ test("records actual selection, clocks and both model calls without inventing mi
     visualCall: { kind: "visual_plan", prefill_ms: 2, decode_ms: 3,
       input_tokens: 50, output_tokens: 8, cached_tokens: 4 },
     measurements: { item_started_at: instant, item_ended_at: instant, item_total_ms: 91,
-      summarize_ms: 60, visual_plan_ms: 6, visual_plan_ms_is_estimate: false,
-      cpu_model: "Recorded CPU", cpu_busy_pct: 20, python_rss_bytes: 256 * 1024 },
+      summarize_ms: 60, visual_plan_ms: 6, os_swap_free_bytes: 256 * 1024 },
   });
   expect(row).toMatchObject({
-    stage: "summarize", outcome: "ok", code: null, selection_score: 3, authority_score: null,
-    recency_bonus: null, feed_weight: null, time_source: "first_seen",
+    stage: "summarize", outcome: "ok", code: null, selection_score: 3, time_source: "first_seen",
     published_at: instant,
-    item_index: 0, shard_item_count: 1, source_chars: 17, source_words: 3,
+    item_index: 0, shard_item_count: 1, source_words: 3,
     source_words_before_cap: 6, truncation_cap_tokens: 4, summary_words: 3,
     item_total_ms: 91, summarize_ms: 60, visual_plan_ms: 6,
     model_calls: 2, prefill_ms: 12, decode_ms: 23, input_tokens: 150,
     output_tokens: 33, cached_tokens: 44, label_kind: "visual_plan", summary_kind: "summarize",
     planned_type: "bar", rendered_type: null, downgrade_depth: 0, marks: null,
-    fetch_ms: null, faithfulness_ms: null, model_wait_ms: null,
-    cpu_model: "Recorded CPU", cpu_busy_pct: 20, python_rss_bytes: 256 * 1024, llama_rss_bytes: null,
+    faithfulness_ms: null, os_swap_free_bytes: 256 * 1024, os_swap_total_bytes: null,
+    section_ids: [], tags: [],
   });
-  expect(row.visual_id).toMatch(/^[a-f0-9]{64}$/u);
+});
+
+test("records the section and tags the worker gave the article, and neither for a legacy article", () => {
+  const { selection, writer, article, summary } = item();
+  const labelled = ArticleSchema.parse({ ...article, section_id: "ai", tags: ["chips", "war"] });
+  expect(buildDigestItemHealthRow({ selection, writer, article: labelled, summary }))
+    .toMatchObject({ section_ids: ["ai"], tags: ["chips", "war"] });
+  const { section_id: _section, tags: _tags, carried_by: _carried, ...unlabelled }
+    = labelled as Extract<typeof labelled, { section_id: unknown }>;
+  const legacy = ArticleSchema.parse({ ...unlabelled, vertical: "article", source_url: article.canonical_url });
+  expect(buildDigestItemHealthRow({ selection, writer, article: legacy, summary }))
+    .toMatchObject({ section_ids: null, tags: null });
 });
 
 test("does not treat Summary compatibility values as a measured health call slot", () => {
@@ -94,7 +103,7 @@ test("does not treat Summary compatibility values as a measured health call slot
     call: "summary" as const, elapsedMs: 45, budgetTokens: 100,
     readings: {
       inputTokens: 100, outputTokens: 25, cachedTokens: null, prefillMs: 10, decodeMs: 20,
-      finishReason: "stop", replyChars: 19, slotId: null, kvTokensAtStart: null, prefixShared: null,
+      finishReason: "stop", replyChars: 19,
     },
   };
   expect(buildDigestItemHealthRow({ selection, writer, article, summary, observedCalls: { summary: observed } }))
@@ -117,7 +126,7 @@ test("records the planned timing instant and maps each timing basis without inve
   }, 1);
   expect(buildDigestItemHealthRow({ selection: unknown, writer, article, summary })).toMatchObject({
     published_at: null, time_source: "unknown",
-    selection_score: 2.8, authority_score: null, recency_bonus: null, feed_weight: null,
+    selection_score: 2.8,
   });
   const feed = readDigestSelection({
     ...selection, articles: [{
@@ -138,26 +147,6 @@ test("records the first-seen instant rather than the selection publication time,
   }, 1);
   expect(buildDigestItemHealthRow({ selection: firstSeen, writer, article, summary })).toMatchObject({
     published_at: "2026-12-18T12:00:00Z", time_source: "first_seen",
-  });
-});
-
-test("records extraction health from the article using the worker's configured extraction limits", () => {
-  const { selection, writer, article, summary } = item();
-  const source = ArticleSchema.parse({
-    ...article,
-    text: "$15M, $16M and $17M.",
-    word_count: 4,
-    source_word_count: 4,
-  });
-  const row = buildDigestItemHealthRow({
-    selection, writer, article: source, summary,
-    visualExtractionSettings: { max_per_article: 2, min_chart_points: 2 },
-  });
-
-  expect(row).toMatchObject({
-    span_integrity: true,
-    elements_found: 2,
-    element_class: "chartable",
   });
 });
 
@@ -211,7 +200,7 @@ test("records extraction failures and refuses results belonging to another item"
   });
   expect(buildDigestItemHealthRow({ selection, writer, article: failedArticle })).toMatchObject({
     stage: "extract", outcome: "failed", code: "no_text", detail: "Cafe not found",
-    source_chars: null, source_words: null, model_calls: null,
+    source_words: null, model_calls: null,
   });
   expect(() => buildDigestItemHealthRow({ selection, writer, article: failedArticle, summary }))
     .toThrow("failed digest article");

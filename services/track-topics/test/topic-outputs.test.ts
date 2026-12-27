@@ -9,7 +9,8 @@ import { loadTrackTopicsSettings } from "../src/declare-topic-settings";
 import { digestStoryEvent } from "../src/digest-story-event";
 import type { Generate } from "../src/generate-text";
 import { distinctKeywords, labelStoryTopic } from "../src/label-story-topic";
-import { assessTopicQuality } from "../src/measure-topic-quality";
+import { loadMetricRegistry } from "../src/load-metric-registry";
+import { assessTopicQuality, readMeasureTargets } from "../src/measure-topic-quality";
 import { renderReportPage } from "../src/report/render-report-page";
 import { renderRunSummary } from "../src/report/render-run-summary";
 import { chooseReports, describeTopicMap } from "../src/describe-topic-map";
@@ -19,6 +20,7 @@ import { clipAtWord } from "../src/check-generated-text";
 
 const root = join(import.meta.dir, "../../..");
 const settings = await loadTrackTopicsSettings(root);
+const targets = readMeasureTargets(await loadMetricRegistry(root), settings.quality.targets);
 const signal = new AbortController().signal;
 
 const reports: EventReport[] = [
@@ -192,8 +194,8 @@ test("a keyword that only repeats a higher-ranked one is dropped, and a story st
 
 test("the API reports its capabilities and refuses a method whose model it lacks", async () => {
   const app = createTopicApp({
-    root, directory: "backend/var/track-topics/test", modelDirectory: "backend/var/track-topics/test-model", settings,
-    prompts: { label: "", digest: "", briefing: "" }, encoder: null, generate: null, generation: null, score: null, writeEvent: () => {},
+    settings, targets, prompts: { label: "", digest: "", briefing: "" }, encoder: null, generate: null,
+    generation: null, score: null, writeEvent: () => {},
   });
   const health = await app.fetch(new Request(`http://127.0.0.1${HEALTH_PATH}`));
   expect((await health.json() as { capabilities: object }).capabilities)
@@ -227,7 +229,7 @@ test("each measure is judged against its own target, and a missing value is not 
     metrics: { ...map.metrics, outlier_share: 0.23, largest_topic_share: 0.2, silhouette: null },
     topics: [{ ...named, label_faithfulness: 0.8 }, { ...named, label_reason: "unusable_reply" }],
     events: [],
-  }, settings.quality.targets);
+  }, targets);
   const status = Object.fromEntries(quality.map(measure => [measure.id, measure.status]));
   expect(status).toMatchObject({ outlier_share: "good", largest_topic_share: "watch", silhouette: "unmeasured",
     label_faithfulness: "good", label_parse_rate: "watch", digest_pass_rate: "unmeasured" });

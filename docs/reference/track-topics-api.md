@@ -50,10 +50,8 @@ whole pipeline every day. To run it by hand, set up once:
    `llama-serving`, `faithfulness-scorer`, `cluster-stories`,
    `host-fingerprints`, `host-probes`, `task-performance`, `text-encoder` and
    `track-topics`.
-2. `python -m pip install -r services/track-topics/worker/requirements.txt`,
-   then `python -m pip install --no-deps "bertopic>=0.17.4"`.
-3. `bun run services/text-encoder/scripts/prepare-assets.ts --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json`
-4. For `describe` only: `bun run --cwd services/faithfulness-scorer prepare-assets`,
+2. `bun run services/text-encoder/scripts/prepare-assets.ts --preset config/text-encoder/presets/embeddinggemma-2-unprefixed-onnx-fp32.json`
+3. For `describe` only: `bun run --cwd services/faithfulness-scorer prepare-assets`,
    and prepare the llama server as in [the model on a runner](ci-model-runtime.md).
 
 `run-topic-job.ts` starts the listener, calls the methods and stops it. The
@@ -79,8 +77,7 @@ bun run services/track-topics/src/run-topic-job.ts report
 (`auto`, `fit` or `update`); without a saved map it fits. `score` takes the same
 `--previous` map to measure which IDs it kept. Outputs go to
 `backend/var/track-topics/run` unless `--out` says otherwise: `topic-map.json`,
-`topic-report.html`, `summary.md`, `telemetry/topic-metrics.json` and, after a
-fit, the saved BERTopic model in `model/`.
+`topic-report.html`, `summary.md` and `telemetry/topic-metrics.json`.
 
 The workflow wraps each command in
 `measure-topic-stage.ts --stage <name> -- <command>`, which files the runner's

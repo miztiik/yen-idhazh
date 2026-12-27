@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-26
+**Last Updated**: 2026-12-27
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -298,7 +298,7 @@ more days. [The window contract](../../architecture/publishing/which-console-sur
 owns the lifetime and exceptions. `failure_list_max` is
 the same idea one level down: the identity-free failure reasons show a page
 at a time and offers the rest, so the charts above it stay reachable.
-`source_rows` bounds Voices' source census, ranking discount, fetch-time,
+`source_rows` bounds Voices' source census, ranking discount,
 truncation and retirement lists. `feed_rows` bounds the failed-feed list.
 These knobs do not imply a source or article identity in the failure-mix query.
 

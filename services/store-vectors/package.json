@@ -1,0 +1,30 @@
+{
+  "name": "@idhazh/store-vectors",
+  "version": "2026.12.27",
+  "private": true,
+  "type": "module",
+  "description": "Job-local API over a LanceDB store for hybrid search, upsert, retirement and checkpoint of story, event and signature vectors. LanceDB searches meaning and words together; its native package is about 250 MB installed on Linux, and its optional embedding helpers (@huggingface/transformers, openai) are installed but never loaded. Apache Arrow declares float32 columns; no published-site bytes.",
+  "exports": {
+    "./contracts": "./src/declare-vector-contracts.ts",
+    "./paths": "./src/declare-api-paths.ts",
+    "./config": "./src/load-vector-config.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "link:../../packages/common-contracts",
+    "@idhazh/persist-state": "link:../persist-state",
+    "@idhazh/serve-pipeline-apis": "link:../serve-pipeline-apis",
+    "@lancedb/lancedb": "^0.42.1",
+    "apache-arrow": "^21.2.0",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": ">=1.5.0",
+    "@types/node": ">=22",
+    "typescript": "^5.9.3"
+  }
+}

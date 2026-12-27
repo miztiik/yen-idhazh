@@ -12,7 +12,7 @@ const SPACY_FEATURES = ["entities", "sentences"] as const;
 const SpacyAnalyzeRequestSchema = z.strictObject({
   text: z.string().min(1),
   language: z.enum(["en", "zh"]),
-  features: z.array(z.enum(SPACY_FEATURES)).min(1),
+  features: z.array(z.enum([...SPACY_FEATURES, "linguistic_tokens"])).min(1),
 });
 
 const DigestTextAnalysisSettingsSchema = z.object({
@@ -31,7 +31,7 @@ const SpanSchema = z.object({
   label: z.string().min(1).optional(),
 }).passthrough();
 
-const ReplySchema = z.object({
+export const ReplySchema = z.object({
   features: z.array(z.record(z.string(), z.unknown())),
 }).passthrough();
 
@@ -97,11 +97,12 @@ export function createDigestTextAnalysisRequest(
   text: string,
   signal: AbortSignal,
   operation?: OperationMetadata,
+  features: z.infer<typeof SpacyAnalyzeRequestSchema>["features"] = [...SPACY_FEATURES],
 ) {
   const body = SpacyAnalyzeRequestSchema.parse({
     text,
     language: settings.language,
-    features: SPACY_FEATURES,
+    features,
   });
   const origin = parseLoopbackBaseUrl(settings.base_url);
   return {
@@ -131,10 +132,10 @@ export type DigestTextAnalysisTransport = (
   init: ReturnType<typeof createDigestTextAnalysisRequest>["init"],
 ) => Promise<Response>;
 
-function readFeatureRows(
+export function readFeatureRows(
   features: Record<string, unknown>[],
-  featureName: "entities" | "sentences",
-  fieldName: "mentions" | "sentences",
+  featureName: "entities" | "sentences" | "linguistic_tokens",
+  fieldName: "mentions" | "sentences" | "tokens",
 ): { rows: unknown[]; valid: boolean } {
   const matching = features.filter(feature => feature.feature === featureName);
   if (matching.length !== 1) return { rows: [], valid: false };
@@ -153,6 +154,11 @@ function readFeatureRows(
 
 function sourceSlice(codepoints: string[], start: number, end: number): string {
   return codepoints.slice(start, end).join("");
+}
+
+export function cutsSource(codepoints: string[], span: { text: string; start_char: number; end_char: number }): boolean {
+  return span.start_char >= 0 && span.start_char < span.end_char && span.end_char <= codepoints.length
+    && sourceSlice(codepoints, span.start_char, span.end_char) === span.text;
 }
 
 export function readDigestTextAnalysisResponse(

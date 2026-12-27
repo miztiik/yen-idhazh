@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "@idhazh/common-contracts/source-text";
-import { chooseArticles, orderByMedianLength, readLengthLine, withoutArticleText } from "../src/pick-articles";
+import { chooseArticles, orderByMedianLength, readLengthLine, withoutArticleText, writingRate } from "../src/pick-articles";
+import { describeWorkerMachine } from "../src/read-worker-machine";
 
 type Selected = Parameters<typeof chooseArticles>[0][number];
 
@@ -23,6 +24,24 @@ describe("picking digest articles", () => {
     const chosen = await chooseArticles(articles, { digest_articles: 2, input_max_chars: 60 },
       async entry => entry.item_id === "unanswered" ? null : answered);
     expect(chosen.map(entry => entry.article.item_id)).toEqual(["first", "second"]);
+  });
+});
+
+describe("what production ran on", () => {
+  test("names the processor and takes the model server's highest sampled memory", () => {
+    const tasks = [{ process_measurements: [
+      { role: "digest-worker", slot: 0, rss_peak_sampled_kib: 900 },
+      { role: "model-server", slot: 0, rss_peak_sampled_kib: 300 },
+    ] }, { process_measurements: null }];
+    expect(describeWorkerMachine([{ cpu_model: "a processor" }], tasks))
+      .toEqual({ cpu_model: "a processor", peak_memory_bytes: 300 * 1024 });
+    expect(describeWorkerMachine([], [])).toEqual({ cpu_model: null, peak_memory_bytes: null });
+  });
+
+  test("states the summary call's writing rate only when it was timed", () => {
+    expect(writingRate({ output_tokens: 75, decode_ms: 4000 })).toBe(18.75);
+    expect(writingRate({ output_tokens: 75, decode_ms: 0 })).toBeNull();
+    expect(writingRate(null)).toBeNull();
   });
 });
 

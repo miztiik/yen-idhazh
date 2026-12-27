@@ -33,15 +33,15 @@ Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and d
 | 2 | Judge, frozen replay sets and quality scores | 1 | B | PENDING | - | - | - |
 | 3 | Stop the story-cluster carry-over | - | A | DONE | topic-row-3 | - | row-3 worker |
 | 4 | Publish state snapshots as release assets (persist-state) | - | B | DONE | topic-row-4 | - | row-4 worker |
-| 5 | Vector store API (store-vectors) | - | B | PENDING | - | - | - |
-| 6 | Graph store API (store-graph) | - | B | PENDING | - | - | - |
-| 7 | Topic method in TypeScript, Python workers removed | 1 | B | PENDING | - | - | - |
+| 5 | Vector store API (store-vectors) | - | B | DONE | topic-row-5 | - | row-5 worker |
+| 6 | Graph store API (store-graph) | - | B | DONE | topic-row-6 | - | row-6 worker |
+| 7 | Topic method in TypeScript, Python workers removed | 1 | B | DONE | topic-row-7 | - | row-7 worker |
 | 8 | Strict tree with lasting IDs | 2, 3, 4, 5, 6, 7, 13 | C | PENDING | - | - | - |
 | 9 | Event lifecycle, cold memory and activity | 8 | D | PENDING | - | - | - |
 | 10 | Event joins by fitted scorer, typed edges | 2, 8, 13 | D | PENDING | - | - | - |
 | 11 | 5W1H per event | 8, 13 | D | PENDING | - | - | - |
 | 12 | Console topic page: quality, health and lineage | 9, 10, 11, 14 | F | PENDING | - | - | - |
-| 13 | Story facts from the digest job | - | A | IN-FLIGHT | topic-row-13 | - | - |
+| 13 | Story facts from the digest job | - | A | DONE | topic-row-13 | - | row-13 worker |
 | 14 | Merge and split passes | 8 | E | PENDING | - | - | - |
 | 15 | Topic names from noun phrases | 7 | C | PENDING | - | - | - |
 | 16 | Place new stories after every digest run | 8, 9, 13 | E | PENDING | - | - | - |
@@ -153,7 +153,7 @@ Requests and responses are declared in each service's contract file before its l
 | A11 | `store-graph`: read-graph-nodes, read-graph-neighbourhood | ids or kind and limit; id, edge kinds, depth -> nodes, edges |
 | A12 | `store-graph`: record-graph-changes, read-graph-changes, write-graph-proposals | changes, a retention window or proposals -> changes |
 | A13 | `store-graph`: retire-graph-records | ids, month -> counts |
-| A14 | `store-graph`: checkpoint-graph-store | - -> integrity, file |
+| A14 | `store-graph`: checkpoint-graph-store | change_retention_days, change_months -> integrity, file |
 | A15 | `track-topics` (exists) | adds link-story-events, assign-event-topics, measure-topic-tree (2.10 scores for the current tree or a replayed setting), split out of build-topic-map; revise-event-tree, revise-topic-tree (row 14); suggest-topic-names (row 15); explain-event (row 11); place-new-stories (row 16); rank-hot-topics (row 17) |
 
 ### 2.7 Join and evolve rules
@@ -404,7 +404,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 | # | Decision | Authority |
 | --- | --- | --- |
 | 1 | `@lancedb/lancedb` with its RRF reranker | Fowler; hybrid search verified under Bun |
-| 2 | float32 vectors; one story table per ISO week; a closed week is compacted once, running `optimize` twice because one pass leaves the old files (tested under Bun) | Fowler |
+| 2 | float32 vectors; one story file per ISO week holding its live rows as Arrow IPC, so no old version leaves the job and no compaction is needed; in the job the kept weeks are one table, so BM25 weighs them alike | Fowler, CLAUDE.md G12 |
 | 3 | Table schemas are declared in config and checked on every write | Fowler |
 
 | # | Option | Why rejected | What it would cost to take | Authority |
@@ -688,7 +688,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 ### Row #13 - Story facts from the digest job
 
-- **Scope:** The digest job saves each story's spaCy entities, who-did-what, where, when and a full-text fingerprint from its existing spaCy call, as a run artifact.
+- **Scope:** The digest job saves each story's spaCy entities, who-did-what, where, when and a full-text fingerprint from its spaCy service, as a run artifact.
 - **Files touched:**
   - services/digest-worker/src/analyze-digest-article.ts
   - services/digest-worker/src/extract-story-facts.ts (new)
@@ -707,7 +707,7 @@ Not collected: outlets per cluster (a property), minimum cosine to centroid (mat
 
 | # | Decision | Authority |
 | --- | --- | --- |
-| 1 | Request spaCy `linguistic_tokens` and `relations` besides today's `entities` and sentences; save the entities with labels; the headline verb picks the main action; token dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks |
+| 1 | Keep today's `entities` and sentences request; once every article has them, ask for `linguistic_tokens` in a second, time-limited request. Save the entities with labels; read the action from token dependencies, not `relations`, which run past the 15 s limit at about 7,000 words; the headline verb picks the main action; dependencies give negation and plans; `chrono-node` resolves dates against publication time and keeps precision | Andre, research: three clocks; review of #2855 |
 | 2 | A MinHash fingerprint of the sanitized article text the job holds; when extraction cut the text it is marked partial and never suppresses a contribution; a mature library first (npm `minhash` is at 0.0.9) | Research: copy evidence, CLAUDE.md G8 |
 | 3 | Each shard uploads its facts as an artifact kept 7 days; a topic run takes every one not in `consumed_facts`, since digest runs overlap; a lost artifact falls back to the event-anchor extractor | Fowler |
 
