@@ -80,7 +80,8 @@ test("terms are cut as the vectorizer cuts them, in reading order, stop words le
   expect(split("The U.S.-led talks: a state-of-the-art A.I. deal, 2026!")).toEqual([
     "led", "led talks", "led talks state-of-the-art", "talks", "talks state-of-the-art", "talks state-of-the-art deal",
     "state-of-the-art", "state-of-the-art deal", "state-of-the-art deal 2026", "deal", "deal 2026", "2026"]);
-  expect(split("Café naïve façade_1 I a x").filter(term => !term.includes(" "))).toEqual(["café", "naïve", "façade_1"]);
+  expect(split("Caf\u00e9 na\u00efve fa\u00e7ade_1 I a x").filter(term => !term.includes(" ")))
+    .toEqual(["caf\u00e9", "na\u00efve", "fa\u00e7ade_1"]);
 });
 
 test("class TF-IDF weighs as BERTopic does, and only positive weights become candidate words", () => {
