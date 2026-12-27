@@ -8,10 +8,16 @@ import { describePostRoute, describeSchema, StorySchema, TRACK_TOPICS_VERSION } 
 const meta = {
   version: TRACK_TOPICS_VERSION,
   readCompatibility: "current_only; the API and its callers change together",
-  changelog: [{
-    version: TRACK_TOPICS_VERSION,
-    change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
-  }],
+  changelog: [
+    {
+      version: TRACK_TOPICS_VERSION,
+      change: "Declare place-new-stories, which links a run's new stories and places them into saved topics in one call.",
+    },
+    {
+      version: TRACK_TOPICS_VERSION,
+      change: "Declare the stages that link stories into the stored tree and place events into saved topics.",
+    },
+  ],
 };
 
 const version = z.literal(TRACK_TOPICS_VERSION);
@@ -96,21 +102,40 @@ export const AssignEventTopicsResponseSchema = z.strictObject({
 }).meta(meta);
 export type AssignEventTopicsResponse = z.infer<typeof AssignEventTopicsResponseSchema>;
 
+/** place-new-stories takes a link-story-events request and answers with both stages' results. */
+export const PlaceNewStoriesResponseSchema = z.strictObject({
+  ...LinkStoryEventsResponseSchema.shape,
+  /** Window events newly in a saved topic, and those still in none. */
+  placed: Count,
+  unplaced: Count,
+  /**
+   * Of the new story clusters the tree still holds, those whose event is in no topic; null when there was no saved
+   * topic to try.
+   */
+  topic_coverage: z.strictObject({ new_clusters: Count, uncovered: Count }).nullable(),
+  /** Digest of the grouping settings used, for the run's metric rows. */
+  setting_digest: Sha256Schema,
+}).meta(meta);
+export type PlaceNewStoriesResponse = z.infer<typeof PlaceNewStoriesResponseSchema>;
+
 const route = `/api/${TRACK_TOPICS_VERSION}`;
 export const LINK_STORY_EVENTS_PATH = `${route}/link-story-events` as const;
 export const ASSIGN_EVENT_TOPICS_PATH = `${route}/assign-event-topics` as const;
+export const PLACE_NEW_STORIES_PATH = `${route}/place-new-stories` as const;
 
 export function describeTreeStageRoutes() {
   return {
     paths: {
       [LINK_STORY_EVENTS_PATH]: describePostRoute("LinkStoryEventsRequest", "LinkStoryEventsResponse"),
       [ASSIGN_EVENT_TOPICS_PATH]: describePostRoute("AssignEventTopicsRequest", "AssignEventTopicsResponse"),
+      [PLACE_NEW_STORIES_PATH]: describePostRoute("LinkStoryEventsRequest", "PlaceNewStoriesResponse"),
     },
     schemas: {
       LinkStoryEventsRequest: describeSchema(LinkStoryEventsRequestSchema),
       LinkStoryEventsResponse: describeSchema(LinkStoryEventsResponseSchema),
       AssignEventTopicsRequest: describeSchema(AssignEventTopicsRequestSchema),
       AssignEventTopicsResponse: describeSchema(AssignEventTopicsResponseSchema),
+      PlaceNewStoriesResponse: describeSchema(PlaceNewStoriesResponseSchema),
     },
   };
 }
