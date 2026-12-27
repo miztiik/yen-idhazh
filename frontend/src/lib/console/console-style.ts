@@ -53,6 +53,9 @@ export interface ConsoleColors {
 	judge_psi_significant: string;
 	judge_unclear: string;
 	judge_split: string;
+	judge_entropy_low: string;
+	judge_entropy_middle: string;
+	judge_entropy_high: string;
 	operation_written: string;
 	operation_partial: string;
 	operation_deferred: string;
@@ -172,6 +175,7 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
 			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
+			judge_entropy_low: '#cfcbef', judge_entropy_middle: '#9561c9', judge_entropy_high: '#8b1b7b',
 			operation_written: '#258e64', operation_partial: '#e2b019', operation_deferred: '#d97f14',
 			operation_limit: '#3b769c', operation_failed: '#dc3626', operation_no_run: '#c9522b',
 			chart_crosshair: '#1f6f4a',
@@ -199,6 +203,7 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
 			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
+			judge_entropy_low: '#3c3f8f', judge_entropy_middle: '#8a5cd6', judge_entropy_high: '#f285d0',
 			operation_written: '#48c99b', operation_partial: '#f7ce46', operation_deferred: '#f2b54b',
 			operation_limit: '#74b6de', operation_failed: '#ff5a52', operation_no_run: '#f0836c',
 			chart_crosshair: '#48c99b',
