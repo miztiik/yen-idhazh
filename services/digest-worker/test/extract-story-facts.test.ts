@@ -14,7 +14,7 @@ const REPOSITORY = resolve(import.meta.dir, "../../..");
 const rules = await readStoryFactRules(REPOSITORY, "en");
 const PUBLISHED = "2026-12-15T10:30:00Z"; // a Tuesday
 
-/** One sentence: tokens as "surface lemma POS dependency head [morphology]". */
+/** One sentence: tokens as "surface lemma POS dependency head [morphology]"; a "SPACE" token is a block break. */
 type Sentence = { tokens: string[] };
 
 /** The service's two replies for these sentences: the analysis, then the parse the story facts ask for. */
@@ -27,11 +27,12 @@ function recorded(sentences: Sentence[], entities: [string, string][]) {
     const from = text.length;
     for (const [index, spec] of sentence.tokens.entries()) {
       const [surface, lemma, part_of_speech, dependency, head, morphology] = spec.split(" ");
-      if (index > 0 && part_of_speech !== "PUNCT") text += " ";
+      const written = part_of_speech === "SPACE" ? "\n\n" : surface!;
+      if (index > 0 && part_of_speech !== "PUNCT" && part_of_speech !== "SPACE" && !text.endsWith("\n")) text += " ";
       const start_char = text.length;
-      text += surface;
+      text += written;
       tokens.push({
-        text: surface, start_char, end_char: text.length, sentence_index, lemma, part_of_speech, dependency,
+        text: written, start_char, end_char: text.length, sentence_index, lemma, part_of_speech, dependency,
         head_index: tokens.length - index + Number(head), morphology: morphology ?? null,
       });
     }
@@ -57,7 +58,7 @@ function factsFor(title: string | null, article: ReturnType<typeof recorded>, tr
   return extractStoryFacts({
     item_id: "article-0123456789abcdef", title, text: article.text, sourceText: article.text,
     published_at: PUBLISHED, truncated,
-    analysis: readDigestTextAnalysisResponse(article.text, article.reply, 1, 200),
+    mentions: readDigestTextAnalysisResponse(article.text, article.reply, 1, 200).mentions,
     tokens: readStoryParse(article.text, article.parseReply),
   }, rules);
 }
@@ -238,12 +239,56 @@ test("only a bare weekend is the publication's weekend; another takes the date i
   expect(resolveStoryDate("weekends", PUBLISHED, false)).toBeNull();
 });
 
+test("a sentence the parser runs across blocks stops at its block, with its arguments and dates", () => {
+  // A heading the parser joins to the paragraph below, as in "Our Planet" then "Acme bought Globex."
+  expect(factsFor("Acme buys Globex", recorded([{
+    tokens: ["Tuesday Tuesday PROPN npadvmod 4", "Planet Planet PROPN compound 3", "_ _ SPACE dep 1",
+      "Acme Acme PROPN nsubj 4", "bought buy VERB ROOT 4", "Globex Globex PROPN dobj 4", ". . PUNCT punct 4"],
+  }], [["Tuesday", "DATE"], ["Planet", "ORG"], ["Acme", "ORG"], ["Globex", "ORG"]]))).toMatchObject({
+    who: ["Acme"], whom: ["Globex"], did: "buy", when_from: null, evidence_sentence: "Acme bought Globex.",
+  });
+});
+
+test("another date in the action's sentence is read, but not one a noun's clause states or a plan's announcement", () => {
+  const facts = (tokens: string[], dates: string[]) => factsFor("Acme deal", recorded([{ tokens }],
+    dates.map(date => [date, "DATE"] as [string, string])));
+  expect(facts(["Acme Acme PROPN nsubj 1", "bought buy VERB ROOT 1", "Globex Globex PROPN dobj 1",
+    "after after ADP prep 1", "reporting report VERB pcomp 3", "results result NOUN dobj 4", "on on ADP prep 4",
+    "Monday Monday PROPN pobj 6", ". . PUNCT punct 1"], ["Monday"])).toMatchObject({ when_from: "2026-12-14" });
+  expect(facts(["Acme Acme PROPN nsubj 6", ", , PUNCT punct 0", "which which PRON nsubj 3", "opened open VERB relcl 0",
+    "in in ADP prep 3", "March March PROPN pobj 4", "bought buy VERB ROOT 6", "Globex Globex PROPN dobj 6",
+    ". . PUNCT punct 6"], ["March"])).toMatchObject({ did: "buy", when_from: null });
+  // For a plan, a date above the action belongs to the announcement; one under it is the plan's.
+  expect(facts(["After after ADP prep 6", "reporting report VERB pcomp 0", "on on ADP prep 1",
+    "Monday Monday PROPN pobj 2", ", , PUNCT punct 6", "Acme Acme PROPN nsubj 6", "said say VERB ROOT 6",
+    "it it PRON nsubj 9", "will will AUX aux 9", "open open VERB ccomp 6", "a a DET det 11", "plant plant NOUN dobj 9",
+    ". . PUNCT punct 6"], ["Monday"])).toMatchObject({ did: "open", planned: true, when_from: null });
+  expect(facts(["Acme Acme PROPN nsubj 2", "will will AUX aux 2", "open open VERB ROOT 2", "a a DET det 4",
+    "plant plant NOUN dobj 2", ", , PUNCT punct 2", "starting start VERB advcl 2", "in in ADP prep 6",
+    "March March PROPN pobj 7", ". . PUNCT punct 2"], ["March"]))
+    .toMatchObject({ did: "open", when_from: "2027-03-01", when_precision: "month" });
+});
+
+test("a bare year is that year, and a date a bounding word governs is left unknown", () => {
+  const year = (value: string) => ({ from: `${value}-01-01`, to: `${value}-12-31`, precision: "year" as const });
+  expect(resolveStoryDate("2026", PUBLISHED, false)).toEqual(year("2026"));
+  expect(resolveStoryDate("the entire 2025", PUBLISHED, false)).toEqual(year("2025"));
+  expect(resolveStoryDate("in 2030", PUBLISHED, true)).toEqual(year("2030"));
+  expect(resolveStoryDate("2030", PUBLISHED, false)).toBeNull();
+  const sold = (preposition: string) => factsFor("Acme cars", recorded([{
+    tokens: ["Acme Acme PROPN nsubj 2", "has have AUX aux 2", "sold sell VERB ROOT 2", "cars car NOUN dobj 2",
+      `${preposition} ${preposition} ADP prep 2`, "2019 2019 NUM pobj 4", ". . PUNCT punct 2"],
+  }], [["2019", "DATE"]]));
+  expect(sold("in")).toMatchObject({ did: "sell", when_from: "2019-01-01", when_precision: "year" });
+  expect(sold("since")).toMatchObject({ did: "sell", when_from: null });
+});
+
 test("two copies of one text share a fingerprint, and a cut text is marked partial", () => {
   const text = "Acme said on Tuesday that it would buy Globex for two billion dollars, ending a long contest.";
   const copy = "ACME said on Tuesday that it would buy Globex for two billion dollars - ending a long contest";
   const settings = rules.fingerprint;
   const signature = fingerprintStoryText(text, settings)!;
-  expect(signature.recipe).toBe("minhash-v1-w5-h128-s1");
+  expect(signature.recipe).toBe("minhash-v2-w5-h128-s1");
   expect(signature.signature).toHaveLength(128);
   expect(fingerprintStoryText(copy, settings)).toEqual(signature);
   expect(fingerprintStoryText(`${text} Rivals said nothing.`, settings)).not.toEqual(signature);
@@ -253,17 +298,13 @@ test("two copies of one text share a fingerprint, and a cut text is marked parti
   expect(cut).toMatchObject({ fingerprint_complete: false, did: null, negated: null, evidence_sentence: null });
 });
 
-test("facts are absent without entity evidence and state no action without a parse", () => {
+test("a story without a parse states its names and no action", () => {
   const article = recorded([{ tokens: ["Acme Acme PROPN ROOT 0"] }], [["Acme", "ORG"]]);
-  const answered = readDigestTextAnalysisResponse(article.text, article.reply, 1, 200);
-  const story = {
+  expect(extractStoryFacts({
     item_id: "article-0123456789abcdef", title: null, text: article.text, sourceText: article.text,
+    mentions: readDigestTextAnalysisResponse(article.text, article.reply, 1, 200).mentions,
     published_at: PUBLISHED, truncated: false,
-  };
-  expect(extractStoryFacts({ ...story, analysis: { ...answered, outcome: "unreachable" } }, rules)).toBeNull();
-  expect(extractStoryFacts({ ...story, analysis: answered }, rules)).toMatchObject({
-    entities: [{ text: "Acme", label: "ORG" }], who: [], did: null, planned: null,
-  });
+  }, rules)).toMatchObject({ entities: [{ text: "Acme", label: "ORG" }], who: [], did: null, planned: null });
 });
 
 test("a shard keeps a line per story through a failed extraction and turns facts off where it cannot keep them", async () => {
@@ -275,7 +316,7 @@ test("a shard keeps a line per story through a failed extraction and turns facts
     const settings = await readDigestTextAnalysisSettings(REPOSITORY);
     const open = (at: string) => openShardStoryFacts({
       root: REPOSITORY, itemsDirectory, directory: at, settings, signal: new AbortController().signal,
-      transport: async () => Response.json(article.parseReply),
+      transport: async () => Response.json({ features: [...article.reply.features, ...article.parseReply.features] }),
     });
     const story = {
       item_id: "article-0123456789abcdef", title: null, text: article.text, sourceText: article.text,
@@ -285,6 +326,8 @@ test("a shard keeps a line per story through a failed extraction and turns facts
     const first = (await open(directory))!;
     await first.record({ ...story, item_id: "not an item id" });
     await first.record(story);
+    await first.record({ ...story, item_id: "article-0000000000000000",
+      analysis: { ...story.analysis, outcome: "unreachable" } });
     await (await open(directory))!.record({ ...story, item_id: "article-fedcba9876543210" });
     const lines = (await readFile(join(directory, STORY_FACTS_FILENAME), "utf8")).trimEnd().split("\n");
     expect(lines.map(line => StoryFactsSchema.parse(JSON.parse(line)).story_key))
